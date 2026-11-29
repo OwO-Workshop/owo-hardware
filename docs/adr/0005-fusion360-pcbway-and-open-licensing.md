@@ -1,0 +1,17 @@
+---
+status: accepted
+---
+
+# Fusion 360 + PCBWay Toolchain and Dual Open-Source Licensing
+
+Mechanical and PCB design run in **Autodesk Fusion 360 + Fusion Electronics (EAGLE)** with MCP automation (`groundplane-studio/fusion-electronics-mcp` and `AutodeskFusion360/FusionMCPSample`), targeting **PCBWay** for turnkey PCBA, MJF PA12 prototypes, and final CNC bead-blasted matte-black anodized aluminum + CNC brass/stainless **Weighted Base**. Hardware is licensed under **CERN-OHL-P v2** (`LICENSE-HARDWARE`) and software/firmware under **MIT** (`LICENSE-SOFTWARE`).
+
+## Considered Options
+
+- **KiCad + FreeCAD/Onshape:** Rejected in favor of unified ECAD/MCAD co-design inside Fusion 360 with active MCP tooling, while still committing open `.step` models and standard Gerber/BOM/CPL outputs so non-Fusion users can inspect and fabricate without lock-in.
+- **Copyleft hardware license (CERN-OHL-S / GPL):** Rejected because permissive CERN-OHL-P v2 and MIT remove legal friction if Wooting or commercial hardware partners want to adopt or productize UWU-terminal.
+
+## Consequences
+
+- Every hardware release must commit native sources (`.fsch`, `.fbrd`, `.f3d`) alongside tool-independent `.step` files and turnkey PCBWay fabrication packages (Gerbers, drill, BOM, CPL, finish drawings).
+- Enclosure prototypes run first in low-cost MJF PA12 black nylon (after narrowing 8 concept prototypes) before locking CNC aluminum and Weighted Base machining.
