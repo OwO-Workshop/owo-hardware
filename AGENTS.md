@@ -39,5 +39,6 @@ UWU-terminal is an open-source visual and audio AI companion desktop terminal th
 
 - Full v1 hardware, enclosure, acoustic, firmware, protocol, WebSerial, and MCP requirements: `docs/SPEC.md`.
 - Part selection, packages, longevity, and ~$100 unit cost budget: `hardware/BOM.md`.
+- PCBWay turnkey packaging workflow (Gerbers/BOM/CPL, CNC/MJF bundles, validation, optional Partner API quote): `.claude/skills/pcbway-package/SKILL.md`.
 - Architectural trade-offs and rejected options: `docs/adr/`.
 - Canonical project terminology: `GLOSSARY.md`.

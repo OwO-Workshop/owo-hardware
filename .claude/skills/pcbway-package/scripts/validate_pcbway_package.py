@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""Validate a UWU-terminal PCBWay release package under hardware/releases/<rev>/pcbway/."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import re
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path
+
+REQUIRED_GERBER_EXTS = {
+    ".gtl", ".gl2", ".gl3", ".gbl",
+    ".gts", ".gbs", ".gto", ".gbo", ".gtp",
+}
+OUTLINE_EXTS = {".gko", ".gm1"}
+DRILL_EXTS = {".drl", ".txt", ".xln"}
+BOM_REQUIRED_COLS = {
+    "line #": ("line #", "line", "item"),
+    "designator": ("designator", "designators", "refdes", "reference"),
+    "qty": ("qty", "quantity"),
+    "manufacturer": ("manufacturer", "mfr"),
+    "mpn": ("mpn", "manufacturer part number", "part number"),
+    "description": ("description", "desc"),
+    "package": ("package", "footprint", "pkg"),
+    "type": ("type", "mount type"),
+}
+CPL_REQUIRED_COLS = {
+    "designator": ("designator", "refdes", "name"),
+    "mid x": ("mid x", "x", "pos x", "center-x(mm)"),
+    "mid y": ("mid y", "y", "pos y", "center-y(mm)"),
+    "layer": ("layer", "side"),
+    "rotation": ("rotation", "rot", "angle"),
+}
+CNC_DIRS = (
+    "02-cnc-aluminum-shell",
+    "03-cnc-weighted-base",
+    "04-diffuser-rim",
+)
+
+
+def norm_header(s: str) -> str:
+    return re.sub(r"\s+", " ", s.strip().lower())
+
+
+def split_designators(raw: str) -> list[str]:
+    return [tok.strip() for tok in re.split(r"[,;\s]+", raw.strip()) if tok.strip()]
+
+
+def read_csv_rows(path: Path) -> tuple[list[str], list[list[str]]]:
+    with path.open("r", encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.reader(fh))
+    rows = [r for r in rows if any(c.strip() for c in r)]
+    if not rows:
+        return [], []
+    return rows[0], rows[1:]
+
+
+def read_xlsx_rows(path: Path) -> tuple[list[str], list[list[str]]]:
+    ns = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    with zipfile.ZipFile(path, "r") as zf:
+        shared: list[str] = []
+        if "xl/sharedStrings.xml" in zf.namelist():
+            root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+            for si in root.findall("s:si", ns):
+                shared.append("".join(t.text or "" for t in si.findall(".//s:t", ns)))
+        sheet_names = sorted(
+            n for n in zf.namelist()
+            if re.match(r"xl/worksheets/sheet\d+\.xml$", n)
+        )
+        if not sheet_names:
+            return [], []
+        sheet = ET.fromstring(zf.read(sheet_names[0]))
+        grid: list[list[str]] = []
+        for row_el in sheet.findall(".//s:sheetData/s:row", ns):
+            cells: dict[int, str] = {}
+            for c in row_el.findall("s:c", ns):
+                ref = c.attrib.get("r", "")
+                col_letters = re.match(r"[A-Z]+", ref)
+                if not col_letters:
+                    continue
+                col_idx = 0
+                for ch in col_letters.group(0):
+                    col_idx = col_idx * 26 + (ord(ch) - ord("A") + 1)
+                ctype = c.attrib.get("t")
+                val = ""
+                if ctype == "inlineStr":
+                    val = "".join(t.text or "" for t in c.findall(".//s:t", ns))
+                else:
+                    v_el = c.find("s:v", ns)
+                    if v_el is not None and v_el.text is not None:
+                        val = shared[int(v_el.text)] if ctype == "s" else v_el.text
+                cells[col_idx - 1] = val
+            if cells:
+                width = max(cells) + 1
+                row_vals = [cells.get(i, "") for i in range(width)]
+                if any(v.strip() for v in row_vals):
+                    grid.append(row_vals)
+        if not grid:
+            return [], []
+        return grid[0], grid[1:]
+
+
+def map_columns(headers: list[str], spec: dict[str, tuple[str, ...]]) -> tuple[dict[str, int], list[str]]:
+    normed = {norm_header(h): idx for idx, h in enumerate(headers)}
+    found: dict[str, int] = {}
+    missing: list[str] = []
+    for canonical, aliases in spec.items():
+        idx = next((normed[a] for a in aliases if a in normed), None)
+        if idx is None:
+            missing.append(canonical)
+        else:
+            found[canonical] = idx
+    return found, missing
+
+
+def check_pcb_pcba(pcb_dir: Path, errors: list[str], warnings: list[str]) -> None:
+    if not pcb_dir.is_dir():
+        errors.append(f"Missing directory: {pcb_dir}")
+        return
+
+    zips = sorted(pcb_dir.glob("*.zip"))
+    if len(zips) != 1:
+        errors.append(f"{pcb_dir.name}: expected 1 Gerber .zip, found {len(zips)}")
+    else:
+        gerber_zip = zips[0]
+        try:
+            with zipfile.ZipFile(gerber_zip, "r") as zf:
+                bad = zf.testzip()
+                if bad is not None:
+                    errors.append(f"{gerber_zip.name}: corrupt ZIP entry '{bad}'")
+                infos = [i for i in zf.infolist() if not i.is_dir()]
+                names = [i.filename for i in infos]
+                nested = [n for n in names if "/" in n or "\\" in n]
+                if nested:
+                    errors.append(f"{gerber_zip.name}: must be flat (no subdirectories); found {nested[:3]}")
+                empty_entries = [i.filename for i in infos if i.file_size == 0]
+                if empty_entries:
+                    errors.append(f"{gerber_zip.name}: zero-byte entries {empty_entries}")
+
+                exts = {Path(n).suffix.lower() for n in names}
+                missing_layers = sorted(REQUIRED_GERBER_EXTS - exts)
+                if missing_layers:
+                    errors.append(f"{gerber_zip.name}: missing Gerber layers {missing_layers}")
+                if not (exts & OUTLINE_EXTS):
+                    errors.append(f"{gerber_zip.name}: missing board outline (.GKO or .GM1)")
+                drill_files = [
+                    n for n in names
+                    if Path(n).suffix.lower() in DRILL_EXTS
+                    and Path(n).name.lower() not in {"fab-notes.txt", "readme_fab.txt"}
+                ]
+                if not drill_files:
+                    errors.append(f"{gerber_zip.name}: missing Excellon drill file (.DRL/.TXT/.XLN)")
+                if not any(Path(n).name.lower() == "fab-notes.txt" for n in names):
+                    warnings.append(f"{gerber_zip.name}: FAB-NOTES.txt not bundled inside Gerber ZIP")
+        except zipfile.BadZipFile:
+            errors.append(f"{gerber_zip.name}: invalid ZIP archive")
+
+    if not (pcb_dir / "FAB-NOTES.txt").is_file():
+        errors.append(f"{pcb_dir.name}: missing FAB-NOTES.txt")
+
+    if not list(pcb_dir.glob("*.pdf")):
+        errors.append(f"{pcb_dir.name}: missing Assembly/Polarity .pdf")
+
+    bom_files = sorted(
+        p for p in pcb_dir.iterdir()
+        if p.is_file() and p.suffix.lower() in {".csv", ".xlsx"} and "bom" in p.stem.lower()
+    )
+    cpl_files = sorted(
+        p for p in pcb_dir.iterdir()
+        if p.is_file() and p.suffix.lower() == ".csv"
+        and any(k in p.stem.lower() for k in ("cpl", "pnp", "centroid", "pick"))
+    )
+
+    bom_smt_designators: set[str] = set()
+    bom_all_designators: set[str] = set()
+
+    if len(bom_files) != 1:
+        errors.append(f"{pcb_dir.name}: expected 1 BOM (.xlsx/.csv with 'BOM' in name), found {len(bom_files)}")
+    else:
+        bom_path = bom_files[0]
+        try:
+            headers, rows = read_xlsx_rows(bom_path) if bom_path.suffix.lower() == ".xlsx" else read_csv_rows(bom_path)
+        except Exception as exc:
+            errors.append(f"{bom_path.name}: failed to parse BOM ({exc})")
+            headers, rows = [], []
+        if not rows:
+            errors.append(f"{bom_path.name}: BOM has no data rows")
+        else:
+            col_map, missing_cols = map_columns(headers, BOM_REQUIRED_COLS)
+            if missing_cols:
+                errors.append(f"{bom_path.name}: missing required BOM columns {missing_cols}")
+            else:
+                normed = {norm_header(h): i for i, h in enumerate(headers)}
+                remarks_idx = normed.get("remarks", normed.get("notes", normed.get("dnp")))
+                for row_num, row in enumerate(rows, start=2):
+                    def cell(idx: int) -> str:
+                        return row[idx].strip() if idx < len(row) else ""
+
+                    remarks = cell(remarks_idx).lower() if remarks_idx is not None else ""
+                    is_dnp = "dnp" in remarks or "do not populate" in remarks
+                    for col_name, idx in col_map.items():
+                        if not cell(idx):
+                            errors.append(f"{bom_path.name} row {row_num}: empty '{col_name}'")
+
+                    desigs = split_designators(cell(col_map["designator"]))
+                    qty_raw = cell(col_map["qty"])
+                    try:
+                        qty_val = int(float(qty_raw))
+                        if qty_val != len(desigs):
+                            errors.append(
+                                f"{bom_path.name} row {row_num}: Qty={qty_val} does not match {len(desigs)} designators ({desigs})"
+                            )
+                    except ValueError:
+                        errors.append(f"{bom_path.name} row {row_num}: non-numeric Qty '{qty_raw}'")
+
+                    mount_type = cell(col_map["type"]).lower()
+                    bom_all_designators.update(desigs)
+                    if not is_dnp and mount_type not in {"tht", "mechanical", "fiducial"}:
+                        bom_smt_designators.update(desigs)
+
+    cpl_designators: set[str] = set()
+    if len(cpl_files) != 1:
+        errors.append(f"{pcb_dir.name}: expected 1 CPL .csv (with 'CPL'/'PnP'/'Centroid' in name), found {len(cpl_files)}")
+    else:
+        cpl_path = cpl_files[0]
+        headers, rows = read_csv_rows(cpl_path)
+        if not rows:
+            errors.append(f"{cpl_path.name}: CPL has no data rows")
+        else:
+            col_map, missing_cols = map_columns(headers, CPL_REQUIRED_COLS)
+            if missing_cols:
+                errors.append(f"{cpl_path.name}: missing required CPL columns {missing_cols}")
+            else:
+                for row_num, row in enumerate(rows, start=2):
+                    def cell(idx: int) -> str:
+                        return row[idx].strip() if idx < len(row) else ""
+
+                    for col_name, idx in col_map.items():
+                        if not cell(idx):
+                            errors.append(f"{cpl_path.name} row {row_num}: empty '{col_name}'")
+                    desig = cell(col_map["designator"])
+                    if desig in cpl_designators:
+                        errors.append(f"{cpl_path.name} row {row_num}: duplicate designator '{desig}'")
+                    cpl_designators.add(desig)
+
+                    for num_col in ("mid x", "mid y", "rotation"):
+                        val = re.sub(r"(mm|mil|deg|°)$", "", cell(col_map[num_col]).lower()).strip()
+                        try:
+                            float(val)
+                        except ValueError:
+                            errors.append(f"{cpl_path.name} row {row_num}: non-numeric {num_col} '{cell(col_map[num_col])}'")
+
+                    layer = cell(col_map["layer"]).lower()
+                    if layer not in {"top", "bottom"}:
+                        errors.append(f"{cpl_path.name} row {row_num}: Layer '{cell(col_map['layer'])}' must be Top or Bottom")
+
+    if bom_smt_designators and cpl_designators:
+        missing_in_cpl = sorted(bom_smt_designators - cpl_designators)
+        extra_in_cpl = sorted(cpl_designators - bom_all_designators)
+        if missing_in_cpl:
+            errors.append(f"BOM/CPL mismatch: SMT designators missing from CPL: {missing_in_cpl}")
+        if extra_in_cpl:
+            errors.append(f"BOM/CPL mismatch: CPL designators missing from BOM: {extra_in_cpl}")
+
+
+def check_cnc_dir(folder: Path, errors: list[str]) -> None:
+    if not folder.is_dir():
+        errors.append(f"Missing CNC directory: {folder}")
+        return
+    steps = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in {".step", ".stp"}]
+    pdfs = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".pdf"]
+    if not steps:
+        errors.append(f"{folder.name}: missing .step/.stp 3D model")
+    if not pdfs:
+        errors.append(f"{folder.name}: missing 2D engineering drawing .pdf")
+
+
+def check_mjf_dir(folder: Path, errors: list[str]) -> None:
+    if not folder.is_dir():
+        errors.append(f"Missing MJF directory: {folder}")
+        return
+    meshes = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in {".3mf", ".stl"}]
+    if not meshes:
+        errors.append(f"{folder.name}: missing .3mf or .stl mesh")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Validate a UWU-terminal PCBWay release directory.")
+    parser.add_argument("release_dir", type=Path, help="Path to hardware/releases/<rev>/pcbway")
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--pcb-only", action="store_true", help="Validate only 01-pcb-pcba/")
+    scope.add_argument("--mjf-only", action="store_true", help="Validate only 05-mjf-prototype/")
+    args = parser.parse_args()
+
+    root: Path = args.release_dir
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    if not root.is_dir():
+        print(f"FAIL: release directory does not exist: {root}", file=sys.stderr)
+        return 1
+
+    top_zips = [p.name for p in root.glob("*.zip")]
+    if top_zips:
+        errors.append(f"Top-level ZIPs found ({top_zips}); only the Gerber archive inside 01-pcb-pcba/ should be zipped")
+
+    for path in sorted(root.rglob("*")):
+        if path.is_file() and path.stat().st_size == 0:
+            errors.append(f"Zero-byte file: {path.relative_to(root)}")
+
+    if not args.mjf_only:
+        check_pcb_pcba(root / "01-pcb-pcba", errors, warnings)
+
+    if not args.pcb_only and not args.mjf_only:
+        for dirname in CNC_DIRS:
+            check_cnc_dir(root / dirname, errors)
+        mjf_dir = root / "05-mjf-prototype"
+        if mjf_dir.exists():
+            check_mjf_dir(mjf_dir, errors)
+    elif args.mjf_only:
+        check_mjf_dir(root / "05-mjf-prototype", errors)
+
+    for w in warnings:
+        print(f"WARN: {w}")
+    if errors:
+        for e in errors:
+            print(f"FAIL: {e}", file=sys.stderr)
+        print(f"\nRED: {len(errors)} validation error(s) in {root}", file=sys.stderr)
+        return 1
+
+    print(f"GREEN: PCBWay package validated ({root})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
