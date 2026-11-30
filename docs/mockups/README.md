@@ -4,6 +4,8 @@ Millimeter-accurate **Blender 5.2.1 LTS Cycles (Apple Silicon Metal GPU)** indus
 
 Every concept and benchmark shot is generated deterministically from parametric Python scripts in [`../../hardware/mockups/`](../../hardware/mockups/) with zero cross-view geometric drift (`1280×720` PNG; `1600×900` for the 1:1 lineup).
 
+> **New — Folding Mini 3-Key MacBook Pro Variations (`v01`–`v08`):** See [`./mbp-variants/README.md`](./mbp-variants/README.md) for 8 flat-folding clamshell evolutions of Concept E (`05-mini-macbook-pro`) with 24 Metal Cycles renders (`Open Docked`, `Folded Closed`, and `Hand-on-Keys Scale`).
+
 ---
 
 ## 1:1 Desk Lineup & Wooting UwU Stealth Hand Benchmark
