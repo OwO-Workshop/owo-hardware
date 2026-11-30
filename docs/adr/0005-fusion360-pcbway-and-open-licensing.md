@@ -10,8 +10,10 @@ Mechanical and PCB design run in **Autodesk Fusion 360 + Fusion Electronics (EAG
 
 - **KiCad + FreeCAD/Onshape:** Rejected in favor of unified ECAD/MCAD co-design inside Fusion 360 with active MCP tooling, while still committing open `.step` models and standard Gerber/BOM/CPL outputs so non-Fusion users can inspect and fabricate without lock-in.
 - **Copyleft hardware license (CERN-OHL-S / GPL):** Rejected because permissive CERN-OHL-P v2 and MIT remove legal friction if Wooting or commercial hardware partners want to adopt or productize UWU-terminal.
+- **Vizcom (AI 3D/CMF render workspace):** Rejected / dropped because it is a closed web app with no official MCP server, REST API, or CLI for agent-driven headless execution.
 
 ## Consequences
 
 - Every hardware release must commit native sources (`.fsch`, `.fbrd`, `.f3d`) alongside tool-independent `.step` files and turnkey PCBWay fabrication packages (Gerbers, drill, BOM, CPL, finish drawings).
 - Enclosure prototypes run first in low-cost MJF PA12 black nylon (after narrowing 8 concept prototypes) before locking CNC aluminum and Weighted Base machining.
+- **Blender vs. Fusion 360 Boundary:** Headless **Blender Cycles** (Python CLI, Apple Silicon Metal GPU) owns Phase A millimeter-scale 3D mockups/visual iteration and Phase C frozen-`.step` 4K hero stills & 360° turntables; **Autodesk Fusion 360 + Fusion Electronics** remains the sole source of truth for manufacturable B-rep CAD (`.f3d`/`.step`, 2D CNC tolerance PDFs) and 4-layer ECAD (`.fsch`/`.fbrd`) sent to PCBWay.

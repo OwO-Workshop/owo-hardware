@@ -8,14 +8,16 @@ Evaluation of **Vizcom** (`vizcom.com` / `vizcom.ai`), **Autodesk Fusion 360 Nat
 
 | Question | Verdict |
 |---|---|
-| **Official Vizcom MCP / REST API / CLI?** | **None.** Vizcom has no official MCP server, no public developer REST API, no SDK, and no CLI. Only one unofficial community MCP exists (`wilsonreal747/vizcom-mcp`), which relies on session/internal auth and is too fragile for production automation. |
-| **Official Vizcom CAD Plugin?** | **Yes — Autodesk Fusion 360 only.** Official bidirectional add-in (`Utilities > Add-Ins > Vizcom` ↔ `Settings > Plugins`) pushes Fusion bodies into Vizcom as 3D layers and exports Vizcom Studio 3D layers back into Fusion as polygon meshes. No official LiveLink plugin for Blender or Rhino. |
+| **Official Vizcom MCP / REST API / CLI?** | **REJECTED / DROPPED.** Vizcom has no official MCP server, no public developer REST API, no SDK, and no CLI. Closed web workspace; only an unofficial community MCP (`wilsonreal747/vizcom-mcp`) exists using fragile session/internal auth. Dropped so agents can drive 100% of visual ideation & rendering headlessly. |
+| **Official Vizcom CAD Plugin?** | **Autodesk Fusion 360 only (not used — Vizcom dropped).** Bidirectional add-in (`Utilities > Add-Ins > Vizcom` ↔ `Settings > Plugins`) exists, with no official LiveLink for Blender or Rhino. Retained below for research completeness. |
 | **Why do Gemini renders drift across views?** | Pure 2D image models synthesize pixels in latent space with no 3D B-rep or metric camera matrix, re-hallucinating chamfers, bezel ratios, parting lines, and dock clearances on every camera change. |
-| **Recommended Pipeline** | **Phase A (Ideation):** Gemini for rapid 0→1 form divergence; optional Vizcom + Fusion plugin on rough CAD blockouts for CMF/silhouette refinement.<br>**Phase B (CAD & Multi-View Truth):** **Autodesk Fusion 360** `.f3d` + scripted **Local Render** (`RenderManager.rendering.startLocalRender` via `FusionMCPSample`) for zero-drift engineering views.<br>**Phase C (Hero / Gift-Grade Renders):** Export frozen `.step` to **Blender Cycles** (OpenCASCADE STEP Importer + scripted headless studio `.blend`) for $0, film-grade 4K stills and 360° turntables. Skip KeyShot (`$1,299/yr`) unless commercial ID volume justifies LiveLinking. |
+| **Recommended Pipeline (Locked)** | **Phase A (3D Mockups & Visual Iteration):** Headless **Blender Cycles (Python CLI, Apple Silicon Metal GPU)** — exact millimeter-scale 3D mockups (`75.0 × 56.6 mm` OwO Pad, `48.96 × 36.72 mm` 4:3 emissive AMOLED, real speaker/PR geometry, bead-blasted matte-black anodized aluminum, brushed brass weighted base, volumetric smoky-PC RGB Diffuser Rim), zero drift across front/3/4/rear/docked/detached/exploded/turntable views, 1 dedicated subagent per mockup.<br>**Phase B (Manufacturable CAD & ECAD):** **Autodesk Fusion 360 + Fusion Electronics** (parametric B-rep `.f3d`/`.step`, 2D CNC tolerance PDFs, 4-layer `.fsch`/`.fbrd` PCB, Fusion Local Render for engineering checks).<br>**Phase C (Final Hero & Marketing Renders):** Frozen Fusion `.step` imported back into our **Blender Cycles** studio rig for 4K hero stills & 360° turntables. |
 
 ---
 
-## 1. Vizcom: MCP, API, Integrations, Formats & Pricing
+## 1. Vizcom: MCP, API, Integrations, Formats & Pricing *(REJECTED / DROPPED)*
+
+> **Status: REJECTED / DROPPED.** Vizcom is a closed web workspace with no official MCP server, REST API, or CLI, so agents cannot drive it cleanly or reproducibly. Replaced in Phase A by headless **Blender Cycles** (Python CLI, Apple Silicon Metal GPU). The evaluation below is retained in the research record for rationale.
 
 ### 1.1 MCP Server, Public API & CLI Status
 
@@ -121,42 +123,41 @@ Models like **`gemini-3-pro-image`** operate in 2D image/latent space with **no 
 - Small mechanical features (recessed USB-C tongue clearance, magnetic dock parting line, passive radiator vent geometry, Diffuser Rim thickness) silently mutate between front, rear, and docked renders.
 
 Each tool class solves a fundamentally different phase of industrial design:
-1. **Gemini (`gemini-3-pro-image`)** — *0→1 Conceptual Divergence:* Instant, cheap exploration of silhouettes, vibes, screen UI concepts, and form metaphors. Zero CAD truth.
-2. **Vizcom** — *1→2 Form & CMF Refinement (Sketch/Mesh-Anchored):* Anchors AI rendering to a real 2D sketch or imported Fusion 3D blockout mesh, cutting macro proportion drift while rapidly testing finishes, lighting, and silhouette tweaks. Still **mesh/pixel-level**, never manufacturable `.step` geometry.
-3. **Fusion 360 Native Render & Blender Cycles** — *2→3 Engineering Truth & Hero Photorealism:* 100% mathematically locked to the exact PCBWay CNC/MJF `.f3d`/`.step` CAD assembly. Guaranteed zero geometric drift across every angle, docked/undocked state, exploded view, and 360° turntable.
+1. **Gemini (`gemini-3-pro-image`)** — *Historical 0→1 2D Exploration (superseded for multi-view mockups):* Useful only for rough mood/UI art ideas; cannot hold millimeter consistency across views.
+2. **Vizcom *(REJECTED / DROPPED)*** — *Closed Web AI/CMF Workspace:* Could anchor to an imported Fusion mesh blockout, but lacks an official MCP server, REST API, or CLI and never produces manufacturable `.step` solids. Dropped so agents can drive 100% of visual iteration headlessly.
+3. **Headless Blender Cycles (Phase A & Phase C)** — *Millimeter-Accurate 3D Mockups & Hero Photorealism:* Scripted Python CLI on Apple Silicon Metal GPU renders true metric solids (`75.0 × 56.6 mm` OwO Pad, `48.96 × 36.72 mm` 4:3 AMOLED, real speaker/PR geometry) with zero drift across every camera angle and state, then re-renders frozen Fusion `.step` exports at launch quality.
+4. **Fusion 360 + Fusion Electronics (Phase B)** — *Manufacturable B-rep CAD & ECAD Truth:* Exact parametric `.f3d`/`.step` enclosures, 2D CNC tolerance PDFs, 4-layer `.fsch`/`.fbrd` PCB, and `startLocalRender` engineering checks.
 
-### 3.2 Opinionated Recommended Pipeline for `OwO Terminal` + `OwO Pad`
+### 3.2 Opinionated Recommended Pipeline (Locked) for `OwO Terminal` + `OwO Pad`
 
 ```text
-Phase A: Ideation (0→1)          Phase B: Exact CAD (1→2)             Phase C: Hero Renders (2→3)
-┌─────────────────────────┐      ┌──────────────────────────────┐     ┌──────────────────────────────┐
-│ Gemini (3-pro-image)    │      │ Autodesk Fusion 360 (.f3d)   │     │ Blender Cycles (Headless)    │
-│ • Broad silhouettes     │ ───► │ • Exact PCB/USB/magnet CAD   │ ──► │ • Frozen .step import        │
-│ • Avatar State UI ideas │      │ • Fusion Local Render API    │     │ • Studio .blend material rig │
-│                         │      │   (via FusionMCPSample)      │     │ • 4K stills + 360° turntable │
-│ Optional: Vizcom +      │ ◄──► │ • Zero-drift multi-view DFM  │     │ • $0 cost, 100% reproducible │
-│ Fusion Plugin (blockout │      │   plates (emissive OLED fix) │     └──────────────────────────────┘
-│ CMF/seam exploration)   │      └──────────────────────────────┘
-└─────────────────────────┘
+Phase A: 3D Mockups (0→1)           Phase B: Manufacturable CAD/ECAD (1→2)    Phase C: Hero Renders (2→3)
+┌──────────────────────────────┐    ┌───────────────────────────────────┐    ┌──────────────────────────────┐
+│ Headless Blender Cycles      │    │ Autodesk Fusion 360 + Electronics │    │ Blender Cycles Studio Rig    │
+│ • Python CLI (Metal GPU)     │ ─► │ • Parametric B-rep (.f3d / .step) │ ─► │ • Frozen Fusion .step import │
+│ • Exact mm mockups (0 drift) │    │ • 2D CNC tolerance PDFs           │    │ • 4K hero stills             │
+│ • 1 subagent per mockup      │    │ • 4-layer PCB (.fsch / .fbrd)     │    │ • 360° MP4 turntables        │
+│ • Front/3/4/rear/docked/exp. │    │ • Fusion Local Render checks      │    │ • $0 cost, 100% reproducible │
+└──────────────────────────────┘    └───────────────────────────────────┘    └──────────────────────────────┘
 ```
 
-#### Phase A — Rapid Silhouette, Magnetic Dock & CMF Ideation
-- **Use Gemini (`gemini-3-pro-image`)** for fast, parallel agent-driven divergence (exploring terminal silhouettes, docked `OwO Pad` ergonomics, and screen Avatar State graphics). Accept geometric variance here—never waste iterations trying to force CAD-exact turnarounds from a 2D generator.
-- **Use Vizcom selectively (optional accelerator, not mandatory):** Once a candidate silhouette is blocked out as a rough 5-minute solid in Fusion 360, push the blockout via the **official Vizcom Autodesk Fusion plugin** (`Utilities > Add-Ins > Vizcom`) to test chamfer language, magnetic dock seam hiding, Diffuser Rim glow balance, and matte-black/brass CMF variations without building shaders yet. Start on Vizcom **Starter (Free)**; only pay for **Pro (`$49/mo`)** during an active 1–2 month ID sprint if you need 4K exports, batch 6-view Free View, or 3D mesh export. **Do not install unofficial Vizcom MCP wrappers.**
+#### Phase A — Headless Blender Cycles 3D Mockups & Visual Iteration
+- **Tool Choice:** Headless **Blender Cycles (Python CLI, Apple Silicon Metal GPU)** on the Mac mini. Vizcom is dropped (no official MCP/REST API/CLI) and 2D Gemini image generation is bypassed for multi-view hardware mockups.
+- **Exact Millimeter-Scale Mockups (Zero Drift):** Scripted Blender Python scenes lock true hardware dimensions from the start (`75.0 × 56.6 mm` **OwO Pad** matching Wooting UwU Stealth footprint, `48.96 × 36.72 mm` `4:3` `600×450` emissive `RM690B0` AMOLED active area, real speaker + passive radiator geometry, bead-blasted matte-black anodized aluminum shell, brushed brass **Weighted Base**, and volumetric smoky-polycarbonate RGB **Diffuser Rim**).
+- **Multi-View & Subagent Execution:** Every mockup renders deterministically across **front**, **3/4**, **rear**, **docked**, **detached**, **exploded**, and **360° turntable** views with zero geometric drift, following our strict **`1 dedicated subagent per mockup`** rule.
 
-#### Phase B — Exact Manufacturable CAD & Zero-Drift Multi-View Reviews
-- **Single Source of Truth:** Build all manufacturable enclosures, **Weighted Base**, **Diffuser Rim**, **Sealed Acoustic Chamber**, magnetic/USB-C **Hidden Coupling**, and **Single Motherboard** 3D PCB in **Autodesk Fusion 360** (`.f3d`).
-- **Automated Multi-View Rendering:** Use **Fusion 360 Local Render** (`design.renderManager.rendering.startLocalRender`) scripted via `AutodeskFusion360/FusionMCPSample` (`execute_api_script`) against a locked set of named cameras (`hero_3q`, `front_ortho`, `rear_io`, `docked_side`, `undocked_coupling`, `exploded_bom`).
+#### Phase B — Manufacturable CAD & ECAD (`Autodesk Fusion 360 + Fusion Electronics`)
+- **Single Source of Truth:** Translate the locked mockup into parametric B-rep solids (`.f3d` / `.step`) and 2D CNC tolerance PDFs for enclosures, **Weighted Base**, **Diffuser Rim**, **Sealed Acoustic Chamber**, front **Magnetic Pogo Dock**, and rear Port 1 coupling, alongside the 4-layer **Single Motherboard** (`.fsch` / `.fbrd`) in **Fusion Electronics** targeting PCBWay.
+- **Automated Engineering Checks:** Use **Fusion 360 Local Render** (`design.renderManager.rendering.startLocalRender`) scripted via `AutodeskFusion360/FusionMCPSample` (`execute_api_script`) against locked engineering cameras to verify clearances and DFM before freezing a revision.
   - Always use the **Split Face + Emissive Appearance** texture workflow for the `RM690B0` AMOLED (never Decals).
-  - Skip Autodesk Cloud Rendering Flex Tokens during iteration—local renders on Apple Silicon/desktop hardware are free and deterministic.
+  - Skip Autodesk Cloud Rendering Flex Tokens during iteration—local renders are free and deterministic.
 
-#### Phase C — Gift-Grade Photoreal Marketing & Launch Renders
-- **Tool Choice:** **Blender Cycles** (`$0`) over KeyShot (`$1,299/yr`). For an open-source hardware project targeting Wooting-grade industrial presentation, KeyShot's annual license is hard to justify when Blender Cycles equals or exceeds its photorealism and can be committed to the repo as a reproducible script + `.blend` studio rig.
+#### Phase C — Final Hero & Marketing Renders
+- **Tool Choice:** Frozen Fusion **`.step`** exports imported back into our **Blender Cycles** studio rig (`$0`, no KeyShot `$1,299/yr` license needed).
 - **Workflow on Frozen Revisions (`revA`, `revB`, `v1.0`):**
   1. Export exact assembly **`.step`** from Fusion 360 (clean component hierarchy: `shell_6061`, `weighted_base_brass`, `diffuser_rim_pc`, `oled_emitter`, `oled_cover_glass`, `owo_pad_body`, `keycaps`).
-  2. Import via Blender's **OpenCASCADE STEP Importer** into a reusable studio `.blend` template containing pre-tuned Cycles shaders (micro-beaded matte-black anodized 6061, anisotropic brushed brass, volumetric smoky PC + internal `SK6812` RGB emitters, emissive `600×450` OLED behind glossy Fresnel cover glass, matte desk surface).
-  3. Run `blender --background studio.blend --python scripts/render_release.py` to output matched 4K hero shots (docked + undocked + dark-desk RGB glow + exploded view) and a smooth 360° MP4 turntable with zero geometric drift.
-- **When to reconsider KeyShot:** Only if `OwO Terminal` scales into a commercial hardware line with a dedicated ID team updating Fusion geometry daily and needing real-time LiveLink hero renders faster than re-running a `.step` → Blender script.
+  2. Import via Blender's **OpenCASCADE STEP Importer** into the studio `.blend` template (micro-beaded matte-black anodized 6061, anisotropic brushed brass, volumetric smoky PC + internal `SK6812` RGB emitters, emissive `600×450` OLED behind glossy Fresnel cover glass, matte desk surface).
+  3. Run `blender --background studio.blend --python scripts/render_release.py` (Apple Silicon Metal GPU) to output matched 4K hero stills (docked + detached + dark-desk RGB glow + exploded view) and 360° MP4 turntables with zero geometric drift.
 
 ---
 
