@@ -1,6 +1,6 @@
 # OwO Terminal & OwO Pad — v1 Technical Specification
 
-Status: Draft v1.1 (locked architecture baseline — updated per ADR-0007)
+Status: Draft v1.2 (locked architecture baseline — updated per ADR-0008)
 
 ## 1. Product Vision & Goals
 
@@ -105,20 +105,29 @@ The schematic and PCB layout are partitioned into cleanly decoupled functional s
 
 ## 5. Mechanical, Enclosure & Industrial Design
 
-### 5.1 Materials & Finish (PCBWay Turnkey)
+### 5.1 Locked Industrial Design Envelope — Cyberdeck Wedge (ADR-0008)
 
-- **Production main housings (OwO Terminal & OwO Pad):** CNC-machined 6061 aluminum, fine bead-blasted, matte-black anodized so both halves share one cohesive industrial language and also harmonize with the matte-black **Wooting UwU Stealth** (`75.00 × 56.60 × 20.00 mm`).
-- **Early structural prototypes:** MJF PA12 black nylon (PCBWay) for rapid dimensional, acoustic, and **Hidden Coupling** / **Magnetic Pogo Dock** iteration before committing CNC tooling.
-- **Weighted Base:** CNC-machined brass or stainless steel bottom plate adding low-center-of-gravity heft so keypresses never shift the docked assembly.
-- **Diffuser Rim:** Thin smoky-translucent polycarbonate rim/base diffuser (or rear light-pipe) sandwiched between the anodized aluminum shell and **Weighted Base**, casting uniform **Ambient RGB** underglow onto the desk without breaking the **Sealed Acoustic Chamber**.
-- **Desk interface:** Custom recessed matte-black silicone foot pad bonded flush into the **Weighted Base**.
+The v1 mechanical envelope locks **Concept B — Cyberdeck Wedge** (`docs/adr/0008-cyberdeck-wedge-industrial-design.md`, `docs/mockups/02-cyberdeck-wedge/`):
 
-### 5.2 Hidden Coupling, Magnetic Pogo Dock & Concept Validation
+- **OwO Terminal dimensions:** `78.0 mm` (W) × `86.0 mm` (D) × `20.0 mm` front → `58.0 mm` rear (H), rising along a `35.0°` reclined display plane (`66.25 mm` slope) to a flat `58.0 mm` rear crown (`Y = 55.07–86.0 mm`).
+- **Combined docked footprint:** Mates flush at its `20.0 mm` front dock wall to **OwO Pad** (`75.0 × 56.6 × 20.0 mm`, `28.2 mm` XDA keycap tops) for a continuous `78.0 × 142.6 × 58.0 mm` desktop wedge; bottom edge of the AMOLED cover glass sits at `Z = 29.43 mm` to clear the keycaps at desk eye levels.
+- **Display & flank detailing:** `51.56 × 38.72 mm` cover glass inset flush into a `0.65 mm` CNC pocket on the `35.0°` deck; precision-milled horizontal CNC flank ribs (`2.0 mm` tall × `1.6 mm` deep stadium slots, `4.7 mm` pitch, `≥ 2.0 mm` internal backing wall); zero external buttons, switches, or knobs.
+- **Horizontal motherboard & sealed acoustic cavity:** A flat lower PCB bay (`~68 × 72 × 7.5 mm` envelope) sits beneath an airtight acoustic isolation bulkhead, leaving `~112 cm³` (`110–115 cm³` / `0.112 L`, inside the `0.10–0.15 L` `DMA45-4` + passive radiator band) behind a 16-slot CNC rear acoustic grille (`Z = 22.0–50.0 mm`), with `2×` recessed rear USB-C ports at `X = ±14.0 mm, Z = 12.6 mm`.
 
-- **Front Magnetic Pogo Dock (OwO Pad primary):** Recessed front alignment pocket with opposing N52 magnets and a 4-pin spring pogo header (`5V`, `D-`, `D+`, `GND`, Hub Port 4) that snaps **OwO Pad** flush against **OwO Terminal** with zero visible cables and zero connector strain during typing.
-- **Rear Hub Port 1 USB-C (UwU Stealth & generic USB-C compatibility):** Rear downstream USB-C port paired with an optional clean underside cable pass-through groove so a **Wooting UwU Stealth** (or any third-party USB-C keypad/peripheral) can dock neatly in front of **OwO Terminal**.
+### 5.2 Materials & Finish (PCBWay Turnkey)
+
+- **Production main housings (OwO Terminal & OwO Pad):** CNC-machined 6061-T6 aluminum, fine bead-blasted, Type II matte-black anodized so both halves share one cohesive cyberdeck aesthetic and also harmonize with the matte-black **Wooting UwU Stealth** (`75.00 × 56.60 × 20.00 mm`).
+- **Early structural prototypes:** MJF PA12 black nylon (PCBWay) for rapid dimensional, acoustic (`DMA58-PR` vs. `DMA45-PR` rear-wall fitment), and **Hidden Coupling** / **Magnetic Pogo Dock** iteration before committing CNC tooling.
+- **Weighted Base:** CNC-machined `C36000` satin-brass (or stainless steel) bottom plate (`4.5 mm` thick on **OwO Terminal** with `1.0 mm` bottom / `0.55 mm` top chamfers; `3.5 mm` on **OwO Pad**) adding low-center-of-gravity heft so keypresses never shift the docked assembly.
+- **Diffuser Rim:** Thin smoky-translucent polycarbonate rim (`2.5 mm` high, `76.8 × 84.8 mm` on **OwO Terminal** with `0.6 mm` inset architectural reveal; `2.2 mm` on **OwO Pad**) sandwiched between the anodized aluminum shell and **Weighted Base**, casting uniform **Ambient RGB** underglow onto the desk without breaking the **Sealed Acoustic Chamber**.
+- **Desk interface:** Custom recessed matte-black silicone foot pad (`1.0 mm` desk gap) bonded flush into the **Weighted Base**, concealing bottom M2.5 fasteners.
+
+### 5.3 Hidden Coupling & Magnetic Pogo Dock
+
+- **Front Magnetic Pogo Dock (OwO Pad primary):** `1.0 mm` recessed front CNC alignment step (`73.4 × 10.6 mm`) and `Z = 14.8 mm` docking centerline housing opposing `Ø6.0 mm` N52 alignment magnets (`X = ±22.0 mm`) and a 4-pin spring-loaded `Mill-Max` pogo header (`5V`, `D-`, `D+`, `GND`, `2.54 mm` pitch, Hub Port 4) that snaps **OwO Pad** flush against **OwO Terminal** with zero visible cables and zero connector strain during typing.
+- **Rear Hub Port 1 USB-C (UwU Stealth & generic USB-C compatibility):** Rear downstream USB-C port (`X = +14.0 mm, Z = 12.6 mm`) paired with an optional clean underside cable pass-through groove so a **Wooting UwU Stealth** (or any third-party USB-C keypad/peripheral) can dock neatly in front of **OwO Terminal**.
 - **RF clearance:** Enclosure design preserves an unobstructed RF window or non-shielded aperture aligned with the `ESP32-S3-WROOM-1` PCB antenna for optional Wi-Fi/BLE.
-- **Validation path:** Final form factor, viewing angle, **Diffuser Rim** underglow framing, and dual docking geometry are narrowed through concept prototypes (`docs/concepts/README.md`) followed by dedicated MJF PA12 mechanical prototypes before CNC sign-off.
+- **Prototyping & DFM reference:** Parametric geometry and datum coordinates live in `docs/mockups/02-cyberdeck-wedge/` (`NOTES.md` and `hardware/mockups/02-cyberdeck-wedge/build_mockup.py`), progressing through MJF PA12 mechanical verification in `#8` before CNC sign-off.
 
 ---
 
