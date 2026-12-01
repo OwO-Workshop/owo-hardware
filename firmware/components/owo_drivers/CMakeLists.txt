@@ -1,0 +1,23 @@
+idf_component_register(
+    SRCS
+        "src/rm690b0_qspi_drv.c"
+        "src/max98357_i2s_drv.c"
+        "src/sk6812_rmt_drv.c"
+        "src/usb_cdc_drv.c"
+        "src/storage_esp_drv.c"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        owo_core
+        driver
+        esp_driver_gpio
+        esp_driver_i2c
+        esp_driver_i2s
+        esp_driver_rmt
+        esp_driver_spi
+        esp_timer
+        esp_tinyusb
+        nvs_flash
+        spiffs
+        esp_wifi
+)
