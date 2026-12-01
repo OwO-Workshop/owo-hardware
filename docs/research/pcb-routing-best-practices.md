@@ -10,9 +10,9 @@
 
 ---
 
-## 1. The Six Mandatory `OwO` ECAD Guiding Rules
+## 1. The Seven Mandatory `OwO` ECAD Guiding Rules
 
-Every schematic sheet, custom part, and `.fbrd` layout in `OwO` MUST enforce all six rules below without exception:
+Every schematic sheet, custom part, and `.fbrd` layout in `OwO` MUST enforce all seven rules below without exception:
 
 1. **Local bulk + high-frequency decoupling at every power entry:**
    - Place a **`1 µF` to `10 µF` ceramic capacitor** immediately beside every power entry / supply pin on ICs and IOs, paired with a **`100 nF` high-frequency bypass capacitor** wherever the component datasheet specifies (e.g., `ESP32-S3`, `USB2514B`, `CP2102N`, `RP2040`, `MAX98357A`, `LM27762`, `TPS562201`, `TPS7A2033`, `TPS2553`, `TPS2116`, `TS3USB221A`, `SN74LV1T34`, `DRV5032`, `SK6812MINI-E`).
@@ -48,6 +48,10 @@ Every schematic sheet, custom part, and `.fbrd` layout in `OwO` MUST enforce all
    - Maintain **one** project-owned Fusion Electronics library **`OwO-Custom-Parts.flbr`** inside the unified Fusion project **`OwO`** (`OwO/Libraries/`, committed under `hardware/ecad/libraries/`).
    - Every part used in `OwO Terminal/` and `OwO Pad/` MUST live in `OwO-Custom-Parts.flbr` and be verified pin-for-pin against the official manufacturer datasheet (schematic symbol, land pattern, solder paste aperture, courtyard, and 3D STEP model).
    - **Forbidden:** Generic off-the-shelf or community library parts (`GPLIB_*`, generic EAGLE libraries, EasyEDA/SnapEDA unverified community footprints). The **only** permitted external imports are official packages supplied directly by the component manufacturer (TI, Microchip, Espressif, Analog Devices, Hirose, GCT, Mill-Max, Same Sky, ST, TDK, Cherry) and still verified pin-for-pin before promotion into `OwO-Custom-Parts.flbr`.
+7. **Datasheet reference schematics + aggressive passive BOM consolidation (R/C/L):**
+   - **Reference schematics first:** Always start every sub-block from the IC's official datasheet reference schematic (including recommended decoupling, bootstrap, charge-pump, termination, pull-up, and reset networks alongside Rule 1's `1–10 µF` power-entry decoupling).
+   - **Minimize unique BOM SKUs & PCBA feeder reels:** Across BOTH **OwO Terminal** and **OwO Pad**, aggressively consolidate resistor, capacitor, and inductor values to the smallest possible set of shared Tier-1 parts. Snap non-critical pull-ups, pull-downs, RC timers, LED/damping resistors, and bypass/bulk capacitors to shared standard values already on the BOM (for example, if the board already carries `10 kΩ` or `4.0 kΩ` and a non-critical bias calls for `4.1 kΩ`, reuse the shared BOM value instead of introducing a new feeder reel).
+   - **Exact set-points only where the datasheet requires them:** Only introduce a dedicated `1%` value where an IC datasheet requires a precision threshold or ratio—such as `USB-C CC 5.1 kΩ`, `USB2514B RBIAS 12.0 kΩ 1%`, `TPS562201` / `LM27762` / `TPS2116` feedback dividers, `CP2102N` `VBUS` divider, or `TPS2553` `R_ILIM`—and even there, select standard E24/E96 ratios that reuse existing BOM resistor values whenever the resulting voltage or current limit remains well inside spec. (Examples already locked across OwO: `18 pF` C0G shared between Terminal `24 MHz` and Pad `12 MHz` crystals; `100 nF 0603` X7R universal HF bypass; `1 µF` / `4.7 µF` / `10 µF` shared MLCC ladder; `10 kΩ 0603` universal pull-up/pull-down; `3× TPS2553DBVR`, `5× USBLC6-2SC6`, `3× MMBT3904LT1G`, `3× GCT USB4105-GF-A`, and `2× TPS7A2033PDBVR` shared across both boards.)
 
 ---
 
@@ -223,6 +227,7 @@ Run this sign-off before releasing any `.fbrd` to PCBWay (`#7`, `#11`):
 - [ ] **Rule 4 (3-Stage Integrity):** `L2 GND` is 100% solid and unbroken under every USB pair, QSPI bus, crystal, switcher, and I2S line (only void is Terminal `-X` RF keepout); every high-speed layer change has adjacent `GND` stitching vias (`≤ 0.8 mm`).
 - [ ] **Rule 5 (Verbose Naming):** Zero cryptic net, sheet, symbol, or test-point names; silkscreen labels are human-readable and clipped `≥ 0.15 mm` off all pads.
 - [ ] **Rule 6 (Custom Library):** 100% of components originate from `OwO/Libraries/OwO-Custom-Parts.flbr` (zero generic/community library parts), verified pin-for-pin against official datasheets with 3D STEP models attached.
+- [ ] **Rule 7 (Datasheet Schematics & Passive BOM Consolidation):** Every IC sub-block matches its official datasheet reference schematic, and all R/C/L values across OwO Terminal and OwO Pad are consolidated to the minimum unique BOM SKUs / PCBA feeder reels (unique `1%` values strictly justified by datasheet set-points).
 - [ ] **Impedance & High-Speed:** All `USB2_DIFF_90` pairs routed `0.24 / 0.15 mm` on L1 (`≥ 0.50 mm` pour clearance, `≤ 0.50 mm` skew, `USBLC6` straight-through zero stubs); `33 Ω` QSPI resistors within `5 mm` of `ESP32-S3`; `27 Ω` USB resistors within `3 mm` of `RP2040`; crystals `< 6 mm` with L1 `GND` guard ring and clear L3/L4 beneath.
 - [ ] **Switching, Audio & RF:** `TPS562201` `SW` node compact & `SPM4020T` `≥ 15 mm` from N52 magnets; `LM27762` `CFLY`/`CCP` loops `< 3 mm`; `MAX98357A` `OUTP`/`OUTN` wide differential pair to `SM02B-GHS-TB`; Terminal `-X` `9.5 × 23.0 mm` L1–L4 RF keepout 100% copper-free with shield-edge via fence.
 - [ ] **DRC & Gerber Verification:** Zero ERC errors, zero DRC errors against `hardware/ecad/rules/pcbway-4layer-1.6mm-enig.dru`, global (`3×`) + local (`2×` on `FH35C`, `USB2514B`, `RP2040`) fiducials present, and exported RS-274X Gerbers inspected in PCBWay's online viewer.
