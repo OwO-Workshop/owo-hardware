@@ -1,16 +1,17 @@
 """
 OwO Terminal S1 — "Pure 02 Slim Cyberdeck Wedge" (Speakerless, 78.0 x 58.0 x 47.0 mm)
 + Matching 2x1 Smooth-Top OwO Pad (78.0 x 40.0 x 20.0 mm)
-+ True 1:1 Real-Size LEGO Part 3298 (2x3 33 deg Rock Raiders Computer Slope) & Part 3069 (2x1 Smooth Tile)
++ True 1:1 Real-Size LEGO Part 3039 (2x2 45 deg Rock Raiders Computer Slope) & Part 3069 (2x1 Smooth Tile)
 Photorealistic Product Photography Renderer (Blender 5.2.1 LTS, Cycles METAL GPU).
 
 100%-buildable speakerless millimeter geometry (1 mm = 0.001 m):
   1. OwO Terminal S1 (78.0 W x 58.0 D x 47.0 H mm — ZERO speaker, ZERO rear speaker grille):
-       * 1.0 mm recessed black silicone desk foot (70 x 50 mm, Z = 0.0..1.0 mm)
-       * 4.0 mm exposed chamfered satin-brass C36000 Weighted Base (78 x 58 mm, Z = 1.0..5.0 mm)
-       * 2.2 mm smoky translucent PC Diffuser Rim (76.8 x 56.8 mm, 0.60 mm inset, Z = 5.0..7.2 mm)
-         casting crisp neon-teal -> warm-amber underglow onto the charcoal felt desk mat
-       * CNC bead-blasted matte-black anodized 6061-T6 aluminum shell (#16181C, Z = 7.2..47.0 mm):
+       * Shared laser-level lower plinth Z-stack (EXACT 0.00 mm step with OwO Pad):
+         - Z = 0.0..1.0 mm: 1.0 mm recessed black silicone desk foot (70 x 50 mm)
+         - Z = 1.0..4.5 mm: 3.5 mm exposed chamfered satin-brass C36000 Weighted Base (78 x 58 mm)
+         - Z = 4.5..6.7 mm: 2.2 mm smoky translucent PC Diffuser Rim (76.8 x 56.8 mm, 0.60 mm inset)
+           coplanar with OwO Pad forming ONE unbroken laser-level teal -> amber LED light bar!
+       * CNC bead-blasted matte-black anodized 6061-T6 aluminum shell (#16181C, Z = 6.7..47.0 mm):
          - 20.0 mm vertical front dock wall (Y = 0.0 mm)
          - Continuous unbroken 35.0 deg ramp (Y = 0.0..38.56 mm, Z = 20.0 -> 47.0 mm, 47.07 mm slope)
          - Smooth flat 19.44 mm top crown plateau (Y = 38.56..58.0 mm, Z = 47.0 mm)
@@ -29,15 +30,19 @@ Photorealistic Product Photography Renderer (Blender 5.2.1 LTS, Cycles METAL GPU
          an ultra-compact 78.0 x 98.0 x 47.0 mm (under 10 cm deep!)
        * Smooth flat top deck (zero studs), 3x matte-black XDA PBT keycaps at Y_keys = -22.5 mm
          (19.05 mm pitch, 28.20 mm rim / 27.60 mm dish), subtle teal/amber per-key glow.
-       * 1.0 mm silicone foot, 3.5 mm satin-brass plinth, 2.2 mm smoky PC Diffuser Rim.
+       * Exact coplanar lower plinth Z-stack matching OwO Terminal S1:
+         - Z = 0.0..1.0 mm: 1.0 mm recessed silicone foot (70 x 32 mm)
+         - Z = 1.0..4.5 mm: 3.5 mm chamfered satin-brass C36000 skirt (78 x 40 mm)
+         - Z = 4.5..6.7 mm: 2.2 mm smoky PC Diffuser Rim (76.8 x 38.8 mm)
        * Rear mating face (Y = 0): Mill-Max 399 targets (X = 0, Z = 14.8), N52 magnets (X = ±16.5),
          standalone rear USB-C (X = -26.0, Z = 10.0 mm).
-  3. True 1:1 Real-Size LEGO Part 3298 (2x3 33 deg Slope) + Part 3069 (2x1 Smooth Tile):
-       * Part 3298: exact 15.8 W x 23.8 D x 9.6 H mm, 1.6 mm front skirt, pure 33.0 deg slope
-         rising 8.0 mm over 12.32 mm, 11.48 mm flat back plateau with 2x real Ø4.8 x 1.8 mm studs
-         on 8.0 mm pitch (rear row), glossy Dark Bluish Grey ABS + printed Rock Raiders console!
+  3. True 1:1 Real-Size LEGO Part 3039 (2x2 45 deg Short Slope) + Part 3069 (2x1 Smooth Tile):
+       * Part 3039: exact 15.8 W x 15.8 D x 9.6 H mm, 1.6 mm front toe, pure 45.0 deg slope
+         rising 8.0 mm over 8.00 mm (11.31 mm slope face), 7.8 mm flat top plateau with 2x real
+         Ø4.8 x 1.8 mm studs on 8.0 mm pitch (rear row), glossy Dark Bluish Grey ABS + printed
+         Rock Raiders computer console!
        * Part 3069: exact 15.8 W x 7.8 D x 3.2 H mm glossy black smooth flat tile (ZERO studs!),
-         authentic subtle bottom perimeter pry groove, 0.2 mm real LEGO seam in front of 3298.
+         authentic subtle bottom perimeter pry groove, 0.2 mm real LEGO seam in front of 3039.
 
 Outputs (1280x720 PNG, 96 samples + OpenImageDenoise, AgX - Punchy, f/5.6 DoF):
   1. docs/slim-wedges/s01-pure-02-slim/01-hero-with-lego.png
@@ -103,6 +108,15 @@ KEY_Y = -22.5             # Locked 3-key centerline
 KEY_PITCH = 19.05
 KEY_TOP_Z = 28.20         # XDA keycap rim (dish center = 27.60 mm)
 
+# Shared Laser-Level Coplanar Plinth Z-Stack (IDENTICAL on OwO Terminal S1 & OwO Pad -> 0.00 mm step!)
+FOOT_Z0 = 0.0
+FOOT_Z1 = 1.0
+BRASS_Z0 = 1.0
+BRASS_Z1 = 4.5            # 3.5 mm chamfered satin-brass C36000 skirt on BOTH Terminal & Pad
+DIFFUSER_Z0 = 4.5
+DIFFUSER_Z1 = 6.7         # 2.2 mm smoky polycarbonate Diffuser Rim (exact Z = 4.5..6.7 mm coplanar!)
+SHELL_Z0 = 6.7            # Bead-blasted matte-black 6061 aluminum upper starts at exact Z = 6.7 mm
+
 # Shared Magnetic Pogo Dock & Rear I/O Datums
 POGO_Z = 14.8
 MAGNET_X = 16.5           # Keyed 2x Ø6x3 mm N52 magnets at X = ±16.5 mm
@@ -110,15 +124,17 @@ TERM_USBC_Z = 10.5        # Rear dual USB-C ports at X = ±14.0 mm, Z = 10.5 mm
 PAD_USBC_X = -26.0
 PAD_USBC_Z = 10.0
 
-# True 1:1 Real-Size LEGO Dimensions (mm): Part 3298 (2x3 33 deg Slope) + Part 3069 (2x1 Smooth Tile)
+# True 1:1 Real-Size LEGO Dimensions (mm): Part 3039 (2x2 45 deg Short Slope) + Part 3069 (2x1 Smooth Tile)
 LEGO_W = 15.8             # 2 studs wide (16.0 - 0.2 clearance)
-LEGO_3298_D = 23.8        # 3 studs deep (24.0 - 0.2 clearance)
-LEGO_3298_H = 9.6         # 1 standard LEGO brick = 3 plates
-LEGO_3298_SKIRT = 1.6     # Lower front vertical skirt
-LEGO_3298_DEG = 33.0
-LEGO_3298_RAD = math.radians(LEGO_3298_DEG)
-LEGO_3298_RUN = (LEGO_3298_H - LEGO_3298_SKIRT) / math.tan(LEGO_3298_RAD)  # 12.3189 mm
-LEGO_3298_SLOPE_LEN = (LEGO_3298_H - LEGO_3298_SKIRT) / math.sin(LEGO_3298_RAD)  # 14.6886 mm
+LEGO_3039_D = 15.8        # 2 studs deep (16.0 - 0.2 clearance)
+LEGO_3039_H = 9.6         # 1 standard LEGO brick = 3 plates
+LEGO_3039_TOE = 1.6       # Lower front vertical toe
+LEGO_3039_DEG = 45.0
+LEGO_3039_RAD = math.radians(LEGO_3039_DEG)
+LEGO_3039_RUN = (LEGO_3039_H - LEGO_3039_TOE) / math.tan(LEGO_3039_RAD)      # 8.0000 mm exact
+LEGO_3039_SLOPE_LEN = (LEGO_3039_H - LEGO_3039_TOE) / math.sin(LEGO_3039_RAD)  # 11.3137 mm exact
+LEGO_3039_PLATEAU_D = LEGO_3039_D - LEGO_3039_RUN                            # 7.8000 mm exact
+LEGO_3039_STUD_Y = LEGO_3039_RUN + LEGO_3039_PLATEAU_D * 0.5                 # 11.9000 mm exact
 LEGO_3069_D = 7.8         # 1 stud deep (8.0 - 0.2 clearance)
 LEGO_3069_H = 3.2         # 1 standard LEGO plate/tile height (ZERO studs!)
 LEGO_STUD_D = 4.8         # Real LEGO stud diameter
@@ -128,7 +144,7 @@ LEGO_GAP = 0.2            # Authentic inter-piece LEGO seam
 
 
 # ---------------------------------------------------------------------------
-# 1. Pure-Python High-Res PNG Generators (AMOLED S1 UI + LEGO 3298 Print)
+# 1. Pure-Python High-Res PNG Generators (AMOLED S1 UI + LEGO 3039 Print)
 # ---------------------------------------------------------------------------
 
 FONT_5X7 = {
@@ -475,13 +491,14 @@ def generate_amoled_texture(filepath):
     write_png(filepath, W, H, cv.buf)
 
 
-def generate_lego_3298_console_texture(filepath):
+def generate_lego_3039_console_texture(filepath):
     """
-    Authentic classic LEGO Rock Raiders Part 3298 (2x3 33 deg) Computer Console pad-print!
-    Base matches LEGO Dark Bluish Grey ABS (#4B5158 -> sRGB 75, 81, 88) with crisp printed
-    neon-teal radar screen, energy-crystal blip, telemetry bars, keypad, and hazard stripes.
+    Authentic classic LEGO Rock Raiders Part 3039 (2x2 45 deg) Computer Console pad-print!
+    Aspect-matched 568x400 (1.42:1 matching 14.8 x 10.4 mm slope face) on LEGO Dark Bluish Grey
+    ABS (#4B5158 -> sRGB 75, 81, 88) with crisp printed neon-teal radar screen, energy-crystal
+    blip, telemetry bars, keypad, and iconic yellow/black hazard stripes.
     """
-    S = 512
+    W, H = 568, 400
     DBG = (75, 81, 88)
     BLACK_INK = (18, 20, 24)
     NAVY_SCR = (10, 26, 36)
@@ -492,53 +509,53 @@ def generate_lego_3298_console_texture(filepath):
     SILVER = (176, 186, 196)
     WHITE = (242, 248, 252)
 
-    cv = PixelCanvas(S, S, bg=DBG)
+    cv = PixelCanvas(W, H, bg=DBG)
 
-    # Clean outer printed frame (authentic real LEGO 3298 pad print margin)
-    cv.draw_rounded_rect(30, 30, S - 30, S - 30, 16, BLACK_INK)
-    cv.draw_rounded_rect(42, 42, S - 42, S - 42, 10, (54, 60, 68))
+    # Clean outer printed frame (authentic real LEGO 3039 pad print margin)
+    cv.draw_rounded_rect(26, 22, W - 26, H - 22, 14, BLACK_INK)
+    cv.draw_rounded_rect(36, 32, W - 36, H - 32, 9, (54, 60, 68))
 
-    # Top-left circular radar screen
-    cv.draw_rounded_rect(60, 62, 274, 286, 12, NAVY_SCR)
-    rcx, rcy = 167, 174
-    cv.draw_ring(rcx, rcy, 82, 5, TEAL)
-    cv.draw_ring(rcx, rcy, 52, 3, (14, 138, 126))
-    cv.draw_ring(rcx, rcy, 24, 3, (14, 138, 126))
-    cv.fill_rect(rcx - 84, rcy - 2, rcx + 84, rcy + 2, (14, 138, 126))
-    cv.fill_rect(rcx - 2, rcy - 84, rcx + 2, rcy + 84, (14, 138, 126))
-    cv.draw_capsule(rcx, rcy, rcx + 56, rcy - 54, 4.0, LIME)
-    cv.draw_circle(rcx + 36, rcy - 32, 11, LIME)
-    cv.draw_circle(rcx + 36, rcy - 32, 5, WHITE)
-    cv.draw_circle(rcx - 42, rcy + 28, 8, YELLOW)
+    # Top-left circular radar screen (true 1:1 circle on 45 deg slope!)
+    cv.draw_rounded_rect(52, 46, 290, 232, 10, NAVY_SCR)
+    rcx, rcy = 171, 139
+    cv.draw_ring(rcx, rcy, 74, 5, TEAL)
+    cv.draw_ring(rcx, rcy, 46, 3, (14, 138, 126))
+    cv.draw_ring(rcx, rcy, 20, 3, (14, 138, 126))
+    cv.fill_rect(rcx - 76, rcy - 2, rcx + 76, rcy + 2, (14, 138, 126))
+    cv.fill_rect(rcx - 2, rcy - 76, rcx + 2, rcy + 76, (14, 138, 126))
+    cv.draw_capsule(rcx, rcy, rcx + 50, rcy - 48, 3.8, LIME)
+    cv.draw_circle(rcx + 32, rcy - 28, 10, LIME)
+    cv.draw_circle(rcx + 32, rcy - 28, 4.5, WHITE)
+    cv.draw_circle(rcx - 38, rcy + 24, 7.5, YELLOW)
 
-    # Top-right telemetry bars & crystal gauge
-    cv.draw_rounded_rect(294, 62, 452, 286, 12, NAVY_SCR)
+    # Top-right telemetry bars & energy crystal gauge
+    cv.draw_rounded_rect(308, 46, 516, 232, 10, NAVY_SCR)
     gauge_cols = [LIME, TEAL, TEAL, YELLOW, RED]
-    gauge_w = [122, 98, 130, 84, 60]
+    gauge_w = [156, 126, 168, 108, 76]
     for i, (gc, gw) in enumerate(zip(gauge_cols, gauge_w)):
-        gy = 82 + i * 38
-        cv.fill_rect(310, gy, 438, gy + 22, (24, 38, 48))
-        cv.fill_rect(310, gy, 310 + gw, gy + 22, gc)
+        gy = 62 + i * 32
+        cv.fill_rect(324, gy, 498, gy + 19, (24, 38, 48))
+        cv.fill_rect(324, gy, 324 + gw, gy + 19, gc)
 
     # Lower console keyboard / colorful LEGO indicator keys
-    cv.draw_rounded_rect(60, 304, 452, 396, 10, BLACK_INK)
+    cv.draw_rounded_rect(52, 246, 516, 314, 9, BLACK_INK)
     btn_colors = [TEAL, TEAL, YELLOW, YELLOW, RED, LIME, SILVER, SILVER]
     for i, bc in enumerate(btn_colors):
-        bx = 76 + i * 46
-        cv.draw_rounded_rect(bx, 318, bx + 34, 348, 5, bc)
+        bx = 66 + i * 56
+        cv.draw_rounded_rect(bx, 256, bx + 42, 279, 4, bc)
     for i in range(6):
-        bx = 76 + i * 61
-        cv.draw_rounded_rect(bx, 360, bx + 49, 384, 4, SILVER if i < 4 else TEAL)
+        bx = 66 + i * 74
+        cv.draw_rounded_rect(bx, 287, bx + 60, 305, 4, SILVER if i < 4 else TEAL)
 
     # Iconic LEGO Rock Raiders Yellow & Black Diagonal Hazard Stripe along bottom edge!
-    cv.fill_rect(44, 412, S - 44, 466, BLACK_INK)
-    for k in range(-1, 10):
-        sx = 52 + k * 48
-        poly = [(sx, 464), (sx + 24, 464), (sx + 40, 414), (sx + 16, 414)]
-        clipped = [(max(46, min(S - 46, px)), py) for (px, py) in poly]
+    cv.fill_rect(38, 324, W - 38, 366, BLACK_INK)
+    for k in range(-1, 12):
+        sx = 44 + k * 48
+        poly = [(sx, 364), (sx + 24, 364), (sx + 38, 326), (sx + 14, 326)]
+        clipped = [(max(40, min(W - 40, px)), py) for (px, py) in poly]
         cv.fill_poly(clipped, YELLOW)
 
-    write_png(filepath, S, S, cv.buf)
+    write_png(filepath, W, H, cv.buf)
 
 
 # ---------------------------------------------------------------------------
@@ -749,8 +766,8 @@ def make_lego_abs_material(name, base_linear, roughness=0.14, coat=0.35):
 
 
 def make_lego_printed_slope_material(tex_path):
-    """Pad-printed Rock Raiders console graphic on glossy Dark Bluish Grey LEGO ABS."""
-    mat = bpy.data.materials.new("LEGO_ABS_3298_Print")
+    """Pad-printed Rock Raiders console graphic on glossy Dark Bluish Grey LEGO ABS (Part 3039)."""
+    mat = bpy.data.materials.new("LEGO_ABS_3039_Print")
     nt = mat.node_tree
     nt.nodes.clear()
 
@@ -1347,46 +1364,48 @@ def build_owo_terminal_s01(mats, coll):
     # 1. Recessed 1.0 mm black silicone desk foot (70 x 50 mm, Z = 0.0..1.0 mm)
     make_chamfered_slab(
         "S01_Term_SiliconeFoot", width=70.0, depth=50.0,
-        z0=0.0, z1=1.08, radius=1.2, chamfer_bot=0.20,
+        z0=FOOT_Z0, z1=FOOT_Z1 + 0.08, radius=1.2, chamfer_bot=0.20,
         center_y=CY, mat=mats["silicone"], parent=root, coll=coll,
     )
 
-    # 2. 4.0 mm exposed chamfered satin-brass C36000 Weighted Base (78 x 58 mm, Z = 1.0..5.0 mm)
+    # 2. 3.5 mm exposed chamfered satin-brass C36000 Weighted Base (78 x 58 mm, Z = 1.0..4.5 mm)
+    #    EXACT COPLANAR match to OwO Pad brass skirt -> 0.00 mm step at dock seam!
     make_chamfered_slab(
         "S01_Term_BrassBase", width=W, depth=D,
-        z0=1.0, z1=5.0, radius=CORNER_R, chamfer_bot=0.70, chamfer_top=0.45,
+        z0=BRASS_Z0, z1=BRASS_Z1, radius=CORNER_R, chamfer_bot=0.70, chamfer_top=0.42,
         center_y=CY, mat=mats["brass"], parent=root, coll=coll,
     )
 
-    # 3. 2.2 mm smoky translucent PC Diffuser Rim (76.8 x 56.8 mm, Z = 5.0..7.2 mm)
+    # 3. 2.2 mm smoky translucent PC Diffuser Rim (76.8 x 56.8 mm, Z = 4.5..6.7 mm)
+    #    EXACT COPLANAR match to OwO Pad Diffuser Rim -> ONE unbroken laser-level RGB light bar!
     make_chamfered_slab(
         "S01_Term_DiffuserRim", width=W - 1.2, depth=D - 1.2,
-        z0=4.95, z1=7.25, radius=max(0.5, CORNER_R - 0.5),
+        z0=DIFFUSER_Z0 - 0.05, z1=DIFFUSER_Z1 + 0.05, radius=max(0.5, CORNER_R - 0.5),
         chamfer_bot=0.16, chamfer_top=0.16,
         center_y=CY, mat=mats["diffuser"], parent=root, coll=coll,
     )
     make_chamfered_slab(
         "S01_Term_RGB_Core", width=W - 3.6, depth=D - 3.6,
-        z0=5.30, z1=6.90, radius=0.6,
+        z0=DIFFUSER_Z0 + 0.30, z1=DIFFUSER_Z1 - 0.30, radius=0.6,
         center_y=CY, mat=mats["led_core"], parent=root, coll=coll,
     )
 
-    # 4. Bead-Blasted Matte-Black 6061-T6 Aluminum Upper Shell (Z = 7.2..47.0 mm)
+    # 4. Bead-Blasted Matte-Black 6061-T6 Aluminum Upper Shell (Z = 6.7..47.0 mm)
     #    - 20.0 mm vertical front dock wall (Y = 0.0)
     #    - Continuous unbroken 35.0 deg ramp (Y = 0.0..38.56, Z = 20.0..47.0 mm)
     #    - Smooth flat 19.44 mm top crown plateau (Y = 38.56..58.0, Z = 47.0 mm)
     shell = make_chamfered_slab(
         "S01_Term_AluminumShell", width=W, depth=D,
-        z0=7.2, z1=TERM_H, radius=CORNER_R,
-        chamfer_bot=0.35, chamfer_top=CNC_CHAMFER,
+        z0=SHELL_Z0, z1=TERM_H, radius=CORNER_R,
+        chamfer_bot=0.30, chamfer_top=CNC_CHAMFER,
         center_y=CY, mat=mats["al_black"], parent=root, coll=coll,
     )
 
     # Exact (Y, Z) profile with crisp 0.45 mm CNC crease chamfers at front skirt & top crown
     ch_s = 0.40
     yz_profile = [
-        (-2.0, 6.8),
-        (D + 2.0, 6.8),
+        (-2.0, SHELL_Z0 - 0.50),
+        (D + 2.0, SHELL_Z0 - 0.50),
         (D + 2.0, TERM_H + 1.0),
         (TERM_SLOPE_RUN + ch_s, TERM_H),
         (TERM_SLOPE_RUN - ch_s * math.cos(TERM_SLOPE_RAD), TERM_H - ch_s * math.sin(TERM_SLOPE_RAD)),
@@ -1635,37 +1654,37 @@ def build_owo_pad_2x1_smooth(mats, coll):
 
     W, D, CY = PAD_W, PAD_D, PAD_CY  # 78.0, 40.0, -20.0 mm
 
-    # 1. Recessed 1.0 mm silicone desk foot (70 x 32 mm)
+    # 1. Recessed 1.0 mm silicone desk foot (70 x 32 mm, Z = 0.0..1.0 mm)
     make_chamfered_slab(
         "S01_Pad_SiliconeFoot", width=70.0, depth=32.0,
-        z0=0.0, z1=1.08, radius=1.2, chamfer_bot=0.20,
+        z0=FOOT_Z0, z1=FOOT_Z1 + 0.08, radius=1.2, chamfer_bot=0.20,
         center_y=CY, mat=mats["silicone"], parent=rig, coll=coll,
     )
 
-    # 2. 3.5 mm satin-brass plinth (78 x 40 mm, Z = 1.0..4.5 mm)
+    # 2. 3.5 mm satin-brass plinth (78 x 40 mm, Z = 1.0..4.5 mm — coplanar w/ Terminal!)
     make_chamfered_slab(
         "S01_Pad_BrassBase", width=W, depth=D,
-        z0=1.0, z1=4.5, radius=CORNER_R, chamfer_bot=0.70, chamfer_top=0.42,
+        z0=BRASS_Z0, z1=BRASS_Z1, radius=CORNER_R, chamfer_bot=0.70, chamfer_top=0.42,
         center_y=CY, mat=mats["brass"], parent=rig, coll=coll,
     )
 
-    # 3. 2.2 mm smoky PC Diffuser Rim (76.8 x 38.8 mm, Z = 4.5..6.7 mm)
+    # 3. 2.2 mm smoky PC Diffuser Rim (76.8 x 38.8 mm, Z = 4.5..6.7 mm — coplanar w/ Terminal!)
     make_chamfered_slab(
         "S01_Pad_DiffuserRim", width=W - 1.2, depth=D - 1.2,
-        z0=4.45, z1=6.75, radius=max(0.5, CORNER_R - 0.5),
+        z0=DIFFUSER_Z0 - 0.05, z1=DIFFUSER_Z1 + 0.05, radius=max(0.5, CORNER_R - 0.5),
         chamfer_bot=0.16, chamfer_top=0.16,
         center_y=CY, mat=mats["diffuser"], parent=rig, coll=coll,
     )
     make_chamfered_slab(
         "S01_Pad_RGB_Core", width=W - 3.6, depth=D - 3.6,
-        z0=4.80, z1=6.40, radius=0.6,
+        z0=DIFFUSER_Z0 + 0.30, z1=DIFFUSER_Z1 - 0.30, radius=0.6,
         center_y=CY, mat=mats["led_core"], parent=rig, coll=coll,
     )
 
     # 4. Ultra-clean smooth-top matte-black bead-blasted 6061 aluminum upper (Z = 6.7..20.0 mm)
     pad_shell = make_chamfered_slab(
         "S01_Pad_AluminumShell", width=W, depth=D,
-        z0=6.7, z1=PAD_H, radius=CORNER_R,
+        z0=SHELL_Z0, z1=PAD_H, radius=CORNER_R,
         chamfer_bot=0.30, chamfer_top=CNC_CHAMFER,
         center_y=CY, mat=mats["al_black"], parent=rig, coll=coll,
     )
@@ -1739,7 +1758,7 @@ def build_owo_pad_2x1_smooth(mats, coll):
 
 
 # ---------------------------------------------------------------------------
-# 6. Build TRUE 1:1 Real-Size LEGO Part 3298 (2x3 33 deg Slope)
+# 6. Build TRUE 1:1 Real-Size LEGO Part 3039 (2x2 45 deg Short Slope)
 #    + Part 3069 (2x1 Smooth Flat Tile — ZERO STUDS!)
 # ---------------------------------------------------------------------------
 
@@ -1758,30 +1777,30 @@ def make_lego_stud(name, cx_mm, cy_mm, z_base_mm, mat, parent, coll=None):
     return stud
 
 
-def build_real_1to1_lego_3298_3069(mats, coll):
+def build_real_1to1_lego_3039_3069(mats, coll):
     """
     Exact 1:1 real-world millimeter LEGO pieces:
-      - Part 3298 (2x3 33.0 deg Rock Raiders Computer Slope): 15.8 W x 23.8 D x 9.6 H mm
-        * 1.6 mm front vertical skirt, pure 33.0 deg slope rising 8.0 mm over 12.32 mm,
-          11.48 mm flat top back plateau (Y = 12.32..23.8 mm)
-        * 2x real Ø4.8 x 1.8 mm LEGO studs on 8.0 mm pitch on rear stud row (X = ±4.0, Y = 19.9 mm)
-        * Glossy Dark Bluish Grey ABS + pad-printed Rock Raiders computer console on 33 deg slope!
+      - Part 3039 (2x2 45.0 deg Rock Raiders Short Slope): 15.8 W x 15.8 D x 9.6 H mm
+        * 1.6 mm front vertical toe, pure 45.0 deg slope rising 8.0 mm over 8.00 mm (11.31 mm
+          slope face), 7.80 mm flat top plateau (Y = 8.0..15.8 mm)
+        * 2x real Ø4.8 x 1.8 mm LEGO studs on 8.0 mm pitch on top plateau (X = ±4.0, Y = 11.9 mm)
+        * Glossy Dark Bluish Grey ABS + pad-printed Rock Raiders computer console on 45 deg slope!
       - Part 3069 (2x1 Glossy Black Smooth Flat Tile — ZERO STUDS!): 15.8 W x 7.8 D x 3.2 H mm
-        * Directly in front of Part 3298 with authentic 0.2 mm LEGO seam (Y = -8.0..-0.2 mm)
-        * Authentic subtle LEGO bottom perimeter groove (0.25 mm inset x 0.55 mm tall)
-    Combined 1:1 footprint = 15.8 W x 31.8 D x 9.6 H mm (11.4 mm to rear stud tops).
+        * Directly in front of Part 3039 with authentic 0.2 mm LEGO seam (Y = -8.0..-0.2 mm)
+        * Authentic subtle LEGO bottom perimeter groove (0.24 mm inset x 0.55 mm tall)
+    Combined 1:1 footprint = 15.8 W x 23.8 D x 9.6 H mm (11.4 mm to rear stud tops).
     """
-    lego_root = bpy.data.objects.new("LEGO_3298_3069_Root", None)
+    lego_root = bpy.data.objects.new("LEGO_3039_3069_Root", None)
     link_obj(lego_root, coll=coll)
 
-    # --- A. LEGO Part 3298: 2x3 33.0 deg Rock Raiders Computer Slope (Y = 0.0..23.8 mm) ---
+    # --- A. LEGO Part 3039: 2x2 45.0 deg Rock Raiders Computer Short Slope (Y = 0.0..15.8 mm) ---
     w = LEGO_W               # 15.8 mm
-    d = LEGO_3298_D          # 23.8 mm
-    h = LEGO_3298_H          # 9.6 mm
-    lip = LEGO_3298_SKIRT    # 1.6 mm
-    run = LEGO_3298_RUN      # 12.3189 mm -> exact 33.0 deg slope!
+    d = LEGO_3039_D          # 15.8 mm
+    h = LEGO_3039_H          # 9.6 mm
+    lip = LEGO_3039_TOE      # 1.6 mm
+    run = LEGO_3039_RUN      # 8.0000 mm -> exact 45.0 deg slope + 7.80 mm top plateau!
 
-    yz_3298 = [
+    yz_3039 = [
         (0.0, 0.0),
         (d, 0.0),
         (d, h),
@@ -1789,9 +1808,9 @@ def build_real_1to1_lego_3298_3069(mats, coll):
         (0.0, lip),
     ]
     bm = bmesh.new()
-    v_l = [bm.verts.new((-w * 0.5 * MM, y * MM, z * MM)) for (y, z) in yz_3298]
-    v_r = [bm.verts.new((+w * 0.5 * MM, y * MM, z * MM)) for (y, z) in yz_3298]
-    n = len(yz_3298)
+    v_l = [bm.verts.new((-w * 0.5 * MM, y * MM, z * MM)) for (y, z) in yz_3039]
+    v_r = [bm.verts.new((+w * 0.5 * MM, y * MM, z * MM)) for (y, z) in yz_3039]
+    n = len(yz_3039)
     for i in range(n):
         ni = (i + 1) % n
         bm.faces.new((v_l[i], v_l[ni], v_r[ni], v_r[i]))
@@ -1800,29 +1819,29 @@ def build_real_1to1_lego_3298_3069(mats, coll):
     bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.09 * MM, segments=2, affect="EDGES", clamp_overlap=True)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 
-    mesh_3298 = bpy.data.meshes.new("LEGO_3298_Slope33")
-    bm.to_mesh(mesh_3298)
+    mesh_3039 = bpy.data.meshes.new("LEGO_3039_Slope45")
+    bm.to_mesh(mesh_3039)
     bm.free()
-    obj_3298 = bpy.data.objects.new("LEGO_3298_Slope33", mesh_3298)
-    obj_3298.data.materials.append(mats["lego_dbg"])
-    finalize_cad_shading(obj_3298, 30.0)
-    link_obj(obj_3298, parent=lego_root, coll=coll)
+    obj_3039 = bpy.data.objects.new("LEGO_3039_Slope45", mesh_3039)
+    obj_3039.data.materials.append(mats["lego_dbg"])
+    finalize_cad_shading(obj_3039, 30.0)
+    link_obj(obj_3039, parent=lego_root, coll=coll)
 
-    # 2x Real LEGO Studs on Part 3298 rear stud row (X = ±4.0 mm, Y = 19.9 mm, Z = 9.6..11.4 mm)
+    # 2x Real LEGO Studs on Part 3039 7.8 mm top plateau (X = ±4.0 mm, Y = 11.9 mm, Z = 9.6..11.4 mm)
     for sx in (-LEGO_STUD_PITCH * 0.5, +LEGO_STUD_PITCH * 0.5):
         make_lego_stud(
-            f"LEGO_3298_Stud_{'L' if sx < 0 else 'R'}",
-            cx_mm=sx, cy_mm=19.9, z_base_mm=h,
+            f"LEGO_3039_Stud_{'L' if sx < 0 else 'R'}",
+            cx_mm=sx, cy_mm=LEGO_3039_STUD_Y, z_base_mm=h,
             mat=mats["lego_dbg"], parent=lego_root, coll=coll,
         )
 
-    # Crisp pad-printed Rock Raiders computer-console graphic flush on the 33.0 deg slope!
-    # Slope face spans X ∈ [-7.9, +7.9], length = 14.69 mm -> print 14.8 x 13.7 mm
+    # Crisp pad-printed Rock Raiders computer-console graphic flush on the 45.0 deg slope!
+    # Slope face spans X ∈ [-7.9, +7.9], length = 11.31 mm -> print 14.8 x 10.4 mm (1.423:1)
     print_w = 14.8
-    print_h = 13.7
+    print_h = 10.4
     slope_mid_y = run * 0.5
     slope_mid_z = lip + (h - lip) * 0.5
-    n_s = Vector((0.0, -math.sin(LEGO_3298_RAD), math.cos(LEGO_3298_RAD)))
+    n_s = Vector((0.0, -math.sin(LEGO_3039_RAD), math.cos(LEGO_3039_RAD)))
 
     bm_p = bmesh.new()
     uv_layer = bm_p.loops.layers.uv.new("UVMap")
@@ -1836,13 +1855,13 @@ def build_real_1to1_lego_3298_3069(mats, coll):
     for loop, uv in zip(pface.loops, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]):
         loop[uv_layer].uv = uv
     bmesh.ops.recalc_face_normals(bm_p, faces=bm_p.faces)
-    pmesh = bpy.data.meshes.new("LEGO_3298_RockRaidersPrint")
+    pmesh = bpy.data.meshes.new("LEGO_3039_RockRaidersPrint")
     bm_p.to_mesh(pmesh)
     bm_p.free()
-    pobj = bpy.data.objects.new("LEGO_3298_RockRaidersPrint", pmesh)
+    pobj = bpy.data.objects.new("LEGO_3039_RockRaidersPrint", pmesh)
     ppos = Vector((0.0, slope_mid_y, slope_mid_z)) + n_s * 0.025
     pobj.location = (ppos.x * MM, ppos.y * MM, ppos.z * MM)
-    pobj.rotation_euler = Euler((LEGO_3298_RAD, 0.0, 0.0), "XYZ")
+    pobj.rotation_euler = Euler((LEGO_3039_RAD, 0.0, 0.0), "XYZ")
     pobj.data.materials.append(mats["lego_print"])
     link_obj(pobj, parent=lego_root, coll=coll)
 
@@ -1881,7 +1900,7 @@ def build_real_1to1_lego_3298_3069(mats, coll):
     finalize_cad_shading(obj_3069, 28.0)
     link_obj(obj_3069, parent=lego_root, coll=coll)
 
-    return lego_root, [obj_3298, obj_3069]
+    return lego_root, [obj_3039, obj_3069]
 
 
 # ---------------------------------------------------------------------------
@@ -2055,7 +2074,7 @@ def setup_studio_lighting_and_world(scene):
         spread_deg=60.0,
     )
 
-    # 3. Clean Front-Right Fill Card (lights the 1:1 LEGO 3298 Rock Raiders print & glossy 3069 tile)
+    # 3. Clean Front-Right Fill Card (lights the 1:1 LEGO 3039 Rock Raiders print & glossy 3069 tile)
     fill_light = add_area_light(
         "Fill_RightCard",
         loc_mm=(295.0, -230.0, 155.0),
@@ -2427,29 +2446,41 @@ def main():
     scene = bpy.context.scene
 
     amoled_tex = os.path.join(TMP_DIR, "amoled_s01_slim35_1200x900.png")
-    lego_tex = os.path.join(TMP_DIR, "lego_3298_rockraiders_512x512.png")
+    lego_tex = os.path.join(TMP_DIR, "lego_3039_rockraiders_568x400.png")
     generate_amoled_texture(amoled_tex)
-    generate_lego_3298_console_texture(lego_tex)
+    generate_lego_3039_console_texture(lego_tex)
     print(f"[Texture] Generated AMOLED -> {amoled_tex}")
-    print(f"[Texture] Generated LEGO 3298 print -> {lego_tex}")
+    print(f"[Texture] Generated LEGO 3039 print -> {lego_tex}")
 
     mats = create_materials(amoled_tex, lego_tex)
 
     # Dedicated clean collections so Wave 2 can append 'S01_Pure02_Slim' cleanly!
     coll_product = get_or_create_collection("S01_Pure02_Slim")
-    coll_lego = get_or_create_collection("LEGO_3298_3069_Ref")
+    coll_lego = get_or_create_collection("LEGO_3039_3069_Ref")
     coll_env = get_or_create_collection("Studio_Environment")
 
     build_realistic_desk_environment(mats, coll=coll_env)
     term_root, term_shell, screen_obj, glass_obj, pogo_tips = build_owo_terminal_s01(mats, coll=coll_product)
     pad_rig, pad_shell, keycaps = build_owo_pad_2x1_smooth(mats, coll=coll_product)
     build_braided_usbc_cable(mats, coll=coll_env)
-    lego_root, lego_objs = build_real_1to1_lego_3298_3069(mats, coll=coll_lego)
+    lego_root, lego_objs = build_real_1to1_lego_3039_3069(mats, coll=coll_lego)
 
-    # Default hero desk placement for 1:1 LEGO 3298 + 3069 beside OwO Pad
-    lego_root.location = (66.0 * MM, -24.0 * MM, 0.0)
+    # Default hero desk placement for 1:1 LEGO 3039 + 3069 beside OwO Pad
+    lego_root.location = (68.0 * MM, -27.0 * MM, 0.0)
     lego_root.rotation_euler = (0.0, 0.0, math.radians(-24.0))
     bpy.context.view_layer.update()
+
+    # Verify exact 0.00 mm plinth & diffuser coplanarity between OwO Terminal S1 and OwO Pad
+    deps_check = bpy.context.evaluated_depsgraph_get()
+    def z_bounds_mm(obj_name):
+        vs = get_eval_world_verts(bpy.data.objects[obj_name], deps_check)
+        return (round(min(v.z / MM for v in vs), 3), round(max(v.z / MM for v in vs), 3))
+    print(
+        "[AUDIT] Coplanar Plinth Check (mm): "
+        f"Term_Brass={z_bounds_mm('S01_Term_BrassBase')}, Pad_Brass={z_bounds_mm('S01_Pad_BrassBase')}, "
+        f"Term_Diff={z_bounds_mm('S01_Term_DiffuserRim')}, Pad_Diff={z_bounds_mm('S01_Pad_DiffuserRim')}, "
+        f"Term_Shell_minZ={z_bounds_mm('S01_Term_AluminumShell')[0]}, Pad_Shell_minZ={z_bounds_mm('S01_Pad_AluminumShell')[0]}"
+    )
 
     lights = setup_studio_lighting_and_world(scene)
     configure_cycles_metal(scene, samples=samples, width=1280, height=720, exposure=-0.10)
@@ -2476,27 +2507,27 @@ def main():
         lights["side_bg"].hide_render = True
 
     # ------------------------------------------------------------------
-    # SHOT 1: 01-hero-with-lego.png — Dramatic 3/4 Hero + 1:1 LEGO 3298 & 3069
+    # SHOT 1: 01-hero-with-lego.png — Dramatic 3/4 Hero + 1:1 LEGO 3039 & 3069
     # ------------------------------------------------------------------
     if only is None or "1" in only:
         set_collection_visible(HAND_COLLECTION, False)
-        set_collection_visible("LEGO_3298_3069_Ref", True)
+        set_collection_visible("LEGO_3039_3069_Ref", True)
         reset_base_lights()
         lights["fill"].data.energy = 0.72
         lights["top"].data.energy = 0.56
         lights["rim"].data.energy = 2.6
         pad_rig.location = (0.0, 0.0, 0.0)
         pad_rig.rotation_euler = (0.0, 0.0, 0.0)
-        # Position LEGO 3298 + 3069 right onto the sharp f/5.6 focal arc beside OwO Pad!
-        lego_root.location = (64.0 * MM, -32.0 * MM, 0.0)
-        lego_root.rotation_euler = (0.0, 0.0, math.radians(-28.0))
+        # Position LEGO 3039 + 3069 right onto the sharp f/5.6 focal arc beside OwO Pad with clean separation!
+        lego_root.location = (68.0 * MM, -27.0 * MM, 0.0)
+        lego_root.rotation_euler = (0.0, 0.0, math.radians(-24.0))
         bpy.context.view_layer.update()
 
         aim_camera(
             cam,
-            loc_mm=(-186.0, -226.0, 146.0),
-            target_mm=(13.0, 0.0, 19.0),
-            focus_mm=(20.0, -6.0, 20.0),
+            loc_mm=(-186.0, -226.0, 142.0),
+            target_mm=(13.0, 0.0, 18.5),
+            focus_mm=(20.0, -6.0, 19.5),
             lens_mm=58.0,
             fstop=5.6,
         )
@@ -2505,16 +2536,16 @@ def main():
         bpy.ops.render.render(write_still=True)
 
     # ------------------------------------------------------------------
-    # SHOT 2: 02-hand-in-use.png — Seated 3/4 Hand + S1 + 1:1 LEGO 3298 & 3069
+    # SHOT 2: 02-hand-in-use.png — Seated 3/4 Hand + S1 + 1:1 LEGO 3039 & 3069
     # ------------------------------------------------------------------
     if only is None or "2" in only:
         set_collection_visible(HAND_COLLECTION, True)
-        set_collection_visible("LEGO_3298_3069_Ref", True)
+        set_collection_visible("LEGO_3039_3069_Ref", True)
         reset_base_lights()
         pad_rig.location = (0.0, 0.0, 0.0)
         pad_rig.rotation_euler = (0.0, 0.0, 0.0)
         # Cleanly clear on open left-front desk mat beside S1 (zero hand collision!)
-        lego_root.location = (-70.0 * MM, 2.0 * MM, 0.0)
+        lego_root.location = (-70.0 * MM, 4.0 * MM, 0.0)
         lego_root.rotation_euler = (0.0, 0.0, math.radians(-16.0))
         bpy.context.view_layer.update()
 
@@ -2540,7 +2571,7 @@ def main():
     # ------------------------------------------------------------------
     if only is None or "3" in only:
         set_collection_visible(HAND_COLLECTION, False)
-        set_collection_visible("LEGO_3298_3069_Ref", True)
+        set_collection_visible("LEGO_3039_3069_Ref", True)
         reset_base_lights()
         lights["flank"].hide_render = True
         lights["side_rim"].hide_render = False
@@ -2549,18 +2580,18 @@ def main():
         lights["top"].data.energy = 0.72
         pad_rig.location = (0.0, 0.0, 0.0)
         pad_rig.rotation_euler = (0.0, 0.0, 0.0)
-        # Place 1:1 LEGO 3298 + 3069 on the EXACT same X = 0 focal plane & Z = 0 desk baseline!
-        # Part 3298 spans Y = -78.0..-54.2 mm (14.2 mm clear gap in front of OwO Pad at -40.0 mm),
-        # Part 3069 smooth tile spans Y = -86.0..-78.2 mm!
-        lego_root.location = (0.0, -78.0 * MM, 0.0)
+        # Place 1:1 LEGO 3039 + 3069 on the EXACT same X = 0 focal plane & Z = 0 desk baseline!
+        # Part 3039 spans Y = -70.0..-54.2 mm (14.2 mm clear gap in front of OwO Pad at -40.0 mm),
+        # Part 3069 smooth tile spans Y = -78.0..-70.2 mm!
+        lego_root.location = (0.0, -70.0 * MM, 0.0)
         lego_root.rotation_euler = (0.0, 0.0, 0.0)
         bpy.context.view_layer.update()
 
         aim_camera(
             cam,
-            loc_mm=(-760.0, -12.0, 42.0),
-            target_mm=(0.0, -2.0, 23.0),
-            focus_mm=(0.0, 0.0, 20.0),
+            loc_mm=(-760.0, -10.0, 38.0),
+            target_mm=(0.0, -2.0, 22.5),
+            focus_mm=(0.0, 0.0, 19.0),
             lens_mm=135.0,
             fstop=5.6,
         )
@@ -2570,12 +2601,12 @@ def main():
 
     # Restore clean default hero pose + pack all textures for Wave 2 append!
     set_collection_visible(HAND_COLLECTION, False)
-    set_collection_visible("LEGO_3298_3069_Ref", True)
+    set_collection_visible("LEGO_3039_3069_Ref", True)
     reset_base_lights()
     pad_rig.location = (0.0, 0.0, 0.0)
     pad_rig.rotation_euler = (0.0, 0.0, 0.0)
-    lego_root.location = (64.0 * MM, -32.0 * MM, 0.0)
-    lego_root.rotation_euler = (0.0, 0.0, math.radians(-28.0))
+    lego_root.location = (68.0 * MM, -27.0 * MM, 0.0)
+    lego_root.rotation_euler = (0.0, 0.0, math.radians(-24.0))
     bpy.context.view_layer.update()
 
     bpy.ops.file.pack_all()

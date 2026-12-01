@@ -1,9 +1,12 @@
 ---
-status: accepted
+status: superseded
 supersedes: 0008-cyberdeck-wedge-industrial-design
+superseded-by: 0010-speakerless-s1-pure-02-slim-wedge
 ---
 
 # LEGO-Proportioned `2×2` Cyberdeck Wedge Pro & `2×1` OwO Pad (`ADR-0009`)
+
+> **Status: Superseded by [`ADR-0010`](./0010-speakerless-s1-pure-02-slim-wedge.md)** — Production v1 locks the speakerless **`S1` Pure `02` Slim Cyberdeck Wedge (`78.0 × 58.0 × 47.0 mm`)** + **`2×1` Smooth-Top `OwO Pad` (`78.0 × 40.0 × 20.0 mm`)** + **coplanar `Z = 4.5–6.7 mm` RGB light bar**. Kept for historical record.
 
 The project locks the **LEGO-Proportioned Cyberdeck Wedge Pro** (`80.0 × 80.0 × 76.0 mm` **OwO Terminal**) paired with a matching **`2×1` OwO Pad** (`80.0 × 40.0 × 20.0 mm`, `28.2 mm` to XDA keycap tops) as the production v1 industrial design — superseding [`ADR-0008`](./0008-cyberdeck-wedge-industrial-design.md) (`02-cyberdeck-wedge`, `78.0 × 86.0 × 58.0 mm`) and refining the `R1` Cyberdeck Wedge Pro candidate (`#17`) into pure, studless **`5×` LEGO scale** (`1 LU = 40.0 mm` per official `8.0 mm` stud pitch) inspired by classic LEGO Space / Rock Raiders **`Part 3039` (`2×2` `45°` Computer Console Slope)** paired with a **`2×1` Brick/Tile**.
 

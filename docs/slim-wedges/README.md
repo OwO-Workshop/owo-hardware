@@ -1,5 +1,7 @@
 # Speakerless Slim Wedges (`S1`–`S4`) — Compact Evolution of `ADR-0009`
 
+> **🏆 Locked Winner (`ADR-0010`, `#21`):** **[`S1` Pure `02` Slim Cyberdeck Wedge + `2×1` Smooth-Top `OwO Pad`](./s01-pure-02-slim/)** (`78.0 × 58.0 × 47.0 mm` Terminal + `78.0 × 40.0 × 20.0 mm` Pad = **`78.0 × 98.0 × 47.0 mm`** docked · `−52.3%` solid / `−61.0%` cavity · **coplanar `Z = 4.5–6.7 mm` RGB light bar (`0.00 mm` step)** · `$103.67` Terminal / `$44.00` Pad @ qty 10–25 · `9.5 / 10` PCBWay 3-axis CNC · `~6–8 min/unit` zero-solder · [`S1 NOTES.md`](./s01-pure-02-slim/NOTES.md) · [Final 5-Stage Blowout (`s01-final`)](../blowout/s01-final/ASSEMBLY.md) · [`ADR-0010`](../adr/0010-speakerless-s1-pure-02-slim-wedge.md)).
+
 ![1:1 Bulk Comparison Lineup — 1:1 Real LEGO Part 3039 + Part 2412b, ADR-0009 Speaker Wedge, and Speakerless Slim Wedges S1–S4](./comparison/01-bulk-comparison-lineup.png)
 
 > **Why Speakerless Slim Wedges?** Removing the `Dayton Audio DMA45-4` driver, `DMA58-PR` passive radiator, `MAX98357A` I2S amp, airtight internal isolation bulkhead, and `~160 cm³` sealed acoustic chamber slashes OwO Terminal height by **`−21` to `−33 mm`** (`−27.6%` to `−43.4%`), cuts true solid wedge volume by **`−32.6%` to `−59.5%`** (and up to **`−72.9%` upper bulk**), trims small-batch unit BOM by **`~$23–$33/unit`** (hitting **`~$95–$99`** even at qty 10–25!), drops zero-solder assembly time to **`~6–8 min/unit`**, and pushes PCBWay 3-axis CNC manufacturability up to **`9.5–9.6 / 10`**.
@@ -44,14 +46,14 @@ Generated in Blender 5.2.1 LTS (`Cycles METAL` GPU, `80` spp + OpenImageDenoise,
 
 ## Per-Variant Galleries & Engineering Audits
 
-### `S1` — Pure `02` Slim Cyberdeck Wedge
+### `S1` — Pure `02` Slim Cyberdeck Wedge *(🏆 Locked `ADR-0010` Winner)*
 
-**Envelope:** `78.0 × 58.0 × 47.0 mm` Terminal + `78.0 × 40.0 × 20.0 mm` `OwO Pad` = **`78.0 × 98.0 × 47.0 mm`** (`−52.3%` solid volume vs. `ADR-0009`) · **`35.0°`** ramp · **`6×` CNC flank ribs** · **`~$104` small-batch BOM** · **`9.5 / 10` PCBWay CNC** · Native 5-pin MX `OwO Pad`.
+**Envelope:** `78.0 × 58.0 × 47.0 mm` Terminal + `78.0 × 40.0 × 20.0 mm` `OwO Pad` = **`78.0 × 98.0 × 47.0 mm`** (`−52.3%` solid volume vs. `ADR-0009`) · **`35.0°`** ramp · **`6×` CNC flank ribs** · **Coplanar `Z = 4.5–6.7 mm` RGB (`0.00 mm` step)** · **`$103.67` small-batch BOM** · **`9.5 / 10` PCBWay CNC** · Native 5-pin MX `OwO Pad` · [5-Stage Final Blowout (`s01-final`)](../blowout/s01-final/ASSEMBLY.md).
 
 - Detailed Engineering Audit: [`s01-pure-02-slim/NOTES.md`](./s01-pure-02-slim/NOTES.md)
 - Blender CAD & Render Script: [`hardware/slim-wedges/s01-pure-02-slim/build_render.py`](../../hardware/slim-wedges/s01-pure-02-slim/build_render.py)
 
-| Hero w/ 1:1 LEGO `3298 + 3069` | Hand-in-Use (ANSUR II) | `135 mm` Side Profile vs. 1:1 LEGO |
+| Hero w/ 1:1 LEGO `3039 + 3069` | Hand-in-Use (ANSUR II) | `135 mm` Side Profile (`0.00 mm` RGB Step) |
 |---|---|---|
 | ![S1 Hero w/ 1:1 LEGO](./s01-pure-02-slim/01-hero-with-lego.png) | ![S1 Hand in Use](./s01-pure-02-slim/02-hand-in-use.png) | ![S1 Side Profile vs LEGO](./s01-pure-02-slim/03-side-with-lego.png) |
 

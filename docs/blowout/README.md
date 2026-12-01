@@ -1,6 +1,7 @@
-# OwO Step-by-Step Hardware Blowouts (`R1` & `R2`)
+# OwO Step-by-Step Hardware Blowouts (`ADR-0010` `S1` & Historical `R1`/`R2`)
 
-> **🏆 Locked Winner (`ADR-0009`, `#19`):** **[`R1` LEGO-Proportioned `2×2` Cyberdeck Wedge Pro + `2×1` OwO Pad](./r01-lego-wedge-pro/)** (`80.0 × 80.0 × 76.0 mm` `45.0°` Terminal + `80.0 × 40.0 × 20.0 mm` Pad → exact `2×3` `80.0 × 120.0 mm` · `~12–15 min/unit` zero-solder assembly · `29` unique parts / `49` pcs · `~160–168 cm³` `DMA45-4` + `DMA58-PR` · `9.2 / 10` PCBWay 3-axis CNC · complete 6-stage blowout & [`ASSEMBLY.md`](./r01-lego-wedge-pro/ASSEMBLY.md) · [`ADR-0009`](../adr/0009-lego-wedge-pro-and-2x1-owo-pad.md)).
+> **🏆 Locked Winner (`ADR-0010`, `#21`):** **[`S1` Speakerless Pure `02` Slim Cyberdeck Wedge + `2×1` Smooth-Top `OwO Pad`](./s01-final/)** (`78.0 × 58.0 × 47.0 mm` `35.0°` Terminal + `78.0 × 40.0 × 20.0 mm` Pad → **`78.0 × 98.0 × 47.0 mm`** docked · **coplanar `Z = 4.5–6.7 mm` RGB Light Bar (`0.00 mm` step)** · `~6–8 min/unit` zero-solder assembly · **`21` unique parts / `37` pcs** · `$103.67` Terminal / `$44.00` Pad @ qty 10–25 · `9.5 / 10` PCBWay 3-axis CNC · complete 5-stage blowout & [`ASSEMBLY.md`](./s01-final/ASSEMBLY.md) · [`ADR-0010`](../adr/0010-speakerless-s1-pure-02-slim-wedge.md)).  
+> *(Supersedes the historical acoustic [`ADR-0009` `R1` LEGO `2×2` Wedge Pro](./r01-lego-wedge-pro/ASSEMBLY.md) blowout kept below for reference.)*
 
 Complete 6-stage exploded-view Blender 5.2.1 LTS (`Cycles METAL` GPU, `64` samples + OpenImageDenoise, `AgX - Medium High Contrast`) assembly guides for the two top-ranked detachable production finalists: **`R1` Cyberdeck Wedge Pro** (`#17`) and **`R2` Slim Flatscreen Studio Pedestal Pro** (`#18`).
 

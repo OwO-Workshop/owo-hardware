@@ -1,8 +1,11 @@
 ---
-status: accepted
+status: partially-superseded
+superseded-by: 0010-speakerless-s1-pure-02-slim-wedge
 ---
 
 # 2.41-inch 4:3 AMOLED and Sealed Passive-Radiator Foley Acoustics
+
+> **Status: Partially superseded by [`ADR-0010`](./0010-speakerless-s1-pure-02-slim-wedge.md)** — `2.41"` `RM690B0` AMOLED remains **Active**; Audio/Foley dropped for v1.
 
 UWU-terminal pairs a non-touch `2.41"` `600×450` (4:3 landscape) `RM690B0` QSPI AMOLED (~311 PPI) with an `Analog Devices MAX98357A` I2S Class-D amplifier driving a 30–40 mm high-excursion speaker inside a **Sealed Acoustic Chamber** tuned with a miniature passive radiator. The 4:3 AMOLED gives infinite blacks that blend invisibly into the matte-black CNC bezel at classic desktop-terminal proportions, while the sealed passive-radiator chamber delivers warm, tactile **Foley Clips** instead of tinny buzzer audio.
 
