@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OwO Studio — WebSerial &amp; Vial WebHID Configurator</title>
+    <meta
+      name="description"
+      content="Zero-install browser configurator and live 3D Digital Twin for OwO Terminal S1-Audio (V3) and OwO Pad."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101113'/%3E%3Crect x='4' y='21' width='24' height='4' rx='1' fill='%23c8a86b'/%3E%3Crect x='5' y='17' width='22' height='3' rx='1' fill='%237c5cff'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div class="studio-shell">
+      <header class="topbar">
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <h1 class="brand-title">OwO Studio</h1>
+          <span class="hardware-tag">S1-Audio V3</span>
+        </div>
+
+        <div class="topbar-actions">
+          <span id="connection-badge" class="status-pill status-pill--virtual">Offline Preview</span>
+          <button id="connect-terminal-btn" type="button" class="btn btn--brass">
+            Connect Terminal
+          </button>
+          <button id="disconnect-terminal-btn" type="button" class="btn btn--ghost" hidden>
+            Disconnect
+          </button>
+        </div>
+      </header>
+
+      <main class="workbench">
+        <section class="twin-stage" aria-label="Real-Time 3D Digital Twin">
+          <div id="twin-viewport" class="twin-viewport"></div>
+
+          <div class="stage-overlay stage-overlay--top">
+            <div id="camera-presets" class="segmented-bar" role="group" aria-label="Camera presets"></div>
+            <button id="dock-toggle-btn" type="button" class="btn btn--surface">
+              Pad: Docked
+            </button>
+          </div>
+
+          <div class="stage-overlay stage-overlay--bottom">
+            <div class="telemetry-strip">
+              <div class="telemetry-cell">
+                <span class="telemetry-label">Envelope</span>
+                <span id="telemetry-envelope" class="mono">78×107×50 mm</span>
+              </div>
+              <div class="telemetry-cell">
+                <span class="telemetry-label">Light bar</span>
+                <span id="telemetry-rgb" class="mono">84 / 180 mA</span>
+              </div>
+              <div class="telemetry-cell">
+                <span class="telemetry-label">Rear audio</span>
+                <span id="telemetry-audio" class="mono">300 Hz HPF · 70%</span>
+              </div>
+              <div class="telemetry-cell">
+                <span class="telemetry-label">Wire link</span>
+                <span id="telemetry-wire" class="mono">Ready</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="inspector" aria-label="Device configuration">
+          <nav class="tab-rail" role="tablist" aria-label="Configurator sections">
+            <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="display">
+              Display
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="foley">
+              Foley
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="rgb">
+              Light bar
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="pad">
+              OwO Pad
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="system">
+              System
+            </button>
+          </nav>
+
+          <div class="inspector-scroll">
+            <!-- DISPLAY TAB -->
+            <section id="panel-display" class="panel" role="tabpanel">
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>Avatar state</h2>
+                  <span class="mono muted">600×450 AMOLED</span>
+                </div>
+                <div id="avatar-grid" class="avatar-grid"></div>
+                <div class="field-row">
+                  <label for="avatar-subtitle">Subtitle</label>
+                  <input
+                    id="avatar-subtitle"
+                    type="text"
+                    maxlength="64"
+                    placeholder="Running tests..."
+                  />
+                </div>
+                <div class="field-row">
+                  <label for="avatar-foley">Paired Foley cue</label>
+                  <select id="avatar-foley">
+                    <option value="">Silent transition</option>
+                    <option value="click_confirm">click_confirm</option>
+                    <option value="chime_soft">chime_soft</option>
+                    <option value="pulse_think">pulse_think</option>
+                    <option value="ding_happy">ding_happy</option>
+                    <option value="tone_alert">tone_alert</option>
+                    <option value="whoosh_sleep">whoosh_sleep</option>
+                  </select>
+                </div>
+                <div class="field-row">
+                  <label for="amoled-brightness">
+                    AMOLED brightness <span id="amoled-brightness-val" class="mono">200 / 255</span>
+                  </label>
+                  <input id="amoled-brightness" type="range" min="10" max="255" value="200" />
+                </div>
+              </div>
+
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>Status card</h2>
+                  <button id="clear-card-btn" type="button" class="btn btn--ghost btn--sm">
+                    Clear card
+                  </button>
+                </div>
+                <div class="field-row">
+                  <label for="card-title">Title</label>
+                  <input id="card-title" type="text" maxlength="64" value="Build #42" />
+                </div>
+                <div class="field-row">
+                  <label for="card-lines">Lines (up to 6, one per line)</label>
+                  <textarea id="card-lines" rows="3">Protocol codec verified
+0 TypeScript warnings</textarea>
+                </div>
+                <div class="field-split">
+                  <div class="field-row">
+                    <label for="card-progress">
+                      Progress <span id="card-progress-val" class="mono">75%</span>
+                    </label>
+                    <input id="card-progress" type="range" min="-1" max="100" value="75" />
+                  </div>
+                  <div class="field-row">
+                    <label for="card-accent">Accent</label>
+                    <input id="card-accent" type="color" value="#22C55E" />
+                  </div>
+                </div>
+                <div class="field-row">
+                  <label for="card-mono">Monospace snippet</label>
+                  <input id="card-mono" type="text" maxlength="128" value="npm run ci" />
+                </div>
+                <button id="show-card-btn" type="button" class="btn btn--brass btn--full">
+                  Show status card
+                </button>
+              </div>
+            </section>
+
+            <!-- FOLEY TAB -->
+            <section id="panel-foley" class="panel" role="tabpanel" hidden>
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>Rear speaker &amp; Foley</h2>
+                  <span class="mono muted">CES-693118 · 300 Hz HPF</span>
+                </div>
+                <div class="field-row">
+                  <label for="audio-volume">
+                    Master volume <span id="audio-volume-val" class="mono">70%</span>
+                  </label>
+                  <input id="audio-volume" type="range" min="0" max="100" value="70" />
+                </div>
+                <div class="action-row">
+                  <button id="audio-mute-btn" type="button" class="btn btn--surface">
+                    Mute speaker
+                  </button>
+                  <button id="audio-stop-btn" type="button" class="btn btn--ghost">
+                    Stop playback
+                  </button>
+                </div>
+              </div>
+
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>Stock Foley clips</h2>
+                  <span class="mono muted">Audition</span>
+                </div>
+                <div id="stock-foley-list" class="clip-grid"></div>
+              </div>
+
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>Upload custom .wav clip</h2>
+                  <span class="mono muted">Mono 16-bit PCM ≤ 256 KiB</span>
+                </div>
+                <div class="field-row">
+                  <label for="wav-asset-id">Clip ID</label>
+                  <input
+                    id="wav-asset-id"
+                    type="text"
+                    maxlength="48"
+                    placeholder="custom_chime"
+                  />
+                </div>
+                <div class="field-row">
+                  <label for="wav-file-input">WAV file (16–48 kHz mono 16-bit)</label>
+                  <input id="wav-file-input" type="file" accept=".wav,audio/wav" />
+                </div>
+                <div class="action-row">
+                  <button id="upload-wav-btn" type="button" class="btn btn--brass">
+                    Upload to Flash
+                  </button>
+                  <button id="generate-sample-wav-btn" type="button" class="btn btn--ghost">
+                    Upload synth test WAV
+                  </button>
+                </div>
+                <p id="wav-upload-status" class="helper-note"></p>
+                <div id="uploaded-assets-list" class="asset-list"></div>
+              </div>
+            </section>
+
+            <!-- LIGHT BAR TAB -->
+            <section id="panel-rgb" class="panel" role="tabpanel" hidden>
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>Coplanar light bar</h2>
+                  <span class="mono muted">Z = 4.5–6.7 mm</span>
+                </div>
+                <div id="rgb-mode-grid" class="mode-grid"></div>
+
+                <div class="field-split">
+                  <div class="field-row">
+                    <label for="rgb-color">Color</label>
+                    <input id="rgb-color" type="color" value="#7C5CFF" />
+                  </div>
+                  <div class="field-row">
+                    <label for="rgb-hex-input">Hex</label>
+                    <input id="rgb-hex-input" type="text" maxlength="7" value="#7C5CFF" class="mono" />
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <label for="rgb-brightness">
+                    Brightness <span id="rgb-brightness-val" class="mono">65%</span>
+                  </label>
+                  <input id="rgb-brightness" type="range" min="0" max="100" value="65" />
+                </div>
+
+                <div class="field-row">
+                  <label for="rgb-speed">
+                    Animation speed <span id="rgb-speed-val" class="mono">50%</span>
+                  </label>
+                  <input id="rgb-speed" type="range" min="0" max="100" value="50" />
+                </div>
+
+                <div class="field-row">
+                  <label for="rgb-cap-ma">
+                    Hardware current ceiling <span id="rgb-cap-ma-val" class="mono">180 mA</span>
+                  </label>
+                  <input id="rgb-cap-ma" type="range" min="50" max="200" value="180" />
+                </div>
+
+                <div class="power-meter">
+                  <div class="power-meter-head">
+                    <span>6× SK6812MINI-E budget</span>
+                    <span id="rgb-power-readout" class="mono">84 / 180 mA</span>
+                  </div>
+                  <div class="power-meter-track">
+                    <div id="rgb-power-fill" class="power-meter-fill"></div>
+                  </div>
+                  <p id="rgb-clamp-note" class="helper-note"></p>
+                </div>
+
+                <button id="sync-pad-rgb-btn" type="button" class="btn btn--brass btn--full">
+                  Sync coplanar glow to OwO Pad
+                </button>
+              </div>
+            </section>
+
+            <!-- OWO PAD TAB -->
+            <section id="panel-pad" class="panel" role="tabpanel" hidden>
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>OwO Pad companion</h2>
+                  <span id="pad-connection-label" class="mono muted">Virtual 2×1 XDA</span>
+                </div>
+                <div class="action-row">
+                  <button id="connect-pad-btn" type="button" class="btn btn--brass">
+                    Connect Vial WebHID
+                  </button>
+                  <button id="disconnect-pad-btn" type="button" class="btn btn--ghost" hidden>
+                    Disconnect Pad
+                  </button>
+                </div>
+                <p id="pad-event-note" class="helper-note"></p>
+              </div>
+
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>Keymap &amp; layers</h2>
+                  <div id="pad-layer-tabs" class="segmented-bar"></div>
+                </div>
+
+                <div id="pad-keys-visual" class="pad-keys-visual"></div>
+
+                <div class="field-row">
+                  <label for="pad-key-label">Selected key label</label>
+                  <input id="pad-key-label" type="text" maxlength="16" />
+                </div>
+                <div class="field-row">
+                  <label for="pad-key-code">Vial / QMK keycode</label>
+                  <input id="pad-key-code" type="text" list="pad-keycode-list" class="mono" />
+                  <datalist id="pad-keycode-list"></datalist>
+                </div>
+                <div class="field-row">
+                  <label for="pad-key-macro">Macro text (for MACRO_0..2)</label>
+                  <input id="pad-key-macro" type="text" maxlength="64" placeholder="npm run ci" />
+                </div>
+                <button id="save-pad-key-btn" type="button" class="btn btn--surface btn--full">
+                  Update key binding
+                </button>
+              </div>
+
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>Pad lighting &amp; reset</h2>
+                  <span id="pad-rgb-readout" class="mono muted">7× LEDs ≤ 148 mA</span>
+                </div>
+                <div class="action-row">
+                  <button id="pad-sync-now-btn" type="button" class="btn btn--ghost">
+                    Match Terminal color
+                  </button>
+                  <button id="pad-reset-defaults-btn" type="button" class="btn btn--ghost">
+                    Reset Pad defaults
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <!-- SYSTEM TAB -->
+            <section id="panel-system" class="panel" role="tabpanel" hidden>
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>Hardware diagnostics</h2>
+                  <button id="refresh-info-btn" type="button" class="btn btn--ghost btn--sm">
+                    Refresh
+                  </button>
+                </div>
+                <dl id="diagnostics-list" class="diagnostics-grid"></dl>
+              </div>
+
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>Optional Wi-Fi</h2>
+                  <span id="wifi-status-text" class="mono muted">Disabled</span>
+                </div>
+                <div class="field-row">
+                  <label for="wifi-ssid">SSID (write-only; never read back)</label>
+                  <input id="wifi-ssid" type="text" maxlength="32" placeholder="StudioNetwork" />
+                </div>
+                <div class="field-row">
+                  <label for="wifi-password">Password</label>
+                  <input id="wifi-password" type="password" maxlength="64" placeholder="••••••••" />
+                </div>
+                <div class="action-row">
+                  <button id="save-wifi-btn" type="button" class="btn btn--surface">
+                    Save credentials
+                  </button>
+                  <button id="clear-wifi-btn" type="button" class="btn btn--ghost">
+                    Clear Wi-Fi
+                  </button>
+                </div>
+              </div>
+
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>Firmware flasher</h2>
+                  <span class="mono muted">esptool-js · CP2102N</span>
+                </div>
+                <div class="action-row">
+                  <button id="check-release-btn" type="button" class="btn btn--surface">
+                    Check GitHub Releases
+                  </button>
+                  <label class="btn btn--ghost file-btn">
+                    Load local .bin
+                    <input id="firmware-bin-input" type="file" accept=".bin" hidden />
+                  </label>
+                </div>
+                <p id="release-summary" class="helper-note">
+                  Flashes over Hub Port 3 (CP2102N DTR/RTS Unbrickable Auto-Reset).
+                </p>
+                <a
+                  id="release-download-link"
+                  class="helper-note mono"
+                  href="#"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  hidden
+                >
+                  Download latest release .bin
+                </a>
+                <div class="action-row">
+                  <button id="flash-firmware-btn" type="button" class="btn btn--brass" disabled>
+                    Flash firmware
+                  </button>
+                  <span id="flash-progress-text" class="mono muted">0%</span>
+                </div>
+                <pre id="flash-log" class="console-log">No flash session started.</pre>
+              </div>
+
+              <div class="section-block section-block--danger">
+                <div class="section-head">
+                  <h2>Factory Wipe</h2>
+                  <span class="mono muted">Gift-ready reset</span>
+                </div>
+                <p class="helper-note">
+                  Erases NVS settings, optional Wi-Fi credentials, and custom Flash assets, restores
+                  stock S1-Audio V3 defaults, and reboots cleanly over USB.
+                </p>
+                <button id="open-wipe-modal-btn" type="button" class="btn btn--danger btn--full">
+                  1-Click Factory Wipe
+                </button>
+              </div>
+            </section>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <div id="wipe-modal" class="modal-backdrop" hidden>
+      <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="wipe-modal-title">
+        <h2 id="wipe-modal-title">Confirm Factory Wipe</h2>
+        <p class="helper-note">
+          This sends <code class="mono">system.factory_wipe</code> to erase all settings, Wi-Fi
+          credentials, and uploaded clips, then reboots the Terminal to gift-ready defaults.
+        </p>
+        <div class="field-row">
+          <label for="wipe-confirm-input">Type <code class="mono">FACTORY_WIPE</code> to unlock</label>
+          <input
+            id="wipe-confirm-input"
+            type="text"
+            autocomplete="off"
+            placeholder="FACTORY_WIPE"
+            class="mono"
+          />
+        </div>
+        <p id="wipe-modal-feedback" class="helper-note"></p>
+        <div class="action-row">
+          <button id="cancel-wipe-btn" type="button" class="btn btn--ghost">Cancel</button>
+          <button id="execute-wipe-btn" type="button" class="btn btn--danger" disabled>
+            Erase &amp; Reboot
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast-region" class="toast-region" aria-live="polite"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

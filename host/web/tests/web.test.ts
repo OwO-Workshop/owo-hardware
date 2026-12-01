@@ -1,0 +1,283 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  OWO_AVATAR_ACCENT_HEX,
+  OWO_ERROR_CODE,
+  OWO_PAD_RGB_HARD_MAX_CAP_MA,
+  synthesizeMonoPcm16Wav,
+} from "@owo-terminal/protocol";
+import {
+  CAMERA_PRESETS,
+  OWO_PAD_VIALRGB_SAFE_MAX_BRIGHTNESS,
+  OwOPadController,
+  OwoTerminalController,
+  PAD_DIMENSIONS_MM,
+  TERMINAL_DIMENSIONS_MM,
+  VIALRGB_CMD_MODE,
+  VIA_CMD_DYNAMIC_KEYMAP_SET_KEYCODE,
+  VIA_CMD_LIGHTING_SET_VALUE,
+  buildVialRgbModePacket,
+  buildVialSetKeycodePacket,
+  computeDigitalTwinTransforms,
+} from "../src/core.js";
+import { fetchLatestFirmwareRelease } from "../src/flasher.js";
+
+describe("OwoTerminalController (WebSerial & Virtual Wire Protocol engine)", () => {
+  it("runs real Wire Protocol v1 commands over virtual serial, updates state, and enforces RGB current cap", async () => {
+    let clockMs = 2000;
+    const controller = new OwoTerminalController({ nowMs: () => clockMs });
+    await controller.connectVirtual();
+
+    expect(controller.getState().connectionMode).toBe("virtual");
+    expect(controller.getState().deviceInfo?.hw_rev).toBe("S1-Audio V3");
+
+    const avatarRes = await controller.setAvatarState("happy", "Tests green", "ding_happy");
+    expect(avatarRes.ok).toBe(true);
+    expect(controller.getState().activeAvatar).toBe("happy");
+    expect(controller.getState().subtitle).toBe("Tests green");
+    expect(controller.getState().lastFoleyClipId).toBe("ding_happy");
+
+    const rgbRes = await controller.setAmbientRgb({
+      mode: "solid",
+      color: "#FFFFFF",
+      brightness: 100,
+      speed: 50,
+    });
+    expect(rgbRes.ok).toBe(true);
+    expect(controller.getState().rgbClamped).toBe(true);
+    expect(controller.getState().rgbEstMa).toBeLessThanOrEqual(180);
+
+    const cardRes = await controller.showStatusCard({
+      title: "Deploy Ready",
+      lines: ["Static bundle ok", "0 warnings"],
+      progress: 100,
+      accent: "#22C55E",
+      monoSnippet: "npm run ci",
+    });
+    expect(cardRes.ok).toBe(true);
+    expect(controller.getState().cardActive).toBe(true);
+
+    const clearRes = await controller.clearStatusCard();
+    expect(clearRes.ok).toBe(true);
+    expect(controller.getState().cardActive).toBe(false);
+
+    clockMs += 500;
+    await controller.disconnect();
+  });
+
+  it("preserves active Offline Preview session when browser WebSerial picker is cancelled (PROG-064)", async () => {
+    const controller = new OwoTerminalController({
+      nowMs: () => 3000,
+      openWebSerial: async () => {
+        throw new Error("User cancelled port selection");
+      },
+    });
+    await controller.connectVirtual();
+    expect(controller.getState().connectionMode).toBe("virtual");
+
+    const attempt = await controller.connectWebSerial();
+    expect(attempt.ok).toBe(false);
+    expect(controller.getState().connectionMode).toBe("virtual");
+
+    const avatarStillWorks = await controller.setAvatarState("working", "Still alive");
+    expect(avatarStillWorks.ok).toBe(true);
+    await controller.disconnect();
+  });
+
+  it("uploads valid chunked mono 16-bit PCM WAV Foley clips and rejects invalid WAVs before transmission", async () => {
+    const controller = new OwoTerminalController({ nowMs: () => 5000 });
+    await controller.connectVirtual();
+
+    const validWav = synthesizeMonoPcm16Wav(24000, 0.12, 660);
+    expect(validWav.length).toBeGreaterThan(2048);
+
+    const uploadRes = await controller.uploadFoleyWav("custom_ping", validWav);
+    expect(uploadRes.ok).toBe(true);
+    expect(controller.getState().assets.some((a) => a.asset_id === "custom_ping")).toBe(true);
+
+    const playRes = await controller.playFoley("custom_ping", 80);
+    expect(playRes.ok).toBe(true);
+
+    const badWav = new Uint8Array([0x00, 0x01, 0x02, 0x03]);
+    const badRes = await controller.uploadFoleyWav("broken_clip", badWav);
+    expect(badRes.ok).toBe(false);
+    if (!badRes.ok) {
+      expect(badRes.error.code).toBe(OWO_ERROR_CODE.ERR_UNSUPPORTED_FORMAT);
+    }
+
+    const delRes = await controller.deleteAsset("custom_ping");
+    expect(delRes.ok).toBe(true);
+    expect(controller.getState().assets.some((a) => a.asset_id === "custom_ping")).toBe(false);
+
+    await controller.disconnect();
+  });
+
+  it("enforces FACTORY_WIPE confirmation guard and resets device state cleanly on 1-click Factory Wipe", async () => {
+    const controller = new OwoTerminalController({ nowMs: () => 9000 });
+    await controller.connectVirtual();
+
+    await controller.setAvatarState("alert", "Check logs");
+    await controller.updateConfig({
+      amoledBrightness: 120,
+      audioVolume: 45,
+      wifiSsid: "StudioNet",
+      wifiPassword: "secret-password",
+      wifiEnabled: true,
+    });
+    expect(controller.getState().wifiConfigured).toBe(true);
+
+    const denied = await controller.factoryWipe("WRONG_TOKEN");
+    expect(denied.ok).toBe(false);
+    if (!denied.ok) {
+      expect(denied.error.code).toBe(OWO_ERROR_CODE.ERR_CONFIRMATION_REQUIRED);
+    }
+    expect(controller.getState().activeAvatar).toBe("alert");
+    expect(controller.getState().wifiConfigured).toBe(true);
+
+    const wiped = await controller.factoryWipe("FACTORY_WIPE");
+    expect(wiped.ok).toBe(true);
+    expect(controller.getState().activeAvatar).toBe("idle");
+    expect(controller.getState().audioVolume).toBe(70);
+    expect(controller.getState().wifiConfigured).toBe(false);
+    expect(controller.getState().wifiEnabled).toBe(false);
+
+    await controller.disconnect();
+  });
+});
+
+describe("OwOPadController (Vial WebHID companion & coplanar RGB sync)", () => {
+  it("tracks 3-key XDA presses, encodes VIA keycode packets, syncs follow_avatar color, and resets defaults", async () => {
+    const pad = new OwOPadController();
+
+    expect(pad.getState().keys.length).toBe(3);
+    pad.setKeyPressed(1, true);
+    expect(pad.getState().pressedKeys).toEqual([false, true, false]);
+
+    // Verify Vial HID input report mask parsing
+    const reportBytes = new Uint8Array([0x02, 0b101]);
+    pad.handleHidInputReport(new DataView(reportBytes.buffer));
+    expect(pad.getState().pressedKeys).toEqual([true, false, true]);
+
+    pad.setActiveLayer(1);
+    const updateRes = await pad.updateKeyBinding(1, 0, {
+      label: "Build",
+      keycode: "MACRO_0",
+      macroText: "npm run ci",
+    });
+    expect(updateRes.ok).toBe(true);
+    expect(pad.getState().layers[1]?.[0]?.label).toBe("Build");
+
+    // Verify VIA dynamic keymap packet encodes layer, row=0, col=0, and 16-bit BE QMK keycode 0x7700
+    const packet = buildVialSetKeycodePacket(1, 0, "MACRO_0");
+    expect(packet[0]).toBe(VIA_CMD_DYNAMIC_KEYMAP_SET_KEYCODE);
+    expect(packet[1]).toBe(1);
+    expect(packet[2]).toBe(0);
+    expect(packet[3]).toBe(0);
+    expect(packet[4]).toBe(0x77);
+    expect(packet[5]).toBe(0x00);
+
+    // Verify <= 148 mA Pad RGB cap and activeAvatar follow_avatar color propagation
+    await pad.syncRgbFromTerminal({
+      mode: "solid",
+      color: "#FFFFFF",
+      brightness: 100,
+      activeAvatar: "alert",
+    });
+    expect(pad.getState().rgbEstMa).toBeLessThanOrEqual(OWO_PAD_RGB_HARD_MAX_CAP_MA);
+    expect(pad.getState().rgbClamped).toBe(true);
+
+    await pad.syncRgbFromTerminal({
+      mode: "follow_avatar",
+      color: OWO_AVATAR_ACCENT_HEX.alert,
+      brightness: 80,
+      activeAvatar: "alert",
+    });
+    const firstLed = pad.getState().leds[0];
+    expect(firstLed?.r).toBeGreaterThan(firstLed?.b ?? 255);
+
+    // Verify canonical VialRGB SET_MODE packet (0x07, subcmd 0x41) caps brightness <= 85 (<= 148.2 mA)
+    const rgbPacket = buildVialRgbModePacket({
+      mode: "solid",
+      colorHex: "#FFFFFF",
+      brightnessPercent: 100,
+      speedPercent: 50,
+    });
+    expect(rgbPacket[0]).toBe(VIA_CMD_LIGHTING_SET_VALUE);
+    expect(rgbPacket[1]).toBe(VIALRGB_CMD_MODE);
+    expect(rgbPacket[2]).toBe(1);
+    expect(rgbPacket[3]).toBe(0);
+    expect(rgbPacket[7]).toBe(OWO_PAD_VIALRGB_SAFE_MAX_BRIGHTNESS);
+
+    await pad.resetDefaults();
+    expect(pad.getState().activeLayer).toBe(0);
+    expect(pad.getState().layers[0]?.[0]?.keycode).toBe("KC_F13");
+    expect(pad.getState().layers[1]?.[0]?.keycode).toBe("KC_TRNS");
+  });
+});
+
+describe("GitHub Releases flasher manifest lookup", () => {
+  it("parses latest GitHub Release .bin asset cleanly and handles 404 gracefully", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          tag_name: "v0.1.0",
+          published_at: "2026-12-01T00:00:00Z",
+          html_url: "https://github.com/constdecimalserrno/owo-terminal/releases/tag/v0.1.0",
+          assets: [
+            {
+              name: "owo-terminal-s1-audio-v3-merged.bin",
+              browser_download_url: "https://github.com/constdecimalserrno/owo-terminal/releases/download/v0.1.0/owo-terminal-s1-audio-v3-merged.bin",
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const okRes = await fetchLatestFirmwareRelease();
+    expect(okRes.ok).toBe(true);
+    if (okRes.ok) {
+      expect(okRes.release.tagName).toBe("v0.1.0");
+      expect(okRes.release.binaryAssetName).toBe("owo-terminal-s1-audio-v3-merged.bin");
+    }
+
+    fetchSpy.mockResolvedValueOnce(new Response("Not Found", { status: 404 }));
+    const notFoundRes = await fetchLatestFirmwareRelease();
+    expect(notFoundRes.ok).toBe(false);
+  });
+});
+
+describe("3D Digital Twin geometry locks & real-time state bindings (ADR-0011)", () => {
+  it("locks exact ADR-0011 S1-Audio V3 + 2x1 OwO Pad dimensions and coplanar plinth Z-datums", () => {
+    expect(TERMINAL_DIMENSIONS_MM.width).toBe(78.0);
+    expect(TERMINAL_DIMENSIONS_MM.depth).toBe(67.0);
+    expect(TERMINAL_DIMENSIONS_MM.height).toBe(50.0);
+    expect(TERMINAL_DIMENSIONS_MM.diffuserBottomZ).toBe(4.5);
+    expect(TERMINAL_DIMENSIONS_MM.diffuserTopZ).toBe(6.7);
+
+    expect(PAD_DIMENSIONS_MM.width).toBe(78.0);
+    expect(PAD_DIMENSIONS_MM.depth).toBe(40.0);
+    expect(PAD_DIMENSIONS_MM.height).toBe(20.0);
+    expect(PAD_DIMENSIONS_MM.diffuserBottomZ).toBe(4.5);
+    expect(PAD_DIMENSIONS_MM.diffuserTopZ).toBe(6.7);
+    expect(TERMINAL_DIMENSIONS_MM.depth + PAD_DIMENSIONS_MM.depth).toBe(107.0);
+    expect(CAMERA_PRESETS.length).toBeGreaterThanOrEqual(4);
+
+    const docked = computeDigitalTwinTransforms({
+      padDocked: true,
+      pressedKeys: [false, true, false],
+      foleyPulseElapsedMs: 120,
+    });
+    expect(docked.padSeparationMm).toBe(0);
+    expect(docked.keyDepressionsMm).toEqual([0, 3.6, 0]);
+    expect(docked.foleyRippleProgress).toBeGreaterThan(0);
+    expect(docked.foleyRippleProgress).toBeLessThan(1);
+
+    const detached = computeDigitalTwinTransforms({
+      padDocked: false,
+      pressedKeys: [false, false, false],
+      foleyPulseElapsedMs: 2000,
+    });
+    expect(detached.padSeparationMm).toBeGreaterThan(15);
+    expect(detached.foleyRippleProgress).toBe(0);
+  });
+});

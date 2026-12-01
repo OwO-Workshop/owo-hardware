@@ -1,0 +1,19 @@
+{
+  "name": "@owo-terminal/web",
+  "version": "0.1.0",
+  "description": "Zero-install GitHub Pages WebSerial & Vial WebHID Configurator with 60 FPS Real-Time 3D Digital Twin for OwO Terminal S1-Audio (V3) and OwO Pad",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@owo-terminal/protocol": "0.1.0",
+    "esptool-js": "0.7.1",
+    "three": "0.187.0"
+  }
+}
