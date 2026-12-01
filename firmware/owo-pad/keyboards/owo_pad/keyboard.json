@@ -1,0 +1,67 @@
+{
+  "keyboard_name": "OwO Pad",
+  "manufacturer": "OwO Open Hardware",
+  "url": "https://github.com/constdecimalserrno/owo-terminal",
+  "maintainer": "constdecimalserrno",
+  "processor": "RP2040",
+  "bootloader": "rp2040",
+  "usb": {
+    "vid": "0x1209",
+    "pid": "0x0002",
+    "device_version": "1.0.0",
+    "max_power": 250
+  },
+  "features": {
+    "bootmagic": true,
+    "extrakey": true,
+    "nkro": true,
+    "rgb_matrix": true
+  },
+  "bootmagic": {
+    "matrix": [0, 0]
+  },
+  "debounce": 5,
+  "matrix_pins": {
+    "direct": [
+      ["GP2", "GP3", "GP4"]
+    ]
+  },
+  "ws2812": {
+    "driver": "vendor",
+    "pin": "GP16"
+  },
+  "rgb_matrix": {
+    "driver": "ws2812",
+    "max_brightness": 85,
+    "default": {
+      "val": 70
+    },
+    "sleep": true,
+    "animations": {
+      "solid_color": true,
+      "breathing": true,
+      "gradient_left_right": true,
+      "cycle_left_right": true,
+      "solid_reactive_simple": true,
+      "solid_reactive_multiwide": true
+    },
+    "layout": [
+      { "matrix": [0, 0], "x": 56,  "y": 32, "flags": 4 },
+      { "matrix": [0, 1], "x": 112, "y": 32, "flags": 4 },
+      { "matrix": [0, 2], "x": 168, "y": 32, "flags": 4 },
+      { "x": 174, "y": 60, "flags": 2 },
+      { "x": 50,  "y": 60, "flags": 2 },
+      { "x": 4,   "y": 34, "flags": 2 },
+      { "x": 220, "y": 34, "flags": 2 }
+    ]
+  },
+  "layouts": {
+    "LAYOUT_1x3": {
+      "layout": [
+        { "label": "Left",   "matrix": [0, 0], "x": 0, "y": 0 },
+        { "label": "Middle", "matrix": [0, 1], "x": 1, "y": 0 },
+        { "label": "Right",  "matrix": [0, 2], "x": 2, "y": 0 }
+      ]
+    }
+  }
+}
