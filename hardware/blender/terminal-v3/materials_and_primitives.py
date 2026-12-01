@@ -6,9 +6,6 @@ bounding center — avoiding loose child fragments and merged monoliths.
 """
 
 import math
-import os
-import struct
-import zlib
 
 import bmesh
 import bpy
@@ -16,7 +13,7 @@ from mathutils import Euler, Matrix, Vector
 
 from datums import MM
 
-# 5x7 pixel bitmap font for the pure-#000000 2.41" AMOLED face texture
+# Compact 5x7 bitmap font covering every character rendered on the AMOLED face
 FONT_5X7 = {
     "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
     "C": ["01111", "10000", "10000", "10000", "10000", "10000", "01111"],
@@ -24,9 +21,10 @@ FONT_5X7 = {
     "E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
     "H": ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
     "I": ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
+    "J": ["00111", "00010", "00010", "00010", "10010", "10010", "01100"],
     "L": ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
-    "M": ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
     "O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+    "Q": ["01110", "10001", "10001", "10001", "10101", "10010", "01101"],
     "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
     "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
     "U": ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
@@ -34,146 +32,139 @@ FONT_5X7 = {
     "W": ["10001", "10001", "10001", "10101", "10101", "11011", "10001"],
     "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
     "Z": ["11111", "00001", "00010", "00100", "01000", "10000", "11111"],
-    "a": ["00000", "00000", "01110", "00001", "01111", "10001", "01111"],
-    "c": ["00000", "00000", "01110", "10000", "10000", "10000", "01110"],
-    "d": ["00001", "00001", "01111", "10001", "10001", "10001", "01111"],
-    "e": ["00000", "00000", "01110", "10001", "11111", "10000", "01110"],
-    "l": ["01100", "00100", "00100", "00100", "00100", "00100", "01110"],
-    "m": ["00000", "00000", "11010", "10101", "10101", "10101", "10001"],
-    "o": ["00000", "00000", "01110", "10001", "10001", "10001", "01110"],
-    "r": ["00000", "00000", "10110", "11001", "10000", "10000", "10000"],
-    "u": ["00000", "00000", "10001", "10001", "10001", "10001", "01111"],
-    "w": ["00000", "00000", "10001", "10101", "10101", "11011", "10001"],
-    "y": ["00000", "00000", "10001", "10001", "01111", "00001", "01110"],
-    "z": ["00000", "00000", "11111", "00010", "00100", "01000", "11111"],
     "0": ["01110", "10011", "10101", "10101", "11001", "10001", "01110"],
     "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+    "2": ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
     "3": ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
     "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
     "6": ["01110", "10000", "11110", "10001", "10001", "10001", "01110"],
     "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+    "9": ["01110", "10001", "10001", "01111", "00001", "00001", "01110"],
     "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"],
     ">": ["10000", "01000", "00100", "00010", "00100", "01000", "10000"],
     " ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"],
 }
 
-
-def _write_png(filepath, width, height, pixels_rgb):
-    def png_chunk(chunk_type, data):
-        chunk = chunk_type + data
-        crc = zlib.crc32(chunk) & 0xFFFFFFFF
-        return struct.pack(">I", len(data)) + chunk + struct.pack(">I", crc)
-
-    raw = bytearray()
-    stride = width * 3
-    for row in range(height):
-        raw.append(0)
-        raw.extend(pixels_rgb[row * stride : (row + 1) * stride])
-
-    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    png = b"\x89PNG\r\n\x1a\n"
-    png += png_chunk(b"IHDR", ihdr)
-    png += png_chunk(b"IDAT", zlib.compress(bytes(raw), level=6))
-    png += png_chunk(b"IEND", b"")
-
-    os.makedirs(os.path.dirname(filepath), exist_ok=True)
-    with open(filepath, "wb") as handle:
-        handle.write(png)
+# Compact stroke-vector glyph set (normalized 0..1 x 0..1 segments) for ultra-low-poly
+# 3D laser-etched reference designator relief on top of every PCB IC, connector, LED & passive.
+VECTOR_GLYPHS = {
+    "C": (((1.0, 0.0), (0.0, 0.0)), ((0.0, 0.0), (0.0, 1.0)), ((0.0, 1.0), (1.0, 1.0))),
+    "D": (((0.0, 0.0), (0.0, 1.0)), ((0.0, 1.0), (0.7, 1.0)), ((0.7, 1.0), (1.0, 0.7)), ((1.0, 0.7), (1.0, 0.3)), ((1.0, 0.3), (0.7, 0.0)), ((0.7, 0.0), (0.0, 0.0))),
+    "E": (((0.0, 0.0), (0.0, 1.0)), ((0.0, 1.0), (1.0, 1.0)), ((0.0, 0.5), (0.85, 0.5)), ((0.0, 0.0), (1.0, 0.0))),
+    "J": (((0.2, 1.0), (1.0, 1.0)), ((0.75, 1.0), (0.75, 0.15)), ((0.75, 0.15), (0.4, 0.0)), ((0.4, 0.0), (0.0, 0.25))),
+    "L": (((0.0, 1.0), (0.0, 0.0)), ((0.0, 0.0), (1.0, 0.0))),
+    "Q": (((0.0, 0.0), (0.0, 1.0)), ((0.0, 1.0), (1.0, 1.0)), ((1.0, 1.0), (1.0, 0.0)), ((1.0, 0.0), (0.0, 0.0)), ((0.55, 0.35), (1.05, -0.08))),
+    "R": (((0.0, 0.0), (0.0, 1.0)), ((0.0, 1.0), (0.85, 1.0)), ((0.85, 1.0), (0.85, 0.52)), ((0.85, 0.52), (0.0, 0.52)), ((0.45, 0.52), (1.0, 0.0))),
+    "U": (((0.0, 1.0), (0.0, 0.0)), ((0.0, 0.0), (1.0, 0.0)), ((1.0, 0.0), (1.0, 1.0))),
+    "Y": (((0.0, 1.0), (0.5, 0.48)), ((1.0, 1.0), (0.5, 0.48)), ((0.5, 0.48), (0.5, 0.0))),
+    "0": (((0.0, 0.0), (0.0, 1.0)), ((0.0, 1.0), (1.0, 1.0)), ((1.0, 1.0), (1.0, 0.0)), ((1.0, 0.0), (0.0, 0.0))),
+    "1": (((0.2, 0.8), (0.55, 1.0)), ((0.55, 1.0), (0.55, 0.0)), ((0.15, 0.0), (0.95, 0.0))),
+    "2": (((0.0, 1.0), (1.0, 1.0)), ((1.0, 1.0), (1.0, 0.5)), ((1.0, 0.5), (0.0, 0.5)), ((0.0, 0.5), (0.0, 0.0)), ((0.0, 0.0), (1.0, 0.0))),
+    "3": (((0.0, 1.0), (1.0, 1.0)), ((1.0, 1.0), (1.0, 0.0)), ((0.15, 0.5), (1.0, 0.5)), ((0.0, 0.0), (1.0, 0.0))),
+    "4": (((0.0, 1.0), (0.0, 0.45)), ((0.0, 0.45), (1.0, 0.45)), ((0.85, 1.0), (0.85, 0.0))),
+    "5": (((1.0, 1.0), (0.0, 1.0)), ((0.0, 1.0), (0.0, 0.52)), ((0.0, 0.52), (1.0, 0.52)), ((1.0, 0.52), (1.0, 0.0)), ((1.0, 0.0), (0.0, 0.0))),
+    "6": (((1.0, 1.0), (0.0, 1.0)), ((0.0, 1.0), (0.0, 0.0)), ((0.0, 0.0), (1.0, 0.0)), ((1.0, 0.0), (1.0, 0.5)), ((1.0, 0.5), (0.0, 0.5))),
+    "7": (((0.0, 1.0), (1.0, 1.0)), ((1.0, 1.0), (0.4, 0.0))),
+    "8": (((0.0, 0.0), (0.0, 1.0)), ((0.0, 1.0), (1.0, 1.0)), ((1.0, 1.0), (1.0, 0.0)), ((1.0, 0.0), (0.0, 0.0)), ((0.0, 0.5), (1.0, 0.5))),
+    "9": (((1.0, 0.0), (1.0, 1.0)), ((1.0, 1.0), (0.0, 1.0)), ((0.0, 1.0), (0.0, 0.5)), ((0.0, 0.5), (1.0, 0.5)), ((0.0, 0.0), (1.0, 0.0))),
+}
 
 
 class _PixelCanvas:
     def __init__(self, width, height):
-        self.w = width
-        self.h = height
-        self.buf = bytearray(width * height * 3)
+        self.width = width
+        self.height = height
+        self.buffer = bytearray(width * height * 3)
 
-    def blend_px(self, x, y, col, alpha):
-        if x < 0 or x >= self.w or y < 0 or y >= self.h or alpha <= 0.0:
+    def blend_pixel(self, x_px, y_px, color, alpha):
+        if x_px < 0 or x_px >= self.width or y_px < 0 or y_px >= self.height or alpha <= 0.0:
             return
-        idx = (y * self.w + x) * 3
-        a = min(1.0, alpha)
-        self.buf[idx] = min(255, int(self.buf[idx] * (1.0 - a) + col[0] * a))
-        self.buf[idx + 1] = min(255, int(self.buf[idx + 1] * (1.0 - a) + col[1] * a))
-        self.buf[idx + 2] = min(255, int(self.buf[idx + 2] * (1.0 - a) + col[2] * a))
+        idx = (y_px * self.width + x_px) * 3
+        weight = min(1.0, alpha)
+        self.buffer[idx] = min(255, int(self.buffer[idx] * (1.0 - weight) + color[0] * weight))
+        self.buffer[idx + 1] = min(255, int(self.buffer[idx + 1] * (1.0 - weight) + color[1] * weight))
+        self.buffer[idx + 2] = min(255, int(self.buffer[idx + 2] * (1.0 - weight) + color[2] * weight))
 
-    def add_px(self, x, y, col, strength):
-        if x < 0 or x >= self.w or y < 0 or y >= self.h or strength <= 0.0:
+    def add_pixel(self, x_px, y_px, color, strength):
+        if x_px < 0 or x_px >= self.width or y_px < 0 or y_px >= self.height or strength <= 0.0:
             return
-        idx = (y * self.w + x) * 3
-        self.buf[idx] = min(255, int(self.buf[idx] + col[0] * strength))
-        self.buf[idx + 1] = min(255, int(self.buf[idx + 1] + col[1] * strength))
-        self.buf[idx + 2] = min(255, int(self.buf[idx + 2] + col[2] * strength))
+        idx = (y_px * self.width + x_px) * 3
+        self.buffer[idx] = min(255, int(self.buffer[idx] + color[0] * strength))
+        self.buffer[idx + 1] = min(255, int(self.buffer[idx + 1] + color[1] * strength))
+        self.buffer[idx + 2] = min(255, int(self.buffer[idx + 2] + color[2] * strength))
 
-    def fill_rect(self, x0, y0, x1, y1, col):
-        x0, x1 = max(0, int(x0)), min(self.w, int(x1))
-        y0, y1 = max(0, int(y0)), min(self.h, int(y1))
-        for y in range(y0, y1):
-            row = y * self.w * 3
-            for x in range(x0, x1):
-                i = row + x * 3
-                self.buf[i] = col[0]
-                self.buf[i + 1] = col[1]
-                self.buf[i + 2] = col[2]
+    def fill_rect(self, x0, y0, x1, y1, color):
+        x0, x1 = max(0, int(x0)), min(self.width, int(x1))
+        y0, y1 = max(0, int(y0)), min(self.height, int(y1))
+        for y_px in range(y0, y1):
+            row = y_px * self.width * 3
+            for x_px in range(x0, x1):
+                idx = row + x_px * 3
+                self.buffer[idx] = color[0]
+                self.buffer[idx + 1] = color[1]
+                self.buffer[idx + 2] = color[2]
 
-    def draw_ring(self, cx, cy, r, thick, col, glow_r=0.0):
-        pad = int(r + thick + glow_r + 3)
-        for y in range(max(0, int(cy) - pad), min(self.h, int(cy) + pad)):
-            for x in range(max(0, int(cx) - pad), min(self.w, int(cx) + pad)):
-                d = abs(math.hypot(x - cx, y - cy) - r) - thick * 0.5
-                if d <= 0.5:
-                    self.blend_px(x, y, col, min(1.0, max(0.0, 0.5 - d)))
-                elif glow_r > 0.0 and d < glow_r:
-                    g = math.exp(-((d / (glow_r * 0.42)) ** 2)) * 0.32
-                    self.add_px(x, y, col, g)
+    def draw_ring(self, center_x, center_y, radius, thickness, color, glow_radius=0.0):
+        pad = int(radius + thickness + glow_radius + 3)
+        for y_px in range(max(0, int(center_y) - pad), min(self.height, int(center_y) + pad)):
+            for x_px in range(max(0, int(center_x) - pad), min(self.width, int(center_x) + pad)):
+                dist = abs(math.hypot(x_px - center_x, y_px - center_y) - radius) - thickness * 0.5
+                if dist <= 0.5:
+                    self.blend_pixel(x_px, y_px, color, min(1.0, max(0.0, 0.5 - dist)))
+                elif glow_radius > 0.0 and dist < glow_radius:
+                    glow = math.exp(-((dist / (glow_radius * 0.42)) ** 2)) * 0.32
+                    self.add_pixel(x_px, y_px, color, glow)
 
-    def draw_circle(self, cx, cy, r, col, glow_r=0.0):
-        pad = int(r + glow_r + 3)
-        for y in range(max(0, int(cy) - pad), min(self.h, int(cy) + pad)):
-            for x in range(max(0, int(cx) - pad), min(self.w, int(cx) + pad)):
-                d = math.hypot(x - cx, y - cy) - r
-                if d <= 0.5:
-                    self.blend_px(x, y, col, min(1.0, max(0.0, 0.5 - d)))
-                elif glow_r > 0.0 and d < glow_r:
-                    g = math.exp(-((d / (glow_r * 0.42)) ** 2)) * 0.38
-                    self.add_px(x, y, col, g)
+    def draw_circle(self, center_x, center_y, radius, color, glow_radius=0.0):
+        pad = int(radius + glow_radius + 3)
+        for y_px in range(max(0, int(center_y) - pad), min(self.height, int(center_y) + pad)):
+            for x_px in range(max(0, int(center_x) - pad), min(self.width, int(center_x) + pad)):
+                dist = math.hypot(x_px - center_x, y_px - center_y) - radius
+                if dist <= 0.5:
+                    self.blend_pixel(x_px, y_px, color, min(1.0, max(0.0, 0.5 - dist)))
+                elif glow_radius > 0.0 and dist < glow_radius:
+                    glow = math.exp(-((dist / (glow_radius * 0.42)) ** 2)) * 0.38
+                    self.add_pixel(x_px, y_px, color, glow)
 
-    def draw_capsule(self, ax, ay, bx, by, r, col, glow_r=0.0):
-        minx = max(0, int(min(ax, bx) - r - glow_r - 3))
-        maxx = min(self.w, int(max(ax, bx) + r + glow_r + 3))
-        miny = max(0, int(min(ay, by) - r - glow_r - 3))
-        maxy = min(self.h, int(max(ay, by) + r + glow_r + 3))
-        abx, aby = bx - ax, by - ay
-        ab2 = max(1e-6, abx * abx + aby * aby)
-        for y in range(miny, maxy):
-            for x in range(minx, maxx):
-                t = max(0.0, min(1.0, ((x - ax) * abx + (y - ay) * aby) / ab2))
-                px, py = ax + t * abx, ay + t * aby
-                d = math.hypot(x - px, y - py) - r
-                if d <= 0.6:
-                    self.blend_px(x, y, col, min(1.0, max(0.0, 0.6 - d)))
-                elif glow_r > 0.0 and d < glow_r:
-                    g = math.exp(-((d / (glow_r * 0.42)) ** 2)) * 0.30
-                    self.add_px(x, y, col, g)
+    def draw_capsule(self, ax, ay, bx, by, radius, color, glow_radius=0.0):
+        min_x = max(0, int(min(ax, bx) - radius - glow_radius - 3))
+        max_x = min(self.width, int(max(ax, bx) + radius + glow_radius + 3))
+        min_y = max(0, int(min(ay, by) - radius - glow_radius - 3))
+        max_y = min(self.height, int(max(ay, by) + radius + glow_radius + 3))
+        seg_x, seg_y = bx - ax, by - ay
+        seg_len_sq = max(1e-6, seg_x * seg_x + seg_y * seg_y)
+        for y_px in range(min_y, max_y):
+            for x_px in range(min_x, max_x):
+                param = max(0.0, min(1.0, ((x_px - ax) * seg_x + (y_px - ay) * seg_y) / seg_len_sq))
+                proj_x, proj_y = ax + param * seg_x, ay + param * seg_y
+                dist = math.hypot(x_px - proj_x, y_px - proj_y) - radius
+                if dist <= 0.6:
+                    self.blend_pixel(x_px, y_px, color, min(1.0, max(0.0, 0.6 - dist)))
+                elif glow_radius > 0.0 and dist < glow_radius:
+                    glow = math.exp(-((dist / (glow_radius * 0.42)) ** 2)) * 0.30
+                    self.add_pixel(x_px, y_px, color, glow)
 
-    def draw_text(self, text, x, y, scale, col, spacing=1):
-        cur_x = x
-        for ch in text:
-            glyph = FONT_5X7.get(ch, FONT_5X7[" "])
+    def draw_text(self, text, start_x, start_y, scale, color, spacing=1):
+        cursor_x = start_x
+        for char in text:
+            glyph = FONT_5X7.get(char, FONT_5X7[" "])
             for gy, row_str in enumerate(glyph):
                 for gx, bit in enumerate(row_str):
                     if bit == "1":
                         self.fill_rect(
-                            cur_x + gx * scale,
-                            y + gy * scale,
-                            cur_x + (gx + 1) * scale,
-                            y + (gy + 1) * scale,
-                            col,
+                            cursor_x + gx * scale,
+                            start_y + gy * scale,
+                            cursor_x + (gx + 1) * scale,
+                            start_y + (gy + 1) * scale,
+                            color,
                         )
-            cur_x += (5 + spacing) * scale
+            cursor_x += (5 + spacing) * scale
 
 
-def generate_amoled_texture(filepath):
-    """Generate a crisp 600x450 pure-#000000 OwO Terminal V3 AMOLED face PNG."""
+def create_amoled_image_in_memory():
+    """Generate the 600x450 pure-#000000 OwO Terminal V3 AMOLED image directly in Blender memory."""
     width, height = 600, 450
     canvas = _PixelCanvas(width, height)
 
@@ -184,44 +175,59 @@ def generate_amoled_texture(filepath):
     lime = (74, 255, 134)
     white = (240, 250, 255)
 
-    # Corner registration brackets
     margin, bracket, thick = 18, 24, 2
-    for (x0, y0, dx, dy, col) in (
+    for (x0, y0, dx, dy, color) in (
         (margin, margin, 1, 1, teal_dim),
         (width - margin, margin, -1, 1, amber_dim),
         (margin, height - margin, 1, -1, teal_dim),
         (width - margin, height - margin, -1, -1, amber_dim),
     ):
-        canvas.fill_rect(min(x0, x0 + dx * bracket), y0, max(x0, x0 + dx * bracket), y0 + thick, col)
-        canvas.fill_rect(x0, min(y0, y0 + dy * bracket), x0 + thick, max(y0, y0 + dy * bracket), col)
+        canvas.fill_rect(min(x0, x0 + dx * bracket), y0, max(x0, x0 + dx * bracket), y0 + thick, color)
+        canvas.fill_rect(x0, min(y0, y0 + dy * bracket), x0 + thick, max(y0, y0 + dy * bracket), color)
 
-    # Status header
-    canvas.draw_circle(44, 44, 6, teal, glow_r=14)
+    canvas.draw_circle(44, 44, 6, teal, glow_radius=14)
     canvas.draw_text("OWO S1-AUDIO", 62, 36, 3, white)
     canvas.draw_text("V3", 522, 36, 3, amber)
 
-    # Expressive o_o eyes + mouth
-    canvas.draw_ring(200, 185, 44, 14, teal, glow_r=26)
-    canvas.draw_circle(214, 174, 8, white, glow_r=8)
-    canvas.draw_ring(400, 185, 44, 14, amber, glow_r=26)
-    canvas.draw_circle(414, 174, 8, white, glow_r=8)
-    canvas.draw_capsule(268, 232, 300, 252, 6, white, glow_r=10)
-    canvas.draw_capsule(300, 252, 332, 232, 6, white, glow_r=10)
+    canvas.draw_ring(200, 185, 44, 14, teal, glow_radius=26)
+    canvas.draw_circle(214, 174, 8, white, glow_radius=8)
+    canvas.draw_ring(400, 185, 44, 14, amber, glow_radius=26)
+    canvas.draw_circle(414, 174, 8, white, glow_radius=8)
+    canvas.draw_capsule(268, 232, 300, 252, 6, white, glow_radius=10)
+    canvas.draw_capsule(300, 252, 332, 232, 6, white, glow_radius=10)
 
-    # Audio Foley EQ spectrum bars
     bar_heights = (14, 26, 44, 62, 50, 74, 64, 48, 36, 56, 40, 24, 16)
-    bar_x0 = 154
-    for idx, bar_h in enumerate(bar_heights):
-        bx = bar_x0 + idx * 23
-        col = teal if idx < 5 else (lime if idx < 8 else amber)
-        canvas.fill_rect(bx, 344 - bar_h, bx + 13, 344, col)
+    for idx, bar_height in enumerate(bar_heights):
+        bx = 154 + idx * 23
+        color = teal if idx < 5 else (lime if idx < 8 else amber)
+        canvas.fill_rect(bx, 344 - bar_height, bx + 13, 344, color)
 
-    # Footer prompt
     canvas.draw_text("> CLAUDE READY", 54, 386, 3, teal)
     canvas.draw_text("300HZ", 464, 386, 3, amber)
 
-    _write_png(filepath, width, height, canvas.buf)
-    return filepath
+    # Blender images store RGBA bottom-to-top in [0.0, 1.0] float sRGB space
+    existing = bpy.data.images.get("AMOLED_Active_V3_600x450")
+    if existing is not None:
+        bpy.data.images.remove(existing)
+    image = bpy.data.images.new("AMOLED_Active_V3_600x450", width=width, height=height, alpha=True)
+    image.colorspace_settings.name = "sRGB"
+
+    rgba = [0.0] * (width * height * 4)
+    inv_255 = 1.0 / 255.0
+    src = canvas.buffer
+    for row in range(height):
+        src_row = (height - 1 - row) * width * 3
+        dst_row = row * width * 4
+        for col in range(width):
+            s_idx = src_row + col * 3
+            d_idx = dst_row + col * 4
+            rgba[d_idx] = src[s_idx] * inv_255
+            rgba[d_idx + 1] = src[s_idx + 1] * inv_255
+            rgba[d_idx + 2] = src[s_idx + 2] * inv_255
+            rgba[d_idx + 3] = 1.0
+    image.pixels.foreach_set(rgba)
+    image.pack()
+    return image
 
 
 def _make_principled(
@@ -240,11 +246,10 @@ def _make_principled(
     bump_str=0.0,
 ):
     mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
-    nt = mat.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    node_tree = mat.node_tree
+    node_tree.nodes.clear()
+    out_node = node_tree.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = node_tree.nodes.new("ShaderNodeBsdfPrincipled")
 
     bsdf.inputs["Base Color"].default_value = (*base_color, 1.0)
     bsdf.inputs["Metallic"].default_value = metallic
@@ -262,42 +267,41 @@ def _make_principled(
         bsdf.inputs["Emission Strength"].default_value = emission_str
 
     if bump_str > 0.0 and bump_scale > 0.0:
-        tc = nt.nodes.new("ShaderNodeTexCoord")
-        noise = nt.nodes.new("ShaderNodeTexNoise")
+        tex_coord = node_tree.nodes.new("ShaderNodeTexCoord")
+        noise = node_tree.nodes.new("ShaderNodeTexNoise")
         noise.inputs["Scale"].default_value = bump_scale
         noise.inputs["Detail"].default_value = 6.0
-        bump = nt.nodes.new("ShaderNodeBump")
+        bump = node_tree.nodes.new("ShaderNodeBump")
         bump.inputs["Strength"].default_value = bump_str
         bump.inputs["Distance"].default_value = 0.00028
-        nt.links.new(tc.outputs["Object"], noise.inputs["Vector"])
-        nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
-        nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+        node_tree.links.new(tex_coord.outputs["Object"], noise.inputs["Vector"])
+        node_tree.links.new(noise.outputs["Fac"], bump.inputs["Height"])
+        node_tree.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
-    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    node_tree.links.new(bsdf.outputs["BSDF"], out_node.inputs["Surface"])
     return mat
 
 
 def _make_anodized_aluminum():
     mat = bpy.data.materials.new("Aluminum_MatteBlack_6061")
-    mat.use_nodes = True
-    nt = mat.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    tc = nt.nodes.new("ShaderNodeTexCoord")
+    node_tree = mat.node_tree
+    node_tree.nodes.clear()
+    out_node = node_tree.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = node_tree.nodes.new("ShaderNodeBsdfPrincipled")
+    tex_coord = node_tree.nodes.new("ShaderNodeTexCoord")
 
-    n_fine = nt.nodes.new("ShaderNodeTexNoise")
-    n_fine.inputs["Scale"].default_value = 3400.0
-    n_fine.inputs["Detail"].default_value = 8.0
-    n_fine.inputs["Roughness"].default_value = 0.65
+    noise_fine = node_tree.nodes.new("ShaderNodeTexNoise")
+    noise_fine.inputs["Scale"].default_value = 3400.0
+    noise_fine.inputs["Detail"].default_value = 8.0
+    noise_fine.inputs["Roughness"].default_value = 0.65
 
-    rmap = nt.nodes.new("ShaderNodeMapRange")
-    rmap.inputs["From Min"].default_value = 0.25
-    rmap.inputs["From Max"].default_value = 0.75
-    rmap.inputs["To Min"].default_value = 0.41
-    rmap.inputs["To Max"].default_value = 0.50
+    rough_map = node_tree.nodes.new("ShaderNodeMapRange")
+    rough_map.inputs["From Min"].default_value = 0.25
+    rough_map.inputs["From Max"].default_value = 0.75
+    rough_map.inputs["To Min"].default_value = 0.41
+    rough_map.inputs["To Max"].default_value = 0.50
 
-    bump = nt.nodes.new("ShaderNodeBump")
+    bump = node_tree.nodes.new("ShaderNodeBump")
     bump.inputs["Strength"].default_value = 0.028
     bump.inputs["Distance"].default_value = 0.00025
 
@@ -306,54 +310,52 @@ def _make_anodized_aluminum():
     if "Specular IOR Level" in bsdf.inputs:
         bsdf.inputs["Specular IOR Level"].default_value = 0.34
 
-    nt.links.new(tc.outputs["Object"], n_fine.inputs["Vector"])
-    nt.links.new(n_fine.outputs["Fac"], rmap.inputs["Value"])
-    nt.links.new(rmap.outputs["Result"], bsdf.inputs["Roughness"])
-    nt.links.new(n_fine.outputs["Fac"], bump.inputs["Height"])
-    nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
-    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    node_tree.links.new(tex_coord.outputs["Object"], noise_fine.inputs["Vector"])
+    node_tree.links.new(noise_fine.outputs["Fac"], rough_map.inputs["Value"])
+    node_tree.links.new(rough_map.outputs["Result"], bsdf.inputs["Roughness"])
+    node_tree.links.new(noise_fine.outputs["Fac"], bump.inputs["Height"])
+    node_tree.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    node_tree.links.new(bsdf.outputs["BSDF"], out_node.inputs["Surface"])
     return mat
 
 
 def _make_xray_shell_material():
     mat = bpy.data.materials.new("Aluminum_XRay_Cutaway")
-    mat.use_nodes = True
-    nt = mat.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    node_tree = mat.node_tree
+    node_tree.nodes.clear()
+    out_node = node_tree.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = node_tree.nodes.new("ShaderNodeBsdfPrincipled")
     bsdf.inputs["Base Color"].default_value = (0.28, 0.34, 0.44, 1.0)
     bsdf.inputs["Metallic"].default_value = 0.15
     bsdf.inputs["Roughness"].default_value = 0.16
     bsdf.inputs["Alpha"].default_value = 0.24
     if "Coat Weight" in bsdf.inputs:
         bsdf.inputs["Coat Weight"].default_value = 0.45
-    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    node_tree.links.new(bsdf.outputs["BSDF"], out_node.inputs["Surface"])
     return mat
 
 
 def _make_satin_brass():
     mat = bpy.data.materials.new("Brass_Satin_C36000")
-    mat.use_nodes = True
-    nt = mat.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    tc = nt.nodes.new("ShaderNodeTexCoord")
-    mapping = nt.nodes.new("ShaderNodeMapping")
+    node_tree = mat.node_tree
+    node_tree.nodes.clear()
+    out_node = node_tree.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = node_tree.nodes.new("ShaderNodeBsdfPrincipled")
+    tex_coord = node_tree.nodes.new("ShaderNodeTexCoord")
+    mapping = node_tree.nodes.new("ShaderNodeMapping")
     mapping.inputs["Scale"].default_value = (1.0, 1.0, 14.0)
 
-    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise = node_tree.nodes.new("ShaderNodeTexNoise")
     noise.inputs["Scale"].default_value = 1100.0
     noise.inputs["Detail"].default_value = 6.0
 
-    rmap = nt.nodes.new("ShaderNodeMapRange")
-    rmap.inputs["From Min"].default_value = 0.30
-    rmap.inputs["From Max"].default_value = 0.70
-    rmap.inputs["To Min"].default_value = 0.28
-    rmap.inputs["To Max"].default_value = 0.37
+    rough_map = node_tree.nodes.new("ShaderNodeMapRange")
+    rough_map.inputs["From Min"].default_value = 0.30
+    rough_map.inputs["From Max"].default_value = 0.70
+    rough_map.inputs["To Min"].default_value = 0.28
+    rough_map.inputs["To Max"].default_value = 0.37
 
-    bump = nt.nodes.new("ShaderNodeBump")
+    bump = node_tree.nodes.new("ShaderNodeBump")
     bump.inputs["Strength"].default_value = 0.018
     bump.inputs["Distance"].default_value = 0.0002
 
@@ -362,40 +364,39 @@ def _make_satin_brass():
     if "Coat Weight" in bsdf.inputs:
         bsdf.inputs["Coat Weight"].default_value = 0.03
 
-    nt.links.new(tc.outputs["Object"], mapping.inputs["Vector"])
-    nt.links.new(mapping.outputs["Vector"], noise.inputs["Vector"])
-    nt.links.new(noise.outputs["Fac"], rmap.inputs["Value"])
-    nt.links.new(rmap.outputs["Result"], bsdf.inputs["Roughness"])
-    nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
-    nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
-    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    node_tree.links.new(tex_coord.outputs["Object"], mapping.inputs["Vector"])
+    node_tree.links.new(mapping.outputs["Vector"], noise.inputs["Vector"])
+    node_tree.links.new(noise.outputs["Fac"], rough_map.inputs["Value"])
+    node_tree.links.new(rough_map.outputs["Result"], bsdf.inputs["Roughness"])
+    node_tree.links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    node_tree.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    node_tree.links.new(bsdf.outputs["BSDF"], out_node.inputs["Surface"])
     return mat
 
 
 def _make_diffuser_rim(name="SmokyPC_DiffuserRim", emission_strength=2.4):
     mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
-    nt = mat.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    geom = nt.nodes.new("ShaderNodeNewGeometry")
-    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    node_tree = mat.node_tree
+    node_tree.nodes.clear()
+    out_node = node_tree.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = node_tree.nodes.new("ShaderNodeBsdfPrincipled")
+    geom = node_tree.nodes.new("ShaderNodeNewGeometry")
+    separate_xyz = node_tree.nodes.new("ShaderNodeSeparateXYZ")
 
-    mrange = nt.nodes.new("ShaderNodeMapRange")
-    mrange.inputs["From Min"].default_value = -0.036
-    mrange.inputs["From Max"].default_value = 0.030
-    mrange.inputs["To Min"].default_value = 0.0
-    mrange.inputs["To Max"].default_value = 1.0
+    map_range = node_tree.nodes.new("ShaderNodeMapRange")
+    map_range.inputs["From Min"].default_value = -0.036
+    map_range.inputs["From Max"].default_value = 0.030
+    map_range.inputs["To Min"].default_value = 0.0
+    map_range.inputs["To Max"].default_value = 1.0
 
-    ramp = nt.nodes.new("ShaderNodeValToRGB")
-    elts = ramp.color_ramp.elements
-    elts[0].position = 0.16
-    elts[0].color = (0.00, 0.90, 0.82, 1.0)
-    elts[1].position = 0.80
-    elts[1].color = (1.00, 0.36, 0.02, 1.0)
-    mid = ramp.color_ramp.elements.new(0.50)
-    mid.color = (0.28, 0.76, 0.48, 1.0)
+    ramp = node_tree.nodes.new("ShaderNodeValToRGB")
+    stops = ramp.color_ramp.elements
+    stops[0].position = 0.16
+    stops[0].color = (0.00, 0.90, 0.82, 1.0)
+    stops[1].position = 0.80
+    stops[1].color = (1.00, 0.36, 0.02, 1.0)
+    mid_stop = ramp.color_ramp.elements.new(0.50)
+    mid_stop.color = (0.28, 0.76, 0.48, 1.0)
 
     bsdf.inputs["Base Color"].default_value = (0.08, 0.10, 0.12, 1.0)
     bsdf.inputs["Roughness"].default_value = 0.24
@@ -407,27 +408,23 @@ def _make_diffuser_rim(name="SmokyPC_DiffuserRim", emission_strength=2.4):
         bsdf.inputs["Coat Roughness"].default_value = 0.14
     bsdf.inputs["Emission Strength"].default_value = emission_strength
 
-    nt.links.new(geom.outputs["Position"], sep.inputs["Vector"])
-    nt.links.new(sep.outputs["X"], mrange.inputs["Value"])
-    nt.links.new(mrange.outputs["Result"], ramp.inputs["Fac"])
-    nt.links.new(ramp.outputs["Color"], bsdf.inputs["Emission Color"])
-    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    node_tree.links.new(geom.outputs["Position"], separate_xyz.inputs["Vector"])
+    node_tree.links.new(separate_xyz.outputs["X"], map_range.inputs["Value"])
+    node_tree.links.new(map_range.outputs["Result"], ramp.inputs["Fac"])
+    node_tree.links.new(ramp.outputs["Color"], bsdf.inputs["Emission Color"])
+    node_tree.links.new(bsdf.outputs["BSDF"], out_node.inputs["Surface"])
     return mat
 
 
-def _make_amoled_material(tex_path):
+def _make_amoled_material():
     mat = bpy.data.materials.new("AMOLED_Active_V3")
-    mat.use_nodes = True
-    nt = mat.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    tex = nt.nodes.new("ShaderNodeTexImage")
-    img = bpy.data.images.load(tex_path, check_existing=True)
-    img.colorspace_settings.name = "sRGB"
-    img.pack()
-    tex.image = img
-    tex.interpolation = "Cubic"
+    node_tree = mat.node_tree
+    node_tree.nodes.clear()
+    out_node = node_tree.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = node_tree.nodes.new("ShaderNodeBsdfPrincipled")
+    tex_node = node_tree.nodes.new("ShaderNodeTexImage")
+    tex_node.image = create_amoled_image_in_memory()
+    tex_node.interpolation = "Cubic"
 
     bsdf.inputs["Base Color"].default_value = (0.0005, 0.0005, 0.0008, 1.0)
     bsdf.inputs["Roughness"].default_value = 0.025
@@ -436,89 +433,88 @@ def _make_amoled_material(tex_path):
         bsdf.inputs["Coat Weight"].default_value = 0.65
         bsdf.inputs["Coat Roughness"].default_value = 0.018
 
-    nt.links.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
+    node_tree.links.new(tex_node.outputs["Color"], bsdf.inputs["Emission Color"])
     bsdf.inputs["Emission Strength"].default_value = 3.2
-    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    node_tree.links.new(bsdf.outputs["BSDF"], out_node.inputs["Surface"])
     return mat
 
 
 def _make_studio_grid_floor_mat():
     mat = bpy.data.materials.new("StudioFloor_GraphiteGrid")
-    mat.use_nodes = True
-    nt = mat.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    geom = nt.nodes.new("ShaderNodeNewGeometry")
-    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
-    nt.links.new(geom.outputs["Position"], sep.inputs["Vector"])
+    node_tree = mat.node_tree
+    node_tree.nodes.clear()
+    out_node = node_tree.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = node_tree.nodes.new("ShaderNodeBsdfPrincipled")
+    geom = node_tree.nodes.new("ShaderNodeNewGeometry")
+    separate_xyz = node_tree.nodes.new("ShaderNodeSeparateXYZ")
+    node_tree.links.new(geom.outputs["Position"], separate_xyz.inputs["Vector"])
 
     def axis_line(coord_socket, period_m, half_width_m):
-        add_h = nt.nodes.new("ShaderNodeMath")
-        add_h.operation = "ADD"
-        add_h.inputs[1].default_value = period_m * 0.5
-        nt.links.new(coord_socket, add_h.inputs[0])
+        add_half = node_tree.nodes.new("ShaderNodeMath")
+        add_half.operation = "ADD"
+        add_half.inputs[1].default_value = period_m * 0.5
+        node_tree.links.new(coord_socket, add_half.inputs[0])
 
-        mod_n = nt.nodes.new("ShaderNodeMath")
-        mod_n.operation = "FLOORED_MODULO"
-        mod_n.inputs[1].default_value = period_m
-        nt.links.new(add_h.outputs["Value"], mod_n.inputs[0])
+        mod_node = node_tree.nodes.new("ShaderNodeMath")
+        mod_node.operation = "FLOORED_MODULO"
+        mod_node.inputs[1].default_value = period_m
+        node_tree.links.new(add_half.outputs["Value"], mod_node.inputs[0])
 
-        sub_h = nt.nodes.new("ShaderNodeMath")
-        sub_h.operation = "SUBTRACT"
-        sub_h.inputs[1].default_value = period_m * 0.5
-        nt.links.new(mod_n.outputs["Value"], sub_h.inputs[0])
+        sub_half = node_tree.nodes.new("ShaderNodeMath")
+        sub_half.operation = "SUBTRACT"
+        sub_half.inputs[1].default_value = period_m * 0.5
+        node_tree.links.new(mod_node.outputs["Value"], sub_half.inputs[0])
 
-        abs_n = nt.nodes.new("ShaderNodeMath")
-        abs_n.operation = "ABSOLUTE"
-        nt.links.new(sub_h.outputs["Value"], abs_n.inputs[0])
+        abs_node = node_tree.nodes.new("ShaderNodeMath")
+        abs_node.operation = "ABSOLUTE"
+        node_tree.links.new(sub_half.outputs["Value"], abs_node.inputs[0])
 
-        cmp_n = nt.nodes.new("ShaderNodeMapRange")
-        cmp_n.clamp = True
-        cmp_n.inputs["From Min"].default_value = half_width_m * 0.7
-        cmp_n.inputs["From Max"].default_value = half_width_m * 1.4
-        cmp_n.inputs["To Min"].default_value = 1.0
-        cmp_n.inputs["To Max"].default_value = 0.0
-        nt.links.new(abs_n.outputs["Value"], cmp_n.inputs["Value"])
-        return cmp_n.outputs["Result"]
+        clamp_map = node_tree.nodes.new("ShaderNodeMapRange")
+        clamp_map.clamp = True
+        clamp_map.inputs["From Min"].default_value = half_width_m * 0.7
+        clamp_map.inputs["From Max"].default_value = half_width_m * 1.4
+        clamp_map.inputs["To Min"].default_value = 1.0
+        clamp_map.inputs["To Max"].default_value = 0.0
+        node_tree.links.new(abs_node.outputs["Value"], clamp_map.inputs["Value"])
+        return clamp_map.outputs["Result"]
 
-    maj_x = axis_line(sep.outputs["X"], 0.020, 0.00032)
-    maj_y = axis_line(sep.outputs["Y"], 0.020, 0.00032)
-    maj_or = nt.nodes.new("ShaderNodeMath")
+    maj_x = axis_line(separate_xyz.outputs["X"], 0.020, 0.00032)
+    maj_y = axis_line(separate_xyz.outputs["Y"], 0.020, 0.00032)
+    maj_or = node_tree.nodes.new("ShaderNodeMath")
     maj_or.operation = "MAXIMUM"
-    nt.links.new(maj_x, maj_or.inputs[0])
-    nt.links.new(maj_y, maj_or.inputs[1])
+    node_tree.links.new(maj_x, maj_or.inputs[0])
+    node_tree.links.new(maj_y, maj_or.inputs[1])
 
-    vec_len = nt.nodes.new("ShaderNodeVectorMath")
+    vec_len = node_tree.nodes.new("ShaderNodeVectorMath")
     vec_len.operation = "LENGTH"
-    nt.links.new(geom.outputs["Position"], vec_len.inputs[0])
+    node_tree.links.new(geom.outputs["Position"], vec_len.inputs[0])
 
-    fade = nt.nodes.new("ShaderNodeMapRange")
+    fade = node_tree.nodes.new("ShaderNodeMapRange")
     fade.clamp = True
     fade.inputs["From Min"].default_value = 0.14
     fade.inputs["From Max"].default_value = 0.42
     fade.inputs["To Min"].default_value = 1.0
     fade.inputs["To Max"].default_value = 0.0
-    nt.links.new(vec_len.outputs["Value"], fade.inputs["Value"])
+    node_tree.links.new(vec_len.outputs["Value"], fade.inputs["Value"])
 
-    grid_faded = nt.nodes.new("ShaderNodeMath")
+    grid_faded = node_tree.nodes.new("ShaderNodeMath")
     grid_faded.operation = "MULTIPLY"
-    nt.links.new(maj_or.outputs["Value"], grid_faded.inputs[0])
-    nt.links.new(fade.outputs["Result"], grid_faded.inputs[1])
+    node_tree.links.new(maj_or.outputs["Value"], grid_faded.inputs[0])
+    node_tree.links.new(fade.outputs["Result"], grid_faded.inputs[1])
 
-    mix_col = nt.nodes.new("ShaderNodeMix")
+    mix_col = node_tree.nodes.new("ShaderNodeMix")
     mix_col.data_type = "RGBA"
     mix_col.inputs["A"].default_value = (0.0055, 0.0066, 0.0095, 1.0)
     mix_col.inputs["B"].default_value = (0.032, 0.048, 0.068, 1.0)
-    nt.links.new(grid_faded.outputs["Value"], mix_col.inputs["Factor"])
+    node_tree.links.new(grid_faded.outputs["Value"], mix_col.inputs["Factor"])
 
     bsdf.inputs["Roughness"].default_value = 0.85
-    nt.links.new(mix_col.outputs["Result"], bsdf.inputs["Base Color"])
-    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    node_tree.links.new(mix_col.outputs["Result"], bsdf.inputs["Base Color"])
+    node_tree.links.new(bsdf.outputs["BSDF"], out_node.inputs["Surface"])
     return mat
 
 
-def create_material_library(tex_path):
+def create_material_library():
     """Create the complete PBR material dictionary for OwO Terminal S1-Audio V3."""
     return {
         "al_black": _make_anodized_aluminum(),
@@ -541,7 +537,7 @@ def create_material_library(tex_path):
             "AMOLED_CoverGlass", (0.0012, 0.0015, 0.0022), roughness=0.025,
             specular=0.50, coat=0.88, coat_rough=0.014,
         ),
-        "amoled": _make_amoled_material(tex_path),
+        "amoled": _make_amoled_material(),
         "bare_amoled": _make_principled(
             "BOE_BareAMOLED_Substrate", (0.014, 0.022, 0.034), metallic=0.20,
             roughness=0.16, coat=0.55, coat_rough=0.04,
@@ -557,9 +553,6 @@ def create_material_library(tex_path):
             "SameSky_CES693118_ABS", (0.08, 0.06, 0.12), roughness=0.42, specular=0.35,
             bump_scale=2200.0, bump_str=0.015,
         ),
-        "speaker_cone": _make_principled(
-            "Speaker_PU_PaperCone", (0.020, 0.022, 0.026), roughness=0.72,
-        ),
         "wire_red": _make_principled("Wire_30AWG_Red", (0.72, 0.05, 0.04), roughness=0.45),
         "wire_black": _make_principled("Wire_30AWG_Black", (0.018, 0.019, 0.022), roughness=0.50),
         "pcb_black": _make_principled(
@@ -574,6 +567,10 @@ def create_material_library(tex_path):
         ),
         "pcb_silk": _make_principled(
             "PCB_WhiteSilkscreen", (0.78, 0.82, 0.84), roughness=0.52,
+        ),
+        "laser_mark": _make_principled(
+            "LaserMark_TopText", (0.86, 0.89, 0.92), metallic=0.10, roughness=0.38,
+            emission_col=(0.86, 0.90, 0.95), emission_str=0.22,
         ),
         "ic_epoxy": _make_principled(
             "IC_BlackEpoxy", (0.010, 0.012, 0.016), roughness=0.32,
@@ -623,15 +620,19 @@ def create_material_library(tex_path):
     }
 
 
+def _strip_edge_split(obj):
+    for mod in list(obj.modifiers):
+        if mod.type == "EDGE_SPLIT":
+            obj.modifiers.remove(mod)
+
+
 def finalize_cad_shading(obj, split_angle_deg=26.0):
     """Apply smooth shading + CAD Edge Split modifier (Blender 5.2 compatible)."""
     mesh = obj.data
     for poly in mesh.polygons:
         poly.use_smooth = True
     mesh.update()
-    for mod in list(obj.modifiers):
-        if mod.type == "EDGE_SPLIT":
-            obj.modifiers.remove(mod)
+    _strip_edge_split(obj)
     mod = obj.modifiers.new(name="CAD_EdgeSplit", type="EDGE_SPLIT")
     mod.use_edge_angle = True
     mod.split_angle = math.radians(split_angle_deg)
@@ -643,9 +644,9 @@ def recenter_object_origin(obj):
     mesh = obj.data
     if not mesh.vertices:
         return obj
-    xs = [v.co.x for v in mesh.vertices]
-    ys = [v.co.y for v in mesh.vertices]
-    zs = [v.co.z for v in mesh.vertices]
+    xs = [vert.co.x for vert in mesh.vertices]
+    ys = [vert.co.y for vert in mesh.vertices]
+    zs = [vert.co.z for vert in mesh.vertices]
     local_center = Vector(
         (0.5 * (min(xs) + max(xs)), 0.5 * (min(ys) + max(ys)), 0.5 * (min(zs) + max(zs)))
     )
@@ -653,45 +654,69 @@ def recenter_object_origin(obj):
         for vert in mesh.vertices:
             vert.co -= local_center
         mesh.update()
-        world_delta = obj.matrix_world.to_3x3() @ local_center
+        # Use matrix_basis so rotation/scale are honored immediately without a depsgraph flush
+        world_delta = obj.matrix_basis.to_3x3() @ local_center
         obj.location += world_delta
     return obj
 
 
+def join_mesh_objects(primary_obj, secondary_objs):
+    """Join secondary_objs into primary_obj and purge orphaned secondary Mesh datablocks."""
+    if not secondary_objs:
+        return primary_obj
+    orphan_meshes = [obj.data for obj in secondary_objs if obj.data is not None]
+    bpy.ops.object.select_all(action="DESELECT")
+    primary_obj.select_set(True)
+    for obj in secondary_objs:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = primary_obj
+    result = bpy.ops.object.join()
+    if result != {"FINISHED"}:
+        raise RuntimeError(f"bpy.ops.object.join() failed for {primary_obj.name}: {result}")
+    for mesh in orphan_meshes:
+        if mesh.users == 0:
+            bpy.data.meshes.remove(mesh)
+    return primary_obj
+
+
 def apply_boolean(target_obj, cutter_obj, operation="DIFFERENCE"):
-    """Apply an exact boolean modifier and remove the temporary cutter object."""
-    for mod in list(target_obj.modifiers):
-        if mod.type == "EDGE_SPLIT":
-            target_obj.modifiers.remove(mod)
-    mod = target_obj.modifiers.new(name=f"Bool_{cutter_obj.name}", type="BOOLEAN")
-    mod.operation = operation
-    mod.solver = "EXACT"
-    mod.object = cutter_obj
-    bpy.context.view_layer.objects.active = target_obj
-    bpy.ops.object.modifier_apply(modifier=mod.name)
+    """Apply an exact boolean modifier on watertight meshes and always clean up the cutter."""
     cutter_mesh = cutter_obj.data
-    bpy.data.objects.remove(cutter_obj, do_unlink=True)
-    if cutter_mesh is not None and cutter_mesh.users == 0:
-        bpy.data.meshes.remove(cutter_mesh)
+    try:
+        _strip_edge_split(target_obj)
+        _strip_edge_split(cutter_obj)
+        mod = target_obj.modifiers.new(name=f"Bool_{cutter_obj.name}", type="BOOLEAN")
+        mod.operation = operation
+        mod.solver = "EXACT"
+        mod.object = cutter_obj
+        bpy.context.view_layer.objects.active = target_obj
+        result = bpy.ops.object.modifier_apply(modifier=mod.name)
+        if result != {"FINISHED"}:
+            raise RuntimeError(f"Boolean {operation} failed on {target_obj.name}: {result}")
+    finally:
+        if cutter_obj.name in bpy.data.objects:
+            bpy.data.objects.remove(cutter_obj, do_unlink=True)
+        if cutter_mesh is not None and cutter_mesh.users == 0:
+            bpy.data.meshes.remove(cutter_mesh)
 
 
 def add_rounded_rect_loop(width, depth, radius, segments=8):
     """Return 2D (x, y) loop points in mm for a rounded rectangle centered at (0, 0)."""
-    hw = width * 0.5
-    hd = depth * 0.5
-    r = min(radius, hw * 0.95, hd * 0.95)
+    half_w = width * 0.5
+    half_d = depth * 0.5
+    clamped_r = min(radius, half_w * 0.95, half_d * 0.95)
     corners = (
-        (hw - r, hd - r, 0.0, math.pi * 0.5),
-        (-hw + r, hd - r, math.pi * 0.5, math.pi),
-        (-hw + r, -hd + r, math.pi, math.pi * 1.5),
-        (hw - r, -hd + r, math.pi * 1.5, math.pi * 2.0),
+        (half_w - clamped_r, half_d - clamped_r, 0.0, math.pi * 0.5),
+        (-half_w + clamped_r, half_d - clamped_r, math.pi * 0.5, math.pi),
+        (-half_w + clamped_r, -half_d + clamped_r, math.pi, math.pi * 1.5),
+        (half_w - clamped_r, -half_d + clamped_r, math.pi * 1.5, math.pi * 2.0),
     )
-    pts = []
-    for cx, cy, a0, a1 in corners:
+    points = []
+    for cx, cy, start_a, end_a in corners:
         for idx in range(segments + 1):
-            angle = a0 + (a1 - a0) * (idx / segments)
-            pts.append((cx + r * math.cos(angle), cy + r * math.sin(angle)))
-    return pts
+            angle = start_a + (end_a - start_a) * (idx / segments)
+            points.append((cx + clamped_r * math.cos(angle), cy + clamped_r * math.sin(angle)))
+    return points
 
 
 def make_chamfered_slab(
@@ -710,12 +735,19 @@ def make_chamfered_slab(
     coll=None,
 ):
     """Create a chamfered rounded-rectangle slab mesh in millimeters."""
+    if z1 <= z0:
+        raise ValueError(f"make_chamfered_slab({name}): z1 ({z1}) must exceed z0 ({z0})")
+    if chamfer_bot + chamfer_top >= (z1 - z0):
+        raise ValueError(
+            f"make_chamfered_slab({name}): chamfers ({chamfer_bot + chamfer_top}) exceed height ({z1 - z0})"
+        )
+
     bm = bmesh.new()
     rings = []
 
-    def add_ring(w, d, r, z):
-        pts = add_rounded_rect_loop(w, d, max(0.15, r), segments=segments)
-        return [bm.verts.new(((center_x + x) * MM, (center_y + y) * MM, z * MM)) for (x, y) in pts]
+    def add_ring(ring_w, ring_d, ring_r, ring_z):
+        pts = add_rounded_rect_loop(ring_w, ring_d, max(0.15, ring_r), segments=segments)
+        return [bm.verts.new(((center_x + x) * MM, (center_y + y) * MM, ring_z * MM)) for (x, y) in pts]
 
     if chamfer_bot > 0.0:
         rings.append(add_ring(width - 2 * chamfer_bot, depth - 2 * chamfer_bot, radius - chamfer_bot * 0.7, z0))
@@ -729,12 +761,12 @@ def make_chamfered_slab(
     else:
         rings.append(add_ring(width, depth, radius, z1))
 
-    n = len(rings[0])
-    for ri in range(len(rings) - 1):
-        r0, r1 = rings[ri], rings[ri + 1]
-        for idx in range(n):
-            nxt = (idx + 1) % n
-            bm.faces.new((r0[idx], r0[nxt], r1[nxt], r1[idx]))
+    count = len(rings[0])
+    for ring_idx in range(len(rings) - 1):
+        ring_a, ring_b = rings[ring_idx], rings[ring_idx + 1]
+        for idx in range(count):
+            next_idx = (idx + 1) % count
+            bm.faces.new((ring_a[idx], ring_a[next_idx], ring_b[next_idx], ring_b[idx]))
     bm.faces.new(list(reversed(rings[0])))
     bm.faces.new(rings[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -786,7 +818,7 @@ def make_cylinder(name, diameter, length, axis="Z", loc_xyz=(0, 0, 0), segs=28, 
         depth=length * MM,
     )
     if bevel > 0.0:
-        cap_edges = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) < 1e-6]
+        cap_edges = [edge for edge in bm.edges if abs(edge.verts[0].co.z - edge.verts[1].co.z) < 1e-6]
         bmesh.ops.bevel(bm, geom=cap_edges, offset=bevel * MM, segments=2, affect="EDGES", clamp_overlap=True)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new(name)
@@ -808,29 +840,31 @@ def make_cylinder(name, diameter, length, axis="Z", loc_xyz=(0, 0, 0), segs=28, 
 def make_stadium_prism(
     name, width, height, depth, axis="Y", loc_xyz=(0, 0, 0), segs=10, bevel=0.0, mat=None, coll=None
 ):
-    """Create a stadium (rounded-slot) prism object."""
-    r = min(height * 0.5, width * 0.5)
-    straight = max(0.0, width - 2.0 * r)
+    """Create a stadium (rounded-slot) prism object without duplicate seam vertices."""
+    radius = min(height * 0.5, width * 0.5)
+    straight = max(0.0, width - 2.0 * radius)
     pts2d = []
     for idx in range(segs + 1):
         angle = -math.pi * 0.5 + math.pi * (idx / segs)
-        pts2d.append((straight * 0.5 + r * math.cos(angle), r * math.sin(angle)))
-    for idx in range(segs + 1):
+        pts2d.append((straight * 0.5 + radius * math.cos(angle), radius * math.sin(angle)))
+    start_idx = 1 if straight < 1e-6 else 0
+    end_idx = segs if straight < 1e-6 else segs + 1
+    for idx in range(start_idx, end_idx):
         angle = math.pi * 0.5 + math.pi * (idx / segs)
-        pts2d.append((-straight * 0.5 + r * math.cos(angle), r * math.sin(angle)))
+        pts2d.append((-straight * 0.5 + radius * math.cos(angle), radius * math.sin(angle)))
 
     bm = bmesh.new()
-    hd = depth * 0.5 * MM
-    v_bot = [bm.verts.new((px * MM, py * MM, -hd)) for (px, py) in pts2d]
-    v_top = [bm.verts.new((px * MM, py * MM, +hd)) for (px, py) in pts2d]
-    n = len(pts2d)
-    for idx in range(n):
-        nxt = (idx + 1) % n
-        bm.faces.new((v_bot[idx], v_bot[nxt], v_top[nxt], v_top[idx]))
+    half_depth = depth * 0.5 * MM
+    v_bot = [bm.verts.new((px * MM, py * MM, -half_depth)) for (px, py) in pts2d]
+    v_top = [bm.verts.new((px * MM, py * MM, +half_depth)) for (px, py) in pts2d]
+    count = len(pts2d)
+    for idx in range(count):
+        next_idx = (idx + 1) % count
+        bm.faces.new((v_bot[idx], v_bot[next_idx], v_top[next_idx], v_top[idx]))
     bm.faces.new(list(reversed(v_bot)))
     bm.faces.new(v_top)
     if bevel > 0.0:
-        cap_edges = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) < 1e-6]
+        cap_edges = [edge for edge in bm.edges if abs(edge.verts[0].co.z - edge.verts[1].co.z) < 1e-6]
         bmesh.ops.bevel(bm, geom=cap_edges, offset=bevel * MM, segments=2, affect="EDGES", clamp_overlap=True)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new(name)
@@ -854,10 +888,10 @@ def make_extruded_yz_profile(name, yz_pts, x_min, x_max, mat=None, coll=None):
     bm = bmesh.new()
     v_left = [bm.verts.new((x_min * MM, y * MM, z * MM)) for (y, z) in yz_pts]
     v_right = [bm.verts.new((x_max * MM, y * MM, z * MM)) for (y, z) in yz_pts]
-    n = len(yz_pts)
-    for idx in range(n):
-        nxt = (idx + 1) % n
-        bm.faces.new((v_left[idx], v_left[nxt], v_right[nxt], v_right[idx]))
+    count = len(yz_pts)
+    for idx in range(count):
+        next_idx = (idx + 1) % count
+        bm.faces.new((v_left[idx], v_left[next_idx], v_right[next_idx], v_right[idx]))
     bm.faces.new(list(reversed(v_left)))
     bm.faces.new(v_right)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -873,11 +907,7 @@ def make_extruded_yz_profile(name, yz_pts, x_min, x_max, mat=None, coll=None):
 
 
 class CompositeMeshBuilder:
-    """Builds ONE atomic multi-material Blender mesh object from local sub-primitives.
-
-    Used so each IC, connector, LED, passive, screw, or mechanical sub-part is one
-    individually selectable and explodable mesh object rather than scattered child empties.
-    """
+    """Builds ONE atomic multi-material Blender mesh object from local sub-primitives."""
 
     def __init__(self, name):
         self.name = name
@@ -894,47 +924,53 @@ class CompositeMeshBuilder:
     def add_box(self, size_xyz, loc_xyz, mat, rot_euler=(0.0, 0.0, 0.0), bevel=0.0):
         slot = self._slot(mat)
         sub = bmesh.new()
-        bmesh.ops.create_cube(sub, size=1.0)
-        bmesh.ops.scale(sub, vec=(size_xyz[0] * MM, size_xyz[1] * MM, size_xyz[2] * MM), verts=sub.verts)
-        if bevel > 0.0:
-            bmesh.ops.bevel(
-                sub, geom=list(sub.edges), offset=bevel * MM, segments=1, affect="EDGES", clamp_overlap=True
-            )
-        self._merge_sub(sub, loc_xyz, rot_euler, slot)
+        try:
+            bmesh.ops.create_cube(sub, size=1.0)
+            bmesh.ops.scale(sub, vec=(size_xyz[0] * MM, size_xyz[1] * MM, size_xyz[2] * MM), verts=sub.verts)
+            if bevel > 0.0:
+                bmesh.ops.bevel(
+                    sub, geom=list(sub.edges), offset=bevel * MM, segments=1, affect="EDGES", clamp_overlap=True
+                )
+            self._merge_sub(sub, loc_xyz, rot_euler, slot)
+        finally:
+            sub.free()
 
     def add_cylinder(
         self, diameter, length, loc_xyz, mat, axis="Z", segs=18, bevel=0.0, diameter_top=None
     ):
         slot = self._slot(mat)
         sub = bmesh.new()
-        r1 = diameter * 0.5 * MM
-        r2 = (diameter_top * 0.5 * MM) if diameter_top is not None else r1
-        bmesh.ops.create_cone(
-            sub, cap_ends=True, cap_tris=False, segments=segs, radius1=r1, radius2=r2, depth=length * MM
-        )
-        if bevel > 0.0:
-            cap_edges = [e for e in sub.edges if abs(e.verts[0].co.z - e.verts[1].co.z) < 1e-6]
-            bmesh.ops.bevel(sub, geom=cap_edges, offset=bevel * MM, segments=1, affect="EDGES", clamp_overlap=True)
-        rot = (0.0, 0.0, 0.0)
-        if axis == "Y":
-            rot = (math.pi * 0.5, 0.0, 0.0)
-        elif axis == "X":
-            rot = (0.0, math.pi * 0.5, 0.0)
-        self._merge_sub(sub, loc_xyz, rot, slot)
+        try:
+            r1 = diameter * 0.5 * MM
+            r2 = (diameter_top * 0.5 * MM) if diameter_top is not None else r1
+            bmesh.ops.create_cone(
+                sub, cap_ends=True, cap_tris=False, segments=segs, radius1=r1, radius2=r2, depth=length * MM
+            )
+            if bevel > 0.0:
+                cap_edges = [edge for edge in sub.edges if abs(edge.verts[0].co.z - edge.verts[1].co.z) < 1e-6]
+                bmesh.ops.bevel(sub, geom=cap_edges, offset=bevel * MM, segments=1, affect="EDGES", clamp_overlap=True)
+            rot = (0.0, 0.0, 0.0)
+            if axis == "Y":
+                rot = (math.pi * 0.5, 0.0, 0.0)
+            elif axis == "X":
+                rot = (0.0, math.pi * 0.5, 0.0)
+            self._merge_sub(sub, loc_xyz, rot, slot)
+        finally:
+            sub.free()
 
     def add_uv_quad(self, width, height, loc_xyz, mat, rot_euler=(0.0, 0.0, 0.0)):
         slot = self._slot(mat)
         uv_layer = self.bm.loops.layers.uv.verify()
-        hw, hh = width * 0.5 * MM, height * 0.5 * MM
+        half_w, half_h = width * 0.5 * MM, height * 0.5 * MM
         xform = (
             Matrix.Translation((loc_xyz[0] * MM, loc_xyz[1] * MM, loc_xyz[2] * MM))
             @ Euler(rot_euler, "XYZ").to_matrix().to_4x4()
         )
         local_pts = (
-            Vector((-hw, -hh, 0.0)),
-            Vector((+hw, -hh, 0.0)),
-            Vector((+hw, +hh, 0.0)),
-            Vector((-hw, +hh, 0.0)),
+            Vector((-half_w, -half_h, 0.0)),
+            Vector((+half_w, -half_h, 0.0)),
+            Vector((+half_w, +half_h, 0.0)),
+            Vector((-half_w, +half_h, 0.0)),
         )
         verts = [self.bm.verts.new(xform @ pt) for pt in local_pts]
         face = self.bm.faces.new(verts)
@@ -942,19 +978,50 @@ class CompositeMeshBuilder:
         for loop, uv_coord in zip(face.loops, ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))):
             loop[uv_layer].uv = uv_coord
 
+    def add_laser_text(self, text, center_xy, z_top, max_w, max_h, mat, relief_h=0.03):
+        """Emboss crisp low-poly 3D vector-stroke reference designator onto a component top face."""
+        chars = [ch for ch in text.upper() if ch in VECTOR_GLYPHS]
+        if not chars:
+            return
+        char_count = len(chars)
+        gap_ratio = 0.34
+        aspect = 0.62
+        unit_w = char_count * aspect + max(0, char_count - 1) * gap_ratio * aspect
+        scale_h = min(max_h, max_w / max(unit_w, 1e-4))
+        char_w = scale_h * aspect
+        gap_w = char_w * gap_ratio
+        total_w = char_count * char_w + max(0, char_count - 1) * gap_w
+        stroke_w = max(0.055, min(0.24, scale_h * 0.16))
+
+        start_x = center_xy[0] - total_w * 0.5
+        base_y = center_xy[1] - scale_h * 0.5
+        z_mid = z_top + relief_h * 0.5
+
+        for idx, ch in enumerate(chars):
+            ox = start_x + idx * (char_w + gap_w)
+            for (ax, ay), (bx, by) in VECTOR_GLYPHS[ch]:
+                p0x, p0y = ox + ax * char_w, base_y + ay * scale_h
+                p1x, p1y = ox + bx * char_w, base_y + by * scale_h
+                dx, dy = p1x - p0x, p1y - p0y
+                seg_len = math.hypot(dx, dy) + stroke_w * 0.65
+                angle = math.atan2(dy, dx)
+                self.add_box(
+                    (seg_len, stroke_w, relief_h),
+                    (0.5 * (p0x + p1x), 0.5 * (p0y + p1y), z_mid),
+                    mat,
+                    rot_euler=(0.0, 0.0, angle),
+                )
+
     def _merge_sub(self, sub, loc_xyz, rot_euler, slot):
         bmesh.ops.recalc_face_normals(sub, faces=sub.faces)
         xform = (
             Matrix.Translation((loc_xyz[0] * MM, loc_xyz[1] * MM, loc_xyz[2] * MM))
             @ Euler(rot_euler, "XYZ").to_matrix().to_4x4()
         )
-        vert_map = {}
-        for vert in sub.verts:
-            vert_map[vert.index] = self.bm.verts.new(xform @ vert.co)
+        vert_map = {vert: self.bm.verts.new(xform @ vert.co) for vert in sub.verts}
         for face in sub.faces:
-            new_face = self.bm.faces.new([vert_map[v.index] for v in face.verts])
+            new_face = self.bm.faces.new([vert_map[vert] for vert in face.verts])
             new_face.material_index = slot
-        sub.free()
 
     def build(self, coll, loc_xyz=(0.0, 0.0, 0.0), rot_euler=(0.0, 0.0, 0.0), split_angle_deg=28.0):
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)

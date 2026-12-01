@@ -3,19 +3,19 @@
 
 Verifies component-level granularity, verbose plain-English naming (RULE-029),
 ADR-0011 dimensional datums (78.0 x 67.0 x 50.0 mm, coplanar Z = 4.5-6.7 mm
-Diffuser Rim), zero bounding-box overlaps in both full_blowout and
-pcb_ic_blowout modes, JSON/Markdown BOM manifest generation, .glb export,
-and Fusion-to-Blender .obj override substitution.
+Diffuser Rim), ADR-0012 5-pin Magnetic Pogo Dock (Hall sensor & inverter removed),
+laser-marked canonical schematic reference designators on every populated PCB part,
+zero bounding-box overlaps in both full_blowout and pcb_ic_blowout modes,
+components_manifest.json inspector schema, 1:1 .glb export parity,
+Fusion-to-Blender .obj override relocation, and error-path fail-fast handling.
 
 Run headlessly inside Blender 5.2.1 LTS:
-  TMPDIR=/Volumes/Tabletop/.tmp/owo-terminal/32-blender-terminal-v3 \
   /Applications/Blender.app/Contents/MacOS/Blender \
     --background --factory-startup --python \
     hardware/blender/terminal-v3/test_terminal_v3_scene.py
 """
 
 import json
-import os
 import re
 import sys
 import tempfile
@@ -28,6 +28,9 @@ from mathutils import Vector
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
+
+from datums import MM
+from fusion_import_bridge import resolve_temp_dir
 
 REQUIRED_COLLECTIONS = (
     "Enclosure",
@@ -83,10 +86,8 @@ REQUIRED_PCB_AND_IC_OBJECTS = (
     "USBLC6_2SC6_Pogo_ESD",
     "TPS7A2033PDBVR_Display_3V3_LDO",
     "SN74LV1T34DBVR_RGB_Level_Shifter",
-    "DRV5032FADBZR_Dock_Hall_Sensor",
     "MMBT3904LT1G_AutoReset_EN",
     "MMBT3904LT1G_AutoReset_GPIO0",
-    "MMBT3904LT1G_Hall_Inverter",
     "Abracon_24MHz_USB_Hub_Crystal",
     "Hirose_FH35C_45Pin_Display_ZIF_Connector",
     "GCT_USB4105_Upstream_USBC_Receptacle",
@@ -101,6 +102,32 @@ REQUIRED_PCB_AND_IC_OBJECTS = (
     "SK6812MINI_E_Underglow_LED_06",
     "Audio_Bulk_Capacitor_22uF_0805_01",
     "Audio_Bulk_Capacitor_22uF_0805_02",
+    "POGO_DOCK_ID_Pullup_Resistor_10k_0603",
+)
+
+REMOVED_ADR0012_OBJECTS = (
+    "DRV5032FADBZR_Dock_Hall_Sensor",
+    "MMBT3904LT1G_Hall_Inverter",
+    "Hall_Sensor_Decoupling_Capacitor_100nF_0603",
+)
+
+POPULATED_PCB_COLLECTIONS = {
+    "Motherboard_ICs_And_Silicon",
+    "Motherboard_Connectors",
+    "Motherboard_LEDs_And_Passives",
+}
+
+PCB_REFDES_PATTERN = re.compile(r"^(U|Q|L|Y|J|LED|C|R)\d+$")
+REQUIRED_MANIFEST_KEYS = (
+    "object_name",
+    "designator",
+    "verbose_name",
+    "mpn",
+    "value_or_spec",
+    "subsystem",
+    "category",
+    "full_blowout_offset_mm",
+    "pcb_ic_blowout_offset_mm",
 )
 
 FORBIDDEN_NAME_PATTERNS = (
@@ -109,7 +136,7 @@ FORBIDDEN_NAME_PATTERNS = (
     re.compile(r"^[A-Za-z]{1,2}_"),
 )
 
-MM_PER_M = 1000.0
+MM_PER_M = 1.0 / MM
 
 
 def world_aabb_mm(obj):
@@ -165,12 +192,12 @@ def collect_root_mesh_objects(root_collection_name="OwO_Terminal_V3"):
 
 
 class TerminalV3SceneTests(unittest.TestCase):
-    """Verifies the ADR-0011 OwO Terminal S1-Audio V3 Blender build system."""
+    """Verifies the ADR-0011 + ADR-0012 OwO Terminal S1-Audio V3 Blender build system."""
 
     def setUp(self):
         bpy.ops.wm.read_factory_settings(use_empty=True)
 
-    def test_individual_named_components_and_collections(self):
+    def test_individual_named_components_and_adr0012_updates(self):
         from build_terminal_v3 import build_terminal_v3_scene
 
         result = build_terminal_v3_scene()
@@ -186,6 +213,10 @@ class TerminalV3SceneTests(unittest.TestCase):
 
         for expected in REQUIRED_MECHANICAL_OBJECTS + REQUIRED_PCB_AND_IC_OBJECTS:
             self.assertIn(expected, mesh_names, f"Missing individual mesh object: {expected}")
+
+        # ADR-0012: Hall sensor, Hall inverter, and Hall decoupling cap must be removed
+        for removed in REMOVED_ADR0012_OBJECTS:
+            self.assertNotIn(removed, mesh_names, f"Removed ADR-0012 part still present: {removed}")
 
         # Verify representative individual 0603 decoupling/bias passives exist (not merged)
         passive_0603_names = [name for name in mesh_names if name.endswith("_0603")]
@@ -205,8 +236,9 @@ class TerminalV3SceneTests(unittest.TestCase):
             self.assertGreater(len(obj.data.polygons), 0, f"Empty mesh on {obj.name}")
 
         self.assertEqual(len(result["manifest"]["components"]), len(mesh_objects))
+        self.assertEqual(len(mesh_objects), 78)
 
-    def test_assembled_envelope_and_coplanar_diffuser_datums(self):
+    def test_assembled_envelope_coplanar_diffuser_and_5pin_pogo_datums(self):
         from blowout_layout import apply_scene_mode
         from build_terminal_v3 import build_terminal_v3_scene
 
@@ -246,6 +278,67 @@ class TerminalV3SceneTests(unittest.TestCase):
         self.assertAlmostEqual(pcb_max[1] - pcb_min[1], 48.0, delta=0.15)
         self.assertAlmostEqual(pcb_min[2], 7.3, delta=0.05)
         self.assertAlmostEqual(pcb_max[2], 8.9, delta=0.05)
+
+        # ADR-0012 5-pin Mill-Max 829-22-005 header width (12.70 mm)
+        pogo_min, pogo_max = world_aabb_mm(result["registry"]["Mill_Max_829_Spring_Pogo_Header"])
+        self.assertAlmostEqual(pogo_max[0] - pogo_min[0], 12.70, delta=0.2)
+
+        # Keeper screws must clear the top of the 4-layer PCB cleanly in assembled mode
+        for screw_name in ("Keeper_Torx_Screw_Left", "Keeper_Torx_Screw_Right"):
+            s_min, _ = world_aabb_mm(result["registry"][screw_name])
+            self.assertGreater(
+                s_min[2],
+                pcb_max[2] + 0.15,
+                f"{screw_name} bottom Z={s_min[2]:.2f} encroaches on PCB top Z={pcb_max[2]:.2f}",
+            )
+
+    def test_pcb_reference_designators_laser_marks_and_manifest_schema(self):
+        from build_terminal_v3 import build_terminal_v3_scene
+
+        result = build_terminal_v3_scene()
+        entries = result["manifest"]["components"]
+        registry = result["registry"]
+
+        seen_designators = set()
+        seen_names = set()
+        pcb_component_count = 0
+
+        for entry in entries:
+            for key in REQUIRED_MANIFEST_KEYS:
+                self.assertIn(key, entry, f"Manifest entry missing key '{key}': {entry}")
+
+            obj_name = entry["object_name"]
+            designator = entry["designator"]
+            self.assertNotIn(obj_name, seen_names, f"Duplicate object_name in manifest: {obj_name}")
+            seen_names.add(obj_name)
+
+            self.assertTrue(designator, f"Empty designator on {obj_name}")
+            self.assertNotIn(designator, seen_designators, f"Duplicate designator '{designator}' on {obj_name}")
+            seen_designators.add(designator)
+
+            if entry["collection"] in POPULATED_PCB_COLLECTIONS:
+                pcb_component_count += 1
+                self.assertRegex(
+                    designator,
+                    PCB_REFDES_PATTERN,
+                    f"Non-canonical schematic RefDes '{designator}' on PCB component {obj_name}",
+                )
+                obj = registry[obj_name]
+                mat_names = [m.name for m in obj.data.materials if m is not None]
+                self.assertIn(
+                    "LaserMark_TopText",
+                    mat_names,
+                    f"PCB component {obj_name} ({designator}) missing LaserMark_TopText material",
+                )
+                laser_slot = mat_names.index("LaserMark_TopText")
+                laser_poly_count = sum(1 for poly in obj.data.polygons if poly.material_index == laser_slot)
+                self.assertGreater(
+                    laser_poly_count,
+                    0,
+                    f"PCB component {obj_name} ({designator}) has zero laser-marked RefDes polygons",
+                )
+
+        self.assertEqual(pcb_component_count, 56)
 
     def test_full_blowout_has_zero_overlapping_bounding_boxes(self):
         from blowout_layout import apply_scene_mode
@@ -308,15 +401,13 @@ class TerminalV3SceneTests(unittest.TestCase):
                 f"Board component {obj.name} did not explode off PCB (Z={cmin[2]:.2f}..{cmax[2]:.2f})",
             )
 
-    def test_fusion_import_bridge_overrides_matching_obj_fixture(self):
+    def test_fusion_import_bridge_overrides_and_relocates_matching_obj_fixture(self):
         from build_terminal_v3 import build_terminal_v3_scene
 
-        tmp_root = os.environ.get("TMPDIR", "/Volumes/Tabletop/.tmp/owo-terminal/32-blender-terminal-v3")
-        os.makedirs(tmp_root, exist_ok=True)
+        tmp_root = resolve_temp_dir()
         with tempfile.TemporaryDirectory(dir=tmp_root) as tmp_dir:
-            # Create a distinctive 8-vertex tetrahedron/prism .obj fixture for one IC
+            # Create a distinctive 5-face pyramid .obj fixture anchored at Z=0..1.2 mm
             fixture_path = Path(tmp_dir) / "USB2514BI_AEZG_Four_Port_USB_Hub.obj"
-            # Dimensions in mm (bridge scales mm -> m by default)
             fixture_obj_text = "\n".join(
                 [
                     "# Synthetic Fusion 360 OBJ override fixture (mm units)",
@@ -334,9 +425,9 @@ class TerminalV3SceneTests(unittest.TestCase):
             )
             fixture_path.write_text(fixture_obj_text, encoding="utf-8")
 
-            result = build_terminal_v3_scene(fusion_export_dir=tmp_dir)
+            result = build_terminal_v3_scene(fusion_export_dir=tmp_dir, require_export_dir=True)
             manifest_by_name = {
-                entry["name"]: entry for entry in result["manifest"]["components"]
+                entry["object_name"]: entry for entry in result["manifest"]["components"]
             }
 
             self.assertEqual(
@@ -353,26 +444,65 @@ class TerminalV3SceneTests(unittest.TestCase):
                 5,
                 "Expected imported 5-face fixture mesh on overridden component",
             )
+            # Confirm origin-anchored CAD export relocated cleanly to the U2 PCB datum (0.0, 43.2, 9.4 mm)
+            bpy.context.view_layer.update()
+            self.assertAlmostEqual(hub_obj.location.x * MM_PER_M, 0.0, delta=0.2)
+            self.assertAlmostEqual(hub_obj.location.y * MM_PER_M, 43.2, delta=0.2)
+            self.assertAlmostEqual(hub_obj.location.z * MM_PER_M, 9.4, delta=0.25)
 
-    def test_manifest_and_glb_export(self):
+    def test_manifest_and_glb_export_roundtrip_parity(self):
         from build_terminal_v3 import build_terminal_v3_scene, export_glb, write_manifest_files
 
-        tmp_root = os.environ.get("TMPDIR", "/Volumes/Tabletop/.tmp/owo-terminal/32-blender-terminal-v3")
-        os.makedirs(tmp_root, exist_ok=True)
+        tmp_root = resolve_temp_dir()
         with tempfile.TemporaryDirectory(dir=tmp_root) as tmp_dir:
+            docs_dir = Path(tmp_dir) / "docs"
+            exports_dir = Path(tmp_dir) / "exports"
             result = build_terminal_v3_scene()
-            json_path, md_path = write_manifest_files(result["manifest"], Path(tmp_dir))
-            self.assertTrue(json_path.is_file())
+            docs_json, md_path, exports_json = write_manifest_files(
+                result["manifest"], docs_dir, exports_out_dir=exports_dir
+            )
+            self.assertTrue(docs_json.is_file())
             self.assertTrue(md_path.is_file())
+            self.assertIsNotNone(exports_json)
+            self.assertTrue(exports_json.is_file())
+            self.assertEqual(
+                docs_json.read_text(encoding="utf-8"),
+                exports_json.read_text(encoding="utf-8"),
+            )
 
-            loaded = json.loads(json_path.read_text(encoding="utf-8"))
+            loaded = json.loads(exports_json.read_text(encoding="utf-8"))
             self.assertEqual(loaded["envelope_mm"], [78.0, 67.0, 50.0])
-            self.assertGreaterEqual(loaded["component_count"], len(REQUIRED_MECHANICAL_OBJECTS) + len(REQUIRED_PCB_AND_IC_OBJECTS))
+            self.assertEqual(loaded["component_count"], 78)
 
-            glb_path = Path(tmp_dir) / "owo_terminal_v3_components.glb"
+            glb_path = exports_dir / "owo_terminal_v3_components.glb"
             export_glb(glb_path)
             self.assertTrue(glb_path.is_file())
             self.assertGreater(glb_path.stat().st_size, 1024)
+
+            # Re-import .glb into a fresh empty scene and verify 1:1 mesh parity with manifest
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            imp_res = bpy.ops.import_scene.gltf(filepath=str(glb_path))
+            self.assertEqual(imp_res, {"FINISHED"})
+            imported_meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
+            self.assertEqual(
+                len(imported_meshes),
+                loaded["component_count"],
+                f"GLB mesh count {len(imported_meshes)} != manifest component_count {loaded['component_count']}",
+            )
+
+    def test_invalid_mode_and_missing_fusion_dir_fail_fast(self):
+        from blowout_layout import apply_scene_mode
+        from build_terminal_v3 import build_terminal_v3_scene
+
+        with self.assertRaises(FileNotFoundError):
+            build_terminal_v3_scene(
+                fusion_export_dir="/Volumes/Tabletop/.tmp/definitely-missing-fusion-dir-32",
+                require_export_dir=True,
+            )
+
+        result = build_terminal_v3_scene()
+        with self.assertRaises(ValueError):
+            apply_scene_mode(result["registry"], mode="not_a_real_mode")
 
 
 def run_suite():

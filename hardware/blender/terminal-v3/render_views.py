@@ -1,24 +1,38 @@
-"""Metal Cycles studio lighting, explosion guide rods, and multi-view renderer."""
+"""Metal Cycles studio lighting, explosion guide rods, and 5-view renderer."""
 
 import math
+import sys
 from pathlib import Path
 
 import bmesh
 import bpy
 from mathutils import Vector
 
-from blowout_layout import BASE_ORIGIN_PROP, apply_scene_mode
+from blowout_layout import (
+    FULL_BLOWOUT_DISPLAY_MAX_NORMAL_MM,
+    FULL_BLOWOUT_SHELL_DZ_MM,
+    apply_scene_mode,
+    get_assembled_location_m,
+)
 from datums import (
     DISPLAY_CENTER_Y_MM,
     DISPLAY_CENTER_Z_MM,
     MM,
     PCB_SCREW_COORDS_XY_MM,
+    PCB_Z_TOP_MM,
     RAMP_NORMAL,
     RAMP_TANGENT,
 )
 
 STUDIO_COLLECTION_NAME = "Studio_Environment"
 GUIDES_COLLECTION_NAME = "Studio_Guides"
+
+FLOOR_Z_MM_BY_MODE = {
+    "assembled": 0.0,
+    "cutaway": 0.0,
+    "full_blowout": -34.0,
+    "pcb_ic_blowout": -18.0,
+}
 
 
 def _get_or_create_collection(name):
@@ -29,19 +43,32 @@ def _get_or_create_collection(name):
     return coll
 
 
+def _purge_collection_objects(coll):
+    for obj in list(coll.objects):
+        data = obj.data
+        obj_type = obj.type
+        bpy.data.objects.remove(obj, do_unlink=True)
+        if data is None or data.users != 0:
+            continue
+        if obj_type == "MESH":
+            bpy.data.meshes.remove(data)
+        elif obj_type == "LIGHT":
+            bpy.data.lights.remove(data)
+        elif obj_type == "CAMERA":
+            bpy.data.cameras.remove(data)
+
+
 def clear_guides():
     """Delete all temporary explosion guide rod objects."""
     coll = bpy.data.collections.get(GUIDES_COLLECTION_NAME)
     if coll is None:
         return
-    for obj in list(coll.objects):
-        mesh = obj.data
-        bpy.data.objects.remove(obj, do_unlink=True)
-        if mesh is not None and mesh.users == 0:
-            bpy.data.meshes.remove(mesh)
+    _purge_collection_objects(coll)
 
 
 def _add_dashed_guide(name, start_mm, end_mm, diameter_mm, dash_mm, gap_mm, mat, coll):
+    if dash_mm <= 0.0 or gap_mm < 0.0:
+        raise ValueError(f"Invalid dashed guide parameters: dash_mm={dash_mm}, gap_mm={gap_mm}")
     p0 = Vector(start_mm)
     p1 = Vector(end_mm)
     delta = p1 - p0
@@ -53,59 +80,68 @@ def _add_dashed_guide(name, start_mm, end_mm, diameter_mm, dash_mm, gap_mm, mat,
     rot_euler = quat.to_euler("XYZ")
 
     bm = bmesh.new()
-    step = dash_mm + gap_mm
-    cursor = 0.0
-    while cursor < total_len:
-        seg_len = min(dash_mm, total_len - cursor)
-        mid = p0 + direction * (cursor + seg_len * 0.5)
-        ret = bmesh.ops.create_cone(
-            bm,
-            cap_ends=True,
-            cap_tris=False,
-            segments=8,
-            radius1=diameter_mm * 0.5 * MM,
-            radius2=diameter_mm * 0.5 * MM,
-            depth=seg_len * MM,
-        )
-        bmesh.ops.rotate(bm, cent=(0.0, 0.0, 0.0), matrix=rot_euler.to_matrix(), verts=ret["verts"])
-        bmesh.ops.translate(bm, vec=(mid.x * MM, mid.y * MM, mid.z * MM), verts=ret["verts"])
-        cursor += step
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    mesh = bpy.data.meshes.new(name)
-    bm.to_mesh(mesh)
-    bm.free()
+    try:
+        step = dash_mm + gap_mm
+        cursor = 0.0
+        while cursor < total_len:
+            seg_len = min(dash_mm, total_len - cursor)
+            mid = p0 + direction * (cursor + seg_len * 0.5)
+            ret = bmesh.ops.create_cone(
+                bm,
+                cap_ends=True,
+                cap_tris=False,
+                segments=8,
+                radius1=diameter_mm * 0.5 * MM,
+                radius2=diameter_mm * 0.5 * MM,
+                depth=seg_len * MM,
+            )
+            bmesh.ops.rotate(bm, cent=(0.0, 0.0, 0.0), matrix=rot_euler.to_matrix(), verts=ret["verts"])
+            bmesh.ops.translate(bm, vec=(mid.x * MM, mid.y * MM, mid.z * MM), verts=ret["verts"])
+            cursor += step
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        mesh = bpy.data.meshes.new(name)
+        bm.to_mesh(mesh)
+    finally:
+        bm.free()
+
     obj = bpy.data.objects.new(name, mesh)
     obj.data.materials.append(mat)
     coll.objects.link(obj)
 
 
 def setup_studio_environment(scene, mats):
-    """Build dark-graphite CAD grid floor, glare-controlled softbox rig, and camera."""
+    """Idempotently build dark-graphite CAD grid floor, softbox rig, and camera."""
     studio_coll = _get_or_create_collection(STUDIO_COLLECTION_NAME)
     _get_or_create_collection(GUIDES_COLLECTION_NAME)
+    _purge_collection_objects(studio_coll)
 
     # Dark graphite CAD grid studio floor
     bm = bmesh.new()
-    span = 2.4
-    bm.faces.new(
-        (
-            bm.verts.new((-span, -span, 0.0)),
-            bm.verts.new((+span, -span, 0.0)),
-            bm.verts.new((+span, +span, 0.0)),
-            bm.verts.new((-span, +span, 0.0)),
+    try:
+        span = 2.4
+        bm.faces.new(
+            (
+                bm.verts.new((-span, -span, 0.0)),
+                bm.verts.new((+span, -span, 0.0)),
+                bm.verts.new((+span, +span, 0.0)),
+                bm.verts.new((-span, +span, 0.0)),
+            )
         )
-    )
-    floor_mesh = bpy.data.meshes.new("StudioFloor_Plane")
-    bm.to_mesh(floor_mesh)
-    bm.free()
+        floor_mesh = bpy.data.meshes.new("StudioFloor_Plane")
+        bm.to_mesh(floor_mesh)
+    finally:
+        bm.free()
     floor_obj = bpy.data.objects.new("StudioFloor_Plane", floor_mesh)
     floor_obj.data.materials.append(mats["studio_floor"])
     studio_coll.objects.link(floor_obj)
 
-    # World subtle gradient
-    world = bpy.data.worlds.new("TerminalV3_StudioWorld")
+    # World subtle gradient (Blender 5.2 node-based worlds enabled by default)
+    existing_world = bpy.data.worlds.get("TerminalV3_StudioWorld")
+    if existing_world is not None:
+        world = existing_world
+    else:
+        world = bpy.data.worlds.new("TerminalV3_StudioWorld")
     scene.world = world
-    world.use_nodes = True
     nt = world.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputWorld")
@@ -155,17 +191,29 @@ def setup_studio_environment(scene, mats):
     return floor_obj, cam_obj
 
 
+def _try_set_dynamic_enum(struct_instance, prop_name, value):
+    """Assign a Blender dynamic RNA enum value; return True on success, False if unsupported."""
+    try:
+        setattr(struct_instance, prop_name, value)
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
 def configure_cycles_metal(scene, samples=48, width=1280, height=720, exposure=-0.10):
-    """Configure Blender 5.2 Cycles Metal GPU with OpenImageDenoise and AgX."""
+    """Configure Blender 5.2 Cycles Metal GPU (or CPU fallback) with OpenImageDenoise and AgX."""
     scene.render.engine = "CYCLES"
     scene.cycles.samples = samples
     scene.cycles.use_adaptive_sampling = True
     scene.cycles.adaptive_threshold = 0.018
     scene.cycles.use_denoising = True
-    try:
-        scene.cycles.denoiser = "OPENIMAGEDENOISE"
-    except Exception:
-        pass
+
+    if not _try_set_dynamic_enum(scene.cycles, "denoiser", "OPENIMAGEDENOISE"):
+        print(
+            "[Terminal V3] OPENIMAGEDENOISE unavailable on host; keeping default denoiser.",
+            file=sys.stderr,
+        )
+
     scene.cycles.max_bounces = 8
     scene.cycles.diffuse_bounces = 4
     scene.cycles.glossy_bounces = 4
@@ -173,16 +221,25 @@ def configure_cycles_metal(scene, samples=48, width=1280, height=720, exposure=-
     scene.cycles.transparent_max_bounces = 8
     scene.cycles.sample_clamp_indirect = 8.0
 
-    prefs = bpy.context.preferences.addons["cycles"].preferences
-    prefs.compute_device_type = "METAL"
-    prefs.get_devices()
     metal_ok = False
-    for dev in prefs.devices:
-        if dev.type == "METAL":
-            dev.use = True
-            metal_ok = True
+    cycles_addon = bpy.context.preferences.addons.get("cycles")
+    if cycles_addon is not None:
+        prefs = cycles_addon.preferences
+        if _try_set_dynamic_enum(prefs, "compute_device_type", "METAL"):
+            prefs.get_devices()
+            for dev in prefs.devices:
+                if dev.type == "METAL":
+                    dev.use = True
+                    metal_ok = True
+                else:
+                    dev.use = False
         else:
-            dev.use = False
+            print(
+                "[Terminal V3] Metal compute backend unavailable on host; falling back to CPU.",
+                file=sys.stderr,
+            )
+    else:
+        print("[Terminal V3] Cycles addon preferences unavailable; using CPU.", file=sys.stderr)
     scene.cycles.device = "GPU" if metal_ok else "CPU"
 
     scene.render.resolution_x = width
@@ -191,13 +248,15 @@ def configure_cycles_metal(scene, samples=48, width=1280, height=720, exposure=-
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
 
-    scene.view_settings.view_transform = "AgX"
-    for look in ("AgX - Medium High Contrast", "Medium High Contrast", "AgX - Punchy"):
-        try:
-            scene.view_settings.look = look
+    if not _try_set_dynamic_enum(scene.view_settings, "view_transform", "AgX"):
+        print(
+            "[Terminal V3] AgX view transform unavailable on host; keeping default.",
+            file=sys.stderr,
+        )
+
+    for preferred_look in ("AgX - Medium High Contrast", "Medium High Contrast", "AgX - Punchy"):
+        if _try_set_dynamic_enum(scene.view_settings, "look", preferred_look):
             break
-        except TypeError:
-            continue
     scene.view_settings.exposure = exposure
 
 
@@ -210,8 +269,16 @@ def aim_camera(cam, loc_mm, target_mm, lens_mm=56.0):
     cam.data.lens = lens_mm
 
 
+def _render_to_file(scene, filepath):
+    scene.render.filepath = str(filepath)
+    result = bpy.ops.render.render(write_still=True)
+    if result != {"FINISHED"}:
+        raise RuntimeError(f"Cycles render failed for {filepath} with result {result}")
+    return str(filepath)
+
+
 def render_showcase_plates(scene, registry, mats, out_dir, samples=48, width=1280, height=720):
-    """Render all 4 OwO Terminal V3 plates (hero, cutaway, full blowout, PCB IC blowout)."""
+    """Render all 5 OwO Terminal V3 plates (hero, cutaway, full blowout, PCB IC blowout, rear grille)."""
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     floor_obj, cam_obj = setup_studio_environment(scene, mats)
@@ -223,47 +290,41 @@ def render_showcase_plates(scene, registry, mats, out_dir, samples=48, width=128
     # 1. Assembled Hero 3/4 (front-left showcasing 35 deg AMOLED, 6x flank ribs, coplanar light bar)
     clear_guides()
     apply_scene_mode(registry, mode="assembled", mats=mats)
-    floor_obj.location.z = 0.0
+    floor_obj.location.z = FLOOR_Z_MM_BY_MODE["assembled"] * MM
     bpy.context.view_layer.update()
     aim_camera(cam_obj, loc_mm=(-195.0, -155.0, 130.0), target_mm=(0.0, 32.0, 23.0), lens_mm=60.0)
-    p1 = out_path / "01_assembled_hero.png"
-    scene.render.filepath = str(p1)
-    bpy.ops.render.render(write_still=True)
-    rendered.append(str(p1))
+    rendered.append(_render_to_file(scene, out_path / "01_assembled_hero.png"))
 
     # 2. Translucent X-Ray Cutaway (reveals CES-693118 rear speaker, FPC, magnets, and populated PCB)
     clear_guides()
     apply_scene_mode(registry, mode="cutaway", mats=mats)
-    floor_obj.location.z = 0.0
+    floor_obj.location.z = FLOOR_Z_MM_BY_MODE["cutaway"] * MM
     bpy.context.view_layer.update()
     aim_camera(cam_obj, loc_mm=(-198.0, -130.0, 136.0), target_mm=(0.0, 34.0, 24.0), lens_mm=58.0)
-    p2 = out_path / "02_xray_cutaway.png"
-    scene.render.filepath = str(p2)
-    bpy.ops.render.render(write_still=True)
-    rendered.append(str(p2))
+    rendered.append(_render_to_file(scene, out_path / "02_xray_cutaway.png"))
 
     # 3. Full Chassis + Rear Audio + Display + PCB IC-Level Blowout
     clear_guides()
     apply_scene_mode(registry, mode="full_blowout", mats=mats)
-    floor_obj.location.z = -34.0 * MM
+    floor_obj.location.z = FLOOR_Z_MM_BY_MODE["full_blowout"] * MM
     for idx, (sx, sy) in enumerate(PCB_SCREW_COORDS_XY_MM):
         _add_dashed_guide(
             f"Guide_ScrewAxis_{idx}",
             (sx, sy, -26.0),
-            (sx, sy, 118.0),
+            (sx, sy, FULL_BLOWOUT_SHELL_DZ_MM + 10.0),
             0.38,
             3.6,
             3.2,
             mats["guide_brass"],
             guides_coll,
         )
-    disp_base = Vector((0.0, DISPLAY_CENTER_Y_MM, DISPLAY_CENTER_Z_MM + 108.0))
+    disp_base = Vector((0.0, DISPLAY_CENTER_Y_MM, DISPLAY_CENTER_Z_MM + FULL_BLOWOUT_SHELL_DZ_MM))
     for idx, (dx, ds) in enumerate(((-22.0, -16.0), (+22.0, -16.0), (-22.0, +16.0), (+22.0, +16.0))):
         p_start = disp_base + Vector((dx, 0.0, 0.0)) + RAMP_TANGENT * ds
         _add_dashed_guide(
             f"Guide_DisplayAxis_{idx}",
             p_start,
-            p_start + RAMP_NORMAL * 131.0,
+            p_start + RAMP_NORMAL * FULL_BLOWOUT_DISPLAY_MAX_NORMAL_MM,
             0.36,
             2.8,
             2.6,
@@ -272,15 +333,12 @@ def render_showcase_plates(scene, registry, mats, out_dir, samples=48, width=128
         )
     bpy.context.view_layer.update()
     aim_camera(cam_obj, loc_mm=(-545.0, -415.0, 345.0), target_mm=(0.0, 22.0, 114.0), lens_mm=40.0)
-    p3 = out_path / "03_full_chassis_and_ic_blowout.png"
-    scene.render.filepath = str(p3)
-    bpy.ops.render.render(write_still=True)
-    rendered.append(str(p3))
+    rendered.append(_render_to_file(scene, out_path / "03_full_chassis_and_ic_blowout.png"))
 
     # 4. Dedicated Close-Up PCB IC-Level Blowout (every IC, connector, LED & passive lifted off 70x48 mm PCB)
     clear_guides()
     apply_scene_mode(registry, mode="pcb_ic_blowout", mats=mats)
-    floor_obj.location.z = -18.0 * MM
+    floor_obj.location.z = FLOOR_Z_MM_BY_MODE["pcb_ic_blowout"] * MM
     for key_ic in (
         "ESP32_S3_WROOM_1_N16R8_Module",
         "USB2514BI_AEZG_Four_Port_USB_Hub",
@@ -294,15 +352,15 @@ def render_showcase_plates(scene, registry, mats, out_dir, samples=48, width=128
         "JST_SM02B_GHS_Speaker_Header",
     ):
         obj = registry[key_ic]
-        base = obj.get(BASE_ORIGIN_PROP)
-        bx_mm = (float(base[0]) / MM) if base is not None else (obj.location.x / MM)
-        by_mm = (float(base[1]) / MM) if base is not None else (obj.location.y / MM)
+        base = get_assembled_location_m(obj)
+        bx_mm = base.x / MM
+        by_mm = base.y / MM
         x_mm = obj.location.x / MM
         y_mm = obj.location.y / MM
         z_mm = obj.location.z / MM
         _add_dashed_guide(
             f"Guide_IC_{key_ic}",
-            (bx_mm, by_mm, 8.95),
+            (bx_mm, by_mm, PCB_Z_TOP_MM + 0.05),
             (x_mm, y_mm, z_mm - 1.2),
             0.22,
             1.8,
@@ -312,22 +370,17 @@ def render_showcase_plates(scene, registry, mats, out_dir, samples=48, width=128
         )
     bpy.context.view_layer.update()
     aim_camera(cam_obj, loc_mm=(-134.0, -86.0, 114.0), target_mm=(0.0, 31.0, 20.0), lens_mm=54.0)
-    p4 = out_path / "04_pcb_ic_level_blowout.png"
-    scene.render.filepath = str(p4)
-    bpy.ops.render.render(write_still=True)
-    rendered.append(str(p4))
+    rendered.append(_render_to_file(scene, out_path / "04_pcb_ic_level_blowout.png"))
 
     # 5. Rear 3/4 View (CNC micro-dot speaker grille + 2x recessed GCT USB4105 rear USB-C ports)
     clear_guides()
     apply_scene_mode(registry, mode="assembled", mats=mats)
-    floor_obj.location.z = 0.0
+    floor_obj.location.z = FLOOR_Z_MM_BY_MODE["assembled"] * MM
     bpy.context.view_layer.update()
     aim_camera(cam_obj, loc_mm=(165.0, 215.0, 112.0), target_mm=(0.0, 40.0, 24.0), lens_mm=62.0)
-    p5 = out_path / "05_rear_grille_and_usbc.png"
-    scene.render.filepath = str(p5)
-    bpy.ops.render.render(write_still=True)
-    rendered.append(str(p5))
+    rendered.append(_render_to_file(scene, out_path / "05_rear_grille_and_usbc.png"))
 
     clear_guides()
     apply_scene_mode(registry, mode="assembled", mats=mats)
+    floor_obj.location.z = FLOOR_Z_MM_BY_MODE["assembled"] * MM
     return rendered
