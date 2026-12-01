@@ -3,7 +3,7 @@
 Generates the project-dedicated EAGLE/Fusion Electronics XML library
 (OwO-Custom-Parts.lbr) plus companion verification and passive-BOM
 consolidation documentation for both OwO Terminal S1-Audio (V3) and
-2x1 OwO Pad per ADR-0011 and AGENTS.md ECAD rules.
+2x1 OwO Pad per ADR-0011, ADR-0012, and AGENTS.md ECAD rules.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ class PinDefinition:
     pad: str
     name: str
     direction: str
-    side: str  # "left", "right", "top", "bottom"
+    side: str  # "left" or "right"
 
 
 @dataclass(frozen=True)
@@ -45,12 +45,42 @@ class ConsolidatedPassiveSpec:
     deviceset_name: str
     category: str  # "resistor" or "capacitor"
     package_name: str
-    value_label: str
     spec_summary: str
     terminal_qty: int
     pad_qty: int
     usage_notes: str
     bom: BomAttributes
+
+
+@dataclass(frozen=True)
+class ComponentSpec:
+    name: str
+    prefix: str
+    package: str
+    board: str
+    description: str
+    bom: BomAttributes
+    pins: tuple[PinDefinition, ...] = ()
+    half_width_mm: float = 17.78
+    symbol_override: str | None = None
+    connects_override: tuple[tuple[str, str], ...] = ()
+
+
+SUPPLY_RAILS: tuple[tuple[str, str, bool], ...] = (
+    ("SUPPLY_GROUND_GND", "GND", True),
+    ("SUPPLY_USB_HOST_5V_VBUS", "USB_HOST_5V_VBUS", False),
+    ("SUPPLY_SYSTEM_3V3", "SYSTEM_3V3", False),
+    ("SUPPLY_SYSTEM_5V", "SYSTEM_5V", False),
+    ("SUPPLY_AUDIO_AMPLIFIER_5V", "AUDIO_AMPLIFIER_5V", False),
+    ("SUPPLY_DISPLAY_LOGIC_3V3", "DISPLAY_LOGIC_3V3", False),
+    ("SUPPLY_DISPLAY_POSITIVE_3V6_ELVDD", "DISPLAY_POSITIVE_3V6_ELVDD", False),
+    ("SUPPLY_DISPLAY_NEGATIVE_3V6_ELVSS", "DISPLAY_NEGATIVE_3V6_ELVSS", False),
+    ("SUPPLY_USB_PORT1_5V_VBUS", "USB_PORT1_5V_VBUS", False),
+    ("SUPPLY_POGO_DOCK_PORT4_5V_VBUS", "POGO_DOCK_PORT4_5V_VBUS", False),
+    ("SUPPLY_PAD_USBC_5V_VBUS", "PAD_USBC_5V_VBUS", False),
+    ("SUPPLY_PAD_POGO_5V_VBUS", "PAD_POGO_5V_VBUS", False),
+    ("SUPPLY_RP2040_CORE_1V1_DVDD", "RP2040_CORE_1V1_DVDD", False),
+)
 
 
 STANDARD_LAYERS: tuple[tuple[str, str, str, str], ...] = (
@@ -100,11 +130,12 @@ STANDARD_LAYERS: tuple[tuple[str, str, str, str], ...] = (
 
 
 def fmt(value: float) -> str:
+    if not math.isfinite(value):
+        raise ValueError(f"Non-finite coordinate/dimension value: {value}")
     rounded = round(value, 4)
     if abs(rounded) < 1e-6:
         return "0"
-    text = f"{rounded:.4f}".rstrip("0").rstrip(".")
-    return text
+    return f"{rounded:.4f}".rstrip("0").rstrip(".")
 
 
 def add_wire(
@@ -172,7 +203,6 @@ def add_smd(
     dy: float,
     layer: str = "1",
     roundness: int = 0,
-    rot: str = "R0",
     stop: bool = True,
     cream: bool = True,
 ) -> None:
@@ -186,8 +216,6 @@ def add_smd(
     }
     if roundness > 0:
         attrs["roundness"] = str(roundness)
-    if rot != "R0":
-        attrs["rot"] = rot
     if not stop:
         attrs["stop"] = "no"
     if not cream:
@@ -222,11 +250,23 @@ def add_hole(parent: ET.Element, x: float, y: float, drill: float) -> None:
     ET.SubElement(parent, "hole", {"x": fmt(x), "y": fmt(y), "drill": fmt(drill)})
 
 
+def add_wire_rect(
+    parent: ET.Element,
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    width: float,
+    layer: str,
+) -> None:
+    add_wire(parent, x1, y1, x2, y1, width, layer)
+    add_wire(parent, x2, y1, x2, y2, width, layer)
+    add_wire(parent, x2, y2, x1, y2, width, layer)
+    add_wire(parent, x1, y2, x1, y1, width, layer)
+
+
 def add_box_outline(parent: ET.Element, half_w: float, half_h: float, width: float, layer: str) -> None:
-    add_wire(parent, -half_w, -half_h, half_w, -half_h, width, layer)
-    add_wire(parent, half_w, -half_h, half_w, half_h, width, layer)
-    add_wire(parent, half_w, half_h, -half_w, half_h, width, layer)
-    add_wire(parent, -half_w, half_h, -half_w, -half_h, width, layer)
+    add_wire_rect(parent, -half_w, -half_h, half_w, half_h, width, layer)
 
 
 def add_courtyard_and_labels(
@@ -256,6 +296,8 @@ def add_windowpane_cream(
     target_fill: float = 0.58,
 ) -> None:
     """Split thermal pad paste into window-pane apertures (~55-60% coverage)."""
+    if cols < 1 or rows < 1 or pad_w <= 0.0 or pad_h <= 0.0 or not (0.0 < target_fill <= 1.0):
+        raise ValueError(f"Invalid windowpane parameters: cols={cols}, rows={rows}, pad=({pad_w},{pad_h}), fill={target_fill}")
     scale = math.sqrt(target_fill)
     total_paste_w = pad_w * scale
     total_paste_h = pad_h * scale
@@ -282,24 +324,27 @@ def add_rounded_milling_cutout(
     cx: float = 0.0,
     cy: float = 0.0,
 ) -> None:
+    if width <= 0.0 or height <= 0.0 or radius < 0.0:
+        raise ValueError(f"Invalid milling cutout dimensions: width={width}, height={height}, radius={radius}")
     hw, hh = width / 2.0, height / 2.0
     r = min(radius, hw, hh)
     eps = 1e-6
+    if (hw - r) <= eps and (hh - r) <= eps:
+        add_wire(pkg, cx - r, cy, cx + r, cy, 0.1, "46", curve=180.0)
+        add_wire(pkg, cx + r, cy, cx - r, cy, 0.1, "46", curve=180.0)
+        return
     if (hw - r) <= eps and (hh - r) > eps:
-        # Vertical stadium slot (e.g., GCT USB4105 0.60x1.40/1.70 mm): 2 vertical straights + 2x 180-deg arcs, zero degenerate wires
         add_wire(pkg, cx - hw, cy - hh + r, cx + hw, cy - hh + r, 0.1, "46", curve=180.0)
         add_wire(pkg, cx + hw, cy - hh + r, cx + hw, cy + hh - r, 0.1, "46")
         add_wire(pkg, cx + hw, cy + hh - r, cx - hw, cy + hh - r, 0.1, "46", curve=180.0)
         add_wire(pkg, cx - hw, cy + hh - r, cx - hw, cy - hh + r, 0.1, "46")
         return
     if (hh - r) <= eps and (hw - r) > eps:
-        # Horizontal stadium slot: 2 horizontal straights + 2x 180-deg arcs, zero degenerate wires
         add_wire(pkg, cx - hw + r, cy - hh, cx + hw - r, cy - hh, 0.1, "46")
         add_wire(pkg, cx + hw - r, cy - hh, cx + hw - r, cy + hh, 0.1, "46", curve=180.0)
         add_wire(pkg, cx + hw - r, cy + hh, cx - hw + r, cy + hh, 0.1, "46")
         add_wire(pkg, cx - hw + r, cy + hh, cx - hw + r, cy - hh, 0.1, "46", curve=180.0)
         return
-    # General rounded rectangle: 4 straight sides + 4 90-degree corner arcs on layer 46 Milling
     add_wire(pkg, cx - hw + r, cy - hh, cx + hw - r, cy - hh, 0.1, "46")
     add_wire(pkg, cx + hw - r, cy - hh, cx + hw, cy - hh + r, 0.1, "46", curve=90.0)
     add_wire(pkg, cx + hw, cy - hh + r, cx + hw, cy + hh - r, 0.1, "46")
@@ -321,110 +366,40 @@ def add_qfn_package(
     pad_len: float,
     pad_wid: float,
     epad_size: float,
-    pane_grid: tuple[int, int],
+    pane_grid: tuple[int, int] | None = (2, 2),
     gang_stop: bool = False,
     custom_epad_cream_rects: tuple[tuple[float, float, float, float], ...] | None = None,
 ) -> None:
     pkg = ET.SubElement(packages_el, "package", {"name": name})
     ET.SubElement(pkg, "description").text = description
     half_span = (pins_per_side - 1) * pitch / 2.0
+    gang_paste_half_wid = max(pad_wid / 2.0 - 0.01, 0.05)
 
-    # Side 1 (Left, top to bottom): 1..N
     for idx in range(pins_per_side):
-        pin_num = str(idx + 1)
-        y = half_span - idx * pitch
-        add_smd(
-            pkg,
-            pin_num,
-            -pad_center_offset,
-            y,
-            pad_len,
-            pad_wid,
-            roundness=25,
-            stop=not gang_stop,
-            cream=not gang_stop,
+        offset = half_span - idx * pitch
+        side_specs = (
+            (idx + 1, -pad_center_offset, offset, pad_len, pad_wid, True),
+            (pins_per_side + idx + 1, -offset, -pad_center_offset, pad_wid, pad_len, False),
+            (2 * pins_per_side + idx + 1, pad_center_offset, -offset, pad_len, pad_wid, True),
+            (3 * pins_per_side + idx + 1, offset, pad_center_offset, pad_wid, pad_len, False),
         )
-        if gang_stop:
-            add_rect(
+        for pin_num, px, py, dx, dy, is_horizontal in side_specs:
+            add_smd(
                 pkg,
-                -pad_center_offset - pad_len / 2.0 + 0.02,
-                y - 0.09,
-                -pad_center_offset + pad_len / 2.0 - 0.02,
-                y + 0.09,
-                "31",
+                str(pin_num),
+                px,
+                py,
+                dx,
+                dy,
+                roundness=25,
+                stop=not gang_stop,
+                cream=not gang_stop,
             )
-    # Side 2 (Bottom, left to right): N+1..2N
-    for idx in range(pins_per_side):
-        pin_num = str(pins_per_side + idx + 1)
-        x = -half_span + idx * pitch
-        add_smd(
-            pkg,
-            pin_num,
-            x,
-            -pad_center_offset,
-            pad_wid,
-            pad_len,
-            roundness=25,
-            stop=not gang_stop,
-            cream=not gang_stop,
-        )
-        if gang_stop:
-            add_rect(
-                pkg,
-                x - 0.09,
-                -pad_center_offset - pad_len / 2.0 + 0.02,
-                x + 0.09,
-                -pad_center_offset + pad_len / 2.0 - 0.02,
-                "31",
-            )
-    # Side 3 (Right, bottom to top): 2N+1..3N
-    for idx in range(pins_per_side):
-        pin_num = str(2 * pins_per_side + idx + 1)
-        y = -half_span + idx * pitch
-        add_smd(
-            pkg,
-            pin_num,
-            pad_center_offset,
-            y,
-            pad_len,
-            pad_wid,
-            roundness=25,
-            stop=not gang_stop,
-            cream=not gang_stop,
-        )
-        if gang_stop:
-            add_rect(
-                pkg,
-                pad_center_offset - pad_len / 2.0 + 0.02,
-                y - 0.09,
-                pad_center_offset + pad_len / 2.0 - 0.02,
-                y + 0.09,
-                "31",
-            )
-    # Side 4 (Top, right to left): 3N+1..4N
-    for idx in range(pins_per_side):
-        pin_num = str(3 * pins_per_side + idx + 1)
-        x = half_span - idx * pitch
-        add_smd(
-            pkg,
-            pin_num,
-            x,
-            pad_center_offset,
-            pad_wid,
-            pad_len,
-            roundness=25,
-            stop=not gang_stop,
-            cream=not gang_stop,
-        )
-        if gang_stop:
-            add_rect(
-                pkg,
-                x - 0.09,
-                pad_center_offset - pad_len / 2.0 + 0.02,
-                x + 0.09,
-                pad_center_offset + pad_len / 2.0 - 0.02,
-                "31",
-            )
+            if gang_stop:
+                if is_horizontal:
+                    add_rect(pkg, px - dx / 2.0 + 0.02, py - gang_paste_half_wid, px + dx / 2.0 - 0.02, py + gang_paste_half_wid, "31")
+                else:
+                    add_rect(pkg, px - gang_paste_half_wid, py - dy / 2.0 + 0.02, px + gang_paste_half_wid, py + dy / 2.0 - 0.02, "31")
 
     if gang_stop:
         # Continuous gang-opened matte-black LPI solder mask window per side
@@ -442,7 +417,7 @@ def add_qfn_package(
     if custom_epad_cream_rects is not None:
         for rx1, ry1, rx2, ry2 in custom_epad_cream_rects:
             add_rect(pkg, rx1, ry1, rx2, ry2, "31")
-    else:
+    elif pane_grid is not None:
         add_windowpane_cream(pkg, 0.0, 0.0, epad_size, epad_size, pane_grid[0], pane_grid[1])
 
     corner = max(body_size / 2.0, pad_center_offset + pad_len / 2.0) + 0.35
@@ -460,7 +435,7 @@ def add_sot23_package(
     name: str,
     description: str,
     pin_count: int,
-    row_x_offset: float,
+    row_offset: float,
     pad_len: float,
     pad_wid: float,
     body_w: float,
@@ -470,48 +445,35 @@ def add_sot23_package(
     ET.SubElement(pkg, "description").text = description
     pitch = 0.95
     if pin_count == 3:
-        # SOT-23-3: Pin 1 bottom-left, Pin 2 bottom-right, Pin 3 top-center (onsemi Case 318 / TI DBZ)
-        add_smd(pkg, "1", -pitch, -row_x_offset, pad_wid, pad_len, roundness=15)
-        add_smd(pkg, "2", pitch, -row_x_offset, pad_wid, pad_len, roundness=15)
-        add_smd(pkg, "3", 0.0, row_x_offset, pad_wid, pad_len, roundness=15)
+        # SOT-23-3: Pin 1 bottom-left, Pin 2 bottom-right, Pin 3 top-center (onsemi Case 318 Style 6)
+        add_smd(pkg, "1", -pitch, -row_offset, pad_wid, pad_len, roundness=15)
+        add_smd(pkg, "2", pitch, -row_offset, pad_wid, pad_len, roundness=15)
+        add_smd(pkg, "3", 0.0, row_offset, pad_wid, pad_len, roundness=15)
         cy_hw = max(body_w / 2.0, pitch + pad_wid / 2.0) + 0.25
-        cy_hh = max(body_h / 2.0, row_x_offset + pad_len / 2.0) + 0.25
-        add_box_outline(pkg, body_w / 2.0, body_h / 2.0, 0.12, "51")
-        add_box_outline(pkg, cy_hw, cy_hh, 0.08, "39")
-        add_circle(pkg, -1.55, -1.75, 0.15, 0.15, "21")
-        add_text(pkg, 0.0, cy_hh + 0.55, 0.8, "25", ">NAME", align="bottom-center")
-        add_text(pkg, 0.0, -(cy_hh + 0.55), 0.8, "27", ">VALUE", align="top-center")
-    elif pin_count == 5:
-        # SOT-23-5 (TI DBV0005A): Left column 1,2,3 (top->bot), Right column 4 (bot), 5 (top)
-        add_smd(pkg, "1", -row_x_offset, pitch, pad_len, pad_wid, roundness=15)
-        add_smd(pkg, "2", -row_x_offset, 0.0, pad_len, pad_wid, roundness=15)
-        add_smd(pkg, "3", -row_x_offset, -pitch, pad_len, pad_wid, roundness=15)
-        add_smd(pkg, "4", row_x_offset, -pitch, pad_len, pad_wid, roundness=15)
-        add_smd(pkg, "5", row_x_offset, pitch, pad_len, pad_wid, roundness=15)
-        cy_hw = max(body_w / 2.0, row_x_offset + pad_len / 2.0) + 0.25
+        cy_hh = max(body_h / 2.0, row_offset + pad_len / 2.0) + 0.25
+        pin1_pos = (-1.60, -1.80)
+    elif pin_count in (5, 6):
+        # SOT-23-5 / SOT-23-6 (DBV/DDC/SOT23-6L): Left 1,2,3 (top->bot), Right 4,(5),5/6 (bot->top)
+        add_smd(pkg, "1", -row_offset, pitch, pad_len, pad_wid, roundness=15)
+        add_smd(pkg, "2", -row_offset, 0.0, pad_len, pad_wid, roundness=15)
+        add_smd(pkg, "3", -row_offset, -pitch, pad_len, pad_wid, roundness=15)
+        add_smd(pkg, "4", row_offset, -pitch, pad_len, pad_wid, roundness=15)
+        if pin_count == 5:
+            add_smd(pkg, "5", row_offset, pitch, pad_len, pad_wid, roundness=15)
+        else:
+            add_smd(pkg, "5", row_offset, 0.0, pad_len, pad_wid, roundness=15)
+            add_smd(pkg, "6", row_offset, pitch, pad_len, pad_wid, roundness=15)
+        cy_hw = max(body_w / 2.0, row_offset + pad_len / 2.0) + 0.25
         cy_hh = max(body_h / 2.0, pitch + pad_wid / 2.0) + 0.25
-        add_box_outline(pkg, body_w / 2.0, body_h / 2.0, 0.12, "51")
-        add_box_outline(pkg, cy_hw, cy_hh, 0.08, "39")
-        add_circle(pkg, -(cy_hw + 0.05), cy_hh - 0.05, 0.15, 0.15, "21")
-        add_text(pkg, 0.0, cy_hh + 0.55, 0.8, "25", ">NAME", align="bottom-center")
-        add_text(pkg, 0.0, -(cy_hh + 0.55), 0.8, "27", ">VALUE", align="top-center")
-    elif pin_count == 6:
-        # SOT-23-6 (DBV/DDC/SOT23-6L): Left 1,2,3 (top->bot), Right 4,5,6 (bot->top)
-        add_smd(pkg, "1", -row_x_offset, pitch, pad_len, pad_wid, roundness=15)
-        add_smd(pkg, "2", -row_x_offset, 0.0, pad_len, pad_wid, roundness=15)
-        add_smd(pkg, "3", -row_x_offset, -pitch, pad_len, pad_wid, roundness=15)
-        add_smd(pkg, "4", row_x_offset, -pitch, pad_len, pad_wid, roundness=15)
-        add_smd(pkg, "5", row_x_offset, 0.0, pad_len, pad_wid, roundness=15)
-        add_smd(pkg, "6", row_x_offset, pitch, pad_len, pad_wid, roundness=15)
-        cy_hw = max(body_w / 2.0, row_x_offset + pad_len / 2.0) + 0.25
-        cy_hh = max(body_h / 2.0, pitch + pad_wid / 2.0) + 0.25
-        add_box_outline(pkg, body_w / 2.0, body_h / 2.0, 0.12, "51")
-        add_box_outline(pkg, cy_hw, cy_hh, 0.08, "39")
-        add_circle(pkg, -(cy_hw + 0.05), cy_hh - 0.05, 0.15, 0.15, "21")
-        add_text(pkg, 0.0, cy_hh + 0.55, 0.8, "25", ">NAME", align="bottom-center")
-        add_text(pkg, 0.0, -(cy_hh + 0.55), 0.8, "27", ">VALUE", align="top-center")
+        pin1_pos = (-(cy_hw + 0.05), cy_hh - 0.05)
     else:
         raise ValueError(f"Unsupported SOT-23 pin_count: {pin_count}")
+
+    add_box_outline(pkg, body_w / 2.0, body_h / 2.0, 0.12, "51")
+    add_box_outline(pkg, cy_hw, cy_hh, 0.08, "39")
+    add_circle(pkg, pin1_pos[0], pin1_pos[1], 0.15, 0.15, "21")
+    add_text(pkg, 0.0, cy_hh + 0.55, 0.8, "25", ">NAME", align="bottom-center")
+    add_text(pkg, 0.0, -(cy_hh + 0.55), 0.8, "27", ">VALUE", align="top-center")
 
 
 def build_all_packages(packages_el: ET.Element) -> None:
@@ -555,11 +517,8 @@ def build_all_packages(packages_el: ET.Element) -> None:
     add_rect(esp, -9.0, 6.75, 9.0, 12.75, "42")
     add_rect(esp, -9.0, 6.75, 9.0, 12.75, "43")
     # ADR-0011 extended 9.5 x 23.0 mm board RF keepout reference on layer 48 Document (Y = +6.75..+16.25)
-    add_wire(esp, -11.5, 6.75, 11.5, 6.75, 0.12, "48")
-    add_wire(esp, 11.5, 6.75, 11.5, 16.25, 0.12, "48")
-    add_wire(esp, 11.5, 16.25, -11.5, 16.25, 0.12, "48")
-    add_wire(esp, -11.5, 16.25, -11.5, 6.75, 0.12, "48")
-    add_text(esp, 0.0, 9.75, 1.0, "48", "ANTENNA_KEEPOUT_NO_COPPER_L1_TO_L4", align="center")
+    add_wire_rect(esp, -11.5, 6.75, 11.5, 16.25, 0.12, "48")
+    add_text(esp, 0.0, 9.75, 0.9, "48", "ADD_L2_L3_POLYGON_CUTOUTS_9P5X23MM", align="center")
     add_courtyard_and_labels(esp, 18.0, 25.5, courtyard_margin=0.80, pin1_marker=(-10.10, 5.95))
 
     # 2. Microchip USB2514B-AEZC (36-QFN Legacy / identical land pattern to 36-SQFN /M2 per DS00001692E pp.48-49)
@@ -596,7 +555,7 @@ def build_all_packages(packages_el: ET.Element) -> None:
         pad_len=0.85,
         pad_wid=0.30,
         epad_size=2.55,
-        pane_grid=(2, 2),
+        pane_grid=None,
         custom_epad_cream_rects=(
             (-1.05, -1.05, -0.15, -0.15),
             (0.15, -1.05, 1.05, -0.15),
@@ -620,7 +579,7 @@ def build_all_packages(packages_el: ET.Element) -> None:
         pad_len=0.80,
         pad_wid=0.28,
         epad_size=1.10,
-        pane_grid=(2, 2),
+        pane_grid=None,
         custom_epad_cream_rects=(
             (-0.50, -0.50, -0.08, -0.08),
             (0.08, -0.50, 0.50, -0.08),
@@ -641,15 +600,15 @@ def build_all_packages(packages_el: ET.Element) -> None:
         add_smd(lm, str(12 - i), 0.95, y, 0.50, 0.25, roundness=20)
     add_smd(lm, "13", 0.0, 0.0, 1.00, 2.65, cream=False)
     add_windowpane_cream(lm, 0.0, 0.0, 1.00, 2.65, cols=1, rows=3)
-    add_courtyard_and_labels(lm, 2.0, 3.0, courtyard_margin=0.45, pin1_marker=(-1.45, 1.65))
+    add_courtyard_and_labels(lm, 2.0, 3.0, courtyard_margin=0.45, pin1_marker=(-1.60, 1.70))
 
-    # 6. SOT-23-6 (DDC / DBV / SOT23-6L) — exact ST p.13 & TI DDC/DBV footprint (2.30 mm row span, 0.60x1.10 pads)
+    # 6. SOT-23-6 (DDC / DBV / SOT23-6L) — exact ST p.13 & TI DDC/DBV footprint (2.30 mm row span, 0.58x1.10 pads)
     add_sot23_package(
         packages_el,
         name="SOT23_6_0P95MM_PITCH",
         description="Standard 6-pin SOT-23 (TI DBV/DDC, ST SOT23-6L), 0.95 mm pitch, 2.30 mm row center-to-center.",
         pin_count=6,
-        row_x_offset=1.15,
+        row_offset=1.15,
         pad_len=1.10,
         pad_wid=0.58,
         body_w=1.60,
@@ -662,20 +621,20 @@ def build_all_packages(packages_el: ET.Element) -> None:
         name="SOT23_5_0P95MM_PITCH",
         description="Standard 5-pin SOT-23 (TI DBV0005A per SBVS338H p.57 / SCLS743E p.24), 0.95 mm pitch, 2.60 mm row C-to-C (1.10x0.60 mm pads @ ±1.30 mm), ±2.10x±1.70 mm courtyard.",
         pin_count=5,
-        row_x_offset=1.30,
+        row_offset=1.30,
         pad_len=1.10,
         pad_wid=0.60,
         body_w=1.60,
         body_h=2.90,
     )
 
-    # 8. SOT-23-3 (TI DBZ & onsemi Case 318 Style 6: 0.56x0.95 pads, 0.95 half-pitch, 1.95 mm vertical center-to-center)
+    # 8. SOT-23-3 (onsemi Case 318 Style 6: 0.56x0.95 pads, 0.95 half-pitch, 1.95 mm vertical center-to-center)
     add_sot23_package(
         packages_el,
         name="SOT23_3_0P95MM_PITCH",
-        description="Standard 3-pin SOT-23 (TI DBZ / onsemi Case 318), 0.95 mm half-pitch, 1.95 mm vertical span.",
+        description="Standard 3-pin SOT-23 (onsemi Case 318 Style 6), 0.95 mm half-pitch, 1.95 mm vertical span.",
         pin_count=3,
-        row_x_offset=0.975,
+        row_offset=0.975,
         pad_len=0.95,
         pad_wid=0.56,
         body_w=2.90,
@@ -683,8 +642,6 @@ def build_all_packages(packages_el: ET.Element) -> None:
     )
 
     # 9. Opsco SK6812MINI-E Reverse-Mount 3228 RGB LED (opsco-sk6812mini-e.pdf Rev02 p.4 Sec.4 back/solder-side view!)
-    # Viewed from +Z on Layer 1 (back of LED, emitting lens facing DOWN -Z): CLOCKWISE 1->2->3->4!
-    # Pin 1 VDD (Top-Right), Pin 2 DOUT (Bottom-Right), Pin 3 GND chamfer (Bottom-Left!), Pin 4 DIN (Top-Left)
     led = ET.SubElement(packages_el, "package", {"name": "SK6812MINI_E_REVERSE_MOUNT_CUTOUT"})
     ET.SubElement(led, "description").text = (
         "Opsco SK6812MINI-E reverse-mount addressable RGB LED per Rev02 p.4 Sec.4 (Top solder-side / back-of-LED view = CW). "
@@ -697,7 +654,7 @@ def build_all_packages(packages_el: ET.Element) -> None:
     add_smd(led, "4", -2.80, 0.75, 1.40, 0.82)
     add_rounded_milling_cutout(led, width=3.60, height=3.20, radius=0.40)
     # Chamfer indicator on silkscreen at Pin 3 (Bottom-Left) + Pin 1 dot (Top-Right, >=0.23 mm clear of Pad 1)
-    add_wire(led, -1.95, -1.45, -1.45, -1.95, 0.15, "21")
+    add_wire(led, -2.05, -1.65, -1.65, -2.05, 0.15, "21")
     add_courtyard_and_labels(led, 7.20, 3.20, courtyard_margin=0.40, pin1_marker=(3.85, 1.45))
 
     # 10. Raspberry Pi RP2040 (QFN-56, 7.0x7.0 mm, 0.40 mm pitch, 3.20x3.20 mm EPAD, gang-opened tStop per Fig 168 p.585)
@@ -729,7 +686,7 @@ def build_all_packages(packages_el: ET.Element) -> None:
         add_smd(soic8, str(8 - i), 3.50, y, 1.80, 0.65)
     add_box_outline(soic8, 2.65, 2.65, 0.12, "51")
     add_box_outline(soic8, 4.65, 3.25, 0.08, "39")
-    add_circle(soic8, -4.80, 2.35, 0.15, 0.15, "21")
+    add_circle(soic8, -4.85, 2.45, 0.15, 0.15, "21")
     add_text(soic8, 0.0, 3.80, 0.8, "25", ">NAME", align="bottom-center")
     add_text(soic8, 0.0, -3.80, 0.8, "27", ">VALUE", align="top-center")
 
@@ -743,21 +700,21 @@ def build_all_packages(packages_el: ET.Element) -> None:
         y = 0.75 - i * 0.50
         add_smd(drl, str(i + 1), -0.74, y, 0.67, 0.30, roundness=20)
         add_smd(drl, str(8 - i), 0.74, y, 0.67, 0.30, roundness=20)
-    add_courtyard_and_labels(drl, 1.60, 2.10, courtyard_margin=0.40, pin1_marker=(-1.35, 1.15))
+    add_courtyard_and_labels(drl, 1.60, 2.10, courtyard_margin=0.40, pin1_marker=(-1.50, 1.20))
 
-    # 13. TI TS3USB221ARSER (RSE0010A UQFN-10 1.5x2.0 mm, TI p.25 exact: 8 side pads + 2 end pads, NO EPAD, gang tStop)
+    # 13. TI TS3USB221ARSER (RSE0010A UQFN-10 1.5x2.0 mm, TI p.25 exact: 8 side pads + 2 end pads, NO EPAD, gang tStop, 0.18 mm tCream AR=0.663)
     rse = ET.SubElement(packages_el, "package", {"name": "UQFN10_RSE0010A_GANG_MASK"})
     ET.SubElement(rse, "description").text = (
         "Texas Instruments RSE0010A UQFN-10 (1.5x2.0x0.55 mm) per ti-ts3usb221a.pdf p.25. "
-        "4 pads/side (0.50 mm pitch, X=±0.675) + 2 end pads (Pins 5,10 @ Y=±0.90), NO thermal pad, gang-opened tStop."
+        "4 pads/side (0.50 mm pitch, X=±0.675) + 2 end pads (Pins 5,10 @ Y=±0.90), NO thermal pad, gang-opened tStop, 0.18 mm side paste (AR=0.663)."
     )
     side_y = (0.75, 0.25, -0.25, -0.75)
     side_h = (0.25, 0.20, 0.20, 0.25)
     for i in range(4):
         add_smd(rse, str(i + 1), -0.675, side_y[i], 0.55, side_h[i], roundness=20, stop=False, cream=False)
-        add_rect(rse, -0.92, side_y[i] - 0.085, -0.43, side_y[i] + 0.085, "31")
+        add_rect(rse, -0.92, side_y[i] - 0.09, -0.43, side_y[i] + 0.09, "31")
         add_smd(rse, str(9 - i), 0.675, side_y[i], 0.55, side_h[i], roundness=20, stop=False, cream=False)
-        add_rect(rse, 0.43, side_y[i] - 0.085, 0.92, side_y[i] + 0.085, "31")
+        add_rect(rse, 0.43, side_y[i] - 0.09, 0.92, side_y[i] + 0.09, "31")
     add_smd(rse, "5", 0.0, -0.90, 0.30, 0.60, roundness=20, cream=False)
     add_rect(rse, -0.12, -1.16, 0.12, -0.64, "31")
     add_smd(rse, "10", 0.0, 0.90, 0.30, 0.60, roundness=20, cream=False)
@@ -765,7 +722,7 @@ def build_all_packages(packages_el: ET.Element) -> None:
     # Gang-opened tStop windows on left/right 4-pin rows for matte-black LPI
     add_rect(rse, -1.00, -0.93, -0.35, 0.93, "29")
     add_rect(rse, 0.35, -0.93, 1.00, 0.93, "29")
-    add_courtyard_and_labels(rse, 1.50, 2.00, courtyard_margin=0.45, pin1_marker=(-1.25, 1.15))
+    add_courtyard_and_labels(rse, 1.50, 2.00, courtyard_margin=0.45, pin1_marker=(-1.35, 1.25))
 
     # 14. Hirose FH35C-45S-0.3SHW(50) (Hirose FH35C Catalog pp.3-4 & p.12 exact!)
     fh = ET.SubElement(packages_el, "package", {"name": "HIROSE_FH35C_45PIN_0P3MM_STAGGERED"})
@@ -796,10 +753,7 @@ def build_all_packages(packages_el: ET.Element) -> None:
     # Closed body 15.10x3.35 mm (tDocu), actuator-open clearance to Y=-2.525 (Document), courtyard, FPC-entry/actuator markings
     add_box_outline(fh, 7.55, 1.675, 0.12, "51")
     add_wire(fh, -7.55, -2.525, 7.55, -2.525, 0.10, "48")
-    add_wire(fh, -8.10, -2.80, 8.10, -2.80, 0.08, "39")
-    add_wire(fh, 8.10, -2.80, 8.10, 2.40, 0.08, "39")
-    add_wire(fh, 8.10, 2.40, -8.10, 2.40, 0.08, "39")
-    add_wire(fh, -8.10, 2.40, -8.10, -2.80, 0.08, "39")
+    add_wire_rect(fh, -8.10, -2.80, 8.10, 2.40, 0.08, "39")
     add_circle(fh, -6.60, 2.25, 0.15, 0.15, "21")
     add_text(fh, 0.0, 2.05, 0.65, "48", "FPC_ENTRY_SIDE_(+Y_ODD_1..45)", align="bottom-center")
     add_text(fh, 0.0, -2.10, 0.65, "48", "BACK_FLIP_ACTUATOR_(-Y_EVEN_2..44)", align="top-center")
@@ -813,7 +767,8 @@ def build_all_packages(packages_el: ET.Element) -> None:
     ET.SubElement(usbc, "description").text = (
         "GCT USB4105-GF-A 16-pin USB 2.0 Type-C receptacle (8.94x7.35x3.31 mm H, 1.73 mm centerline, 0.95 mm shell stakes) "
         "per GCT Rev B4 Sheet 1/2: 12 SMD pads @ Y=+4.755, 4 vertical R90 PTH shield slots @ Y=0 / +4.18 (layer 46 Milling), "
-        "2x Ø0.65 mm NPTH locating holes @ (±2.89, +3.68), PCB_EDGE @ Y=-2.60 mm."
+        "2x Ø0.65 mm NPTH locating holes @ (±2.89, +3.68), PCB_EDGE @ Y=-2.60 mm. "
+        "4-LAYER NOTE: Pull back non-GND L3 pours >=0.50 mm from the 4 plated Milling slots."
     )
     usbc_pads: tuple[tuple[str, float, float], ...] = (
         ("A1_B12", -3.20, 0.60),
@@ -831,9 +786,6 @@ def build_all_packages(packages_el: ET.Element) -> None:
     )
     for pad_name, px, pw in usbc_pads:
         add_smd(usbc, pad_name, px, 4.755, pw, 1.15)
-    # 4 vertical (rot="R90") PTH shield stake pads + non-degenerate layer 46 Milling slots at X = ±4.32 mm:
-    # Front stakes @ Y=0.00: 0.60x1.40 slot, 1.00x2.00 vertical long copper pad (>= 1.00x1.80 spec)
-    # Rear stakes @ Y=+4.18: 0.60x1.70 slot, 1.05x2.10 vertical long copper pad (exact 2.10 mm length, 0.295 mm clear of A1_B12)
     add_pth_pad(usbc, "SHIELD_1", -4.32, 0.00, drill=0.60, diameter=1.00, shape="long", rot="R90")
     add_pth_pad(usbc, "SHIELD_2", 4.32, 0.00, drill=0.60, diameter=1.00, shape="long", rot="R90")
     add_pth_pad(usbc, "SHIELD_3", -4.32, 4.18, drill=0.60, diameter=1.05, shape="long", rot="R90")
@@ -842,20 +794,12 @@ def build_all_packages(packages_el: ET.Element) -> None:
     add_rounded_milling_cutout(usbc, 0.60, 1.40, 0.30, cx=4.32, cy=0.00)
     add_rounded_milling_cutout(usbc, 0.60, 1.70, 0.30, cx=-4.32, cy=4.18)
     add_rounded_milling_cutout(usbc, 0.60, 1.70, 0.30, cx=4.32, cy=4.18)
-    # 2 NPTH plastic positioning peg holes Ø0.65 mm at X = ±2.89 mm, Y = +3.68 mm
     add_hole(usbc, -2.89, 3.68, 0.65)
     add_hole(usbc, 2.89, 3.68, 0.65)
-    # PCB edge reference line on layer 48 Document & 8.94x7.35 mm body outline on layer 51 tDocu (Y = -2.60..+4.75)
     add_wire(usbc, -5.20, -2.60, 5.20, -2.60, 0.15, "48")
     add_text(usbc, 0.0, -3.05, 0.7, "48", "PCB_EDGE", align="top-center")
-    add_wire(usbc, -4.47, -2.60, 4.47, -2.60, 0.12, "51")
-    add_wire(usbc, 4.47, -2.60, 4.47, 4.75, 0.12, "51")
-    add_wire(usbc, 4.47, 4.75, -4.47, 4.75, 0.12, "51")
-    add_wire(usbc, -4.47, 4.75, -4.47, -2.60, 0.12, "51")
-    add_wire(usbc, -5.15, -2.95, 5.15, -2.95, 0.08, "39")
-    add_wire(usbc, 5.15, -2.95, 5.15, 5.65, 0.08, "39")
-    add_wire(usbc, 5.15, 5.65, -5.15, 5.65, 0.08, "39")
-    add_wire(usbc, -5.15, 5.65, -5.15, -2.95, 0.08, "39")
+    add_wire_rect(usbc, -4.47, -2.60, 4.47, 4.75, 0.12, "51")
+    add_wire_rect(usbc, -5.15, -2.95, 5.15, 5.65, 0.08, "39")
     add_text(usbc, 0.0, 5.95, 0.8, "25", ">NAME", align="bottom-center")
     add_text(usbc, 0.0, -3.95, 0.8, "27", ">VALUE", align="top-center")
 
@@ -869,32 +813,25 @@ def build_all_packages(packages_el: ET.Element) -> None:
     for i in range(5):
         x = (i - 2.0) * 2.54
         add_pth_pad(mm829, str(i + 1), x, 0.0, drill=0.90, diameter=1.65, shape="square" if i == 0 else "round")
-    # Mandatory 2x NPTH alignment holes (>= 1.45 mm min per Datasheet p.4) for 0.99 mm square pegs under Pin 1 & Pin 5
     add_hole(mm829, -5.08, -3.76, 1.50)
     add_hole(mm829, 5.08, -3.76, 1.50)
-    # Asymmetric -Y R/A body outline (tDocu): tail bend +0.32..-3.28, insulator -3.28..-7.47, uncompressed plungers -7.47..-10.54
     add_wire(mm829, -5.40, 0.32, 5.40, 0.32, 0.12, "51")
     add_wire(mm829, 5.40, 0.32, 5.40, -3.28, 0.12, "51")
     add_wire(mm829, -5.40, -3.28, -5.40, 0.32, 0.12, "51")
-    add_wire(mm829, -6.35, -3.28, 6.35, -3.28, 0.12, "51")
-    add_wire(mm829, 6.35, -3.28, 6.35, -7.47, 0.12, "51")
-    add_wire(mm829, 6.35, -7.47, -6.35, -7.47, 0.12, "51")
-    add_wire(mm829, -6.35, -7.47, -6.35, -3.28, 0.12, "51")
+    add_wire_rect(mm829, -6.35, -7.47, 6.35, -3.28, 0.12, "51")
     for i in range(5):
         px = (i - 2.0) * 2.54
         add_wire(mm829, px - 0.50, -7.47, px - 0.50, -10.54, 0.10, "51")
         add_wire(mm829, px - 0.50, -10.54, px + 0.50, -10.54, 0.10, "51")
         add_wire(mm829, px + 0.50, -10.54, px + 0.50, -7.47, 0.10, "51")
-    # Mid-stroke (-9.84) & full compression (-9.14) reference lines + mating direction on layer 48 Document
     add_wire(mm829, -6.35, -9.84, 6.35, -9.84, 0.08, "48")
     add_wire(mm829, -6.35, -9.14, 6.35, -9.14, 0.08, "48")
     add_text(mm829, 0.0, -5.35, 0.8, "48", "PLUNGERS_FACE_-Y", align="center")
-    # Courtyard (tKeepout layer 39)
-    add_wire(mm829, -6.85, -10.80, 6.85, -10.80, 0.08, "39")
-    add_wire(mm829, 6.85, -10.80, 6.85, 1.20, 0.08, "39")
-    add_wire(mm829, 6.85, 1.20, -6.85, 1.20, 0.08, "39")
-    add_wire(mm829, -6.85, 1.20, -6.85, -10.80, 0.08, "39")
-    # Pin-1 silkscreen dot strictly clear (>= 0.40 mm) of square Pad 1
+    # Printable silkscreen arrow pointing toward -Y mating plunger side (clear of pads & alignment holes)
+    add_wire(mm829, 0.0, -4.60, 0.0, -6.80, 0.15, "21")
+    add_wire(mm829, -0.70, -6.10, 0.0, -6.80, 0.15, "21")
+    add_wire(mm829, 0.70, -6.10, 0.0, -6.80, 0.15, "21")
+    add_wire_rect(mm829, -6.85, -10.80, 6.85, 1.20, 0.08, "39")
     add_circle(mm829, -5.08, 1.45, 0.15, 0.15, "21")
     add_text(mm829, 0.0, 1.85, 0.8, "25", ">NAME", align="bottom-center")
     add_text(mm829, 0.0, -11.35, 0.8, "27", ">VALUE", align="top-center")
@@ -909,21 +846,16 @@ def build_all_packages(packages_el: ET.Element) -> None:
     for i in range(5):
         x = (i - 2.0) * 2.54
         add_pth_pad(mm399, str(i + 1), x, 0.0, drill=0.68, diameter=1.50, shape="square" if i == 0 else "round")
-    # Asymmetric +Y R/A target body outline (tDocu): bent tail 0..+2.794, insulator +2.794..+5.588 (flat gold face @ +5.588)
     add_wire(mm399, -5.40, 0.00, 5.40, 0.00, 0.12, "51")
     add_wire(mm399, 5.40, 0.00, 5.40, 2.794, 0.12, "51")
     add_wire(mm399, -5.40, 2.794, -5.40, 0.00, 0.12, "51")
-    add_wire(mm399, -6.35, 2.794, 6.35, 2.794, 0.12, "51")
-    add_wire(mm399, 6.35, 2.794, 6.35, 5.588, 0.12, "51")
-    add_wire(mm399, 6.35, 5.588, -6.35, 5.588, 0.20, "51")
-    add_wire(mm399, -6.35, 5.588, -6.35, 2.794, 0.12, "51")
+    add_wire_rect(mm399, -6.35, 2.794, 6.35, 5.588, 0.12, "51")
     add_text(mm399, 0.0, 4.20, 0.8, "48", "MATING_TARGET_FACE_+Y", align="center")
-    # Courtyard (tKeepout layer 39)
-    add_wire(mm399, -6.85, -1.10, 6.85, -1.10, 0.08, "39")
-    add_wire(mm399, 6.85, -1.10, 6.85, 6.10, 0.08, "39")
-    add_wire(mm399, 6.85, 6.10, -6.85, 6.10, 0.08, "39")
-    add_wire(mm399, -6.85, 6.10, -6.85, -1.10, 0.08, "39")
-    # Pin-1 silkscreen dot strictly clear (>= 0.47 mm) of square Pad 1
+    # Printable silkscreen arrow pointing toward +Y flat target mating face (clear of PTH pads)
+    add_wire(mm399, 0.0, 3.10, 0.0, 5.20, 0.15, "21")
+    add_wire(mm399, -0.70, 4.50, 0.0, 5.20, 0.15, "21")
+    add_wire(mm399, 0.70, 4.50, 0.0, 5.20, 0.15, "21")
+    add_wire_rect(mm399, -6.85, -1.10, 6.85, 6.10, 0.08, "39")
     add_circle(mm399, -5.08, -1.45, 0.15, 0.15, "21")
     add_text(mm399, 0.0, 6.55, 0.8, "25", ">NAME", align="bottom-center")
     add_text(mm399, 0.0, -1.85, 0.8, "27", ">VALUE", align="top-center")
@@ -934,26 +866,24 @@ def build_all_packages(packages_el: ET.Element) -> None:
         "JST SM02B-GHS-TB 2-pin 1.25 mm side-entry R/A SMT GH header (5.75x4.05x4.25 mm mated H) per eGH.pdf p.2. "
         "Mates with GHR-02V-S for Same Sky CES-693118-34L200 rear speaker."
     )
-    # Signal pads 1 & 2: 0.60x1.70 mm at X = ±0.625, Y = +1.85 mm (3.7..5.4 mm from front edge; centered at Y=0 -> -2.7..+2.7)
     add_smd(jst, "1", -0.625, 1.85, 0.60, 1.70)
     add_smd(jst, "2", 0.625, 1.85, 0.60, 1.70)
-    # Reinforcement tabs M1 & M2: 1.00x2.70 mm at X = ±2.475 mm (0.625 + 1.35 + 0.50), Y = -1.35 mm
     add_smd(jst, "M1", -2.475, -1.35, 1.00, 2.70)
     add_smd(jst, "M2", 2.475, -1.35, 1.00, 2.70)
-    add_courtyard_and_labels(jst, 5.75, 5.40, courtyard_margin=0.45, pin1_marker=(-1.20, 2.95))
+    add_courtyard_and_labels(jst, 5.75, 5.40, courtyard_margin=0.45, pin1_marker=(-1.45, 2.95))
+    # Printable silkscreen '+' polarity cue above Pin 1 (SPEAKER_POSITIVE_PIN1; >=0.225 mm clear of tStop)
+    add_wire(jst, -0.825, 3.25, -0.425, 3.25, 0.15, "21")
+    add_wire(jst, -0.625, 3.05, -0.625, 3.45, 0.15, "21")
 
     # 19. Kailh CPG151101S11 5-Pin MX Hot-Swap Socket (KHA-PG1511-094EN p.1 & KH-PS1607-10 p.9 + Cherry MX p.2)
-    # CRITICAL: SMD pads 1 & 2 MUST be on layer="16" (Bottom copper) while the 5 NPTH holes stay in unmirrored Top-View
-    # south-facing orientation — placing at R0 on Top puts MX switch on Top & Kailh socket on Bottom with ZERO chirality flip!
     kailh = ET.SubElement(packages_el, "package", {"name": "KAILH_CPG151101S11_MX_5PIN_HOTSWAP"})
     ET.SubElement(kailh, "description").text = (
         "Kailh CPG151101S11 5-pin Cherry MX hot-swap socket per KHA-PG1511-094EN p.1 / KH-PS1607-10 p.9 & Cherry MX spec p.2. "
         "Place unmirrored (R0 on Top): Top-View south-facing 5-pin NPTH holes (Ø4.00 center, 2x Ø1.70 stabilizers, 2x Ø3.00 socket bosses) "
         "+ Bottom-copper (layer 16) SMD pads 2.55x2.50 @ (-7.36,+2.54) and (+6.09,+5.08) (13.45 mm pitch, 0.775 mm hole clearance). "
-        "RGB NOTE: Use transparent-housing Cherry MX2A-G1NA (3-pin RGB, supported by 1.5 mm plate) or TTC Silent Bluish White V2; "
-        "MX2A-G1NW has opaque black housing that blocks south-facing per-key RGB."
+        "PCBA CPL GATE (#29): Export CPL with Layer=Bottom and nozzle centroid offset (-0.635, +3.81 mm) from MX stem origin. "
+        "Locked baseline switch: RGB-transparent Cherry MX2A-G1NA (3-pin, supported by 1.5 mm FR-4 plate) or TTC Silent Bluish White V2."
     )
-    # Switch center at (0,0), south-facing LED on -Y (Y=-5.08), switch pins on +Y: (-3.81, +2.54) and (+2.54, +5.08)
     add_hole(kailh, 0.0, 0.0, 4.00)
     add_hole(kailh, -5.08, 0.0, 1.70)
     add_hole(kailh, 5.08, 0.0, 1.70)
@@ -961,19 +891,14 @@ def build_all_packages(packages_el: ET.Element) -> None:
     add_hole(kailh, 2.54, 5.08, 3.00)
     add_smd(kailh, "1", -7.36, 2.54, 2.55, 2.50, layer="16")
     add_smd(kailh, "2", 6.09, 5.08, 2.55, 2.50, layer="16")
-    # Top 14.0x14.0 mm switch body (tDocu), 18.2x18.2 mm 1U XDA keycap keepout (tKeepout), Bottom socket outline (bDocu/bKeepout)
     add_box_outline(kailh, 7.0, 7.0, 0.12, "51")
     add_box_outline(kailh, 9.1, 9.1, 0.08, "39")
-    add_wire(kailh, -6.085, 0.25, 4.815, 0.25, 0.12, "52")
-    add_wire(kailh, 4.815, 0.25, 4.815, 7.35, 0.12, "52")
-    add_wire(kailh, 4.815, 7.35, -6.085, 7.35, 0.12, "52")
-    add_wire(kailh, -6.085, 7.35, -6.085, 0.25, 0.12, "52")
-    add_wire(kailh, -9.00, 0.00, 7.75, 0.00, 0.08, "40")
-    add_wire(kailh, 7.75, 0.00, 7.75, 7.75, 0.08, "40")
-    add_wire(kailh, 7.75, 7.75, -9.00, 7.75, 0.08, "40")
-    add_wire(kailh, -9.00, 7.75, -9.00, 0.00, 0.08, "40")
+    add_wire_rect(kailh, -6.085, 0.25, 4.815, 7.35, 0.12, "52")
+    add_wire_rect(kailh, -5.85, 0.45, 4.55, 7.15, 0.15, "22")
+    add_wire_rect(kailh, -9.00, 0.00, 7.75, 7.75, 0.08, "40")
     add_text(kailh, 0.0, 9.6, 0.8, "25", ">NAME", align="bottom-center")
     add_text(kailh, 0.0, -9.6, 0.8, "27", ">VALUE", align="top-center")
+    add_text(kailh, -0.635, 7.95, 0.8, "26", ">NAME", align="bottom-center")
 
     # 20. Abracon ABM8 SMD-3225 Crystal (abracon-abm8.pdf p.2 exact: 4x 1.30x1.05 pads @ X=±1.15, Y=±0.875)
     xtal = ET.SubElement(packages_el, "package", {"name": "CRYSTAL_SMD_3225_4PAD_ABM8"})
@@ -1020,53 +945,64 @@ def build_all_packages(packages_el: ET.Element) -> None:
     add_text(p0805, 0.0, 1.50, 0.8, "25", ">NAME", align="bottom-center")
     add_text(p0805, 0.0, -1.50, 0.8, "27", ">VALUE", align="top-center")
 
-    # 24. Bench Recovery Test Pad (DNP, Ø1.60 mm ENIG bare copper pad)
+    # 24. Bench Recovery Test Pad (DNP, Ø1.60 mm ENIG bare copper pad; place on >=2.54 mm pitch)
     tp = ET.SubElement(packages_el, "package", {"name": "TEST_PAD_ENIG_1P6MM_DNP"})
-    ET.SubElement(tp, "description").text = "Unpopulated Ø1.60 mm ENIG bench recovery/SWD test pad (DNP)."
+    ET.SubElement(tp, "description").text = "Unpopulated Ø1.60 mm ENIG bench recovery/SWD test pad (DNP; place on >=2.54 mm pitch)."
     add_smd(tp, "1", 0.0, 0.0, 1.60, 1.60, roundness=100, cream=False)
-    add_circle(tp, 0.0, 0.0, 1.00, 0.12, "21")
-    add_circle(tp, 0.0, 0.0, 1.15, 0.08, "39")
-    add_text(tp, 0.0, 1.35, 0.8, "25", ">NAME", align="bottom-center")
+    add_circle(tp, 0.0, 0.0, 1.15, 0.15, "21")
+    add_circle(tp, 0.0, 0.0, 1.25, 0.08, "39")
+    add_text(tp, 0.0, 1.50, 0.8, "25", ">NAME", align="bottom-center")
 
-    # 25. M2.5 NPTH Mounting Hole (Terminal MH1-MH4: Ø2.70 mm drill, Ø5.60 mm keepout)
+    # 25. M2.5 NPTH Mounting Hole (Terminal MH1-MH4: Ø2.70 mm drill, Ø5.60 mm keepout + L1/L4 copper restrict)
     mh25 = ET.SubElement(packages_el, "package", {"name": "MOUNTING_HOLE_M2_5_NPTH_2P7MM"})
-    ET.SubElement(mh25, "description").text = "Terminal M2.5 clearance NPTH mounting hole (Ø2.70 mm drill, Ø5.60 mm keepout)."
+    ET.SubElement(mh25, "description").text = "Terminal M2.5 clearance NPTH mounting hole (Ø2.70 mm drill, Ø5.60 mm keepout & L1/L4 copper restrict)."
     add_hole(mh25, 0.0, 0.0, 2.70)
-    add_circle(mh25, 0.0, 0.0, 2.25, 0.12, "21")
+    add_circle(mh25, 0.0, 0.0, 2.25, 0.15, "21")
     add_circle(mh25, 0.0, 0.0, 2.80, 0.10, "39")
+    add_circle(mh25, 0.0, 0.0, 2.80, 0.0, "41")
+    add_circle(mh25, 0.0, 0.0, 2.80, 0.0, "42")
     add_text(mh25, 0.0, 3.10, 0.8, "25", ">NAME", align="bottom-center")
 
-    # 26. M2.0 NPTH Mounting Hole (Pad MH1-MH4: Ø2.20 mm drill, Ø4.80 mm keepout)
+    # 26. M2.0 NPTH Mounting Hole (Pad MH1-MH4: Ø2.20 mm drill, Ø4.80 mm keepout + L1/L4 copper restrict)
     mh20 = ET.SubElement(packages_el, "package", {"name": "MOUNTING_HOLE_M2_0_NPTH_2P2MM"})
-    ET.SubElement(mh20, "description").text = "OwO Pad M2.0 clearance NPTH mounting hole (Ø2.20 mm drill, Ø4.80 mm keepout)."
+    ET.SubElement(mh20, "description").text = "OwO Pad M2.0 clearance NPTH mounting hole (Ø2.20 mm drill, Ø4.80 mm keepout & L1/L4 copper restrict)."
     add_hole(mh20, 0.0, 0.0, 2.20)
-    add_circle(mh20, 0.0, 0.0, 2.10, 0.12, "21")
+    add_circle(mh20, 0.0, 0.0, 2.10, 0.15, "21")
     add_circle(mh20, 0.0, 0.0, 2.40, 0.10, "39")
+    add_circle(mh20, 0.0, 0.0, 2.40, 0.0, "41")
+    add_circle(mh20, 0.0, 0.0, 2.40, 0.0, "42")
     add_text(mh20, 0.0, 2.70, 0.8, "25", ">NAME", align="bottom-center")
 
-    # 27. Optical Fiducial Mark (Ø1.00 mm bare ENIG copper, Ø2.00 mm tStop, Ø3.00 mm keepout)
+    # 27. Optical Fiducial Mark (Ø1.00 mm bare ENIG copper, Ø2.00 mm tStop, Ø3.00 mm keepout + tRestrict against L1 pours!)
     fid = ET.SubElement(packages_el, "package", {"name": "OPTICAL_FIDUCIAL_ENIG_1P0MM"})
-    ET.SubElement(fid, "description").text = "PCBWay optical alignment fiducial (Ø1.00 mm ENIG copper, Ø2.00 mm tStop, Ø3.00 mm keepout)."
+    ET.SubElement(fid, "description").text = "PCBWay optical alignment fiducial (Ø1.00 mm ENIG copper, Ø2.00 mm tStop, Ø3.00 mm keepout & tRestrict)."
     add_smd(fid, "FID", 0.0, 0.0, 1.00, 1.00, roundness=100, stop=False, cream=False)
     add_circle(fid, 0.0, 0.0, 1.00, 0.0, "29")
     add_circle(fid, 0.0, 0.0, 1.50, 0.10, "39")
+    add_circle(fid, 0.0, 0.0, 1.50, 0.0, "41")
     add_text(fid, 0.0, 1.75, 0.8, "25", ">NAME", align="bottom-center")
 
 
 def add_box_symbol(
     symbols_el: ET.Element,
     name: str,
-    pins: list[PinDefinition],
+    pins: tuple[PinDefinition, ...] | list[PinDefinition],
     half_width_mm: float = 15.24,
 ) -> None:
+    seen_names: set[str] = set()
+    for pin in pins:
+        if pin.side not in ("left", "right"):
+            raise ValueError(f"Symbol {name} pin {pin.name} has unsupported side '{pin.side}' (expected 'left' or 'right')")
+        if pin.name in seen_names:
+            raise ValueError(f"Symbol {name} has duplicate pin name '{pin.name}'")
+        seen_names.add(pin.name)
+
     sym = ET.SubElement(symbols_el, "symbol", {"name": name})
     left_pins = [p for p in pins if p.side == "left"]
     right_pins = [p for p in pins if p.side == "right"]
     max_rows = max(len(left_pins), len(right_pins), 1)
     step = 2.54
-    half_h = max((max_rows + 1) * step / 2.0, 5.08)
-    # Snap half_h to 2.54 mm grid
-    half_h = math.ceil(half_h / step) * step
+    half_h = math.ceil(max((max_rows + 1) * step / 2.0, 5.08) / step) * step
     add_box_outline(sym, half_width_mm, half_h, 0.254, "94")
 
     pin_len = 5.08
@@ -1105,10 +1041,7 @@ def add_box_symbol(
 def add_passive_symbols(symbols_el: ET.Element) -> None:
     # Resistor symbol (2-pin horizontal on 2.54 mm grid)
     res = ET.SubElement(symbols_el, "symbol", {"name": "PASSIVE_RESISTOR_SYMBOL"})
-    add_wire(res, -2.54, -0.889, 2.54, -0.889, 0.254, "94")
-    add_wire(res, 2.54, -0.889, 2.54, 0.889, 0.254, "94")
-    add_wire(res, 2.54, 0.889, -2.54, 0.889, 0.254, "94")
-    add_wire(res, -2.54, 0.889, -2.54, -0.889, 0.254, "94")
+    add_wire_rect(res, -2.54, -0.889, 2.54, 0.889, 0.254, "94")
     ET.SubElement(res, "pin", {"name": "TERMINAL_1", "x": "-5.08", "y": "0", "visible": "off", "length": "short", "direction": "pas"})
     ET.SubElement(res, "pin", {"name": "TERMINAL_2", "x": "5.08", "y": "0", "visible": "off", "length": "short", "direction": "pas", "rot": "R180"})
     add_text(res, -2.54, 1.524, 1.524, "95", ">NAME")
@@ -1168,13 +1101,13 @@ def add_supply_symbol_and_deviceset(
         add_wire(sym, -1.27, -3.175, 1.27, -3.175, 0.254, "94")
         add_wire(sym, -0.635, -3.81, 0.635, -3.81, 0.254, "94")
         ET.SubElement(sym, "pin", {"name": net_pin_name, "x": "0", "y": "0", "visible": "off", "length": "short", "direction": "sup", "rot": "R270"})
-        add_text(sym, 0.0, -5.08, 1.524, "96", ">VALUE", align="top-center")
+        add_text(sym, 0.0, -5.08, 1.524, "96", net_pin_name, align="top-center")
     else:
         add_wire(sym, -1.27, 2.54, 1.27, 2.54, 0.254, "94")
         add_wire(sym, -1.27, 2.54, 0.0, 3.81, 0.254, "94")
         add_wire(sym, 1.27, 2.54, 0.0, 3.81, 0.254, "94")
         ET.SubElement(sym, "pin", {"name": net_pin_name, "x": "0", "y": "0", "visible": "off", "length": "short", "direction": "sup", "rot": "R90"})
-        add_text(sym, 0.0, 4.445, 1.524, "96", ">VALUE", align="bottom-center")
+        add_text(sym, 0.0, 4.445, 1.524, "96", net_pin_name, align="bottom-center")
 
     ds = ET.SubElement(devicesets_el, "deviceset", {"name": deviceset_name, "prefix": "SUPPLY"})
     ET.SubElement(ds, "description").text = f"OwO custom supply symbol for global rail {net_pin_name}."
@@ -1194,7 +1127,7 @@ def add_deviceset(
     package_name: str,
     description: str,
     connects: list[tuple[str, str]],
-    bom: BomAttributes | None,
+    bom: BomAttributes,
     uservalue: bool = False,
 ) -> None:
     ds = ET.SubElement(
@@ -1210,23 +1143,25 @@ def add_deviceset(
     if connects:
         conns_el = ET.SubElement(dev, "connects")
         for pin_name, pad_name in connects:
-            attrs = {"gate": "G$1", "pin": pin_name, "pad": pad_name}
-            if " " in pad_name:
+            tokens = pad_name.split()
+            if not tokens:
+                raise ValueError(f"Deviceset {name} pin {pin_name} has empty pad mapping")
+            attrs = {"gate": "G$1", "pin": pin_name, "pad": " ".join(tokens)}
+            if len(tokens) > 1:
                 attrs["route"] = "all"
             ET.SubElement(conns_el, "connect", attrs)
     techs = ET.SubElement(dev, "technologies")
     tech = ET.SubElement(techs, "technology", {"name": ""})
-    if bom is not None:
-        for attr_name, attr_val in (
-            ("MANUFACTURER", bom.manufacturer),
-            ("MPN", bom.mpn),
-            ("SUPPLIER", bom.supplier),
-            ("SUPPLIER_PN", bom.supplier_pn),
-            ("ALTERNATE_MPN", bom.alternate_mpn),
-            ("DATASHEET", bom.datasheet),
-            ("VERIFICATION_GATE", bom.verification_gate),
-        ):
-            ET.SubElement(tech, "attribute", {"name": attr_name, "value": attr_val, "constant": "no"})
+    for attr_name, attr_val in (
+        ("MANUFACTURER", bom.manufacturer),
+        ("MPN", bom.mpn),
+        ("SUPPLIER", bom.supplier),
+        ("SUPPLIER_PN", bom.supplier_pn),
+        ("ALTERNATE_MPN", bom.alternate_mpn),
+        ("DATASHEET", bom.datasheet),
+        ("VERIFICATION_GATE", bom.verification_gate),
+    ):
+        ET.SubElement(tech, "attribute", {"name": attr_name, "value": attr_val, "constant": "no"})
 
 
 def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
@@ -1236,7 +1171,6 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             "RESISTOR_0603_0R",
             "resistor",
             "SMD_0603_METRIC_1608",
-            "0R",
             "0 Ω Jumper 1/10W 0603",
             1,
             0,
@@ -1247,7 +1181,6 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             "RESISTOR_0603_27R4",
             "resistor",
             "SMD_0603_METRIC_1608",
-            "27.4R",
             "27.4 Ω ±1% 1/10W 0603",
             0,
             2,
@@ -1258,7 +1191,6 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             "RESISTOR_0603_33R",
             "resistor",
             "SMD_0603_METRIC_1608",
-            "33R",
             "33.0 Ω ±1% 1/10W 0603",
             7,
             0,
@@ -1269,7 +1201,6 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             "RESISTOR_0603_220R",
             "resistor",
             "SMD_0603_METRIC_1608",
-            "220R",
             "220 Ω ±1% 1/10W 0603",
             1,
             1,
@@ -1280,7 +1211,6 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             "RESISTOR_0603_1K0",
             "resistor",
             "SMD_0603_METRIC_1608",
-            "1.0K",
             "1.00 kΩ ±1% 1/10W 0603",
             2,
             3,
@@ -1291,7 +1221,6 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             "RESISTOR_0603_5K1",
             "resistor",
             "SMD_0603_METRIC_1608",
-            "5.1K",
             "5.10 kΩ ±1% 1/10W 0603",
             2,
             2,
@@ -1302,7 +1231,6 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             "RESISTOR_0603_10K",
             "resistor",
             "SMD_0603_METRIC_1608",
-            "10K",
             "10.0 kΩ ±1% 1/10W 0603",
             17,
             6,
@@ -1313,7 +1241,6 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             "RESISTOR_0603_12K",
             "resistor",
             "SMD_0603_METRIC_1608",
-            "12.0K",
             "12.0 kΩ ±1% 1/10W 0603",
             1,
             0,
@@ -1324,7 +1251,6 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             "RESISTOR_0603_33K",
             "resistor",
             "SMD_0603_METRIC_1608",
-            "33.0K",
             "33.0 kΩ ±1% 1/10W 0603",
             2,
             0,
@@ -1335,7 +1261,6 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             "RESISTOR_0603_49K9",
             "resistor",
             "SMD_0603_METRIC_1608",
-            "49.9K",
             "49.9 kΩ ±1% 1/10W 0603",
             4,
             0,
@@ -1346,7 +1271,6 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             "RESISTOR_0603_56K",
             "resistor",
             "SMD_0603_METRIC_1608",
-            "56.0K",
             "56.0 kΩ ±1% 1/10W 0603",
             2,
             0,
@@ -1357,7 +1281,6 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             "RESISTOR_0603_100K",
             "resistor",
             "SMD_0603_METRIC_1608",
-            "100K",
             "100 kΩ ±1% 1/10W 0603",
             10,
             1,
@@ -1368,7 +1291,6 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             "RESISTOR_0603_200K",
             "resistor",
             "SMD_0603_METRIC_1608",
-            "200K",
             "200 kΩ ±1% 1/10W 0603",
             2,
             0,
@@ -1379,19 +1301,17 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             "RESISTOR_0603_330K",
             "resistor",
             "SMD_0603_METRIC_1608",
-            "330K",
             "330 kΩ ±1% 1/10W 0603",
             0,
             1,
-            "Pad: TPS2116 PR1 top divider with 100 kΩ (4.30 V exact USB-C priority switchover).",
+            "Pad: TPS2116 PR1 top divider with 100 kΩ (4.30 V USB-C switchover matching hardware/BOM.md; omit C9 on PR1 in #29 — never place 100 nF on PR1).",
             BomAttributes("Yageo", "RC0603FR-07330KL", "LCSC / DigiKey", "C23003 / 311-330KHRCT-ND", "Panasonic ERJ-3EKF3303V", "Yageo RC0603"),
         ),
         # --- 8 Consolidated MLCC Capacitors (7x 0603 + 1x 0805 22 uF) ---
         ConsolidatedPassiveSpec(
-            "CAPACITOR_0603_15PF_0603",
+            "CAPACITOR_0603_15PF",
             "capacitor",
             "SMD_0603_METRIC_1608",
-            "15pF",
             "15 pF 50V C0G/NP0 ±5% 0603",
             0,
             2,
@@ -1399,10 +1319,9 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             BomAttributes("Murata", "GRM1885C1H150JA01D", "DigiKey / LCSC", "490-1406-1-ND / C1644", "Samsung CL10C150JB8NNNC", "Murata GRM188"),
         ),
         ConsolidatedPassiveSpec(
-            "CAPACITOR_0603_27PF_0603",
+            "CAPACITOR_0603_27PF",
             "capacitor",
             "SMD_0603_METRIC_1608",
-            "27pF",
             "27 pF 50V C0G/NP0 ±5% 0603",
             2,
             0,
@@ -1410,10 +1329,9 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             BomAttributes("Murata", "GRM1885C1H270JA01D", "DigiKey / LCSC", "490-1410-1-ND / C1653", "Samsung CL10C270JB8NNNC", "Murata GRM188"),
         ),
         ConsolidatedPassiveSpec(
-            "CAPACITOR_0603_100NF_0603",
+            "CAPACITOR_0603_100NF",
             "capacitor",
             "SMD_0603_METRIC_1608",
-            "100nF",
             "100 nF 25V X7R ±10% 0603",
             28,
             24,
@@ -1421,10 +1339,9 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             BomAttributes("Murata", "GRM188R71E104KA01D", "DigiKey / LCSC", "490-1524-1-ND / C1591", "Samsung CL10B104KA8NNNC", "Murata GRM188"),
         ),
         ConsolidatedPassiveSpec(
-            "CAPACITOR_0603_1UF_0603",
+            "CAPACITOR_0603_1UF",
             "capacitor",
             "SMD_0603_METRIC_1608",
-            "1uF",
             "1.0 µF 25V X7R ±10% 0603",
             7,
             4,
@@ -1432,10 +1349,9 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             BomAttributes("Murata", "GRM188R71E105KA12D", "DigiKey / LCSC", "490-10474-1-ND / C15849", "Samsung CL10B105KA8NNNC", "Murata GRM188"),
         ),
         ConsolidatedPassiveSpec(
-            "CAPACITOR_0603_2UF2_0603",
+            "CAPACITOR_0603_2UF2",
             "capacitor",
             "SMD_0603_METRIC_1608",
-            "2.2uF",
             "2.2 µF 16V X7R ±10% 0603",
             2,
             1,
@@ -1443,21 +1359,19 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             BomAttributes("Murata", "GRM188R71C225KE15D", "DigiKey / LCSC", "490-10475-1-ND / C23630", "Samsung CL10B225KO8NNNC", "Murata GRM188"),
         ),
         ConsolidatedPassiveSpec(
-            "CAPACITOR_0603_4UF7_0603",
+            "CAPACITOR_0603_4UF7",
             "capacitor",
             "SMD_0603_METRIC_1608",
-            "4.7uF",
             "4.7 µF 10V X5R ±10% 0603",
             2,
             0,
-            "Terminal: TPS562201 VIN (keeps unswitched 5V_VBUS strictly 9.1 uF <= 10 uF USB 2.0 spec) + USB2514B VDD33 bulk.",
+            "Terminal: TPS562201 VIN (keeps unswitched 5V_VBUS strictly 9.2 uF <= 10 uF USB 2.0 spec) + USB2514B VDD33 bulk.",
             BomAttributes("Murata", "GRM188R61A475KA73D", "DigiKey / LCSC", "490-5523-1-ND / C19666", "Samsung CL10A475KP8NNNC", "Murata GRM188"),
         ),
         ConsolidatedPassiveSpec(
-            "CAPACITOR_0603_10UF_0603",
+            "CAPACITOR_0603_10UF",
             "capacitor",
             "SMD_0603_METRIC_1608",
-            "10uF",
             "10 µF 10V X5R ±10% 0603",
             5,
             3,
@@ -1465,10 +1379,9 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
             BomAttributes("Murata", "GRM188R61A106ME69D", "DigiKey / LCSC", "490-10476-1-ND / C19702", "Samsung CL10A106MP8NNNC", "Murata GRM188"),
         ),
         ConsolidatedPassiveSpec(
-            "CAPACITOR_0805_22UF_0805",
+            "CAPACITOR_0805_22UF",
             "capacitor",
             "SMD_0805_METRIC_2012",
-            "22uF",
             "22 µF 10V X5R ±20% 0805",
             5,
             1,
@@ -1478,19 +1391,19 @@ def get_consolidated_passives() -> tuple[ConsolidatedPassiveSpec, ...]:
     )
 
 
-def build_active_and_connector_catalog() -> list[dict[str, object]]:
+def build_active_and_connector_catalog() -> tuple[ComponentSpec, ...]:
     """Return every verified active IC, connector, socket, crystal, and inductor."""
-    # 1. ESP32-S3-WROOM-1-N16R8 (41 logical pins, 49 SMD pads via 9-pad EPAD)
-    esp_pins = [
+    # 1. ESP32-S3-WROOM-1-N16R8 (41 logical pins, 49 SMD pads via 9-pad EPAD; audio GPIOs match owo_pins.h)
+    esp_pins = (
         PinDefinition("1", "GROUND_PIN1", "pwr", "left"),
         PinDefinition("2", "POWER_3V3_INPUT", "pwr", "left"),
         PinDefinition("3", "CHIP_ENABLE_EN", "in", "left"),
         PinDefinition("4", "GPIO4_AMBIENT_RGB_DATA", "io", "left"),
         PinDefinition("5", "GPIO5_POGO_DOCK_ID_ADC_SENSE", "io", "left"),
-        PinDefinition("6", "GPIO6_SPARE", "io", "left"),
-        PinDefinition("7", "GPIO7_SPARE", "io", "left"),
-        PinDefinition("8", "GPIO15_SPARE", "io", "left"),
-        PinDefinition("9", "GPIO16_SPARE", "io", "left"),
+        PinDefinition("6", "GPIO6_AUDIO_I2S_BCLK", "io", "left"),
+        PinDefinition("7", "GPIO7_AUDIO_I2S_LRCLK", "io", "left"),
+        PinDefinition("8", "GPIO15_AUDIO_I2S_DIN", "io", "left"),
+        PinDefinition("9", "GPIO16_AUDIO_AMP_SD_MODE", "io", "left"),
         PinDefinition("10", "GPIO17_DISPLAY_VDD_ENABLE", "io", "left"),
         PinDefinition("11", "GPIO18_DISPLAY_EL_ENABLE", "io", "left"),
         PinDefinition("12", "GPIO8_DISPLAY_RESET_N", "io", "left"),
@@ -1512,7 +1425,7 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
         PinDefinition("28", "DO_NOT_CONNECT_OCTAL_PSRAM_IO35", "nc", "right"),
         PinDefinition("29", "DO_NOT_CONNECT_OCTAL_PSRAM_IO36", "nc", "right"),
         PinDefinition("30", "DO_NOT_CONNECT_OCTAL_PSRAM_IO37", "nc", "right"),
-        PinDefinition("31", "GPIO38_SPARE", "io", "right"),
+        PinDefinition("31", "GPIO38_AUDIO_POWER_ENABLE", "io", "right"),
         PinDefinition("32", "GPIO39_JTAG_MTCK", "io", "right"),
         PinDefinition("33", "GPIO40_JTAG_MTDO", "io", "right"),
         PinDefinition("34", "GPIO41_JTAG_MTDI", "io", "right"),
@@ -1523,7 +1436,7 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
         PinDefinition("39", "GPIO1_SPARE", "io", "right"),
         PinDefinition("40", "GROUND_PIN40", "pwr", "right"),
         PinDefinition("EPAD_1 EPAD_2 EPAD_3 EPAD_4 EPAD_5 EPAD_6 EPAD_7 EPAD_8 EPAD_9", "GROUND_THERMAL_PAD_41", "pwr", "right"),
-    ]
+    )
 
     # 2. Microchip USB2514B-AEZC (36 pins + EP 37; Pin 30 = USBDM_UP, Pin 31 = USBDP_UP verified from DS00001692E p.9 & 11!)
     hub_pins = [
@@ -1633,12 +1546,12 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
         PinDefinition("1", "POWER_GOOD_OPEN_DRAIN_PGOOD", "oc", "right"),
     ]
 
-    # 6. TI TPS562201DDCR (SOT-23-6 DDC, ti-tps562201.pdf p.3 exact!)
+    # 6. TI TPS562201DDCR (SOT-23-6 DDC, ti-tps562201.pdf p.3 exact!; SW is 'out' for clean ERC on inductor L1)
     buck_pins = [
         PinDefinition("3", "POWER_INPUT_5V_VIN", "pwr", "left"),
         PinDefinition("5", "ENABLE_ACTIVE_HIGH_EN", "in", "left"),
         PinDefinition("1", "GROUND", "pwr", "left"),
-        PinDefinition("2", "SWITCH_NODE_OUTPUT_SW", "pwr", "right"),
+        PinDefinition("2", "SWITCH_NODE_OUTPUT_SW", "out", "right"),
         PinDefinition("6", "BOOTSTRAP_GATE_DRIVE_VBST", "pas", "right"),
         PinDefinition("4", "OUTPUT_VOLTAGE_FEEDBACK_VFB", "in", "right"),
     ]
@@ -1688,7 +1601,7 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
         PinDefinition("2", "EMITTER", "pas", "right"),
     ]
 
-    # 13. Opsco SK6812MINI-E (opsco-sk6812mini-e.pdf Rev02 p.4 exact: Pin 3 = GND chamfer!)
+    # 12. Opsco SK6812MINI-E (opsco-sk6812mini-e.pdf Rev02 p.4 exact: Pin 3 = GND chamfer!)
     rgb_pins = [
         PinDefinition("1", "POWER_5V_VDD", "pwr", "left"),
         PinDefinition("4", "DATA_INPUT_DIN", "in", "left"),
@@ -1696,7 +1609,7 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
         PinDefinition("3", "GROUND_CHAMFER_PIN3", "pwr", "right"),
     ]
 
-    # 14. Raspberry Pi RP2040 (QFN-56 + EP 57, raspberry-pi-rp2040.pdf Fig 3 p.13 exact!)
+    # 13. Raspberry Pi RP2040 (QFN-56 + EP 57, raspberry-pi-rp2040.pdf Fig 3 p.13 exact!)
     rp2040_pins = [
         PinDefinition("1", "IO_SUPPLY_3V3_IOVDD_P1", "pwr", "left"),
         PinDefinition("10", "IO_SUPPLY_3V3_IOVDD_P10", "pwr", "left"),
@@ -1850,7 +1763,7 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
         for i in range(1, 48)
     ]
 
-    # 19. GCT USB4105-GF-A (12 SMD pads + 4 PTH shield tabs unified into 13 clean schematic pins)
+    # 18. GCT USB4105-GF-A (12 SMD pads + 4 PTH shield tabs unified into 13 clean schematic pins)
     usbc_pins = [
         PinDefinition("A4_B9", "USB_VBUS_POWER_A4_B9", "pwr", "left"),
         PinDefinition("B4_A9", "USB_VBUS_POWER_B4_A9", "pwr", "left"),
@@ -1876,7 +1789,7 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
         PinDefinition("5", "PIN5_POGO_DOCK_ID", "io", "left"),
     ]
 
-    # 22. JST SM02B-GHS-TB 2-pin Speaker Header + 2 Mechanical Tabs
+    # 21. JST SM02B-GHS-TB 2-pin Speaker Header + 2 Mechanical Tabs
     jst_pins = [
         PinDefinition("1", "SPEAKER_POSITIVE_PIN1", "pas", "left"),
         PinDefinition("2", "SPEAKER_NEGATIVE_PIN2", "pas", "left"),
@@ -1884,13 +1797,13 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
         PinDefinition("M2", "MOUNTING_TAB_RIGHT_M2", "pas", "right"),
     ]
 
-    # 23. Kailh CPG151101S11 5-pin MX Hot-Swap Socket
+    # 22. Kailh CPG151101S11 5-pin MX Hot-Swap Socket
     kailh_pins = [
         PinDefinition("1", "SWITCH_CONTACT_GPIO_PIN1", "pas", "left"),
         PinDefinition("2", "SWITCH_CONTACT_GROUND_PIN2", "pas", "right"),
     ]
 
-    # 24-25. Abracon ABM8 4-pad Crystal (24 MHz & 12 MHz)
+    # 23-24. Abracon ABM8 4-pad Crystal (24 MHz & 12 MHz)
     xtal_pins = [
         PinDefinition("1", "CRYSTAL_TERMINAL_1_XTAL1", "pas", "left"),
         PinDefinition("3", "CRYSTAL_TERMINAL_2_XTAL2", "pas", "right"),
@@ -1898,16 +1811,16 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
         PinDefinition("4", "CASE_SHIELD_GROUND_PIN4", "pwr", "right"),
     ]
 
-    return [
-        {
-            "name": "ESP32_S3_WROOM_1_N16R8_MCU",
-            "prefix": "U",
-            "package": "ESP32_S3_WROOM_1_MODULE_41PIN",
-            "pins": esp_pins,
-            "half_w": 22.86,
-            "board": "OwO Terminal V3",
-            "description": "Espressif ESP32-S3-WROOM-1-N16R8 (16 MB Flash, 8 MB Octal PSRAM). GPIO35-37 strictly NC.",
-            "bom": BomAttributes(
+    return (
+        ComponentSpec(
+            name="ESP32_S3_WROOM_1_N16R8_MCU",
+            prefix="U",
+            package="ESP32_S3_WROOM_1_MODULE_41PIN",
+            pins=tuple(esp_pins),
+            half_width_mm=22.86,
+            board="OwO Terminal V3",
+            description="Espressif ESP32-S3-WROOM-1-N16R8 (16 MB Flash, 8 MB Octal PSRAM). GPIO35-37 strictly NC.",
+            bom=BomAttributes(
                 "Espressif Systems",
                 "ESP32-S3-WROOM-1-N16R8",
                 "DigiKey / LCSC",
@@ -1915,16 +1828,16 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "None (do NOT sub WROOM-1U)",
                 "hardware/datasheets/esp32-s3-wroom-1.pdf",
             ),
-        },
-        {
-            "name": "MICROCHIP_USB2514B_FOUR_PORT_USB2_HUB",
-            "prefix": "U",
-            "package": "QFN36_6X6MM_0P50MM_EPAD3P7",
-            "pins": hub_pins,
-            "half_w": 22.86,
-            "board": "OwO Terminal V3",
-            "description": "Microchip USB2514B-AEZC 4-port Hi-Speed USB 2.0 Hub (36-QFN Legacy; pin/footprint-identical to 36-SQFN /M2). Pin 30=USBDM_UP, Pin 31=USBDP_UP per DS00001692E p.9.",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="MICROCHIP_USB2514B_FOUR_PORT_USB2_HUB",
+            prefix="U",
+            package="QFN36_6X6MM_0P50MM_EPAD3P7",
+            pins=tuple(hub_pins),
+            half_width_mm=22.86,
+            board="OwO Terminal V3",
+            description="Microchip USB2514B-AEZC 4-port Hi-Speed USB 2.0 Hub (36-QFN Legacy; pin/footprint-identical to 36-SQFN /M2). Pin 30=USBDM_UP, Pin 31=USBDP_UP per DS00001692E p.9.",
+            bom=BomAttributes(
                 "Microchip Technology",
                 "USB2514B-AEZC",
                 "DigiKey / Mouser",
@@ -1932,33 +1845,33 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "USB2514B-AEZC-TR / USB2514BI-AEZG-TR / USB2514BT/M2 (NEVER commercial -AEZG)",
                 "hardware/datasheets/microchip-usb2514b.pdf",
             ),
-        },
-        {
-            "name": "SILICON_LABS_CP2102N_QFN24_USB_UART_BRIDGE",
-            "prefix": "U",
-            "package": "QFN24_4X4MM_0P50MM_EPAD2P55",
-            "pins": cp2102n_pins,
-            "half_w": 22.86,
-            "board": "OwO Terminal V3",
-            "description": "Silicon Labs CP2102N-A02-GQFN24R USB-to-UART0 Bridge (4x4 mm QFN-24, NOT QFN-28). Pin 15=SUSPENDb, Pin 17=SUSPEND per Rev 1.5 pp.29-30. Requires 33k/49.9k VBUS divider.",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="SILICON_LABS_CP2102N_QFN24_USB_UART_BRIDGE",
+            prefix="U",
+            package="QFN24_4X4MM_0P50MM_EPAD2P55",
+            pins=tuple(cp2102n_pins),
+            half_width_mm=22.86,
+            board="OwO Terminal V3",
+            description="Silicon Labs CP2102N-A02-GQFN24R USB-to-UART0 Bridge (4x4 mm QFN-24, NOT QFN-28). Pin 15=SUSPENDb, Pin 17=SUSPEND per Rev 1.5 pp.29-30. Requires 33k/49.9k VBUS divider.",
+            bom=BomAttributes(
                 "Silicon Labs",
                 "CP2102N-A02-GQFN24R",
                 "DigiKey / Mouser",
                 "336-5888-1-ND / 634-CP2102NA02G24R",
                 "CP2102N-A02-GQFN24",
-                "https://www.silabs.com/documents/public/data-sheets/cp2102n-datasheet.pdf",
+                "hardware/datasheets/silabs-cp2102n.pdf",
             ),
-        },
-        {
-            "name": "ANALOG_DEVICES_MAX98357A_CLASS_D_I2S_AMPLIFIER",
-            "prefix": "U",
-            "package": "TQFN16_3X3MM_0P50MM_EPAD1P1",
-            "pins": amp_pins,
-            "half_w": 22.86,
-            "board": "OwO Terminal V3",
-            "description": "Analog Devices MAX98357AETE+T Filterless I2S Class-D Audio Amplifier (TQFN-16 Outline 21-0136 T1633-4, 1.10x1.10 mm EPAD, Tape & Reel). 0R R_GAIN->VDD = 6 dB.",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="ANALOG_DEVICES_MAX98357A_CLASS_D_I2S_AMPLIFIER",
+            prefix="U",
+            package="TQFN16_3X3MM_0P50MM_EPAD1P1",
+            pins=tuple(amp_pins),
+            half_width_mm=22.86,
+            board="OwO Terminal V3",
+            description="Analog Devices MAX98357AETE+T Filterless I2S Class-D Audio Amplifier (TQFN-16 Outline 21-0136 T1633-4, 1.10x1.10 mm EPAD, Tape & Reel). 0R R_GAIN->VDD = 6 dB.",
+            bom=BomAttributes(
                 "Analog Devices",
                 "MAX98357AETE+T",
                 "DigiKey / Mouser",
@@ -1966,16 +1879,16 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "None (NOT tray suffix +)",
                 "hardware/datasheets/adi-max98357a.pdf",
             ),
-        },
-        {
-            "name": "TI_LM27762_BIPOLAR_AMOLED_PMIC",
-            "prefix": "U",
-            "package": "WSON12_DSS0012B_2X3MM_EPAD",
-            "pins": lm_pins,
-            "half_w": 22.86,
-            "board": "OwO Terminal V3",
-            "description": "Texas Instruments LM27762DSSR Bipolar Charge Pump + LDOs (±3.6 V AMOLED rails, DSS0012B 12-WSON w/ 1.00x2.65 mm EPAD).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="TI_LM27762_BIPOLAR_AMOLED_PMIC",
+            prefix="U",
+            package="WSON12_DSS0012B_2X3MM_EPAD",
+            pins=tuple(lm_pins),
+            half_width_mm=22.86,
+            board="OwO Terminal V3",
+            description="Texas Instruments LM27762DSSR Bipolar Charge Pump + LDOs (±3.6 V AMOLED rails, DSS0012B 12-WSON w/ 1.00x2.65 mm EPAD).",
+            bom=BomAttributes(
                 "Texas Instruments",
                 "LM27762DSSR",
                 "DigiKey / LCSC",
@@ -1983,16 +1896,16 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "LM27762DSST",
                 "hardware/datasheets/ti-lm27762.pdf",
             ),
-        },
-        {
-            "name": "TI_TPS562201_SYNCHRONOUS_BUCK_REGULATOR",
-            "prefix": "U",
-            "package": "SOT23_6_0P95MM_PITCH",
-            "pins": buck_pins,
-            "half_w": 20.32,
-            "board": "OwO Terminal V3",
-            "description": "Texas Instruments TPS562201DDCR 5V->3.3V 2A Synchronous Buck Regulator (SOT-23-6 DDC).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="TI_TPS562201_SYNCHRONOUS_BUCK_REGULATOR",
+            prefix="U",
+            package="SOT23_6_0P95MM_PITCH",
+            pins=tuple(buck_pins),
+            half_width_mm=20.32,
+            board="OwO Terminal V3",
+            description="Texas Instruments TPS562201DDCR 5V->3.3V 2A Synchronous Buck Regulator (SOT-23-6 DDC).",
+            bom=BomAttributes(
                 "Texas Instruments",
                 "TPS562201DDCR",
                 "DigiKey / LCSC",
@@ -2000,16 +1913,16 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "TPS562208DDCR",
                 "hardware/datasheets/ti-tps562201.pdf",
             ),
-        },
-        {
-            "name": "TI_TPS2553_CURRENT_LIMITED_POWER_SWITCH",
-            "prefix": "U",
-            "package": "SOT23_6_0P95MM_PITCH",
-            "pins": tps2553_pins,
-            "half_w": 20.32,
-            "board": "OwO Terminal V3 (x3)",
-            "description": "Texas Instruments TPS2553DBVR Current-Limited 5V Switch (SOT-23-6 DBV). Verified SLVS841G p.4 pinout: 1=IN, 2=GND, 3=EN, 4=FAULT, 5=ILIM, 6=OUT.",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="TI_TPS2553_CURRENT_LIMITED_POWER_SWITCH",
+            prefix="U",
+            package="SOT23_6_0P95MM_PITCH",
+            pins=tuple(tps2553_pins),
+            half_width_mm=20.32,
+            board="OwO Terminal V3 (x3)",
+            description="Texas Instruments TPS2553DBVR Current-Limited 5V Switch (SOT-23-6 DBV). Verified SLVS841G p.4 pinout: 1=IN, 2=GND, 3=EN, 4=FAULT, 5=ILIM, 6=OUT.",
+            bom=BomAttributes(
                 "Texas Instruments",
                 "TPS2553DBVR",
                 "DigiKey / LCSC",
@@ -2017,16 +1930,16 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "TPS2553DDBVR (NEVER -1DBVR latch-off)",
                 "hardware/datasheets/ti-tps2553.pdf",
             ),
-        },
-        {
-            "name": "ST_USBLC6_2SC6_USB2_ESD_PROTECTION",
-            "prefix": "U",
-            "package": "SOT23_6_0P95MM_PITCH",
-            "pins": esd_pins,
-            "half_w": 20.32,
-            "board": "SHARED (Terminal x3, Pad x2)",
-            "description": "STMicroelectronics USBLC6-2SC6 Dual-Line Flow-Through USB 2.0 + VBUS ESD Protection (SOT-23-6L).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="ST_USBLC6_2SC6_USB2_ESD_PROTECTION",
+            prefix="U",
+            package="SOT23_6_0P95MM_PITCH",
+            pins=tuple(esd_pins),
+            half_width_mm=20.32,
+            board="SHARED (Terminal x3, Pad x2)",
+            description="STMicroelectronics USBLC6-2SC6 Dual-Line Flow-Through USB 2.0 + VBUS ESD Protection (SOT-23-6L).",
+            bom=BomAttributes(
                 "STMicroelectronics",
                 "USBLC6-2SC6",
                 "DigiKey / LCSC",
@@ -2034,16 +1947,16 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "USBLC6-2SC6Y",
                 "hardware/datasheets/st-usblc6-2.pdf",
             ),
-        },
-        {
-            "name": "TI_TPS7A2033_LOW_NOISE_3V3_LDO",
-            "prefix": "U",
-            "package": "SOT23_5_0P95MM_PITCH",
-            "pins": ldo_pins,
-            "half_w": 20.32,
-            "board": "SHARED (Terminal x1, Pad x1)",
-            "description": "Texas Instruments TPS7A2033PDBVR 300 mA Ultra-Low-Noise 3.3V LDO (SOT-23-5 TI DBV0005A per SBVS338H p.57).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="TI_TPS7A2033_LOW_NOISE_3V3_LDO",
+            prefix="U",
+            package="SOT23_5_0P95MM_PITCH",
+            pins=tuple(ldo_pins),
+            half_width_mm=20.32,
+            board="SHARED (Terminal x1, Pad x1)",
+            description="Texas Instruments TPS7A2033PDBVR 300 mA Ultra-Low-Noise 3.3V LDO (SOT-23-5 TI DBV0005A per SBVS338H p.57).",
+            bom=BomAttributes(
                 "Texas Instruments",
                 "TPS7A2033PDBVR",
                 "DigiKey / LCSC",
@@ -2051,16 +1964,16 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "TLV75533PDBVR / LP5907MFX-3.3/NOPB",
                 "https://www.ti.com/lit/ds/symlink/tps7a20.pdf (SBVS338H Rev. H; 2nd-src: hardware/datasheets/ti-tlv755p-alt.pdf)",
             ),
-        },
-        {
-            "name": "TI_SN74LV1T34_LOGIC_LEVEL_SHIFTER",
-            "prefix": "U",
-            "package": "SOT23_5_0P95MM_PITCH",
-            "pins": shifter_pins,
-            "half_w": 20.32,
-            "board": "SHARED (Terminal x1, Pad x1)",
-            "description": "Texas Instruments SN74LV1T34DBVR Single-Gate 3.3V->5V Logic Level Shifter (SOT-23-5 DBV). Do NOT sub LVC1G34.",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="TI_SN74LV1T34_LOGIC_LEVEL_SHIFTER",
+            prefix="U",
+            package="SOT23_5_0P95MM_PITCH",
+            pins=tuple(shifter_pins),
+            half_width_mm=20.32,
+            board="SHARED (Terminal x1, Pad x1)",
+            description="Texas Instruments SN74LV1T34DBVR Single-Gate 3.3V->5V Logic Level Shifter (SOT-23-5 DBV). Do NOT sub LVC1G34.",
+            bom=BomAttributes(
                 "Texas Instruments",
                 "SN74LV1T34DBVR",
                 "DigiKey / LCSC",
@@ -2068,16 +1981,16 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "SN74LV1T34QDBVRQ1",
                 "hardware/datasheets/ti-sn74lv1t34.pdf",
             ),
-        },
-        {
-            "name": "ONSEMI_MMBT3904_NPN_TRANSISTOR",
-            "prefix": "Q",
-            "package": "SOT23_3_0P95MM_PITCH",
-            "pins": npn_pins,
-            "half_w": 12.70,
-            "board": "OwO Terminal V3 (x2, ADR-0012 auto-reset only)",
-            "description": "onsemi MMBT3904LT1G General-Purpose NPN Transistor (SOT-23 Case 318 Style 6: 1=B, 2=E, 3=C). Qty 2x per ADR-0012 (auto-reset only).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="ONSEMI_MMBT3904_NPN_TRANSISTOR",
+            prefix="Q",
+            package="SOT23_3_0P95MM_PITCH",
+            pins=tuple(npn_pins),
+            half_width_mm=12.70,
+            board="OwO Terminal V3 (x2, ADR-0012 auto-reset only)",
+            description="onsemi MMBT3904LT1G General-Purpose NPN Transistor (SOT-23 Case 318 Style 6: 1=B, 2=E, 3=C). Qty 2x per ADR-0012 (auto-reset only).",
+            bom=BomAttributes(
                 "onsemi",
                 "MMBT3904LT1G",
                 "DigiKey / LCSC",
@@ -2085,16 +1998,16 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "Diodes MMBT3904-7-F / Nexperia PMBT3904,215",
                 "hardware/datasheets/onsemi-mmbt3904lt1g.pdf",
             ),
-        },
-        {
-            "name": "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED",
-            "prefix": "D",
-            "package": "SK6812MINI_E_REVERSE_MOUNT_CUTOUT",
-            "pins": rgb_pins,
-            "half_w": 17.78,
-            "board": "SHARED (Terminal x6, Pad x7)",
-            "description": "Opsco SK6812MINI-E Reverse-Mount 3228 Addressable RGB LED (CW Top solder-side: 1=VDD TR, 2=DOUT BR, 3=GND BL chamfer, 4=DIN TL) w/ 3.60x3.20 mm (R0.40) Milling Cutout.",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED",
+            prefix="D",
+            package="SK6812MINI_E_REVERSE_MOUNT_CUTOUT",
+            pins=tuple(rgb_pins),
+            half_width_mm=17.78,
+            board="SHARED (Terminal x6, Pad x7)",
+            description="Opsco SK6812MINI-E Reverse-Mount 3228 Addressable RGB LED (CW Top solder-side: 1=VDD TR, 2=DOUT BR, 3=GND BL chamfer, 4=DIN TL) w/ 3.60x3.20 mm (R0.40) Milling Cutout.",
+            bom=BomAttributes(
                 "Opsco Optoelectronics",
                 "SK6812MINI-E",
                 "LCSC",
@@ -2102,16 +2015,16 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "SK6812MINI-EA / WS2812B-Mini-E",
                 "hardware/datasheets/opsco-sk6812mini-e.pdf",
             ),
-        },
-        {
-            "name": "RASPBERRY_PI_RP2040_MICROCONTROLLER",
-            "prefix": "U",
-            "package": "QFN56_7X7MM_0P40MM_RP2040_GANG_MASK",
-            "pins": rp2040_pins,
-            "half_w": 22.86,
-            "board": "OwO Pad 2x1",
-            "description": "Raspberry Pi RP2040 (SC0914(7)) Dual Cortex-M0+ MCU (QFN-56 7x7 mm, 0.40 mm pitch, gang-opened tStop).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="RASPBERRY_PI_RP2040_MICROCONTROLLER",
+            prefix="U",
+            package="QFN56_7X7MM_0P40MM_RP2040_GANG_MASK",
+            pins=tuple(rp2040_pins),
+            half_width_mm=22.86,
+            board="OwO Pad 2x1",
+            description="Raspberry Pi RP2040 (SC0914(7)) Dual Cortex-M0+ MCU (QFN-56 7x7 mm, 0.40 mm pitch, gang-opened tStop).",
+            bom=BomAttributes(
                 "Raspberry Pi",
                 "SC0914(7)",
                 "DigiKey / LCSC",
@@ -2119,33 +2032,33 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "SC0914(13)",
                 "hardware/datasheets/raspberry-pi-rp2040.pdf",
             ),
-        },
-        {
-            "name": "GIGADEVICE_GD25Q16ESIGR_QSPI_FLASH",
-            "prefix": "U",
-            "package": "SOP8_208MIL_WIDE_1P27MM_PITCH",
-            "pins": flash_pins,
-            "half_w": 20.32,
-            "board": "OwO Pad 2x1",
-            "description": "GigaDevice GD25Q16ESIGR 16 Mbit QSPI NOR Flash (208-mil wide SOP-8 matching 2nd-source Winbond W25Q128JVSIQ).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="GIGADEVICE_GD25Q16ESIGR_QSPI_FLASH",
+            prefix="U",
+            package="SOP8_208MIL_WIDE_1P27MM_PITCH",
+            pins=tuple(flash_pins),
+            half_width_mm=20.32,
+            board="OwO Pad 2x1",
+            description="GigaDevice GD25Q16ESIGR 16 Mbit QSPI NOR Flash (208-mil wide SOP-8 matching 2nd-source Winbond W25Q128JVSIQ).",
+            bom=BomAttributes(
                 "GigaDevice",
                 "GD25Q16ESIGR",
                 "Mouser / LCSC",
                 "913-GD25Q16ESIGR / C2922792",
                 "Winbond W25Q128JVSIQ (208-mil SOIC-8)",
-                "https://download.gigadevice.com/Datasheet/DS-00473-GD25Q16E-Rev1.3.pdf (2nd-src: hardware/datasheets/winbond-w25q128jv.pdf)",
+                "hardware/datasheets/gigadevice-gd25q16e.pdf (2nd-src: hardware/datasheets/winbond-w25q128jv.pdf)",
             ),
-        },
-        {
-            "name": "TI_TPS2116_PRIORITY_POWER_MULTIPLEXER",
-            "prefix": "U",
-            "package": "SOT583_DRL0008A_NO_EPAD",
-            "pins": pmux_pins,
-            "half_w": 22.86,
-            "board": "OwO Pad 2x1",
-            "description": "Texas Instruments TPS2116DRLR 2.5 A Priority Power Mux w/ RCB (SOT-583 8-pin, STRICTLY NO THERMAL PAD).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="TI_TPS2116_PRIORITY_POWER_MULTIPLEXER",
+            prefix="U",
+            package="SOT583_DRL0008A_NO_EPAD",
+            pins=tuple(pmux_pins),
+            half_width_mm=22.86,
+            board="OwO Pad 2x1",
+            description="Texas Instruments TPS2116DRLR 2.5 A Priority Power Mux w/ RCB (SOT-583 8-pin, STRICTLY NO THERMAL PAD).",
+            bom=BomAttributes(
                 "Texas Instruments",
                 "TPS2116DRLR",
                 "DigiKey / LCSC",
@@ -2153,16 +2066,16 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "TPS2116DRLT",
                 "hardware/datasheets/ti-tps2116.pdf",
             ),
-        },
-        {
-            "name": "TI_TS3USB221A_USB2_DATA_MULTIPLEXER",
-            "prefix": "U",
-            "package": "UQFN10_RSE0010A_GANG_MASK",
-            "pins": dmux_pins,
-            "half_w": 22.86,
-            "board": "OwO Pad 2x1",
-            "description": "Texas Instruments TS3USB221ARSER 1.1 GHz USB 2.0 1:2 Data Mux (UQFN-10 RSE0010A, NO thermal pad, gang tStop).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="TI_TS3USB221A_USB2_DATA_MULTIPLEXER",
+            prefix="U",
+            package="UQFN10_RSE0010A_GANG_MASK",
+            pins=tuple(dmux_pins),
+            half_width_mm=22.86,
+            board="OwO Pad 2x1",
+            description="Texas Instruments TS3USB221ARSER 1.1 GHz USB 2.0 1:2 Data Mux (UQFN-10 RSE0010A, NO thermal pad, gang tStop).",
+            bom=BomAttributes(
                 "Texas Instruments",
                 "TS3USB221ARSER",
                 "DigiKey / LCSC",
@@ -2170,34 +2083,34 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "None in UQFN-10 (NEVER 0-stock DRCR)",
                 "hardware/datasheets/ti-ts3usb221a.pdf",
             ),
-        },
-        {
-            "name": "HIROSE_FH35C_45PIN_DISPLAY_ZIF",
-            "prefix": "J",
-            "package": "HIROSE_FH35C_45PIN_0P3MM_STAGGERED",
-            "pins": fh35c_pins,
-            "half_w": 25.40,
-            "board": "OwO Terminal V3",
-            "description": "Hirose FH35C-45S-0.3SHW(50) 45-Pin 0.30 mm Staggered AMOLED ZIF FPC Connector (0.10 mm stencil paste). Flagged for #22 Pin-1 dry-fit confirmation.",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="HIROSE_FH35C_45PIN_DISPLAY_ZIF",
+            prefix="J",
+            package="HIROSE_FH35C_45PIN_0P3MM_STAGGERED",
+            pins=tuple(fh35c_pins),
+            half_width_mm=25.40,
+            board="OwO Terminal V3",
+            description="Hirose FH35C-45S-0.3SHW(50) 45-Pin 0.30 mm Staggered AMOLED ZIF FPC Connector (0.10 mm stencil paste). Flagged for #22 Pin-1 dry-fit confirmation.",
+            bom=BomAttributes(
                 "Hirose Electric",
                 "FH35C-45S-0.3SHW(50)",
                 "DigiKey / Mouser",
                 "HFV145CT-ND / 798-FH35C-45S-0.3SHW50",
                 "FH35C-45S-0.3SHW(99)",
-                "https://www.hirose.com/product/series/FH35C",
+                "hardware/datasheets/hirose-fh35c.pdf",
                 verification_gate="PENDING_PHYSICAL_DRY_FIT_CONFIRMATION_ISSUE_#22",
             ),
-        },
-        {
-            "name": "GCT_USB4105_USB_C_RECEPTACLE",
-            "prefix": "J",
-            "package": "GCT_USB4105_GF_A_USBC_16PIN",
-            "pins": usbc_pins,
-            "half_w": 20.32,
-            "board": "SHARED (Terminal x2, Pad x1)",
-            "description": "GCT USB4105-GF-A 16-Pin USB 2.0 Type-C Receptacle (12 SMD pads + 4 PTH 46 Milling shield slots + 2 NPTH holes).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="GCT_USB4105_USB_C_RECEPTACLE",
+            prefix="J",
+            package="GCT_USB4105_GF_A_USBC_16PIN",
+            pins=tuple(usbc_pins),
+            half_width_mm=20.32,
+            board="SHARED (Terminal x2, Pad x1)",
+            description="GCT USB4105-GF-A 16-Pin USB 2.0 Type-C Receptacle (12 SMD pads + 4 PTH 46 Milling shield slots + 2 NPTH holes).",
+            bom=BomAttributes(
                 "GCT (Global Connector Technology)",
                 "USB4105-GF-A",
                 "DigiKey / Mouser",
@@ -2205,50 +2118,50 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "USB4105-GF-A-120",
                 "hardware/datasheets/gct-usb4105-gf-a.pdf",
             ),
-        },
-        {
-            "name": "MILL_MAX_829_5PIN_SPRING_POGO_HEADER",
-            "prefix": "J",
-            "package": "MILL_MAX_829_5PIN_RA_POGO_THT",
-            "pins": pogo_pins,
-            "half_w": 17.78,
-            "board": "OwO Terminal V3",
-            "description": "Mill-Max 829-22-005-20-001101 5-Pin 2.54 mm R/A Spring Pogo Header (ADR-0012: 5V, D-, D+, GND, POGO_DOCK_ID; Z_pogo=10.17 mm plunger centerline / 11.44 mm insulator top; Ø0.90 mm PTH + 2x Ø1.50 mm NPTH).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="MILL_MAX_829_5PIN_SPRING_POGO_HEADER",
+            prefix="J",
+            package="MILL_MAX_829_5PIN_RA_POGO_THT",
+            pins=tuple(pogo_pins),
+            half_width_mm=17.78,
+            board="OwO Terminal V3",
+            description="Mill-Max 829-22-005-20-001101 5-Pin 2.54 mm R/A Spring Pogo Header (ADR-0012: 5V, D-, D+, GND, POGO_DOCK_ID; Z_pogo=10.17 mm plunger centerline / 11.44 mm insulator top; Ø0.90 mm PTH + 2x Ø1.50 mm NPTH).",
+            bom=BomAttributes(
                 "Mill-Max Manufacturing Corp.",
                 "829-22-005-20-001101",
                 "DigiKey / Mouser",
                 "ED90351-ND / 575-8292200520001101",
                 "None (direct mating pair w/ 399-10-105-10-008000)",
-                "https://www.mill-max.com/products/spring-loaded/pogo-pin-header-strip/829/20-001101/829-22-005-20-001101",
+                "hardware/datasheets/mill-max-829-22-005-20-001101.pdf",
             ),
-        },
-        {
-            "name": "MILL_MAX_399_5PIN_FLAT_POGO_TARGET",
-            "prefix": "J",
-            "package": "MILL_MAX_399_5PIN_RA_TARGET_THT",
-            "pins": pogo_pins,
-            "half_w": 17.78,
-            "board": "OwO Pad 2x1",
-            "description": "Mill-Max 399-10-105-10-008000 5-Pin 2.54 mm R/A Flat Gold Target Strip (ADR-0012: MM #1940, NOT -009000!; Z_pogo=10.17 mm target centerline / 11.44 mm insulator top; Ø0.68 mm PTH; +Y target face opposite 829 -Y plungers).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="MILL_MAX_399_5PIN_FLAT_POGO_TARGET",
+            prefix="J",
+            package="MILL_MAX_399_5PIN_RA_TARGET_THT",
+            pins=tuple(pogo_pins),
+            half_width_mm=17.78,
+            board="OwO Pad 2x1",
+            description="Mill-Max 399-10-105-10-008000 5-Pin 2.54 mm R/A Flat Gold Target Strip (ADR-0012: MM #1940, NOT -009000!; Z_pogo=10.17 mm target centerline / 11.44 mm insulator top; Ø0.68 mm PTH; +Y target face opposite 829 -Y plungers).",
+            bom=BomAttributes(
                 "Mill-Max Manufacturing Corp.",
                 "399-10-105-10-008000",
                 "DigiKey / Mouser",
                 "ED90596-ND / 575-3991010510008000",
                 "None (NEVER -009000 male pin header)",
-                "https://www.mill-max.com/products/mating-target/pad-connector-with-flat-face/399/10-008000/399-10-105-10-008000",
+                "hardware/datasheets/mill-max-399-10-105-10-008000.pdf",
             ),
-        },
-        {
-            "name": "JST_SM02B_GHS_TB_SPEAKER_HEADER",
-            "prefix": "J",
-            "package": "JST_SM02B_GHS_TB_RA_2PIN",
-            "pins": jst_pins,
-            "half_w": 17.78,
-            "board": "OwO Terminal V3",
-            "description": "JST SM02B-GHS-TB 2-Pin 1.25 mm Side-Entry R/A SMT GH Speaker Header (4.25 mm mated H, mates GHR-02V-S for Same Sky CES-693118-34L200).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="JST_SM02B_GHS_TB_SPEAKER_HEADER",
+            prefix="J",
+            package="JST_SM02B_GHS_TB_RA_2PIN",
+            pins=tuple(jst_pins),
+            half_width_mm=17.78,
+            board="OwO Terminal V3",
+            description="JST SM02B-GHS-TB 2-Pin 1.25 mm Side-Entry R/A SMT GH Speaker Header (4.25 mm mated H, mates GHR-02V-S for Same Sky CES-693118-34L200).",
+            bom=BomAttributes(
                 "JST Sales America",
                 "SM02B-GHS-TB",
                 "DigiKey / Mouser",
@@ -2256,16 +2169,16 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "SM02B-GHS-TB(LF)(SN)",
                 "hardware/datasheets/jst-gh-series.pdf",
             ),
-        },
-        {
-            "name": "KAILH_CPG151101S11_MX_HOTSWAP_SOCKET",
-            "prefix": "SW",
-            "package": "KAILH_CPG151101S11_MX_5PIN_HOTSWAP",
-            "pins": kailh_pins,
-            "half_w": 17.78,
-            "board": "OwO Pad 2x1 (x3)",
-            "description": "Kailh CPG151101S11 5-Pin Cherry MX Hot-Swap Socket (place R0 unmirrored on Top: bottom layer-16 SMD pads @ -7.36/+6.09, Ø3.00 mm boss holes; use RGB-transparent Cherry MX2A-G1NA or TTC Silent Bluish White V2 since MX2A-G1NW is opaque black).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="KAILH_CPG151101S11_MX_HOTSWAP_SOCKET",
+            prefix="SW",
+            package="KAILH_CPG151101S11_MX_5PIN_HOTSWAP",
+            pins=tuple(kailh_pins),
+            half_width_mm=17.78,
+            board="OwO Pad 2x1 (x3)",
+            description="Kailh CPG151101S11 5-Pin Cherry MX Hot-Swap Socket (place R0 unmirrored on Top: bottom layer-16 SMD pads @ -7.36/+6.09, Ø3.00 mm boss holes; locked baseline RGB-transparent Cherry MX2A-G1NA or TTC Silent Bluish White V2; export #29 CPL Layer=Bottom w/ (-0.635,+3.81 mm) offset).",
+            bom=BomAttributes(
                 "Kailh (Kaihua Electronics)",
                 "CPG151101S11",
                 "LCSC",
@@ -2273,16 +2186,16 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "Gateron GTMX-HS",
                 "hardware/datasheets/kailh-cpg151101s11.pdf",
             ),
-        },
-        {
-            "name": "ABRACON_ABM8_24MHZ_CRYSTAL",
-            "prefix": "Y",
-            "package": "CRYSTAL_SMD_3225_4PAD_ABM8",
-            "pins": xtal_pins,
-            "half_w": 17.78,
-            "board": "OwO Terminal V3",
-            "description": "Abracon ABM8-24.000MHZ-B2-T 24.000 MHz Crystal (±20 ppm, 18 pF CL, SMD-3225 4-pad) for USB2514B (pair w/ 2x 27 pF C0G load caps).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="ABRACON_ABM8_24MHZ_CRYSTAL",
+            prefix="Y",
+            package="CRYSTAL_SMD_3225_4PAD_ABM8",
+            pins=tuple(xtal_pins),
+            half_width_mm=17.78,
+            board="OwO Terminal V3",
+            description="Abracon ABM8-24.000MHZ-B2-T 24.000 MHz Crystal (±20 ppm, 18 pF CL, SMD-3225 4-pad) for USB2514B (pair w/ 2x 27 pF C0G load caps).",
+            bom=BomAttributes(
                 "Abracon LLC",
                 "ABM8-24.000MHZ-B2-T",
                 "DigiKey / Mouser",
@@ -2290,16 +2203,16 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "NDK NX3225SA-24.000M-STD-CSR-1",
                 "hardware/datasheets/abracon-abm8.pdf",
             ),
-        },
-        {
-            "name": "ABRACON_ABM8_12MHZ_CRYSTAL",
-            "prefix": "Y",
-            "package": "CRYSTAL_SMD_3225_4PAD_ABM8",
-            "pins": xtal_pins,
-            "half_w": 17.78,
-            "board": "OwO Pad 2x1",
-            "description": "Abracon ABM8-272-T3 12.000 MHz Crystal (official RP2040 spec p.211 Table 258: 10 pF CL, <=50 Ω ESR, SMD-3225 4-pad; pair w/ 2x 15 pF C0G load caps + 1.0 kΩ XOUT).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="ABRACON_ABM8_12MHZ_CRYSTAL",
+            prefix="Y",
+            package="CRYSTAL_SMD_3225_4PAD_ABM8",
+            pins=tuple(xtal_pins),
+            half_width_mm=17.78,
+            board="OwO Pad 2x1",
+            description="Abracon ABM8-272-T3 12.000 MHz Crystal (official RP2040 spec p.211 Table 258: 10 pF CL, <=50 Ω ESR, SMD-3225 4-pad; pair w/ 2x 15 pF C0G load caps + 1.0 kΩ XOUT).",
+            bom=BomAttributes(
                 "Abracon LLC",
                 "ABM8-272-T3",
                 "DigiKey / Mouser",
@@ -2307,29 +2220,28 @@ def build_active_and_connector_catalog() -> list[dict[str, object]]:
                 "Abracon ABM8-12.000MHZ-10-R50-D1X-T / ECS-120-10-33-CKM-TR",
                 "hardware/datasheets/abracon-abm8.pdf",
             ),
-        },
-        {
-            "name": "TDK_SPM4020T_3R3M_POWER_INDUCTOR",
-            "prefix": "L",
-            "package": "INDUCTOR_SMD_4441_SPM4020T",
-            "pins": None,  # Uses dedicated shielded inductor symbol
-            "symbol_override": "SHIELDED_POWER_INDUCTOR_SYMBOL",
-            "connects_override": [("WINDING_1", "1"), ("WINDING_2", "2")],
-            "board": "OwO Terminal V3",
-            "description": "TDK SPM4020T-3R3M-LR 3.3 µH Shielded Metal-Composite Power Inductor (Isat=5.0 A typ, Itemp=3.5 A typ, 4.4x4.1x2.0 mm; dual-source pads for Bourns SRP4020TA-3R3M 2.2 mm H).",
-            "bom": BomAttributes(
+        ),
+        ComponentSpec(
+            name="TDK_SPM4020T_3R3M_POWER_INDUCTOR",
+            prefix="L",
+            package="INDUCTOR_SMD_4441_SPM4020T",
+            symbol_override="SHIELDED_POWER_INDUCTOR_SYMBOL",
+            connects_override=(("WINDING_1", "1"), ("WINDING_2", "2")),
+            board="OwO Terminal V3",
+            description="TDK SPM4020T-3R3M-LR 3.3 µH Shielded Metal-Composite Power Inductor (Isat=5.0 A typ, Itemp=3.5 A typ, 4.4x4.1x2.0 mm; dual-source pads for Bourns SRP4020TA-3R3M 2.2 mm H).",
+            bom=BomAttributes(
                 "TDK Corporation",
                 "SPM4020T-3R3M-LR",
                 "DigiKey / Mouser",
                 "445-175234-1-ND / 810-SPM4020T-3R3M-LR",
                 "Bourns SRP4020TA-3R3M",
-                "https://product.tdk.com/system/files/dam/doc/product/inductor/inductor/smd/catalog/inductor_commercial_power_spm4020-lr_en.pdf (2nd-src: hardware/datasheets/bourns-srp4020ta-3r3m-alt.pdf)",
+                "hardware/datasheets/tdk-spm4020-lr.pdf (2nd-src: hardware/datasheets/bourns-srp4020ta-3r3m-alt.pdf)",
             ),
-        },
-    ]
+        ),
+    )
 
 
-def build_library_xml() -> tuple[ET.Element, list[dict[str, object]], tuple[ConsolidatedPassiveSpec, ...]]:
+def build_library_xml() -> tuple[ET.Element, tuple[ComponentSpec, ...], tuple[ConsolidatedPassiveSpec, ...]]:
     eagle = ET.Element("eagle", {"version": "9.6.2"})
     drawing = ET.SubElement(eagle, "drawing")
     settings = ET.SubElement(drawing, "settings")
@@ -2361,7 +2273,7 @@ def build_library_xml() -> tuple[ET.Element, list[dict[str, object]], tuple[Cons
     library = ET.SubElement(drawing, "library")
     ET.SubElement(library, "description").text = (
         "Project-dedicated custom Fusion Electronics library for OwO Terminal S1-Audio (V3) and "
-        "2x1 OwO Pad (ADR-0011). 100% datasheet-verified, zero generic/community library parts."
+        "2x1 OwO Pad (ADR-0011, ADR-0012). 100% datasheet-verified, zero generic/community library parts."
     )
     packages_el = ET.SubElement(library, "packages")
     symbols_el = ET.SubElement(library, "symbols")
@@ -2372,24 +2284,22 @@ def build_library_xml() -> tuple[ET.Element, list[dict[str, object]], tuple[Cons
 
     catalog = build_active_and_connector_catalog()
     for item in catalog:
-        ds_name = str(item["name"])
-        if item.get("symbol_override"):
-            sym_name = str(item["symbol_override"])
-            connects = list(item["connects_override"])  # type: ignore[arg-type]
+        if item.symbol_override is not None:
+            sym_name = item.symbol_override
+            connects = list(item.connects_override)
         else:
-            sym_name = f"{ds_name}_SYMBOL"
-            pins: list[PinDefinition] = item["pins"]  # type: ignore[assignment]
-            add_box_symbol(symbols_el, sym_name, pins, half_width_mm=float(item["half_w"]))  # type: ignore[arg-type]
-            connects = [(p.name, p.pad) for p in pins]
+            sym_name = f"{item.name}_SYMBOL"
+            add_box_symbol(symbols_el, sym_name, item.pins, half_width_mm=item.half_width_mm)
+            connects = [(p.name, p.pad) for p in item.pins]
         add_deviceset(
             devicesets_el,
-            name=ds_name,
-            prefix=str(item["prefix"]),
+            name=item.name,
+            prefix=item.prefix,
             symbol_name=sym_name,
-            package_name=str(item["package"]),
-            description=str(item["description"]),
+            package_name=item.package,
+            description=item.description,
             connects=connects,
-            bom=item["bom"],  # type: ignore[arg-type]
+            bom=item.bom,
         )
 
     passives = get_consolidated_passives()
@@ -2414,7 +2324,7 @@ def build_library_xml() -> tuple[ET.Element, list[dict[str, object]], tuple[Cons
         prefix="TP",
         symbol_name="BENCH_TEST_PAD_SYMBOL",
         package_name="TEST_PAD_ENIG_1P6MM_DNP",
-        description="Unpopulated Ø1.60 mm ENIG bench recovery/SWD pad (Terminal GND/EN/GPIO0; Pad GND/BOOTSEL/RUN/SWCLK/SWDIO).",
+        description="Unpopulated Ø1.60 mm ENIG bench recovery/SWD pad (place on >=2.54 mm pitch; Terminal GND/EN/GPIO0; Pad GND/BOOTSEL/RUN/SWCLK/SWDIO).",
         connects=[("TEST_POINT", "1")],
         bom=BomAttributes("PCB Feature", "DNP_ENIG_TEST_PAD_1P6MM", "PCBWay", "DNP", "None", "docs/mfg-prep/04-pcb-stackup-and-pcba-dfm.md"),
         uservalue=True,
@@ -2425,7 +2335,7 @@ def build_library_xml() -> tuple[ET.Element, list[dict[str, object]], tuple[Cons
         prefix="H",
         symbol_name="MECHANICAL_MOUNTING_HOLE_SYMBOL",
         package_name="MOUNTING_HOLE_M2_5_NPTH_2P7MM",
-        description="OwO Terminal V3 M2.5 clearance NPTH mounting hole (Ø2.70 mm drill, Ø5.60 mm keepout).",
+        description="OwO Terminal V3 M2.5 clearance NPTH mounting hole (Ø2.70 mm drill, Ø5.60 mm keepout & L1/L4 copper restrict).",
         connects=[],
         bom=BomAttributes("PCB Feature", "NPTH_MOUNTING_HOLE_M2_5", "PCBWay", "DNP", "None", "docs/mfg-prep/04-pcb-stackup-and-pcba-dfm.md"),
     )
@@ -2435,7 +2345,7 @@ def build_library_xml() -> tuple[ET.Element, list[dict[str, object]], tuple[Cons
         prefix="H",
         symbol_name="MECHANICAL_MOUNTING_HOLE_SYMBOL",
         package_name="MOUNTING_HOLE_M2_0_NPTH_2P2MM",
-        description="OwO Pad M2.0 clearance NPTH mounting hole (Ø2.20 mm drill, Ø4.80 mm keepout).",
+        description="OwO Pad M2.0 clearance NPTH mounting hole (Ø2.20 mm drill, Ø4.80 mm keepout & L1/L4 copper restrict).",
         connects=[],
         bom=BomAttributes("PCB Feature", "NPTH_MOUNTING_HOLE_M2_0", "PCBWay", "DNP", "None", "docs/mfg-prep/04-pcb-stackup-and-pcba-dfm.md"),
     )
@@ -2445,43 +2355,38 @@ def build_library_xml() -> tuple[ET.Element, list[dict[str, object]], tuple[Cons
         prefix="FID",
         symbol_name="OPTICAL_FIDUCIAL_SYMBOL",
         package_name="OPTICAL_FIDUCIAL_ENIG_1P0MM",
-        description="PCBWay optical alignment fiducial (Ø1.00 mm bare ENIG copper, Ø2.00 mm tStop, Ø3.00 mm keepout).",
+        description="PCBWay optical alignment fiducial (Ø1.00 mm bare ENIG copper, Ø2.00 mm tStop, Ø3.00 mm keepout & tRestrict).",
         connects=[],
         bom=BomAttributes("PCB Feature", "OPTICAL_FIDUCIAL_1P0MM", "PCBWay", "DNP", "None", "docs/mfg-prep/04-pcb-stackup-and-pcba-dfm.md"),
     )
 
     # Verbose project-owned power & ground supply symbols (zero external supply library dependency!)
-    for ds_name, pin_name, is_gnd in (
-        ("SUPPLY_GROUND_GND", "GND", True),
-        ("SUPPLY_USB_HOST_5V_VBUS", "USB_HOST_5V_VBUS", False),
-        ("SUPPLY_SYSTEM_3V3", "SYSTEM_3V3", False),
-        ("SUPPLY_SYSTEM_5V", "SYSTEM_5V", False),
-        ("SUPPLY_AUDIO_AMPLIFIER_5V", "AUDIO_AMPLIFIER_5V", False),
-        ("SUPPLY_DISPLAY_POSITIVE_3V6_ELVDD", "DISPLAY_POSITIVE_3V6_ELVDD", False),
-        ("SUPPLY_DISPLAY_NEGATIVE_3V6_ELVSS", "DISPLAY_NEGATIVE_3V6_ELVSS", False),
-        ("SUPPLY_RP2040_CORE_1V1_DVDD", "RP2040_CORE_1V1_DVDD", False),
-    ):
+    for ds_name, pin_name, is_gnd in SUPPLY_RAILS:
         add_supply_symbol_and_deviceset(symbols_el, devicesets_el, ds_name, pin_name, is_gnd)
 
     return eagle, catalog, passives
 
 
-def write_passive_consolidation_doc(passives: tuple[ConsolidatedPassiveSpec, ...]) -> None:
+def render_passive_consolidation_doc(
+    catalog: tuple[ComponentSpec, ...],
+    passives: tuple[ConsolidatedPassiveSpec, ...],
+) -> str:
     resistors = [p for p in passives if p.category == "resistor"]
     capacitors = [p for p in passives if p.category == "capacitor"]
+    inductors = [c for c in catalog if c.prefix == "L"]
     lines = [
-        "# OwO Family Consolidated Passive BOM Specification (`ADR-0011` Rule 7)",
+        "# OwO Family Consolidated Passive BOM Specification (`AGENTS.md` ECAD Rule 7)",
         "",
         "Single consolidated resistor, capacitor, and inductor feeder specification shared across BOTH **OwO Terminal `S1-Audio (V3)`** (`70.0 × 48.0 mm`) and **`2×1` OwO Pad** (`72.0 × 34.5 mm`).",
         "",
         "## Consolidation Summary",
         "",
-        f"- **Consolidated `0603` Resistors:** **{len(resistors)} unique SKUs** (`5` shared across both boards; eliminated `330 Ω`, `22.1 kΩ`, `44.2 kΩ`, `47.5 kΩ`, and `196 kΩ` one-off reels).",
+        f"- **Consolidated `0603` Resistors:** **{len(resistors)} unique SKUs** (`5` shared across both boards; eliminated `330 Ω`, `22.1 kΩ`, `44.2 kΩ`, `47.5 kΩ`, and `196 kΩ` one-off reels; `330 kΩ` retained to match `hardware/BOM.md` `TPS2116 PR1` `4.30 V` divider).",
         f"- **Consolidated MLCC Capacitors:** **{len(capacitors)} unique SKUs** (`7× 0603` + `1× 0805` `22 µF 10V X5R` per `ADR-0011`; `5` shared across both boards + exact `27 pF` Terminal `24 MHz` & `15 pF` Pad `12 MHz` crystal load caps per datasheet audit).",
-        "- **Consolidated Power Inductor:** **1 unique SKU** (`TDK SPM4020T-3R3M-LR`, `3.3 µH`, `Isat = 5.0 A typ`, `Itemp = 3.5 A typ`, 2nd-source `Bourns SRP4020TA-3R3M`).",
-        f"- **Total Passive R/C/L Feeder Reels (Entire Hardware Family):** **{len(resistors) + len(capacitors) + 1} unique SKUs**.",
+        f"- **Consolidated Power Inductor:** **{len(inductors)} unique SKU** (`{inductors[0].bom.manufacturer}` `{inductors[0].bom.mpn}`, `3.3 µH`, `Isat = 5.0 A typ`, `Itemp = 3.5 A typ`, 2nd-source `{inductors[0].bom.alternate_mpn}`).",
+        f"- **Total Passive R/C/L Feeder Reels (Entire Hardware Family):** **{len(resistors) + len(capacitors) + len(inductors)} unique SKUs**.",
         "",
-        "## 1. Consolidated `0603` Resistors (`14` Unique SKUs)",
+        f"## 1. Consolidated `0603` Resistors (`{len(resistors)}` Unique SKUs)",
         "",
         "| Deviceset (`OwO-Custom-Parts.flbr`) | Value / Spec | Manufacturer & MPN | Supplier P/N | Term Qty | Pad Qty | Consolidation Rationale & Circuit Usage |",
         "|---|---|---|---|---:|---:|---|",
@@ -2506,11 +2411,18 @@ def write_passive_consolidation_doc(passives: tuple[ConsolidatedPassiveSpec, ...
     lines.extend(
         [
             "",
-            "## 3. Power Inductor (`1` Unique SKU)",
+            f"## 3. Power Inductor (`{len(inductors)}` Unique SKU)",
             "",
             "| Deviceset (`OwO-Custom-Parts.flbr`) | Spec | Manufacturer & MPN | Supplier P/N | Term Qty | Pad Qty | Notes |",
             "|---|---|---|---|---:|---:|---|",
-            "| `TDK_SPM4020T_3R3M_POWER_INDUCTOR` | `3.3 µH`, `Isat=5.0 A typ`, `Itemp=3.5 A typ`, `4.4×4.1×2.0 mm` | `TDK Corporation` `SPM4020T-3R3M-LR` | `445-175234-1-ND / 810-SPM4020T-3R3M-LR` | 1 | 0 | Unified dual-source pad (`1.65 mm` TDK gap / `5.20 mm` Bourns outer); 2nd-source `Bourns SRP4020TA-3R3M` (`2.2 mm` max H); keep `≥15 mm` from front N52 magnets. |",
+        ]
+    )
+    for ind in inductors:
+        lines.append(
+            f"| `{ind.name}` | `{ind.description}` | `{ind.bom.manufacturer}` `{ind.bom.mpn}` | `{ind.bom.supplier_pn}` | 1 | 0 | Unified dual-source pad (`1.65 mm` TDK gap / `5.20 mm` Bourns outer); 2nd-source `{ind.bom.alternate_mpn}` (`2.2 mm` max H); keep `≥15 mm` from front N52 magnets. |"
+        )
+    lines.extend(
+        [
             "",
             "## 4. `ADR-0012` 5-Pin Resistive `POGO_DOCK_ID` & Datasheet Audit Deltas",
             "",
@@ -2518,22 +2430,27 @@ def write_passive_consolidation_doc(passives: tuple[ConsolidatedPassiveSpec, ...
             "- **`TI DRV5032FADBZR` removed** from BOM and library (`-1` active silicon SKU); **`onsemi MMBT3904LT1G`** drops from **`3× → 2×`** (ESP32-S3 auto-reset pair only).",
             "- `POGO_DOCK_ID` `10 kΩ / 10 kΩ` resistive ADC window detect reuses existing **`RESISTOR_0603_10K`** (`RC0603FR-0710KL`) — **`0` new passive SKUs** added.",
             "- **Crystal Load Cap & RP2040 XOSC Fix:** Replaced erroneous shared `18 pF` load cap with **`27 pF`** (`GRM1885C1H270JA01D`) for Terminal `24 MHz` `ABM8-24.000MHZ-B2-T` (`CL = 18 pF`) and switched OwO Pad `12 MHz` crystal to official RP2040 **`Abracon ABM8-272-T3`** (`CL = 10 pF`, `ESR ≤ 50 Ω`) paired with **`15 pF`** (`GRM1885C1H150JA01D`) + `1.0 kΩ` `XOUT` damping.",
-            "- **OwO Pad Switch RGB Compatibility Note (Upstream BOM Follow-Up):** Official Cherry MX2A Brown datasheet confirms `MX2A-G1NW` has an opaque black housing (`RGB: no`) that optically blocks south-facing per-key `SK6812MINI-E` light; use transparent-housing **`Cherry MX2A-G1NA`** (3-pin RGB, fully supported by the `1.5 mm` FR-4 switch plate + 5-pin Kailh sockets) or `TTC Silent Bluish White V2` for RGB builds.",
+            "- **OwO Pad Switch Baseline (`Cherry MX2A-G1NA`):** Locked transparent-housing `Cherry MX2A-G1NA` (3-pin RGB, fully supported by the `1.5 mm` FR-4 switch plate + 5-pin Kailh sockets) or `TTC Silent Bluish White V2`; `MX2A-G1NW` has an opaque black housing (`RGB: no`) that blocks south-facing per-key `SK6812MINI-E` light.",
+            "- **Downstream `#29` Guard (`TPS2116 PR1`):** Do **NOT** place `C9` (`100 nF`) on `TPS2116` `PR1` (keep `PR1` purely resistive `330 kΩ / 100 kΩ` per `owo-pad-architecture.md`).",
             "",
             "## 5. USB 2.0 `≤ 10 µF` Unswitched VBUS Capacitance Lock (`Rule 1`)",
             "",
-            "- OwO Terminal unswitched `USB_HOST_5V_VBUS` stays strictly **`9.1 µF` nominal** (`4.7 µF + 100 nF` `TPS562201`, `2.2 µF + 100 nF` `LM27762`, `1.0 µF` `TPS7A2033`, `3× 100 nF` `TPS2553` inputs + `100 nF` `USBLC6` + `7× 100 nF` RGB/shifter).",
+            "- OwO Terminal unswitched `USB_HOST_5V_VBUS` sums strictly to **`9.2 µF` nominal** (`≤ 10.0 µF` USB 2.0 §7.2.4.1 max): `4.7 µF + 100 nF` (`TPS562201` VIN) + `2.2 µF + 100 nF` (`LM27762` VIN) + `1.0 µF` (`TPS7A2033` IN) + `3× 100 nF` (`TPS2553` Port 1, Port 4, Audio inputs) + `100 nF` (`USBLC6` host ESD) + `6× 100 nF` (`SK6812MINI-E` LEDs) + `100 nF` (`SN74LV1T34`) = `7.9 µF + 13× 0.1 µF = 9.2 µF`.",
             "- All `22 µF 0805` audio (`2×` `MAX98357A`), `VBUS_P1` (`1×`), `3V3_SYS` (`2×`), and `VBUS_P4` (`10 µF`) bulk capacitors sit strictly downstream of `TPS2553DBVR` soft-start load switches or the `TPS562201DDCR` buck.",
             "",
         ]
     )
-    PASSIVE_DOC_PATH.write_text("\n".join(lines), encoding="utf-8")
+    return "\n".join(lines)
 
 
-def write_verification_table_doc(
-    catalog: list[dict[str, object]],
+def render_verification_table_doc(
+    catalog: tuple[ComponentSpec, ...],
     passives: tuple[ConsolidatedPassiveSpec, ...],
-) -> None:
+) -> str:
+    resistor_count = sum(1 for p in passives if p.category == "resistor")
+    capacitor_count = sum(1 for p in passives if p.category == "capacitor")
+    supply_names = ", ".join(f"`{name}`" for name, _, _ in SUPPLY_RAILS)
+    grand_total = len(catalog) + len(passives) + 4 + len(SUPPLY_RAILS)
     lines = [
         "# OwO-Custom-Parts Pinout & Footprint Verification Matrix (`ADR-0011` + `ADR-0012`)",
         "",
@@ -2544,20 +2461,20 @@ def write_verification_table_doc(
         "",
         "## Critical Rev-A Datasheet Bugs Caught & Locked (Initial Authoring + 27-Subagent Audit)",
         "",
-        "1. **`ESP32-S3-WROOM-1-N16R8` (`esp32-s3-wroom-1.pdf` v1.8 Fig 10-1/11-1):** Shifted all 28 side pads `+0.45 mm` to `Y = +5.26..-11.25` (`7.49 + 16.51 + 1.50 = 25.50 mm` exact), moved `41/42/43` antenna restrict to `Y = [+6.75, +12.75]` (`1.04 mm` clear of Pad 1/40 `+5.71`), moved Pin-1 dot to `(-10.10, +5.95)`.",
+        "1. **`ESP32-S3-WROOM-1-N16R8` (`esp32-s3-wroom-1.pdf` v1.8 Fig 10-1/11-1):** Shifted all 28 side pads `+0.45 mm` to `Y = +5.26..-11.25` (`7.49 + 16.51 + 1.50 = 25.50 mm` exact), moved `41/42/43` antenna restrict to `Y = [+6.75, +12.75]` (`1.04 mm` clear of Pad 1/40 `+5.71`), moved Pin-1 dot to `(-10.10, +5.95)`, labeled V3 audio GPIOs (`GPIO6/7/15/16/38`) per `owo_pins.h`.",
         "2. **`Microchip USB2514B-AEZC` (`microchip-usb2514b.pdf` `DS00001692E` pp. 9, 11, 48–49):** Locked `Pin 30 = USBDM_UP` (`D−`), `Pin 31 = USBDP_UP` (`D+`), and moved perimeter pads inward to `±2.75 mm`, `0.28 × 0.90 mm` (`GD/GE = 4.60 mm` exact).",
-        "3. **`Silicon Labs CP2102N-A02-GQFN24R` (Rev 1.5 pp. 29–30, 39–40):** Un-swapped `Pin 15 = SUSPENDb` (active-low) and `Pin 17 = SUSPEND` (active-high), updated land pattern to `0.30 × 0.85 mm` + `2.55 × 2.55 mm` EPAD w/ `2×2` `0.90 mm` `tCream` on `1.20 mm` pitch, removed bogus LCSC `C135541`.",
+        "3. **`Silicon Labs CP2102N-A02-GQFN24R` (`silabs-cp2102n.pdf` Rev 1.5 pp. 29–30, 39–40):** Un-swapped `Pin 15 = SUSPENDb` (active-low) and `Pin 17 = SUSPEND` (active-high), updated land pattern to `0.30 × 0.85 mm` + `2.55 × 2.55 mm` EPAD w/ `2×2` `0.90 mm` `tCream` on `1.20 mm` pitch, removed bogus LCSC `C135541`.",
         "4. **`Analog Devices MAX98357AETE+T` (`adi-max98357a.pdf` Outline `21-0136 T1633-4` pp. 35/37):** Shrunk EPAD `1.70 → 1.10 × 1.10 mm` with `4× 0.42 × 0.42 mm` `tCream` strictly inside `±0.55 mm` (`58.3%`, zero paste overhang).",
         "5. **`TI TPS2553DBVR` (`ti-tps2553.pdf` `SLVS841G` p. 4 `DBV` SOT-23-6):** Locked `1=IN, 2=GND, 3=EN, 4=FAULT_N, 5=ILIM, 6=OUT` and `R_ILIM = 49.9 kΩ`.",
         "6. **`TI TPS7A2033PDBVR` (`SBVS338H` p. 57 `DBV0005A`):** Moved `SOT23_5_0P95MM_PITCH` pads to `X = ±1.30 mm` (`2.60 mm` pitch, `1.10 × 0.60 mm`), widened courtyard to `±2.10 × ±1.70 mm`, cited primary `SBVS338H`.",
-        "7. **`Hirose FH35C-45S-0.3SHW(50)` (Catalog pp. 3–4, 12):** Locked `2.150 mm` inner copper gap (`+1.400` odd FRONT/FPC-entry, `-1.475` even REAR/actuator), `2.400 mm` outer-aligned inner paste gap, and hold-down tabs `46/47` `0.40 × 0.95 mm @ (±7.30, +1.125)` w/ `0.30 × 0.70 mm` outer-aligned paste. Flagged `PENDING_PHYSICAL_DRY_FIT_CONFIRMATION_ISSUE_#22`.",
-        '8. **`GCT USB4105-GF-A` (`gct-usb4105-gf-a.pdf` Rev B4 Sheet 1/2):** Locked 12 SMD pads @ `Y = +4.755`, rear `SHIELD_3/4` @ `Y = +4.18`, `2× Ø0.65 mm` NPTH @ `(±2.89, +3.68)`, vertical `rot="R90"` PTH shield pads (`1.00 × 2.00` front / `1.05 × 2.10` rear), zero degenerate milling wires, `PCB_EDGE` @ `Y = -2.60`, height `3.31 mm`.',
-        "9. **`Mill-Max 829-22-005-20-001101` & `399-10-105-10-008000` (`ADR-0012`):** Added `2× Ø1.50 mm` NPTH alignment holes @ `(±5.08, -3.76)` & `Ø0.90 mm` PTH on `829`, tightened `399` PTH to `Ø0.68 mm`, drew opposing `-Y` plunger (`-10.54 mm`) and `+Y` flat target (`+5.588 mm`) asymmetric bodies for 1-to-1 `R0` mating, corrected actual plunger/target centerline height `Z_pogo = 10.17 mm` (`1.27 mm` above `Z = 8.90 mm` PCB top; `11.44 mm` is insulator top), fixed `399` datasheet URL.",
+        "7. **`Hirose FH35C-45S-0.3SHW(50)` (`hirose-fh35c.pdf` pp. 3–4, 12):** Locked `2.150 mm` inner copper gap (`+1.400` odd FRONT/FPC-entry, `-1.475` even REAR/actuator), `2.400 mm` outer-aligned inner paste gap, and hold-down tabs `46/47` `0.40 × 0.95 mm @ (±7.30, +1.125)` w/ `0.30 × 0.70 mm` outer-aligned paste. Flagged `PENDING_PHYSICAL_DRY_FIT_CONFIRMATION_ISSUE_#22`.",
+        '8. **`GCT USB4105-GF-A` (`gct-usb4105-gf-a.pdf` Rev B4 Sheet 1/2):** Locked 12 SMD pads @ `Y = +4.755`, rear `SHIELD_3/4` @ `Y = +4.18`, `2× Ø0.65 mm` NPTH @ `(±2.89, +3.68)`, vertical `rot="R90"` PTH shield pads (`1.00 × 2.00` front / `1.05 × 2.10` rear), zero degenerate milling wires, `PCB_EDGE` @ `Y = -2.60`, height `3.31 mm`, plus 4-layer `L3` pour pullback note (`≥0.50 mm` from slots).',
+        "9. **`Mill-Max 829-22-005-20-001101` & `399-10-105-10-008000` (`ADR-0012`):** Added `2× Ø1.50 mm` NPTH alignment holes @ `(±5.08, -3.76)` & `Ø0.90 mm` PTH on `829`, tightened `399` PTH to `Ø0.68 mm`, drew opposing `-Y` plunger (`-10.54 mm`) and `+Y` flat target (`+5.588 mm`) asymmetric bodies + Layer 21 orientation arrows for 1-to-1 `R0` mating, corrected actual plunger/target centerline height `Z_pogo = 10.17 mm` (`1.27 mm` above `Z = 8.90 mm` PCB top; `11.44 mm` is insulator top).",
         "10. **`Opsco SK6812MINI-E` (`opsco-sk6812mini-e.pdf` Rev 02 p. 4):** Un-mirrored Layer 1 Top solder-side footprint to **CW** (`1=VDD TR, 2=DOUT BR, 3=GND BL chamfer, 4=DIN TL`), enlarged cutout to `3.60 × 3.20 mm (R0.40)` with exact `0.30 mm` copper-to-milling DRC clearance.",
-        "11. **`Abracon ABM8` Crystals & Load Caps:** Replaced erroneous `18 pF` load cap with `27 pF` (`24 MHz` Terminal) and switched Pad `12 MHz` to official RP2040 `ABM8-272-T3` (`10 pF CL`, `≤50 Ω ESR`) + `15 pF` caps.",
-        "12. **`TDK SPM4020T-3R3M-LR` (TDK p. 3 + Bourns p. 1):** Unified dual-source pads `1.775 × 2.40 mm @ ±1.7125 mm` (`1.65 mm` TDK inner gap, `5.20 mm` Bourns outer span) and cited primary TDK datasheet.",
-        '13. **`Kailh CPG151101S11` + `Cherry MX2A` (`kailh-cpg151101s11.pdf` p. 1/9):** Moved SMD pads to **`layer="16"`** (Bottom copper) at exact `(-7.36, +2.54)` & `(+6.09, +5.08)` (`13.45 mm` pitch, `0.775 mm` hole clearance) with `Ø3.00 mm` boss holes so unmirrored `R0` placement has ZERO chirality flip; noted `MX2A-G1NA` (transparent RGB) vs opaque `MX2A-G1NW`.',
-        "14. **`GigaDevice GD25Q16ESIGR` (`DS-00473-GD25Q16E-Rev1.3`):** Updated LCSC `C726386 → C2922792`, widened `SOP8_208MIL_WIDE_1P27MM_PITCH` courtyard to `±4.65 mm`, cited primary GigaDevice datasheet.",
+        "11. **`Abracon ABM8` Crystals & Load Caps:** Replaced erroneous `18 pF` load cap with `27 pF` (`24 MHz` Terminal) and switched Pad `12 MHz` to official RP2040 `ABM8-272-T3` (`10 pF CL`, `≤50 Ω ESR`, alt `ABM8-12.000MHZ-10-R50-D1X-T`) + `15 pF` caps; Pin-1 dot moved to `(-2.20, -1.65)`.",
+        "12. **`TDK SPM4020T-3R3M-LR` (`tdk-spm4020-lr.pdf` p. 3 + Bourns p. 1):** Unified dual-source pads `1.775 × 2.40 mm @ ±1.7125 mm` (`1.65 mm` TDK inner gap, `5.20 mm` Bourns outer span).",
+        '13. **`Kailh CPG151101S11` + `Cherry MX2A-G1NA` (`kailh-cpg151101s11.pdf` p. 1/9):** Moved SMD pads to **`layer="16"`** (Bottom copper) at exact `(-7.36, +2.54)` & `(+6.09, +5.08)` (`13.45 mm` pitch, `0.775 mm` hole clearance) with `Ø3.00 mm` boss holes + `bPlace`/`bNames` silkscreen so unmirrored `R0` placement has ZERO chirality flip; `#29` CPL must export `Layer=Bottom` with `(-0.635, +3.81 mm)` centroid offset.',
+        "14. **`GigaDevice GD25Q16ESIGR` (`gigadevice-gd25q16e.pdf` Rev 1.3):** Updated LCSC `C726386 → C2922792`, widened `SOP8_208MIL_WIDE_1P27MM_PITCH` courtyard to `±4.65 mm`.",
         "",
         f"## Active Silicon, Connectors, Hot-Swap Sockets, Crystals & Inductor (`{len(catalog)}` Devices)",
         "",
@@ -2565,34 +2482,53 @@ def write_verification_table_doc(
         "|---|---|---|---|---|---|",
     ]
     for item in catalog:
-        bom: BomAttributes = item["bom"]  # type: ignore[assignment]
         lines.append(
-            f"| `{item['name']}` | {item['board']} | `{bom.mpn}` | `{item['package']}` | `{bom.datasheet}` | `{bom.verification_gate}` |"
+            f"| `{item.name}` | {item.board} | `{item.bom.mpn}` | `{item.package}` | `{item.bom.datasheet}` | `{item.bom.verification_gate}` |"
         )
     lines.extend(
         [
             "",
             "## Additional Library Entries",
             "",
-            f"- **Consolidated Passive R/C Devices:** `{len(passives)}` (`14` `0603` resistors + `{sum(1 for p in passives if p.category == 'capacitor')}` MLCC capacitors — see [`passive-bom-consolidation.md`](./passive-bom-consolidation.md)).",
-            "- **Mechanical, Bench Recovery & Optical Features:** `4` (`BENCH_RECOVERY_TEST_PAD_DNP`, `MOUNTING_HOLE_M2_5_NPTH`, `MOUNTING_HOLE_M2_0_NPTH`, `OPTICAL_FIDUCIAL_MARK_1MM`).",
-            "- **Verbose Power & Ground Supply Symbols:** `8` (`SUPPLY_GROUND_GND`, `SUPPLY_USB_HOST_5V_VBUS`, `SUPPLY_SYSTEM_3V3`, `SUPPLY_SYSTEM_5V`, `SUPPLY_AUDIO_AMPLIFIER_5V`, `SUPPLY_DISPLAY_POSITIVE_3V6_ELVDD`, `SUPPLY_DISPLAY_NEGATIVE_3V6_ELVSS`, `SUPPLY_RP2040_CORE_1V1_DVDD`).",
-            f"- **Grand Total Devicesets in `OwO-Custom-Parts.lbr`:** **`{len(catalog) + len(passives) + 4 + 8}`**.",
+            f"- **Consolidated Passive R/C Devices:** `{len(passives)}` (`{resistor_count}` `0603` resistors + `{capacitor_count}` MLCC capacitors — see [`passive-bom-consolidation.md`](./passive-bom-consolidation.md)).",
+            "- **Mechanical, Bench Recovery & Optical Features:** `4` (`BENCH_RECOVERY_TEST_PAD_DNP`, `MOUNTING_HOLE_M2_5_NPTH`, `MOUNTING_HOLE_M2_0_NPTH`, `OPTICAL_FIDUCIAL_MARK_1MM`) — fiducial & mounting holes include `layer 41/42` (`tRestrict`/`bRestrict`) copper-pour barriers.",
+            f"- **Verbose Power & Ground Supply Symbols:** `{len(SUPPLY_RAILS)}` ({supply_names}).",
+            f"- **Grand Total Devicesets in `OwO-Custom-Parts.lbr`:** **`{grand_total}`**.",
+            "",
+            "## Gate 5 — Live Fusion Cloud Sync & 3D STEP Package Gate",
+            "",
+            "- **2D ECAD XML (`OwO-Custom-Parts.lbr`):** Canonical version-controlled EAGLE 9.6.2 / Fusion Electronics XML uploaded to Autodesk Fusion Cloud project `OwO/Libraries/OwO-Custom-Parts` and verified live via `fusion-electronics` MCP (`open_library` + `get_library_deviceset`).",
+            "- **3D STEP Models (`<packages3d>`):** Canonical `.lbr` carries 2D symbols, footprints, paste/mask/milling geometry, and BOM metadata (`0` inline `<packages3d>` URNs because Fusion Cloud stores 3D packages as cloud-linked URN assets). Attach parametric/vendor 3D STEP models in Fusion Cloud via `attach_3d_model` during board integration (`#23` / `#29`) prior to final MCAD `push_3d` interference sign-off.",
+            "- **Downstream PCB Layout Notes (`#23` / `#29`):**",
+            "  - `ESP32-S3-WROOM-1-N16R8`: Add explicit `L2`/`L3` internal polygon cutouts matching the Layer 48 `9.5 × 23.0 mm` outline (`41/42/43` only restrict `L1`/`L4`).",
+            "  - `GCT USB4105-GF-A`: Pull back non-`GND` `L3` pours `≥0.50 mm` from the 4 plated `46 Milling` shield slots.",
+            "  - `Kailh CPG151101S11`: Export `#29` PCBA CPL with `Layer=Bottom` and `(-0.635, +3.81 mm)` nozzle centroid offset from MX stem origin.",
+            "  - Matte-black LPI solder mask: Include gang-opened `tStop` (`RP2040`, `TS3USB221A`) and `0.10 mm` stencil (`FH35C`) callouts in `FAB-NOTES.txt`.",
             "",
         ]
     )
-    VERIFICATION_DOC_PATH.write_text("\n".join(lines), encoding="utf-8")
+    return "\n".join(lines)
 
 
 def main() -> int:
-    eagle, catalog, passives = build_library_xml()
-    ET.indent(eagle, space="  ")
-    xml_body = ET.tostring(eagle, encoding="unicode")
-    full_xml = '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE eagle SYSTEM "eagle.dtd">\n' + xml_body + "\n"
-    LIBRARY_LBR_PATH.write_text(full_xml, encoding="utf-8")
-    write_passive_consolidation_doc(passives)
-    write_verification_table_doc(catalog, passives)
-    print(f"Generated {LIBRARY_LBR_PATH} ({len(catalog)} active/connector + {len(passives)} passive + 12 mech/supply = {len(catalog) + len(passives) + 12} devicesets)")
+    try:
+        eagle, catalog, passives = build_library_xml()
+        ET.indent(eagle, space="  ")
+        xml_body = ET.tostring(eagle, encoding="unicode")
+        full_xml = '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE eagle SYSTEM "eagle.dtd">\n' + xml_body + "\n"
+        passive_md = render_passive_consolidation_doc(catalog, passives)
+        verification_md = render_verification_table_doc(catalog, passives)
+        LIBRARY_LBR_PATH.write_text(full_xml, encoding="utf-8")
+        PASSIVE_DOC_PATH.write_text(passive_md, encoding="utf-8")
+        VERIFICATION_DOC_PATH.write_text(verification_md, encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        print(f"ERROR: Failed to generate OwO-Custom-Parts library artifacts: {exc}", file=sys.stderr)
+        return 1
+    total = len(catalog) + len(passives) + 4 + len(SUPPLY_RAILS)
+    print(
+        f"Generated {LIBRARY_LBR_PATH} "
+        f"({len(catalog)} active/connector + {len(passives)} passive + 4 mech + {len(SUPPLY_RAILS)} supply = {total} devicesets)"
+    )
     return 0
 
 

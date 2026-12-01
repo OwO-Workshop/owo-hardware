@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import math
 import pathlib
-import re
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -249,14 +248,30 @@ REQUIRED_PASSIVE_RESISTOR_VALUES = (
 )
 
 REQUIRED_PASSIVE_CAPACITOR_VALUES = (
-    "15PF_0603",
-    "27PF_0603",
-    "100NF_0603",
-    "1UF_0603",
-    "2UF2_0603",
-    "4UF7_0603",
-    "10UF_0603",
-    "22UF_0805",
+    "0603_15PF",
+    "0603_27PF",
+    "0603_100NF",
+    "0603_1UF",
+    "0603_2UF2",
+    "0603_4UF7",
+    "0603_10UF",
+    "0805_22UF",
+)
+
+REQUIRED_SUPPLY_DEVICESETS = (
+    "SUPPLY_GROUND_GND",
+    "SUPPLY_USB_HOST_5V_VBUS",
+    "SUPPLY_SYSTEM_3V3",
+    "SUPPLY_SYSTEM_5V",
+    "SUPPLY_AUDIO_AMPLIFIER_5V",
+    "SUPPLY_DISPLAY_LOGIC_3V3",
+    "SUPPLY_DISPLAY_POSITIVE_3V6_ELVDD",
+    "SUPPLY_DISPLAY_NEGATIVE_3V6_ELVSS",
+    "SUPPLY_USB_PORT1_5V_VBUS",
+    "SUPPLY_POGO_DOCK_PORT4_5V_VBUS",
+    "SUPPLY_PAD_USBC_5V_VBUS",
+    "SUPPLY_PAD_POGO_5V_VBUS",
+    "SUPPLY_RP2040_CORE_1V1_DVDD",
 )
 
 
@@ -270,13 +285,23 @@ def load_library_root() -> ET.Element:
     return root
 
 
+def _index_unique(elements: list[ET.Element], kind: str) -> dict[str, ET.Element]:
+    indexed: dict[str, ET.Element] = {}
+    for el in elements:
+        name = el.attrib["name"]
+        if name in indexed:
+            raise AssertionError(f"Duplicate {kind} name in library XML: {name}")
+        indexed[name] = el
+    return indexed
+
+
 def index_library(root: ET.Element) -> tuple[dict[str, ET.Element], dict[str, ET.Element], dict[str, ET.Element]]:
     library = root.find("./drawing/library")
     if library is None:
         raise AssertionError("Missing ./drawing/library element")
-    packages = {pkg.attrib["name"]: pkg for pkg in library.findall("./packages/package")}
-    symbols = {sym.attrib["name"]: sym for sym in library.findall("./symbols/symbol")}
-    devicesets = {ds.attrib["name"]: ds for ds in library.findall("./devicesets/deviceset")}
+    packages = _index_unique(library.findall("./packages/package"), "package")
+    symbols = _index_unique(library.findall("./symbols/symbol"), "symbol")
+    devicesets = _index_unique(library.findall("./devicesets/deviceset"), "deviceset")
     return packages, symbols, devicesets
 
 
@@ -294,6 +319,19 @@ def get_device_attributes(device: ET.Element) -> dict[str, str]:
     return {attr.attrib["name"]: attr.attrib.get("value", "") for attr in tech.findall("./attribute")}
 
 
+def get_pad_to_pin_map(deviceset: ET.Element) -> dict[str, str]:
+    return {c.attrib["pad"]: c.attrib["pin"] for c in get_primary_device(deviceset).findall("./connects/connect")}
+
+
+def get_courtyard_x_extent(pkg: ET.Element) -> float:
+    return max(
+        abs(float(w.attrib[k]))
+        for w in pkg.findall("./wire")
+        if w.attrib.get("layer") == "39"
+        for k in ("x1", "x2")
+    )
+
+
 def smd_rect(smd: ET.Element) -> tuple[float, float, float, float]:
     x = float(smd.attrib["x"])
     y = float(smd.attrib["y"])
@@ -305,8 +343,43 @@ def smd_rect(smd: ET.Element) -> tuple[float, float, float, float]:
     return (x - dx / 2.0, y - dy / 2.0, x + dx / 2.0, y + dy / 2.0)
 
 
+def pad_rect(pad: ET.Element) -> tuple[float, float, float, float]:
+    x = float(pad.attrib["x"])
+    y = float(pad.attrib["y"])
+    diam = float(pad.attrib["diameter"])
+    shape = pad.attrib.get("shape", "round")
+    rot = pad.attrib.get("rot", "R0")
+    dx, dy = (2.0 * diam, diam) if shape == "long" else (diam, diam)
+    if rot in ("R90", "R270"):
+        dx, dy = dy, dx
+    return (x - dx / 2.0, y - dy / 2.0, x + dx / 2.0, y + dy / 2.0)
+
+
 def rects_overlap(a: tuple[float, float, float, float], b: tuple[float, float, float, float], eps: float = 1e-4) -> bool:
     return (a[0] < b[2] - eps) and (a[2] > b[0] + eps) and (a[1] < b[3] - eps) and (a[3] > b[1] + eps)
+
+
+def point_to_rect_distance(px: float, py: float, rect: tuple[float, float, float, float]) -> float:
+    dx = max(rect[0] - px, 0.0, px - rect[2])
+    dy = max(rect[1] - py, 0.0, py - rect[3])
+    return math.hypot(dx, dy)
+
+
+def segment_to_rect_distance(
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    rect: tuple[float, float, float, float],
+    samples: int = 20,
+) -> float:
+    best = float("inf")
+    for idx in range(samples + 1):
+        t = idx / samples
+        d = point_to_rect_distance(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, rect)
+        if d < best:
+            best = d
+    return best
 
 
 class TestOwOCustomPartsLibrary(unittest.TestCase):
@@ -395,11 +468,7 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
 
     def test_critical_datasheet_pinout_locks(self) -> None:
         # 1. TI TPS2553DBVR (SOT-23-6 DBV): 1=IN, 2=GND, 3=EN, 4=FAULT_N, 5=ILIM, 6=OUT
-        tps2553 = self.devicesets["TI_TPS2553_CURRENT_LIMITED_POWER_SWITCH"]
-        tps_connects = {
-            c.attrib["pad"]: c.attrib["pin"]
-            for c in get_primary_device(tps2553).findall("./connects/connect")
-        }
+        tps_connects = get_pad_to_pin_map(self.devicesets["TI_TPS2553_CURRENT_LIMITED_POWER_SWITCH"])
         self.assertEqual(tps_connects["1"], "POWER_INPUT_IN")
         self.assertEqual(tps_connects["2"], "GROUND")
         self.assertEqual(tps_connects["3"], "ENABLE_ACTIVE_HIGH")
@@ -408,32 +477,25 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
         self.assertEqual(tps_connects["6"], "POWER_OUTPUT_OUT")
 
         # 2. Opsco SK6812MINI-E: 1=VDD, 2=DOUT, 3=GND (chamfer!), 4=DIN
-        led = self.devicesets["OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED"]
-        led_connects = {
-            c.attrib["pad"]: c.attrib["pin"]
-            for c in get_primary_device(led).findall("./connects/connect")
-        }
+        led_connects = get_pad_to_pin_map(self.devicesets["OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED"])
         self.assertEqual(led_connects["1"], "POWER_5V_VDD")
         self.assertEqual(led_connects["2"], "DATA_OUTPUT_DOUT")
         self.assertEqual(led_connects["3"], "GROUND_CHAMFER_PIN3")
         self.assertEqual(led_connects["4"], "DATA_INPUT_DIN")
 
-        # 3. ESP32-S3-WROOM-1-N16R8: GPIO35-37 explicitly flagged DO_NOT_CONNECT_OCTAL_PSRAM
-        esp = self.devicesets["ESP32_S3_WROOM_1_N16R8_MCU"]
-        esp_connects = {
-            c.attrib["pad"]: c.attrib["pin"]
-            for c in get_primary_device(esp).findall("./connects/connect")
-        }
+        # 3. ESP32-S3-WROOM-1-N16R8: GPIO35-37 strictly NC + V3 audio GPIOs match owo_pins.h
+        esp_connects = get_pad_to_pin_map(self.devicesets["ESP32_S3_WROOM_1_N16R8_MCU"])
         for pad_num, gpio in (("28", "35"), ("29", "36"), ("30", "37")):
             self.assertIn("DO_NOT_CONNECT_OCTAL_PSRAM", esp_connects[pad_num])
             self.assertIn(gpio, esp_connects[pad_num])
+        self.assertEqual(esp_connects["6"], "GPIO6_AUDIO_I2S_BCLK")
+        self.assertEqual(esp_connects["7"], "GPIO7_AUDIO_I2S_LRCLK")
+        self.assertEqual(esp_connects["8"], "GPIO15_AUDIO_I2S_DIN")
+        self.assertEqual(esp_connects["9"], "GPIO16_AUDIO_AMP_SD_MODE")
+        self.assertEqual(esp_connects["31"], "GPIO38_AUDIO_POWER_ENABLE")
 
         # 4. ADR-0012: 5-pin Mill-Max 829/399 lock (NO 4-pin -004/-104, NO -009000, NO DRV5032 Hall sensor!)
-        mm829 = self.devicesets["MILL_MAX_829_5PIN_SPRING_POGO_HEADER"]
-        mm829_connects = {
-            c.attrib["pad"]: c.attrib["pin"]
-            for c in get_primary_device(mm829).findall("./connects/connect")
-        }
+        mm829_connects = get_pad_to_pin_map(self.devicesets["MILL_MAX_829_5PIN_SPRING_POGO_HEADER"])
         self.assertEqual(mm829_connects["1"], "PIN1_POWER_5V_VBUS")
         self.assertEqual(mm829_connects["2"], "PIN2_USB_D_MINUS")
         self.assertEqual(mm829_connects["3"], "PIN3_USB_D_PLUS")
@@ -463,17 +525,27 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
         self.assertLess(max(cp_xs), 2.3, "CP2102N footprint exceeds 4x4 mm QFN-24 envelope (looks like QFN-28)")
 
         # 8. Microchip USB2514B Pin 30 = USBDM_UP (D-), Pin 31 = USBDP_UP (D+) per DS00001692E p.9 & 11
-        hub = self.devicesets["MICROCHIP_USB2514B_FOUR_PORT_USB2_HUB"]
-        hub_connects = {
-            c.attrib["pad"]: c.attrib["pin"]
-            for c in get_primary_device(hub).findall("./connects/connect")
-        }
+        hub_connects = get_pad_to_pin_map(self.devicesets["MICROCHIP_USB2514B_FOUR_PORT_USB2_HUB"])
         self.assertEqual(hub_connects["30"], "USB_UPSTREAM_D_NEGATIVE_USBDM_UP")
         self.assertEqual(hub_connects["31"], "USB_UPSTREAM_D_POSITIVE_USBDP_UP")
 
-    def test_mechanical_test_pads_and_fiducials_present(self) -> None:
+        # 9. TPS562201 SW pin direction is 'out' for clean ERC on passive inductor L1
+        buck_sym = self.symbols["TI_TPS562201_SYNCHRONOUS_BUCK_REGULATOR_SYMBOL"]
+        sw_pin = next(p for p in buck_sym.findall("./pin") if p.attrib["name"] == "SWITCH_NODE_OUTPUT_SW")
+        self.assertEqual(sw_pin.attrib["direction"], "out")
+
+    def test_mechanical_test_pads_fiducials_and_supplies_present(self) -> None:
         for name in REQUIRED_MECHANICAL_AND_TEST_DEVICES:
             self.assertIn(name, self.devicesets, f"Missing mechanical/test deviceset: {name}")
+        for supply_name in REQUIRED_SUPPLY_DEVICESETS:
+            self.assertIn(supply_name, self.devicesets, f"Missing supply deviceset: {supply_name}")
+        # Optical fiducial & mounting holes MUST carry layer 41/42 copper restrict barriers
+        fid_pkg = self.packages["OPTICAL_FIDUCIAL_ENIG_1P0MM"]
+        self.assertTrue(any(c.attrib.get("layer") == "41" for c in fid_pkg.findall("./circle")))
+        for mh_pkg_name in ("MOUNTING_HOLE_M2_5_NPTH_2P7MM", "MOUNTING_HOLE_M2_0_NPTH_2P2MM"):
+            mh_pkg = self.packages[mh_pkg_name]
+            layers = {c.attrib.get("layer") for c in mh_pkg.findall("./circle")}
+            self.assertTrue({"41", "42"}.issubset(layers), f"{mh_pkg_name} missing 41/42 copper restrict")
 
     def test_consolidated_passive_bom_completeness_and_sku_bounds(self) -> None:
         resistor_ds = [n for n in self.devicesets if n.startswith("RESISTOR_0603_")]
@@ -486,81 +558,87 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
         for cap_name in capacitor_ds:
             self.assertNotIn("18PF", cap_name, "Erroneous 18 pF crystal load cap must be replaced by 27 pF / 15 pF")
 
-        for val in REQUIRED_PASSIVE_RESISTOR_VALUES:
-            matches = [n for n in resistor_ds if n.endswith(f"_{val}")]
-            self.assertEqual(len(matches), 1, f"Missing consolidated 0603 resistor for {val}")
-            attrs = get_device_attributes(get_primary_device(self.devicesets[matches[0]]))
-            for req in REQUIRED_BOM_ATTRIBUTES:
-                self.assertTrue(attrs.get(req, "").strip(), f"{matches[0]} missing {req}")
+        for pool, values, kind in (
+            (resistor_ds, REQUIRED_PASSIVE_RESISTOR_VALUES, "0603 resistor"),
+            (capacitor_ds, REQUIRED_PASSIVE_CAPACITOR_VALUES, "MLCC capacitor"),
+        ):
+            for val in values:
+                matches = [n for n in pool if n.endswith(f"_{val}")]
+                self.assertEqual(len(matches), 1, f"Missing consolidated {kind} for {val}")
+                attrs = get_device_attributes(get_primary_device(self.devicesets[matches[0]]))
+                for req in REQUIRED_BOM_ATTRIBUTES:
+                    self.assertTrue(attrs.get(req, "").strip(), f"{matches[0]} missing {req}")
 
-        for val in REQUIRED_PASSIVE_CAPACITOR_VALUES:
-            matches = [n for n in capacitor_ds if n.endswith(f"_{val}")]
-            self.assertEqual(len(matches), 1, f"Missing consolidated MLCC capacitor for {val}")
-            attrs = get_device_attributes(get_primary_device(self.devicesets[matches[0]]))
-            for req in REQUIRED_BOM_ATTRIBUTES:
-                self.assertTrue(attrs.get(req, "").strip(), f"{matches[0]} missing {req}")
+    def test_all_referenced_layers_declared_and_connects_valid(self) -> None:
+        declared_layers = {el.attrib["number"] for el in self.root.findall("./drawing/layers/layer")}
+        for container_name, container in list(self.packages.items()) + list(self.symbols.items()):
+            for child in container:
+                layer = child.attrib.get("layer")
+                if layer is not None:
+                    self.assertIn(layer, declared_layers, f"{container_name} uses undeclared layer {layer}")
 
-    def test_every_connect_references_valid_symbol_pins_and_package_pads(self) -> None:
+        for sym_name, sym in self.symbols.items():
+            pin_names = [p.attrib["name"] for p in sym.findall("./pin")]
+            self.assertEqual(len(pin_names), len(set(pin_names)), f"Duplicate pin name in symbol {sym_name}")
+
+        for pkg_name, pkg in self.packages.items():
+            pad_names = [el.attrib["name"] for el in pkg.findall("./smd") + pkg.findall("./pad")]
+            self.assertEqual(len(pad_names), len(set(pad_names)), f"Duplicate pad name in package {pkg_name}")
+
         for ds_name, ds in self.devicesets.items():
-            gates = {g.attrib["name"]: self.symbols[g.attrib["symbol"]] for g in ds.findall("./gates/gate")}
-            for device in ds.findall("./devices/device"):
-                pkg_name = device.attrib.get("package", "")
-                if not pkg_name:
-                    # Power supply symbol without physical footprint
-                    continue
-                pkg = self.packages[pkg_name]
-                pkg_pads = {el.attrib["name"] for el in pkg.findall("./smd") + pkg.findall("./pad")}
-                connected_pins: set[tuple[str, str]] = set()
-                for conn in device.findall("./connects/connect"):
-                    gate_name = conn.attrib["gate"]
-                    pin_name = conn.attrib["pin"]
-                    pad_tokens = conn.attrib["pad"].split()
-                    self.assertIn(gate_name, gates, f"{ds_name} connect references unknown gate {gate_name}")
-                    sym_pins = {p.attrib["name"] for p in gates[gate_name].findall("./pin")}
-                    self.assertIn(pin_name, sym_pins, f"{ds_name} connect references unknown pin {pin_name}")
-                    for pad_tok in pad_tokens:
-                        self.assertIn(pad_tok, pkg_pads, f"{ds_name} connect references unknown pad {pad_tok}")
-                    connected_pins.add((gate_name, pin_name))
+            with self.subTest(deviceset=ds_name):
+                gates = {g.attrib["name"]: self.symbols[g.attrib["symbol"]] for g in ds.findall("./gates/gate")}
+                for device in ds.findall("./devices/device"):
+                    pkg_name = device.attrib.get("package", "")
+                    if not pkg_name:
+                        continue
+                    pkg = self.packages[pkg_name]
+                    pkg_pads = {el.attrib["name"] for el in pkg.findall("./smd") + pkg.findall("./pad")}
+                    connected_pins: set[tuple[str, str]] = set()
+                    claimed_pads: set[str] = set()
+                    for conn in device.findall("./connects/connect"):
+                        gate_name = conn.attrib["gate"]
+                        pin_name = conn.attrib["pin"]
+                        pad_tokens = conn.attrib["pad"].split()
+                        self.assertIn(gate_name, gates, f"{ds_name} connect references unknown gate {gate_name}")
+                        sym_pins = {p.attrib["name"] for p in gates[gate_name].findall("./pin")}
+                        self.assertIn(pin_name, sym_pins, f"{ds_name} connect references unknown pin {pin_name}")
+                        if len(pad_tokens) > 1:
+                            self.assertEqual(conn.attrib.get("route"), "all", f"{ds_name} multi-pad connect {pin_name} missing route='all'")
+                        for pad_tok in pad_tokens:
+                            self.assertIn(pad_tok, pkg_pads, f"{ds_name} connect references unknown pad {pad_tok}")
+                            self.assertNotIn(pad_tok, claimed_pads, f"{ds_name} maps pad {pad_tok} to multiple pins")
+                            claimed_pads.add(pad_tok)
+                        connected_pins.add((gate_name, pin_name))
 
-                for gate_name, sym in gates.items():
-                    for pin in sym.findall("./pin"):
-                        self.assertIn(
-                            (gate_name, pin.attrib["name"]),
-                            connected_pins,
-                            f"{ds_name} has unconnected symbol pin {gate_name}.{pin.attrib['name']}",
-                        )
+                    for gate_name, sym in gates.items():
+                        for pin in sym.findall("./pin"):
+                            self.assertIn(
+                                (gate_name, pin.attrib["name"]),
+                                connected_pins,
+                                f"{ds_name} has unconnected symbol pin {gate_name}.{pin.attrib['name']}",
+                            )
 
     def test_zero_overlapping_copper_pads_in_any_package(self) -> None:
         for pkg_name, pkg in self.packages.items():
             with self.subTest(package=pkg_name):
+                pths = [(p.attrib["name"], pad_rect(p)) for p in pkg.findall("./pad")]
                 smds_by_layer: dict[str, list[tuple[str, tuple[float, float, float, float]]]] = {}
                 for s in pkg.findall("./smd"):
                     layer = s.attrib.get("layer", "1")
                     smds_by_layer.setdefault(layer, []).append((s.attrib["name"], smd_rect(s)))
-                for layer, rects in smds_by_layer.items():
-                    for i in range(len(rects)):
-                        for j in range(i + 1, len(rects)):
-                            name_a, ra = rects[i]
-                            name_b, rb = rects[j]
+
+                # Check SMD-vs-SMD and SMD-vs-PTH on every copper layer
+                for layer in ("1", "16"):
+                    combined = list(smds_by_layer.get(layer, [])) + pths
+                    for i in range(len(combined)):
+                        for j in range(i + 1, len(combined)):
+                            name_a, ra = combined[i]
+                            name_b, rb = combined[j]
                             self.assertFalse(
                                 rects_overlap(ra, rb),
-                                f"Package {pkg_name} layer {layer} has overlapping SMD pads {name_a} and {name_b}: {ra} vs {rb}",
+                                f"Package {pkg_name} layer {layer} has overlapping copper pads {name_a} and {name_b}: {ra} vs {rb}",
                             )
-
-                pads = pkg.findall("./pad")
-                for i in range(len(pads)):
-                    for j in range(i + 1, len(pads)):
-                        pa, pb = pads[i], pads[j]
-                        dist = math.hypot(
-                            float(pa.attrib["x"]) - float(pb.attrib["x"]),
-                            float(pa.attrib["y"]) - float(pb.attrib["y"]),
-                        )
-                        min_clear = (float(pa.attrib["diameter"]) + float(pb.attrib["diameter"])) / 2.0
-                        self.assertGreater(
-                            dist,
-                            min_clear - 1e-4,
-                            f"Package {pkg_name} has overlapping PTH pads {pa.attrib['name']} and {pb.attrib['name']}",
-                        )
 
                 # Zero degenerate zero-length wires on Layer 46 Milling in ANY package
                 for w in pkg.findall("./wire"):
@@ -574,6 +652,76 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
                             1e-4,
                             f"Package {pkg_name} has degenerate zero-length layer 46 milling wire",
                         )
+
+    def test_silkscreen_dfm_width_and_tstop_clearance(self) -> None:
+        """Enforce PCBWay matte-black LPI silkscreen DFM: >=0.15 mm line width & >=0.15 mm clearance to tStop."""
+        mask_expansion = 0.05
+        min_clearance = 0.15
+        for pkg_name, pkg in self.packages.items():
+            with self.subTest(package=pkg_name):
+                top_stop_rects = []
+                for s in pkg.findall("./smd"):
+                    if s.attrib.get("layer", "1") == "1" and s.attrib.get("stop", "yes") != "no":
+                        x1, y1, x2, y2 = smd_rect(s)
+                        top_stop_rects.append((x1 - mask_expansion, y1 - mask_expansion, x2 + mask_expansion, y2 + mask_expansion))
+                for p in pkg.findall("./pad"):
+                    x1, y1, x2, y2 = pad_rect(p)
+                    top_stop_rects.append((x1 - mask_expansion, y1 - mask_expansion, x2 + mask_expansion, y2 + mask_expansion))
+                for r in pkg.findall("./rectangle"):
+                    if r.attrib.get("layer") == "29":
+                        top_stop_rects.append(
+                            (float(r.attrib["x1"]), float(r.attrib["y1"]), float(r.attrib["x2"]), float(r.attrib["y2"]))
+                        )
+
+                for elem in pkg.findall("./wire") + pkg.findall("./circle"):
+                    layer = elem.attrib.get("layer")
+                    if layer not in ("21", "22"):
+                        continue
+                    width = float(elem.attrib["width"])
+                    self.assertGreaterEqual(width, 0.15 - 1e-4, f"{pkg_name} silkscreen width {width} < 0.15 mm")
+                    if layer != "21":
+                        continue
+                    if elem.tag == "circle":
+                        cx, cy, rad = float(elem.attrib["x"]), float(elem.attrib["y"]), float(elem.attrib["radius"])
+                        for sr in top_stop_rects:
+                            clr = point_to_rect_distance(cx, cy, sr) - (rad + width / 2.0)
+                            # Allow enclosing silkscreen ring around a pad (e.g. TEST_PAD circle strictly outside pad)
+                            inside_ring = (
+                                cx - rad + width / 2.0 <= sr[0]
+                                and cx + rad - width / 2.0 >= sr[2]
+                                and cy - rad + width / 2.0 <= sr[1]
+                                and cy + rad - width / 2.0 >= sr[3]
+                            )
+                            if inside_ring:
+                                max_corner = max(
+                                    math.hypot(sr[ix] - cx, sr[iy] - cy)
+                                    for ix in (0, 2)
+                                    for iy in (1, 3)
+                                )
+                                # For a round pad (roundness=100), effective radius is half-width
+                                pad_r = (sr[2] - sr[0]) / 2.0
+                                ring_clr = (rad - width / 2.0) - pad_r
+                                self.assertGreaterEqual(
+                                    ring_clr,
+                                    min_clearance - 1e-3,
+                                    f"{pkg_name} silk ring clearance {ring_clr:.3f} < 0.15 mm (max_corner={max_corner:.3f})",
+                                )
+                            else:
+                                self.assertGreaterEqual(
+                                    clr,
+                                    min_clearance - 1e-3,
+                                    f"{pkg_name} silk circle @ ({cx},{cy}) clears tStop {sr} by {clr:.3f} < 0.15 mm",
+                                )
+                    else:
+                        x1, y1 = float(elem.attrib["x1"]), float(elem.attrib["y1"])
+                        x2, y2 = float(elem.attrib["x2"]), float(elem.attrib["y2"])
+                        for sr in top_stop_rects:
+                            clr = segment_to_rect_distance(x1, y1, x2, y2, sr) - width / 2.0
+                            self.assertGreaterEqual(
+                                clr,
+                                min_clearance - 1e-3,
+                                f"{pkg_name} silk wire ({x1},{y1})->({x2},{y2}) clears tStop {sr} by {clr:.3f} < 0.15 mm",
+                            )
 
     def test_27_component_datasheet_audit_regression_locks(self) -> None:
         """Explicit regression tests locking every single bug caught in the 27-subagent datasheet audit."""
@@ -609,11 +757,12 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
         # Audit #3: CP2102N-A02-GQFN24R (Pin 15=SUSPENDb, Pin 17=SUSPEND, 0.30x0.85, 2.55 EPAD, 4x 0.90 paste, no C135541)
         cp_ds = self.devicesets["SILICON_LABS_CP2102N_QFN24_USB_UART_BRIDGE"]
         cp_dev = get_primary_device(cp_ds)
-        cp_connects = {c.attrib["pad"]: c.attrib["pin"] for c in cp_dev.findall("./connects/connect")}
+        cp_connects = get_pad_to_pin_map(cp_ds)
         self.assertEqual(cp_connects["15"], "USB_SUSPEND_ACTIVE_LOW_OUTPUT")
         self.assertEqual(cp_connects["17"], "USB_SUSPEND_OUTPUT")
         cp_attrs = get_device_attributes(cp_dev)
         self.assertNotIn("C135541", cp_attrs["SUPPLIER_PN"])
+        self.assertIn("silabs-cp2102n.pdf", cp_attrs["DATASHEET"])
         cp_pkg = self.packages[cp_dev.attrib["package"]]
         cp_smds = {s.attrib["name"]: s for s in cp_pkg.findall("./smd")}
         self.assertAlmostEqual(float(cp_smds["1"].attrib["dx"]), 0.85, places=3)
@@ -653,13 +802,7 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
         self.assertAlmostEqual(float(sot5_smds["5"].attrib["x"]), 1.30, places=3)
         self.assertAlmostEqual(float(sot5_smds["1"].attrib["dx"]), 1.10, places=3)
         self.assertAlmostEqual(float(sot5_smds["1"].attrib["dy"]), 0.60, places=3)
-        sot5_cy_xs = [
-            abs(float(w.attrib[k]))
-            for w in sot5_pkg.findall("./wire")
-            if w.attrib.get("layer") == "39"
-            for k in ("x1", "x2")
-        ]
-        self.assertGreater(max(sot5_cy_xs), 1.85)
+        self.assertGreater(get_courtyard_x_extent(sot5_pkg), 1.85)
         ldo_attrs = get_device_attributes(get_primary_device(self.devicesets["TI_TPS7A2033_LOW_NOISE_3V3_LDO"]))
         self.assertIn("tps7a20.pdf", ldo_attrs["DATASHEET"])
 
@@ -677,8 +820,8 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
         self.assertEqual(fh_smds["46"].attrib.get("cream"), "no")
         fh_cream = [r for r in fh_pkg.findall("./rectangle") if r.attrib.get("layer") == "31"]
         self.assertEqual(len(fh_cream), 47)
-        odd_sig_paste = [r for r in fh_cream if float(r.attrib["y2"]) == 1.8 and abs(float(r.attrib["x1"])) < 7.0]
-        even_sig_paste = [r for r in fh_cream if float(r.attrib["y1"]) == -1.8 and abs(float(r.attrib["x1"])) < 7.0]
+        odd_sig_paste = [r for r in fh_cream if math.isclose(float(r.attrib["y2"]), 1.8, abs_tol=1e-4) and abs(float(r.attrib["x1"])) < 7.0]
+        even_sig_paste = [r for r in fh_cream if math.isclose(float(r.attrib["y1"]), -1.8, abs_tol=1e-4) and abs(float(r.attrib["x1"])) < 7.0]
         self.assertEqual(len(odd_sig_paste), 23)
         self.assertEqual(len(even_sig_paste), 22)
         self.assertAlmostEqual(float(odd_sig_paste[0].attrib["y1"]) - float(even_sig_paste[0].attrib["y2"]), 2.400, places=3)
@@ -725,7 +868,7 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
         self.assertGreaterEqual(min(mm399_docu_ys), -0.01)
         self.assertIn("10.17 mm", mm399_pkg.findtext("./description", ""))
         mm399_attrs = get_device_attributes(get_primary_device(self.devicesets["MILL_MAX_399_5PIN_FLAT_POGO_TARGET"]))
-        self.assertIn("/mating-target/pad-connector-with-flat-face/399/10-008000/", mm399_attrs["DATASHEET"])
+        self.assertIn("mill-max-399-10-105-10-008000.pdf", mm399_attrs["DATASHEET"])
 
         # Audit #10: Opsco SK6812MINI-E (CW Layer 1: 1=TR, 2=BR, 3=BL chamfer, 4=TL; 3.60x3.20 cutout; >=0.30 mm clearance)
         led_pkg = self.packages["SK6812MINI_E_REVERSE_MOUNT_CUTOUT"]
@@ -778,15 +921,9 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
         gd_attrs = get_device_attributes(get_primary_device(self.devicesets["GIGADEVICE_GD25Q16ESIGR_QSPI_FLASH"]))
         self.assertNotIn("C726386", gd_attrs["SUPPLIER_PN"])
         self.assertIn("C2922792", gd_attrs["SUPPLIER_PN"])
-        self.assertIn("DS-00473-GD25Q16E", gd_attrs["DATASHEET"])
+        self.assertIn("gigadevice-gd25q16e.pdf", gd_attrs["DATASHEET"])
         sop8_pkg = self.packages["SOP8_208MIL_WIDE_1P27MM_PITCH"]
-        sop8_cy_xs = [
-            abs(float(w.attrib[k]))
-            for w in sop8_pkg.findall("./wire")
-            if w.attrib.get("layer") == "39"
-            for k in ("x1", "x2")
-        ]
-        self.assertGreaterEqual(max(sop8_cy_xs), 4.60)
+        self.assertGreaterEqual(get_courtyard_x_extent(sop8_pkg), 4.60)
 
     def test_every_package_courtyard_contains_all_copper_pads(self) -> None:
         """Verify every package courtyard (layer 39 tKeepout / layer 40 bKeepout) encloses all pads on its side."""
@@ -813,27 +950,28 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
                         r = float(cy_circles[0].attrib["radius"])
                         cy_x1, cy_x2, cy_y1, cy_y2 = cx - r, cx + r, cy - r, cy + r
 
-                    for s in smds:
-                        sx1, sy1, sx2, sy2 = smd_rect(s)
-                        self.assertGreaterEqual(sx1, cy_x1 - 1e-4, f"{pkg_name} SMD {s.attrib['name']} x1={sx1} outside courtyard {cy_x1}")
-                        self.assertLessEqual(sx2, cy_x2 + 1e-4, f"{pkg_name} SMD {s.attrib['name']} x2={sx2} outside courtyard {cy_x2}")
-                        self.assertGreaterEqual(sy1, cy_y1 - 1e-4, f"{pkg_name} SMD {s.attrib['name']} y1={sy1} outside courtyard {cy_y1}")
-                        self.assertLessEqual(sy2, cy_y2 + 1e-4, f"{pkg_name} SMD {s.attrib['name']} y2={sy2} outside courtyard {cy_y2}")
-                    for p in pths:
-                        px, py = float(p.attrib["x"]), float(p.attrib["y"])
-                        rad = float(p.attrib["diameter"]) / 2.0
-                        self.assertGreaterEqual(px - rad, cy_x1 - 1e-4, f"{pkg_name} PTH {p.attrib['name']} outside courtyard x1")
-                        self.assertLessEqual(px + rad, cy_x2 + 1e-4, f"{pkg_name} PTH {p.attrib['name']} outside courtyard x2")
-                        self.assertGreaterEqual(py - rad, cy_y1 - 1e-4, f"{pkg_name} PTH {p.attrib['name']} outside courtyard y1")
-                        self.assertLessEqual(py + rad, cy_y2 + 1e-4, f"{pkg_name} PTH {p.attrib['name']} outside courtyard y2")
+                    for label, rect in [(f"SMD {s.attrib['name']}", smd_rect(s)) for s in smds] + [
+                        (f"PTH {p.attrib['name']}", pad_rect(p)) for p in pths
+                    ]:
+                        rx1, ry1, rx2, ry2 = rect
+                        self.assertGreaterEqual(rx1, cy_x1 - 1e-4, f"{pkg_name} {label} x1={rx1} outside courtyard {cy_x1}")
+                        self.assertLessEqual(rx2, cy_x2 + 1e-4, f"{pkg_name} {label} x2={rx2} outside courtyard {cy_x2}")
+                        self.assertGreaterEqual(ry1, cy_y1 - 1e-4, f"{pkg_name} {label} y1={ry1} outside courtyard {cy_y1}")
+                        self.assertLessEqual(ry2, cy_y2 + 1e-4, f"{pkg_name} {label} y2={ry2} outside courtyard {cy_y2}")
 
     def test_companion_verification_docs_exist_and_cover_library(self) -> None:
         self.assertTrue(PASSIVE_DOC_PATH.exists(), f"Missing {PASSIVE_DOC_PATH}")
         self.assertTrue(VERIFICATION_DOC_PATH.exists(), f"Missing {VERIFICATION_DOC_PATH}")
         ver_text = VERIFICATION_DOC_PATH.read_text(encoding="utf-8")
+        passive_text = PASSIVE_DOC_PATH.read_text(encoding="utf-8")
         for ds_name, spec in REQUIRED_ACTIVE_AND_CONNECTOR_SPECS.items():
             self.assertIn(ds_name, ver_text, f"{ds_name} missing from library-verification-table.md")
             self.assertIn(str(spec["mpn"]), ver_text, f"{spec['mpn']} missing from library-verification-table.md")
+        for ds_name, ds in self.devicesets.items():
+            if ds_name.startswith(("RESISTOR_0603_", "CAPACITOR_")):
+                mpn = get_device_attributes(get_primary_device(ds))["MPN"]
+                self.assertIn(ds_name, passive_text, f"{ds_name} missing from passive-bom-consolidation.md")
+                self.assertIn(mpn, passive_text, f"{mpn} missing from passive-bom-consolidation.md")
 
 
 if __name__ == "__main__":
