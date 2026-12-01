@@ -37,7 +37,7 @@ static bool test_seven_full_white_leds_strictly_clamped_at_or_below_148_2_ma(voi
         OWO_PAD_ASSERT_EQ_INT(85, leds[i].blue);
     }
 
-    /* Boundary on both sides (PROG-020): 1482 tenths mA stays <= 1482, and 1483 is hard-clamped to 1482. */
+    /* Boundary on both sides (PROG-020): 1483 and 5000 tenths mA must both clamp to <= 1482. */
     for (size_t i = 0u; i < OWO_PAD_RGB_LED_COUNT; i++) {
         leds[i].red = 255u;
         leds[i].green = 255u;
@@ -48,6 +48,18 @@ static bool test_seven_full_white_leds_strictly_clamped_at_or_below_148_2_ma(voi
         owo_pad_rgb_apply_current_cap(leds, OWO_PAD_RGB_LED_COUNT, 1483u, &clamped_tenths_ma, &was_clamped));
     OWO_PAD_ASSERT(was_clamped);
     OWO_PAD_ASSERT_EQ_INT(1470, clamped_tenths_ma);
+
+    for (size_t i = 0u; i < OWO_PAD_RGB_LED_COUNT; i++) {
+        leds[i].red = 255u;
+        leds[i].green = 255u;
+        leds[i].blue = 255u;
+    }
+    OWO_PAD_ASSERT_EQ_INT(
+        OWO_PAD_OK,
+        owo_pad_rgb_apply_current_cap(leds, OWO_PAD_RGB_LED_COUNT, 5000u, &clamped_tenths_ma, &was_clamped));
+    OWO_PAD_ASSERT(was_clamped);
+    OWO_PAD_ASSERT_EQ_INT(1470, clamped_tenths_ma);
+    OWO_PAD_ASSERT(clamped_tenths_ma <= OWO_PAD_RGB_HARD_MAX_CAP_TENTHS_MA);
 
     /* Exact boundary check: 147.0 mA frame under 148.2 mA cap is NOT clamped; under 146.9 mA cap IS clamped. */
     OWO_PAD_ASSERT_EQ_INT(
