@@ -6,9 +6,9 @@ supersedes:
 
 # 5-Pin Resistive `POGO_DOCK_ID` Magnetic Pogo Dock (`ADR-0012`)
 
-The project upgrades the front **Magnetic Pogo Dock** between **OwO Terminal `S1-Audio (V3)`** and **OwO Pad** from a 4-pin pogo + omnipolar Hall-effect switch (`TI DRV5032FADBZR` + `Ø4.0 × 2.0 mm` N52 trigger magnet + 3rd `MMBT3904LT1G` polarity inverter) to a **5-pin resistive `POGO_DOCK_ID` architecture** using **`Mill-Max 829-22-005-20-001101`** (Terminal) mating onto **`Mill-Max 399-10-105-10-008000`** (OwO Pad) at the existing co-lowered **`Z_pogo = 11.44 mm`** datum.
+The project upgrades the front **Magnetic Pogo Dock** between **OwO Terminal `S1-Audio (V3)`** and **OwO Pad** from a 4-pin pogo + omnipolar Hall-effect switch (`TI DRV5032FADBZR` + `Ø4.0 × 2.0 mm` N52 trigger magnet + 3rd `MMBT3904LT1G` polarity inverter) to a **5-pin resistive `POGO_DOCK_ID` architecture** using **`Mill-Max 829-22-005-20-001101`** (Terminal) mating onto **`Mill-Max 399-10-105-10-008000`** (OwO Pad) at the co-lowered **`Z_pogo = 10.17 mm`** contact centerline (`8.90 mm` PCB top + `1.27 mm` `.050"` Mill-Max plunger/target centerline; **`11.44 mm`** is the top of the `2.54 mm` insulator body).
 
-This decision supersedes only the 4-pin pogo / Hall-sensor dock-presence subsystem of [`ADR-0011`](./0011-v3-rear-audio-s1-and-p0-hardware-locks.md). Every other `ADR-0011` lock—including the `78.0 × 67.0 × 50.0 mm` Terminal envelope, `78.0 × 40.0 × 20.0 mm` Pad envelope, coplanar `Z = 4.5–6.7 mm` RGB Diffuser Rim, `Z = 7.30–8.90 mm` PCB datum, `Z_pogo = 11.44 mm` pogo centerline, `Ø8.0 × 3.0 mm` captive N52 alignment magnets with `1.00 mm` bolted `1018` steel keepers, and rear-firing `Same Sky CES-693118-34L200` audio—remains unchanged.
+This decision supersedes only the 4-pin pogo / Hall-sensor dock-presence subsystem of [`ADR-0011`](./0011-v3-rear-audio-s1-and-p0-hardware-locks.md). Every other `ADR-0011` lock—including the `78.0 × 67.0 × 50.0 mm` Terminal envelope, `78.0 × 40.0 × 20.0 mm` Pad envelope, coplanar `Z = 4.5–6.7 mm` RGB Diffuser Rim, `Z = 7.30–8.90 mm` PCB datum, `Z_pogo = 10.17 mm` contact centerline (`11.44 mm` insulator top), `Ø8.0 × 3.0 mm` captive N52 alignment magnets with `1.00 mm` bolted `1018` steel keepers, and rear-firing `Same Sky CES-693118-34L200` audio—remains unchanged.
 
 ---
 
@@ -25,15 +25,15 @@ Under `ADR-0011`, front pogo power safety relied on a dedicated `Ø4.0 × 2.0 mm
 
 ## 2. Locked 5-Pin Mechanical & Pinout Specification
 
-Both mating connectors remain direct-solder right-angle through-hole at **`Z_pogo = 11.44 mm`** on the co-leveled **`Z = 7.30–8.90 mm`** PCBs (zero riser mini-PCBs):
+Both mating connectors remain direct-solder right-angle through-hole at **`Z_pogo = 10.17 mm`** contact centerline (`8.90 mm` PCB top + `1.27 mm` `.050"` plunger/target centerline; **`11.44 mm`** insulator top) on the co-leveled **`Z = 7.30–8.90 mm`** PCBs (zero riser mini-PCBs):
 
 | Side | Verified Orderable MPN | Geometry & Mounting | Pinout (Pin 1 → Pin 5) |
 |---|---|---|---|
-| **OwO Terminal** *(Front Dock, `Y = 0.0 mm`)* | **`Mill-Max 829-22-005-20-001101`** | 5-pin R/A THT spring-loaded pogo header, `2.54 mm` pitch, **`12.70 mm` width**, centered at `X = 0.0 mm` (`X = [-5.08, -2.54, 0.00, +2.54, +5.08] mm`), **`Z_pogo = 11.44 mm`** | `1: 5V`, `2: D-`, `3: D+`, `4: GND`, `5: POGO_DOCK_ID` |
-| **OwO Pad** *(Rear Dock, `Y = 0.0 mm`)* | **`Mill-Max 399-10-105-10-008000`** | 5-pin R/A THT flat gold target strip (`MM #1940` flat target face — **never** `-009000` male pins), `2.54 mm` pitch, **`12.70 mm` width**, centered at `X = 0.0 mm`, **`Z_pogo = 11.44 mm`** | `1: 5V`, `2: D-`, `3: D+`, `4: GND`, `5: POGO_DOCK_ID` |
+| **OwO Terminal** *(Front Dock, `Y = 0.0 mm`)* | **`Mill-Max 829-22-005-20-001101`** | 5-pin R/A THT spring-loaded pogo header, `2.54 mm` pitch, **`12.70 mm` width**, centered at `X = 0.0 mm` (`X = [-5.08, -2.54, 0.00, +2.54, +5.08] mm`), **`Z_pogo = 10.17 mm`** contact centerline (`11.44 mm` insulator top); requires **`2× Ø1.45 mm` min (`Ø1.50 mm` nom) NPTH alignment holes** (`X = ±5.08 mm`, `3.76 mm` forward of PTH row for the `0.99 mm` square pegs) + `Ø0.84 mm` min (`Ø0.90 mm` nom) PTH drills | `1: 5V`, `2: D-`, `3: D+`, `4: GND`, `5: POGO_DOCK_ID` |
+| **OwO Pad** *(Rear Dock, `Y = 0.0 mm`)* | **`Mill-Max 399-10-105-10-008000`** | 5-pin R/A THT flat gold target strip (`MM #1940` flat target face — **never** `-009000` male pins), `2.54 mm` pitch, **`12.70 mm` width**, centered at `X = 0.0 mm`, **`Z_pogo = 10.17 mm`** contact centerline (`11.44 mm` insulator top); `Ø0.66 mm` mounting holes | `1: 5V`, `2: D-`, `3: D+`, `4: GND`, `5: POGO_DOCK_ID` |
 
 - **Magnet clearance & holding force:** Expanding the pogo strip from `10.16 mm` (4-pin) to **`12.70 mm`** (5-pin, `±6.35 mm` body edge) still leaves **`≥ 3.7 mm`** of solid 6061-T6 aluminum web before the captive `Ø8.0 × 3.0 mm` N52 magnet pockets at `X = ±16.50 mm` (`12.50 mm` inner magnet edge). Total 5-pin pogo push-back rises modestly from `~2.35 N` to `~2.94 N` (`~0.30 kgf`), keeping net nominal magnetic retention at **`~1.39 kgf`** (`> 1.0 kgf` worst-case).
-- **Brass tail-relief pockets:** Existing brass ballast relief pockets (`Z ≤ 4.20 mm` on Terminal under `Mill-Max 829`; `Z = 3.70 mm` on Pad under `Mill-Max 399`) widen by `+2.54 mm` in `X` (`±1.27 mm`/side) to clear the 5th pin tail cleanly.
+- **Brass tail-relief pockets:** Existing brass ballast relief pockets (`Z ≤ 4.20 mm` on Terminal under `Mill-Max 829`; `Z = 3.70 mm` on Pad under `Mill-Max 399`) widen by `+2.54 mm` in `X` (`±1.27 mm`/side) to clear the 5th pin tail cleanly. Per official Mill-Max datasheets, `829` tails extend `4.50 mm` (`.177"`) below the `Z = 10.17 mm` plunger centerline (`3.23 mm` below PCB top → **tail tip `Z = 5.67 mm`**, clearing the `Z ≤ 4.20 mm` Terminal brass pocket by **`+1.47 mm`**), and `399` tails extend `3.20 mm` (`.126"`) below PCB top (**tail tip `Z = 5.70 mm`**, clearing the `Z = 3.70 mm` Pad brass pocket by **`+2.00 mm`**).
 
 ---
 
