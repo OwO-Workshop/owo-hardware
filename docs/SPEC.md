@@ -196,6 +196,7 @@ Required v1 command capabilities:
 - `rgb.set`: Configure **Ambient RGB** underglow (`follow_avatar`, `breathe`, `pulse`, `solid`, `pad_sync`, `uwu_match`, `off`), RGB color/palette, animation speed, and brightness (clamped to the ≤150–200 mA current budget).
 - `asset.upload` / `asset.list` / `asset.delete`: Manage custom avatar packs and animations in Flash.
 - `config.get` / `config.set`: AMOLED brightness, **Ambient RGB** defaults, default idle state, optional Wi-Fi credentials.
+- `telemetry.state` *(optional configurator-subscribed event @ `20–30 Hz`; `0` overhead when disconnected)*: Lightweight state frames streaming live dock/undock (`DRV5032` Hall) state, active RGB/AMOLED state, and extensible fields for rotary dial angle and future modular OwO Hub body telemetry (joint angles, capacitive petting zones, IMU tilt, ToF gaze vectors) to the Web Configurator 3D Digital Twin.
 - `system.factory_wipe`: Execute full **Factory Wipe**.
 
 *(Note: `foley.play` and audio volume fields are dropped from v1 per `ADR-0010`.)*
@@ -210,6 +211,10 @@ Modeled directly after Wooting's no-install browser experience:
 - **Hosting:** Static web application hosted on **GitHub Pages** (built from `host/web/`).
 - **Transport:** Browser **WebSerial API** (for **OwO Terminal**) and **Vial WebHID** (for **OwO Pad**) in Chromium-based browsers.
 - **No on-device web server:** Zero captive portal, zero on-device HTML/JS serving on either **OwO Terminal** or **OwO Pad**.
+- **Embedded Real-Time 3D Digital Twin (Three.js, 60 FPS):** Interactive 3D viewer of the active OwO hardware (`OwO Terminal S1` + `OwO Pad`, plus future modular OwO Hub bodies) embedded directly inside the live configuration workspace:
+  - **Config → Twin & Hardware:** Live RGB **Diffuser Rim** color/mode edits, AMOLED **Avatar State** / **Status Card** previews, brightness sliders, and **OwO Pad** keymap tests update both the connected hardware (WebSerial / Vial WebHID) and the 3D model simultaneously.
+  - **Hardware → Twin (Live State Telemetry):** Physical **OwO Pad** key presses depress the corresponding 3D XDA keycap (`3.6 mm`), magnetic dock/undock (`DRV5032` Hall event) animates **OwO Pad** snapping/detaching in 3D, optional rotary dial turns spin the 3D dial, and any articulated Hub bodies (`OwO Luxo`, `Clockwork OwO`, `Mini R.O.B.`, etc.) mirror live joint angles, capacitive petting zones, IMU tilt, and ToF gaze vectors in real time over lightweight Wire Protocol `telemetry.state` frames.
+  - **Offline Preview Mode:** Even before plugging in USB-C, visitors on GitHub Pages can orbit and preview live configurations on the 3D Digital Twin.
 - **OwO Terminal capabilities:**
   - Live preview and customization of **Avatar States**, **Status Card** themes, and **Ambient RGB** underglow (**Avatar State** reactivity, static/animated presets, or **OwO Pad** / **UwU Stealth** coplanar RGB sync).
   - Upload and manage custom avatar packs/sprites; adjust AMOLED brightness and underglow brightness cap.
