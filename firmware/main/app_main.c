@@ -3,6 +3,7 @@
 
 #include "driver/gpio.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -17,6 +18,10 @@
 
 static const char *TAG = "owo_main";
 
+#define OWO_MAIN_LOOP_TICK_MS       5u
+#define OWO_RGB_ANIM_PERIOD_MS      33u /* ~30 Hz smooth breathe/pulse */
+#define OWO_WIPE_REBOOT_FLUSH_MS    50u
+
 static owo_protocol_engine_t s_engine;
 
 static uint32_t rt_now_ms(void *ctx) {
@@ -29,7 +34,6 @@ static bool rt_read_pad_docked(void *ctx) {
     if (OWO_PIN_DOCK_DET_N == OWO_PIN_NC) {
         return false;
     }
-    /* DRV5032FADBZR is active-LOW when OwO Pad magnet is docked. */
     return gpio_get_level((gpio_num_t)OWO_PIN_DOCK_DET_N) == 0;
 }
 
@@ -60,12 +64,18 @@ static owo_error_t rt_push_pixels(
 
 static void rt_apply_brightness(void *ctx, uint8_t brightness) {
     (void)ctx;
-    (void)rm690b0_qspi_set_brightness(brightness);
+    owo_error_t err = rm690b0_qspi_set_brightness(brightness);
+    if (err != OWO_OK) {
+        ESP_LOGW(TAG, "Apply AMOLED brightness failed: %s", owo_error_name(err));
+    }
 }
 
 static void rt_apply_rgb(void *ctx, const owo_rgb_frame_t *frame) {
     (void)ctx;
-    (void)sk6812_rmt_write_frame(frame, s_engine.config.rgb.cap_ma);
+    owo_error_t err = sk6812_rmt_write_frame(frame, s_engine.config.rgb.cap_ma);
+    if (err != OWO_OK) {
+        ESP_LOGW(TAG, "Apply RGB frame failed: %s", owo_error_name(err));
+    }
 }
 
 static void init_dock_sense_gpio(void) {
@@ -79,7 +89,9 @@ static void init_dock_sense_gpio(void) {
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type = GPIO_INTR_DISABLE,
     };
-    (void)gpio_config(&io);
+    if (gpio_config(&io) != ESP_OK) {
+        ESP_LOGW(TAG, "Failed to configure DOCK_DET_N GPIO");
+    }
 }
 
 void app_main(void) {
@@ -99,6 +111,14 @@ void app_main(void) {
         owo_config_set_stock_defaults(&loaded_cfg);
     }
 
+    /* Initialize display and RGB hardware BEFORE pushing initial loaded config. */
+    if (rm690b0_qspi_init(loaded_cfg.amoled_brightness) != OWO_OK) {
+        ESP_LOGE(TAG, "RM690B0 display init failed");
+    }
+    if (sk6812_rmt_init() != OWO_OK) {
+        ESP_LOGE(TAG, "SK6812MINI-E RMT init failed");
+    }
+
     owo_storage_port_t storage_port = storage_esp_drv_port(max98357_i2s_stop);
     owo_runtime_port_t runtime_port = {
         .ctx = NULL,
@@ -116,13 +136,10 @@ void app_main(void) {
     owo_protocol_engine_init(&s_engine, has_soft_start, &storage_port, &runtime_port);
     s_engine.config = loaded_cfg;
     owo_avatar_sm_init(&s_engine.avatar_sm, loaded_cfg.default_avatar);
+    if (owo_protocol_refresh_rgb(&s_engine, rt_now_ms(NULL)) != OWO_OK) {
+        ESP_LOGW(TAG, "Initial RGB refresh failed");
+    }
 
-    if (rm690b0_qspi_init(loaded_cfg.amoled_brightness) != OWO_OK) {
-        ESP_LOGE(TAG, "RM690B0 display init failed");
-    }
-    if (sk6812_rmt_init() != OWO_OK) {
-        ESP_LOGE(TAG, "SK6812MINI-E RMT init failed");
-    }
     if (max98357_i2s_init(&s_engine.audio_seq) != OWO_OK) {
         ESP_LOGE(TAG, "MAX98357A I2S init failed");
     }
@@ -134,6 +151,7 @@ void app_main(void) {
     static uint8_t wire_tx_buf[OWO_PROTOCOL_MAX_COBS_BYTES + 1u];
     bool was_connected = false;
     bool audio_enum_notified = false;
+    uint32_t last_rgb_tick_ms = rt_now_ms(NULL);
 
     while (true) {
         uint32_t now_ms = rt_now_ms(NULL);
@@ -141,13 +159,25 @@ void app_main(void) {
         /* Enable 3rd TPS2553DBVR audio soft-start strictly post-USB enumeration (ADR-0011). */
         if (!audio_enum_notified && usb_cdc_drv_is_enumerated()) {
             audio_enum_notified = true;
-            (void)owo_audio_sequencer_on_usb_enumerated(&s_engine.audio_seq, now_ms);
+            owo_error_t err = owo_audio_sequencer_on_usb_enumerated(&s_engine.audio_seq, now_ms);
+            if (err != OWO_OK) {
+                ESP_LOGW(TAG, "Audio soft-start start failed: %s", owo_error_name(err));
+            }
             max98357_i2s_sync_power_gpios(&s_engine.audio_seq);
         }
-        (void)owo_audio_sequencer_tick(&s_engine.audio_seq, now_ms);
-        max98357_i2s_sync_power_gpios(&s_engine.audio_seq);
+        if (owo_audio_sequencer_tick(&s_engine.audio_seq, now_ms) == OWO_OK) {
+            max98357_i2s_sync_power_gpios(&s_engine.audio_seq);
+        }
 
-        owo_avatar_sm_tick(&s_engine.avatar_sm, now_ms);
+        bool avatar_changed = owo_avatar_sm_tick(&s_engine.avatar_sm, now_ms);
+        bool animated_rgb = (s_engine.config.rgb.mode == OWO_RGB_MODE_BREATHE ||
+                             s_engine.config.rgb.mode == OWO_RGB_MODE_PULSE);
+        if (avatar_changed || (animated_rgb && (uint32_t)(now_ms - last_rgb_tick_ms) >= OWO_RGB_ANIM_PERIOD_MS)) {
+            last_rgb_tick_ms = now_ms;
+            if (owo_protocol_refresh_rgb(&s_engine, now_ms) != OWO_OK) {
+                ESP_LOGW(TAG, "Periodic RGB refresh failed");
+            }
+        }
 
         bool connected = usb_cdc_drv_is_connected();
         if (was_connected && !connected) {
@@ -159,33 +189,40 @@ void app_main(void) {
         for (size_t i = 0u; i < rx_len; i++) {
             size_t tx_len = 0u;
             bool has_resp = false;
-            if (owo_protocol_feed_byte(
-                    &s_engine,
-                    rx_buf[i],
-                    wire_tx_buf,
-                    sizeof(wire_tx_buf),
-                    &tx_len,
-                    &has_resp) == OWO_OK &&
-                has_resp) {
-                (void)usb_cdc_drv_write_flush(wire_tx_buf, tx_len);
+            owo_error_t feed_err = owo_protocol_feed_byte(
+                &s_engine, rx_buf[i], wire_tx_buf, sizeof(wire_tx_buf), &tx_len, &has_resp);
+            if (feed_err != OWO_OK) {
+                ESP_LOGW(TAG, "Protocol feed error: %s", owo_error_name(feed_err));
+            } else if (has_resp) {
+                owo_error_t tx_err = usb_cdc_drv_write_flush(wire_tx_buf, tx_len);
+                if (tx_err != OWO_OK) {
+                    ESP_LOGW(TAG, "USB CDC response write failed: %s", owo_error_name(tx_err));
+                }
+                if (s_engine.reboot_pending) {
+                    /* Reboot strictly AFTER ACK flush (docs/PROTOCOL.md §5.8). */
+                    vTaskDelay(pdMS_TO_TICKS(OWO_WIPE_REBOOT_FLUSH_MS));
+                    (void)rm690b0_qspi_power_off();
+                    esp_restart();
+                }
             }
         }
 
-        if (connected) {
+        /* Emit telemetry whenever explicitly subscribed (tolerant of WebSerial DTR quirks). */
+        if (s_engine.telemetry_enabled) {
             size_t evt_len = 0u;
             bool emitted = false;
-            if (owo_protocol_maybe_emit_telemetry(
-                    &s_engine,
-                    now_ms,
-                    wire_tx_buf,
-                    sizeof(wire_tx_buf),
-                    &evt_len,
-                    &emitted) == OWO_OK &&
-                emitted) {
-                (void)usb_cdc_drv_write_flush(wire_tx_buf, evt_len);
+            owo_error_t tel_err = owo_protocol_maybe_emit_telemetry(
+                &s_engine, now_ms, wire_tx_buf, sizeof(wire_tx_buf), &evt_len, &emitted);
+            if (tel_err != OWO_OK) {
+                ESP_LOGW(TAG, "Telemetry build error: %s", owo_error_name(tel_err));
+            } else if (emitted) {
+                owo_error_t tx_err = usb_cdc_drv_write_flush(wire_tx_buf, evt_len);
+                if (tx_err != OWO_OK) {
+                    ESP_LOGW(TAG, "USB CDC telemetry write failed: %s", owo_error_name(tx_err));
+                }
             }
         }
 
-        vTaskDelay(pdMS_TO_TICKS(5));
+        vTaskDelay(pdMS_TO_TICKS(OWO_MAIN_LOOP_TICK_MS));
     }
 }

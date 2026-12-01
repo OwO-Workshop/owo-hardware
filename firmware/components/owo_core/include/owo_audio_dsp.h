@@ -32,7 +32,7 @@ extern "C" {
 /** Soft-clip limiter threshold (linear full-scale fraction, ~-1.0 dBFS ceiling for 0% hard clip). */
 #define OWO_AUDIO_LIMITER_THRESHOLD 0.89125f
 
-/** Maximum uploaded Foley WAV file size in bytes (256 KiB). */
+/** Maximum uploaded asset / Foley WAV file size in bytes (256 KiB). */
 #define OWO_AUDIO_MAX_WAV_BYTES (256u * 1024u)
 
 /** 2nd-order Direct Form II Transposed biquad filter state (pure float math). */
@@ -44,8 +44,6 @@ typedef struct {
     float a2;
     float z1;
     float z2;
-    uint32_t sample_rate_hz;
-    float cutoff_hz;
 } owo_biquad_hpf_t;
 
 /** Audio power sequencing states for 3rd TPS2553DBVR + MAX98357AETE+T SD_MODE. */
@@ -61,7 +59,6 @@ typedef enum {
 typedef struct {
     owo_audio_power_state_t state;
     bool has_soft_start_switch;
-    bool usb_enumerated;
     uint32_t soft_start_begin_ms;
     bool rail_en_gpio_high;
     bool sd_mode_gpio_high;
@@ -79,7 +76,7 @@ typedef struct {
 
 /**
  * Designs a 2nd-order Butterworth high-pass biquad (Q = 1/sqrt(2)) at `cutoff_hz`.
- * Rejects invalid sample rates or cutoff >= Nyquist/2 with OWO_ERR_INVALID_ARG.
+ * Rejects NaN, invalid sample rates, or cutoff >= 0.45 * sample_rate with OWO_ERR_INVALID_ARG.
  */
 owo_error_t owo_biquad_hpf_init(
     owo_biquad_hpf_t *filter,
@@ -112,13 +109,15 @@ owo_error_t owo_audio_process_pcm16_block(
     bool muted);
 
 /**
- * Validates a RIFF/WAVE header for Foley clip playback/upload:
- * must be uncompressed PCM (format 1), 1-channel mono, 16-bit, supported sample rate
- * (16000, 22050, 24000, 44100, or 48000 Hz), and complete data chunk within `buffer_length`.
+ * Validates a RIFF/WAVE header prefix (`header_buf[0..header_buf_len)`) against the full file
+ * length `total_file_bytes` (which may exceed `header_buf_len` for streaming file/chunk reads).
+ * Enforces uncompressed PCM (format 1), mono (1 ch), 16-bit, supported sample rate
+ * (16000, 22050, 24000, 44100, or 48000 Hz), and complete data chunk within `total_file_bytes`.
  */
 owo_error_t owo_wav_parse_header(
-    const uint8_t *buffer,
-    size_t buffer_length,
+    const uint8_t *header_buf,
+    size_t header_buf_len,
+    size_t total_file_bytes,
     owo_wav_info_t *info_out);
 
 /** Initializes the 3rd TPS2553DBVR + MAX98357A sequencer safely with all outputs LOW. */

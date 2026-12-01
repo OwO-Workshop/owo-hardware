@@ -29,9 +29,9 @@ extern "C" {
 #define OWO_PROTOCOL_MAX_PAYLOAD_BYTES \
     (OWO_PROTOCOL_MAX_RAW_FRAME_BYTES - OWO_PROTOCOL_MIN_RAW_FRAME_BYTES)
 
-/** Maximum COBS-encoded byte count for a max raw frame (excluding trailing 0x00 delimiter). */
+/** Maximum COBS-encoded byte count for a max raw frame (canonical: N + ceil(N / 254) = 4113). */
 #define OWO_PROTOCOL_MAX_COBS_BYTES \
-    (OWO_PROTOCOL_MAX_RAW_FRAME_BYTES + (OWO_PROTOCOL_MAX_RAW_FRAME_BYTES / 254u) + 2u)
+    (OWO_PROTOCOL_MAX_RAW_FRAME_BYTES + ((OWO_PROTOCOL_MAX_RAW_FRAME_BYTES + 253u) / 254u))
 
 /** Packet delimiter byte on the USB CDC wire. */
 #define OWO_PROTOCOL_FRAME_DELIMITER 0x00u

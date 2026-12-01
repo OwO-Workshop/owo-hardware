@@ -21,13 +21,21 @@ extern "C" {
 #define OWO_RGB_CHANNEL_MAX_MA 20u
 
 /** Default software current cap in mA (ADR-0006: <=150-200 mA). */
+#ifdef CONFIG_OWO_RGB_DEFAULT_CAP_MA_CFG
+#define OWO_RGB_DEFAULT_CAP_MA ((uint16_t)CONFIG_OWO_RGB_DEFAULT_CAP_MA_CFG)
+#else
 #define OWO_RGB_DEFAULT_CAP_MA 180u
+#endif
 
 /** Minimum configurable RGB cap in mA. */
 #define OWO_RGB_MIN_CAP_MA 50u
 
 /** Hard absolute maximum RGB cap in mA (ADR-0006 hardware safety ceiling). */
 #define OWO_RGB_HARD_MAX_CAP_MA 200u
+
+_Static_assert(
+    OWO_RGB_DEFAULT_CAP_MA >= OWO_RGB_MIN_CAP_MA && OWO_RGB_DEFAULT_CAP_MA <= OWO_RGB_HARD_MAX_CAP_MA,
+    "OWO_RGB_DEFAULT_CAP_MA must stay inside [50, 200] mA (ADR-0006)");
 
 typedef enum {
     OWO_RGB_MODE_FOLLOW_AVATAR = 0,

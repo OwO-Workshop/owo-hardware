@@ -141,6 +141,10 @@ _Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_AUDIO_LRCLK), "AUDIO_LRCLK violates 
 _Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_AUDIO_DIN), "AUDIO_DIN violates ESP32-S3-N16R8 pin safety");
 _Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_AUDIO_SD_MODE), "AUDIO_SD_MODE violates ESP32-S3-N16R8 pin safety");
 _Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_AUDIO_PWR_EN), "AUDIO_PWR_EN violates ESP32-S3-N16R8 pin safety");
+_Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_USB_DN), "USB_DN violates ESP32-S3-N16R8 pin safety");
+_Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_USB_DP), "USB_DP violates ESP32-S3-N16R8 pin safety");
+_Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_UART0_TX), "UART0_TX violates ESP32-S3-N16R8 pin safety");
+_Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_UART0_RX), "UART0_RX violates ESP32-S3-N16R8 pin safety");
 
 /** Runtime snapshot of the compiled board pinout for validation tests. */
 typedef struct {

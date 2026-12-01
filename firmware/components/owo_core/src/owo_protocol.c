@@ -1,30 +1,47 @@
 #include "owo_protocol.h"
 
-#include <ctype.h>
 #include <errno.h>
-#include <limits.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "owo_pins.h"
 
-#define OWO_JSON_MAX_RESP_BYTES 2048u
-#define OWO_UPLOAD_MAX_CHUNK_RAW_BYTES 2048u
-#define OWO_UPLOAD_MAX_B64_CHARS 2800u
+#define OWO_MS_PER_SECOND 1000u
+#define OWO_PERCENT_MAX 100
+#define OWO_BRIGHTNESS_MAX 255
+#define OWO_PIXEL_FLAG_FLUSH 0x01u
 
-/* --- Minimal strict top-level JSON scanner (zero heap, depth-aware) --- */
+/* --- Minimal strict top-level JSON scanner (zero heap, full-object validated) --- */
 
 typedef struct {
     const char *start;
     size_t len;
 } json_slice_t;
 
+typedef struct {
+    owo_protocol_engine_t *engine;
+    uint16_t seq;
+    const char *json;
+    size_t json_len;
+    uint8_t *wire_out;
+    size_t wire_cap;
+    size_t *wire_len_out;
+} cmd_ctx_t;
+
 static const char *skip_ws(const char *p, const char *end) {
     while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) {
         p++;
     }
     return p;
+}
+
+static int hex_val(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+    if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+    return -1;
 }
 
 static bool skip_json_string(const char **cursor, const char *end) {
@@ -34,11 +51,15 @@ static bool skip_json_string(const char **cursor, const char *end) {
     }
     p++;
     while (p < end) {
+        unsigned char uc = (unsigned char)*p;
+        if (uc < 0x20u) {
+            return false; /* Unescaped control chars are invalid JSON. */
+        }
         if (*p == '\\') {
-            p += 2;
-            if (p > end) {
+            if (end - p < 2) {
                 return false;
             }
+            p += 2;
             continue;
         }
         if (*p == '"') {
@@ -50,44 +71,96 @@ static bool skip_json_string(const char **cursor, const char *end) {
     return false;
 }
 
+static bool skip_json_value(const char **cursor, const char *end);
+
+static bool skip_json_array(const char **cursor, const char *end) {
+    const char *p = *cursor;
+    if (p >= end || *p != '[') {
+        return false;
+    }
+    p = skip_ws(p + 1, end);
+    if (p < end && *p == ']') {
+        *cursor = p + 1;
+        return true;
+    }
+    while (p < end) {
+        if (!skip_json_value(&p, end)) {
+            return false;
+        }
+        p = skip_ws(p, end);
+        if (p >= end) {
+            return false;
+        }
+        if (*p == ']') {
+            *cursor = p + 1;
+            return true;
+        }
+        if (*p != ',') {
+            return false;
+        }
+        p = skip_ws(p + 1, end);
+    }
+    return false;
+}
+
+static bool skip_json_object(const char **cursor, const char *end) {
+    const char *p = *cursor;
+    if (p >= end || *p != '{') {
+        return false;
+    }
+    p = skip_ws(p + 1, end);
+    if (p < end && *p == '}') {
+        *cursor = p + 1;
+        return true;
+    }
+    while (p < end) {
+        if (!skip_json_string(&p, end)) {
+            return false;
+        }
+        p = skip_ws(p, end);
+        if (p >= end || *p != ':') {
+            return false;
+        }
+        p = skip_ws(p + 1, end);
+        if (!skip_json_value(&p, end)) {
+            return false;
+        }
+        p = skip_ws(p, end);
+        if (p >= end) {
+            return false;
+        }
+        if (*p == '}') {
+            *cursor = p + 1;
+            return true;
+        }
+        if (*p != ',') {
+            return false;
+        }
+        p = skip_ws(p + 1, end);
+    }
+    return false;
+}
+
 static bool skip_json_value(const char **cursor, const char *end) {
     const char *p = skip_ws(*cursor, end);
     if (p >= end) {
         return false;
     }
     if (*p == '"') {
-        if (!skip_json_string(&p, end)) {
-            return false;
-        }
+        if (!skip_json_string(&p, end)) return false;
         *cursor = p;
         return true;
     }
-    if (*p == '{' || *p == '[') {
-        char open = *p;
-        char close = (open == '{') ? '}' : ']';
-        int depth = 1;
-        p++;
-        while (p < end && depth > 0) {
-            if (*p == '"') {
-                if (!skip_json_string(&p, end)) {
-                    return false;
-                }
-                continue;
-            }
-            if (*p == open) {
-                depth++;
-            } else if (*p == close) {
-                depth--;
-            }
-            p++;
-        }
-        if (depth != 0) {
-            return false;
-        }
+    if (*p == '{') {
+        if (!skip_json_object(&p, end)) return false;
         *cursor = p;
         return true;
     }
-    /* Number, boolean, or null literal. */
+    if (*p == '[') {
+        if (!skip_json_array(&p, end)) return false;
+        *cursor = p;
+        return true;
+    }
     const char *start = p;
     while (p < end && *p != ',' && *p != '}' && *p != ']' &&
            *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') {
@@ -100,10 +173,16 @@ static bool skip_json_value(const char **cursor, const char *end) {
     return true;
 }
 
-/**
- * Finds a top-level key in a JSON object and returns its raw value slice.
- * Returns OWO_OK if found, OWO_ERR_NOT_FOUND if absent, OWO_ERR_FRAMING if JSON is malformed.
- */
+static bool json_validate_object(const char *json, size_t json_len) {
+    const char *p = skip_ws(json, json + json_len);
+    const char *end = json + json_len;
+    if (!skip_json_object(&p, end)) {
+        return false;
+    }
+    p = skip_ws(p, end);
+    return p == end;
+}
+
 static owo_error_t json_find_top_level(
     const char *json,
     size_t json_len,
@@ -114,20 +193,13 @@ static owo_error_t json_find_top_level(
     if (p >= end || *p != '{') {
         return OWO_ERR_FRAMING;
     }
-    p++;
+    p = skip_ws(p + 1, end);
+    if (p < end && *p == '}') {
+        return OWO_ERR_NOT_FOUND;
+    }
     size_t key_len = strlen(key);
 
     while (p < end) {
-        p = skip_ws(p, end);
-        if (p >= end) {
-            return OWO_ERR_FRAMING;
-        }
-        if (*p == '}') {
-            return OWO_ERR_NOT_FOUND;
-        }
-        if (*p != '"') {
-            return OWO_ERR_FRAMING;
-        }
         const char *k_start = p + 1;
         if (!skip_json_string(&p, end)) {
             return OWO_ERR_FRAMING;
@@ -139,7 +211,6 @@ static owo_error_t json_find_top_level(
             return OWO_ERR_FRAMING;
         }
         p = skip_ws(p + 1, end);
-
         const char *v_start = p;
         if (!skip_json_value(&p, end)) {
             return OWO_ERR_FRAMING;
@@ -157,7 +228,7 @@ static owo_error_t json_find_top_level(
             return OWO_ERR_FRAMING;
         }
         if (*p == ',') {
-            p++;
+            p = skip_ws(p + 1, end);
             continue;
         }
         if (*p == '}') {
@@ -168,8 +239,28 @@ static owo_error_t json_find_top_level(
     return OWO_ERR_FRAMING;
 }
 
+static bool encode_utf8_bmp(uint16_t cp, char *out, size_t out_cap, size_t *w_io) {
+    size_t w = *w_io;
+    if (cp <= 0x7Fu) {
+        if (w + 1u >= out_cap) return false;
+        out[w++] = (char)cp;
+    } else if (cp <= 0x7FFu) {
+        if (w + 2u >= out_cap) return false;
+        out[w++] = (char)(0xC0u | (cp >> 6u));
+        out[w++] = (char)(0x80u | (cp & 0x3Fu));
+    } else {
+        if (w + 3u >= out_cap) return false;
+        out[w++] = (char)(0xE0u | (cp >> 12u));
+        out[w++] = (char)(0x80u | ((cp >> 6u) & 0x3Fu));
+        out[w++] = (char)(0x80u | (cp & 0x3Fu));
+    }
+    *w_io = w;
+    return true;
+}
+
 static owo_error_t json_parse_string_slice(json_slice_t slice, char *out, size_t out_cap) {
-    if (slice.len < 2u || slice.start[0] != '"' || slice.start[slice.len - 1u] != '"') {
+    if (out == NULL || out_cap == 0u || slice.len < 2u ||
+        slice.start[0] != '"' || slice.start[slice.len - 1u] != '"') {
         return OWO_ERR_INVALID_ARG;
     }
     const char *p = slice.start + 1u;
@@ -186,10 +277,34 @@ static owo_error_t json_parse_string_slice(json_slice_t slice, char *out, size_t
                 case '"': c = '"'; break;
                 case '\\': c = '\\'; break;
                 case '/': c = '/'; break;
+                case 'b': c = '\b'; break;
+                case 'f': c = '\f'; break;
                 case 'n': c = '\n'; break;
                 case 'r': c = '\r'; break;
                 case 't': c = '\t'; break;
-                default: return OWO_ERR_INVALID_ARG;
+                case 'u': {
+                    if (end - p < 4) {
+                        return OWO_ERR_FRAMING;
+                    }
+                    int d0 = hex_val(p[0]);
+                    int d1 = hex_val(p[1]);
+                    int d2 = hex_val(p[2]);
+                    int d3 = hex_val(p[3]);
+                    if (d0 < 0 || d1 < 0 || d2 < 0 || d3 < 0) {
+                        return OWO_ERR_INVALID_ARG;
+                    }
+                    uint16_t cp = (uint16_t)((d0 << 12) | (d1 << 8) | (d2 << 4) | d3);
+                    if (cp == 0u) {
+                        return OWO_ERR_INVALID_ARG;
+                    }
+                    if (!encode_utf8_bmp(cp, out, out_cap, &w)) {
+                        return OWO_ERR_INVALID_ARG;
+                    }
+                    p += 4;
+                    continue;
+                }
+                default:
+                    return OWO_ERR_INVALID_ARG;
             }
         }
         if (w + 1u >= out_cap) {
@@ -211,9 +326,7 @@ static owo_error_t json_get_string(
     json_slice_t sl;
     owo_error_t err = json_find_top_level(json, json_len, key, &sl);
     if (err == OWO_ERR_NOT_FOUND) {
-        if (present_out != NULL) {
-            *present_out = false;
-        }
+        if (present_out != NULL) *present_out = false;
         return OWO_OK;
     }
     if (err != OWO_OK) {
@@ -223,24 +336,22 @@ static owo_error_t json_get_string(
     if (err != OWO_OK) {
         return err;
     }
-    if (present_out != NULL) {
-        *present_out = true;
-    }
+    if (present_out != NULL) *present_out = true;
     return OWO_OK;
 }
 
-static owo_error_t json_get_int(
+static owo_error_t json_get_int_range(
     const char *json,
     size_t json_len,
     const char *key,
+    int64_t min_val,
+    int64_t max_val,
     int64_t *val_out,
     bool *present_out) {
     json_slice_t sl;
     owo_error_t err = json_find_top_level(json, json_len, key, &sl);
     if (err == OWO_ERR_NOT_FOUND) {
-        if (present_out != NULL) {
-            *present_out = false;
-        }
+        if (present_out != NULL) *present_out = false;
         return OWO_OK;
     }
     if (err != OWO_OK) {
@@ -259,10 +370,11 @@ static owo_error_t json_get_int(
     if (errno != 0 || endptr == tmp || *endptr != '\0') {
         return OWO_ERR_INVALID_ARG;
     }
-    *val_out = (int64_t)parsed;
-    if (present_out != NULL) {
-        *present_out = true;
+    if ((int64_t)parsed < min_val || (int64_t)parsed > max_val) {
+        return OWO_ERR_INVALID_ARG;
     }
+    *val_out = (int64_t)parsed;
+    if (present_out != NULL) *present_out = true;
     return OWO_OK;
 }
 
@@ -275,9 +387,7 @@ static owo_error_t json_get_bool(
     json_slice_t sl;
     owo_error_t err = json_find_top_level(json, json_len, key, &sl);
     if (err == OWO_ERR_NOT_FOUND) {
-        if (present_out != NULL) {
-            *present_out = false;
-        }
+        if (present_out != NULL) *present_out = false;
         return OWO_OK;
     }
     if (err != OWO_OK) {
@@ -290,9 +400,7 @@ static owo_error_t json_get_bool(
     } else {
         return OWO_ERR_INVALID_ARG;
     }
-    if (present_out != NULL) {
-        *present_out = true;
-    }
+    if (present_out != NULL) *present_out = true;
     return OWO_OK;
 }
 
@@ -349,30 +457,70 @@ static owo_error_t base64_decode(
     return OWO_OK;
 }
 
+/* --- Checked response formatting & JSON string sanitization --- */
+
 static uint32_t engine_now_ms(const owo_protocol_engine_t *engine) {
-    if (engine->runtime.now_ms != NULL) {
-        return engine->runtime.now_ms(engine->runtime.ctx);
-    }
-    return 0u;
+    return (engine->runtime.now_ms != NULL) ? engine->runtime.now_ms(engine->runtime.ctx) : 0u;
 }
 
-static owo_error_t pack_json_response(
-    uint16_t seq,
-    const char *json_body,
-    uint8_t *wire_out,
-    size_t wire_cap,
-    size_t *wire_len_out) {
+static void json_escape_copy(const char *src, char *dst, size_t dst_cap) {
+    if (dst_cap == 0u) return;
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    size_t w = 0u;
+    for (const char *p = src; *p != '\0' && w + 2u < dst_cap; p++) {
+        unsigned char uc = (unsigned char)*p;
+        if (*p == '"' || *p == '\\') {
+            dst[w++] = '\\';
+            dst[w++] = *p;
+        } else if (uc < 0x20u) {
+            dst[w++] = '_';
+        } else {
+            dst[w++] = *p;
+        }
+    }
+    dst[w] = '\0';
+}
+
+static owo_error_t checked_append_fmt(char *buf, size_t cap, size_t *pos_io, const char *fmt, ...) {
+    if (*pos_io >= cap) {
+        return OWO_ERR_OVERFLOW;
+    }
+    va_list args;
+    va_start(args, fmt);
+    int n = vsnprintf(buf + *pos_io, cap - *pos_io, fmt, args);
+    va_end(args);
+    if (n < 0 || (size_t)n >= cap - *pos_io) {
+        return OWO_ERR_OVERFLOW;
+    }
+    *pos_io += (size_t)n;
+    return OWO_OK;
+}
+
+static owo_error_t pack_fmt_response(const cmd_ctx_t *ctx, const char *fmt, ...) {
+    char *buf = ctx->engine->resp_json_buf;
+    size_t cap = sizeof(ctx->engine->resp_json_buf);
+    va_list args;
+    va_start(args, fmt);
+    int n = vsnprintf(buf, cap, fmt, args);
+    va_end(args);
+    if (n < 0 || (size_t)n >= cap) {
+        return OWO_ERR_OVERFLOW;
+    }
     return owo_frame_pack_wire(
         OWO_FRAME_RESPONSE,
-        seq,
-        (const uint8_t *)json_body,
-        strlen(json_body),
-        wire_out,
-        wire_cap,
-        wire_len_out);
+        ctx->seq,
+        (const uint8_t *)buf,
+        (size_t)n,
+        ctx->wire_out,
+        ctx->wire_cap,
+        ctx->wire_len_out);
 }
 
 static owo_error_t pack_error_response(
+    owo_protocol_engine_t *engine,
     uint16_t seq,
     const char *cmd,
     owo_error_t err_code,
@@ -380,31 +528,27 @@ static owo_error_t pack_error_response(
     uint8_t *wire_out,
     size_t wire_cap,
     size_t *wire_len_out) {
-    char buf[512];
-    int n = snprintf(
-        buf,
-        sizeof(buf),
+    char safe_cmd[96];
+    char safe_detail[160];
+    json_escape_copy(cmd != NULL ? cmd : "frame", safe_cmd, sizeof(safe_cmd));
+    json_escape_copy(detail != NULL ? detail : "request failed", safe_detail, sizeof(safe_detail));
+
+    cmd_ctx_t ctx = {engine, seq, NULL, 0u, wire_out, wire_cap, wire_len_out};
+    return pack_fmt_response(
+        &ctx,
         "{\"ok\":false,\"cmd\":\"%s\",\"code\":%d,\"err\":\"%s\",\"message\":\"%s\"}",
-        cmd != NULL ? cmd : "frame",
+        safe_cmd,
         (int)err_code,
         owo_error_name(err_code),
-        detail != NULL ? detail : "request failed");
-    if (n < 0 || (size_t)n >= sizeof(buf)) {
-        return OWO_ERR_OVERFLOW;
-    }
-    return pack_json_response(seq, buf, wire_out, wire_cap, wire_len_out);
+        safe_detail);
 }
 
-static void refresh_rgb_output(owo_protocol_engine_t *engine) {
-    owo_rgb_color_t accent = owo_avatar_accent_color(engine->avatar_sm.current_state);
-    (void)owo_rgb_render_frame(
-        &engine->config.rgb,
-        accent,
-        engine_now_ms(engine),
-        &engine->last_rgb_frame);
-    if (engine->runtime.apply_rgb_frame != NULL) {
-        engine->runtime.apply_rgb_frame(engine->runtime.ctx, &engine->last_rgb_frame);
-    }
+static owo_error_t ctx_err(const cmd_ctx_t *ctx, const char *cmd, owo_error_t code, const char *msg) {
+    return pack_error_response(ctx->engine, ctx->seq, cmd, code, msg, ctx->wire_out, ctx->wire_cap, ctx->wire_len_out);
+}
+
+static owo_error_t format_rgb_hex_checked(owo_rgb_color_t color, char out[8]) {
+    return owo_rgb_format_hex_color(color, out, 8u);
 }
 
 static owo_error_t trigger_foley_clip(
@@ -439,688 +583,742 @@ static owo_error_t trigger_foley_clip(
     return OWO_OK;
 }
 
-static owo_error_t handle_json_command(
-    owo_protocol_engine_t *engine,
-    uint16_t seq,
-    const char *json,
-    size_t json_len,
-    uint8_t *wire_out,
-    size_t wire_cap,
-    size_t *wire_len_out) {
+/* --- Per-command handlers --- */
+
+static owo_error_t cmd_hello(const cmd_ctx_t *ctx, const char *cmd) {
+    return pack_fmt_response(
+        ctx,
+        "{\"ok\":true,\"cmd\":\"%s\",\"code\":0,\"protocol_version\":%u,"
+        "\"fw_version\":\"%s\",\"hw_rev\":\"%s\",\"board\":\"%s\","
+        "\"capabilities\":[\"display_rm690b0\",\"audio_max98357a_300hz_hpf\","
+        "\"rgb_sk6812_6x\",\"telemetry_state\",\"factory_wipe\"]}",
+        cmd,
+        (unsigned)OWO_PROTOCOL_VERSION_V1,
+        OWO_FIRMWARE_VERSION_STR,
+        OWO_HW_REV_STR,
+        OWO_BOARD_NAME);
+}
+
+static owo_error_t cmd_device_info(const cmd_ctx_t *ctx, const char *cmd) {
+    owo_protocol_engine_t *e = ctx->engine;
+    char rgb_hex[8];
+    owo_error_t err = format_rgb_hex_checked(e->config.rgb.color, rgb_hex);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, cmd, err, "rgb color format failed");
+    }
+    bool pad_docked = (e->runtime.read_pad_docked != NULL) ? e->runtime.read_pad_docked(e->runtime.ctx) : false;
+    uint32_t free_kb = (e->storage.free_storage_kb != NULL) ? e->storage.free_storage_kb(e->storage.ctx) : 0u;
+    size_t asset_count = 0u;
+    if (e->storage.list_assets != NULL) {
+        owo_asset_meta_t tmp[OWO_ASSET_MAX_LIST];
+        err = e->storage.list_assets(e->storage.ctx, tmp, OWO_ASSET_MAX_LIST, &asset_count);
+        if (err != OWO_OK) {
+            return ctx_err(ctx, cmd, err, "asset count query failed");
+        }
+    }
+    return pack_fmt_response(
+        ctx,
+        "{\"ok\":true,\"cmd\":\"%s\",\"code\":0,\"protocol_version\":%u,"
+        "\"fw_version\":\"%s\",\"hw_rev\":\"%s\",\"board\":\"%s\","
+        "\"display_width\":%u,\"display_height\":%u,"
+        "\"active_avatar\":\"%s\",\"card_active\":%s,"
+        "\"amoled_brightness\":%u,\"audio_volume\":%u,\"audio_muted\":%s,"
+        "\"audio_rail_ready\":%s,\"audio_hpf_hz\":%u,\"audio_gain_db\":%u,"
+        "\"rgb_mode\":\"%s\",\"rgb_color\":\"%s\",\"rgb_brightness\":%u,\"rgb_speed\":%u,"
+        "\"rgb_cap_ma\":%u,\"rgb_est_ma\":%u,\"pad_docked\":%s,"
+        "\"wifi_configured\":%s,\"user_asset_count\":%zu,"
+        "\"free_storage_kb\":%u,\"uptime_ms\":%u}",
+        cmd,
+        (unsigned)OWO_PROTOCOL_VERSION_V1,
+        OWO_FIRMWARE_VERSION_STR,
+        OWO_HW_REV_STR,
+        OWO_BOARD_NAME,
+        (unsigned)OWO_DISPLAY_WIDTH,
+        (unsigned)OWO_DISPLAY_HEIGHT,
+        owo_avatar_state_to_string(e->avatar_sm.current_state),
+        e->status_card.active ? "true" : "false",
+        (unsigned)e->config.amoled_brightness,
+        (unsigned)e->config.audio_volume,
+        e->config.audio_muted ? "true" : "false",
+        owo_audio_sequencer_is_ready(&e->audio_seq) ? "true" : "false",
+        (unsigned)OWO_AUDIO_HPF_CUTOFF_HZ,
+        (unsigned)OWO_AUDIO_HW_GAIN_DB,
+        owo_rgb_mode_to_string(e->config.rgb.mode),
+        rgb_hex,
+        (unsigned)e->config.rgb.brightness_percent,
+        (unsigned)e->config.rgb.speed_percent,
+        (unsigned)e->config.rgb.cap_ma,
+        (unsigned)e->last_rgb_frame.estimated_ma,
+        pad_docked ? "true" : "false",
+        e->config.wifi_configured ? "true" : "false",
+        asset_count,
+        (unsigned)free_kb,
+        (unsigned)engine_now_ms(e));
+}
+
+static owo_error_t cmd_avatar_set(const cmd_ctx_t *ctx) {
+    owo_protocol_engine_t *e = ctx->engine;
+    char state_str[24];
+    bool has_state = false;
+    owo_error_t err = json_get_string(ctx->json, ctx->json_len, "state", state_str, sizeof(state_str), &has_state);
+    if (err != OWO_OK || !has_state) {
+        return ctx_err(ctx, "avatar.set", OWO_ERR_INVALID_ARG, "missing state");
+    }
+    owo_avatar_state_t state = OWO_AVATAR_IDLE;
+    err = owo_avatar_state_from_string(state_str, &state);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "avatar.set", err, "invalid avatar state");
+    }
+
+    char subtitle[OWO_AVATAR_SUBTITLE_MAX + 1u] = "";
+    bool has_sub = false;
+    err = json_get_string(ctx->json, ctx->json_len, "subtitle", subtitle, sizeof(subtitle), &has_sub);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "avatar.set", err, "invalid subtitle");
+    }
+
+    int64_t duration_i64 = 0;
+    bool has_dur = false;
+    err = json_get_int_range(ctx->json, ctx->json_len, "duration_ms", 0, OWO_TIMER_MAX_DURATION_MS, &duration_i64, &has_dur);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "avatar.set", OWO_ERR_INVALID_ARG, "invalid duration_ms");
+    }
+
+    char foley_clip[OWO_ASSET_ID_MAX + 1u] = "";
+    bool has_foley = false;
+    err = json_get_string(ctx->json, ctx->json_len, "foley", foley_clip, sizeof(foley_clip), &has_foley);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "avatar.set", err, "invalid foley clip id");
+    }
+
+    /* Checks before effects (PROG-064): stage avatar transition before audio side effect. */
+    owo_avatar_sm_t next_sm = e->avatar_sm;
+    uint32_t now = engine_now_ms(e);
+    err = owo_avatar_sm_set(&next_sm, state, has_sub ? subtitle : NULL, has_dur ? (uint32_t)duration_i64 : 0u, now);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "avatar.set", err, "avatar transition failed");
+    }
+
+    bool foley_played = false;
+    if (has_foley && foley_clip[0] != '\0') {
+        err = trigger_foley_clip(e, foley_clip, e->config.audio_volume, &foley_played);
+        if (err != OWO_OK) {
+            return ctx_err(ctx, "avatar.set", err, "foley clip failed");
+        }
+    }
+
+    e->avatar_sm = next_sm;
+    (void)owo_protocol_refresh_rgb(e, now);
+    return pack_fmt_response(
+        ctx,
+        "{\"ok\":true,\"cmd\":\"avatar.set\",\"code\":0,\"active_avatar\":\"%s\",\"foley_played\":%s}",
+        owo_avatar_state_to_string(e->avatar_sm.current_state),
+        foley_played ? "true" : "false");
+}
+
+static owo_error_t cmd_anim_play(const cmd_ctx_t *ctx) {
+    owo_protocol_engine_t *e = ctx->engine;
+    char asset_id[OWO_ASSET_ID_MAX + 1u];
+    bool has_id = false;
+    owo_error_t err = json_get_string(ctx->json, ctx->json_len, "asset_id", asset_id, sizeof(asset_id), &has_id);
+    if (err != OWO_OK || !has_id || !owo_asset_id_is_valid(asset_id)) {
+        return ctx_err(ctx, "anim.play", OWO_ERR_INVALID_ARG, "invalid asset_id");
+    }
+    int64_t duration_i64 = 0;
+    bool has_dur = false;
+    err = json_get_int_range(ctx->json, ctx->json_len, "duration_ms", 0, OWO_TIMER_MAX_DURATION_MS, &duration_i64, &has_dur);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "anim.play", OWO_ERR_INVALID_ARG, "invalid duration_ms");
+    }
+    bool loop = false;
+    bool has_loop = false;
+    err = json_get_bool(ctx->json, ctx->json_len, "loop", &loop, &has_loop);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "anim.play", err, "invalid loop flag");
+    }
+    if (e->storage.asset_exists != NULL &&
+        !e->storage.asset_exists(e->storage.ctx, asset_id, OWO_ASSET_KIND_AVATAR)) {
+        return ctx_err(ctx, "anim.play", OWO_ERR_NOT_FOUND, "animation asset not found");
+    }
+    err = owo_avatar_sm_play_anim(&e->avatar_sm, asset_id, has_dur ? (uint32_t)duration_i64 : 0u, loop, engine_now_ms(e));
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "anim.play", err, "anim play failed");
+    }
+    return pack_fmt_response(ctx, "{\"ok\":true,\"cmd\":\"anim.play\",\"code\":0,\"asset_id\":\"%s\"}", asset_id);
+}
+
+static owo_error_t cmd_foley_play(const cmd_ctx_t *ctx) {
+    owo_protocol_engine_t *e = ctx->engine;
+    char clip_id[OWO_ASSET_ID_MAX + 1u];
+    bool has_clip = false;
+    owo_error_t err = json_get_string(ctx->json, ctx->json_len, "clip_id", clip_id, sizeof(clip_id), &has_clip);
+    if (err != OWO_OK || !has_clip) {
+        return ctx_err(ctx, "foley.play", OWO_ERR_INVALID_ARG, "missing clip_id");
+    }
+    int64_t vol_i64 = (int64_t)e->config.audio_volume;
+    bool has_vol = false;
+    err = json_get_int_range(ctx->json, ctx->json_len, "volume", 0, OWO_AUDIO_VOLUME_MAX, &vol_i64, &has_vol);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "foley.play", OWO_ERR_INVALID_ARG, "volume must be 0..100");
+    }
+    bool played = false;
+    err = trigger_foley_clip(e, clip_id, (uint8_t)vol_i64, &played);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "foley.play", err, "foley playback rejected");
+    }
+    return pack_fmt_response(
+        ctx,
+        "{\"ok\":true,\"cmd\":\"foley.play\",\"code\":0,\"clip_id\":\"%s\","
+        "\"played\":%s,\"muted\":%s,\"effective_volume\":%u}",
+        clip_id,
+        played ? "true" : "false",
+        e->config.audio_muted ? "true" : "false",
+        (unsigned)vol_i64);
+}
+
+static owo_error_t cmd_foley_stop(const cmd_ctx_t *ctx) {
+    owo_protocol_engine_t *e = ctx->engine;
+    if (e->runtime.stop_foley != NULL) {
+        e->runtime.stop_foley(e->runtime.ctx);
+    }
+    owo_error_t err = owo_audio_sequencer_end_playback(&e->audio_seq);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "foley.stop", err, "audio stop failed");
+    }
+    return pack_fmt_response(ctx, "{\"ok\":true,\"cmd\":\"foley.stop\",\"code\":0}");
+}
+
+static owo_error_t cmd_foley_mute(const cmd_ctx_t *ctx) {
+    owo_protocol_engine_t *e = ctx->engine;
+    bool muted = false;
+    bool has_muted = false;
+    owo_error_t err = json_get_bool(ctx->json, ctx->json_len, "muted", &muted, &has_muted);
+    if (err != OWO_OK || !has_muted) {
+        return ctx_err(ctx, "foley.mute", OWO_ERR_INVALID_ARG, "missing muted boolean");
+    }
+    /* Checks before effects (PROG-064): persist config copy before mutating state. */
+    owo_device_config_t next = e->config;
+    next.audio_muted = muted;
+    if (e->storage.save_config != NULL) {
+        err = e->storage.save_config(e->storage.ctx, &next);
+        if (err != OWO_OK) {
+            return ctx_err(ctx, "foley.mute", err, "failed saving mute state");
+        }
+    }
+    e->config.audio_muted = muted;
+    if (muted) {
+        if (e->runtime.stop_foley != NULL) {
+            e->runtime.stop_foley(e->runtime.ctx);
+        }
+        (void)owo_audio_sequencer_end_playback(&e->audio_seq);
+    }
+    return pack_fmt_response(ctx, "{\"ok\":true,\"cmd\":\"foley.mute\",\"code\":0,\"audio_muted\":%s}", muted ? "true" : "false");
+}
+
+static owo_error_t cmd_card_show(const cmd_ctx_t *ctx) {
+    owo_protocol_engine_t *e = ctx->engine;
+    char title[OWO_CARD_TITLE_MAX + 1u];
+    bool has_title = false;
+    owo_error_t err = json_get_string(ctx->json, ctx->json_len, "title", title, sizeof(title), &has_title);
+    if (err != OWO_OK || !has_title) {
+        return ctx_err(ctx, "card.show", OWO_ERR_INVALID_ARG, "missing title");
+    }
+    int64_t progress_i64 = -1;
+    bool has_progress = false;
+    err = json_get_int_range(ctx->json, ctx->json_len, "progress", -1, OWO_PERCENT_MAX, &progress_i64, &has_progress);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "card.show", OWO_ERR_INVALID_ARG, "progress must be -1..100");
+    }
+    owo_rgb_color_t accent = owo_avatar_accent_color(OWO_AVATAR_IDLE);
+    char accent_hex[16];
+    bool has_accent = false;
+    err = json_get_string(ctx->json, ctx->json_len, "accent", accent_hex, sizeof(accent_hex), &has_accent);
+    if (err != OWO_OK || (has_accent && owo_rgb_parse_hex_color(accent_hex, &accent) != OWO_OK)) {
+        return ctx_err(ctx, "card.show", OWO_ERR_INVALID_ARG, "invalid accent hex color");
+    }
+    char mono[OWO_CARD_MONO_MAX + 1u] = "";
+    bool has_mono = false;
+    err = json_get_string(ctx->json, ctx->json_len, "mono_snippet", mono, sizeof(mono), &has_mono);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "card.show", err, "invalid mono_snippet");
+    }
+
+    char line_bufs[OWO_CARD_MAX_LINES][OWO_CARD_LINE_MAX + 1u];
+    const char *line_ptrs[OWO_CARD_MAX_LINES];
+    size_t line_count = 0u;
+    json_slice_t lines_slice;
+    err = json_find_top_level(ctx->json, ctx->json_len, "lines", &lines_slice);
+    if (err == OWO_OK) {
+        if (lines_slice.len < 2u || lines_slice.start[0] != '[' || lines_slice.start[lines_slice.len - 1u] != ']') {
+            return ctx_err(ctx, "card.show", OWO_ERR_INVALID_ARG, "lines must be array");
+        }
+        const char *p = skip_ws(lines_slice.start + 1u, lines_slice.start + lines_slice.len - 1u);
+        const char *end = lines_slice.start + lines_slice.len - 1u;
+        while (p < end) {
+            const char *elem_start = p;
+            if (!skip_json_string(&p, end)) {
+                return ctx_err(ctx, "card.show", OWO_ERR_INVALID_ARG, "lines elements must be strings");
+            }
+            if (line_count >= OWO_CARD_MAX_LINES) {
+                return ctx_err(ctx, "card.show", OWO_ERR_INVALID_ARG, "too many card lines");
+            }
+            json_slice_t elem = {elem_start, (size_t)(p - elem_start)};
+            err = json_parse_string_slice(elem, line_bufs[line_count], sizeof(line_bufs[line_count]));
+            if (err != OWO_OK) {
+                return ctx_err(ctx, "card.show", err, "card line too long");
+            }
+            line_ptrs[line_count] = line_bufs[line_count];
+            line_count++;
+            p = skip_ws(p, end);
+            if (p < end) {
+                if (*p != ',') {
+                    return ctx_err(ctx, "card.show", OWO_ERR_FRAMING, "malformed lines array");
+                }
+                p = skip_ws(p + 1u, end);
+                if (p >= end) {
+                    return ctx_err(ctx, "card.show", OWO_ERR_FRAMING, "trailing comma in lines");
+                }
+            }
+        }
+    } else if (err != OWO_ERR_NOT_FOUND) {
+        return ctx_err(ctx, "card.show", err, "malformed json");
+    }
+
+    err = owo_status_card_set(&e->status_card, title, line_ptrs, line_count, (int32_t)progress_i64, accent, has_mono ? mono : NULL);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "card.show", err, "invalid status card");
+    }
+    return pack_fmt_response(ctx, "{\"ok\":true,\"cmd\":\"card.show\",\"code\":0,\"card_active\":true}");
+}
+
+static owo_error_t cmd_card_clear(const cmd_ctx_t *ctx) {
+    owo_status_card_clear(&ctx->engine->status_card);
+    return pack_fmt_response(
+        ctx,
+        "{\"ok\":true,\"cmd\":\"card.clear\",\"code\":0,\"card_active\":false,\"active_avatar\":\"%s\"}",
+        owo_avatar_state_to_string(ctx->engine->avatar_sm.current_state));
+}
+
+static owo_error_t cmd_rgb_set(const cmd_ctx_t *ctx) {
+    owo_protocol_engine_t *e = ctx->engine;
+    owo_rgb_config_t next_rgb = e->config.rgb;
+    char mode_str[24];
+    bool has_mode = false;
+    owo_error_t err = json_get_string(ctx->json, ctx->json_len, "mode", mode_str, sizeof(mode_str), &has_mode);
+    if (err != OWO_OK || !has_mode) {
+        return ctx_err(ctx, "rgb.set", OWO_ERR_INVALID_ARG, "missing rgb mode");
+    }
+    err = owo_rgb_mode_from_string(mode_str, &next_rgb.mode);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "rgb.set", err, "invalid rgb mode");
+    }
+
+    char color_hex[16];
+    bool has_color = false;
+    err = json_get_string(ctx->json, ctx->json_len, "color", color_hex, sizeof(color_hex), &has_color);
+    if (err != OWO_OK || (has_color && owo_rgb_parse_hex_color(color_hex, &next_rgb.color) != OWO_OK)) {
+        return ctx_err(ctx, "rgb.set", OWO_ERR_INVALID_ARG, "invalid rgb hex color");
+    }
+
+    int64_t bright_i64 = (int64_t)next_rgb.brightness_percent;
+    bool has_bright = false;
+    err = json_get_int_range(ctx->json, ctx->json_len, "brightness", 0, OWO_PERCENT_MAX, &bright_i64, &has_bright);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "rgb.set", OWO_ERR_INVALID_ARG, "brightness must be 0..100");
+    }
+    next_rgb.brightness_percent = (uint8_t)bright_i64;
+
+    int64_t speed_i64 = (int64_t)next_rgb.speed_percent;
+    bool has_speed = false;
+    err = json_get_int_range(ctx->json, ctx->json_len, "speed", 0, OWO_PERCENT_MAX, &speed_i64, &has_speed);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "rgb.set", OWO_ERR_INVALID_ARG, "speed must be 0..100");
+    }
+    next_rgb.speed_percent = (uint8_t)speed_i64;
+
+    e->config.rgb = next_rgb;
+    err = owo_protocol_refresh_rgb(e, engine_now_ms(e));
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "rgb.set", err, "rgb render failed");
+    }
+    char hex_out[8];
+    err = format_rgb_hex_checked(e->config.rgb.color, hex_out);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "rgb.set", err, "rgb hex format failed");
+    }
+    return pack_fmt_response(
+        ctx,
+        "{\"ok\":true,\"cmd\":\"rgb.set\",\"code\":0,\"rgb_mode\":\"%s\","
+        "\"rgb_color\":\"%s\",\"rgb_brightness\":%u,\"rgb_speed\":%u,\"rgb_cap_ma\":%u,"
+        "\"rgb_est_ma\":%u,\"clamped\":%s}",
+        owo_rgb_mode_to_string(e->config.rgb.mode),
+        hex_out,
+        (unsigned)e->config.rgb.brightness_percent,
+        (unsigned)e->config.rgb.speed_percent,
+        (unsigned)e->config.rgb.cap_ma,
+        (unsigned)e->last_rgb_frame.estimated_ma,
+        e->last_rgb_frame.was_clamped ? "true" : "false");
+}
+
+static owo_error_t cmd_asset_upload(const cmd_ctx_t *ctx) {
+    owo_protocol_engine_t *e = ctx->engine;
+    char asset_id[OWO_ASSET_ID_MAX + 1u];
+    char kind_str[24];
+    bool has_id = false, has_kind = false;
+    owo_error_t err = json_get_string(ctx->json, ctx->json_len, "asset_id", asset_id, sizeof(asset_id), &has_id);
+    if (err != OWO_OK || !has_id || !owo_asset_id_is_valid(asset_id)) {
+        return ctx_err(ctx, "asset.upload", OWO_ERR_INVALID_ARG, "invalid asset_id");
+    }
+    if (owo_foley_is_builtin_clip(asset_id)) {
+        return ctx_err(ctx, "asset.upload", OWO_ERR_INVALID_ARG, "cannot overwrite builtin clip");
+    }
+    err = json_get_string(ctx->json, ctx->json_len, "kind", kind_str, sizeof(kind_str), &has_kind);
+    if (err != OWO_OK || !has_kind) {
+        return ctx_err(ctx, "asset.upload", OWO_ERR_INVALID_ARG, "missing asset kind");
+    }
+    owo_asset_kind_t kind;
+    if (strcmp(kind_str, "avatar") == 0) {
+        kind = OWO_ASSET_KIND_AVATAR;
+    } else if (strcmp(kind_str, "foley_wav") == 0) {
+        kind = OWO_ASSET_KIND_FOLEY_WAV;
+    } else {
+        return ctx_err(ctx, "asset.upload", OWO_ERR_UNSUPPORTED_FORMAT, "unsupported asset kind");
+    }
+
+    int64_t offset_i64 = 0, total_i64 = 0;
+    bool has_off = false, has_tot = false;
+    err = json_get_int_range(ctx->json, ctx->json_len, "offset", 0, (int64_t)OWO_AUDIO_MAX_WAV_BYTES, &offset_i64, &has_off);
+    if (err != OWO_OK || !has_off) {
+        return ctx_err(ctx, "asset.upload", OWO_ERR_INVALID_ARG, "invalid offset");
+    }
+    err = json_get_int_range(ctx->json, ctx->json_len, "total_size", INT64_MIN, INT64_MAX, &total_i64, &has_tot);
+    if (err != OWO_OK || !has_tot || total_i64 <= 0) {
+        return ctx_err(ctx, "asset.upload", OWO_ERR_INVALID_ARG, "total_size must be positive");
+    }
+    if (total_i64 > (int64_t)OWO_AUDIO_MAX_WAV_BYTES) {
+        return ctx_err(ctx, "asset.upload", OWO_ERR_PAYLOAD_TOO_LARGE, "asset exceeds 256 KiB limit");
+    }
+
+    bool is_final = false;
+    bool has_final = false;
+    err = json_get_bool(ctx->json, ctx->json_len, "final", &is_final, &has_final);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "asset.upload", err, "invalid final flag");
+    }
+
+    bool has_data = false;
+    err = json_get_string(ctx->json, ctx->json_len, "data_b64", e->upload_b64_buf, sizeof(e->upload_b64_buf), &has_data);
+    if (err != OWO_OK || !has_data) {
+        return ctx_err(ctx, "asset.upload", OWO_ERR_INVALID_ARG, "missing or oversized data_b64");
+    }
+
+    size_t chunk_len = 0u;
+    err = base64_decode(e->upload_b64_buf, strlen(e->upload_b64_buf), e->upload_raw_buf, sizeof(e->upload_raw_buf), &chunk_len);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "asset.upload", err, "invalid base64 data");
+    }
+    if ((uint64_t)offset_i64 + (uint64_t)chunk_len > (uint64_t)total_i64) {
+        return ctx_err(ctx, "asset.upload", OWO_ERR_OVERFLOW, "chunk exceeds total_size");
+    }
+    if (is_final && ((uint64_t)offset_i64 + (uint64_t)chunk_len != (uint64_t)total_i64)) {
+        return ctx_err(ctx, "asset.upload", OWO_ERR_FRAMING, "final chunk does not match total_size");
+    }
+    /* Validate WAV header on chunk 0 for BOTH single-chunk and multi-chunk Foley uploads. */
+    if (kind == OWO_ASSET_KIND_FOLEY_WAV && offset_i64 == 0) {
+        owo_wav_info_t wav_info;
+        err = owo_wav_parse_header(e->upload_raw_buf, chunk_len, (size_t)total_i64, &wav_info);
+        if (err != OWO_OK) {
+            return ctx_err(ctx, "asset.upload", err, "invalid mono 16-bit PCM WAV");
+        }
+    }
+    if (e->storage.write_asset_chunk != NULL) {
+        err = e->storage.write_asset_chunk(
+            e->storage.ctx,
+            asset_id,
+            kind,
+            (uint32_t)offset_i64,
+            (uint32_t)total_i64,
+            e->upload_raw_buf,
+            chunk_len,
+            is_final);
+        if (err != OWO_OK) {
+            return ctx_err(ctx, "asset.upload", err, "asset write failed");
+        }
+    }
+    return pack_fmt_response(
+        ctx,
+        "{\"ok\":true,\"cmd\":\"asset.upload\",\"code\":0,\"asset_id\":\"%s\","
+        "\"bytes_written\":%zu,\"complete\":%s}",
+        asset_id,
+        chunk_len,
+        is_final ? "true" : "false");
+}
+
+static owo_error_t cmd_asset_list(const cmd_ctx_t *ctx) {
+    owo_protocol_engine_t *e = ctx->engine;
+    owo_asset_meta_t items[OWO_ASSET_MAX_LIST];
+    size_t count = 0u;
+    if (e->storage.list_assets != NULL) {
+        owo_error_t err = e->storage.list_assets(e->storage.ctx, items, OWO_ASSET_MAX_LIST, &count);
+        if (err != OWO_OK) {
+            return ctx_err(ctx, "asset.list", err, "asset list failed");
+        }
+    }
+    char *buf = e->resp_json_buf;
+    size_t cap = sizeof(e->resp_json_buf);
+    size_t pos = 0u;
+    owo_error_t err = checked_append_fmt(buf, cap, &pos, "{\"ok\":true,\"cmd\":\"asset.list\",\"code\":0,\"assets\":[");
+    for (size_t i = 0u; err == OWO_OK && i < count; i++) {
+        err = checked_append_fmt(
+            buf,
+            cap,
+            &pos,
+            "%s{\"asset_id\":\"%s\",\"kind\":\"%s\",\"size\":%u}",
+            (i > 0u) ? "," : "",
+            items[i].asset_id,
+            (items[i].kind == OWO_ASSET_KIND_FOLEY_WAV) ? "foley_wav" : "avatar",
+            (unsigned)items[i].size_bytes);
+    }
+    if (err == OWO_OK) {
+        err = checked_append_fmt(buf, cap, &pos, "]}");
+    }
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "asset.list", OWO_ERR_OVERFLOW, "asset list exceeded response buffer");
+    }
+    return owo_frame_pack_wire(
+        OWO_FRAME_RESPONSE, ctx->seq, (const uint8_t *)buf, pos, ctx->wire_out, ctx->wire_cap, ctx->wire_len_out);
+}
+
+static owo_error_t cmd_asset_delete(const cmd_ctx_t *ctx) {
+    owo_protocol_engine_t *e = ctx->engine;
+    char asset_id[OWO_ASSET_ID_MAX + 1u];
+    bool has_id = false;
+    owo_error_t err = json_get_string(ctx->json, ctx->json_len, "asset_id", asset_id, sizeof(asset_id), &has_id);
+    if (err != OWO_OK || !has_id || !owo_asset_id_is_valid(asset_id)) {
+        return ctx_err(ctx, "asset.delete", OWO_ERR_INVALID_ARG, "invalid asset_id");
+    }
+    if (e->storage.delete_asset != NULL) {
+        err = e->storage.delete_asset(e->storage.ctx, asset_id);
+        if (err != OWO_OK) {
+            return ctx_err(ctx, "asset.delete", err, "asset delete failed");
+        }
+    }
+    return pack_fmt_response(ctx, "{\"ok\":true,\"cmd\":\"asset.delete\",\"code\":0,\"asset_id\":\"%s\"}", asset_id);
+}
+
+static owo_error_t cmd_config(const cmd_ctx_t *ctx, const char *cmd, bool is_set) {
+    owo_protocol_engine_t *e = ctx->engine;
+    if (is_set) {
+        owo_device_config_t next = e->config;
+        int64_t i64 = 0;
+        bool present = false;
+        owo_error_t err = OWO_OK;
+
+        err = json_get_int_range(ctx->json, ctx->json_len, "amoled_brightness", 0, OWO_BRIGHTNESS_MAX, &i64, &present);
+        if (err != OWO_OK) return ctx_err(ctx, cmd, OWO_ERR_INVALID_ARG, "amoled_brightness must be 0..255");
+        if (present) next.amoled_brightness = (uint8_t)i64;
+
+        err = json_get_int_range(ctx->json, ctx->json_len, "audio_volume", 0, OWO_AUDIO_VOLUME_MAX, &i64, &present);
+        if (err != OWO_OK) return ctx_err(ctx, cmd, OWO_ERR_INVALID_ARG, "audio_volume must be 0..100");
+        if (present) next.audio_volume = (uint8_t)i64;
+
+        bool bval = false;
+        err = json_get_bool(ctx->json, ctx->json_len, "audio_muted", &bval, &present);
+        if (err != OWO_OK) return ctx_err(ctx, cmd, err, "invalid audio_muted");
+        if (present) next.audio_muted = bval;
+
+        err = json_get_int_range(ctx->json, ctx->json_len, "rgb_brightness", 0, OWO_PERCENT_MAX, &i64, &present);
+        if (err != OWO_OK) return ctx_err(ctx, cmd, OWO_ERR_INVALID_ARG, "rgb_brightness must be 0..100");
+        if (present) next.rgb.brightness_percent = (uint8_t)i64;
+
+        err = json_get_int_range(ctx->json, ctx->json_len, "rgb_speed", 0, OWO_PERCENT_MAX, &i64, &present);
+        if (err != OWO_OK) return ctx_err(ctx, cmd, OWO_ERR_INVALID_ARG, "rgb_speed must be 0..100");
+        if (present) next.rgb.speed_percent = (uint8_t)i64;
+
+        err = json_get_int_range(ctx->json, ctx->json_len, "rgb_cap_ma", OWO_RGB_MIN_CAP_MA, OWO_RGB_HARD_MAX_CAP_MA, &i64, &present);
+        if (err != OWO_OK) return ctx_err(ctx, cmd, OWO_ERR_INVALID_ARG, "rgb_cap_ma must be 50..200");
+        if (present) next.rgb.cap_ma = (uint16_t)i64;
+
+        char tmp_str[24];
+        err = json_get_string(ctx->json, ctx->json_len, "rgb_mode", tmp_str, sizeof(tmp_str), &present);
+        if (err != OWO_OK || (present && owo_rgb_mode_from_string(tmp_str, &next.rgb.mode) != OWO_OK)) {
+            return ctx_err(ctx, cmd, OWO_ERR_INVALID_ARG, "invalid rgb_mode");
+        }
+
+        err = json_get_string(ctx->json, ctx->json_len, "rgb_color", tmp_str, sizeof(tmp_str), &present);
+        if (err != OWO_OK || (present && owo_rgb_parse_hex_color(tmp_str, &next.rgb.color) != OWO_OK)) {
+            return ctx_err(ctx, cmd, OWO_ERR_INVALID_ARG, "invalid rgb_color");
+        }
+
+        err = json_get_string(ctx->json, ctx->json_len, "default_avatar", tmp_str, sizeof(tmp_str), &present);
+        if (err != OWO_OK || (present && owo_avatar_state_from_string(tmp_str, &next.default_avatar) != OWO_OK)) {
+            return ctx_err(ctx, cmd, OWO_ERR_INVALID_ARG, "invalid default_avatar");
+        }
+
+        err = json_get_bool(ctx->json, ctx->json_len, "wifi_enabled", &bval, &present);
+        if (err != OWO_OK) return ctx_err(ctx, cmd, err, "invalid wifi_enabled");
+        if (present) next.wifi_enabled = bval;
+
+        /* Optional write-only Wi-Fi credentials (SPEC.md §9-10; never returned in config.get). */
+        char wifi_ssid[OWO_WIFI_SSID_MAX + 1u] = "";
+        char wifi_pass[OWO_WIFI_PASSWORD_MAX + 1u] = "";
+        bool has_ssid = false, has_pass = false;
+        err = json_get_string(ctx->json, ctx->json_len, "wifi_ssid", wifi_ssid, sizeof(wifi_ssid), &has_ssid);
+        if (err != OWO_OK) return ctx_err(ctx, cmd, OWO_ERR_INVALID_ARG, "invalid wifi_ssid");
+        err = json_get_string(ctx->json, ctx->json_len, "wifi_password", wifi_pass, sizeof(wifi_pass), &has_pass);
+        if (err != OWO_OK) return ctx_err(ctx, cmd, OWO_ERR_INVALID_ARG, "invalid wifi_password");
+        if (has_pass && !has_ssid) {
+            return ctx_err(ctx, cmd, OWO_ERR_INVALID_ARG, "wifi_password requires wifi_ssid");
+        }
+
+        err = owo_config_validate(&next);
+        if (err != OWO_OK) {
+            return ctx_err(ctx, cmd, err, "config validation failed");
+        }
+        if (has_ssid) {
+            if (wifi_ssid[0] == '\0') {
+                if (e->storage.erase_wifi_creds != NULL) {
+                    err = e->storage.erase_wifi_creds(e->storage.ctx);
+                    if (err != OWO_OK) return ctx_err(ctx, cmd, err, "wifi credential clear failed");
+                }
+                next.wifi_configured = false;
+                next.wifi_enabled = false;
+            } else {
+                if (e->storage.save_wifi_creds != NULL) {
+                    err = e->storage.save_wifi_creds(e->storage.ctx, wifi_ssid, has_pass ? wifi_pass : "");
+                    if (err != OWO_OK) return ctx_err(ctx, cmd, err, "wifi credential save failed");
+                }
+                next.wifi_configured = true;
+            }
+        }
+        if (e->storage.save_config != NULL) {
+            err = e->storage.save_config(e->storage.ctx, &next);
+            if (err != OWO_OK) {
+                return ctx_err(ctx, cmd, err, "config save failed");
+            }
+        }
+
+        e->config = next;
+        e->avatar_sm.default_state = next.default_avatar;
+        if (next.audio_muted) {
+            if (e->runtime.stop_foley != NULL) {
+                e->runtime.stop_foley(e->runtime.ctx);
+            }
+            (void)owo_audio_sequencer_end_playback(&e->audio_seq);
+        }
+        if (e->runtime.apply_amoled_brightness != NULL) {
+            e->runtime.apply_amoled_brightness(e->runtime.ctx, next.amoled_brightness);
+        }
+        (void)owo_protocol_refresh_rgb(e, engine_now_ms(e));
+    }
+
+    char hex_out[8];
+    owo_error_t fmt_err = format_rgb_hex_checked(e->config.rgb.color, hex_out);
+    if (fmt_err != OWO_OK) {
+        return ctx_err(ctx, cmd, fmt_err, "rgb color format failed");
+    }
+    return pack_fmt_response(
+        ctx,
+        "{\"ok\":true,\"cmd\":\"%s\",\"code\":0,\"amoled_brightness\":%u,"
+        "\"audio_volume\":%u,\"audio_muted\":%s,\"rgb_mode\":\"%s\","
+        "\"rgb_color\":\"%s\",\"rgb_brightness\":%u,\"rgb_speed\":%u,\"rgb_cap_ma\":%u,"
+        "\"default_avatar\":\"%s\",\"wifi_enabled\":%s,\"wifi_configured\":%s}",
+        cmd,
+        (unsigned)e->config.amoled_brightness,
+        (unsigned)e->config.audio_volume,
+        e->config.audio_muted ? "true" : "false",
+        owo_rgb_mode_to_string(e->config.rgb.mode),
+        hex_out,
+        (unsigned)e->config.rgb.brightness_percent,
+        (unsigned)e->config.rgb.speed_percent,
+        (unsigned)e->config.rgb.cap_ma,
+        owo_avatar_state_to_string(e->config.default_avatar),
+        e->config.wifi_enabled ? "true" : "false",
+        e->config.wifi_configured ? "true" : "false");
+}
+
+static owo_error_t cmd_telemetry_subscribe(const cmd_ctx_t *ctx) {
+    owo_protocol_engine_t *e = ctx->engine;
+    bool enabled = false;
+    bool has_en = false;
+    owo_error_t err = json_get_bool(ctx->json, ctx->json_len, "enabled", &enabled, &has_en);
+    if (err != OWO_OK || !has_en) {
+        return ctx_err(ctx, "telemetry.subscribe", OWO_ERR_INVALID_ARG, "missing enabled boolean");
+    }
+    int64_t rate_i64 = OWO_TELEMETRY_DEFAULT_RATE_HZ;
+    bool has_rate = false;
+    err = json_get_int_range(
+        ctx->json, ctx->json_len, "rate_hz",
+        enabled ? (int64_t)OWO_TELEMETRY_MIN_RATE_HZ : 0,
+        (int64_t)OWO_TELEMETRY_MAX_RATE_HZ,
+        &rate_i64,
+        &has_rate);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "telemetry.subscribe", OWO_ERR_INVALID_ARG, "rate_hz must be 1..30");
+    }
+    e->telemetry_enabled = enabled;
+    e->telemetry_rate_hz = enabled ? (uint8_t)rate_i64 : 0u;
+    e->telemetry_has_emitted = false;
+    e->last_telemetry_ms = 0u;
+    return pack_fmt_response(
+        ctx,
+        "{\"ok\":true,\"cmd\":\"telemetry.subscribe\",\"code\":0,\"enabled\":%s,\"rate_hz\":%u}",
+        enabled ? "true" : "false",
+        (unsigned)e->telemetry_rate_hz);
+}
+
+static owo_error_t cmd_factory_wipe(const cmd_ctx_t *ctx) {
+    owo_protocol_engine_t *e = ctx->engine;
+    char confirm[32] = "";
+    bool has_confirm = false;
+    owo_error_t err = json_get_string(ctx->json, ctx->json_len, "confirm", confirm, sizeof(confirm), &has_confirm);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "system.factory_wipe", OWO_ERR_CONFIRMATION_REQUIRED, "confirm must equal FACTORY_WIPE");
+    }
+    const char *failed_step = NULL;
+    err = owo_factory_wipe_execute(has_confirm ? confirm : NULL, &e->config, &e->storage, &failed_step);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "system.factory_wipe", err, failed_step != NULL ? failed_step : "factory wipe failed");
+    }
+    owo_avatar_sm_init(&e->avatar_sm, e->config.default_avatar);
+    owo_status_card_clear(&e->status_card);
+    e->telemetry_enabled = false;
+    e->telemetry_has_emitted = false;
+    e->reboot_pending = true;
+    (void)owo_protocol_refresh_rgb(e, engine_now_ms(e));
+    return pack_fmt_response(ctx, "{\"ok\":true,\"cmd\":\"system.factory_wipe\",\"code\":0,\"rebooting\":true}");
+}
+
+static owo_error_t handle_json_command(const cmd_ctx_t *ctx) {
+    if (!json_validate_object(ctx->json, ctx->json_len)) {
+        return ctx_err(ctx, "frame", OWO_ERR_FRAMING, "malformed json object");
+    }
     char cmd[48];
     bool has_cmd = false;
-    owo_error_t err = json_get_string(json, json_len, "cmd", cmd, sizeof(cmd), &has_cmd);
+    owo_error_t err = json_get_string(ctx->json, ctx->json_len, "cmd", cmd, sizeof(cmd), &has_cmd);
     if (err != OWO_OK || !has_cmd) {
-        return pack_error_response(
-            seq, "frame", (err != OWO_OK) ? err : OWO_ERR_INVALID_ARG,
-            "missing or invalid cmd field", wire_out, wire_cap, wire_len_out);
+        return ctx_err(ctx, "frame", (err != OWO_OK) ? err : OWO_ERR_INVALID_ARG, "missing or invalid cmd field");
     }
 
-    char resp[OWO_JSON_MAX_RESP_BYTES];
+    if (strcmp(cmd, "hello") == 0 || strcmp(cmd, "device.ping") == 0) return cmd_hello(ctx, cmd);
+    if (strcmp(cmd, "device.info") == 0 || strcmp(cmd, "info") == 0) return cmd_device_info(ctx, cmd);
+    if (strcmp(cmd, "avatar.set") == 0) return cmd_avatar_set(ctx);
+    if (strcmp(cmd, "anim.play") == 0) return cmd_anim_play(ctx);
+    if (strcmp(cmd, "foley.play") == 0) return cmd_foley_play(ctx);
+    if (strcmp(cmd, "foley.stop") == 0) return cmd_foley_stop(ctx);
+    if (strcmp(cmd, "foley.mute") == 0) return cmd_foley_mute(ctx);
+    if (strcmp(cmd, "card.show") == 0) return cmd_card_show(ctx);
+    if (strcmp(cmd, "card.clear") == 0) return cmd_card_clear(ctx);
+    if (strcmp(cmd, "rgb.set") == 0) return cmd_rgb_set(ctx);
+    if (strcmp(cmd, "asset.upload") == 0) return cmd_asset_upload(ctx);
+    if (strcmp(cmd, "asset.list") == 0) return cmd_asset_list(ctx);
+    if (strcmp(cmd, "asset.delete") == 0) return cmd_asset_delete(ctx);
+    if (strcmp(cmd, "config.get") == 0) return cmd_config(ctx, cmd, false);
+    if (strcmp(cmd, "config.set") == 0) return cmd_config(ctx, cmd, true);
+    if (strcmp(cmd, "telemetry.subscribe") == 0) return cmd_telemetry_subscribe(ctx);
+    if (strcmp(cmd, "system.factory_wipe") == 0) return cmd_factory_wipe(ctx);
 
-    /* --- hello / device.ping --- */
-    if (strcmp(cmd, "hello") == 0 || strcmp(cmd, "device.ping") == 0) {
-        snprintf(
-            resp,
-            sizeof(resp),
-            "{\"ok\":true,\"cmd\":\"%s\",\"code\":0,\"protocol_version\":%u,"
-            "\"fw_version\":\"%s\",\"hw_rev\":\"%s\","
-            "\"capabilities\":[\"display_rm690b0\",\"audio_max98357a_300hz_hpf\","
-            "\"rgb_sk6812_6x\",\"telemetry_state\",\"factory_wipe\"]}",
-            cmd,
-            (unsigned)OWO_PROTOCOL_VERSION_V1,
-            OWO_FIRMWARE_VERSION_STR,
-            OWO_HW_REV_STR);
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    /* --- device.info / info --- */
-    if (strcmp(cmd, "device.info") == 0 || strcmp(cmd, "info") == 0) {
-        char rgb_hex[8];
-        (void)owo_rgb_format_hex_color(engine->config.rgb.color, rgb_hex, sizeof(rgb_hex));
-        bool pad_docked = (engine->runtime.read_pad_docked != NULL)
-                              ? engine->runtime.read_pad_docked(engine->runtime.ctx)
-                              : false;
-        uint32_t free_kb = (engine->storage.free_storage_kb != NULL)
-                               ? engine->storage.free_storage_kb(engine->storage.ctx)
-                               : 0u;
-        size_t asset_count = 0u;
-        if (engine->storage.list_assets != NULL) {
-            owo_asset_meta_t tmp[OWO_ASSET_MAX_LIST];
-            (void)engine->storage.list_assets(engine->storage.ctx, tmp, OWO_ASSET_MAX_LIST, &asset_count);
-        }
-        snprintf(
-            resp,
-            sizeof(resp),
-            "{\"ok\":true,\"cmd\":\"%s\",\"code\":0,\"protocol_version\":%u,"
-            "\"fw_version\":\"%s\",\"hw_rev\":\"%s\","
-            "\"display_width\":%u,\"display_height\":%u,"
-            "\"active_avatar\":\"%s\",\"card_active\":%s,"
-            "\"amoled_brightness\":%u,\"audio_volume\":%u,\"audio_muted\":%s,"
-            "\"audio_rail_ready\":%s,\"audio_hpf_hz\":300,\"audio_gain_db\":%u,"
-            "\"rgb_mode\":\"%s\",\"rgb_color\":\"%s\",\"rgb_brightness\":%u,"
-            "\"rgb_cap_ma\":%u,\"rgb_est_ma\":%u,\"pad_docked\":%s,"
-            "\"wifi_configured\":%s,\"user_asset_count\":%zu,"
-            "\"free_storage_kb\":%u,\"uptime_ms\":%u}",
-            cmd,
-            (unsigned)OWO_PROTOCOL_VERSION_V1,
-            OWO_FIRMWARE_VERSION_STR,
-            OWO_HW_REV_STR,
-            (unsigned)OWO_DISPLAY_WIDTH,
-            (unsigned)OWO_DISPLAY_HEIGHT,
-            owo_avatar_state_to_string(engine->avatar_sm.current_state),
-            engine->status_card.active ? "true" : "false",
-            (unsigned)engine->config.amoled_brightness,
-            (unsigned)engine->config.audio_volume,
-            engine->config.audio_muted ? "true" : "false",
-            owo_audio_sequencer_is_ready(&engine->audio_seq) ? "true" : "false",
-            (unsigned)OWO_AUDIO_HW_GAIN_DB,
-            owo_rgb_mode_to_string(engine->config.rgb.mode),
-            rgb_hex,
-            (unsigned)engine->config.rgb.brightness_percent,
-            (unsigned)engine->config.rgb.cap_ma,
-            (unsigned)engine->last_rgb_frame.estimated_ma,
-            pad_docked ? "true" : "false",
-            engine->config.wifi_configured ? "true" : "false",
-            asset_count,
-            (unsigned)free_kb,
-            (unsigned)engine_now_ms(engine));
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    /* --- avatar.set --- */
-    if (strcmp(cmd, "avatar.set") == 0) {
-        char state_str[24];
-        bool has_state = false;
-        err = json_get_string(json, json_len, "state", state_str, sizeof(state_str), &has_state);
-        if (err != OWO_OK || !has_state) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "missing state", wire_out, wire_cap, wire_len_out);
-        }
-        owo_avatar_state_t state = OWO_AVATAR_IDLE;
-        err = owo_avatar_state_from_string(state_str, &state);
-        if (err != OWO_OK) {
-            return pack_error_response(seq, cmd, err, "invalid avatar state", wire_out, wire_cap, wire_len_out);
-        }
-
-        char subtitle[OWO_AVATAR_SUBTITLE_MAX + 1u] = "";
-        bool has_sub = false;
-        err = json_get_string(json, json_len, "subtitle", subtitle, sizeof(subtitle), &has_sub);
-        if (err != OWO_OK) {
-            return pack_error_response(seq, cmd, err, "invalid subtitle", wire_out, wire_cap, wire_len_out);
-        }
-
-        int64_t duration_i64 = 0;
-        bool has_dur = false;
-        err = json_get_int(json, json_len, "duration_ms", &duration_i64, &has_dur);
-        if (err != OWO_OK || (has_dur && (duration_i64 < 0 || duration_i64 > UINT32_MAX))) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "invalid duration_ms", wire_out, wire_cap, wire_len_out);
-        }
-
-        char foley_clip[OWO_ASSET_ID_MAX + 1u] = "";
-        bool has_foley = false;
-        err = json_get_string(json, json_len, "foley", foley_clip, sizeof(foley_clip), &has_foley);
-        if (err != OWO_OK) {
-            return pack_error_response(seq, cmd, err, "invalid foley clip id", wire_out, wire_cap, wire_len_out);
-        }
-
-        bool foley_played = false;
-        if (has_foley && foley_clip[0] != '\0') {
-            err = trigger_foley_clip(engine, foley_clip, engine->config.audio_volume, &foley_played);
-            if (err != OWO_OK) {
-                return pack_error_response(seq, cmd, err, "foley clip failed", wire_out, wire_cap, wire_len_out);
-            }
-        }
-
-        err = owo_avatar_sm_set(
-            &engine->avatar_sm,
-            state,
-            has_sub ? subtitle : NULL,
-            has_dur ? (uint32_t)duration_i64 : 0u,
-            engine_now_ms(engine));
-        if (err != OWO_OK) {
-            return pack_error_response(seq, cmd, err, "avatar transition failed", wire_out, wire_cap, wire_len_out);
-        }
-        refresh_rgb_output(engine);
-        snprintf(
-            resp,
-            sizeof(resp),
-            "{\"ok\":true,\"cmd\":\"avatar.set\",\"code\":0,\"active_avatar\":\"%s\",\"foley_played\":%s}",
-            owo_avatar_state_to_string(engine->avatar_sm.current_state),
-            foley_played ? "true" : "false");
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    /* --- anim.play --- */
-    if (strcmp(cmd, "anim.play") == 0) {
-        char asset_id[OWO_ASSET_ID_MAX + 1u];
-        bool has_id = false;
-        err = json_get_string(json, json_len, "asset_id", asset_id, sizeof(asset_id), &has_id);
-        if (err != OWO_OK || !has_id) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "missing asset_id", wire_out, wire_cap, wire_len_out);
-        }
-        int64_t duration_i64 = 0;
-        bool has_dur = false;
-        err = json_get_int(json, json_len, "duration_ms", &duration_i64, &has_dur);
-        if (err != OWO_OK || (has_dur && (duration_i64 < 0 || duration_i64 > UINT32_MAX))) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "invalid duration_ms", wire_out, wire_cap, wire_len_out);
-        }
-        bool loop = false;
-        bool has_loop = false;
-        err = json_get_bool(json, json_len, "loop", &loop, &has_loop);
-        if (err != OWO_OK) {
-            return pack_error_response(seq, cmd, err, "invalid loop flag", wire_out, wire_cap, wire_len_out);
-        }
-        err = owo_avatar_sm_play_anim(
-            &engine->avatar_sm,
-            asset_id,
-            has_dur ? (uint32_t)duration_i64 : 0u,
-            loop,
-            engine_now_ms(engine));
-        if (err != OWO_OK) {
-            return pack_error_response(seq, cmd, err, "invalid anim asset_id", wire_out, wire_cap, wire_len_out);
-        }
-        snprintf(resp, sizeof(resp), "{\"ok\":true,\"cmd\":\"anim.play\",\"code\":0,\"asset_id\":\"%s\"}", asset_id);
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    /* --- foley.play --- */
-    if (strcmp(cmd, "foley.play") == 0) {
-        char clip_id[OWO_ASSET_ID_MAX + 1u];
-        bool has_clip = false;
-        err = json_get_string(json, json_len, "clip_id", clip_id, sizeof(clip_id), &has_clip);
-        if (err != OWO_OK || !has_clip) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "missing clip_id", wire_out, wire_cap, wire_len_out);
-        }
-        int64_t vol_i64 = (int64_t)engine->config.audio_volume;
-        bool has_vol = false;
-        err = json_get_int(json, json_len, "volume", &vol_i64, &has_vol);
-        if (err != OWO_OK || vol_i64 < 0 || vol_i64 > OWO_AUDIO_VOLUME_MAX) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "volume must be 0..100", wire_out, wire_cap, wire_len_out);
-        }
-        bool played = false;
-        err = trigger_foley_clip(engine, clip_id, (uint8_t)vol_i64, &played);
-        if (err != OWO_OK) {
-            return pack_error_response(seq, cmd, err, "foley playback rejected", wire_out, wire_cap, wire_len_out);
-        }
-        snprintf(
-            resp,
-            sizeof(resp),
-            "{\"ok\":true,\"cmd\":\"foley.play\",\"code\":0,\"clip_id\":\"%s\","
-            "\"played\":%s,\"muted\":%s,\"effective_volume\":%u}",
-            clip_id,
-            played ? "true" : "false",
-            engine->config.audio_muted ? "true" : "false",
-            (unsigned)vol_i64);
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    /* --- foley.stop --- */
-    if (strcmp(cmd, "foley.stop") == 0) {
-        if (engine->runtime.stop_foley != NULL) {
-            engine->runtime.stop_foley(engine->runtime.ctx);
-        }
-        (void)owo_audio_sequencer_end_playback(&engine->audio_seq);
-        snprintf(resp, sizeof(resp), "{\"ok\":true,\"cmd\":\"foley.stop\",\"code\":0}");
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    /* --- foley.mute --- */
-    if (strcmp(cmd, "foley.mute") == 0) {
-        bool muted = false;
-        bool has_muted = false;
-        err = json_get_bool(json, json_len, "muted", &muted, &has_muted);
-        if (err != OWO_OK || !has_muted) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "missing muted boolean", wire_out, wire_cap, wire_len_out);
-        }
-        engine->config.audio_muted = muted;
-        if (muted && engine->runtime.stop_foley != NULL) {
-            engine->runtime.stop_foley(engine->runtime.ctx);
-        }
-        if (engine->storage.save_config != NULL) {
-            err = engine->storage.save_config(engine->storage.ctx, &engine->config);
-            if (err != OWO_OK) {
-                return pack_error_response(seq, cmd, err, "failed saving mute state", wire_out, wire_cap, wire_len_out);
-            }
-        }
-        snprintf(resp, sizeof(resp), "{\"ok\":true,\"cmd\":\"foley.mute\",\"code\":0,\"audio_muted\":%s}", muted ? "true" : "false");
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    /* --- card.show --- */
-    if (strcmp(cmd, "card.show") == 0) {
-        char title[OWO_CARD_TITLE_MAX + 1u];
-        bool has_title = false;
-        err = json_get_string(json, json_len, "title", title, sizeof(title), &has_title);
-        if (err != OWO_OK || !has_title) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "missing title", wire_out, wire_cap, wire_len_out);
-        }
-        int64_t progress_i64 = -1;
-        bool has_progress = false;
-        err = json_get_int(json, json_len, "progress", &progress_i64, &has_progress);
-        if (err != OWO_OK || progress_i64 < -1 || progress_i64 > 100) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "progress must be -1..100", wire_out, wire_cap, wire_len_out);
-        }
-        owo_rgb_color_t accent = owo_avatar_accent_color(OWO_AVATAR_IDLE);
-        char accent_hex[16];
-        bool has_accent = false;
-        err = json_get_string(json, json_len, "accent", accent_hex, sizeof(accent_hex), &has_accent);
-        if (err != OWO_OK || (has_accent && owo_rgb_parse_hex_color(accent_hex, &accent) != OWO_OK)) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "invalid accent hex color", wire_out, wire_cap, wire_len_out);
-        }
-        char mono[OWO_CARD_MONO_MAX + 1u] = "";
-        bool has_mono = false;
-        err = json_get_string(json, json_len, "mono_snippet", mono, sizeof(mono), &has_mono);
-        if (err != OWO_OK) {
-            return pack_error_response(seq, cmd, err, "invalid mono_snippet", wire_out, wire_cap, wire_len_out);
-        }
-
-        char line_bufs[OWO_CARD_MAX_LINES][OWO_CARD_LINE_MAX + 1u];
-        const char *line_ptrs[OWO_CARD_MAX_LINES];
-        size_t line_count = 0u;
-        json_slice_t lines_slice;
-        err = json_find_top_level(json, json_len, "lines", &lines_slice);
-        if (err == OWO_OK) {
-            if (lines_slice.len < 2u || lines_slice.start[0] != '[' ||
-                lines_slice.start[lines_slice.len - 1u] != ']') {
-                return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "lines must be array", wire_out, wire_cap, wire_len_out);
-            }
-            const char *p = lines_slice.start + 1u;
-            const char *end = lines_slice.start + lines_slice.len - 1u;
-            while (p < end) {
-                p = skip_ws(p, end);
-                if (p >= end) break;
-                const char *elem_start = p;
-                if (!skip_json_string(&p, end)) {
-                    return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "lines elements must be strings", wire_out, wire_cap, wire_len_out);
-                }
-                if (line_count >= OWO_CARD_MAX_LINES) {
-                    return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "too many card lines", wire_out, wire_cap, wire_len_out);
-                }
-                json_slice_t elem = {elem_start, (size_t)(p - elem_start)};
-                err = json_parse_string_slice(elem, line_bufs[line_count], sizeof(line_bufs[line_count]));
-                if (err != OWO_OK) {
-                    return pack_error_response(seq, cmd, err, "card line too long", wire_out, wire_cap, wire_len_out);
-                }
-                line_ptrs[line_count] = line_bufs[line_count];
-                line_count++;
-                p = skip_ws(p, end);
-                if (p < end) {
-                    if (*p != ',') {
-                        return pack_error_response(seq, cmd, OWO_ERR_FRAMING, "malformed lines array", wire_out, wire_cap, wire_len_out);
-                    }
-                    p++;
-                }
-            }
-        } else if (err != OWO_ERR_NOT_FOUND) {
-            return pack_error_response(seq, cmd, err, "malformed json", wire_out, wire_cap, wire_len_out);
-        }
-
-        err = owo_status_card_set(
-            &engine->status_card,
-            title,
-            line_ptrs,
-            line_count,
-            (int32_t)progress_i64,
-            accent,
-            has_mono ? mono : NULL);
-        if (err != OWO_OK) {
-            return pack_error_response(seq, cmd, err, "invalid status card", wire_out, wire_cap, wire_len_out);
-        }
-        snprintf(resp, sizeof(resp), "{\"ok\":true,\"cmd\":\"card.show\",\"code\":0,\"card_active\":true}");
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    /* --- card.clear --- */
-    if (strcmp(cmd, "card.clear") == 0) {
-        owo_status_card_clear(&engine->status_card);
-        snprintf(
-            resp,
-            sizeof(resp),
-            "{\"ok\":true,\"cmd\":\"card.clear\",\"code\":0,\"card_active\":false,\"active_avatar\":\"%s\"}",
-            owo_avatar_state_to_string(engine->avatar_sm.current_state));
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    /* --- rgb.set --- */
-    if (strcmp(cmd, "rgb.set") == 0) {
-        owo_rgb_config_t next_rgb = engine->config.rgb;
-        char mode_str[24];
-        bool has_mode = false;
-        err = json_get_string(json, json_len, "mode", mode_str, sizeof(mode_str), &has_mode);
-        if (err != OWO_OK || !has_mode) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "missing rgb mode", wire_out, wire_cap, wire_len_out);
-        }
-        err = owo_rgb_mode_from_string(mode_str, &next_rgb.mode);
-        if (err != OWO_OK) {
-            return pack_error_response(seq, cmd, err, "invalid rgb mode", wire_out, wire_cap, wire_len_out);
-        }
-
-        char color_hex[16];
-        bool has_color = false;
-        err = json_get_string(json, json_len, "color", color_hex, sizeof(color_hex), &has_color);
-        if (err != OWO_OK || (has_color && owo_rgb_parse_hex_color(color_hex, &next_rgb.color) != OWO_OK)) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "invalid rgb hex color", wire_out, wire_cap, wire_len_out);
-        }
-
-        int64_t bright_i64 = (int64_t)next_rgb.brightness_percent;
-        bool has_bright = false;
-        err = json_get_int(json, json_len, "brightness", &bright_i64, &has_bright);
-        if (err != OWO_OK || bright_i64 < 0 || bright_i64 > 100) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "brightness must be 0..100", wire_out, wire_cap, wire_len_out);
-        }
-        next_rgb.brightness_percent = (uint8_t)bright_i64;
-
-        int64_t speed_i64 = (int64_t)next_rgb.speed_percent;
-        bool has_speed = false;
-        err = json_get_int(json, json_len, "speed", &speed_i64, &has_speed);
-        if (err != OWO_OK || speed_i64 < 0 || speed_i64 > 100) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "speed must be 0..100", wire_out, wire_cap, wire_len_out);
-        }
-        next_rgb.speed_percent = (uint8_t)speed_i64;
-
-        engine->config.rgb = next_rgb;
-        refresh_rgb_output(engine);
-        char hex_out[8];
-        (void)owo_rgb_format_hex_color(engine->config.rgb.color, hex_out, sizeof(hex_out));
-        snprintf(
-            resp,
-            sizeof(resp),
-            "{\"ok\":true,\"cmd\":\"rgb.set\",\"code\":0,\"rgb_mode\":\"%s\","
-            "\"rgb_color\":\"%s\",\"rgb_brightness\":%u,\"rgb_cap_ma\":%u,"
-            "\"rgb_est_ma\":%u,\"clamped\":%s}",
-            owo_rgb_mode_to_string(engine->config.rgb.mode),
-            hex_out,
-            (unsigned)engine->config.rgb.brightness_percent,
-            (unsigned)engine->config.rgb.cap_ma,
-            (unsigned)engine->last_rgb_frame.estimated_ma,
-            engine->last_rgb_frame.was_clamped ? "true" : "false");
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    /* --- asset.upload --- */
-    if (strcmp(cmd, "asset.upload") == 0) {
-        char asset_id[OWO_ASSET_ID_MAX + 1u];
-        char kind_str[24];
-        bool has_id = false, has_kind = false;
-        err = json_get_string(json, json_len, "asset_id", asset_id, sizeof(asset_id), &has_id);
-        if (err != OWO_OK || !has_id || !owo_asset_id_is_valid(asset_id)) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "invalid asset_id", wire_out, wire_cap, wire_len_out);
-        }
-        err = json_get_string(json, json_len, "kind", kind_str, sizeof(kind_str), &has_kind);
-        if (err != OWO_OK || !has_kind) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "missing asset kind", wire_out, wire_cap, wire_len_out);
-        }
-        owo_asset_kind_t kind;
-        if (strcmp(kind_str, "avatar") == 0) {
-            kind = OWO_ASSET_KIND_AVATAR;
-        } else if (strcmp(kind_str, "foley_wav") == 0) {
-            kind = OWO_ASSET_KIND_FOLEY_WAV;
-        } else {
-            return pack_error_response(seq, cmd, OWO_ERR_UNSUPPORTED_FORMAT, "unsupported asset kind", wire_out, wire_cap, wire_len_out);
-        }
-
-        int64_t offset_i64 = 0, total_i64 = 0;
-        bool has_off = false, has_tot = false;
-        err = json_get_int(json, json_len, "offset", &offset_i64, &has_off);
-        if (err != OWO_OK || !has_off || offset_i64 < 0 || offset_i64 > (int64_t)OWO_AUDIO_MAX_WAV_BYTES) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "invalid offset", wire_out, wire_cap, wire_len_out);
-        }
-        err = json_get_int(json, json_len, "total_size", &total_i64, &has_tot);
-        if (err != OWO_OK || !has_tot || total_i64 <= 0 || total_i64 > (int64_t)OWO_AUDIO_MAX_WAV_BYTES) {
-            return pack_error_response(seq, cmd, OWO_ERR_PAYLOAD_TOO_LARGE, "invalid total_size", wire_out, wire_cap, wire_len_out);
-        }
-
-        bool is_final = false;
-        bool has_final = false;
-        err = json_get_bool(json, json_len, "final", &is_final, &has_final);
-        if (err != OWO_OK) {
-            return pack_error_response(seq, cmd, err, "invalid final flag", wire_out, wire_cap, wire_len_out);
-        }
-
-        static char b64_buf[OWO_UPLOAD_MAX_B64_CHARS];
-        bool has_data = false;
-        err = json_get_string(json, json_len, "data_b64", b64_buf, sizeof(b64_buf), &has_data);
-        if (err != OWO_OK || !has_data) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "missing or oversized data_b64", wire_out, wire_cap, wire_len_out);
-        }
-
-        uint8_t raw_chunk[OWO_UPLOAD_MAX_CHUNK_RAW_BYTES];
-        size_t chunk_len = 0u;
-        err = base64_decode(b64_buf, strlen(b64_buf), raw_chunk, sizeof(raw_chunk), &chunk_len);
-        if (err != OWO_OK) {
-            return pack_error_response(seq, cmd, err, "invalid base64 data", wire_out, wire_cap, wire_len_out);
-        }
-        if ((uint64_t)offset_i64 + (uint64_t)chunk_len > (uint64_t)total_i64) {
-            return pack_error_response(seq, cmd, OWO_ERR_OVERFLOW, "chunk exceeds total_size", wire_out, wire_cap, wire_len_out);
-        }
-        if (kind == OWO_ASSET_KIND_FOLEY_WAV && offset_i64 == 0 && is_final) {
-            owo_wav_info_t wav_info;
-            err = owo_wav_parse_header(raw_chunk, chunk_len, &wav_info);
-            if (err != OWO_OK) {
-                return pack_error_response(seq, cmd, err, "invalid mono 16-bit PCM WAV", wire_out, wire_cap, wire_len_out);
-            }
-        }
-        if (engine->storage.write_asset_chunk != NULL) {
-            err = engine->storage.write_asset_chunk(
-                engine->storage.ctx,
-                asset_id,
-                kind,
-                (uint32_t)offset_i64,
-                (uint32_t)total_i64,
-                raw_chunk,
-                chunk_len,
-                is_final);
-            if (err != OWO_OK) {
-                return pack_error_response(seq, cmd, err, "asset write failed", wire_out, wire_cap, wire_len_out);
-            }
-        }
-        snprintf(
-            resp,
-            sizeof(resp),
-            "{\"ok\":true,\"cmd\":\"asset.upload\",\"code\":0,\"asset_id\":\"%s\","
-            "\"bytes_written\":%zu,\"complete\":%s}",
-            asset_id,
-            chunk_len,
-            is_final ? "true" : "false");
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    /* --- asset.list --- */
-    if (strcmp(cmd, "asset.list") == 0) {
-        owo_asset_meta_t items[OWO_ASSET_MAX_LIST];
-        size_t count = 0u;
-        if (engine->storage.list_assets != NULL) {
-            err = engine->storage.list_assets(engine->storage.ctx, items, OWO_ASSET_MAX_LIST, &count);
-            if (err != OWO_OK) {
-                return pack_error_response(seq, cmd, err, "asset list failed", wire_out, wire_cap, wire_len_out);
-            }
-        }
-        size_t pos = (size_t)snprintf(resp, sizeof(resp), "{\"ok\":true,\"cmd\":\"asset.list\",\"code\":0,\"assets\":[");
-        for (size_t i = 0u; i < count && pos + 128u < sizeof(resp); i++) {
-            pos += (size_t)snprintf(
-                resp + pos,
-                sizeof(resp) - pos,
-                "%s{\"asset_id\":\"%s\",\"kind\":\"%s\",\"size\":%u}",
-                (i > 0u) ? "," : "",
-                items[i].asset_id,
-                (items[i].kind == OWO_ASSET_KIND_FOLEY_WAV) ? "foley_wav" : "avatar",
-                (unsigned)items[i].size_bytes);
-        }
-        snprintf(resp + pos, sizeof(resp) - pos, "]}");
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    /* --- asset.delete --- */
-    if (strcmp(cmd, "asset.delete") == 0) {
-        char asset_id[OWO_ASSET_ID_MAX + 1u];
-        bool has_id = false;
-        err = json_get_string(json, json_len, "asset_id", asset_id, sizeof(asset_id), &has_id);
-        if (err != OWO_OK || !has_id || !owo_asset_id_is_valid(asset_id)) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "invalid asset_id", wire_out, wire_cap, wire_len_out);
-        }
-        if (engine->storage.delete_asset != NULL) {
-            err = engine->storage.delete_asset(engine->storage.ctx, asset_id);
-            if (err != OWO_OK) {
-                return pack_error_response(seq, cmd, err, "asset delete failed", wire_out, wire_cap, wire_len_out);
-            }
-        }
-        snprintf(resp, sizeof(resp), "{\"ok\":true,\"cmd\":\"asset.delete\",\"code\":0,\"asset_id\":\"%s\"}", asset_id);
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    /* --- config.get / config.set --- */
-    if (strcmp(cmd, "config.get") == 0 || strcmp(cmd, "config.set") == 0) {
-        if (strcmp(cmd, "config.set") == 0) {
-            /* Checks before effects (PROG-064): stage edits in a copy and validate atomically. */
-            owo_device_config_t next = engine->config;
-            int64_t i64 = 0;
-            bool present = false;
-
-            err = json_get_int(json, json_len, "amoled_brightness", &i64, &present);
-            if (err != OWO_OK || (present && (i64 < 0 || i64 > 255))) {
-                return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "amoled_brightness must be 0..255", wire_out, wire_cap, wire_len_out);
-            }
-            if (present) next.amoled_brightness = (uint8_t)i64;
-
-            err = json_get_int(json, json_len, "audio_volume", &i64, &present);
-            if (err != OWO_OK || (present && (i64 < 0 || i64 > OWO_AUDIO_VOLUME_MAX))) {
-                return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "audio_volume must be 0..100", wire_out, wire_cap, wire_len_out);
-            }
-            if (present) next.audio_volume = (uint8_t)i64;
-
-            bool bval = false;
-            err = json_get_bool(json, json_len, "audio_muted", &bval, &present);
-            if (err != OWO_OK) {
-                return pack_error_response(seq, cmd, err, "invalid audio_muted", wire_out, wire_cap, wire_len_out);
-            }
-            if (present) next.audio_muted = bval;
-
-            err = json_get_int(json, json_len, "rgb_brightness", &i64, &present);
-            if (err != OWO_OK || (present && (i64 < 0 || i64 > 100))) {
-                return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "rgb_brightness must be 0..100", wire_out, wire_cap, wire_len_out);
-            }
-            if (present) next.rgb.brightness_percent = (uint8_t)i64;
-
-            err = json_get_int(json, json_len, "rgb_cap_ma", &i64, &present);
-            if (err != OWO_OK || (present && (i64 < OWO_RGB_MIN_CAP_MA || i64 > OWO_RGB_HARD_MAX_CAP_MA))) {
-                return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "rgb_cap_ma must be 50..200", wire_out, wire_cap, wire_len_out);
-            }
-            if (present) next.rgb.cap_ma = (uint16_t)i64;
-
-            char tmp_str[24];
-            err = json_get_string(json, json_len, "rgb_mode", tmp_str, sizeof(tmp_str), &present);
-            if (err != OWO_OK || (present && owo_rgb_mode_from_string(tmp_str, &next.rgb.mode) != OWO_OK)) {
-                return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "invalid rgb_mode", wire_out, wire_cap, wire_len_out);
-            }
-
-            err = json_get_string(json, json_len, "rgb_color", tmp_str, sizeof(tmp_str), &present);
-            if (err != OWO_OK || (present && owo_rgb_parse_hex_color(tmp_str, &next.rgb.color) != OWO_OK)) {
-                return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "invalid rgb_color", wire_out, wire_cap, wire_len_out);
-            }
-
-            err = json_get_string(json, json_len, "default_avatar", tmp_str, sizeof(tmp_str), &present);
-            if (err != OWO_OK || (present && owo_avatar_state_from_string(tmp_str, &next.default_avatar) != OWO_OK)) {
-                return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "invalid default_avatar", wire_out, wire_cap, wire_len_out);
-            }
-
-            err = json_get_bool(json, json_len, "wifi_enabled", &bval, &present);
-            if (err != OWO_OK) {
-                return pack_error_response(seq, cmd, err, "invalid wifi_enabled", wire_out, wire_cap, wire_len_out);
-            }
-            if (present) next.wifi_enabled = bval;
-
-            err = owo_config_validate(&next);
-            if (err != OWO_OK) {
-                return pack_error_response(seq, cmd, err, "config validation failed", wire_out, wire_cap, wire_len_out);
-            }
-            if (engine->storage.save_config != NULL) {
-                err = engine->storage.save_config(engine->storage.ctx, &next);
-                if (err != OWO_OK) {
-                    return pack_error_response(seq, cmd, err, "config save failed", wire_out, wire_cap, wire_len_out);
-                }
-            }
-            engine->config = next;
-            engine->avatar_sm.default_state = next.default_avatar;
-            if (engine->runtime.apply_amoled_brightness != NULL) {
-                engine->runtime.apply_amoled_brightness(engine->runtime.ctx, next.amoled_brightness);
-            }
-            refresh_rgb_output(engine);
-        }
-
-        char hex_out[8];
-        (void)owo_rgb_format_hex_color(engine->config.rgb.color, hex_out, sizeof(hex_out));
-        snprintf(
-            resp,
-            sizeof(resp),
-            "{\"ok\":true,\"cmd\":\"%s\",\"code\":0,\"amoled_brightness\":%u,"
-            "\"audio_volume\":%u,\"audio_muted\":%s,\"rgb_mode\":\"%s\","
-            "\"rgb_color\":\"%s\",\"rgb_brightness\":%u,\"rgb_cap_ma\":%u,"
-            "\"default_avatar\":\"%s\",\"wifi_enabled\":%s,\"wifi_configured\":%s}",
-            cmd,
-            (unsigned)engine->config.amoled_brightness,
-            (unsigned)engine->config.audio_volume,
-            engine->config.audio_muted ? "true" : "false",
-            owo_rgb_mode_to_string(engine->config.rgb.mode),
-            hex_out,
-            (unsigned)engine->config.rgb.brightness_percent,
-            (unsigned)engine->config.rgb.cap_ma,
-            owo_avatar_state_to_string(engine->config.default_avatar),
-            engine->config.wifi_enabled ? "true" : "false",
-            engine->config.wifi_configured ? "true" : "false");
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    /* --- telemetry.subscribe --- */
-    if (strcmp(cmd, "telemetry.subscribe") == 0) {
-        bool enabled = false;
-        bool has_en = false;
-        err = json_get_bool(json, json_len, "enabled", &enabled, &has_en);
-        if (err != OWO_OK || !has_en) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "missing enabled boolean", wire_out, wire_cap, wire_len_out);
-        }
-        int64_t rate_i64 = OWO_TELEMETRY_DEFAULT_RATE_HZ;
-        bool has_rate = false;
-        err = json_get_int(json, json_len, "rate_hz", &rate_i64, &has_rate);
-        if (err != OWO_OK || (enabled && (rate_i64 < OWO_TELEMETRY_MIN_RATE_HZ || rate_i64 > OWO_TELEMETRY_MAX_RATE_HZ))) {
-            return pack_error_response(seq, cmd, OWO_ERR_INVALID_ARG, "rate_hz must be 1..30", wire_out, wire_cap, wire_len_out);
-        }
-        engine->telemetry_enabled = enabled;
-        engine->telemetry_rate_hz = enabled ? (uint8_t)rate_i64 : 0u;
-        engine->last_telemetry_ms = 0u;
-        snprintf(
-            resp,
-            sizeof(resp),
-            "{\"ok\":true,\"cmd\":\"telemetry.subscribe\",\"code\":0,\"enabled\":%s,\"rate_hz\":%u}",
-            enabled ? "true" : "false",
-            (unsigned)engine->telemetry_rate_hz);
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    /* --- system.factory_wipe --- */
-    if (strcmp(cmd, "system.factory_wipe") == 0) {
-        char confirm[32] = "";
-        bool has_confirm = false;
-        err = json_get_string(json, json_len, "confirm", confirm, sizeof(confirm), &has_confirm);
-        if (err != OWO_OK) {
-            return pack_error_response(seq, cmd, OWO_ERR_CONFIRMATION_REQUIRED, "confirm must equal FACTORY_WIPE", wire_out, wire_cap, wire_len_out);
-        }
-        err = owo_factory_wipe_execute(has_confirm ? confirm : NULL, &engine->config, &engine->storage);
-        if (err != OWO_OK) {
-            return pack_error_response(seq, cmd, err, "factory wipe failed or unconfirmed", wire_out, wire_cap, wire_len_out);
-        }
-        owo_avatar_sm_init(&engine->avatar_sm, engine->config.default_avatar);
-        owo_status_card_clear(&engine->status_card);
-        engine->telemetry_enabled = false;
-        engine->reboot_pending = true;
-        refresh_rgb_output(engine);
-        snprintf(
-            resp,
-            sizeof(resp),
-            "{\"ok\":true,\"cmd\":\"system.factory_wipe\",\"code\":0,\"rebooting\":true}");
-        return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
-    }
-
-    return pack_error_response(seq, cmd, OWO_ERR_UNKNOWN_COMMAND, "unknown command", wire_out, wire_cap, wire_len_out);
+    return ctx_err(ctx, cmd, OWO_ERR_UNKNOWN_COMMAND, "unknown command");
 }
 
 static owo_error_t handle_binary_pixel_frame(
@@ -1131,17 +1329,18 @@ static owo_error_t handle_binary_pixel_frame(
     uint8_t *wire_out,
     size_t wire_cap,
     size_t *wire_len_out) {
+    cmd_ctx_t ctx = {engine, seq, NULL, 0u, wire_out, wire_cap, wire_len_out};
     owo_pixel_push_header_t hdr;
     owo_error_t err = owo_pixel_push_parse_header(payload, payload_len, &hdr);
     if (err != OWO_OK) {
-        return pack_error_response(seq, "frame.push", err, "invalid pixel header or bounds", wire_out, wire_cap, wire_len_out);
+        return ctx_err(&ctx, "frame.push", err, "invalid pixel header or bounds");
     }
 
     owo_rm690b0_window_t win;
     owo_rect_t rect = {hdr.x, hdr.y, hdr.w, hdr.h};
     err = owo_rm690b0_align_window(rect, &win);
     if (err != OWO_OK) {
-        return pack_error_response(seq, "frame.push", err, "display window out of bounds", wire_out, wire_cap, wire_len_out);
+        return ctx_err(&ctx, "frame.push", err, "display window out of bounds");
     }
 
     if (engine->runtime.push_pixels != NULL) {
@@ -1152,22 +1351,21 @@ static owo_error_t handle_binary_pixel_frame(
             payload + OWO_PIXEL_HEADER_BYTES,
             (size_t)hdr.data_len);
         if (err != OWO_OK) {
-            return pack_error_response(seq, "frame.push", err, "display push failed", wire_out, wire_cap, wire_len_out);
+            return ctx_err(&ctx, "frame.push", err, "display push failed");
         }
     }
 
-    char resp[256];
-    snprintf(
-        resp,
-        sizeof(resp),
+    return pack_fmt_response(
+        &ctx,
         "{\"ok\":true,\"cmd\":\"frame.push\",\"code\":0,\"x\":%u,\"y\":%u,\"w\":%u,\"h\":%u,\"flushed\":%s}",
         (unsigned)hdr.x,
         (unsigned)hdr.y,
         (unsigned)hdr.w,
         (unsigned)hdr.h,
-        ((hdr.flags & 0x01u) != 0u) ? "true" : "false");
-    return pack_json_response(seq, resp, wire_out, wire_cap, wire_len_out);
+        ((hdr.flags & OWO_PIXEL_FLAG_FLUSH) != 0u) ? "true" : "false");
 }
+
+/* --- Public API --- */
 
 void owo_protocol_engine_init(
     owo_protocol_engine_t *engine,
@@ -1188,7 +1386,22 @@ void owo_protocol_engine_init(
     if (runtime != NULL) {
         engine->runtime = *runtime;
     }
-    refresh_rgb_output(engine);
+    (void)owo_protocol_refresh_rgb(engine, engine_now_ms(engine));
+}
+
+owo_error_t owo_protocol_refresh_rgb(owo_protocol_engine_t *engine, uint32_t now_ms) {
+    if (engine == NULL) {
+        return OWO_ERR_INVALID_ARG;
+    }
+    owo_rgb_color_t accent = owo_avatar_accent_color(engine->avatar_sm.current_state);
+    owo_error_t err = owo_rgb_render_frame(&engine->config.rgb, accent, now_ms, &engine->last_rgb_frame);
+    if (err != OWO_OK) {
+        return err;
+    }
+    if (engine->runtime.apply_rgb_frame != NULL) {
+        engine->runtime.apply_rgb_frame(engine->runtime.ctx, &engine->last_rgb_frame);
+    }
+    return OWO_OK;
 }
 
 owo_error_t owo_protocol_handle_cobs_frame(
@@ -1202,43 +1415,36 @@ owo_error_t owo_protocol_handle_cobs_frame(
         return OWO_ERR_INVALID_ARG;
     }
 
-    uint8_t raw_buf[OWO_PROTOCOL_MAX_RAW_FRAME_BYTES];
     owo_frame_view_t view;
-    owo_error_t err = owo_frame_unpack_wire(cobs_frame, cobs_length, raw_buf, sizeof(raw_buf), &view);
+    owo_error_t err = owo_frame_unpack_wire(
+        cobs_frame, cobs_length, engine->rx_raw_buf, sizeof(engine->rx_raw_buf), &view);
     if (err != OWO_OK) {
         return pack_error_response(
-            0u, "frame", err, "frame decode or CRC check failed", wire_resp_out, wire_resp_capacity, wire_resp_length_out);
+            engine, 0u, "frame", err, "frame decode or CRC check failed",
+            wire_resp_out, wire_resp_capacity, wire_resp_length_out);
     }
 
     if (view.frame_type == OWO_FRAME_COMMAND) {
-        return handle_json_command(
+        cmd_ctx_t ctx = {
             engine,
             view.sequence_id,
             (const char *)view.payload,
             view.payload_length,
             wire_resp_out,
             wire_resp_capacity,
-            wire_resp_length_out);
+            wire_resp_length_out,
+        };
+        return handle_json_command(&ctx);
     }
     if (view.frame_type == OWO_FRAME_BINARY_PIXEL) {
         return handle_binary_pixel_frame(
-            engine,
-            view.sequence_id,
-            view.payload,
-            view.payload_length,
-            wire_resp_out,
-            wire_resp_capacity,
-            wire_resp_length_out);
+            engine, view.sequence_id, view.payload, view.payload_length,
+            wire_resp_out, wire_resp_capacity, wire_resp_length_out);
     }
 
     return pack_error_response(
-        view.sequence_id,
-        "frame",
-        OWO_ERR_FRAMING,
-        "unexpected host frame_type",
-        wire_resp_out,
-        wire_resp_capacity,
-        wire_resp_length_out);
+        engine, view.sequence_id, "frame", OWO_ERR_FRAMING, "unexpected host frame_type",
+        wire_resp_out, wire_resp_capacity, wire_resp_length_out);
 }
 
 owo_error_t owo_protocol_feed_byte(
@@ -1258,34 +1464,24 @@ owo_error_t owo_protocol_feed_byte(
         if (engine->rx_overflowed) {
             engine->rx_overflowed = false;
             engine->rx_cobs_len = 0u;
-            *has_response_out = true;
-            return pack_error_response(
-                0u,
-                "frame",
-                OWO_ERR_PAYLOAD_TOO_LARGE,
-                "frame exceeded maximum wire length",
-                wire_resp_out,
-                wire_resp_capacity,
-                wire_resp_length_out);
+            owo_error_t err = pack_error_response(
+                engine, 0u, "frame", OWO_ERR_PAYLOAD_TOO_LARGE, "frame exceeded maximum wire length",
+                wire_resp_out, wire_resp_capacity, wire_resp_length_out);
+            *has_response_out = (err == OWO_OK);
+            return err;
         }
         if (engine->rx_cobs_len == 0u) {
-            /* Consecutive 0x00 delimiters are ignored for clean resync. */
             return OWO_OK;
         }
         size_t len = engine->rx_cobs_len;
         engine->rx_cobs_len = 0u;
-        *has_response_out = true;
-        return owo_protocol_handle_cobs_frame(
-            engine,
-            engine->rx_cobs_buf,
-            len,
-            wire_resp_out,
-            wire_resp_capacity,
-            wire_resp_length_out);
+        owo_error_t err = owo_protocol_handle_cobs_frame(
+            engine, engine->rx_cobs_buf, len, wire_resp_out, wire_resp_capacity, wire_resp_length_out);
+        *has_response_out = (err == OWO_OK);
+        return err;
     }
 
     if (engine->rx_overflowed) {
-        /* Discard remaining bytes until the next 0x00 delimiter. */
         return OWO_OK;
     }
     if (engine->rx_cobs_len >= OWO_PROTOCOL_MAX_COBS_BYTES) {
@@ -1312,14 +1508,16 @@ owo_error_t owo_protocol_maybe_emit_telemetry(
         return OWO_OK;
     }
 
-    uint32_t period_ms = 1000u / (uint32_t)engine->telemetry_rate_hz;
-    if (engine->last_telemetry_ms != 0u && (now_ms - engine->last_telemetry_ms) < period_ms) {
+    uint32_t period_ms = OWO_MS_PER_SECOND / (uint32_t)engine->telemetry_rate_hz;
+    if (engine->telemetry_has_emitted && (uint32_t)(now_ms - engine->last_telemetry_ms) < period_ms) {
         return OWO_OK;
     }
-    engine->last_telemetry_ms = now_ms;
 
     char rgb_hex[8];
-    (void)owo_rgb_format_hex_color(engine->config.rgb.color, rgb_hex, sizeof(rgb_hex));
+    owo_error_t err = format_rgb_hex_checked(engine->config.rgb.color, rgb_hex);
+    if (err != OWO_OK) {
+        return err;
+    }
     bool pad_docked = (engine->runtime.read_pad_docked != NULL)
                           ? engine->runtime.read_pad_docked(engine->runtime.ctx)
                           : false;
@@ -1328,10 +1526,11 @@ owo_error_t owo_protocol_maybe_emit_telemetry(
                             : false;
 
     const owo_rgb_color_t *l = engine->last_rgb_frame.leds;
-    char body[768];
+    char *body = engine->resp_json_buf;
+    size_t body_cap = sizeof(engine->resp_json_buf);
     int n = snprintf(
         body,
-        sizeof(body),
+        body_cap,
         "{\"event\":\"telemetry.state\",\"uptime_ms\":%u,\"pad_docked\":%s,"
         "\"active_avatar\":\"%s\",\"card_active\":%s,\"amoled_brightness\":%u,"
         "\"audio_active\":%s,\"audio_volume\":%u,\"audio_muted\":%s,"
@@ -1355,21 +1554,20 @@ owo_error_t owo_protocol_maybe_emit_telemetry(
         l[3].r, l[3].g, l[3].b,
         l[4].r, l[4].g, l[4].b,
         l[5].r, l[5].g, l[5].b);
-    if (n < 0 || (size_t)n >= sizeof(body)) {
+    if (n < 0 || (size_t)n >= body_cap) {
         return OWO_ERR_OVERFLOW;
     }
 
-    owo_error_t err = owo_frame_pack_wire(
-        OWO_FRAME_EVENT,
-        0u,
-        (const uint8_t *)body,
-        (size_t)n,
-        wire_event_out,
-        wire_event_capacity,
-        wire_event_length_out);
+    err = owo_frame_pack_wire(
+        OWO_FRAME_EVENT, 0u, (const uint8_t *)body, (size_t)n,
+        wire_event_out, wire_event_capacity, wire_event_length_out);
     if (err != OWO_OK) {
         return err;
     }
+
+    /* Update emit timestamp strictly AFTER packing succeeds (PROG-064). */
+    engine->telemetry_has_emitted = true;
+    engine->last_telemetry_ms = now_ms;
     *emitted_out = true;
     return OWO_OK;
 }
@@ -1382,5 +1580,6 @@ void owo_protocol_on_disconnect(owo_protocol_engine_t *engine) {
     engine->rx_overflowed = false;
     engine->telemetry_enabled = false;
     engine->telemetry_rate_hz = 0u;
+    engine->telemetry_has_emitted = false;
     engine->last_telemetry_ms = 0u;
 }

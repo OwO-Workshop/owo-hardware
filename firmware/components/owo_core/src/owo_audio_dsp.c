@@ -3,12 +3,12 @@
 #include <math.h>
 #include <string.h>
 
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
-
-/* Butterworth Q = 1 / sqrt(2) for maximally flat 2nd-order passband. */
+#define OWO_PI_D 3.14159265358979323846
 #define OWO_BUTTERWORTH_Q 0.70710678118654752440
+#define OWO_HPF_MAX_NYQUIST_RATIO 0.45
+#define OWO_PCM16_INV_SCALE (1.0f / 32768.0f)
+#define OWO_PCM16_MAX_F 32767.0f
+#define OWO_PCM16_MIN_F (-32768.0f)
 
 #define OWO_WAV_MIN_HEADER_BYTES 44u
 #define OWO_WAV_FORMAT_PCM 1u
@@ -36,15 +36,13 @@ owo_error_t owo_biquad_hpf_init(
     owo_biquad_hpf_t *filter,
     uint32_t sample_rate_hz,
     float cutoff_hz) {
-    if (filter == NULL || sample_rate_hz == 0u || cutoff_hz <= 0.0f) {
-        return OWO_ERR_INVALID_ARG;
-    }
-    /* Keep cutoff safely below Nyquist/2 for numerical stability and accurate frequency response. */
-    if ((double)cutoff_hz >= 0.45 * (double)sample_rate_hz) {
+    /* Inverted comparison also rejects NaN cutoff_hz. */
+    if (filter == NULL || sample_rate_hz == 0u ||
+        !(cutoff_hz > 0.0f && (double)cutoff_hz < OWO_HPF_MAX_NYQUIST_RATIO * (double)sample_rate_hz)) {
         return OWO_ERR_INVALID_ARG;
     }
 
-    const double omega = 2.0 * M_PI * (double)cutoff_hz / (double)sample_rate_hz;
+    const double omega = 2.0 * OWO_PI_D * (double)cutoff_hz / (double)sample_rate_hz;
     const double cos_w = cos(omega);
     const double sin_w = sin(omega);
     const double alpha = sin_w / (2.0 * OWO_BUTTERWORTH_Q);
@@ -63,8 +61,6 @@ owo_error_t owo_biquad_hpf_init(
     filter->a2 = (float)(a2 / a0);
     filter->z1 = 0.0f;
     filter->z2 = 0.0f;
-    filter->sample_rate_hz = sample_rate_hz;
-    filter->cutoff_hz = cutoff_hz;
     return OWO_OK;
 }
 
@@ -80,7 +76,6 @@ float owo_biquad_hpf_process_sample(owo_biquad_hpf_t *filter, float input_sample
     if (filter == NULL) {
         return 0.0f;
     }
-    /* Direct Form II Transposed for minimal rounding error at low fc/fs ratios. */
     float output = filter->b0 * input_sample + filter->z1;
     filter->z1 = filter->b1 * input_sample - filter->a1 * output + filter->z2;
     filter->z2 = filter->b2 * input_sample - filter->a2 * output;
@@ -94,7 +89,6 @@ float owo_audio_soft_limit(float sample) {
     if (abs_val <= threshold) {
         return sample;
     }
-    /* Smooth hyperbolic soft-knee saturating asymptotically toward +/-1.0 (0% hard clip). */
     float excess = (abs_val - threshold) / headroom;
     float limited = threshold + headroom * tanhf(excess);
     return (sample < 0.0f) ? -limited : limited;
@@ -120,17 +114,16 @@ owo_error_t owo_audio_process_pcm16_block(
     }
 
     const float gain = (float)volume_percent / (float)OWO_AUDIO_VOLUME_MAX;
-    const float inv_scale = 1.0f / 32768.0f;
 
     for (size_t i = 0u; i < sample_count; i++) {
-        float x = (float)samples[i] * inv_scale * gain;
+        float x = (float)samples[i] * OWO_PCM16_INV_SCALE * gain;
         float hp = owo_biquad_hpf_process_sample(filter, x);
         float limited = owo_audio_soft_limit(hp);
-        /* Clamping to int16 bounds after soft limiter is intentional saturation. */
-        float scaled = limited * 32767.0f;
-        if (scaled > 32767.0f) {
+        /* Intentional saturation clamp to int16 bounds after soft limiter. */
+        float scaled = limited * OWO_PCM16_MAX_F;
+        if (scaled > OWO_PCM16_MAX_F) {
             samples[i] = 32767;
-        } else if (scaled < -32768.0f) {
+        } else if (scaled < OWO_PCM16_MIN_F) {
             samples[i] = -32768;
         } else {
             samples[i] = (int16_t)lrintf(scaled);
@@ -140,16 +133,19 @@ owo_error_t owo_audio_process_pcm16_block(
 }
 
 owo_error_t owo_wav_parse_header(
-    const uint8_t *buffer,
-    size_t buffer_length,
+    const uint8_t *header_buf,
+    size_t header_buf_len,
+    size_t total_file_bytes,
     owo_wav_info_t *info_out) {
-    if (buffer == NULL || info_out == NULL) {
+    if (header_buf == NULL || info_out == NULL) {
         return OWO_ERR_INVALID_ARG;
     }
-    if (buffer_length < OWO_WAV_MIN_HEADER_BYTES || buffer_length > OWO_AUDIO_MAX_WAV_BYTES) {
+    if (header_buf_len < OWO_WAV_MIN_HEADER_BYTES ||
+        total_file_bytes < header_buf_len ||
+        total_file_bytes > OWO_AUDIO_MAX_WAV_BYTES) {
         return OWO_ERR_FRAMING;
     }
-    if (memcmp(buffer, "RIFF", 4) != 0 || memcmp(buffer + 8, "WAVE", 4) != 0) {
+    if (memcmp(header_buf, "RIFF", 4) != 0 || memcmp(header_buf + 8, "WAVE", 4) != 0) {
         return OWO_ERR_UNSUPPORTED_FORMAT;
     }
 
@@ -159,22 +155,22 @@ owo_error_t owo_wav_parse_header(
     memset(&info, 0, sizeof(info));
 
     size_t offset = 12u;
-    while (offset + 8u <= buffer_length) {
-        const uint8_t *chunk = buffer + offset;
+    while (offset + 8u <= header_buf_len) {
+        const uint8_t *chunk = header_buf + offset;
         uint32_t chunk_size = read_u32_le(chunk + 4);
         size_t data_pos = offset + 8u;
-        if (chunk_size > buffer_length - data_pos) {
+        if (chunk_size > total_file_bytes - data_pos) {
             return OWO_ERR_FRAMING;
         }
 
         if (memcmp(chunk, "fmt ", 4) == 0) {
-            if (chunk_size < 16u) {
+            if (chunk_size < 16u || (size_t)chunk_size > header_buf_len - data_pos) {
                 return OWO_ERR_FRAMING;
             }
-            uint16_t audio_format = read_u16_le(buffer + data_pos + 0u);
-            uint16_t channels = read_u16_le(buffer + data_pos + 2u);
-            uint32_t sample_rate = read_u32_le(buffer + data_pos + 4u);
-            uint16_t bits_per_sample = read_u16_le(buffer + data_pos + 14u);
+            uint16_t audio_format = read_u16_le(header_buf + data_pos + 0u);
+            uint16_t channels = read_u16_le(header_buf + data_pos + 2u);
+            uint32_t sample_rate = read_u32_le(header_buf + data_pos + 4u);
+            uint16_t bits_per_sample = read_u16_le(header_buf + data_pos + 14u);
             if (audio_format != OWO_WAV_FORMAT_PCM ||
                 channels != 1u ||
                 bits_per_sample != 16u ||
@@ -196,7 +192,7 @@ owo_error_t owo_wav_parse_header(
         }
 
         size_t padded_size = (size_t)chunk_size + ((size_t)chunk_size & 1u);
-        if (padded_size > buffer_length - data_pos) {
+        if (padded_size > header_buf_len - data_pos) {
             break;
         }
         offset = data_pos + padded_size;
@@ -216,10 +212,6 @@ void owo_audio_sequencer_init(owo_audio_sequencer_t *seq, bool has_soft_start_sw
     memset(seq, 0, sizeof(*seq));
     seq->state = OWO_AUDIO_PWR_OFF;
     seq->has_soft_start_switch = has_soft_start_switch;
-    seq->usb_enumerated = false;
-    seq->rail_en_gpio_high = false;
-    seq->sd_mode_gpio_high = false;
-    seq->i2s_clock_enabled = false;
 }
 
 owo_error_t owo_audio_sequencer_on_usb_enumerated(
@@ -231,7 +223,6 @@ owo_error_t owo_audio_sequencer_on_usb_enumerated(
     if (seq->state == OWO_AUDIO_PWR_FAULT) {
         return OWO_ERR_AUDIO_NOT_READY;
     }
-    seq->usb_enumerated = true;
     if (!seq->has_soft_start_switch) {
         seq->state = OWO_AUDIO_PWR_READY_MUTED;
         seq->rail_en_gpio_high = false;

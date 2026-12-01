@@ -2,24 +2,27 @@
 
 #include <string.h>
 
+static const char *const k_avatar_state_names[] = {
+    "idle",
+    "thinking",
+    "working",
+    "happy",
+    "alert",
+    "sleeping",
+};
+
+_Static_assert(
+    (sizeof(k_avatar_state_names) / sizeof(k_avatar_state_names[0])) == ((size_t)OWO_AVATAR_SLEEPING + 1u),
+    "Avatar state name table must match owo_avatar_state_t enum");
+
 static uint16_t read_u16_be(const uint8_t *p) {
     return (uint16_t)(((uint16_t)p[0] << 8u) | (uint16_t)p[1]);
 }
 
 const char *owo_avatar_state_to_string(owo_avatar_state_t state) {
-    switch (state) {
-        case OWO_AVATAR_IDLE:
-            return "idle";
-        case OWO_AVATAR_THINKING:
-            return "thinking";
-        case OWO_AVATAR_WORKING:
-            return "working";
-        case OWO_AVATAR_HAPPY:
-            return "happy";
-        case OWO_AVATAR_ALERT:
-            return "alert";
-        case OWO_AVATAR_SLEEPING:
-            return "sleeping";
+    unsigned idx = (unsigned)state;
+    if (idx <= (unsigned)OWO_AVATAR_SLEEPING) {
+        return k_avatar_state_names[idx];
     }
     return "idle";
 }
@@ -28,29 +31,11 @@ owo_error_t owo_avatar_state_from_string(const char *name, owo_avatar_state_t *s
     if (name == NULL || state_out == NULL) {
         return OWO_ERR_INVALID_ARG;
     }
-    if (strcmp(name, "idle") == 0) {
-        *state_out = OWO_AVATAR_IDLE;
-        return OWO_OK;
-    }
-    if (strcmp(name, "thinking") == 0) {
-        *state_out = OWO_AVATAR_THINKING;
-        return OWO_OK;
-    }
-    if (strcmp(name, "working") == 0) {
-        *state_out = OWO_AVATAR_WORKING;
-        return OWO_OK;
-    }
-    if (strcmp(name, "happy") == 0) {
-        *state_out = OWO_AVATAR_HAPPY;
-        return OWO_OK;
-    }
-    if (strcmp(name, "alert") == 0) {
-        *state_out = OWO_AVATAR_ALERT;
-        return OWO_OK;
-    }
-    if (strcmp(name, "sleeping") == 0) {
-        *state_out = OWO_AVATAR_SLEEPING;
-        return OWO_OK;
+    for (unsigned i = 0u; i <= (unsigned)OWO_AVATAR_SLEEPING; i++) {
+        if (strcmp(name, k_avatar_state_names[i]) == 0) {
+            *state_out = (owo_avatar_state_t)i;
+            return OWO_OK;
+        }
     }
     return OWO_ERR_INVALID_ARG;
 }
@@ -58,17 +43,17 @@ owo_error_t owo_avatar_state_from_string(const char *name, owo_avatar_state_t *s
 owo_rgb_color_t owo_avatar_accent_color(owo_avatar_state_t state) {
     switch (state) {
         case OWO_AVATAR_IDLE:
-            return (owo_rgb_color_t){0x7Cu, 0x5Cu, 0xFFu}; /* Soft violet */
+            return (owo_rgb_color_t){0x7Cu, 0x5Cu, 0xFFu};
         case OWO_AVATAR_THINKING:
-            return (owo_rgb_color_t){0x00u, 0xC8u, 0xFFu}; /* Cyan */
+            return (owo_rgb_color_t){0x00u, 0xC8u, 0xFFu};
         case OWO_AVATAR_WORKING:
-            return (owo_rgb_color_t){0xFFu, 0xA8u, 0x26u}; /* Warm amber */
+            return (owo_rgb_color_t){0xFFu, 0xA8u, 0x26u};
         case OWO_AVATAR_HAPPY:
-            return (owo_rgb_color_t){0x22u, 0xC5u, 0x5Eu}; /* Emerald */
+            return (owo_rgb_color_t){0x22u, 0xC5u, 0x5Eu};
         case OWO_AVATAR_ALERT:
-            return (owo_rgb_color_t){0xFFu, 0x3Bu, 0x30u}; /* Coral red */
+            return (owo_rgb_color_t){0xFFu, 0x3Bu, 0x30u};
         case OWO_AVATAR_SLEEPING:
-            return (owo_rgb_color_t){0x28u, 0x2Au, 0x5Cu}; /* Dim indigo */
+            return (owo_rgb_color_t){0x28u, 0x2Au, 0x5Cu};
     }
     return (owo_rgb_color_t){0x7Cu, 0x5Cu, 0xFFu};
 }
@@ -86,7 +71,6 @@ owo_error_t owo_rm690b0_align_window(owo_rect_t logical_rect, owo_rm690b0_window
         return OWO_ERR_BOUNDS;
     }
 
-    /* RM690B0 requires even start (2M) and odd inclusive end (2N+1). */
     uint16_t col_start = (uint16_t)(logical_rect.x & (uint16_t)~1u);
     uint16_t col_end = (uint16_t)((x2_excl - 1u) | 1u);
     uint16_t row_start = (uint16_t)(logical_rect.y & (uint16_t)~1u);
@@ -133,8 +117,7 @@ owo_error_t owo_pixel_push_parse_header(
         return OWO_ERR_BOUNDS;
     }
     if (hdr.encoding != OWO_PIXEL_ENC_RGB565_RAW &&
-        hdr.encoding != OWO_PIXEL_ENC_RGB565_RLE &&
-        hdr.encoding != OWO_PIXEL_ENC_QOI) {
+        hdr.encoding != OWO_PIXEL_ENC_RGB565_RLE) {
         return OWO_ERR_UNSUPPORTED_FORMAT;
     }
     if (payload_length - OWO_PIXEL_HEADER_BYTES != (size_t)hdr.data_len) {
@@ -145,9 +128,52 @@ owo_error_t owo_pixel_push_parse_header(
         if (expected_bytes != (uint32_t)hdr.data_len) {
             return OWO_ERR_FRAMING;
         }
+    } else if ((hdr.data_len % 3u) != 0u || hdr.data_len == 0u) {
+        return OWO_ERR_FRAMING;
     }
 
     *header_out = hdr;
+    return OWO_OK;
+}
+
+owo_error_t owo_rgb565_rle_decode(
+    const uint8_t *rle_in,
+    size_t rle_len,
+    size_t expected_pixels,
+    uint8_t *rgb565_out,
+    size_t out_capacity_bytes) {
+    if (rle_in == NULL || rgb565_out == NULL) {
+        return OWO_ERR_INVALID_ARG;
+    }
+    if (rle_len == 0u || (rle_len % 3u) != 0u) {
+        return OWO_ERR_FRAMING;
+    }
+    if (expected_pixels > (out_capacity_bytes / 2u)) {
+        return OWO_ERR_PAYLOAD_TOO_LARGE;
+    }
+
+    size_t decoded_pixels = 0u;
+    for (size_t i = 0u; i < rle_len; i += 3u) {
+        uint8_t run = rle_in[i];
+        uint8_t hi = rle_in[i + 1u];
+        uint8_t lo = rle_in[i + 2u];
+        if (run == 0u) {
+            return OWO_ERR_FRAMING;
+        }
+        if (decoded_pixels + (size_t)run > expected_pixels) {
+            return OWO_ERR_BOUNDS;
+        }
+        for (uint8_t k = 0u; k < run; k++) {
+            size_t pos = (decoded_pixels + (size_t)k) * 2u;
+            rgb565_out[pos] = hi;
+            rgb565_out[pos + 1u] = lo;
+        }
+        decoded_pixels += (size_t)run;
+    }
+
+    if (decoded_pixels != expected_pixels) {
+        return OWO_ERR_FRAMING;
+    }
     return OWO_OK;
 }
 
@@ -187,7 +213,7 @@ owo_error_t owo_avatar_sm_set(
     const char *subtitle,
     uint32_t duration_ms,
     uint32_t now_ms) {
-    if (sm == NULL) {
+    if (sm == NULL || duration_ms > OWO_TIMER_MAX_DURATION_MS) {
         return OWO_ERR_INVALID_ARG;
     }
     if (subtitle != NULL && strlen(subtitle) > OWO_AVATAR_SUBTITLE_MAX) {
@@ -209,6 +235,7 @@ owo_error_t owo_avatar_sm_set(
         sm->override_expires_ms = 0u;
     }
     sm->anim_active = false;
+    sm->anim_has_expiry = false;
     return OWO_OK;
 }
 
@@ -218,31 +245,38 @@ owo_error_t owo_avatar_sm_play_anim(
     uint32_t duration_ms,
     bool loop,
     uint32_t now_ms) {
-    if (sm == NULL || !owo_asset_id_is_valid(asset_id)) {
+    if (sm == NULL || !owo_asset_id_is_valid(asset_id) || duration_ms > OWO_TIMER_MAX_DURATION_MS) {
         return OWO_ERR_INVALID_ARG;
     }
     size_t len = strlen(asset_id);
     memcpy(sm->anim_asset_id, asset_id, len + 1u);
     sm->anim_active = true;
     sm->anim_loop = loop;
-    sm->anim_expires_ms = (duration_ms > 0u) ? (now_ms + duration_ms) : 0u;
+    sm->anim_has_expiry = (!loop && duration_ms > 0u);
+    sm->anim_expires_ms = sm->anim_has_expiry ? (now_ms + duration_ms) : 0u;
     return OWO_OK;
 }
 
-void owo_avatar_sm_tick(owo_avatar_sm_t *sm, uint32_t now_ms) {
+bool owo_avatar_sm_tick(owo_avatar_sm_t *sm, uint32_t now_ms) {
     if (sm == NULL) {
-        return;
+        return false;
     }
+    bool state_changed = false;
     if (sm->timed_override_active && (int32_t)(now_ms - sm->override_expires_ms) >= 0) {
         sm->timed_override_active = false;
-        sm->current_state = sm->default_state;
+        if (sm->current_state != sm->default_state) {
+            sm->current_state = sm->default_state;
+            state_changed = true;
+        }
         sm->subtitle[0] = '\0';
     }
-    if (sm->anim_active && !sm->anim_loop && sm->anim_expires_ms != 0u &&
+    if (sm->anim_active && sm->anim_has_expiry &&
         (int32_t)(now_ms - sm->anim_expires_ms) >= 0) {
         sm->anim_active = false;
+        sm->anim_has_expiry = false;
         sm->anim_asset_id[0] = '\0';
     }
+    return state_changed;
 }
 
 void owo_status_card_clear(owo_status_card_t *card) {
@@ -278,7 +312,6 @@ owo_error_t owo_status_card_set(
     if (mono_snippet != NULL && strlen(mono_snippet) > OWO_CARD_MONO_MAX) {
         return OWO_ERR_INVALID_ARG;
     }
-    /* Checks before effects (PROG-064): validate every line before mutating *card. */
     for (size_t i = 0u; i < line_count; i++) {
         if (lines[i] == NULL || strlen(lines[i]) > OWO_CARD_LINE_MAX) {
             return OWO_ERR_INVALID_ARG;

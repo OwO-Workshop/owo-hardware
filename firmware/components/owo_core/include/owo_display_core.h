@@ -16,6 +16,9 @@ extern "C" {
 #define OWO_DISPLAY_WIDTH  600u
 #define OWO_DISPLAY_HEIGHT 450u
 
+_Static_assert((OWO_DISPLAY_WIDTH % 2u) == 0u && (OWO_DISPLAY_HEIGHT % 2u) == 0u,
+               "RM690B0 display dimensions must be even for 2-pixel alignment");
+
 /** RM690B0 480x600 controller driving 450x600 glass: +16 GRAM Y-offset in 0x36=0x30 landscape. */
 #define OWO_RM690B0_GRAM_Y_OFFSET 16u
 
@@ -34,6 +37,9 @@ extern "C" {
 /** Binary pixel push header length in bytes. */
 #define OWO_PIXEL_HEADER_BYTES 12u
 
+/** Maximum duration_ms accepted by timers (INT32_MAX for wrap-safe signed delta). */
+#define OWO_TIMER_MAX_DURATION_MS 2147483647u
+
 typedef enum {
     OWO_AVATAR_IDLE = 0,
     OWO_AVATAR_THINKING = 1,
@@ -46,7 +52,7 @@ typedef enum {
 typedef enum {
     OWO_PIXEL_ENC_RGB565_RAW = 0,
     OWO_PIXEL_ENC_RGB565_RLE = 1,
-    OWO_PIXEL_ENC_QOI = 2,
+    OWO_PIXEL_ENC_QOI = 2, /* Reserved for v1.1 */
 } owo_pixel_encoding_t;
 
 typedef struct {
@@ -83,6 +89,7 @@ typedef struct {
     bool anim_active;
     char anim_asset_id[OWO_ASSET_ID_MAX + 1u];
     bool anim_loop;
+    bool anim_has_expiry;
     uint32_t anim_expires_ms;
 } owo_avatar_sm_t;
 
@@ -112,13 +119,24 @@ owo_error_t owo_rm690b0_align_window(owo_rect_t logical_rect, owo_rm690b0_window
 /**
  * Parses and strictly validates a 12-byte big-endian binary `frame.push` header:
  * - x, y, w, h must be even, w >= 2, h >= 2, x + w <= 600, y + h <= 450
- * - encoding must be RGB565_RAW (0), RGB565_RLE (1), or QOI (2)
+ * - encoding must be RGB565_RAW (0) or RGB565_RLE (1); QOI (2) returns OWO_ERR_UNSUPPORTED_FORMAT
  * - data_len must equal payload_length - 12, and for RAW must equal w * h * 2.
  */
 owo_error_t owo_pixel_push_parse_header(
     const uint8_t *payload,
     size_t payload_length,
     owo_pixel_push_header_t *header_out);
+
+/**
+ * Decodes v1 RGB565_RLE triples `[uint8_t count (1..255), uint8_t hi, uint8_t lo]`
+ * into big-endian RGB565 bytes, verifying exact `expected_pixels` output count.
+ */
+owo_error_t owo_rgb565_rle_decode(
+    const uint8_t *rle_in,
+    size_t rle_len,
+    size_t expected_pixels,
+    uint8_t *rgb565_out,
+    size_t out_capacity_bytes);
 
 /** Validates an asset/clip identifier: 1..48 ASCII chars in [a-zA-Z0-9_-]. */
 bool owo_asset_id_is_valid(const char *asset_id);
@@ -139,8 +157,11 @@ owo_error_t owo_avatar_sm_play_anim(
     bool loop,
     uint32_t now_ms);
 
-/** Advances timers, reverting expired timed avatar overrides or one-shot animations cleanly. */
-void owo_avatar_sm_tick(owo_avatar_sm_t *sm, uint32_t now_ms);
+/**
+ * Advances timers, reverting expired timed avatar overrides or one-shot animations cleanly.
+ * Returns true if the visible avatar state changed (so callers can refresh follow_avatar RGB).
+ */
+bool owo_avatar_sm_tick(owo_avatar_sm_t *sm, uint32_t now_ms);
 
 void owo_status_card_clear(owo_status_card_t *card);
 

@@ -21,6 +21,10 @@ extern "C" {
 #define OWO_TELEMETRY_MAX_RATE_HZ 30u
 #define OWO_TELEMETRY_DEFAULT_RATE_HZ 25u
 
+#define OWO_JSON_MAX_RESP_BYTES 2048u
+#define OWO_UPLOAD_MAX_CHUNK_RAW_BYTES 2048u
+#define OWO_UPLOAD_MAX_B64_CHARS 2800u
+
 /** Hardware edge callbacks invoked by the pure protocol dispatcher (PROG-035). */
 typedef struct {
     void *ctx;
@@ -39,7 +43,7 @@ typedef struct {
     uint32_t (*now_ms)(void *ctx);
 } owo_runtime_port_t;
 
-/** Pure OwO Terminal runtime + Wire Protocol dispatcher state (zero dynamic allocation). */
+/** Pure OwO Terminal runtime + Wire Protocol dispatcher state (zero heap, minimal stack). */
 typedef struct {
     owo_device_config_t config;
     owo_avatar_sm_t avatar_sm;
@@ -48,15 +52,20 @@ typedef struct {
     owo_rgb_frame_t last_rgb_frame;
     bool telemetry_enabled;
     uint8_t telemetry_rate_hz;
+    bool telemetry_has_emitted;
     uint32_t last_telemetry_ms;
     bool reboot_pending;
     owo_storage_port_t storage;
     owo_runtime_port_t runtime;
 
-    /* Streaming RX accumulator for byte-by-byte USB CDC ingestion. */
+    /* Streaming RX accumulator and engine-owned scratch buffers (prevents FreeRTOS stack overflow). */
     uint8_t rx_cobs_buf[OWO_PROTOCOL_MAX_COBS_BYTES];
     size_t rx_cobs_len;
     bool rx_overflowed;
+    uint8_t rx_raw_buf[OWO_PROTOCOL_MAX_RAW_FRAME_BYTES];
+    char resp_json_buf[OWO_JSON_MAX_RESP_BYTES];
+    char upload_b64_buf[OWO_UPLOAD_MAX_B64_CHARS];
+    uint8_t upload_raw_buf[OWO_UPLOAD_MAX_CHUNK_RAW_BYTES];
 } owo_protocol_engine_t;
 
 /** Initializes the protocol engine with stock defaults and injected hardware/storage seams. */
@@ -65,6 +74,9 @@ void owo_protocol_engine_init(
     bool has_audio_soft_start_switch,
     const owo_storage_port_t *storage,
     const owo_runtime_port_t *runtime);
+
+/** Renders current RGB frame (enforcing <=cap_ma) and pushes it to runtime.apply_rgb_frame. */
+owo_error_t owo_protocol_refresh_rgb(owo_protocol_engine_t *engine, uint32_t now_ms);
 
 /**
  * Processes one complete COBS-encoded frame (WITHOUT trailing 0x00 delimiter) and writes
@@ -80,8 +92,8 @@ owo_error_t owo_protocol_handle_cobs_frame(
 
 /**
  * Feeds one raw byte from USB CDC into the framing accumulator.
- * When a delimiter completes a non-empty frame, dispatches it and sets `*has_response_out = true`.
- * Automatically handles empty delimiters and recovers cleanly after oversized frames.
+ * When a delimiter completes a non-empty frame, dispatches it and sets `*has_response_out = true`
+ * iff packing the wire response succeeded.
  */
 owo_error_t owo_protocol_feed_byte(
     owo_protocol_engine_t *engine,
@@ -94,7 +106,6 @@ owo_error_t owo_protocol_feed_byte(
 /**
  * Builds an encoded `telemetry.state` event frame (`frame_type = 0x04`, `seq = 0`) if
  * telemetry is subscribed and the configured interval has elapsed.
- * Sets `*emitted_out = false` with zero overhead when unsubscribed.
  */
 owo_error_t owo_protocol_maybe_emit_telemetry(
     owo_protocol_engine_t *engine,

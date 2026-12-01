@@ -24,10 +24,11 @@ menu "OwO Terminal Hardware Configuration"
     config OWO_QSPI_CLOCK_MHZ
         int "RM690B0 QSPI Clock (MHz)"
         default 40
-        range 20 80
+        range 20 40 if OWO_BOARD_WAVESHARE_241
+        range 20 80 if OWO_BOARD_TERMINAL_V3
         help
             40 MHz is 100% within RM690B0 50 MHz datasheet spec (60 FPS TE-synced dirty-rect).
-            80 MHz is bench characterization only on native IO MUX pins.
+            Waveshare V2 uses GPIO Matrix (max 40 MHz); 80 MHz is bench-only on Terminal V3 IO MUX.
 
     config OWO_RGB_DEFAULT_CAP_MA_CFG
         int "Default Ambient RGB Current Cap (mA)"

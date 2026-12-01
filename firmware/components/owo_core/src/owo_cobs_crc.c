@@ -6,12 +6,11 @@
 #define OWO_CRC16_POLY 0x1021u
 #define OWO_CRC16_INIT 0xFFFFu
 
-uint16_t owo_crc16_ccitt_false(const uint8_t *data, size_t length) {
-    uint16_t crc = OWO_CRC16_INIT;
+static uint16_t crc16_update(uint16_t crc, const uint8_t *data, size_t length) {
     if (data == NULL || length == 0u) {
         return crc;
     }
-    for (size_t i = 0; i < length; i++) {
+    for (size_t i = 0u; i < length; i++) {
         crc ^= (uint16_t)((uint16_t)data[i] << 8u);
         for (int bit = 0; bit < 8; bit++) {
             if ((crc & 0x8000u) != 0u) {
@@ -22,6 +21,76 @@ uint16_t owo_crc16_ccitt_false(const uint8_t *data, size_t length) {
         }
     }
     return crc;
+}
+
+uint16_t owo_crc16_ccitt_false(const uint8_t *data, size_t length) {
+    return crc16_update(OWO_CRC16_INIT, data, length);
+}
+
+typedef struct {
+    uint8_t *out;
+    size_t cap;
+    size_t write_idx;
+    size_t code_idx;
+    uint8_t code;
+} cobs_stream_t;
+
+static owo_error_t cobs_stream_init(cobs_stream_t *st, uint8_t *out, size_t cap) {
+    if (out == NULL || cap == 0u) {
+        return OWO_ERR_PAYLOAD_TOO_LARGE;
+    }
+    st->out = out;
+    st->cap = cap;
+    st->code_idx = 0u;
+    st->write_idx = 1u;
+    st->code = 1u;
+    return OWO_OK;
+}
+
+static owo_error_t cobs_stream_feed(cobs_stream_t *st, const uint8_t *data, size_t len, bool more_follows) {
+    for (size_t i = 0u; i < len; i++) {
+        uint8_t b = data[i];
+        bool has_next = (i + 1u < len) || more_follows;
+        if (b == 0x00u) {
+            st->out[st->code_idx] = st->code;
+            st->code = 1u;
+            if (st->write_idx >= st->cap) {
+                return OWO_ERR_PAYLOAD_TOO_LARGE;
+            }
+            st->code_idx = st->write_idx++;
+        } else {
+            if (st->write_idx >= st->cap) {
+                return OWO_ERR_PAYLOAD_TOO_LARGE;
+            }
+            st->out[st->write_idx++] = b;
+            st->code++;
+            if (st->code == 0xFFu) {
+                st->out[st->code_idx] = st->code;
+                st->code = 1u;
+                st->code_idx = st->write_idx;
+                if (has_next) {
+                    if (st->write_idx >= st->cap) {
+                        return OWO_ERR_PAYLOAD_TOO_LARGE;
+                    }
+                    st->write_idx++;
+                }
+            }
+        }
+    }
+    return OWO_OK;
+}
+
+static owo_error_t cobs_stream_finish(cobs_stream_t *st, size_t *out_length) {
+    /* Canonical COBS: when an exact 254-byte non-zero block finished at end-of-input,
+     * code_idx == write_idx and no trailing 0x01 code byte is emitted. */
+    if (st->code_idx < st->write_idx) {
+        if (st->code_idx >= st->cap) {
+            return OWO_ERR_PAYLOAD_TOO_LARGE;
+        }
+        st->out[st->code_idx] = st->code;
+    }
+    *out_length = st->write_idx;
+    return OWO_OK;
 }
 
 owo_error_t owo_cobs_encode(
@@ -36,48 +105,22 @@ owo_error_t owo_cobs_encode(
     if (output_capacity == 0u) {
         return OWO_ERR_PAYLOAD_TOO_LARGE;
     }
-
-    size_t read_idx = 0u;
-    size_t write_idx = 1u;
-    size_t code_idx = 0u;
-    uint8_t code = 1u;
-
-    while (read_idx < input_length) {
-        if (input[read_idx] == 0x00u) {
-            output[code_idx] = code;
-            code = 1u;
-            code_idx = write_idx;
-            if (write_idx >= output_capacity) {
-                return OWO_ERR_PAYLOAD_TOO_LARGE;
-            }
-            write_idx++;
-            read_idx++;
-        } else {
-            if (write_idx >= output_capacity) {
-                return OWO_ERR_PAYLOAD_TOO_LARGE;
-            }
-            output[write_idx++] = input[read_idx++];
-            code++;
-            if (code == 0xFFu) {
-                output[code_idx] = code;
-                code = 1u;
-                code_idx = write_idx;
-                if (read_idx < input_length) {
-                    if (write_idx >= output_capacity) {
-                        return OWO_ERR_PAYLOAD_TOO_LARGE;
-                    }
-                    write_idx++;
-                }
-            }
-        }
+    if (input_length == 0u) {
+        output[0] = 0x01u;
+        *out_length = 1u;
+        return OWO_OK;
     }
 
-    if (code_idx >= output_capacity) {
-        return OWO_ERR_PAYLOAD_TOO_LARGE;
+    cobs_stream_t st;
+    owo_error_t err = cobs_stream_init(&st, output, output_capacity);
+    if (err != OWO_OK) {
+        return err;
     }
-    output[code_idx] = code;
-    *out_length = (code_idx == write_idx) ? (write_idx + 1u) : write_idx;
-    return OWO_OK;
+    err = cobs_stream_feed(&st, input, input_length, false);
+    if (err != OWO_OK) {
+        return err;
+    }
+    return cobs_stream_finish(&st, out_length);
 }
 
 owo_error_t owo_cobs_decode(
@@ -155,23 +198,42 @@ owo_error_t owo_frame_pack_wire(
         return OWO_ERR_PAYLOAD_TOO_LARGE;
     }
 
-    uint8_t raw[OWO_PROTOCOL_MAX_RAW_FRAME_BYTES];
-    raw[0] = OWO_PROTOCOL_VERSION_V1;
-    raw[1] = frame_type;
-    raw[2] = (uint8_t)((sequence_id >> 8u) & 0xFFu);
-    raw[3] = (uint8_t)(sequence_id & 0xFFu);
+    /* Stream-encode header + payload + CRC directly into wire_out (zero 4 KiB stack buffer). */
+    uint8_t header[OWO_PROTOCOL_HEADER_BYTES] = {
+        OWO_PROTOCOL_VERSION_V1,
+        frame_type,
+        (uint8_t)((sequence_id >> 8u) & 0xFFu),
+        (uint8_t)(sequence_id & 0xFFu),
+    };
+    uint16_t crc = crc16_update(OWO_CRC16_INIT, header, sizeof(header));
+    crc = crc16_update(crc, payload, payload_length);
+    uint8_t crc_bytes[OWO_PROTOCOL_CRC_BYTES] = {
+        (uint8_t)((crc >> 8u) & 0xFFu),
+        (uint8_t)(crc & 0xFFu),
+    };
+
+    cobs_stream_t st;
+    owo_error_t err = cobs_stream_init(&st, wire_out, wire_capacity - 1u);
+    if (err != OWO_OK) {
+        return err;
+    }
+    err = cobs_stream_feed(&st, header, sizeof(header), true);
+    if (err != OWO_OK) {
+        return err;
+    }
     if (payload_length > 0u) {
-        memcpy(raw + OWO_PROTOCOL_HEADER_BYTES, payload, payload_length);
+        err = cobs_stream_feed(&st, payload, payload_length, true);
+        if (err != OWO_OK) {
+            return err;
+        }
+    }
+    err = cobs_stream_feed(&st, crc_bytes, sizeof(crc_bytes), false);
+    if (err != OWO_OK) {
+        return err;
     }
 
-    size_t body_len = OWO_PROTOCOL_HEADER_BYTES + payload_length;
-    uint16_t crc = owo_crc16_ccitt_false(raw, body_len);
-    raw[body_len] = (uint8_t)((crc >> 8u) & 0xFFu);
-    raw[body_len + 1u] = (uint8_t)(crc & 0xFFu);
-    size_t raw_len = body_len + OWO_PROTOCOL_CRC_BYTES;
-
     size_t encoded_len = 0u;
-    owo_error_t err = owo_cobs_encode(raw, raw_len, wire_out, wire_capacity - 1u, &encoded_len);
+    err = cobs_stream_finish(&st, &encoded_len);
     if (err != OWO_OK) {
         return err;
     }

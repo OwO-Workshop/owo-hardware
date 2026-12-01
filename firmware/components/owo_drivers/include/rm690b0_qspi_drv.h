@@ -14,8 +14,8 @@ extern "C" {
 
 /**
  * Initializes SPI2 QSPI bus (40 MHz default), executes RM690B0 Sec 8.4 power-on sequence
- * (or TCA9554 EXIO0 reset on Waveshare 2.41 Dev), clears GRAM to true black, enables TE
- * rising-edge interrupt, and allocates PSRAM framebuffer + internal SRAM DMA strip.
+ * (or TCA9554 EXIO0 reset on Waveshare 2.41 Dev), clears GRAM to true black in even 30-line
+ * strips, enables TE rising-edge interrupt, and allocates the internal SRAM DMA staging strip.
  */
 owo_error_t rm690b0_qspi_init(uint8_t initial_brightness);
 

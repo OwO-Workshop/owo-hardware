@@ -7,7 +7,6 @@ typedef struct {
     int erase_wifi_calls;
     int format_fs_calls;
     int mute_calls;
-    int reboot_calls;
     bool fail_format_fs;
 } sim_wipe_storage_t;
 
@@ -30,7 +29,6 @@ static owo_error_t sim_format_fs(void *ctx) {
     return s->fail_format_fs ? OWO_ERR_STORAGE : OWO_OK;
 }
 static void sim_mute_audio(void *ctx) { ((sim_wipe_storage_t *)ctx)->mute_calls++; }
-static void sim_reboot(void *ctx) { ((sim_wipe_storage_t *)ctx)->reboot_calls++; }
 
 static owo_storage_port_t make_sim_port(sim_wipe_storage_t *sim) {
     owo_storage_port_t p;
@@ -41,7 +39,6 @@ static owo_storage_port_t make_sim_port(sim_wipe_storage_t *sim) {
     p.erase_wifi_creds = sim_erase_wifi;
     p.format_asset_fs = sim_format_fs;
     p.mute_audio_now = sim_mute_audio;
-    p.schedule_reboot = sim_reboot;
     return p;
 }
 
@@ -56,24 +53,22 @@ static bool test_factory_wipe_requires_exact_confirmation_before_effects(void) {
     cfg.wifi_enabled = true;
     cfg.wifi_configured = true;
 
-    /* Missing or wrong confirmation token must fail with ZERO side effects. */
-    OWO_ASSERT_EQ_INT(OWO_ERR_CONFIRMATION_REQUIRED, owo_factory_wipe_execute(NULL, &cfg, &port));
-    OWO_ASSERT_EQ_INT(OWO_ERR_CONFIRMATION_REQUIRED, owo_factory_wipe_execute("wipe", &cfg, &port));
+    const char *failed_step = NULL;
+    OWO_ASSERT_EQ_INT(OWO_ERR_CONFIRMATION_REQUIRED, owo_factory_wipe_execute(NULL, &cfg, &port, &failed_step));
+    OWO_ASSERT_EQ_INT(OWO_ERR_CONFIRMATION_REQUIRED, owo_factory_wipe_execute("wipe", &cfg, &port, &failed_step));
     OWO_ASSERT_EQ_INT(0, sim.erase_nvs_calls);
     OWO_ASSERT_EQ_INT(0, sim.erase_wifi_calls);
     OWO_ASSERT_EQ_INT(0, sim.format_fs_calls);
-    OWO_ASSERT_EQ_INT(0, sim.reboot_calls);
     OWO_ASSERT_EQ_INT(25u, cfg.audio_volume);
     OWO_ASSERT(cfg.wifi_configured);
 
-    /* Exact token executes full purge, restores gift-ready stock defaults, and schedules reboot. */
-    OWO_ASSERT_EQ_INT(OWO_OK, owo_factory_wipe_execute(OWO_FACTORY_WIPE_CONFIRM_TOKEN, &cfg, &port));
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_factory_wipe_execute(OWO_FACTORY_WIPE_CONFIRM_TOKEN, &cfg, &port, &failed_step));
+    OWO_ASSERT(failed_step == NULL);
     OWO_ASSERT_EQ_INT(1, sim.mute_calls);
     OWO_ASSERT_EQ_INT(1, sim.erase_nvs_calls);
     OWO_ASSERT_EQ_INT(1, sim.erase_wifi_calls);
     OWO_ASSERT_EQ_INT(1, sim.format_fs_calls);
     OWO_ASSERT_EQ_INT(1, sim.save_calls);
-    OWO_ASSERT_EQ_INT(1, sim.reboot_calls);
     OWO_ASSERT_EQ_INT(OWO_AUDIO_VOLUME_DEFAULT, cfg.audio_volume);
     OWO_ASSERT(!cfg.wifi_enabled);
     OWO_ASSERT(!cfg.wifi_configured);
@@ -82,7 +77,7 @@ static bool test_factory_wipe_requires_exact_confirmation_before_effects(void) {
     return true;
 }
 
-static bool test_factory_wipe_propagates_storage_error_without_reboot(void) {
+static bool test_factory_wipe_propagates_storage_error_and_names_step(void) {
     sim_wipe_storage_t sim;
     memset(&sim, 0, sizeof(sim));
     sim.fail_format_fs = true;
@@ -90,9 +85,12 @@ static bool test_factory_wipe_propagates_storage_error_without_reboot(void) {
 
     owo_device_config_t cfg;
     owo_config_set_stock_defaults(&cfg);
+    cfg.audio_volume = 33u;
 
-    OWO_ASSERT_EQ_INT(OWO_ERR_STORAGE, owo_factory_wipe_execute(OWO_FACTORY_WIPE_CONFIRM_TOKEN, &cfg, &port));
-    OWO_ASSERT_EQ_INT(0, sim.reboot_calls);
+    const char *failed_step = NULL;
+    OWO_ASSERT_EQ_INT(OWO_ERR_STORAGE, owo_factory_wipe_execute(OWO_FACTORY_WIPE_CONFIRM_TOKEN, &cfg, &port, &failed_step));
+    OWO_ASSERT_CONTAINS(failed_step, "format_asset_fs");
+    OWO_ASSERT_EQ_INT(0, sim.save_calls);
     return true;
 }
 
@@ -112,6 +110,6 @@ static bool test_config_validation_rejects_unsafe_rgb_cap_and_volume(void) {
 
 void run_state_wipe_tests(void) {
     OWO_RUN_TEST(test_factory_wipe_requires_exact_confirmation_before_effects);
-    OWO_RUN_TEST(test_factory_wipe_propagates_storage_error_without_reboot);
+    OWO_RUN_TEST(test_factory_wipe_propagates_storage_error_and_names_step);
     OWO_RUN_TEST(test_config_validation_rejects_unsafe_rgb_cap_and_volume);
 }

@@ -29,6 +29,10 @@ extern "C" {
 /** Maximum user assets tracked in asset listings. */
 #define OWO_ASSET_MAX_LIST 16u
 
+/** Optional Wi-Fi credential bounds (IEEE 802.11). */
+#define OWO_WIFI_SSID_MAX 32u
+#define OWO_WIFI_PASSWORD_MAX 64u
+
 typedef enum {
     OWO_ASSET_KIND_AVATAR = 0,
     OWO_ASSET_KIND_FOLEY_WAV = 1,
@@ -40,7 +44,7 @@ typedef struct {
     uint32_t size_bytes;
 } owo_asset_meta_t;
 
-/** Persisted user configuration stored in NVS. */
+/** Persisted user configuration stored in NVS (Wi-Fi password is never held here). */
 typedef struct {
     uint8_t amoled_brightness; /* 0..255 */
     uint8_t audio_volume;      /* 0..100 */
@@ -58,6 +62,7 @@ typedef struct {
 typedef struct {
     void *ctx;
     owo_error_t (*save_config)(void *ctx, const owo_device_config_t *config);
+    owo_error_t (*save_wifi_creds)(void *ctx, const char *ssid, const char *password);
     owo_error_t (*erase_nvs_user)(void *ctx);
     owo_error_t (*erase_wifi_creds)(void *ctx);
     owo_error_t (*format_asset_fs)(void *ctx);
@@ -79,7 +84,6 @@ typedef struct {
     bool (*asset_exists)(void *ctx, const char *asset_id, owo_asset_kind_t kind);
     uint32_t (*free_storage_kb)(void *ctx);
     void (*mute_audio_now)(void *ctx);
-    void (*schedule_reboot)(void *ctx);
 } owo_storage_port_t;
 
 /** Populates stock gift-ready defaults (wifi off, idle avatar, 70% audio, 180 mA RGB cap). */
@@ -92,17 +96,19 @@ owo_error_t owo_config_validate(const owo_device_config_t *config);
 bool owo_foley_is_builtin_clip(const char *clip_id);
 
 /**
- * Executes the checked 1-click Factory Wipe sequence:
+ * Executes the checked 1-click Factory Wipe storage purge sequence:
  * 1) Verifies exact confirmation token ("FACTORY_WIPE") BEFORE any mutation (PROG-064).
  * 2) Immediately mutes audio via `storage->mute_audio_now`.
- * 3) Erases NVS user config, Wi-Fi creds, and LittleFS asset partition.
+ * 3) Erases NVS user config, Wi-Fi creds, and asset filesystem partition.
  * 4) Restores stock gift-ready defaults into `*config` and persists defaults.
- * 5) Calls `storage->schedule_reboot` ONLY if every step succeeded.
+ * On failure, writes the failing step name to `*failed_step_out` (if non-NULL).
+ * Note: actual device reboot is executed by app_main AFTER flushing the Wire Protocol ACK.
  */
 owo_error_t owo_factory_wipe_execute(
     const char *confirm_token,
     owo_device_config_t *config,
-    const owo_storage_port_t *storage);
+    const owo_storage_port_t *storage,
+    const char **failed_step_out);
 
 #ifdef __cplusplus
 }
