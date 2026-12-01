@@ -1,0 +1,1821 @@
+{
+  "schema_version": "2.0.0",
+  "model": "OwO Terminal S1-Audio (V3)",
+  "adr": "ADR-0011 + ADR-0012",
+  "envelope_mm": [
+    78.0,
+    67.0,
+    50.0
+  ],
+  "pcb_mm": [
+    70.0,
+    48.0,
+    1.6
+  ],
+  "root_collection": "OwO_Terminal_V3",
+  "collections": [
+    "Enclosure",
+    "Display_Assembly",
+    "Rear_Audio_Assembly",
+    "Dock_Magnet_Assembly",
+    "Plinth_And_Light_Bar",
+    "Fasteners",
+    "Motherboard_PCB",
+    "Motherboard_ICs_And_Silicon",
+    "Motherboard_Connectors",
+    "Motherboard_LEDs_And_Passives"
+  ],
+  "component_count": 78,
+  "fusion_override_count": 0,
+  "procedural_count": 78,
+  "components": [
+    {
+      "object_name": "CNC_Aluminum_Top_Shell",
+      "name": "CNC_Aluminum_Top_Shell",
+      "designator": "MECH1",
+      "verbose_name": "CNC 6061-T6 Aluminum Top Shell",
+      "mpn": "OWO-V3-SHL-6061",
+      "value_or_spec": "78.0x67.0x50.0 mm, 35 deg ramp, 6x ribs, rear hex grille",
+      "subsystem": "Enclosure",
+      "collection": "Enclosure",
+      "category": "enclosure",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 3226,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        108.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "BOE_B024JMV_AMOLED_Cover_Glass",
+      "name": "BOE_B024JMV_AMOLED_Cover_Glass",
+      "designator": "DISP1",
+      "verbose_name": "Path B Optical AMOLED Cover Glass",
+      "mpn": "OWO-V3-GLASS-055",
+      "value_or_spec": "53.56x40.72x0.55 mm optical cover glass + 600x450 active face",
+      "subsystem": "Display",
+      "collection": "Display_Assembly",
+      "category": "display",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 27,
+      "full_blowout_offset_mm": [
+        0.0,
+        -75.139,
+        215.309
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "AMOLED_VHB_Perimeter_Gasket",
+      "name": "AMOLED_VHB_Perimeter_Gasket",
+      "designator": "DISP2",
+      "verbose_name": "3M 9495LE Perimeter VHB Display Gasket",
+      "mpn": "3M-9495LE",
+      "value_or_spec": "53.56x40.72x0.25 mm perimeter frame",
+      "subsystem": "Display",
+      "collection": "Display_Assembly",
+      "category": "display",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 12,
+      "full_blowout_offset_mm": [
+        0.0,
+        -57.358,
+        189.915
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "BOE_B024JMV_AMOLED_Panel_Module",
+      "name": "BOE_B024JMV_AMOLED_Panel_Module",
+      "designator": "DISP3",
+      "verbose_name": "2.41 in BOE RM690B0 Bare AMOLED Panel",
+      "mpn": "B024JMV-N50-6DP0",
+      "value_or_spec": "51.56x38.72x0.90 mm rigid QSPI AMOLED (2nd src AB-J240-A800R)",
+      "subsystem": "Display",
+      "collection": "Display_Assembly",
+      "category": "display",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 32,
+      "full_blowout_offset_mm": [
+        0.0,
+        -39.577,
+        164.521
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "AMOLED_Poron_Backing_Cushion",
+      "name": "AMOLED_Poron_Backing_Cushion",
+      "designator": "DISP4",
+      "verbose_name": "Path B Poron Display Backing Cushion",
+      "mpn": "ROGERS-PORON-045",
+      "value_or_spec": "50.96x38.12x0.45 mm compressible Poron pad",
+      "subsystem": "Display",
+      "collection": "Display_Assembly",
+      "category": "display",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 30,
+      "full_blowout_offset_mm": [
+        0.0,
+        -21.796,
+        139.128
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "AMOLED_45Pin_FPC_Flex_Tail",
+      "name": "AMOLED_45Pin_FPC_Flex_Tail",
+      "designator": "DISP5",
+      "verbose_name": "45-Pin Static Copper Kapton FPC Tail",
+      "mpn": "B024JMV-FPC-45P",
+      "value_or_spec": "0.3 mm pitch 45-pin static display FPC ribbon",
+      "subsystem": "Display",
+      "collection": "Display_Assembly",
+      "category": "display",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 58,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        80.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "Same_Sky_CES_693118_Rear_Speaker_Module",
+      "name": "Same_Sky_CES_693118_Rear_Speaker_Module",
+      "designator": "SPK1",
+      "verbose_name": "Same Sky CES-693118 Rear-Firing Speaker",
+      "mpn": "CES-693118-34L200",
+      "value_or_spec": "69.6x31.0x17.9 mm 4 Ohm 3W 300 Hz factory-sealed box",
+      "subsystem": "Rear Audio",
+      "collection": "Rear_Audio_Assembly",
+      "category": "rear_audio",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 80,
+      "full_blowout_offset_mm": [
+        0.0,
+        46.0,
+        108.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "Speaker_Poron_EPDM_Perimeter_Gasket",
+      "name": "Speaker_Poron_EPDM_Perimeter_Gasket",
+      "designator": "GSK1",
+      "verbose_name": "Rear Speaker Poron/EPDM Acoustic Gasket",
+      "mpn": "OWO-V3-SPK-GSK-10",
+      "value_or_spec": "1.0 mm closed-cell die-cut perimeter seal",
+      "subsystem": "Rear Audio",
+      "collection": "Rear_Audio_Assembly",
+      "category": "rear_audio",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 36,
+      "full_blowout_offset_mm": [
+        0.0,
+        72.0,
+        108.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "Speaker_JST_GH_Wire_Harness",
+      "name": "Speaker_JST_GH_Wire_Harness",
+      "designator": "W1",
+      "verbose_name": "Speaker 2-Pin JST-GH Wire Harness",
+      "mpn": "GHR-02V-S",
+      "value_or_spec": "30 AWG twisted pair + 2-pin JST-GH mating plug",
+      "subsystem": "Rear Audio",
+      "collection": "Rear_Audio_Assembly",
+      "category": "rear_audio",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 74,
+      "full_blowout_offset_mm": [
+        0.0,
+        24.0,
+        98.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "Dock_N52_Magnet_Left",
+      "name": "Dock_N52_Magnet_Left",
+      "designator": "MAG1",
+      "verbose_name": "Captive Dock N52 Magnet (Left, North)",
+      "mpn": "METRIC-N52-D8X3",
+      "value_or_spec": "Dia 8.0x3.0 mm N52 disc at X=-16.50, Z=14.80 mm",
+      "subsystem": "Magnetic Dock",
+      "collection": "Dock_Magnet_Assembly",
+      "category": "dock_magnet",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 162,
+      "full_blowout_offset_mm": [
+        0.0,
+        -22.0,
+        108.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "Dock_N52_Magnet_Right",
+      "name": "Dock_N52_Magnet_Right",
+      "designator": "MAG2",
+      "verbose_name": "Captive Dock N52 Magnet (Right, South)",
+      "mpn": "METRIC-N52-D8X3",
+      "value_or_spec": "Dia 8.0x3.0 mm N52 disc at X=+16.50, Z=14.80 mm",
+      "subsystem": "Magnetic Dock",
+      "collection": "Dock_Magnet_Assembly",
+      "category": "dock_magnet",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 162,
+      "full_blowout_offset_mm": [
+        0.0,
+        -22.0,
+        108.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "Dock_1018_Steel_Bolted_L_Flange_Keeper",
+      "name": "Dock_1018_Steel_Bolted_L_Flange_Keeper",
+      "designator": "MECH2",
+      "verbose_name": "1018 Steel Bolted L-Flange Flux Keeper",
+      "mpn": "OWO-MAG-KEEPER-1018",
+      "value_or_spec": "46.0x8.75x1.00 mm Ni-plated 1018 steel w/ 5-pin pogo notch",
+      "subsystem": "Magnetic Dock",
+      "collection": "Dock_Magnet_Assembly",
+      "category": "dock_magnet",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 71,
+      "full_blowout_offset_mm": [
+        0.0,
+        -38.0,
+        108.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "Smoky_Polycarbonate_Diffuser_Rim",
+      "name": "Smoky_Polycarbonate_Diffuser_Rim",
+      "designator": "MECH3",
+      "verbose_name": "Coplanar Smoky Polycarbonate Diffuser Rim",
+      "mpn": "OWO-V3-DIF-PC",
+      "value_or_spec": "76.8x65.8x2.20 mm coplanar Z=4.5-6.7 mm light bar",
+      "subsystem": "Plinth & RGB",
+      "collection": "Plinth_And_Light_Bar",
+      "category": "plinth",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 148,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        18.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "CNC_Brass_Weighted_Base",
+      "name": "CNC_Brass_Weighted_Base",
+      "designator": "MECH4",
+      "verbose_name": "CNC C36000 Satin-Brass Weighted Base",
+      "mpn": "OWO-V3-BAS-C360",
+      "value_or_spec": "78.0x67.0 mm Z=1.0-4.5 skirt + internal ballast & RF/pogo pockets",
+      "subsystem": "Plinth & RGB",
+      "collection": "Plinth_And_Light_Bar",
+      "category": "plinth",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 396,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "Recessed_Silicone_Desk_Foot_Pad",
+      "name": "Recessed_Silicone_Desk_Foot_Pad",
+      "designator": "MECH5",
+      "verbose_name": "Recessed Matte-Black Silicone Desk Pad",
+      "mpn": "OWO-V3-FOOT-SIL",
+      "value_or_spec": "70.0x59.0x1.45 mm 50A Shore silicone (1.0 mm desk gap)",
+      "subsystem": "Plinth & RGB",
+      "collection": "Plinth_And_Light_Bar",
+      "category": "plinth",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 74,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        -13.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "Base_Torx_Screw_Front_Left",
+      "name": "Base_Torx_Screw_Front_Left",
+      "designator": "SCR1",
+      "verbose_name": "Base Torx CSK Screw (Front Left)",
+      "mpn": "ISO-14581-M2.5x8-A2",
+      "value_or_spec": "M2.5x8 mm ISO 14581 Torx T8 SS",
+      "subsystem": "Fasteners",
+      "collection": "Fasteners",
+      "category": "fastener",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        -28.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "Base_Torx_Screw_Front_Right",
+      "name": "Base_Torx_Screw_Front_Right",
+      "designator": "SCR2",
+      "verbose_name": "Base Torx CSK Screw (Front Right)",
+      "mpn": "ISO-14581-M2.5x8-A2",
+      "value_or_spec": "M2.5x8 mm ISO 14581 Torx T8 SS",
+      "subsystem": "Fasteners",
+      "collection": "Fasteners",
+      "category": "fastener",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        -28.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "Base_Torx_Screw_Rear_Left",
+      "name": "Base_Torx_Screw_Rear_Left",
+      "designator": "SCR3",
+      "verbose_name": "Base Torx CSK Screw (Rear Left)",
+      "mpn": "ISO-14581-M2.5x8-A2",
+      "value_or_spec": "M2.5x8 mm ISO 14581 Torx T8 SS",
+      "subsystem": "Fasteners",
+      "collection": "Fasteners",
+      "category": "fastener",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        -28.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "Base_Torx_Screw_Rear_Right",
+      "name": "Base_Torx_Screw_Rear_Right",
+      "designator": "SCR4",
+      "verbose_name": "Base Torx CSK Screw (Rear Right)",
+      "mpn": "ISO-14581-M2.5x8-A2",
+      "value_or_spec": "M2.5x8 mm ISO 14581 Torx T8 SS",
+      "subsystem": "Fasteners",
+      "collection": "Fasteners",
+      "category": "fastener",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        -28.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "Keeper_Torx_Screw_Left",
+      "name": "Keeper_Torx_Screw_Left",
+      "designator": "SCR5",
+      "verbose_name": "Magnet Keeper Torx Screw (Left)",
+      "mpn": "ISO-14580-M2x4-A2",
+      "value_or_spec": "M2.0x4 mm ISO 14580 Torx T6 SS",
+      "subsystem": "Fasteners",
+      "collection": "Fasteners",
+      "category": "fastener",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 118,
+      "full_blowout_offset_mm": [
+        0.0,
+        -38.0,
+        94.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "Keeper_Torx_Screw_Right",
+      "name": "Keeper_Torx_Screw_Right",
+      "designator": "SCR6",
+      "verbose_name": "Magnet Keeper Torx Screw (Right)",
+      "mpn": "ISO-14580-M2x4-A2",
+      "value_or_spec": "M2.0x4 mm ISO 14580 Torx T6 SS",
+      "subsystem": "Fasteners",
+      "collection": "Fasteners",
+      "category": "fastener",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 118,
+      "full_blowout_offset_mm": [
+        0.0,
+        -38.0,
+        94.0
+      ],
+      "pcb_ic_blowout_offset_mm": null
+    },
+    {
+      "object_name": "Terminal_Motherboard_Four_Layer_PCB",
+      "name": "Terminal_Motherboard_Four_Layer_PCB",
+      "designator": "PCB1",
+      "verbose_name": "OwO Terminal V3 4-Layer ENIG Motherboard PCB",
+      "mpn": "OWO-V3-PCB-4L-ENIG",
+      "value_or_spec": "70.0x48.0x1.60 mm 4-Layer FR-4 ENIG 2U (Z=7.30-8.90 mm)",
+      "subsystem": "Motherboard PCB",
+      "collection": "Motherboard_PCB",
+      "category": "pcb_bare",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 306,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        44.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "object_name": "ESP32_S3_WROOM_1_N16R8_Module",
+      "name": "ESP32_S3_WROOM_1_N16R8_Module",
+      "designator": "U1",
+      "verbose_name": "ESP32-S3-WROOM-1-N16R8 Main MCU Module",
+      "mpn": "ESP32-S3-WROOM-1-N16R8",
+      "value_or_spec": "16 MB Quad Flash, 8 MB Octal PSRAM, Wi-Fi/BLE, PCB Antenna",
+      "subsystem": "MCU",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 118,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        73.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        28.0
+      ]
+    },
+    {
+      "object_name": "USB2514BI_AEZG_Four_Port_USB_Hub",
+      "name": "USB2514BI_AEZG_Four_Port_USB_Hub",
+      "designator": "U2",
+      "verbose_name": "Microchip 4-Port High-Speed USB 2.0 Hub",
+      "mpn": "USB2514B-AEZC (2nd src USB2514BI-AEZG)",
+      "value_or_spec": "4-Port HS USB 2.0 Hub QFN-36",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 92,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "CP2102N_A02_GQFN24R_USB_UART_Bridge",
+      "name": "CP2102N_A02_GQFN24R_USB_UART_Bridge",
+      "designator": "U3",
+      "verbose_name": "Silicon Labs USB-to-UART0 Auto-Reset Bridge",
+      "mpn": "CP2102N-A02-GQFN24R",
+      "value_or_spec": "USB-UART Bridge QFN-24 (4x4 mm)",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 86,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "MAX98357AETE_Class_D_Audio_Amplifier",
+      "name": "MAX98357AETE_Class_D_Audio_Amplifier",
+      "designator": "U4",
+      "verbose_name": "Analog Devices I2S Class-D Audio Amplifier",
+      "mpn": "MAX98357AETE+T",
+      "value_or_spec": "3.2 W Filterless Class-D TQFN-16 (6 dB gain)",
+      "subsystem": "Rear Audio",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 80,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "LM27762DSSR_Display_Dual_Supply_PMIC",
+      "name": "LM27762DSSR_Display_Dual_Supply_PMIC",
+      "designator": "U5",
+      "verbose_name": "TI Bipolar AMOLED Charge-Pump PMIC",
+      "mpn": "LM27762DSSR",
+      "value_or_spec": "ELVDD +3.60V / ELVSS -3.61V 12-WSON",
+      "subsystem": "Display Rails",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 92,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "TPS562201DDCR_Buck_Converter",
+      "name": "TPS562201DDCR_Buck_Converter",
+      "designator": "U6",
+      "verbose_name": "TI 5V-to-3.3V 2A Synchronous Buck Regulator",
+      "mpn": "TPS562201DDCR",
+      "value_or_spec": "3.30V 2.0A Sync Buck SOT-23-6",
+      "subsystem": "Power & ESD",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 92,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "TPS2553DBVR_Port1_Power_Switch",
+      "name": "TPS2553DBVR_Port1_Power_Switch",
+      "designator": "U7",
+      "verbose_name": "TI Port 1 Rear USB-C Current-Limit Switch",
+      "mpn": "TPS2553DBVR",
+      "value_or_spec": "506 mA Current-Limited 5V Switch SOT-23-6",
+      "subsystem": "Power & ESD",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 74,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "TPS2553DBVR_Port4_Pogo_Power_Switch",
+      "name": "TPS2553DBVR_Port4_Pogo_Power_Switch",
+      "designator": "U8",
+      "verbose_name": "TI Port 4 Magnetic Pogo Current-Limit Switch",
+      "mpn": "TPS2553DBVR",
+      "value_or_spec": "506 mA Current-Limited 5V Switch SOT-23-6",
+      "subsystem": "Power & ESD",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 92,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "TPS2553DBVR_Audio_SoftStart_Switch",
+      "name": "TPS2553DBVR_Audio_SoftStart_Switch",
+      "designator": "U9",
+      "verbose_name": "TI Audio Rail Soft-Start Load Switch",
+      "mpn": "TPS2553DBVR",
+      "value_or_spec": "500 mA Soft-Start 5V Switch SOT-23-6",
+      "subsystem": "Rear Audio",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 92,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "USBLC6_2SC6_Upstream_ESD",
+      "name": "USBLC6_2SC6_Upstream_ESD",
+      "designator": "U10",
+      "verbose_name": "ST Upstream Host USB-C ESD Protection Array",
+      "mpn": "USBLC6-2SC6",
+      "value_or_spec": "Dual-Line USB 2.0 ESD SOT-23-6",
+      "subsystem": "Power & ESD",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 104,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "USBLC6_2SC6_Port1_ESD",
+      "name": "USBLC6_2SC6_Port1_ESD",
+      "designator": "U11",
+      "verbose_name": "ST Port 1 Downstream USB-C ESD Array",
+      "mpn": "USBLC6-2SC6",
+      "value_or_spec": "Dual-Line USB 2.0 ESD SOT-23-6",
+      "subsystem": "Power & ESD",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 98,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "USBLC6_2SC6_Pogo_ESD",
+      "name": "USBLC6_2SC6_Pogo_ESD",
+      "designator": "U12",
+      "verbose_name": "ST Port 4 Magnetic Pogo Dock ESD Array",
+      "mpn": "USBLC6-2SC6",
+      "value_or_spec": "Dual-Line USB 2.0 ESD SOT-23-6",
+      "subsystem": "Power & ESD",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 110,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "TPS7A2033PDBVR_Display_3V3_LDO",
+      "name": "TPS7A2033PDBVR_Display_3V3_LDO",
+      "designator": "U13",
+      "verbose_name": "TI Ultra-Low-Noise Display 3.3V LDO",
+      "mpn": "TPS7A2033PDBVR",
+      "value_or_spec": "3.30V VCI/VDDIO Isolated LDO SOT-23-5",
+      "subsystem": "Display Rails",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 104,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "SN74LV1T34DBVR_RGB_Level_Shifter",
+      "name": "SN74LV1T34DBVR_RGB_Level_Shifter",
+      "designator": "U14",
+      "verbose_name": "TI 3.3V-to-5V RGB Data Level Shifter",
+      "mpn": "SN74LV1T34DBVR",
+      "value_or_spec": "Single-Gate 3.3V->5V Buffer SOT-23-5",
+      "subsystem": "Ambient RGB",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 98,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "MMBT3904LT1G_AutoReset_EN",
+      "name": "MMBT3904LT1G_AutoReset_EN",
+      "designator": "Q1",
+      "verbose_name": "onsemi Auto-Reset EN NPN Transistor",
+      "mpn": "MMBT3904LT1G",
+      "value_or_spec": "NPN Transistor SOT-23-3 (CP2102N RTS->EN)",
+      "subsystem": "MCU",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 92,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "MMBT3904LT1G_AutoReset_GPIO0",
+      "name": "MMBT3904LT1G_AutoReset_GPIO0",
+      "designator": "Q2",
+      "verbose_name": "onsemi Auto-Reset GPIO0 NPN Transistor",
+      "mpn": "MMBT3904LT1G",
+      "value_or_spec": "NPN Transistor SOT-23-3 (CP2102N DTR->IO0)",
+      "subsystem": "MCU",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 104,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "TDK_SPM4020T_3R3M_Buck_Inductor",
+      "name": "TDK_SPM4020T_3R3M_Buck_Inductor",
+      "designator": "L1",
+      "verbose_name": "TDK 3.3 uH Shielded Buck Power Inductor",
+      "mpn": "SPM4020T-3R3M-LR",
+      "value_or_spec": "3.3 uH 3.5-5.0 A Isat SMD 4.4x4.1x2.0 mm",
+      "subsystem": "Power & ESD",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "power_inductor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 62,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "Abracon_24MHz_USB_Hub_Crystal",
+      "name": "Abracon_24MHz_USB_Hub_Crystal",
+      "designator": "Y1",
+      "verbose_name": "Abracon 24.000 MHz USB Hub Crystal",
+      "mpn": "ABM8-24.000MHZ-B2-T",
+      "value_or_spec": "24.000 MHz +/-20 ppm 18 pF SMD-3225",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "category": "timing_crystal",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 68,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        26.0
+      ]
+    },
+    {
+      "object_name": "GCT_USB4105_Upstream_USBC_Receptacle",
+      "name": "GCT_USB4105_Upstream_USBC_Receptacle",
+      "designator": "J1",
+      "verbose_name": "Host Upstream USB-C Receptacle",
+      "mpn": "USB4105-GF-A",
+      "value_or_spec": "16-Pin USB 2.0 Type-C (X=-14.0, Z=10.5 mm)",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_Connectors",
+      "category": "connector",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 204,
+      "full_blowout_offset_mm": [
+        0.0,
+        4.0,
+        62.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        4.0,
+        18.0
+      ]
+    },
+    {
+      "object_name": "GCT_USB4105_Downstream_Port1_USBC_Receptacle",
+      "name": "GCT_USB4105_Downstream_Port1_USBC_Receptacle",
+      "designator": "J2",
+      "verbose_name": "Hub Port 1 Downstream USB-C Receptacle",
+      "mpn": "USB4105-GF-A",
+      "value_or_spec": "16-Pin USB 2.0 Type-C (X=+14.0, Z=10.5 mm)",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_Connectors",
+      "category": "connector",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 216,
+      "full_blowout_offset_mm": [
+        0.0,
+        4.0,
+        62.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        4.0,
+        18.0
+      ]
+    },
+    {
+      "object_name": "Mill_Max_829_Spring_Pogo_Header",
+      "name": "Mill_Max_829_Spring_Pogo_Header",
+      "designator": "J3",
+      "verbose_name": "Mill-Max 5-Pin Magnetic Dock Spring Pogo Header",
+      "mpn": "829-22-005-20-001101",
+      "value_or_spec": "5-Pin 2.54 mm R/A Spring Pogo (5V,D-,D+,GND,ID; Z=11.44 mm)",
+      "subsystem": "Magnetic Dock",
+      "collection": "Motherboard_Connectors",
+      "category": "connector",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 454,
+      "full_blowout_offset_mm": [
+        0.0,
+        -5.0,
+        62.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        -5.0,
+        18.0
+      ]
+    },
+    {
+      "object_name": "Hirose_FH35C_45Pin_Display_ZIF_Connector",
+      "name": "Hirose_FH35C_45Pin_Display_ZIF_Connector",
+      "designator": "J4",
+      "verbose_name": "Hirose 45-Pin AMOLED FPC ZIF Connector",
+      "mpn": "FH35C-45S-0.3SHW(50)",
+      "value_or_spec": "45-Pos 0.3 mm Pitch Back-Flip ZIF (0.90 mm H)",
+      "subsystem": "Display",
+      "collection": "Motherboard_Connectors",
+      "category": "connector",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 80,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        62.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        18.0
+      ]
+    },
+    {
+      "object_name": "JST_SM02B_GHS_Speaker_Header",
+      "name": "JST_SM02B_GHS_Speaker_Header",
+      "designator": "J5",
+      "verbose_name": "JST-GH 2-Pin Right-Angle Speaker Header",
+      "mpn": "SM02B-GHS-TB",
+      "value_or_spec": "2-Pin 1.25 mm Pitch R/A Header (4.25 mm mated H)",
+      "subsystem": "Rear Audio",
+      "collection": "Motherboard_Connectors",
+      "category": "connector",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 104,
+      "full_blowout_offset_mm": [
+        2.0,
+        0.0,
+        62.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        2.0,
+        0.0,
+        18.0
+      ]
+    },
+    {
+      "object_name": "SK6812MINI_E_Underglow_LED_01",
+      "name": "SK6812MINI_E_Underglow_LED_01",
+      "designator": "LED1",
+      "verbose_name": "Ambient RGB Underglow LED 1 (Front-Left Cyan)",
+      "mpn": "SK6812MINI-E",
+      "value_or_spec": "Reverse-Mount 3228 Addressable RGB LED",
+      "subsystem": "Ambient RGB",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "rgb_led",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 134,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        34.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        -12.0
+      ]
+    },
+    {
+      "object_name": "SK6812MINI_E_Underglow_LED_02",
+      "name": "SK6812MINI_E_Underglow_LED_02",
+      "designator": "LED2",
+      "verbose_name": "Ambient RGB Underglow LED 2 (Rear-Left Cyan)",
+      "mpn": "SK6812MINI-E",
+      "value_or_spec": "Reverse-Mount 3228 Addressable RGB LED",
+      "subsystem": "Ambient RGB",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "rgb_led",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 146,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        34.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        -12.0
+      ]
+    },
+    {
+      "object_name": "SK6812MINI_E_Underglow_LED_03",
+      "name": "SK6812MINI_E_Underglow_LED_03",
+      "designator": "LED3",
+      "verbose_name": "Ambient RGB Underglow LED 3 (Back-Left Cyan)",
+      "mpn": "SK6812MINI-E",
+      "value_or_spec": "Reverse-Mount 3228 Addressable RGB LED",
+      "subsystem": "Ambient RGB",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "rgb_led",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 140,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        34.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        -12.0
+      ]
+    },
+    {
+      "object_name": "SK6812MINI_E_Underglow_LED_04",
+      "name": "SK6812MINI_E_Underglow_LED_04",
+      "designator": "LED4",
+      "verbose_name": "Ambient RGB Underglow LED 4 (Front-Right Amber)",
+      "mpn": "SK6812MINI-E",
+      "value_or_spec": "Reverse-Mount 3228 Addressable RGB LED",
+      "subsystem": "Ambient RGB",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "rgb_led",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 134,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        34.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        -12.0
+      ]
+    },
+    {
+      "object_name": "SK6812MINI_E_Underglow_LED_05",
+      "name": "SK6812MINI_E_Underglow_LED_05",
+      "designator": "LED5",
+      "verbose_name": "Ambient RGB Underglow LED 5 (Mid-Right Amber)",
+      "mpn": "SK6812MINI-E",
+      "value_or_spec": "Reverse-Mount 3228 Addressable RGB LED",
+      "subsystem": "Ambient RGB",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "rgb_led",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 146,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        34.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        -12.0
+      ]
+    },
+    {
+      "object_name": "SK6812MINI_E_Underglow_LED_06",
+      "name": "SK6812MINI_E_Underglow_LED_06",
+      "designator": "LED6",
+      "verbose_name": "Ambient RGB Underglow LED 6 (Back-Right Amber)",
+      "mpn": "SK6812MINI-E",
+      "value_or_spec": "Reverse-Mount 3228 Addressable RGB LED",
+      "subsystem": "Ambient RGB",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "rgb_led",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 146,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        34.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        -12.0
+      ]
+    },
+    {
+      "object_name": "Audio_Bulk_Capacitor_22uF_0805_01",
+      "name": "Audio_Bulk_Capacitor_22uF_0805_01",
+      "designator": "C1",
+      "verbose_name": "Audio Amp Bulk Capacitor 1",
+      "mpn": "GRM21BR61A226ME44L",
+      "value_or_spec": "22 uF 10V X5R 0805",
+      "subsystem": "Rear Audio",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 114,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "Audio_Bulk_Capacitor_22uF_0805_02",
+      "name": "Audio_Bulk_Capacitor_22uF_0805_02",
+      "designator": "C2",
+      "verbose_name": "Audio Amp Bulk Capacitor 2",
+      "mpn": "GRM21BR61A226ME44L",
+      "value_or_spec": "22 uF 10V X5R 0805",
+      "subsystem": "Rear Audio",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 126,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "Buck_Output_Bulk_Capacitor_22uF_0805_01",
+      "name": "Buck_Output_Bulk_Capacitor_22uF_0805_01",
+      "designator": "C3",
+      "verbose_name": "3.3V Buck Output Bulk Capacitor 1",
+      "mpn": "GRM21BR61A226ME44L",
+      "value_or_spec": "22 uF 10V X5R 0805",
+      "subsystem": "Power & ESD",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 120,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "Buck_Output_Bulk_Capacitor_22uF_0805_02",
+      "name": "Buck_Output_Bulk_Capacitor_22uF_0805_02",
+      "designator": "C4",
+      "verbose_name": "3.3V Buck Output Bulk Capacitor 2",
+      "mpn": "GRM21BR61A226ME44L",
+      "value_or_spec": "22 uF 10V X5R 0805",
+      "subsystem": "Power & ESD",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 114,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "Port1_Switch_Output_Capacitor_22uF_0805",
+      "name": "Port1_Switch_Output_Capacitor_22uF_0805",
+      "designator": "C5",
+      "verbose_name": "Port 1 USB-C VBUS Holdup Capacitor",
+      "mpn": "GRM21BR61A226ME44L",
+      "value_or_spec": "22 uF 10V X5R 0805",
+      "subsystem": "Power & ESD",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 126,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "ESP32_Power_Decoupling_Capacitor_10uF_0603",
+      "name": "ESP32_Power_Decoupling_Capacitor_10uF_0603",
+      "designator": "C6",
+      "verbose_name": "ESP32-S3 3.3V Bulk Decoupling Capacitor",
+      "mpn": "GRM188R61A106ME69D",
+      "value_or_spec": "10 uF 10V X5R 0603",
+      "subsystem": "MCU",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 126,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "ESP32_HighFreq_Bypass_Capacitor_100nF_0603",
+      "name": "ESP32_HighFreq_Bypass_Capacitor_100nF_0603",
+      "designator": "C7",
+      "verbose_name": "ESP32-S3 3.3V High-Freq Bypass Capacitor",
+      "mpn": "GRM188R71C104KA01D",
+      "value_or_spec": "100 nF 16V X7R 0603",
+      "subsystem": "MCU",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 108,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "USB_Hub_Core_Bulk_Capacitor_4p7uF_0603",
+      "name": "USB_Hub_Core_Bulk_Capacitor_4p7uF_0603",
+      "designator": "C8",
+      "verbose_name": "USB2514B VDD33 Core Bulk Capacitor",
+      "mpn": "GRM188R61A475KE15D",
+      "value_or_spec": "4.7 uF 10V X5R 0603",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 126,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "USB_Hub_PLLFILT_Capacitor_1uF_0603",
+      "name": "USB_Hub_PLLFILT_Capacitor_1uF_0603",
+      "designator": "C9",
+      "verbose_name": "USB2514B PLLFILT Low-ESR Capacitor",
+      "mpn": "GRM188R71A105KA61D",
+      "value_or_spec": "1.0 uF 10V X7R 0603",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 126,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "USB_Hub_CRFILT_Capacitor_1uF_0603",
+      "name": "USB_Hub_CRFILT_Capacitor_1uF_0603",
+      "designator": "C10",
+      "verbose_name": "USB2514B CRFILT Low-ESR Capacitor",
+      "mpn": "GRM188R71A105KA61D",
+      "value_or_spec": "1.0 uF 10V X7R 0603",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 138,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "CP2102N_Power_Decoupling_Capacitor_1uF_0603",
+      "name": "CP2102N_Power_Decoupling_Capacitor_1uF_0603",
+      "designator": "C11",
+      "verbose_name": "CP2102N 3.3V Decoupling Capacitor",
+      "mpn": "GRM188R71A105KA61D",
+      "value_or_spec": "1.0 uF 10V X7R 0603",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 132,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "LM27762_Flying_Capacitor_1uF_0603",
+      "name": "LM27762_Flying_Capacitor_1uF_0603",
+      "designator": "C12",
+      "verbose_name": "LM27762 Charge-Pump Flying Capacitor",
+      "mpn": "GRM188R71A105KA61D",
+      "value_or_spec": "1.0 uF 10V X7R 0603",
+      "subsystem": "Display Rails",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 144,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "LM27762_ELVDD_Output_Capacitor_10uF_0603",
+      "name": "LM27762_ELVDD_Output_Capacitor_10uF_0603",
+      "designator": "C13",
+      "verbose_name": "AMOLED ELVDD (+3.6V) Output Capacitor",
+      "mpn": "GRM188R61A106ME69D",
+      "value_or_spec": "10 uF 10V X5R 0603",
+      "subsystem": "Display Rails",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 138,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "LM27762_ELVSS_Output_Capacitor_10uF_0603",
+      "name": "LM27762_ELVSS_Output_Capacitor_10uF_0603",
+      "designator": "C14",
+      "verbose_name": "AMOLED ELVSS (-3.6V) Output Capacitor",
+      "mpn": "GRM188R61A106ME69D",
+      "value_or_spec": "10 uF 10V X5R 0603",
+      "subsystem": "Display Rails",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 132,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "Buck_Input_Decoupling_Capacitor_4p7uF_0603",
+      "name": "Buck_Input_Decoupling_Capacitor_4p7uF_0603",
+      "designator": "C15",
+      "verbose_name": "TPS562201 VBUS Input Capacitor",
+      "mpn": "GRM188R61A475KE15D",
+      "value_or_spec": "4.7 uF 10V X5R 0603",
+      "subsystem": "Power & ESD",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 144,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "Display_LDO_Output_Capacitor_10uF_0603",
+      "name": "Display_LDO_Output_Capacitor_10uF_0603",
+      "designator": "C16",
+      "verbose_name": "Display 3.3V LDO Output Capacitor",
+      "mpn": "GRM188R61A106ME69D",
+      "value_or_spec": "10 uF 10V X5R 0603",
+      "subsystem": "Display Rails",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 144,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "Audio_Amp_HighFreq_Bypass_Capacitor_100nF_0603",
+      "name": "Audio_Amp_HighFreq_Bypass_Capacitor_100nF_0603",
+      "designator": "C17",
+      "verbose_name": "MAX98357A High-Freq Bypass Capacitor",
+      "mpn": "GRM188R71C104KA01D",
+      "value_or_spec": "100 nF 16V X7R 0603",
+      "subsystem": "Rear Audio",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 126,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "Port4_Switch_Output_Capacitor_10uF_0603",
+      "name": "Port4_Switch_Output_Capacitor_10uF_0603",
+      "designator": "C18",
+      "verbose_name": "Port 4 Pogo Dock VBUS Output Capacitor",
+      "mpn": "GRM188R61A106ME69D",
+      "value_or_spec": "10 uF 10V X5R 0603",
+      "subsystem": "Power & ESD",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 144,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "RGB_Shifter_Decoupling_Capacitor_100nF_0603",
+      "name": "RGB_Shifter_Decoupling_Capacitor_100nF_0603",
+      "designator": "C19",
+      "verbose_name": "RGB Level Shifter Bypass Capacitor",
+      "mpn": "GRM188R71C104KA01D",
+      "value_or_spec": "100 nF 16V X7R 0603",
+      "subsystem": "Ambient RGB",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 144,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "USB_Hub_RBIAS_Precision_Resistor_12k_0603",
+      "name": "USB_Hub_RBIAS_Precision_Resistor_12k_0603",
+      "designator": "R1",
+      "verbose_name": "USB2514B RBIAS Precision Resistor",
+      "mpn": "RC0603FR-0712KL",
+      "value_or_spec": "12.0 kOhm 1% 0603",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_resistor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 126,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "CP2102N_VBUS_Divider_Resistor_Top_0603",
+      "name": "CP2102N_VBUS_Divider_Resistor_Top_0603",
+      "designator": "R2",
+      "verbose_name": "CP2102N VBUS Divider Top Resistor",
+      "mpn": "RC0603FR-0733KL",
+      "value_or_spec": "33.0 kOhm 1% 0603",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_resistor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 138,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "CP2102N_VBUS_Divider_Resistor_Bottom_0603",
+      "name": "CP2102N_VBUS_Divider_Resistor_Bottom_0603",
+      "designator": "R3",
+      "verbose_name": "CP2102N VBUS Divider Bottom Resistor",
+      "mpn": "RC0603FR-0749K9L",
+      "value_or_spec": "49.9 kOhm 1% 0603",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_resistor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 132,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "POGO_DOCK_ID_Pullup_Resistor_10k_0603",
+      "name": "POGO_DOCK_ID_Pullup_Resistor_10k_0603",
+      "designator": "R4",
+      "verbose_name": "5-Pin POGO_DOCK_ID Pull-Up Resistor",
+      "mpn": "RC0603FR-0710KL",
+      "value_or_spec": "10.0 kOhm 1% 0603",
+      "subsystem": "Magnetic Dock",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_resistor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 126,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "Upstream_USBC_CC1_Resistor_5k1_0603",
+      "name": "Upstream_USBC_CC1_Resistor_5k1_0603",
+      "designator": "R5",
+      "verbose_name": "Host USB-C CC1 Sink Rd Resistor",
+      "mpn": "RC0603FR-075K1L",
+      "value_or_spec": "5.1 kOhm 1% 0603",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_resistor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 138,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "Upstream_USBC_CC2_Resistor_5k1_0603",
+      "name": "Upstream_USBC_CC2_Resistor_5k1_0603",
+      "designator": "R6",
+      "verbose_name": "Host USB-C CC2 Sink Rd Resistor",
+      "mpn": "RC0603FR-075K1L",
+      "value_or_spec": "5.1 kOhm 1% 0603",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_resistor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 138,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "Port1_USBC_CC1_Resistor_56k_0603",
+      "name": "Port1_USBC_CC1_Resistor_56k_0603",
+      "designator": "R7",
+      "verbose_name": "Port 1 USB-C CC1 Source Rp Resistor",
+      "mpn": "RC0603FR-0756KL",
+      "value_or_spec": "56.0 kOhm 1% 0603",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_resistor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 120,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "object_name": "Port1_USBC_CC2_Resistor_56k_0603",
+      "name": "Port1_USBC_CC2_Resistor_56k_0603",
+      "designator": "R8",
+      "verbose_name": "Port 1 USB-C CC2 Source Rp Resistor",
+      "mpn": "RC0603FR-0756KL",
+      "value_or_spec": "56.0 kOhm 1% 0603",
+      "subsystem": "USB Hub & IO",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "category": "passive_resistor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 138,
+      "full_blowout_offset_mm": [
+        0.0,
+        0.0,
+        53.0
+      ],
+      "pcb_ic_blowout_offset_mm": [
+        0.0,
+        0.0,
+        10.0
+      ]
+    }
+  ]
+}
