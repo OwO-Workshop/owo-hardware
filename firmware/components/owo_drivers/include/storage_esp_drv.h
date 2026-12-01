@@ -11,7 +11,7 @@ extern "C" {
 /** Initializes NVS + assets filesystem partition and loads persisted config (or seeds stock defaults). */
 owo_error_t storage_esp_drv_init(owo_device_config_t *config_out);
 
-/** Populates an `owo_storage_port_t` backed by ESP-IDF NVS, Wi-Fi erase, SPIFFS/LittleFS, and esp_restart. */
+/** Populates an `owo_storage_port_t` backed by ESP-IDF NVS, Wi-Fi NVS erase, and SPIFFS. */
 owo_storage_port_t storage_esp_drv_port(void (*mute_audio_cb)(void));
 
 /** Resolves the mounted filesystem path for an uploaded asset ID. */

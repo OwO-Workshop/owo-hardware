@@ -20,7 +20,7 @@ owo_error_t max98357_i2s_init(owo_audio_sequencer_t *shared_sequencer);
 /** Drives hardware GPIO outputs to match the pure sequencer state (call after sequencer tick/events). */
 void max98357_i2s_sync_power_gpios(const owo_audio_sequencer_t *sequencer);
 
-/** Plays a built-in synthesized Foley cue or a LittleFS/SPIFFS .wav file through the 300 Hz HPF pipeline. */
+/** Queues non-blocking playback of a built-in Foley cue or uploaded SPIFFS .wav through the 300 Hz HPF pipeline. */
 owo_error_t max98357_i2s_play_clip(const char *clip_id, uint8_t volume_percent);
 
 /** Immediately stops playback and pulls MAX98357A SD_MODE LOW. */
