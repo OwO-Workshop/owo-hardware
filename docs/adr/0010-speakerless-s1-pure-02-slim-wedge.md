@@ -1,11 +1,14 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 0011-v3-rear-audio-s1-and-p0-hardware-locks
 supersedes:
   - 0009-lego-wedge-pro-and-2x1-owo-pad
   - 0003-241-amoled-and-sealed-foley-acoustics (audio/Foley scope only)
 ---
 
 # Speakerless `S1` Pure `02` Slim Cyberdeck Wedge & `2×1` OwO Pad (`ADR-0010`)
+
+> **Status: Superseded by [`ADR-0011`](./0011-v3-rear-audio-s1-and-p0-hardware-locks.md)** — Production v1 locks **`OwO Terminal S1-Audio (V3)`** (`78.0 × 67.0 × 50.0 mm`, rear-firing factory-sealed `Same Sky CES-693118-34L200` + `MAX98357AETE+T`, zero external buttons/dial/tally LEDs) plus all verified P0 datasheet, mechanical, RF, and Tier-1 sourcing fixes while retaining the `2×1` `OwO Pad` and coplanar `Z = 4.5–6.7 mm` RGB light bar.
 
 The project locks **`S1` — Pure `02` Slim Cyberdeck Wedge (Speakerless)** (`78.0 × 58.0 × 47.0 mm` **OwO Terminal**) paired with a matching **`2×1` Smooth-Top `OwO Pad`** (`78.0 × 40.0 × 20.0 mm`, `28.2 mm` to XDA PBT keycap tops) and a **mandatory coplanar RGB light bar (`Z = 4.5–6.7 mm` on BOTH units)** as the final production v1 hardware form factor.
 

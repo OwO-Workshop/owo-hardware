@@ -1,20 +1,20 @@
 # OwO Terminal & OwO Pad — Locked Hardware Technical Specification
 
-Status: **v2.0 — Locked Hardware Specification** (per [`ADR-0010`](./adr/0010-speakerless-s1-pure-02-slim-wedge.md) — Speakerless `S1` Pure `02` Slim Cyberdeck Wedge + `2×1` Smooth-Top `OwO Pad` + Coplanar `Z = 4.5–6.7 mm` RGB Light Bar)
+Status: **v2.1 — Locked ADR-0011 V3 Rear-Audio `S1-Audio` + Verified P0 Hardware Fixes** (per [`ADR-0011`](./adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md) — `OwO Terminal S1-Audio (V3)` `78.0 × 67.0 × 50.0 mm` + `2×1` Smooth-Top `OwO Pad` `78.0 × 40.0 × 20.0 mm` + Coplanar `Z = 4.5–6.7 mm` RGB Light Bar)
 
 ## 1. Product Vision & Goals
 
-**OwO** is an open-source visual AI companion desktop hardware family comprising:
-- **OwO Terminal (`S1`):** An ultra-slim speakerless desktop AMOLED AI companion terminal (`78.0 × 58.0 × 47.0 mm`) with an integrated 4-port USB 2.0 hub and coplanar **Ambient RGB** underglow.
-- **OwO Pad (`2×1`):** A matching CNC matte-black detachable smooth-top 3-key hot-swap mechanical companion keypad (`78.0 × 40.0 × 20.0 mm`) that snaps magnetically onto the front of **OwO Terminal** with zero cables—or detaches anywhere on the desk over its own rear USB-C port.
+**OwO** is an open-source visual & tactile-audio AI companion desktop hardware family comprising:
+- **OwO Terminal S1-Audio (`V3`):** A sleek desktop AMOLED AI companion terminal (`78.0 × 67.0 × 50.0 mm`) with an integrated 4-port USB 2.0 hub, coplanar **Ambient RGB** underglow, and a drop-in factory-sealed rear-firing `300 Hz` micro-speaker behind a minimalist rear CNC micro-dot grille — preserving `ADR-0002`'s pure sculptural shell with **zero external buttons, zero rotary dial, zero tally LEDs, and zero touchscreen**.
+- **OwO Pad (`2×1`):** A matching CNC matte-black detachable smooth-top 3-key hot-swap mechanical companion keypad (`78.0 × 40.0 × 20.0 mm`, `28.6–29.0 mm` to XDA PBT keycaps) that snaps magnetically onto the front of **OwO Terminal** with zero cables—or detaches anywhere on the desk over its own rear USB-C port (`X = -27.5 mm`).
 
-Together they form a compact **`78.0 × 98.0 × 47.0 mm`** desktop cyberdeck (under `10 cm` deep) with one continuous laser-level RGB light bar (`Z = 4.5–6.7 mm`), while **OwO Terminal**'s rear Hub Port 1 USB-C remains **100% backwards-compatible** with a **Wooting UwU Stealth** or any standard USB-C peripheral.
+Together they form a compact **`78.0 × 107.0 × 50.0 mm`** desktop cyberdeck with one continuous laser-level RGB light bar (`Z = 4.5–6.7 mm`, `0.00 mm` nominal step / `±0.079–0.097 mm` RSS), while **OwO Terminal**'s rear Hub Port 1 USB-C remains **100% backwards-compatible** with a **Wooting UwU Stealth** or any standard USB-C peripheral.
 
 Primary goals:
-1. **Gift-grade industrial design:** Matching CNC bead-blasted matte-black anodized 6061 aluminum housings (`6×` machined flank ribs, unbroken `35.0°` ramp, unbroken rear wall), satin-brass **Weighted Bases** (`3.5 mm` exterior skirt), coplanar smoky polycarbonate **Diffuser Rims** (`Z = 4.5–6.7 mm`), a crisp `2.41"` 4:3 AMOLED, and quiet tactile hot-swap MX switches (`TTC Silent Bluish White V2` + matte-black XDA PBT caps).
-2. **Productizable open-source engineering:** Clean modular architecture, Tier-1 multi-year component longevity, `9.5 / 10` turnkey PCBWay 3-axis CNC manufacturability, `~6–8 min/unit` zero-solder assembly, `~$104` small-batch (`~$80` qty-100) Terminal BOM, and a zero-install GitHub Pages **Web Configurator**.
-3. **Zero-friction AI integration:** Open **Wire Protocol** plus a one-line-install **Mini MCP** server so Claude sessions and local scripts drive **Avatar States**, **Status Cards**, and **Ambient RGB** directly.
-4. **Zero-maintenance ownership:** Single host USB-C cable (no wall power brick), zero external buttons or touchscreen on **OwO Terminal**, no on-device web server, and unbrickable USB recovery/**Factory Wipe**.
+1. **Gift-grade industrial design:** Matching CNC bead-blasted matte-black Type II anodized 6061-T6 aluminum housings (`6×` machined flank ribs, continuous unbroken `35.0°` AMOLED ramp, sleek rear micro-dot speaker grille), satin-brass **Weighted Bases** (`3.5 mm` exterior skirt), coplanar smoky polycarbonate **Diffuser Rims** (`Z = 4.5–6.7 mm`), a flush `2.41"` 4:3 AMOLED, warm `300 Hz` rear-firing Foley audio, and 5-pin MX hot-swap switches (`Cherry MX2A-G1NW` Tier-1 baseline, 100% compatible with `TTC Silent Bluish White V2`, plus matte-black XDA PBT caps).
+2. **Productizable open-source engineering:** Clean modular architecture, Tier-1 multi-year component longevity verified via official PDFs and live distributor stock (`hardware/datasheets/`), zero DIY acoustic chamber or O-ring leaks, `~7–9 min/unit` zero-solder assembly, **`$112.29`** small-batch (**`$85.60`** qty-100) Terminal BOM (`$156.36` / `$116.08` complete pair), and a zero-install GitHub Pages **Web Configurator**.
+3. **Zero-friction AI integration:** Open **Wire Protocol** plus a one-line-install **Mini MCP** server so Claude sessions and local scripts drive **Avatar States**, **Status Cards**, **Foley Clips**, and **Ambient RGB** directly.
+4. **Zero-maintenance ownership:** Single host USB-C cable (no wall power brick), zero external controls on **OwO Terminal**, no on-device web server, and unbrickable USB recovery/**Factory Wipe**.
 
 ---
 
@@ -22,22 +22,25 @@ Primary goals:
 
 ```mermaid
 flowchart LR
-    HOST["Host PC / Mac (USB-C Power + Data)"] --> HUB["Microchip USB2514B (4-Port USB 2.0 Hub)"]
+    HOST["Host PC / Mac (USB-C Power + Data)"] --> HUB["Microchip USB2514B-AEZC (4-Port USB 2.0 Hub)"]
 
-    HUB -->|"Port 1 + TPS2553 + USBLC6-2SC6"| REAR_USB["Rear USB-C -> Wooting UwU Stealth / USB-C Peripheral"]
+    HUB -->|"Port 1 + TPS2553DBVR + USBLC6-2SC6"| REAR_USB["Rear USB-C (GCT USB4105) -> Wooting UwU Stealth / Peripheral"]
     HUB -->|"Port 2 (Native USB)"| MCU["ESP32-S3-WROOM-1-N16R8 (CDC / WebSerial / JTAG)"]
-    HUB -->|"Port 3"| UART["Silicon Labs CP2102N (UART0 + DTR/RTS Auto-Reset)"]
-    HUB -->|"Port 4 + TPS2553 + USBLC6-2SC6 + DRV5032"| POGO["Front 4-Pin Magnetic Pogo Dock (5V, D-, D+, GND)"]
+    HUB -->|"Port 3"| UART["Silicon Labs CP2102N-A02-GQFN24R (UART0 + DTR/RTS Auto-Reset)"]
+    HUB -->|"Port 4 + TPS2553DBVR + USBLC6-2SC6 + DRV5032FADBZR"| POGO["Front 4-Pin Magnetic Pogo Dock (Z=11.44 mm, Mill-Max 829)"]
     UART --> MCU
-    POGO -->|"Zero-Cable Snap-On"| PAD["OwO Pad (RP2040 + 3-Key 5-Pin MX Hot-Swap + Own Rear USB-C)"]
+    POGO -->|"Zero-Cable Snap-On"| PAD["OwO Pad (RP2040 + GD25Q16ESIGR + 3-Key MX Hot-Swap + Rear USB-C)"]
 
-    HOST -->|"5V VBUS"| BUCK["TI TPS562201 (3.3V Buck)"]
+    HOST -->|"5V VBUS (<=10uF unswitched)"| BUCK["TI TPS562201DDCR + TDK SPM4020T-3R3M-LR (3.3V Buck)"]
     BUCK --> MCU
-    BUCK --> DISP_PWR["Display Rails (LM27762 + TPS7A2033)"]
+    HOST -->|"5V VBUS"| DISP_PWR["Display Rails (LM27762DSSR + TPS7A2033PDBVR)"]
+    HOST -->|"5V VBUS -> 3rd TPS2553DBVR Soft-Start -> 2x 22uF MLCC"| AMP["ADI MAX98357AETE+T (6 dB) -> JST SM02B-GHS-TB"]
+    AMP -->|"4 Ohm, 1.61W"| SPK["Same Sky CES-693118-34L200 (300 Hz, Rear Micro-Dot Grille)"]
     HOST -->|"5V VBUS (<=200mA SW Cap)"| RGB["6x SK6812MINI-E RGB (Coplanar Z = 4.5-6.7 mm Rim)"]
 
-    MCU -->|"QSPI"| AMOLED["2.41-inch 600x450 BOE RM690B0 AMOLED (Touch Unconnected)"]
-    MCU -->|"RMT GPIO"| LVL["TI SN74LV1T34 (3.3V->5V)"]
+    MCU -->|"QSPI"| AMOLED["2.41-inch 600x450 BOE B024JMV / AB-J240-A800R AMOLED (No Touch)"]
+    MCU -->|"I2S (300 Hz HPF)"| AMP
+    MCU -->|"RMT GPIO"| LVL["TI SN74LV1T34DBVR (3.3V->5V)"]
     LVL --> RGB
 ```
 
@@ -47,139 +50,152 @@ flowchart LR
 
 ### 3.1 Modular Sub-Block Philosophy
 
-All core **OwO Terminal** electronics live on a single **`70.0 × 48.0 mm`** **Single Motherboard** (4-layer FR-4, ENIG finish) inside the open single-cavity `S1` housing (zero internal isolation bulkhead, `+9.06 mm` vertical clearance below the `35.0°` AMOLED backing wall).
+All core **OwO Terminal S1-Audio (`V3`)** electronics live on a single **`70.0 × 48.0 × 1.6 mm`** **Single Motherboard** (4-layer FR-4 `TG150+`, **ENIG `2U"`** finish, matte-black soldermask, mounted at **`Z = 7.30–8.90 mm`**) inside the open single-cavity `V3` housing (zero internal isolation bulkhead, zero O-rings).
 
-The schematic and PCB layout are partitioned into cleanly decoupled functional sub-blocks with explicit signal/power boundaries so future revisions can swap the display panel or add optional v2 subsystems cleanly:
+The schematic and PCB layout are partitioned into cleanly decoupled functional sub-blocks with explicit signal/power boundaries:
 
-| Sub-Block | Core Components | Clean Interface Boundary |
+| Sub-Block | Core Components (Verified Tier-1 MPNs) | Clean Interface Boundary |
 |---|---|---|
-| **USB Hub & IO** | `Microchip USB2514B`, `TI TPS2553` (×2: Port 1 rear USB-C, Port 4 front Magnetic Pogo Dock), `ST USBLC6-2SC6` (×3: upstream, Port 1, Port 4), `Silicon Labs CP2102N` + auto-reset transistors, `TI TPS562201`, `TI DRV5032` Hall switch, front 4-pin `Mill-Max 829` Magnetic Pogo Dock header | 5V VBUS, regulated 3.3V rail, USB2 D+/D− to MCU, UART0 TX/RX + `EN`/`GPIO0`, Port 1 rear USB-C, Port 4 front pogo (`5V`, `D-`, `D+`, `GND`) |
-| **MCU** | `Espressif ESP32-S3-WROOM-1-N16R8` (16 MB Flash, 8 MB PSRAM, integrated Wi-Fi/BLE antenna), internal Recovery Pads | QSPI bus, RMT RGB GPIO, USB D+/D−, UART0, reset/boot lines |
-| **Display + Rails** | `RM690B0` 2.41" AMOLED FPC connector (`Hirose FH35C-45S-0.3SHW(50)`), `TI LM27762DSSR` (`±3.6 V`), `TI TPS7A2033PDBVR` (`3.3 V`), reset/TE GPIOs | QSPI (`CS`, `CLK`, `D0–D3`), `RST`, `TE`, `PWR_EN`, 3.3V/5V input |
-| **Ambient RGB (sub-circuit)** | `TI SN74LV1T34DBVR` 3.3V→5V level shifter, 6× `SK6812MINI-E` (or `WS2812B-2020`) LEDs aligned to `Z = 4.5–6.7 mm` Diffuser Rim, local decoupling | Single RMT GPIO (`RGB_DATA`), 5V VBUS, GND |
+| **USB Hub & IO** | `Microchip USB2514B-AEZC` (alt `USB2514BI-AEZG`), `TI TPS2553DBVR` (×3 total: Port 1, Port 4, Audio soft-start), `ST USBLC6-2SC6` (×3: upstream, Port 1, Port 4), `GCT USB4105-GF-A` (×2 rear USB-C), `Silicon Labs CP2102N-A02-GQFN24R` + `3× onsemi MMBT3904LT1G` (2× auto-reset + 1× Hall polarity inverter), `TI TPS562201DDCR` + `TDK SPM4020T-3R3M-LR` (`3.3 µH`, `3.5–5 A` Isat), `TI DRV5032FADBZR` Hall switch, co-lowered `Mill-Max 829-22-004-20-001101` (`Z_pogo = 11.44 mm`) | 5V VBUS (`9.1 µF` nom unswitched), regulated 3.3V rail, USB2 D+/D− to MCU, UART0 TX/RX + `EN`/`GPIO0`, Port 1 rear USB-C, Port 4 front pogo (`5V`, `D-`, `D+`, `GND`) |
+| **MCU** | `Espressif ESP32-S3-WROOM-1-N16R8` (16 MB Flash, 8 MB Octal PSRAM; **`GPIO35–37` strictly `NC`**; `-X` `9.5 × 23.0 mm` 4-layer antenna keepout), internal Recovery Pads | QSPI bus, I2S (`BCLK`/`LRCLK`/`DIN`/`SD_MODE`), RMT RGB GPIO, USB D+/D−, UART0, reset/boot lines |
+| **Display + Rails** | `RM690B0` 2.41" AMOLED FPC connector (`Hirose FH35C-45S-0.3SHW(50)`, `0.10 mm` stencil, ENIG `2U"`), `TI LM27762DSSR` (`±3.6 V`), `TI TPS7A2033PDBVR` (`3.3 V`), reset/TE GPIOs | QSPI (`CS`, `CLK`, `D0–D3`), `RST`, `TE`, `PWR_EN`, 3.3V/5V input |
+| **Rear Audio (`V3`)** | `Analog Devices MAX98357AETE+T` (Tape & Reel, `3×3 mm` TQFN-16, `0 Ω` `R_GAIN` → `6 dB`), 3rd shared `TI TPS2553DBVR` soft-start switch feeding `2× 22 µF 10 V 0805` X5R MLCCs (`+ 100 nF 0603`), right-angle `JST SM02B-GHS-TB` (`4.25 mm` mated H → `Z = 13.15 mm`) | I2S (`BCLK`, `LRCLK`, `DIN`), `AMP_EN`/`SD_MODE`, 5V VBUS, GND, 2-pin speaker output to `Same Sky CES-693118-34L200` |
+| **Ambient RGB** | `TI SN74LV1T34DBVR` 3.3V→5V level shifter, `6× Opsco SK6812MINI-E` reverse-mount LEDs aligned to `Z = 4.5–6.7 mm` Diffuser Rim, `220 Ω` damping + `10 kΩ` PD | Single RMT GPIO (`RGB_DATA`), 5V VBUS, GND |
 
-*(Audio I2S sub-block — `MAX98357A`, `470 µF` bulk cap, audio soft-start `TPS2553`, and `JST-GH` header — is **removed for v1** per `ADR-0010`.)*
+### 3.2 Tier-1 BOM Policy & Verified P0 Electrical Locks
 
-### 3.2 Tier-1 BOM Policy
-
-- **Fewest unique parts:** Consolidate resistor, capacitor, and protection IC part numbers aggressively (Port 1 and Port 4 reuse the exact same `TPS2553DBVR` and `USBLC6-2SC6` MPNs—zero redundant unique silicon).
-- **Standard packages:** `0603` passives; `SOIC`, `QFN`, `SOT-23` ICs (no fine-pitch BGA or exotic wafer-level CSP).
-- **Tier-1 longevity:** Core silicon strictly from high-stock Tier-1 manufacturers (`Espressif`, `Microchip`, `TI`, `Silicon Labs`, `ST`, `Hirose`, `Mill-Max`) sourceable through PCBWay turnkey assembly and open-source distributors 3+ years from v1 release.
-- **MCU longevity:** `ESP32-S3-WROOM-1-N16R8` carries Espressif's 12-year longevity commitment and provides ample PSRAM (8 MB) for full-frame 60 FPS AMOLED double-buffering and Flash (16 MB) for rich avatar packs and custom animations.
+- **Fewest unique parts:** Consolidate passives and silicon aggressively (`3× TPS2553DBVR`, `3× USBLC6-2SC6`, `3× MMBT3904LT1G`, `3× GCT USB4105-GF-A` across the family).
+- **Standard packages:** `0603` passives (`0805` for `2× 22 µF 10 V` X5R audio MLCCs); `SOIC`, `QFN`, `WSON`, `SOT-23` ICs (zero BGA).
+- **Tier-1 longevity & verified stock:** Core silicon strictly from verified high-stock Tier-1 manufacturers (`Espressif`, `Microchip`, `TI`, `Silicon Labs`, `Analog Devices`, `Same Sky`, `ST`, `Hirose`, `Mill-Max`, `GCT`, `TDK`, `Cherry`) audited in [`hardware/datasheets/README.md`](../hardware/datasheets/README.md).
+- **Locked P0 Silicon Straps & Rules:**
+  - **`USB2514B-AEZC`** (2nd source: active industrial `USB2514BI-AEZG`; **never** discontinued commercial `USB2514B-AEZG`) MUST strap **`CFG_SEL[1:0] = 00`** (avoids macOS `100 mA` bus-powered rejection!), **`NON_REM[1:0] = 00`**, and **`10 kΩ` pull-ups on all 4 `OCS_N`** pins.
+  - **`CP2102N-A02-GQFN24R`** (`4×4 mm` QFN-24 T&R) MUST include the mandatory **`VBUS` resistor divider (`33.0 kΩ / 49.9 kΩ` or `22.1 kΩ / 47.5 kΩ`)** and tie **`VREGIN = VDD = 3V3_SYS`**.
+  - **`ESP32-S3-WROOM-1-N16R8`** (`12-yr` longevity): **`GPIO35–37` strictly `NC`** (Octal PSRAM reserved); `-X` **`9.5 × 23.0 mm` 4-layer PCB antenna keepout** aligned to the `-X` brass RF relief pocket and smoky PC Diffuser Rim.
+  - **Hall Dock Safety Polarity Fix:** **`TI DRV5032FADBZR`** (`34,600+` DigiKey stock, active-LOW push-pull) is inverted via a **3rd shared `onsemi MMBT3904LT1G`** (or pin-compatible active-LOW **`TI TPS2552DBVR`**) into Port 4's active-HIGH `TPS2553DBVR` `EN` pin so front pogo pins sit strictly at `0.00 V` whenever undocked.
 
 ### 3.3 Power & USB Topology
 
-- **Host-powered only:** **OwO Terminal** draws power exclusively from a host PC/Mac USB-C port (`X = -14.0 mm, Z = 10.5 mm`). It is never designed for standalone wall-adapter operation.
-- **Upstream USB-C:** 5.1 kΩ pulldowns on `CC1`/`CC2` for standard USB-C 5V sourcing, protected by `ST USBLC6-2SC6`.
-- **Hub Port 1 (Rear downstream USB-C — UwU Stealth / Peripheral Compatibility):** Feeds the rear downstream USB-C port (`X = +14.0 mm, Z = 10.5 mm`) via a `TI TPS2553` current-limited 5V distribution switch and `ST USBLC6-2SC6` ESD protection. Keeps 100% backwards-compatibility with a **Wooting UwU Stealth** (using a clean underside pass-through groove if routed beneath the terminal) or any standard USB-C keypad/peripheral.
+- **Host-powered only:** **OwO Terminal** draws power exclusively from a host PC/Mac USB-C port (`GCT USB4105-GF-A` at `X = -14.0 mm, Z = 10.5 mm`). Never designed for a wall adapter.
+- **Upstream USB-C (`≤ 10 µF` Hot-Plug Compliant):** Independent `5.1 kΩ` pulldowns on `CC1`/`CC2`, protected by `ST USBLC6-2SC6`. Total unswitched VBUS capacitance is held to **`9.1 µF` nominal (`≤ 10 µF` USB 2.0 spec)** by gating the Class-D audio rail behind the 3rd `TPS2553DBVR` soft-start switch.
+- **Hub Port 1 (Rear downstream USB-C — UwU Stealth / Peripheral Compatibility):** `GCT USB4105-GF-A` (`X = +14.0 mm, Z = 10.5 mm`) via `TI TPS2553DBVR` (`500 mA` `ILIM`, `56 kΩ` `CC1`/`CC2` to switched `VBUS_P1`) + `ST USBLC6-2SC6`. Keeps 100% backwards-compatibility with a **Wooting UwU Stealth** or any USB-C peripheral.
 - **Hub Port 2 (ESP32-S3 Native USB):** Direct USB 2.0 connection for low-latency CDC/WebSerial **Wire Protocol** traffic and USB-JTAG debugging.
-- **Hub Port 3 (Unbrickable Auto-Reset):** `Silicon Labs CP2102N` wired to `ESP32-S3` `UART0` plus standard dual-transistor `DTR`/`RTS` auto-reset into `EN` and `GPIO0`. Even if firmware crashes native USB or corrupts flash, the terminal remains 100% flashable and wipeable over the single host USB-C cable.
-- **Hub Port 4 (Front 4-Pin Magnetic Pogo Dock — OwO Pad):** Utilizes the fourth `USB2514B` downstream port to drive the front-mounted 4-pin **Magnetic Pogo Dock** (`5V`, `D-`, `D+`, `GND`, `Z = 14.8 mm`), independently protected by a shared-MPN `TI TPS2553` current-limited switch (gated by `TI DRV5032` so front pins sit at `0 V` whenever undocked) and `ST USBLC6-2SC6` ESD array.
-- **System 3.3V rail:** `TI TPS562201` synchronous buck regulator converts 5V VBUS cleanly for the ESP32-S3, USB hub, and logic rails.
-- **Power budget target (Massive USB 5V Headroom):** Without a Class-D speaker amplifier or `470 µF` inrush reservoir, worst-case combined load stays comfortably under **~0.8–1.0 A** (leaving generous margin inside both 1.5 A USB-C and standard 900 mA USB 3.0 ports): ESP32-S3 + QSPI AMOLED `~250–350 mA`, **Ambient RGB** software-capped `≤150–200 mA`, and one docked keypad (**OwO Pad** on Port 4 `≤180 mA` or **UwU Stealth** on Port 1 `~200–400 mA`).
+- **Hub Port 3 (Unbrickable Auto-Reset):** `Silicon Labs CP2102N-A02-GQFN24R` wired to `ESP32-S3` `UART0` plus dual `MMBT3904LT1G` `DTR`/`RTS` auto-reset into `EN` and `GPIO0`.
+- **Hub Port 4 (Front 4-Pin Magnetic Pogo Dock — OwO Pad):** Drives the front co-lowered `Mill-Max 829-22-004-20-001101` (`5V`, `D-`, `D+`, `GND`, **`Z_pogo = 11.44 mm`**), protected by shared `TI TPS2553DBVR` (gated by `DRV5032FADBZR` + 3rd `MMBT3904LT1G` so pins sit at `0.00 V` undocked) and `ST USBLC6-2SC6`.
+- **System 3.3V rail:** `TI TPS562201DDCR` synchronous buck + **`TDK SPM4020T-3R3M-LR`** (`3.3 µH`, `3.5–5.0 A` Isat; 2nd source `Bourns SRP4020TA-3R3M`).
+- **Power budget target:** Combined worst-case load stays **`≤ 1.0–1.15 A`** (comfortable inside `1.5 A` USB-C; `~0.55–0.70 A` typical inside `900 mA` USB 3.0): ESP32-S3 + AMOLED `~250–350 mA`, **Ambient RGB** capped `≤150–200 mA`, `MAX98357A` Foley bursts `~90–180 mA` (`367 mA` sine peak), and one docked keypad (`OwO Pad` `≤180 mA` or `UwU Stealth` `~200–400 mA`).
 
 ### 3.4 Zero External Controls
 
-- **No physical buttons, switches, or touchscreen** on the exterior of **OwO Terminal**.
+- **No physical buttons, no rotary dial, no tally LEDs, no switches, and no touchscreen** on the exterior of **OwO Terminal** (`ADR-0002` pure sculptural shell preserved).
 - Power state is binary: plugged in or unplugged.
-- **Recovery Pads:** Three unpopulated internal test pads (`GND`, `EN`, `GPIO0`) are placed on the **Single Motherboard** strictly for bench recovery if hardware bring-up requires manual boot strapping.
+- **Recovery Pads:** Three unpopulated internal test pads (`GND`, `EN`, `GPIO0`) on the **Single Motherboard** strictly for bench recovery.
 
 ### 3.5 Addressable RGB Sub-Circuit
 
-- **Topology:** 4–8 addressable RGB LEDs (baseline: 6× reverse-mount `SK6812MINI-E`, or `WS2812B-2020` / `SK6812-3535`) powered from 5V VBUS with per-LED `100 nF` decoupling and local bulk capacitance, aligned cleanly to the coplanar **`Z = 4.5–6.7 mm` Diffuser Rim**.
-- **Data path:** Driven by one dedicated `ESP32-S3` RMT-capable GPIO through a Tier-1 `TI SN74LV1T34DBVR` (`SOT-23-5`) 3.3V→5V single-gate level shifter (with `220 Ω` series damping and `10 kΩ` input pulldown to prevent boot-time flicker).
-- **Software current cap:** Firmware enforces a strict global current/brightness cap of **≤150–200 mA** across all **Ambient RGB** modes.
+- **Topology:** `6×` reverse-mount **`Opsco SK6812MINI-E`** LEDs powered from 5V VBUS with per-LED `100 nF` decoupling, aligned cleanly to the coplanar **`Z = 4.5–6.7 mm` Diffuser Rim** (`3.5 × 2.9 mm` Layer 46 PCB cutouts; footprint-identical 2nd source: `SK6812MINI-EA` / `WS2812B-Mini-E`).
+- **Data path:** Driven by one `ESP32-S3` RMT GPIO through `TI SN74LV1T34DBVR` (`SOT-23-5`) 3.3V→5V level shifter (`220 Ω` series damping + `10 kΩ` input pulldown).
+- **Software current cap:** Firmware enforces a hard global cap of **≤150–200 mA** across all **Ambient RGB** modes.
 
 ---
 
 ## 4. Display Specification
 
 - **Panel class:** Standard 2.4" desktop terminal scale.
-- **Locked panel:** `2.41"` `600×450` (4:3 landscape) `RM690B0` QSPI AMOLED (`BOE B024JMV-N50-6DP0` / `GDOJ024C45`, ~311 PPI, true-black emissive pixels, high contrast behind matte-black bezel).
-- **Touch interface:** Physically unconnected; **OwO Terminal** is strictly non-touch to keep the glass clean and eliminate accidental inputs.
-- **Early firmware prototyping:** Bring-up and initial graphics/protocol development run on an off-the-shelf **Waveshare 2.41" AMOLED dev board** before v1 **Single Motherboard** spins arrive.
+- **Locked panel & Tier-1 2nd source:** `2.41"` `600×450` (4:3 landscape) `RM690B0` QSPI AMOLED (`~311 PPI`, true-black emissive pixels): **`BOE B024JMV-N50-6DP0`** with Tier-1 Mouser-stocked 2nd-source **`American Bright LED AB-J240-A800R`** (`~20+` Mouser stock with datasheet; verify FPC pinout before final PO).
+- **Connector & precision PCBA:** `Hirose FH35C-45S-0.3SHW(50)` 45-pin `0.3 mm` staggered ZIF (`0.10 mm` electropolished stencil, mandatory **ENIG `2U"`**; 2nd source `Molex 502598-4591`).
+- **Flush CNC Pocket (Path B):** Two-tier stepped CNC pocket (**`0.83 ± 0.03 mm`** glass shelf + **`0.45 mm`** Poron backing → **`±0.052 mm` RSS flushness** on the `35.0°` ramp).
+- **Touch interface:** Physically unconnected; **OwO Terminal** is strictly non-touch.
+- **Early firmware prototyping:** Runs on an off-the-shelf **Waveshare 2.41" AMOLED dev board** before v1 **Single Motherboard** spins arrive.
 
 ---
 
 ## 5. Mechanical, Enclosure & Industrial Design
 
-### 5.1 Locked Industrial Design Envelope — Speakerless `S1` Pure `02` Slim Cyberdeck Wedge (`ADR-0010`)
+### 5.1 Locked Industrial Design Envelope — `OwO Terminal S1-Audio (V3)` (`ADR-0011`)
 
-The final v1 mechanical envelope locks **`S1` — Pure `02` Slim Cyberdeck Wedge (Speakerless) + `2×1` Smooth-Top `OwO Pad`** ([`docs/adr/0010-speakerless-s1-pure-02-slim-wedge.md`](./adr/0010-speakerless-s1-pure-02-slim-wedge.md), superseding `ADR-0009`):
+The final v1 mechanical envelope locks **`OwO Terminal S1-Audio (V3)` + `2×1` Smooth-Top `OwO Pad`** ([`docs/adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md`](./adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md)):
 
-- **OwO Terminal `S1` dimensions:** **`78.0 mm` (W) × `58.0 mm` (D) × `47.0 mm` (H)** (`172.02 cm³` solid volume — **`−52.3%`** vs. `ADR-0009`; `~115 cm³` open single cavity — **`−61.0%`**):
+- **OwO Terminal `S1-Audio (V3)` dimensions:** **`78.0 mm` (W) × `67.0 mm` (D) × `50.0 mm` (H)**:
   - **Front vertical dock wall (`Y = 0.0 mm`):** **`20.0 mm`** (`Z = 0.0–20.0 mm`), matching `OwO Pad` & `Wooting UwU Stealth` at `0.00 mm` height step.
-  - **Continuous unbroken `35.0°` display ramp:** `38.56 mm` horizontal run (`Y = 0.0–38.56 mm`), `27.00 mm` rise (`Z = 20.0–47.0 mm`), `47.07 mm` slope length.
-  - **Flat smooth top crown:** **`19.44 mm`** deep (`Y = 38.56–58.0 mm`, `Z = 47.0 mm`).
-  - **Signature CNC flank styling (`±X`):** **`6×` machined horizontal CNC flank ribs** (`Z = 13.5–38.8 mm`, `1.15 × 1.65 mm`) reviving the iconic `02-cyberdeck-wedge` aesthetic.
-  - **Unbroken sleek rear wall (`Y = +58.0 mm`):** Zero speaker holes and zero acoustic grille — **ONLY `2×` recessed USB-C ports at `X = ±14.0 mm, Z = 10.5 mm`** (`X = -14.0` Host Upstream, `X = +14.0` Hub Port 1 Downstream; `+2.0 mm` solid aluminum below the cutouts above the `Z = 6.7 mm` Diffuser Rim).
-- **Combined docked footprint (`Terminal + Pad`):** **`78.0 × 98.0 × 47.0 mm`** (under `10 cm` deep!) with flush `0.00 mm` width, `20.0 mm` dock height, and coplanar `Z = 4.5–6.7 mm` RGB light-bar alignment.
-- **Flush AMOLED plane:** `51.56 × 38.72 mm` cover glass (`48.96 × 36.72 mm` active area) inset flush into a `52.16 × 39.32 × 0.65 mm` CNC pocket on the `35.0°` ramp (`4.18 mm` top/bottom slope margins, `13.22 mm` symmetrical side cheeks; **`Y_glass = [3.42, 35.14] mm`**, **`Z_glass = [22.40, 44.60] mm`**, **`Y_active = [4.22, 34.30] mm`**, **`Z_active = [23.00, 44.06] mm`**).
-- **Open single-cavity PCB packaging:** `70.0 × 48.0 mm` 4-layer ENIG **Single Motherboard** inside the `73.0 × 53.0 mm` interior (`2.5 mm` walls; max SMT `Z ≤ 11.5 mm` vs. lowest AMOLED backing wall `Z = 20.56 mm` → **`+9.06 mm` vertical clearance**). Zero airtight bulkhead, zero O-ring, **`9.5 / 10` PCBWay 3-axis CNC score**, and **`~6–8 min/unit` zero-solder assembly**.
-- **LEGO scale homage reference:** Real `1:1` classic LEGO **`Part 3039`** (`2×2` `45°` short slope) + **`Part 3069`** (`2×1` smooth flat tile) / **`Part 2412b`** (alongside `Part 3298`).
+  - **Continuous unbroken `35.0°` display ramp:** `42.84 mm` horizontal run (`Y = 0.0–42.84 mm`), `30.00 mm` rise (`Z = 20.0–50.0 mm`), `52.30 mm` slope length.
+  - **Flat smooth top crown:** **`24.16 mm`** deep (`Y = 42.84–67.0 mm`, `Z = 50.0 mm`).
+  - **Signature CNC flank styling (`±X`):** **`6×` machined horizontal CNC flank ribs** on `±X` flanks; zero rotary dial, zero tally LEDs.
+  - **Rear wall (`Y = +67.0 mm`):** **`2×` recessed `GCT USB4105-GF-A` USB-C ports at `X = ±14.0 mm, Z = 10.5 mm`** (`X = -14.0` Host Upstream, `X = +14.0` Hub Port 1 Downstream) + sleek **rear CNC micro-dot speaker grille** (`X ∈ [-24, +24]`, `Z ∈ [18.5, 38.5]`, `Ø1.5 mm` staggered hex pitch `2.2 mm`, local **`1.5 mm`** rear web thickness) centered cleanly above the USB-C ports.
+- **Combined docked footprint (`Terminal V3 + Pad`):** **`78.0 × 107.0 × 50.0 mm`** with flush `0.00 mm` width, `20.0 mm` dock height, and coplanar `Z = 4.5–6.7 mm` RGB light-bar alignment.
+- **Open single-cavity PCB packaging:** `70.0 × 48.0 mm` 4-layer ENIG **Single Motherboard** at **`Z = 7.30–8.90 mm`** inside the single open CNC cavity (zero airtight bulkhead, zero shell O-rings, `~7–9 min/unit` zero-solder assembly).
+- **LEGO scale homage reference:** Real `1:1` classic LEGO **`Part 3039`** (`2×2` `45°` short slope) + **`Part 3069`** (`2×1` smooth flat tile) / **`Part 2412b`**.
 
-### 5.2 Materials, Finish & Mandatory Coplanar Light-Bar Plinth (PCBWay Turnkey)
+### 5.2 Materials, Finish, Brass Relief Pockets & Coplanar Plinth (PCBWay Turnkey)
 
-- **Production main housings (OwO Terminal & OwO Pad):** CNC-machined 6061-T6 aluminum, fine bead-blasted, Type II matte-black anodized with hairline `0.50 mm` chamfers so both halves read as one cohesive monolithic instrument and harmonize with the matte-black **Wooting UwU Stealth** (`75.00 × 56.60 × 20.00 mm`).
-- **Early structural prototypes:** MJF PA12 black nylon (PCBWay) for rapid dimensional, **Magnetic Pogo Dock**, and **Hidden Coupling** verification before committing CNC tooling.
-- **Weighted Base (`3.5 mm` Exterior Skirt + Internal Terminal Ballast):** CNC-machined `C36000` satin-brass (or 304 stainless steel) bottom plate locked strictly to a **`3.5 mm` exterior skirt (`Z = 1.0–4.5 mm`) on BOTH OwO Terminal and OwO Pad** (`0.80 mm` bottom / `0.50 mm` top chamfers). **Thicker internal brass ballast inside the Terminal's base cavity** (`> Z = 4.5 mm`, clear of the PCB standoffs) provides substantial desk heft without ever shifting the exterior brass-to-diffuser seam.
-- **Diffuser Rim (Mandatory Coplanar Light-Bar Datum — `ADR-0006` / `ADR-0010`):** Thin smoky-translucent polycarbonate rim locked strictly at **`Z = 4.5–6.7 mm` (`2.2 mm` high, `0.60 mm` inset architectural reveal) on BOTH OwO Terminal and OwO Pad** (`76.8 × 56.8 mm` on Terminal / `76.8 × 38.8 mm` on Pad). Enforcing the identical plinth stack (`1.0 mm` recessed silicone gap `Z = 0.0–1.0 mm` → `3.5 mm` exterior satin-brass skirt `Z = 1.0–4.5 mm` → **`2.2 mm` smoky polycarbonate Diffuser Rim at `Z = 4.5–6.7 mm`**) guarantees the docked pair forms **one continuous, unbroken, laser-level LED light bar**.
+- **Production main housings (`OwO Terminal V3` & `OwO Pad`):** CNC-machined `6061-T6` aluminum, fine bead-blasted (`#120`–`#150`), Type II matte-black anodized in the **same tank batch** with hairline `0.50 mm` chamfers.
+- **Early structural prototypes:** MJF `HP PA12` black nylon (PCBWay) for rapid dimensional, **Magnetic Pogo Dock**, speaker fit, and **Hidden Coupling** verification.
+- **Weighted Base (`3.5 mm` Exterior Skirt + Internal Ballast + Mandatory Relief Pockets):** CNC-machined `C36000` satin-brass (bead-blasted `#120` + matte clear lacquer) locked strictly to a **`3.5 mm` exterior skirt (`Z = 1.0–4.5 mm`) on BOTH units**. Extra Terminal brass ballast inside the internal base cavity includes two mandatory milled relief pockets:
+  1. **Front `Mill-Max 829` Tail-Relief Pocket (`Z ≤ 4.20 mm`):** Clears `829` TH tails (`Z = 5.85 mm`) by **`+1.65 mm`**.
+  2. **`-X` ESP32-S3 RF Relief Pocket (`14.4 × 28.0 mm`, `Z ≤ 3.50 mm`):** Gives **`+3.80 mm`** air gap beneath the `-X` `9.5 × 23.0 mm` PCB antenna keepout, aiming Wi-Fi/BLE radiation cleanly through the `Z = 4.5–6.7 mm` smoky PC **Diffuser Rim**.
+- **Diffuser Rim (Mandatory Coplanar Light-Bar Datum — `ADR-0006` / `ADR-0011`):** Smoky-translucent polycarbonate rim locked strictly at **`Z = 4.5–6.7 mm` (`2.2 mm` high, `0.60 mm` inset)** on BOTH units (`76.8 × 65.8 mm` Terminal / `76.8 × 38.8 mm` Pad; **`0.00 mm` nominal / `±0.079–0.097 mm` RSS step**).
 - **Desk interface:** Custom recessed matte-black silicone foot pad (`1.0 mm` desk gap, `Z = 0.0–1.0 mm`) bonded flush into the **Weighted Base**, concealing bottom Torx fasteners.
 
-### 5.3 Hidden Coupling & Magnetic Pogo Dock
+### 5.3 Captive Zero-Pop-Out Magnetic Pogo Dock & Hidden Coupling
 
-- **Front Magnetic Pogo Dock (OwO Pad primary):** `1.0 mm` recessed front CNC alignment step (`Z = 9.5–19.3 mm`) and `Z = 14.8 mm` docking centerline housing opposite-pole keyed `Ø6.0 × 3.0 mm` N52 alignment magnets (**`X = ±16.5 mm`**, Terminal `N`-Left / `S`-Right) with a `TI DRV5032` Hall-effect dock-presence sensor (`0 V` when undocked) and a centered 4-pin spring-loaded `Mill-Max 829-22-004-20-001101` pogo header (`5V`, `D-`, `D+`, `GND`, `2.54 mm` pitch, Hub Port 4) that snaps **OwO Pad** flush against **OwO Terminal** with zero visible cables and zero connector strain during typing.
-- **Rear Hub Port 1 USB-C (UwU Stealth & generic USB-C compatibility):** Rear downstream USB-C port (`X = +14.0 mm, Z = 10.5 mm`) paired with an optional clean underside cable pass-through groove so a **Wooting UwU Stealth** (`75.0 × 56.6 × 20.0 mm`) or any third-party USB-C keypad/peripheral can dock neatly in front of **OwO Terminal**.
-- **RF clearance:** Enclosure design preserves an unobstructed RF window aligned with the `ESP32-S3-WROOM-1` PCB antenna facing the `-X` smoky polycarbonate **Diffuser Rim** for optional Wi-Fi/BLE.
+- **Co-Lowered Direct-Solder Pogo Match (`Z_pogo = 11.44 mm`, `0.00 mm` Z mismatch):** Matching PCB height (`Z = 7.30–8.90 mm` on BOTH Terminal and Pad) mates Terminal's **`Mill-Max 829-22-004-20-001101`** directly onto Pad's **`Mill-Max 399-10-104-10-008000`** (`MM #1940` flat gold target face — NOT `-009000`!) at **`Z_pogo = 11.44 mm`** with **zero riser mini-PCBs**.
+- **Zero-Pop-Out Captive Magnet Architecture:** **`4×` metric `Ø8.0 × 3.0 mm` N52** magnets (`X = ±16.50 mm, Z = 14.80 mm`, Terminal `N`-Left / `S`-Right) installed from `-Z` into **captive blind CNC U-channels** behind **`0.50 ± 0.05 mm` solid 6061-T6 aluminum skin** + **`1.00 mm` Ni-plated `1018` cold-rolled steel bolted L-flange keeper** (`2× M2×4` screws from `-Z`) + **`3M Scotch-Weld DP420` Black** toughened epoxy. Delivers **`~1.45 kgf` net nominal** after `2.35 N` pogo push-back (`>1.0 kgf` worst-case) and is **physically impossible to pull out forward**.
+- **High-SNR Hall Dock Safety:** Dedicated **`Ø4.0 × 2.0 mm` N52** trigger magnet in `OwO Pad` (`X = +28.0 mm, Z = 12.0 mm`) paired with **`TI DRV5032FADBZR`** on Terminal PCB (`X = +28.0 mm, Y = 3.5 mm`) achieves **`>30:1` SNR** (`<0.6 mT` undocked vs `18–32 mT` docked), gating Port 4 `TPS2553DBVR` via the 3rd shared `MMBT3904LT1G` inverter (`0.00 V` whenever undocked).
+- **Rear Hub Port 1 USB-C (`UwU Stealth` & generic USB-C compatibility):** Rear downstream USB-C (`X = +14.0 mm, Z = 10.5 mm`) keeps 100% compatibility with a **Wooting UwU Stealth** or any third-party USB-C peripheral.
 
 ---
 
-## 6. Acoustic Scope (Deferred to v2+ — `ADR-0010`)
+## 6. Rear-Firing Factory-Sealed Audio Subsystem (`V3` — `ADR-0011`)
 
-Onboard speaker and Foley audio (`MAX98357A`, `Dayton DMA45-4`, `DMA58-PR`, `470 µF` cap, audio soft-start `TPS2553`, sealed acoustic chamber, and rear acoustic grille) are **dropped for v1** per [`ADR-0010`](./adr/0010-speakerless-s1-pure-02-slim-wedge.md). Desktop PCs and Macs already provide superior speakers/headphones; removing the acoustic chamber cuts Terminal solid volume by `−52.3%`, saves `~$24.57/unit` in small-batch BOM, eliminates airtight gasket/leak-test assembly steps, and raises PCBWay CNC manufacturability to `9.5 / 10`. Historical acoustic research (`docs/research/` / `ADR-0003`) remains archived for optional v2+ hardware variants.
+Onboard audio is locked to a **drop-in factory-sealed pre-enclosed micro-speaker** with **zero DIY acoustic chamber, zero shell O-rings, zero polyfill, and zero tall electrolytic capacitors**:
+
+- **Speaker Module:** **`Same Sky CES-693118-34L200`** (`69.6 × 31.0 × 17.9 mm`, `4 Ω`, `3 W/4 W`, **`F0 = 300 Hz`**, PU + Paper cone, `83 dB @ 1 W / 0.5 m`, Mouser `179-CES69311834L200` `718` in stock; PDF in `hardware/datasheets/same-sky-ces-693118-34l200.pdf`).
+- **Mounting & Rear Micro-Dot Grille:** Sealed directly against the inner rear wall via a **`1.0 mm` die-cut Poron/EPDM perimeter gasket** aligned behind the rear CNC micro-dot grille (`X ∈ [-24, +24], Z ∈ [18.5, 38.5]`, `Ø1.5 mm` hex pitch `2.2 mm`, `1.5 mm` local rear web thickness). Verified **`0` BVH overlaps**: `+2.77 mm` normal to inner `35.0°` slope, `+2.00 mm` ceiling, `+1.70 mm`/side X, `+2.10 mm` above USB-C cutout, `+1.35 mm` above mated R/A JST header.
+- **Amplifier, Power & Termination:** **`Analog Devices MAX98357AETE+T`** (`TQFN-16`, `0 Ω` `R_GAIN` → `6 dB` = **`1.61 W` `0%` clip → `85.1 dB @ 0.5 m`**) fed by a **3rd shared `TI TPS2553DBVR` soft-start switch** + **`2× 22 µF 10 V 0805` X5R MLCCs** (`+ 100 nF 0603`), terminating to right-angle **`JST SM02B-GHS-TB`** (`4.25 mm` mated H → `Z = 13.15 mm`) + `JST GHR-02V-S`.
+- **Firmware DSP:** Mandatory **`300 Hz` 2nd-order HPF** protects the diaphragm and delivers warm, non-tinny **Foley Clips** and voice/notification cues.
 
 ---
 
 ## 7. OwO Pad Companion Keypad Specification
 
-**OwO Pad** is the sibling `2×1` smooth-top 3-key mechanical companion keypad engineered to dock seamlessly with **OwO Terminal `S1`** or operate standalone anywhere on the desk. Full electrical architecture, MCU selection, pogo/USB-C dual-source protection/muxing, and switch acoustic recommendations are tracked in `docs/research/owo-pad-architecture.md`.
+**OwO Pad** is the sibling `2×1` smooth-top 3-key mechanical companion keypad engineered to dock seamlessly with **OwO Terminal S1-Audio (`V3`)** or operate standalone anywhere on the desk.
 
-### 7.1 Industrial Design, Locked `2×1` Smooth-Top Envelope & Materials (`ADR-0010`)
+### 7.1 Industrial Design, Locked `2×1` Smooth-Top Envelope & Materials (`ADR-0011`)
 
-- **Locked `2×1` smooth-top envelope:** **`78.0 mm` (W) × `40.0 mm` (D) × `20.0 mm` (H)** (`28.2 mm` to top of 3× matte-black XDA PBT keycaps on `19.05 mm` pitch; smooth flat anodized top deck; hairline `0.50 mm` 45° CNC chamfers) matching **OwO Terminal `S1`**'s `78.0 mm` width for a **`78.0 × 98.0 × 47.0 mm`** docked monolith.
-- **Internal key-well & rear-bay layout:** `3×` MX switches (`58.5 × 19.0 mm` CNC key well) centered forward at `Y_keys = -22.5 mm` inside a **`72.0 × 34.5 mm`** 4-layer ENIG PCB (`Z = 6.80–8.40 mm`) + `1.5 mm` FR-4 switch plate (`Z = 11.90–13.40 mm`), leaving an `8.0 mm` front bezel, `9.75 mm` symmetrical side cheeks, and a clean **`13.0 mm` rear bay** housing the standalone rear USB-C (`GCT USB4105-GF-A` at `X = -26.0 mm, Z = 10.0 mm`, `+6.53 mm` clear of left inner wall), centered `Mill-Max 399` 4-pin target strip (`X = 0.0 mm, Z = 14.8 mm`), keyed N52 magnets (`X = ±16.5 mm, Z = 14.8 mm`), and `RP2040` / `GD25Q16ETIGR` / `TPS2116` / `TS3USB221A` silicon with zero overlaps.
-- **Cohesive family aesthetic & Coplanar RGB Light-Bar Datum (`ADR-0006` / `ADR-0010`):** CNC bead-blasted matte-black anodized 6061 aluminum upper shell, `1.0 mm` flush recessed matte-black silicone desk gap (`Z = 0.0–1.0 mm`), **`3.5 mm` exterior CNC `C36000` satin-brass Weighted Base skirt (`Z = 1.0–4.5 mm`)**, and a **`2.2 mm` smoky-translucent polycarbonate Diffuser Rim locked strictly at `Z = 4.5–6.7 mm`** (`76.8 × 38.8 mm`, `0.60 mm` inset reveal)—laser-level coplanar with **OwO Terminal `S1`**'s `Z = 4.5–6.7 mm` Diffuser Rim.
+- **Locked `2×1` smooth-top envelope:** **`78.0 mm` (W) × `40.0 mm` (D) × `20.0 mm` (H)** (`28.6–29.0 mm` to top of `3×` matte-black XDA PBT keycaps on `19.05 mm` pitch; smooth flat anodized top deck; hairline `0.50 mm` 45° CNC chamfers) matching **OwO Terminal `V3`**'s `78.0 mm` width for a **`78.0 × 107.0 × 50.0 mm`** docked monolith.
+- **Internal key-well & co-leveled PCB layout:** `3×` MX switches (`59.0 × 19.6 mm` CNC key well) centered forward at `Y_keys = -22.5 mm` inside a **`72.0 × 34.5 × 1.6 mm`** 4-layer ENIG PCB co-leveled at **`Z = 7.30–8.90 mm`** (matching Terminal PCB Z-datum!) + `1.5 mm` FR-4 switch plate, leaving a clean rear bay housing the shifted standalone rear USB-C (`GCT USB4105-GF-A` at **`X = -27.5 mm, Z = 10.0 mm`** for `≥ 2.05 mm` / `+2.12 mm` solid 6061 web next to the left `Ø8` magnet channel), centered `Mill-Max 399-10-104-10-008000` flat gold target strip (`X = 0.0 mm, Z_pogo = 11.44 mm`), captive `Ø8.0 × 3.0 mm` N52 magnets (`X = ±16.50 mm, Z = 14.80 mm`) + `1.00 mm` bolted `1018` steel keeper, and dedicated `Ø4.0 × 2.0 mm` N52 Hall trigger (`X = +28.0 mm, Z = 12.0 mm`).
+- **Cohesive family aesthetic & Coplanar Plinth (`ADR-0006` / `ADR-0011`):** CNC bead-blasted matte-black Type II anodized `6061-T6` aluminum shell, `1.0 mm` recessed matte-black silicone desk gap (`Z = 0.0–1.0 mm`), **`3.5 mm` exterior CNC `C36000` satin-brass Weighted Base skirt (`Z = 1.0–4.5 mm`, milled `Z = 3.70 mm` interior floor clearing `Kailh` sockets by `+1.75 mm` and `Mill-Max 399` tails by `+2.00 mm`)**, and **`2.2 mm` smoky polycarbonate Diffuser Rim (`Z = 4.5–6.7 mm`, `76.8 × 38.8 mm`, `0.60 mm` inset)** — laser-level coplanar with **OwO Terminal `V3`**.
 
 ### 7.2 Dual-Mode Connectivity (Snap-On + Standalone)
 
-- **Snap-on docked mode (zero cables):** Rear-mounted flush 4-pin gold-plated `Mill-Max 399-10-104-10-008000` pogo contact pads (`X = 0.0 mm, Z = 14.8 mm`; `5V`, `D-`, `D+`, `GND`) flanked by opposite-pole keyed `Ø6.0 × 3.0 mm` N52 alignment magnets (`X = ±16.5 mm, Z = 14.8 mm`; Pad `S`-Left / `N`-Right) snap onto **OwO Terminal**'s front Hub Port 4 **Magnetic Pogo Dock**.
-- **Standalone detached mode:** Dedicated rear `GCT USB4105-GF-A` USB-C receptacle (`X = -26.0 mm, Z = 10.0 mm`, with `5.1 kΩ` CC pulldowns and `ST USBLC6-2SC6` ESD protection) lets **OwO Pad** run independently anywhere on the desk as a standalone 3-key USB HID keypad.
-- **Safe source arbitration:** Power and USB data paths between the rear pogo pads and rear USB-C port prevent back-feeding and stub reflections when switching modes via `TI TPS2116DRLR` + `TI TS3USB221ARSER` (`docs/research/owo-pad-architecture.md`).
+- **Snap-on docked mode (zero cables):** Rear-mounted flush 4-pin flat gold **`Mill-Max 399-10-104-10-008000`** targets (`MM #1940`; `X = 0.0 mm, Z_pogo = 11.44 mm`; `5V`, `D-`, `D+`, `GND`) flanked by opposite-pole keyed captive `Ø8.0 × 3.0 mm` N52 magnets (`X = ±16.50 mm, Z = 14.80 mm`; Pad `S`-Left / `N`-Right) snap onto **OwO Terminal**'s front Hub Port 4 **Magnetic Pogo Dock**.
+- **Standalone detached mode:** Dedicated rear `GCT USB4105-GF-A` USB-C receptacle (**`X = -27.5 mm, Z = 10.0 mm`**, `5.1 kΩ` CC pulldowns, `ST USBLC6-2SC6` ESD) lets **OwO Pad** run independently anywhere on the desk as a standalone 3-key USB HID keypad.
+- **Safe source arbitration:** `TI TPS2116DRLR` priority power mux (USB-C priority, true RCB) + `TI TS3USB221ARSER` USB 2.0 1:2 switch + `2× ST USBLC6-2SC6` prevent back-feeding and stub reflections when switching modes.
 
-### 7.3 Switches, Hot-Swap & Acoustics
+### 7.3 Switches, Hot-Swap & Dual-Side RGB
 
-- **Hot-swap sockets:** 3× **5-pin MX hot-swap sockets (`Kailh CPG151101S11`)** so recipients can freely swap any 3-pin or 5-pin MX-compatible switches and keycaps without soldering.
-- **Stock switch feel:** Ships stock with **`TTC Silent Bluish White V2`** quiet tactile MX switches paired with understated matte-black 1U **XDA PBT** keycaps (`28.2 mm` rim / `27.6 mm` dish).
-- **Lighting:** `6× SK6812MINI-E` addressable RGB LEDs (3× south-facing per-key + 3× front perimeter underglow through the coplanar `Z = 4.5–6.7 mm` smoky **Diffuser Rim**), current-capped `≤120–150 mA`.
+- **Hot-swap sockets:** `3×` **5-pin MX hot-swap sockets (`Kailh CPG151101S11`)** accepting any 3-pin or 5-pin MX-compatible switch without soldering.
+- **Tier-1 baseline & custom switch compatibility:** Locked Tier-1 production baseline is **`Cherry MX2A-G1NW`** (5-pin tactile, DigiKey/Mouser stocked with official drawing PDF); sockets remain **100% hot-swap compatible with `TTC Silent Bluish White V2`** (or any silent tactile MX switch) for custom/personal builds, topped with matte-black 1U **XDA PBT** keycaps (`28.6–29.0 mm` assembled height).
+- **Lighting (`7×` dual-side `SK6812MINI-E`):** `3×` bottom-mounted (`+Z` south-facing per-key) + `4×` top-mounted (`-Z` 4-corner coplanar `Z = 4.5–6.7 mm` Diffuser Rim underglow) driven via `TI SN74LV1T34DBVR`, software current-capped **`≤ 148.2 mA`**.
 
 ### 7.4 Firmware & Zero-Install Web Configurator
 
-- **USB HID standard:** Runs native **QMK + Vial WebHID** on `RP2040` + `GD25Q16ETIGR`, enumerating cleanly as a standard USB HID keyboard/media/macro keypad on macOS, Windows, and Linux with zero drivers.
-- **Web Configurator:** Configured directly in the shared GitHub Pages **Web Configurator** (keymaps, layers, macros, and coplanar RGB synchronization with **OwO Terminal**—never an on-device web server).
+- **USB HID standard:** Runs native **QMK + Vial WebHID** on **`Raspberry Pi RP2040`** (`SC0914(7)`) + **`GigaDevice GD25Q16ESIGR`** (208-mil SOP-8; 100% footprint-identical 2nd source **`Winbond W25Q128JVSIQ`**), enumerating cleanly as a standard USB HID keyboard/media/macro keypad on macOS, Windows, and Linux with zero drivers.
+- **Web Configurator:** Configured directly in the shared GitHub Pages **Web Configurator** (keymaps, layers, macros, and coplanar RGB sync with **OwO Terminal**).
 
 ---
 
 ## 8. OwO Terminal Firmware Specification
 
-Target MCU: `ESP32-S3-WROOM-1-N16R8` (16 MB Flash, 8 MB Octal PSRAM).
+Target MCU: `ESP32-S3-WROOM-1-N16R8` (16 MB Flash, 8 MB Octal PSRAM; `GPIO35–37` strictly `NC`).
 
 Core modules:
 1. **Display engine:** QSPI DMA driver for `RM690B0` (600×450, 16-bit RGB565), double-buffered in PSRAM, targeting smooth 60 FPS **Avatar State** animations and crisp anti-aliased **Status Cards**.
-2. **Ambient RGB engine:** Non-blocking ESP32-S3 RMT driver for the 4–8 addressable LEDs with a hard software current cap (**≤150–200 mA**), supporting **Avatar State**-reactive modes (idle breathe, thinking pulse, success, error), static/gradient colors, and **OwO Pad** / **UwU Stealth** coplanar RGB sync.
-3. **Wire Protocol handler:** Runs over ESP32-S3 native USB CDC (`Port 2`) with framed commands, checksums/framing resilience, and structured acknowledgements.
-4. **Asset & config storage:** Dedicated LittleFS/SPIFFS asset partition for custom avatars and animations plus NVS for user preferences (AMOLED brightness, RGB mode/brightness, default idle state) and optional Wi-Fi credentials (Wi-Fi radio stays off unless explicitly configured).
-5. **Factory Wipe routine:** Single command erases NVS user config, Wi-Fi credentials, and user asset partition, restoring stock gift-ready **Avatar States** and **Ambient RGB** defaults, then reboots cleanly.
-6. **Explicit non-goals:** Firmware MUST NOT host a Wi-Fi captive portal or embedded HTTP web server, and carries no I2S/Foley audio subsystem in v1 (`ADR-0010`).
+2. **Foley audio engine (`ADR-0011` `V3`):** Non-blocking ESP32-S3 I2S DMA driver feeding `MAX98357AETE+T` (`SD_MODE` mute when idle for `0.6 µA` shutdown, 3rd `TPS2553DBVR` soft-start enabled post-USB enumeration) with a mandatory **`300 Hz` 2nd-order Butterworth HPF** and master volume control for crisp, warm **Foley Clips** and notifications.
+3. **Ambient RGB engine:** Non-blocking ESP32-S3 RMT driver for the `6× SK6812MINI-E` LEDs with a hard software current cap (**≤150–200 mA**), supporting **Avatar State**-reactive modes, static/gradient colors, and **OwO Pad** / **UwU Stealth** coplanar RGB sync.
+4. **Wire Protocol handler:** Runs over ESP32-S3 native USB CDC (`Port 2`) with framed commands, checksums/framing resilience, and structured acknowledgements.
+5. **Asset & config storage:** Dedicated LittleFS/SPIFFS asset partition for custom avatars, animations, and short `.wav` **Foley Clips**, plus NVS for user preferences (AMOLED brightness, Foley volume/mute, RGB mode/brightness, default idle state) and optional Wi-Fi credentials (radio stays off unless explicitly configured).
+6. **Factory Wipe routine:** Single command erases NVS user config, Wi-Fi credentials, and user asset partition, restoring stock gift-ready **Avatar States**, **Foley Clips**, and **Ambient RGB** defaults, then reboots cleanly.
+7. **Explicit non-goals:** Firmware MUST NOT host a Wi-Fi captive portal or embedded HTTP web server.
 
 ---
 
@@ -188,18 +204,17 @@ Core modules:
 **OwO Terminal** exposes a clean, documented, hackable serial protocol over USB CDC so both official tooling and community scripts can control it.
 
 Required v1 command capabilities:
-- `device.info` / `device.ping`: Firmware version, hardware rev, storage free space, active **Avatar State**, brightness, RGB state.
-- `avatar.set`: Switch active **Avatar State** (e.g., `idle`, `thinking`, `working`, `happy`, `alert`, `sleeping`) with optional mood parameters or duration.
+- `device.info` / `device.ping`: Firmware version, hardware rev (`S1-Audio V3`), storage free space, active **Avatar State**, brightness, volume, RGB state.
+- `avatar.set`: Switch active **Avatar State** (e.g., `idle`, `thinking`, `working`, `happy`, `alert`, `sleeping`) with optional mood parameters, duration, or paired **Foley Clip**.
 - `anim.play`: Trigger a one-shot animation or custom uploaded sprite/loop.
+- `foley.play`: Play a built-in or user-uploaded `.wav` **Foley Clip** through the `300 Hz` HPF I2S audio pipeline (with optional gain override and mute respect).
 - `card.show` / `card.clear`: Render structured **Status Cards** (title, body lines, progress bar, accent color, monospace terminal snippet).
 - `frame.push`: Stream raw/compressed framebuffers (RGB565 / RLE / QOI) for custom graphics, shaders, or community apps.
 - `rgb.set`: Configure **Ambient RGB** underglow (`follow_avatar`, `breathe`, `pulse`, `solid`, `pad_sync`, `uwu_match`, `off`), RGB color/palette, animation speed, and brightness (clamped to the ≤150–200 mA current budget).
-- `asset.upload` / `asset.list` / `asset.delete`: Manage custom avatar packs and animations in Flash.
-- `config.get` / `config.set`: AMOLED brightness, **Ambient RGB** defaults, default idle state, optional Wi-Fi credentials.
-- `telemetry.state` *(optional configurator-subscribed event @ `20–30 Hz`; `0` overhead when disconnected)*: Lightweight state frames streaming live dock/undock (`DRV5032` Hall) state, active RGB/AMOLED state, and extensible fields for rotary dial angle and future modular OwO Hub body telemetry (joint angles, capacitive petting zones, IMU tilt, ToF gaze vectors) to the Web Configurator 3D Digital Twin.
+- `asset.upload` / `asset.list` / `asset.delete`: Manage custom avatar packs, animations, and `.wav` **Foley Clips** in Flash.
+- `config.get` / `config.set`: AMOLED brightness, Foley master volume/mute, **Ambient RGB** defaults, default idle state, optional Wi-Fi credentials.
+- `telemetry.state` *(optional configurator-subscribed event @ `20–30 Hz`; `0` overhead when disconnected)*: Lightweight state frames streaming live dock/undock (`DRV5032FADBZR` Hall) state, active RGB/AMOLED/audio state, and extensible fields for future `v2` articulated **`OwO Arm`** body telemetry to the Web Configurator 3D Digital Twin.
 - `system.factory_wipe`: Execute full **Factory Wipe**.
-
-*(Note: `foley.play` and audio volume fields are dropped from v1 per `ADR-0010`.)*
 
 Exact binary/COBS framing and schema will be finalized during firmware prototyping and documented in `docs/PROTOCOL.md`.
 
@@ -211,12 +226,12 @@ Modeled directly after Wooting's no-install browser experience:
 - **Hosting:** Static web application hosted on **GitHub Pages** (built from `host/web/`).
 - **Transport:** Browser **WebSerial API** (for **OwO Terminal**) and **Vial WebHID** (for **OwO Pad**) in Chromium-based browsers.
 - **No on-device web server:** Zero captive portal, zero on-device HTML/JS serving on either **OwO Terminal** or **OwO Pad**.
-- **Embedded Real-Time 3D Digital Twin (Three.js, 60 FPS):** Interactive 3D viewer of the active OwO hardware (`OwO Terminal S1` + `OwO Pad`, plus future modular OwO Hub bodies) embedded directly inside the live configuration workspace:
-  - **Config → Twin & Hardware:** Live RGB **Diffuser Rim** color/mode edits, AMOLED **Avatar State** / **Status Card** previews, brightness sliders, and **OwO Pad** keymap tests update both the connected hardware (WebSerial / Vial WebHID) and the 3D model simultaneously.
-  - **Hardware → Twin (Live State Telemetry):** Physical **OwO Pad** key presses depress the corresponding 3D XDA keycap (`3.6 mm`), magnetic dock/undock (`DRV5032` Hall event) animates **OwO Pad** snapping/detaching in 3D, optional rotary dial turns spin the 3D dial, and any articulated Hub bodies (`OwO Luxo`, `Clockwork OwO`, `Mini R.O.B.`, etc.) mirror live joint angles, capacitive petting zones, IMU tilt, and ToF gaze vectors in real time over lightweight Wire Protocol `telemetry.state` frames.
-  - **Offline Preview Mode:** Even before plugging in USB-C, visitors on GitHub Pages can orbit and preview live configurations on the 3D Digital Twin.
+- **Embedded Real-Time 3D Digital Twin (Three.js, 60 FPS):** Interactive 3D viewer of the active OwO hardware (`OwO Terminal S1-Audio V3` + `OwO Pad`, plus future `v2` `OwO Arm` bodies) embedded directly inside the live configuration workspace:
+  - **Config → Twin & Hardware:** Live RGB **Diffuser Rim** color/mode edits, AMOLED **Avatar State** / **Status Card** previews, **Foley Clip** auditioning, brightness/volume sliders, and **OwO Pad** keymap tests update both the connected hardware (WebSerial / Vial WebHID) and the 3D model simultaneously.
+  - **Hardware → Twin (Live State Telemetry):** Physical **OwO Pad** key presses depress the corresponding 3D XDA keycap, magnetic dock/undock (`DRV5032FADBZR` Hall event) animates **OwO Pad** snapping/detaching in 3D, and future `v2` articulated bodies mirror live joint telemetry over `telemetry.state` frames.
+  - **Offline Preview Mode:** Visitors on GitHub Pages can orbit and preview live configurations on the 3D Digital Twin before plugging in USB-C.
 - **OwO Terminal capabilities:**
-  - Live preview and customization of **Avatar States**, **Status Card** themes, and **Ambient RGB** underglow (**Avatar State** reactivity, static/animated presets, or **OwO Pad** / **UwU Stealth** coplanar RGB sync).
+  - Live preview and customization of **Avatar States**, **Status Card** themes, **Foley Clips** (upload/audition/master volume), and **Ambient RGB** underglow.
   - Upload and manage custom avatar packs/sprites; adjust AMOLED brightness and underglow brightness cap.
   - Optional Wi-Fi configuration (disabled by default).
   - One-click firmware updates directly from GitHub Releases (using `esptool-js` over the `CP2102N` **Unbrickable Auto-Reset** port).
@@ -230,11 +245,12 @@ Modeled directly after Wooting's no-install browser experience:
 
 ## 11. Mini MCP Server
 
-- **Purpose:** Lets Claude sessions (and other MCP-compatible agents) drive **OwO Terminal** visuals and **Ambient RGB** natively during coding, research, and agent runs.
+- **Purpose:** Lets Claude sessions (and other MCP-compatible agents) drive **OwO Terminal** visuals, **Foley Clips**, and **Ambient RGB** natively during coding, research, and agent runs.
 - **Distribution:** Lightweight package installable via a **one-line Claude command pointing at a GitHub URL** (e.g., `claude mcp add owo-terminal -- <runner> github:constdecimalserrno/owo-terminal...`).
 - **Transport:** Auto-discovers **OwO Terminal** over USB serial (by USB VID/PID or **Wire Protocol** handshake) with graceful no-op/error reporting when unplugged.
-- **Core MCP tools (v1 speakerless):**
-  - `set_avatar_state(state, subtitle?)`
+- **Core MCP tools (`v1` `S1-Audio V3`):**
+  - `set_avatar_state(state, subtitle?, foley?)`
+  - `play_foley(clip_id, volume?)`
   - `set_ambient_rgb(mode, color?, brightness?)`
   - `show_status_card(title, lines, progress?, accent?)`
   - `clear_card()`
@@ -246,9 +262,10 @@ Modeled directly after Wooting's no-install browser experience:
 
 - **ECAD / MCAD:** Autodesk Fusion 360 + Fusion Electronics (EAGLE), assisted via MCP servers (`groundplane-studio/fusion-electronics-mcp` and `AutodeskFusion360/FusionMCPSample`).
 - **Committed hardware artifacts (`hardware/`):**
-  - Native CAD/ECAD sources: `.fsch`, `.fbrd`, `.f3d` (for both **OwO Terminal `S1`** and **`2×1` OwO Pad**)
+  - Native CAD/ECAD sources: `.fsch`, `.fbrd`, `.f3d` (for both **OwO Terminal `S1-Audio (V3)`** and **`2×1` OwO Pad**)
   - Interchange formats: `.step` assemblies/parts, schematic PDFs
-  - Turnkey PCBWay manufacturing pack: Gerbers, drill files, centroid/CPL, BOM CSV, CNC/MJF drawings & finish specs
+  - Turnkey PCBWay manufacturing pack: Gerbers, drill files, centroid/CPL, BOM CSV, CNC/MJF drawings & finish specs (see `.claude/skills/pcbway-package/`)
+  - Verified component datasheets: `hardware/datasheets/`
 - **Repository layout:** `hardware/`, `firmware/`, `host/`, `docs/`.
 - **Licensing:**
   - Hardware (`hardware/`): **CERN-OHL-P v2** (`LICENSE-HARDWARE`)

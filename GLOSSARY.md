@@ -11,15 +11,15 @@ The open-source desktop AI companion product family uniting **OwO Terminal** and
 _Avoid_: UWU ecosystem, desk gadget kit, macro display bundle
 
 **OwO Terminal**:
-The open-source speakerless desktop visual AI companion terminal (locked `S1` Pure `02` Slim Cyberdeck Wedge, `78.0 × 58.0 × 47.0 mm`, `2.41"` AMOLED, 4-port USB 2.0 hub, coplanar **Ambient RGB** per `ADR-0010`) that docks magnetically with **OwO Pad**—or pairs via rear Hub Port 1 USB-C with a **Wooting UwU Stealth** or any USB-C peripheral—to read as a single miniature desktop computer. *(Formerly `UWU-terminal`.)*
+The open-source desktop visual & rear-firing audio AI companion terminal (locked **`S1-Audio (V3)`** Pure `02` Slim Cyberdeck Wedge, **`78.0 × 67.0 × 50.0 mm`**, `2.41"` AMOLED, factory-sealed rear-firing `Same Sky CES-693118-34L200` `300 Hz` speaker behind a rear CNC micro-dot grille, 4-port USB 2.0 hub, coplanar **Ambient RGB**, zero external buttons/dial/tally LEDs per `ADR-0011`) that docks magnetically with **OwO Pad**—or pairs via rear Hub Port 1 USB-C with a **Wooting UwU Stealth** or any USB-C peripheral—to read as a single miniature desktop computer. *(Formerly `UWU-terminal`.)*
 _Avoid_: companion screen, macro pad monitor, smart dock
 
 **OwO Pad**:
-The matching CNC bead-blasted matte-black anodized aluminum detachable `2×1` smooth-top 3-key mechanical companion keypad (`78.0 × 40.0 × 20.0 mm`, `28.2 mm` to XDA PBT caps) featuring 5-pin MX hot-swap sockets (`Kailh CPG151101S11`, shipping stock with `TTC Silent Bluish White V2` quiet tactile switches), a **Weighted Base** (`3.5 mm` exterior brass skirt), a coplanar `Z = 4.5–6.7 mm` addressable RGB **Diffuser Rim**, rear 4-pin magnetic pogo docking onto **OwO Terminal**, and a standalone rear USB-C port for detached desk use.
+The matching CNC bead-blasted matte-black anodized aluminum detachable `2×1` smooth-top 3-key mechanical companion keypad (`78.0 × 40.0 × 20.0 mm`, `28.6–29.0 mm` to XDA PBT caps, `72.0 × 34.5 mm` PCB at `Z = 7.30–8.90 mm`) featuring 5-pin MX hot-swap sockets (`Kailh CPG151101S11`, Tier-1 stocked `Cherry MX2A-G1NW` baseline and 100% hot-swap compatible with `TTC Silent Bluish White V2`), a **Weighted Base** (`3.5 mm` exterior brass skirt), a coplanar `Z = 4.5–6.7 mm` addressable RGB **Diffuser Rim** (`7×` dual-side `SK6812MINI-E`), rear 4-pin magnetic pogo docking onto **OwO Terminal** (`Mill-Max 399-10-104-10-008000` at `Z_pogo = 11.44 mm`), and a standalone rear USB-C port (`X = -27.5 mm, Z = 10.0 mm`) for detached desk use.
 _Avoid_: donor keypad, macro dongle, add-on numpad
 
 **Magnetic Pogo Dock**:
-The front-mounted 4-pin magnetic spring-contact USB 2.0 interface (`5V`, `D-`, `D+`, `GND`, `Mill-Max 829` / `399`, keyed `±16.5 mm` N52 magnets, `TI DRV5032` Hall-effect safety switch) on **OwO Terminal** Hub Port 4 (protected by shared `TI TPS2553` + `ST USBLC6-2SC6`) that lets **OwO Pad** snap flush onto the front of **OwO Terminal** with zero cables.
+The front-mounted 4-pin magnetic spring-contact USB 2.0 interface (`5V`, `D-`, `D+`, `GND`, co-lowered `Mill-Max 829-22-004-20-001101` / `399-10-104-10-008000` at **`Z_pogo = 11.44 mm`**, captive blind `Ø8.0 × 3.0 mm` N52 magnets behind `0.50 mm` Al skin + `1.00 mm` Ni-plated `1018` steel bolted L-flange keeper, dedicated `Ø4.0 × 2.0 mm` Pad trigger → `TI DRV5032FADBZR` + `MMBT3904LT1G` Hall safety inverter) on **OwO Terminal** Hub Port 4 (protected by shared `TI TPS2553DBVR` + `ST USBLC6-2SC6`) that lets **OwO Pad** snap flush onto the front of **OwO Terminal** with zero cables and zero pop-out risk.
 _Avoid_: charging pins, magnetic plug, snap connector
 
 **UwU Stealth**:
@@ -41,7 +41,7 @@ _Avoid_: LED strip window, acrylic bezel, light ring
 ### Electronics
 
 **Single Motherboard**:
-The solitary `70.0 × 48.0 mm` **OwO Terminal** 4-layer ENIG main PCB organized into cleanly decoupled functional sub-blocks (USB hub/IO, MCU, display + rails, Ambient RGB) so future revisions can swap or extend subsystems independently.
+The solitary `70.0 × 48.0 mm` **OwO Terminal** 4-layer ENIG `2U"` main PCB (`Z = 7.30–8.90 mm`) organized into cleanly decoupled functional sub-blocks (USB hub/IO, MCU, display + rails, rear audio, Ambient RGB) so future revisions can swap or extend subsystems independently.
 _Avoid_: carrier board, daughterboard stack, mainboard sandwich
 
 **Tier-1 BOM Policy**:
@@ -49,7 +49,7 @@ The sourcing standard restricting PCB parts to standard packages and high-stock,
 _Avoid_: approved vendor list, cheap BOM, jellybean-only rule
 
 **Unbrickable Auto-Reset**:
-The dedicated USB-to-UART hardware reset path on **OwO Terminal** (`CP2102N` → `UART0` + `DTR`/`RTS`) that guarantees reliable firmware flashing and factory recovery purely over USB without any external physical buttons.
+The dedicated USB-to-UART hardware reset path on **OwO Terminal** (`CP2102N-A02-GQFN24R` → `UART0` + `DTR`/`RTS`, with `33.0 kΩ / 49.9 kΩ` VBUS divider and `VREGIN = VDD = 3V3_SYS`) that guarantees reliable firmware flashing and factory recovery purely over USB without any external physical buttons.
 _Avoid_: software bootloader, magic baud reset, buttonless DFU
 
 **Recovery Pads**:
@@ -57,11 +57,11 @@ Hidden internal PCB test pads (`GND`, `EN`, `GPIO0`) exposed only when the **OwO
 _Avoid_: debug header, hidden reset buttons, service pins
 
 **Ambient RGB**:
-The software-current-capped (≤150–200 mA on **OwO Terminal**) addressable RGB underglow LEDs driven from one `ESP32-S3` RMT GPIO via a `TI SN74LV1T34` 3.3V→5V level shifter through the coplanar `Z = 4.5–6.7 mm` **Diffuser Rim** to reflect **Avatar State** or sync with **OwO Pad** / **UwU Stealth**.
+The software-current-capped (`≤150–200 mA` on **OwO Terminal** `6× SK6812MINI-E`; `≤148.2 mA` on **OwO Pad** `7×` dual-side `SK6812MINI-E`) addressable RGB underglow LEDs driven via a `TI SN74LV1T34DBVR` 3.3V→5V level shifter through the coplanar `Z = 4.5–6.7 mm` **Diffuser Rim** to reflect **Avatar State** or sync with **OwO Pad** / **UwU Stealth**.
 _Avoid_: RGB bling, case glow, gamer strip
 
-**Sealed Acoustic Chamber** *(Deprecated / v2-optional per `ADR-0010` — dropped for v1)*:
-Historical v0/ADR-0009 airtight internal speaker volume paired with a miniature passive radiator; removed from v1 when **OwO Terminal** locked the speakerless `S1` slim cyberdeck form factor.
+**Sealed Acoustic Chamber** *(Deprecated / superseded per `ADR-0011`)*:
+Historical `ADR-0003` / `ADR-0009` DIY airtight internal bulkhead volume and passive radiator; replaced in v1 by a drop-in factory-sealed pre-enclosed rear-firing **`Same Sky CES-693118-34L200`** (`300 Hz`) speaker seated against the rear CNC micro-dot grille via a `1.0 mm` Poron/EPDM perimeter gasket (zero DIY chamber, zero shell O-rings, zero polyfill).
 _Avoid_: speaker cavity, ported box, buzzer housing
 
 ### Firmware, Protocol & Host
@@ -74,16 +74,16 @@ _Avoid_: face mode, sprite preset, skin
 A structured text, terminal, or telemetry layout displayed on screen in place of or alongside an **Avatar State**.
 _Avoid_: dashboard widget, notification toast, info screen
 
-**Foley Clip** *(Deprecated / v2-optional per `ADR-0010` — dropped for v1)*:
-Historical short `.wav` audio asset paired with **Avatar States**; removed from v1 firmware, **Wire Protocol**, **Web Configurator**, and **Mini MCP** when onboard speaker hardware was dropped.
+**Foley Clip** *(Active in v1 per `ADR-0011`)*:
+Short `.wav` tactile audio asset paired with **Avatar States** and system notifications, played over ESP32-S3 I2S (`300 Hz` 2nd-order firmware HPF) through the `MAX98357AETE+T` Class-D amplifier and factory-sealed rear-firing `Same Sky CES-693118-34L200` speaker.
 _Avoid_: chime, alert beep, ringtone
 
 **Wire Protocol**:
-The open, documented USB serial protocol used by host tools to drive **Avatar States**, animations, **Status Cards**, raw display frames, **Ambient RGB**, and device management on **OwO Terminal**.
+The open, documented USB serial protocol used by host tools to drive **Avatar States**, animations, **Status Cards**, **Foley Clips**, raw display frames, **Ambient RGB**, and device management on **OwO Terminal**.
 _Avoid_: proprietary API, binary RPC, firmware command bus
 
 **Web Configurator**:
-The Wooting-style, zero-install static browser application hosted on GitHub Pages that configures **OwO Terminal** (over WebSerial: visuals, status cards, RGB, firmware flashing, **Factory Wipe**) and **OwO Pad** (over Vial WebHID: keymaps, macros, RGB sync)—never hosted on either device.
+The Wooting-style, zero-install static browser application hosted on GitHub Pages that configures **OwO Terminal** (over WebSerial: visuals, status cards, Foley clips, RGB, firmware flashing, **Factory Wipe**) and **OwO Pad** (over Vial WebHID: keymaps, macros, RGB sync)—never hosted on either device.
 _Avoid_: captive portal, on-device web server, desktop companion app
 
 **Mini MCP**:
@@ -91,5 +91,5 @@ The lightweight host-side MCP server—installed via a single Claude command wit
 _Avoid_: Host Bridge, agent daemon, background service
 
 **Factory Wipe**:
-A one-click USB-initiated reset that erases user settings, optional Wi-Fi credentials, and custom avatars, restoring **OwO Terminal** to a clean gift-ready stock state.
+A one-click USB-initiated reset that erases user settings, optional Wi-Fi credentials, and custom avatars/Foley clips, restoring **OwO Terminal** to a clean gift-ready stock state.
 _Avoid_: soft reboot, NVS clear, hard reset

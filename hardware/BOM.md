@@ -1,100 +1,105 @@
-# OwO Terminal & OwO Pad — v1 Locked Bill of Materials (`ADR-0010`)
+# OwO Terminal & OwO Pad — v1 Locked Bill of Materials (`ADR-0011` `V3`)
 
-Target **OwO Terminal `S1`** (speakerless `78.0 × 58.0 × 47.0 mm` Pure `02` Slim Cyberdeck Wedge) unit BOM: **`$103.67` (`~$104` USD)** at small-batch gift-run quantities (**qty 10–25**), scaling down to **`~$79.60` (`~$80` USD)** at **qty 100** — a **`~$24.57/unit`** small-batch savings vs. `ADR-0009` (`$128.24`) achieved by dropping all speaker/Foley audio hardware (`MAX98357A`, `Dayton DMA45-4`, `DMA58-PR`, `470 µF` cap, audio soft-start `TPS2553`, `JST-GH`, acoustic bulkhead, EPDM O-ring/gaskets/polyfill) per [`ADR-0010`](../docs/adr/0010-speakerless-s1-pure-02-slim-wedge.md). Complete matching **`2×1` Smooth-Top `OwO Pad`** (`78.0 × 40.0 × 20.0 mm`) unit BOM holds at **`$44.00`** (`qty 10–25`) / **`$30.41`** (`qty 100`).
+Locked **`v1` `OwO Terminal S1-Audio (V3)`** (`78.0 × 67.0 × 50.0 mm`, rear-firing factory-sealed `Same Sky CES-693118-34L200` `300 Hz` speaker, zero external buttons/dial/tally LEDs) unit BOM: **`$112.29` USD** at small-batch gift-run quantities (**qty 10–25**), scaling down to **`$85.60` USD** at **qty 100** — only `+$8.62` / `+$6.00` over speakerless `ADR-0010` (`$103.67` / `$79.60`) and **`~$16/unit` cheaper than legacy `ADR-0009` (`$128.24`)** while eliminating all DIY acoustic chamber bulkheads, O-rings, polyfill, and tall electrolytic cans per [`ADR-0011`](../docs/adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md). Complete matching **`2×1` Smooth-Top `OwO Pad`** (`78.0 × 40.0 × 20.0 mm`) unit BOM is **`$44.07`** (`qty 10–25`) / **`$30.48`** (`qty 100`), bringing the **Complete Docked Pair** to **`$156.36`** (`qty 10–25`) / **`$116.08`** (`qty 100`).
 
-All electronic components adhere to the **Tier-1 BOM Policy**: minimal unique parts, standard packages (`0603` passives, `SOIC`/`QFN`/`SOT-23` ICs), and Tier-1 vendors (`Espressif`, `Microchip`, `TI`, `Silicon Labs`, `ST`, `Hirose`, `Mill-Max`) stockable by PCBWay and open-source builders 3+ years out. Hub Port 4 adds `TI DRV5032` (`0 V` when undocked Hall switch) while reusing `TI TPS2553DBVR` and `ST USBLC6-2SC6`.
+All electronic components adhere to the **Tier-1 BOM Policy** and are audited against official datasheets and live distributor stock in [`hardware/datasheets/README.md`](./datasheets/README.md): minimal unique parts (`3× TPS2553DBVR`, `3× USBLC6-2SC6`, `3× MMBT3904LT1G`, `3× GCT USB4105-GF-A`), standard packages (`0603`/`0805` passives, `SOIC`/`QFN`/`WSON`/`SOT-23` ICs), and Tier-1 vendors (`Espressif`, `Microchip`, `TI`, `Silicon Labs`, `Analog Devices`, `Same Sky`, `ST`, `Hirose`, `Mill-Max`, `GCT`, `TDK`, `Cherry`) stockable 3+ years out.
 
-## 1. OwO Terminal `S1` Production Unit BOM (Speakerless `78×58×47 mm` — Single Motherboard + Enclosure)
+## 1. OwO Terminal `S1-Audio (V3)` Production Unit BOM (`78.0 × 67.0 × 50.0 mm` — Single Motherboard + Rear Audio + Enclosure)
 
-| Subsystem | Part / Description | Manufacturer | Package | Qty | Est. Unit ($) *(Qty 10–25)* | Est. Ext. ($) *(Qty 10–25)* | Sourcing & Longevity Notes |
+| Subsystem | Part / Description (Verified Orderable MPN) | Manufacturer | Package | Qty | Est. Unit ($) *(Qty 10–25)* | Est. Ext. ($) *(Qty 10–25)* | Sourcing & Longevity Notes |
 |---|---|---|---|---:|---:|---:|---|
-| **MCU** | `ESP32-S3-WROOM-1-N16R8` (16 MB Flash, 8 MB PSRAM, Wi-Fi/BLE) | Espressif | SMD Module | 1 | 4.50 | 4.50 | 12-yr Espressif longevity guarantee; high stock at DigiKey/Mouser/LCSC/PCBWay |
-| **USB Hub** | `USB2514B-AEZC` 4-port USB 2.0 Hub Controller | Microchip | QFN-36 | 1 | 2.60 | 2.60 | Industry-standard Tier-1 USB 2.0 hub; 10+ yr lifecycle; all 4 ports active |
-| **USB Hub** | 24.000 MHz Crystal (±30 ppm, 18 pF) | Abracon / NDK | SMD-3225 | 1 | 0.35 | 0.35 | Standard multi-source clock for `USB2514B` |
-| **Auto-Reset** | `CP2102N-A02-GQFN28` USB-to-UART Bridge | Silicon Labs | QFN-28 | 1 | 1.85 | 1.85 | Active Tier-1 bridge for `UART0` + `DTR`/`RTS` unbrickable flashing (Port 3) |
-| **Auto-Reset** | `MMBT3904` NPN Auto-Reset Transistors | onsemi / TI | SOT-23 | 2 | 0.08 | 0.16 | Standard Espressif `DTR`/`RTS` reset circuit; universal multi-source |
-| **Power** | `TPS562201DDCR` 5V→3.3V 2A Synchronous Buck | Texas Instruments | SOT-23-6 | 1 | 0.75 | 0.75 | High-stock TI buck; simple external compensation |
-| **Power** | 2.2–4.7 µH Shielded Power Inductor (≥2.5A Isat) | TDK / Bourns | SMD 4×4 mm | 1 | 0.45 | 0.45 | Standard shielded inductor paired with `TPS562201` |
-| **Power** | `TPS2553DBVR` Current-Limited 5V Power Switch (Port 1 Rear USB-C) | Texas Instruments | SOT-23-6 | 1 | 0.85 | 0.85 | Protects host on rear USB-C port (Wooting UwU Stealth / USB-C peripheral, ~500 mA ILIM) |
-| **Power** | `TPS2553DBVR` Current-Limited 5V Power Switch (Port 4 Front Magnetic Pogo Dock) | Texas Instruments | SOT-23-6 | 1 | 0.85 | 0.85 | Protects host on front 4-pin `OwO Pad` pogo dock (~500 mA ILIM); shared MPN — zero new unique silicon |
+| **MCU** | `ESP32-S3-WROOM-1-N16R8` (16 MB Flash, 8 MB Octal PSRAM, Wi-Fi/BLE) | Espressif | SMD Module | 1 | 4.50 | 4.50 | 12-yr Espressif longevity; `GPIO35–37` strictly `NC`; `-X` `9.5×23 mm` ant keepout |
+| **USB Hub** | `USB2514B-AEZC` 4-port USB 2.0 Hub Controller | Microchip | QFN-36 | 1 | 2.60 | 2.60 | Active Tier-1 hub (2nd src `USB2514BI-AEZG`; NEVER EOL `-AEZG`); `CFG_SEL=00`, `NON_REM=00`, `4× 10k OCS_N` |
+| **USB Hub** | `ABM8-24.000MHZ-B2-T` 24.000 MHz Crystal (±20 ppm, 18 pF) | Abracon | SMD-3225 | 1 | 0.35 | 0.35 | Active DK/Mouser stocked; shares `18 pF` C0G load caps w/ Pad `12 MHz` crystal |
+| **Auto-Reset** | `CP2102N-A02-GQFN24R` USB-to-UART Bridge (Tape & Reel) | Silicon Labs | QFN-24 (`4×4`) | 1 | 1.85 | 1.85 | Active T&R; mandatory `VBUS` divider (`33.0k/49.9k` or `22.1k/47.5k`) + `VREGIN=VDD=3V3_SYS` |
+| **Auto-Reset + Hall Inv.** | `MMBT3904LT1G` NPN Transistors (2× Auto-Reset + 1× Hall Inverter) | onsemi | SOT-23-3 | 3 | 0.06 | 0.18 | 3rd shared transistor inverts active-LOW `DRV5032FADBZR` into active-HIGH `TPS2553DBVR` `EN` (alt: `TPS2552DBVR`) |
+| **Power** | `TPS562201DDCR` 5V→3.3V 2A Synchronous Buck | Texas Instruments | SOT-23-6 | 1 | 0.75 | 0.75 | High-stock TI buck; pin-compatible forced-PWM alt `TPS562208DDCR` |
+| **Power** | `SPM4020T-3R3M-LR` 3.3 µH Shielded Power Inductor (`3.5–5.0 A` Isat) | TDK | SMD `4.4×4.1×2.0` | 1 | 0.45 | 0.45 | Metal-composite shielded; 2nd source `Bourns SRP4020TA-3R3M` |
+| **Power** | `TPS2553DBVR` Current-Limited 5V Switch (Port 1 + Port 4 + Audio Soft-Start) | Texas Instruments | SOT-23-6 | 3 | 0.85 | 2.55 | Shared MPN ×3: Port 1 rear USB-C, Port 4 pogo dock, & `MAX98357A` soft-start (`≤10 µF` VBUS compliant; NOT `-1DBVR`) |
 | **ESD** | `USBLC6-2SC6` Dual-Line USB 2.0 ESD Protection | STMicroelectronics | SOT-23-6 | 3 | 0.35 | 1.05 | Host upstream USB-C + Port 1 rear USB-C + Port 4 front Magnetic Pogo Dock; shared MPN |
-| **Display Rails** | `LM27762DSSR` Bipolar Charge Pump + LDOs (`±3.6 V` `ELVDD`/`ELVSS`) | Texas Instruments | 12-WSON (3×2 mm) | 1 | 1.71 | 1.71 | Inductorless `5 V → ±3.6 V` (`±250 mA`); 25k+ DK / 39k+ LCSC ($1.39 @ qty 100) |
-| **Display Rails** | `TPS7A2033PDBVR` Ultra-Low-Noise 3.3V LDO (`VCI` / `VDDIO`) | Texas Instruments | SOT-23-5 | 1 | 0.35 | 0.35 | Clean isolated 3.3 V rail; drop-in alternates `TLV75533PDBVR` / `LP5907MFX-3.3/NOPB` |
-| **Ambient RGB** | `SK6812MINI-E` Reverse-Mount Addressable RGB LEDs (or `WS2812B-2020`) | Opsco / Worldsemi | SMD 3.2×2.8 mm | 6 | 0.07 | 0.42 | High-stock addressable RGB aligned to coplanar `Z = 4.5–6.7 mm` Diffuser Rim; capped ≤150–200 mA |
-| **Ambient RGB** | `SN74LV1T34DBVR` Single-Gate 3.3V→5V Level Shifter | Texas Instruments | SOT-23-5 | 1 | 0.18 | 0.18 | Tier-1 TI shifter for clean 5V data margin on ESP32-S3 RMT GPIO |
-| **Display Panel** | `B024JMV-N50-6DP0` 2.41" 600×450 (4:3) `RM690B0` Bare AMOLED | BOE (Good Display `GDOJ024C45` / Panox) | Rigid Bare Glass | 1 | 24.00 | 24.00 | Non-touch bare panel (`$20–$28` @ qty 10–25; `$14–$20` @ qty 100); order +20% lot spares |
-| **Display FPC** | `FH35C-45S-0.3SHW(50)` 45-Pin 0.3 mm ZIF Back-Flip Connector | Hirose Electric | SMT 0.9 mm H | 1 | 3.00 | 3.00 | DigiKey/Mouser stocked (~$2.80–$3.73 @ 1–25); 2nd source `Molex 502598-4591` |
-| **Connectors** | USB-C 16-Pin Receptacles (USB 2.0, mid/top mount) | Amphenol / GCT / Würth | SMD/TH Hybrid | 2 | 0.75 | 1.50 | Host upstream (`X = -14`) + Port 1 rear downstream (`X = +14`, `Z = 10.5 mm`) |
-| **Connectors** | Front 4-Pin Magnetic Pogo Dock (`829-22-004-20-001101` 2.54 mm R/A Spring Header) | Mill-Max | 4-Pin R/A Pogo | 1 | 6.20 | 6.20 | Hub Port 4 zero-cable front snap-on dock for `OwO Pad` (`~$4.70` @ qty 100); DigiKey/Mouser Tier-1 |
-| **Dock Safety** | `DRV5032` (`DRV5032FA` / `DRV5032DU`) Hall-Effect Dock-Presence Switch | Texas Instruments | SOT-23-3 | 1 | 0.35 | 0.35 | Gates Port 4 `TPS2553` `EN` so front pogo pins sit at `0 V` whenever `OwO Pad` is undocked (`~$0.25` @ qty 100) |
-| **Dock Magnets** | N52 Neodymium Alignment Magnets (`Ø6×3 mm`, opposite-pole keyed pair) | K&J / McMaster | Ø6×3 mm Disc | 1 pair | 0.75 | 0.75 | Terminal-side magnetic keying (`X = ±16.5 mm`, `N` Left / `S` Right) + `1.0 mm` CNC lip (`~$0.45`/pair @ qty 100) |
-| **Passives** | Consolidated `0603` Resistors & MLCC Capacitors (~50 pcs) | Yageo / Murata | 0603 | 1 lot | 1.50 | 1.50 | Includes `33 Ω` QSPI series resistors, `196k`/`200k`/`100k` `LM27762` FB dividers, `100nF`/`1µF`/`2.2µF`/`10µF` MLCCs |
-| **PCB + PCBA** | 4-Layer ENIG FR-4 Single Motherboard (`70.0 × 48.0 mm`) + Turnkey SMT | PCBWay | Custom PCB | 1 | 9.50 | 9.50 | Amortized at 10–25 unit batch (`~$6.00` @ qty 100); single-sided SMT preferred |
-| **Enclosure** | Main Shell (`S1` `78×58×47 mm`): CNC 6061 Aluminum, Bead-Blasted Matte-Black Anodized | PCBWay CNC | Custom CNC | 1 | 24.50 | 24.50 | `−52.3%` solid vol., single open cavity, `6×` flank ribs, unbroken rear wall; early proto: MJF PA12 (`~$9–12/ea`) |
-| **Diffuser Rim** | Coplanar Smoky-Translucent Polycarbonate Diffuser Rim (`Z = 4.5–6.7 mm`, `76.8×56.8 mm`) | PCBWay CNC / SLA | Custom PC | 1 | 1.50 | 1.50 | `2.2 mm` high, `0.60 mm` inset; strictly coplanar with `OwO Pad` |
-| **Weighted Base** | Weighted Base (`3.5 mm` Exterior Skirt + Internal Ballast): CNC `C36000` Satin Brass | PCBWay CNC | Custom CNC | 1 | 11.30 | 11.30 | `Z = 1.0–4.5 mm` exterior skirt + thicker internal brass ballast inside base cavity |
-| **Desk Pad** | Custom Recessed Matte-Black Silicone Foot Pad w/ 3M Adhesive (`1.0 mm` gap) | PCBWay / Die-Cut | Custom | 1 | 2.00 | 2.00 | Flush-mounted into Weighted Base; hides bottom Torx fasteners |
-| **Hardware/Misc** | Display 3M VHB tape, brass PCB standoffs, M2.5/M3 SS Torx screws | McMaster / PCBWay | Assorted | 1 lot | 1.50 | 1.50 | Zero acoustic gaskets, O-rings, grommets, or polyfill (`~6–8 min/unit` zero-solder build) |
+| **Rear Audio Amp** | `MAX98357AETE+T` Filterless I2S Class-D Amp (Tape & Reel) | Analog Devices | TQFN-16 (`3×3`) | 1 | 1.75 | 1.75 | `28,800+` DK/Mouser stock (`+T` T&R, NOT tray `+`); `0 Ω` `R_GAIN` → `6 dB` (`1.61 W` `0%` clip); `300 Hz` FW HPF |
+| **Rear Audio Conn/Caps** | `SM02B-GHS-TB` 2-Pin R/A Header + `GHR-02V-S` Plug + `2× 22 µF 10V 0805` X5R MLCC | JST / Murata | SMT R/A + `0805` | 1 set | 0.63 | 0.63 | `4.25 mm` mated H (`Z = 13.15 mm`, `+1.35 mm` below speaker); replaces legacy tall `470 µF` electrolytic can |
+| **Rear Audio Speaker** | `CES-693118-34L200` Factory-Sealed Pre-Enclosed Speaker (`69.6×31.0×17.9 mm`) | Same Sky | Pre-Enclosed `4 Ω` | 1 | 3.82 | 3.82 | `F0 = 300 Hz`, `3 W/4 W`, PU+Paper cone, `83 dB @ 1W/0.5m`; Mouser `179-CES69311834L200` (`718` in stock, `$3.63–$4.01`) |
+| **Speaker Gasket** | `1.0 mm` Die-Cut Closed-Cell Poron/EPDM Perimeter Gasket + VHB | Rogers / 3M | Die-Cut Frame | 1 | 0.45 | 0.45 | Seals speaker face directly to rear micro-dot grille — zero DIY chamber, zero shell O-rings, zero polyfill |
+| **Display Rails** | `LM27762DSSR` Bipolar Charge Pump + LDOs (`±3.6 V` `ELVDD`/`ELVSS`) | Texas Instruments | 12-WSON (`3×2`) | 1 | 1.71 | 1.71 | Inductorless `5 V → ±3.6 V` (`±250 mA`); `25k+` DK / `39k+` LCSC (`$1.39` @ qty 100) |
+| **Display Rails** | `TPS7A2033PDBVR` Ultra-Low-Noise 3.3V LDO (`VCI` / `VDDIO`) | Texas Instruments | SOT-23-5 | 1 | 0.35 | 0.35 | Clean isolated 3.3 V rail; drop-in alt `TLV75533PDBVR` / `LP5907MFX-3.3/NOPB` |
+| **Ambient RGB** | `SK6812MINI-E` Reverse-Mount Addressable RGB LEDs | Opsco | SMD `3228` Rev-Mt | 6 | 0.07 | 0.42 | `500k+` LCSC `C5149201`; aligned to coplanar `Z = 4.5–6.7 mm` Diffuser Rim; capped `≤150–200 mA` |
+| **Ambient RGB** | `SN74LV1T34DBVR` Single-Gate 3.3V→5V Level Shifter | Texas Instruments | SOT-23-5 | 1 | 0.18 | 0.18 | Tier-1 TI shifter for clean 5V data margin on ESP32-S3 RMT GPIO (do NOT sub `LVC1G34`) |
+| **Display Panel** | `B024JMV-N50-6DP0` 2.41" 600×450 (4:3) `RM690B0` Bare AMOLED | BOE *(2nd src: American Bright `AB-J240-A800R`)* | Rigid Bare Glass | 1 | 24.00 | 24.00 | Non-touch bare panel (`$20–$28` @ 10–25; `$14–$20` @ 100); Mouser-stocked 2nd source `AB-J240-A800R` (`~20+` stock); order +20% spares |
+| **Display FPC** | `FH35C-45S-0.3SHW(50)` 45-Pin 0.3 mm ZIF Back-Flip Connector | Hirose Electric | SMT `0.9 mm` H | 1 | 3.00 | 3.00 | `~2k+` DK/Mouser stocked; mandatory **ENIG `2U"`** + `0.10 mm` stencil; 2nd src `Molex 502598-4591` |
+| **Connectors** | `USB4105-GF-A` 16-Pin USB 2.0 Type-C Receptacles | GCT | SMD/TH Hybrid | 2 | 0.75 | 1.50 | Unified across ALL 3 USB-C ports (`2×` Term `X = ±14.0, Z = 10.5 mm` + `1×` Pad); `40k–80k+` DK |
+| **Connectors** | Front 4-Pin Magnetic Pogo Dock (`829-22-004-20-001101` 2.54 mm R/A Spring Header) | Mill-Max | 4-Pin R/A THT | 1 | 6.20 | 6.20 | Co-lowered direct-solder at **`Z_pogo = 11.44 mm`** (zero riser PCBs); local brass tail pocket `Z ≤ 4.20 mm` (`+1.65 mm` clearance) |
+| **Dock Safety** | `DRV5032FADBZR` Hall-Effect Dock-Presence Switch (`20 Hz`, Omnipolar) | Texas Instruments | SOT-23-3 | 1 | 0.35 | 0.35 | `34,600+` DK stock (`X = +28.0, Y = 3.5 mm`; `>30:1` SNR to Pad `Ø4×2` trigger); inverted via 3rd `MMBT3904LT1G` |
+| **Dock Magnets** | `Ø8.0 × 3.0 mm` Metric N52 Magnets (`2×`) + `1.00 mm` Ni-Plated `1018` Steel Bolted L-Keeper | McMaster / Laser | Captive Blind | 1 set | 0.75 | 0.75 | Captive behind `0.50 ± 0.05 mm` solid Al skin (`X = ±16.50, Z = 14.80 mm`) + `2× M2×4` + `3M DP420` Black; zero pop-out! |
+| **Passives** | Consolidated `0603` Resistors & MLCC Capacitors (~55 pcs) | Yageo / Murata | 0603 | 1 lot | 1.50 | 1.50 | Includes `33 Ω` QSPI, `33k/49.9k` CP2102N VBUS divider, `200k/100k` LM27762, `9.1 µF` nom unswitched VBUS |
+| **PCB + PCBA** | 4-Layer ENIG `2U"` FR-4 Single Motherboard (`70.0 × 48.0 × 1.6 mm`, `Z = 7.30–8.90`) + SMT | PCBWay | Custom PCB | 1 | 9.50 | 9.50 | Amortized at 10–25 unit batch (`$6.00` @ qty 100); `0.10 mm` stencil; `90 Ω` USB diff impedance |
+| **Enclosure** | Main Shell (`S1-Audio V3` `78.0×67.0×50.0 mm`): CNC `6061-T6` Alu, Bead-Blasted Matte-Black Anodized | PCBWay CNC | Custom CNC | 1 | 25.60 | 25.60 | `+$1.10` vs `S1` for `+9D/+3H` billet + rear micro-dot grille (`1.5 mm` web), Path B AMOLED pocket (`0.83 ± 0.03 mm`); early proto MJF PA12 |
+| **Diffuser Rim** | Coplanar Smoky-Translucent Polycarbonate Diffuser Rim (`Z = 4.5–6.7 mm`, `76.8×65.8 mm`) | PCBWay CNC / SLA | Custom PC | 1 | 1.50 | 1.50 | `2.2 mm` high, `0.60 mm` inset; `0.00 mm` nominal (`±0.079–0.097 mm` RSS) coplanar step w/ `OwO Pad` |
+| **Weighted Base** | Weighted Base (`3.5 mm` Exterior Skirt + Internal Ballast w/ RF & Pogo Pockets): CNC `C36000` Brass | PCBWay CNC | Custom CNC | 1 | 11.30 | 11.30 | `Z = 1.0–4.5 mm` skirt; milled `-X` `14.4×28 mm` RF pocket (`Z ≤ 3.5 mm`) + `829` tail pocket (`Z ≤ 4.20 mm`) |
+| **Desk Pad** | Custom Recessed Matte-Black Silicone Foot Pad w/ 3M Adhesive (`1.0 mm` gap) | PCBWay / Die-Cut | Custom | 1 | 2.00 | 2.00 | Flush-mounted into Weighted Base (`Z = 0.0–1.0 mm`); hides bottom Torx fasteners |
+| **Hardware/Misc** | Path B `0.45 mm` Poron display backing, `3M 9495LE`, `3M DP420`, brass standoffs, M2/M2.5 SS Torx | McMaster / 3M | Assorted | 1 lot | 1.50 | 1.50 | Zero DIY chamber gaskets, O-rings, or polyfill (`~7–9 min/unit` zero-solder build) |
 
-### Cost Summary: OwO Terminal `S1` Small-Batch (Qty 10–25) vs. Volume Target (Qty 100)
+### Cost Summary: OwO Terminal `S1-Audio (V3)` Small-Batch (Qty 10–25) vs. Volume Target (Qty 100)
 
 | Category | Qty 10–25 Est. ($) | Qty 10–25 Share | Qty 100 Target ($) | Notes on Scale Delta |
 |---|---:|---:|---:|---|
-| Electronics, Connectors & Passives | 26.37 | 25.4% | ~21.20 | Audio IC/cap/switch/header removed (`−$3.60` @ 10–25); keeps full 4-port Hub + Port 4 Pogo Dock (`$8.50` / `~$6.20`) |
-| Display (`B024JMV-N50-6DP0` Panel + `FH35C` FPC) | 27.00 | 26.0% | ~19.50 | Bare panel `$20–$28` @ 10–25 (`$24` mid) → `$14–$20` @ 100 (`$17` mid); FPC `$3.00 → $2.50` |
-| PCB Fabrication & Turnkey PCBA (`70×48 mm`) | 9.50 | 9.2% | ~6.00 | Compact `70×48 mm` 4-layer ENIG board; stencil & pick-and-place amortized over 100 pcs |
-| CNC Aluminum Shell, Diffuser Rim, Weighted Base & Mechanics | 40.80 | 39.4% | ~32.90 | Compact `78×58×47 mm` billet, zero acoustic bulkhead/O-ring/gaskets, `9.5 / 10` CNC score |
-| **Total Estimated Unit BOM (`OwO Terminal S1`)** | **$103.67** | **100.0%** | **~$79.60** | **`~$24.57/unit` cheaper than `ADR-0009` (`$128.24`); hits ~$104 small-batch / ~$80 @ qty 100!** |
+| Electronics, Connectors, Audio Amp/Header & Passives | 29.62 | 26.4% | 23.43 | Adds `MAX98357AETE+T` (`+$1.75`/`$1.30`), 3rd `TPS2553DBVR` (`+$0.85`/`$0.55`), `JST-GH` + `2× 22 µF` MLCC (`+$0.65`/`$0.38`) |
+| Rear-Firing Factory-Sealed Speaker (`CES-693118` + `1.0 mm` Poron Gasket) | 4.27 | 3.8% | 3.07 | `Same Sky CES-693118-34L200` (`$3.82` → `$2.80`) + die-cut Poron/EPDM gasket (`$0.45` → `$0.27`) |
+| Display (`B024JMV-N50-6DP0` / `AB-J240-A800R` + `FH35C` FPC) | 27.00 | 24.0% | 19.50 | Bare panel `$24.00 → $17.00` (+20% spares ordered at batch level); `FH35C` `$3.00 → $2.50` |
+| PCB Fabrication & Turnkey PCBA (`70.0 × 48.0 mm`, 4L ENIG `2U"`) | 9.50 | 8.5% | 6.00 | Same `70×48 mm` 4-layer ENIG board; stencil & pick-and-place amortized over 100 pcs |
+| CNC Aluminum Shell (`V3` + Grille), Diffuser Rim, Weighted Base & Mechanics | 41.90 | 37.3% | 33.60 | `+$1.10` (`+$0.70` @ 100) over `S1` for `78×67×50 mm` billet + rear micro-dot grille op; zero DIY O-rings |
+| **Total Estimated Unit BOM (`OwO Terminal S1-Audio V3`)** | **$112.29** | **100.0%** | **$85.60** | **`+$8.62` / `+$6.00` over speakerless `S1`; `~$16/unit` cheaper than legacy `ADR-0009` (`$128.24`)!** |
 
 > **Prototype & Sourcing Notes:**
-> - **Speakerless savings vs. `ADR-0009`:** Dropping `Dayton DMA45-4` + `DMA58-PR` (`−$16.77`), `MAX98357A` + `470 µF` + audio `TPS2553` + `JST-GH` (`−$3.60`), EPDM/Poron airtight gaskets/O-ring/polyfill (`−$2.00`), and shrinking the CNC billet + brass base to `78×58×47 mm` (`−$2.20`) cuts small-batch Terminal BOM by **`~$24.57/unit`** (`$128.24 → $103.67` @ qty 10–25; `~$96.10 → ~$79.60` @ qty 100).
-> - **Early mechanical prototypes:** Use **MJF PA12 black nylon** (`~$9–$12/shell`) to validate `S1` AMOLED pocket fitment, coplanar `Z = 4.5–6.7 mm` **Diffuser Rim** light distribution, front **Magnetic Pogo Dock** alignment, and rear Port 1 **Hidden Coupling** before locking CNC 6061 tooling.
+> - **Audio upgrade efficiency vs. `ADR-0010` (`$103.67` / `$79.60`):** Adding warm `300 Hz` rear-firing factory-sealed audio adds only `+$8.62` (`qty 10–25`) / `+$6.00` (`qty 100`) and `+30–45 sec/unit` hand assembly with zero DIY acoustic chamber risk.
+> - **Early mechanical prototypes:** Use **MJF `HP PA12` black nylon** (`~$10–$14/shell`) to validate Path B AMOLED pocket flushness, `CES-693118` rear speaker fit, coplanar `Z = 4.5–6.7 mm` **Diffuser Rim** light distribution, captive `Ø8×3 mm` magnets, and co-lowered `Z_pogo = 11.44 mm` alignment before locking CNC 6061 tooling.
 
 ---
 
-## 2. OwO Pad Companion Keypad BOM (Locked `2×1` Smooth-Top `78.0 × 40.0 × 20.0 mm` — `ADR-0010`)
+## 2. OwO Pad Companion Keypad BOM (Locked `2×1` Smooth-Top `78.0 × 40.0 × 20.0 mm` — `ADR-0011`)
 
-`OwO Pad` (`78.0 × 40.0 × 20.0 mm`, `28.2 mm` to XDA PBT keycaps) pairs a `Raspberry Pi RP2040` running native **QMK + Vial WebHID** with a `TI TPS2116DRLR` priority power mux + `TI TS3USB221ARSER` USB 2.0 mux (zero back-feed between rear 4-pin `Mill-Max 399` pogo targets and standalone rear USB-C at `X = -26.0 mm, Z = 10.0 mm`), 3× `Kailh CPG151101S11` 5-pin hot-swap sockets, and `TTC Silent Bluish White V2` stock switches inside a matching bead-blasted matte-black CNC 6061 aluminum enclosure + `3.5 mm` satin-brass Weighted Base skirt + coplanar `Z = 4.5–6.7 mm` smoky PC Diffuser Rim.
+`OwO Pad` (`78.0 × 40.0 × 20.0 mm`, `28.6–29.0 mm` to XDA PBT keycaps, `72.0 × 34.5 mm` 4-layer ENIG PCB co-leveled at **`Z = 7.30–8.90 mm`**) pairs a `Raspberry Pi RP2040` (`SC0914(7)`) + `GigaDevice GD25Q16ESIGR` (208-mil SOP-8) running native **QMK + Vial WebHID** with a `TI TPS2116DRLR` priority power mux + `TI TS3USB221ARSER` USB 2.0 mux (zero back-feed between rear 4-pin `Mill-Max 399-10-104-10-008000` flat gold targets at `Z_pogo = 11.44 mm` and shifted standalone rear USB-C at **`X = -27.5 mm, Z = 10.0 mm`**), `3× Kailh CPG151101S11` 5-pin hot-swap sockets (`Cherry MX2A-G1NW` Tier-1 baseline; 100% hot-swap compatible with `TTC Silent Bluish White V2`), and **`7×` dual-side `SK6812MINI-E`** LEDs (`≤148.2 mA` cap) inside a matching bead-blasted matte-black CNC 6061 aluminum enclosure + `3.5 mm` satin-brass Weighted Base skirt + coplanar `Z = 4.5–6.7 mm` smoky PC Diffuser Rim.
 
-| Subsystem | Part / Description | Manufacturer | Package | Qty | Est. Ext. ($) *(Qty 10–25)* | Est. Ext. ($) *(Qty 100)* | Sourcing & Longevity Notes |
+| Subsystem | Part / Description (Verified Orderable MPN) | Manufacturer | Package | Qty | Est. Ext. ($) *(Qty 10–25)* | Est. Ext. ($) *(Qty 100)* | Sourcing & Longevity Notes |
 |---|---|---|---|---:|---:|---:|---|
-| **MCU** | `RP2040` (`SC0914`) Dual Cortex-M0+ | Raspberry Pi | QFN-56 | 1 | 0.85 | 0.70 | 50k–83k+ LCSC / 10k+ DK; native Vial-QMK + UF2 ROM bootloader |
-| **Flash** | `GD25Q16ETIGR` 16 Mbit (2 MB) QSPI NOR Flash | GigaDevice | SOP-8 | 1 | 0.75 | 0.50 | Active; 2nd source `Winbond W25Q128JVSIQ` |
-| **Clock** | 12.000 MHz Crystal (±30 ppm, 12–18 pF) | Abracon / NDK | SMD-3225 | 1 | 0.30 | 0.20 | Standard multi-source clock for `RP2040` |
-| **Power Mux** | `TPS2116DRLR` 2.5 A Priority Power Mux w/ RCB | Texas Instruments | SOT-583 | 1 | 0.95 | 0.55 | USB-C priority (`VIN1`), Pogo fallback (`VIN2`), zero back-feed; 32k+ DK / 55k+ LCSC |
-| **USB Data Mux** | `TS3USB221ARSER` 1.1 GHz USB 2.0 1:2 Switch | Texas Instruments | UQFN-10 | 1 | 0.65 | 0.30 | Driven by `TPS2116` `ST`; 15k+ DK / 97k+ LCSC *(gull-wing alt: `FSUSB42MUX`)* |
+| **MCU** | `RP2040` (`SC0914(7)`) Dual Cortex-M0+ | Raspberry Pi | QFN-56 | 1 | 0.85 | 0.70 | `50k–83k+` LCSC / `10k+` DK; native Vial-QMK + UF2 ROM bootloader |
+| **Flash** | `GD25Q16ESIGR` 16 Mbit (2 MB) QSPI NOR Flash (**208-mil**) | GigaDevice | SOP-8 (208-mil) | 1 | 0.75 | 0.50 | Active (`1.9k+` Mouser / `38.6k+` LCSC); 100% footprint-identical 2nd src **`Winbond W25Q128JVSIQ`** (`49k+` DK; NOT 150-mil `ETIGR`) |
+| **Clock** | `ABM8-12.000MHZ-B2-T` 12.000 MHz Crystal (±20 ppm, 18 pF) | Abracon | SMD-3225 | 1 | 0.30 | 0.20 | Shares `18 pF` C0G load caps w/ Terminal `24 MHz` crystal |
+| **Power Mux** | `TPS2116DRLR` 2.5 A Priority Power Mux w/ RCB | Texas Instruments | SOT-583 | 1 | 0.95 | 0.55 | USB-C priority (`VIN1`), Pogo fallback (`VIN2`), zero back-feed; `32k+` DK / `55k+` LCSC |
+| **USB Data Mux** | `TS3USB221ARSER` 1.1 GHz USB 2.0 1:2 Switch | Texas Instruments | UQFN-10 | 1 | 0.65 | 0.30 | Driven by `TPS2116` `ST`; `15k+` DK / `97k+` LCSC *(gull-wing alt: `FSUSB42MUX`)* |
 | **3.3V LDO** | `TPS7A2033PDBVR` Ultra-Low-Noise 3.3V LDO | Texas Instruments | SOT-23-5 | 1 | 0.35 | 0.20 | Shared MPN w/ `OwO Terminal` |
 | **ESD** | `USBLC6-2SC6` Dual-Line USB 2.0 ESD Protection | STMicroelectronics | SOT-23-6 | 2 | 0.70 | 0.50 | Shared MPN (rear USB-C + rear 4-pin pogo target strip) |
 | **RGB Shifter** | `SN74LV1T34DBVR` 3.3V→5V Level Shifter | Texas Instruments | SOT-23-5 | 1 | 0.18 | 0.12 | Shared MPN w/ `OwO Terminal` |
-| **RGB LEDs** | `SK6812MINI-E` Reverse-Mount Addressable RGB | Opsco | 3.2×2.8 mm | 6 | 0.42 | 0.30 | Shared MPN (3 south-facing per-key + 3 coplanar `Z = 4.5–6.7 mm` Diffuser Rim underglow; `≤120–150 mA` cap) |
-| **Hot-Swap** | `CPG151101S11` 5-Pin MX Hot-Swap Sockets | Kailh | SMD | 3 | 0.15 | 0.09 | 10k+ LCSC (`~$0.025`/ea); accepts 3-pin or 5-pin MX switches |
-| **USB-C Port** | `USB4105-GF-A` 16-Pin USB 2.0 Receptacle | GCT | SMD/TH | 1 | 0.75 | 0.55 | Standalone detached mode (`X = -26.0 mm, Z = 10.0 mm`); 40k–80k+ DK |
-| **Dock (Pad Side)** | `Mill-Max 399-10-104-10-008000` Target + 2× N52 `Ø6×3 mm` | Mill-Max / K&J | 2.54 mm / Disc | 1 set | 2.50 | 1.80 | Opposite-pole keyed (`X = ±16.5 mm`, `S` Left / `N` Right); drops to `~$0.90` w/ ENIG PCB target pads |
-| **Passives** | Consolidated `0603` R/C (~30 pcs: 5.1k, 27Ω, 10k, 330k/100k, MLCCs) | Yageo / Murata | 0603 | 1 lot | 0.85 | 0.55 | Shared values w/ `OwO Terminal` |
-| **PCB + Plate + PCBA** | 4-Layer ENIG PCB (`72.0 × 34.5 mm`) + SMT + 1.5 mm FR4 Switch Plate | PCBWay | Custom | 1 set | 5.50 | 3.20 | Single-sided SMT (sockets + LEDs on bottom) |
-| **Stock Switches** | `TTC Silent Bluish White V2` Quiet Tactile MX | TTC | 3/5-Pin MX | 3 | 2.10 | 1.65 | Runner-up alt: `Gazzew Boba U4 62g RGB Clear Top` (`~$1.95` / `$1.50`) |
-| **Keycaps** | 1U Thick Matte-Black XDA PBT Keycaps (Blank or Subtle Legend) | OEM / KBDfans | XDA PBT | 3 | 1.80 | 1.05 | `28.2 mm` assembled cap rim; matches matte-black anodized shell |
-| **CNC Top Shell** | CNC 6061 Aluminum (`78.0 × 40.0 × 20.0 mm`), Bead-Blasted Matte-Black Anodized | PCBWay CNC | Custom CNC | 1 | 14.50 | 10.50 | Smooth flat top deck; early proto: MJF PA12 (`~$6–$8`) |
-| **Weighted Base** | CNC `C36000` Satin-Brass Base Plate (`3.5 mm` Exterior Skirt, `Z = 1.0–4.5 mm`) | PCBWay CNC | Custom CNC | 1 | 7.50 | 5.50 | Low-CG desk heft; `Z = 3.7 mm` milled interior pocket |
-| **Diffuser Rim** | Coplanar Smoky-Translucent Polycarbonate Rim (`Z = 4.5–6.7 mm`, `76.8×38.8 mm`) | PCBWay CNC / SLA | Custom PC | 1 | 1.20 | 0.80 | Laser-level coplanar match w/ `OwO Terminal S1` Diffuser Rim |
-| **Foams & Misc** | Poron plate/case foam, `1.0 mm` recessed silicone foot pad, M2 SS screws | McMaster / Die-Cut | Assorted | 1 lot | 2.00 | 1.35 | Kills hollow ping; hides bottom fasteners |
-| **Total Estimated Unit BOM (`OwO Pad`)** | | | | | **$44.00** | **$30.41** | **Range: ~$40–$48 (qty 10–25) / ~$28–$34 (qty 100)** |
+| **RGB LEDs** | `SK6812MINI-E` Dual-Side Addressable RGB (`3` bot `+Z` + `4` top `-Z`) | Opsco | `3.2×2.8 mm` | **7** | **0.49** | **0.35** | Shared MPN (`3` south-facing per-key + `4` corner coplanar `Z = 4.5–6.7 mm` underglow; capped **`≤148.2 mA`**) |
+| **Hot-Swap** | `CPG151101S11` 5-Pin MX Hot-Swap Sockets | Kailh | SMD | 3 | 0.15 | 0.09 | `100k+` LCSC; accepts any 3-pin or 5-pin MX switch (`+1.75 mm` above brass floor) |
+| **USB-C Port** | `USB4105-GF-A` 16-Pin USB 2.0 Receptacle | GCT | SMD/TH | 1 | 0.75 | 0.55 | Shifted to **`X = -27.5 mm, Z = 10.0 mm`** (`≥2.05 mm` / `+2.12 mm` Alu web to left magnet channel); unified w/ Terminal |
+| **Dock (Pad Side)** | `Mill-Max 399-10-104-10-008000` (`MM #1940` Flat Gold Target) + `2× Ø8×3` + `1× Ø4×2` N52 + `1018` Steel L-Keeper | Mill-Max / McMaster | 2.54 mm R/A THT / Captive | 1 set | 2.50 | **1.82** | Co-lowered **`Z_pogo = 11.44 mm`** (NOT `-009000`!); captive blind `Ø8×3` at `±16.50` (`S`-L / `N`-R) + `Ø4×2` Hall trigger at `X = +28.0, Z = 12.0 mm` |
+| **Passives** | Consolidated `0603` R/C (~30 pcs: 5.1k, 27.4Ω, 10k, 330k/100k, MLCCs) | Yageo / Murata | 0603 | 1 lot | 0.85 | 0.55 | Shared values w/ `OwO Terminal` |
+| **PCB + Plate + PCBA** | 4-Layer ENIG PCB (`72.0 × 34.5 mm`, `Z = 7.30–8.90`) + SMT + `1.5 mm` FR-4 Switch Plate | PCBWay | Custom | 1 set | 5.50 | 3.20 | Co-leveled to Terminal PCB Z-datum; dual-side `SK6812MINI-E` (`3` bot + `4` top) |
+| **Baseline Switches** | `Cherry MX2A-G1NW` 5-Pin Tactile MX *(Hot-Swap Alt: `TTC Silent Bluish White V2`)* | Cherry *(Alt: TTC)* | 5-Pin MX | 3 | 2.10 | 1.65 | Tier-1 DigiKey/Mouser stocked w/ PDF (`cherry-mx-series.pdf`); sockets 100% compatible w/ `TTC Silent Bluish White V2` for custom builds |
+| **Keycaps** | 1U Thick Matte-Black XDA PBT Keycaps (Blank or Subtle Legend) | OEM / KBDfans | XDA PBT | 3 | 1.80 | 1.05 | `28.6–29.0 mm` assembled cap height; matches matte-black anodized shell |
+| **CNC Top Shell** | CNC `6061-T6` Aluminum (`78.0 × 40.0 × 20.0 mm`, `59.0×19.6 mm` key well), Bead-Blasted Matte-Black Anodized | PCBWay CNC | Custom CNC | 1 | 14.50 | 10.50 | Smooth flat top deck; batch-anodized w/ Terminal shell; early proto MJF PA12 |
+| **Weighted Base** | CNC `C36000` Satin-Brass Base Plate (`3.5 mm` Exterior Skirt, `Z = 1.0–4.5 mm`) | PCBWay CNC | Custom CNC | 1 | 7.50 | 5.50 | Low-CG desk heft; `Z = 3.70 mm` milled interior pocket (`+2.00 mm` `399` tail / `+1.75 mm` Kailh clearance) |
+| **Diffuser Rim** | Coplanar Smoky-Translucent Polycarbonate Rim (`Z = 4.5–6.7 mm`, `76.8×38.8 mm`) | PCBWay CNC / SLA | Custom PC | 1 | 1.20 | 0.80 | Laser-level coplanar match w/ `OwO Terminal S1-Audio (V3)` Diffuser Rim |
+| **Foams & Misc** | Poron plate/case foam, `1.0 mm` recessed silicone foot pad, `3M DP420`, M2 SS Torx screws | McMaster / Die-Cut | Assorted | 1 lot | 2.00 | 1.35 | Kills hollow ping; hides bottom fasteners |
+| **Total Estimated Unit BOM (`OwO Pad`)** | | | | | **$44.07** | **$30.48** | **Exact `ADR-0011` BOM (7× RGB + `Ø4×2` Hall trigger + `Cherry MX2A-G1NW` baseline)** |
 
-### Combined Docked Bundle (`OwO Terminal S1` + `2×1` `OwO Pad`)
+### Combined Docked Bundle (`OwO Terminal S1-Audio V3` + `2×1` `OwO Pad`)
 
 | Configuration | Qty 10–25 Est. ($) | Qty 100 Target ($) |
 |---|---:|---:|
-| **`OwO Terminal S1`** (standalone / for Wooting UwU Stealth) | **$103.67** | **~$79.60** |
-| **`2×1` `OwO Pad`** (standalone or snap-on companion) | **$44.00** | **$30.41** |
-| **Complete Docked Pair (`Terminal S1` + `OwO Pad`)** | **$147.67** | **~$110.01** |
+| **`OwO Terminal S1-Audio (V3)`** (`78.0 × 67.0 × 50.0 mm`, standalone / for Wooting UwU Stealth) | **$112.29** | **$85.60** |
+| **`2×1` `OwO Pad`** (`78.0 × 40.0 × 20.0 mm`, standalone or snap-on companion) | **$44.07** | **$30.48** |
+| **Complete Docked Pair (`Terminal V3` + `OwO Pad`)** | **$156.36** | **$116.08** |
 
 ---
 
 ## 3. Early Firmware Prototyping Hardware (Non-Production)
 
-Used strictly during pre-PCB firmware, display, RGB, and protocol bring-up (`#9`):
+Used strictly during pre-PCB firmware, display, audio, RGB, and protocol bring-up (`#9`):
 
 | Item | Purpose | Est. Cost ($) |
 |---|---|---:|
 | Waveshare `ESP32-S3-Touch-AMOLED-2.41` (SKU `30563` bare / `30589` enclosed) | Early QSPI display, PSRAM 60 FPS animation, Ambient RGB, and Wire Protocol bring-up *(ignore onboard touch)* | ~50.00–65.00 |
+| `MAX98357A` breakout + `Same Sky CES-693118-34L200` sample (`Mouser 179-CES69311834L200`) | Early `300 Hz` HPF I2S DMA Foley tuning & SPL bench validation | ~10.00–12.00 |
 | Wooting UwU Stealth | Backwards-compatibility mechanical fit, coplanar RGB underglow framing, and Hub Port 1 USB-C pass-through validation | (existing unit) |
