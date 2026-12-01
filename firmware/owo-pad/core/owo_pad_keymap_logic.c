@@ -2,7 +2,35 @@
 
 #include <string.h>
 
+#define OWO_PAD_BASE_LAYER_MASK 0x01u
 #define OWO_PAD_VALID_LAYER_MASK ((uint8_t)((1u << OWO_PAD_LAYER_COUNT) - 1u))
+
+/* Named byte offsets inside 32-byte VIA / VialRGB raw HID packets (PROG-051). */
+#define OWO_PAD_HID_OFFSET_CMD 0u
+#define OWO_PAD_HID_OFFSET_KEYMAP_LAYER 1u
+#define OWO_PAD_HID_OFFSET_KEYMAP_ROW 2u
+#define OWO_PAD_HID_OFFSET_KEYMAP_COL 3u
+#define OWO_PAD_HID_OFFSET_KEYMAP_KC_HI 4u
+#define OWO_PAD_HID_OFFSET_KEYMAP_KC_LO 5u
+#define OWO_PAD_HID_OFFSET_VIALRGB_SUBCMD 1u
+#define OWO_PAD_HID_OFFSET_VIALRGB_MODE_LO 2u
+#define OWO_PAD_HID_OFFSET_VIALRGB_MODE_HI 3u
+#define OWO_PAD_HID_OFFSET_VIALRGB_SPEED 4u
+#define OWO_PAD_HID_OFFSET_VIALRGB_HUE 5u
+#define OWO_PAD_HID_OFFSET_VIALRGB_SAT 6u
+#define OWO_PAD_HID_OFFSET_VIALRGB_VAL 7u
+#define OWO_PAD_HID_OFFSET_VIALRGB_DIRECT_START_LO 2u
+#define OWO_PAD_HID_OFFSET_VIALRGB_DIRECT_COUNT 3u
+#define OWO_PAD_HID_OFFSET_VIALRGB_LED_INDEX 2u
+
+#define OWO_PAD_KEY_LEFT_INDEX 0u
+#define OWO_PAD_KEY_MIDDLE_INDEX 1u
+#define OWO_PAD_KEY_RIGHT_INDEX 2u
+
+#define OWO_PAD_LAYER_BASE_INDEX 0u
+#define OWO_PAD_LAYER_MEDIA_INDEX 1u
+#define OWO_PAD_LAYER_RGB_INDEX 2u
+#define OWO_PAD_LAYER_UTILITY_INDEX 3u
 
 owo_pad_error_t owo_pad_debounce_init(owo_pad_debounce_state_t *state) {
     if (state == NULL) {
@@ -10,7 +38,6 @@ owo_pad_error_t owo_pad_debounce_init(owo_pad_debounce_state_t *state) {
     }
 
     memset(state, 0, sizeof(*state));
-    state->debounce_window_ms = OWO_PAD_KEY_DEBOUNCE_MS;
     return OWO_PAD_OK;
 }
 
@@ -36,7 +63,7 @@ owo_pad_error_t owo_pad_debounce_update(
                 state->edge_detected_ms[i] = now_ms;
             } else {
                 uint32_t elapsed_ms = (uint32_t)(now_ms - state->edge_detected_ms[i]);
-                if (elapsed_ms >= state->debounce_window_ms) {
+                if (elapsed_ms >= OWO_PAD_KEY_DEBOUNCE_MS) {
                     state->stable_pressed[i] = state->pending_pressed[i];
                     state->debounce_active[i] = false;
                     changed_mask |= (uint8_t)(1u << i);
@@ -57,25 +84,25 @@ owo_pad_error_t owo_pad_keymap_init_default(owo_pad_keymap_t *keymap) {
         return OWO_PAD_ERR_INVALID_ARGUMENT;
     }
 
-    /* Layer 0 (Base): Voice/Dictation (F13), Accept (ENT), Interrupt/Cancel (ESC). */
-    keymap->layers[0][0] = OWO_PAD_KC_F13;
-    keymap->layers[0][1] = OWO_PAD_KC_ENT;
-    keymap->layers[0][2] = OWO_PAD_KC_ESC;
+    /* Layer 0 (Base tap actions): Voice/Dictation (F13), Accept (ENT), Interrupt/Cancel (ESC). */
+    keymap->layers[OWO_PAD_LAYER_BASE_INDEX][OWO_PAD_KEY_LEFT_INDEX] = OWO_PAD_KC_F13;
+    keymap->layers[OWO_PAD_LAYER_BASE_INDEX][OWO_PAD_KEY_MIDDLE_INDEX] = OWO_PAD_KC_ENT;
+    keymap->layers[OWO_PAD_LAYER_BASE_INDEX][OWO_PAD_KEY_RIGHT_INDEX] = OWO_PAD_KC_ESC;
 
-    /* Layer 1 (Media & Quick Actions): Transparent, Play/Pause, Mute. */
-    keymap->layers[1][0] = OWO_PAD_KC_TRNS;
-    keymap->layers[1][1] = OWO_PAD_KC_MPLY;
-    keymap->layers[1][2] = OWO_PAD_KC_MUTE;
+    /* Layer 1 (Hold Key 0 - Media): Transparent (held), Play/Pause, Mute. */
+    keymap->layers[OWO_PAD_LAYER_MEDIA_INDEX][OWO_PAD_KEY_LEFT_INDEX] = OWO_PAD_KC_TRNS;
+    keymap->layers[OWO_PAD_LAYER_MEDIA_INDEX][OWO_PAD_KEY_MIDDLE_INDEX] = OWO_PAD_KC_MPLY;
+    keymap->layers[OWO_PAD_LAYER_MEDIA_INDEX][OWO_PAD_KEY_RIGHT_INDEX] = OWO_PAD_KC_MUTE;
 
-    /* Layer 2 (RGB & Coplanar Sync): Next Effect, Brightness Up, Transparent. */
-    keymap->layers[2][0] = OWO_PAD_KC_RGB_MOD;
-    keymap->layers[2][1] = OWO_PAD_KC_RGB_VAI;
-    keymap->layers[2][2] = OWO_PAD_KC_TRNS;
+    /* Layer 2 (Hold Key 2 - RGB & Coplanar Sync): Next Effect, Brightness Up, Transparent (held). */
+    keymap->layers[OWO_PAD_LAYER_RGB_INDEX][OWO_PAD_KEY_LEFT_INDEX] = OWO_PAD_KC_RM_NEXT;
+    keymap->layers[OWO_PAD_LAYER_RGB_INDEX][OWO_PAD_KEY_MIDDLE_INDEX] = OWO_PAD_KC_RM_VALU;
+    keymap->layers[OWO_PAD_LAYER_RGB_INDEX][OWO_PAD_KEY_RIGHT_INDEX] = OWO_PAD_KC_TRNS;
 
-    /* Layer 3 (Utility & Buttonless Recovery): RGB Toggle, UF2 Bootloader, EEPROM Clear. */
-    keymap->layers[3][0] = OWO_PAD_KC_RGB_TOG;
-    keymap->layers[3][1] = OWO_PAD_KC_QK_BOOT;
-    keymap->layers[3][2] = OWO_PAD_KC_EE_CLR;
+    /* Layer 3 (Hold Key 1 - Utility & Recovery): UF2 Bootloader, Transparent (held), EEPROM Clear. */
+    keymap->layers[OWO_PAD_LAYER_UTILITY_INDEX][OWO_PAD_KEY_LEFT_INDEX] = OWO_PAD_KC_QK_BOOT;
+    keymap->layers[OWO_PAD_LAYER_UTILITY_INDEX][OWO_PAD_KEY_MIDDLE_INDEX] = OWO_PAD_KC_TRNS;
+    keymap->layers[OWO_PAD_LAYER_UTILITY_INDEX][OWO_PAD_KEY_RIGHT_INDEX] = OWO_PAD_KC_EE_CLR;
 
     return OWO_PAD_OK;
 }
@@ -96,7 +123,7 @@ owo_pad_error_t owo_pad_keymap_resolve_keycode(
     }
 
     /* Layer 0 is always active as base fallback, matching QMK layer semantics. */
-    uint8_t effective_mask = (uint8_t)(active_layer_mask | 0x01u);
+    uint8_t effective_mask = (uint8_t)(active_layer_mask | OWO_PAD_BASE_LAYER_MASK);
 
     for (size_t layer = OWO_PAD_LAYER_COUNT; layer > 0u; layer--) {
         size_t idx = layer - 1u;
@@ -117,7 +144,7 @@ bool owo_pad_is_unlock_chord_pressed(const bool debounced_pressed[OWO_PAD_KEY_CO
     if (debounced_pressed == NULL) {
         return false;
     }
-    return debounced_pressed[0] && debounced_pressed[2];
+    return debounced_pressed[OWO_PAD_KEY_LEFT_INDEX] && debounced_pressed[OWO_PAD_KEY_RIGHT_INDEX];
 }
 
 owo_pad_error_t owo_pad_vial_validate_raw_hid_packet(
@@ -131,53 +158,103 @@ owo_pad_error_t owo_pad_vial_validate_raw_hid_packet(
         return OWO_PAD_ERR_INVALID_PACKET_LENGTH;
     }
 
-    memset(parsed_out, 0, sizeof(*parsed_out));
-    uint8_t command_id = packet[0];
-    parsed_out->command_id = command_id;
+    /* Build into local struct so rejected packets never partially mutate parsed_out (PROG-064). */
+    owo_pad_vial_packet_t parsed;
+    memset(&parsed, 0, sizeof(parsed));
+    uint8_t command_id = packet[OWO_PAD_HID_OFFSET_CMD];
+    parsed.command_id = command_id;
 
     switch (command_id) {
         case OWO_PAD_VIA_CMD_GET_PROTOCOL_VERSION:
         case OWO_PAD_VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_COUNT:
         case OWO_PAD_VIAL_CMD_PREFIX:
+            *parsed_out = parsed;
             return OWO_PAD_OK;
 
         case OWO_PAD_VIA_CMD_DYNAMIC_KEYMAP_GET_KEYCODE:
         case OWO_PAD_VIA_CMD_DYNAMIC_KEYMAP_SET_KEYCODE: {
-            uint8_t layer = packet[1];
-            uint8_t row = packet[2];
-            uint8_t col = packet[3];
+            uint8_t layer = packet[OWO_PAD_HID_OFFSET_KEYMAP_LAYER];
+            uint8_t row = packet[OWO_PAD_HID_OFFSET_KEYMAP_ROW];
+            uint8_t col = packet[OWO_PAD_HID_OFFSET_KEYMAP_COL];
             if (layer >= OWO_PAD_LAYER_COUNT ||
                 row >= OWO_PAD_MATRIX_ROWS ||
                 col >= OWO_PAD_MATRIX_COLS) {
                 return OWO_PAD_ERR_OUT_OF_BOUNDS;
             }
-            parsed_out->layer = layer;
-            parsed_out->row = row;
-            parsed_out->col = col;
+            parsed.layer = layer;
+            parsed.row = row;
+            parsed.col = col;
             if (command_id == OWO_PAD_VIA_CMD_DYNAMIC_KEYMAP_SET_KEYCODE) {
-                parsed_out->keycode = (uint16_t)(((uint16_t)packet[4] << 8u) | packet[5]);
+                parsed.keycode =
+                    (uint16_t)(((uint16_t)packet[OWO_PAD_HID_OFFSET_KEYMAP_KC_HI] << 8u) |
+                               packet[OWO_PAD_HID_OFFSET_KEYMAP_KC_LO]);
             }
+            *parsed_out = parsed;
             return OWO_PAD_OK;
         }
 
         case OWO_PAD_VIA_CMD_LIGHTING_GET_VALUE:
         case OWO_PAD_VIA_CMD_LIGHTING_SET_VALUE: {
-            uint8_t property = packet[1];
-            if (property != OWO_PAD_VIA_LIGHTING_BRIGHTNESS &&
-                property != OWO_PAD_VIA_LIGHTING_EFFECT &&
-                property != OWO_PAD_VIA_LIGHTING_EFFECT_SPEED &&
-                property != OWO_PAD_VIA_LIGHTING_COLOR) {
-                return OWO_PAD_ERR_OUT_OF_BOUNDS;
+            uint8_t subcommand = packet[OWO_PAD_HID_OFFSET_VIALRGB_SUBCMD];
+            parsed.vialrgb_subcommand = subcommand;
+
+            if (subcommand == OWO_PAD_VIALRGB_CMD_GET_INFO ||
+                subcommand == OWO_PAD_VIALRGB_CMD_GET_NUMBER_LEDS) {
+                if (command_id != OWO_PAD_VIA_CMD_LIGHTING_GET_VALUE) {
+                    return OWO_PAD_ERR_UNSUPPORTED_COMMAND;
+                }
+                *parsed_out = parsed;
+                return OWO_PAD_OK;
             }
-            if (command_id == OWO_PAD_VIA_CMD_LIGHTING_SET_VALUE &&
-                property == OWO_PAD_VIA_LIGHTING_EFFECT &&
-                packet[2] > OWO_PAD_RGB_MAX_EFFECT_ID) {
-                return OWO_PAD_ERR_OUT_OF_BOUNDS;
+
+            if (subcommand == OWO_PAD_VIALRGB_CMD_GET_LED_INFO) {
+                if (command_id != OWO_PAD_VIA_CMD_LIGHTING_GET_VALUE) {
+                    return OWO_PAD_ERR_UNSUPPORTED_COMMAND;
+                }
+                uint8_t led_index = packet[OWO_PAD_HID_OFFSET_VIALRGB_LED_INDEX];
+                if (led_index >= OWO_PAD_RGB_LED_COUNT) {
+                    return OWO_PAD_ERR_OUT_OF_BOUNDS;
+                }
+                parsed.vialrgb_led_index = led_index;
+                *parsed_out = parsed;
+                return OWO_PAD_OK;
             }
-            parsed_out->lighting_property = property;
-            parsed_out->lighting_value_primary = packet[2];
-            parsed_out->lighting_value_secondary = packet[3];
-            return OWO_PAD_OK;
+
+            if (subcommand == OWO_PAD_VIALRGB_CMD_MODE) {
+                if (command_id == OWO_PAD_VIA_CMD_LIGHTING_SET_VALUE) {
+                    uint16_t mode =
+                        (uint16_t)(((uint16_t)packet[OWO_PAD_HID_OFFSET_VIALRGB_MODE_HI] << 8u) |
+                                   packet[OWO_PAD_HID_OFFSET_VIALRGB_MODE_LO]);
+                    if (mode > OWO_PAD_RGB_MAX_EFFECT_ID) {
+                        return OWO_PAD_ERR_OUT_OF_BOUNDS;
+                    }
+                    parsed.vialrgb_mode = mode;
+                    parsed.vialrgb_speed = packet[OWO_PAD_HID_OFFSET_VIALRGB_SPEED];
+                    parsed.vialrgb_hue = packet[OWO_PAD_HID_OFFSET_VIALRGB_HUE];
+                    parsed.vialrgb_saturation = packet[OWO_PAD_HID_OFFSET_VIALRGB_SAT];
+                    parsed.vialrgb_value = packet[OWO_PAD_HID_OFFSET_VIALRGB_VAL];
+                }
+                *parsed_out = parsed;
+                return OWO_PAD_OK;
+            }
+
+            if (subcommand == OWO_PAD_VIALRGB_CMD_SUPPORTED_OR_DIRECT) {
+                if (command_id == OWO_PAD_VIA_CMD_LIGHTING_SET_VALUE) {
+                    uint8_t start_led = packet[OWO_PAD_HID_OFFSET_VIALRGB_DIRECT_START_LO];
+                    uint8_t led_count = packet[OWO_PAD_HID_OFFSET_VIALRGB_DIRECT_COUNT];
+                    if (led_count == 0u ||
+                        led_count > OWO_PAD_VIALRGB_DIRECT_MAX_LEDS_PER_PACKET ||
+                        (uint32_t)start_led + (uint32_t)led_count > OWO_PAD_RGB_LED_COUNT) {
+                        return OWO_PAD_ERR_OUT_OF_BOUNDS;
+                    }
+                    parsed.vialrgb_led_index = start_led;
+                    parsed.vialrgb_led_count = led_count;
+                }
+                *parsed_out = parsed;
+                return OWO_PAD_OK;
+            }
+
+            return OWO_PAD_ERR_OUT_OF_BOUNDS;
         }
 
         default:
@@ -195,18 +272,25 @@ owo_pad_error_t owo_pad_vial_build_synced_rgb_frame(
     }
 
     owo_pad_rgb_color_t synced_color = {0u, 0u, 0u};
-    owo_pad_error_t hsv_err = owo_pad_rgb_from_hsv(hue, saturation, 255u, &synced_color);
+    owo_pad_error_t hsv_err =
+        owo_pad_rgb_from_hsv(hue, saturation, OWO_PAD_RGB_CHANNEL_FULL_SCALE, &synced_color);
     if (hsv_err != OWO_PAD_OK) {
         return hsv_err;
     }
 
     owo_pad_rgb_zone_config_t zone_config = {
-        .per_key_enabled = true,
-        .per_key_color = synced_color,
-        .per_key_brightness = brightness,
-        .underglow_enabled = true,
-        .underglow_color = synced_color,
-        .underglow_brightness = brightness,
+        .per_key =
+            {
+                .enabled = true,
+                .color = synced_color,
+                .brightness = brightness,
+            },
+        .underglow =
+            {
+                .enabled = true,
+                .color = synced_color,
+                .brightness = brightness,
+            },
         .requested_cap_tenths_ma = OWO_PAD_RGB_HARD_MAX_CAP_TENTHS_MA,
     };
     return owo_pad_rgb_render_zones(&zone_config, frame_out);

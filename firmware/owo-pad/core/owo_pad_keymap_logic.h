@@ -23,7 +23,7 @@ extern "C" {
 /** Standard VIA / Vial raw HID report size (bytes). */
 #define OWO_PAD_VIAL_RAW_HID_PACKET_SIZE 32u
 
-/** Subset of canonical QMK keycodes used in OwO Pad default layers. */
+/** Canonical QMK keycodes matching quantum/keycodes.h (used in OwO Pad default layers). */
 #define OWO_PAD_KC_NO 0x0000u
 #define OWO_PAD_KC_TRNS 0x0001u
 #define OWO_PAD_KC_ENT 0x0028u
@@ -31,11 +31,11 @@ extern "C" {
 #define OWO_PAD_KC_F13 0x0068u
 #define OWO_PAD_KC_MUTE 0x00A8u
 #define OWO_PAD_KC_MPLY 0x00AEu
-#define OWO_PAD_KC_RGB_TOG 0x7820u
-#define OWO_PAD_KC_RGB_MOD 0x7821u
-#define OWO_PAD_KC_RGB_VAI 0x7827u
+#define OWO_PAD_KC_RM_TOGG 0x7842u
+#define OWO_PAD_KC_RM_NEXT 0x7843u
+#define OWO_PAD_KC_RM_VALU 0x7849u
 #define OWO_PAD_KC_QK_BOOT 0x7C00u
-#define OWO_PAD_KC_EE_CLR 0x7C01u
+#define OWO_PAD_KC_EE_CLR 0x7C03u
 
 /** VIA / Vial raw HID command IDs. */
 #define OWO_PAD_VIA_CMD_GET_PROTOCOL_VERSION 0x01u
@@ -46,21 +46,27 @@ extern "C" {
 #define OWO_PAD_VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_COUNT 0x0Cu
 #define OWO_PAD_VIAL_CMD_PREFIX 0xFEu
 
-/** VialRGB / VIA lighting property IDs for coplanar Terminal <-> Pad RGB sync. */
-#define OWO_PAD_VIA_LIGHTING_BRIGHTNESS 0x01u
-#define OWO_PAD_VIA_LIGHTING_EFFECT 0x02u
-#define OWO_PAD_VIA_LIGHTING_EFFECT_SPEED 0x03u
-#define OWO_PAD_VIA_LIGHTING_COLOR 0x04u
+/**
+ * VialRGB raw HID sub-command IDs at packet[1] for commands 0x07/0x08
+ * (matching vial-kb/vial-qmk quantum/vialrgb.h when vial.json sets "lighting": "vialrgb").
+ */
+#define OWO_PAD_VIALRGB_CMD_GET_INFO 0x40u
+#define OWO_PAD_VIALRGB_CMD_MODE 0x41u
+#define OWO_PAD_VIALRGB_CMD_SUPPORTED_OR_DIRECT 0x42u
+#define OWO_PAD_VIALRGB_CMD_GET_NUMBER_LEDS 0x43u
+#define OWO_PAD_VIALRGB_CMD_GET_LED_INFO 0x44u
 
-/** Maximum supported curated RGB matrix effect index (0..6 inclusive). */
+/** Maximum supported curated VialRGB effect mode ID (0..6 inclusive). */
 #define OWO_PAD_RGB_MAX_EFFECT_ID 6u
+
+/** Maximum LED HSV triples that fit in one 32-byte VialRGB direct_fastset packet: (32-4)/3 = 9. */
+#define OWO_PAD_VIALRGB_DIRECT_MAX_LEDS_PER_PACKET 9u
 
 typedef struct {
     bool stable_pressed[OWO_PAD_KEY_COUNT];
     bool pending_pressed[OWO_PAD_KEY_COUNT];
     bool debounce_active[OWO_PAD_KEY_COUNT];
     uint32_t edge_detected_ms[OWO_PAD_KEY_COUNT];
-    uint32_t debounce_window_ms;
 } owo_pad_debounce_state_t;
 
 typedef struct {
@@ -73,9 +79,14 @@ typedef struct {
     uint8_t row;
     uint8_t col;
     uint16_t keycode;
-    uint8_t lighting_property;
-    uint8_t lighting_value_primary;
-    uint8_t lighting_value_secondary;
+    uint8_t vialrgb_subcommand;
+    uint16_t vialrgb_mode;
+    uint8_t vialrgb_speed;
+    uint8_t vialrgb_hue;
+    uint8_t vialrgb_saturation;
+    uint8_t vialrgb_value;
+    uint8_t vialrgb_led_index;
+    uint8_t vialrgb_led_count;
 } owo_pad_vial_packet_t;
 
 /** Initializes per-key debounce state with OWO_PAD_KEY_DEBOUNCE_MS (5 ms). */
@@ -107,14 +118,14 @@ owo_pad_error_t owo_pad_keymap_resolve_keycode(
     uint16_t *keycode_out);
 
 /**
- * Returns true iff the Vial unlock / utility chord (Left Key 0 + Right Key 2)
+ * Returns true iff the Vial unlock chord (Left Key 0 + Right Key 2)
  * is held simultaneously (false on NULL).
  */
 bool owo_pad_is_unlock_chord_pressed(const bool debounced_pressed[OWO_PAD_KEY_COUNT]);
 
 /**
- * Validates a 32-byte VIA/Vial raw HID payload and extracts checked command fields.
- * Rejects NULL, invalid length, unsupported commands, and out-of-bounds layer/row/col/lighting.
+ * Validates a 32-byte VIA/Vial raw HID payload (including VialRGB 0x40..0x44 subcommands)
+ * and extracts checked fields without mutating `*parsed_out` on error (PROG-064).
  */
 owo_pad_error_t owo_pad_vial_validate_raw_hid_packet(
     const uint8_t *packet,
@@ -122,7 +133,7 @@ owo_pad_error_t owo_pad_vial_validate_raw_hid_packet(
     owo_pad_vial_packet_t *parsed_out);
 
 /**
- * Applies a validated Vial lighting sync HSV color + brightness onto a 7-LED OwO Pad frame
+ * Applies a validated VialRGB sync HSV color + brightness onto a 7-LED OwO Pad frame
  * while strictly enforcing the <= 148.2 mA hardware current budget.
  */
 owo_pad_error_t owo_pad_vial_build_synced_rgb_frame(

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Schema and pinout consistency validator for OwO Pad QMK/Vial JSON and headers."""
+"""Schema, pinout, and QMK/Vial single-source-of-truth validator for OwO Pad."""
 
 from __future__ import annotations
 
@@ -16,6 +16,10 @@ EXPECTED_PER_KEY_COUNT = 3
 LED_FLAG_UNDERGLOW = 2
 LED_FLAG_KEYLIGHT = 4
 MAX_SAFE_QMK_BRIGHTNESS = 85
+QMK_RGB_MATRIX_MAX_X = 224
+QMK_RGB_MATRIX_MAX_Y = 64
+VIAL_UID_BYTE_LENGTH = 8
+EXPECTED_USB_DISCONNECT_MS = 50
 
 
 def fail(message: str) -> None:
@@ -53,7 +57,7 @@ def validate_keyboard_json(kb_dir: Path) -> dict:
 
     layouts = kb.get("layouts", {})
     layout_1x3 = layouts.get("LAYOUT_1x3", {}).get("layout")
-    if not isinstance(layout_1x3, list) or len(layout_1x3) != 3:
+    if not isinstance(layout_1x3, list) or len(layout_1x3) != EXPECTED_PER_KEY_COUNT:
         fail("layouts.LAYOUT_1x3.layout must have exactly 3 keys")
     matrices = [entry.get("matrix") for entry in layout_1x3]
     if matrices != [[0, 0], [0, 1], [0, 2]]:
@@ -75,10 +79,10 @@ def validate_keyboard_json(kb_dir: Path) -> dict:
         x = led.get("x")
         y = led.get("y")
         flags = led.get("flags")
-        if not isinstance(x, int) or not (0 <= x <= 224):
-            fail(f"LED {idx} x coordinate out of QMK 0..224 range: {x!r}")
-        if not isinstance(y, int) or not (0 <= y <= 64):
-            fail(f"LED {idx} y coordinate out of QMK 0..64 range: {y!r}")
+        if not isinstance(x, int) or not (0 <= x <= QMK_RGB_MATRIX_MAX_X):
+            fail(f"LED {idx} x coordinate out of QMK 0..{QMK_RGB_MATRIX_MAX_X} range: {x!r}")
+        if not isinstance(y, int) or not (0 <= y <= QMK_RGB_MATRIX_MAX_Y):
+            fail(f"LED {idx} y coordinate out of QMK 0..{QMK_RGB_MATRIX_MAX_Y} range: {y!r}")
         if idx < EXPECTED_PER_KEY_COUNT:
             if flags != LED_FLAG_KEYLIGHT:
                 fail(f"per-key LED {idx} must have flags={LED_FLAG_KEYLIGHT}, got {flags!r}")
@@ -113,19 +117,17 @@ def validate_vial_json(vial_dir: Path, kb: dict) -> None:
         fail(f"vial.json layouts.keymap must be [['0,0', '0,1', '0,2']], got {keymap!r}")
 
 
-def validate_headers(kb_dir: Path, vial_dir: Path, kb: dict) -> None:
-    kb_config_path = kb_dir / "config.h"
-    vial_config_path = vial_dir / "config.h"
-    if not kb_config_path.is_file():
-        fail(f"missing {kb_config_path}")
-    if not vial_config_path.is_file():
-        fail(f"missing {vial_config_path}")
+def validate_headers_and_single_source_of_truth(
+    root: Path, kb_dir: Path, vial_dir: Path, kb: dict
+) -> None:
+    kb_config = (kb_dir / "config.h").read_text(encoding="utf-8")
+    vial_config = (vial_dir / "config.h").read_text(encoding="utf-8")
+    usb_header = (root / "core" / "owo_pad_usb_source.h").read_text(encoding="utf-8")
+    pins_header = (root / "core" / "owo_pad_pins.h").read_text(encoding="utf-8")
+    owo_pad_c = (kb_dir / "owo_pad.c").read_text(encoding="utf-8")
 
-    kb_cfg = kb_config_path.read_text(encoding="utf-8")
-    vial_cfg = vial_config_path.read_text(encoding="utf-8")
-
-    # Verify USB_SRC_DET pin and check zero duplicate pins across all assigned GPIOs.
-    src_match = re.search(r"#define\s+OWO_PAD_USB_SRC_DET_PIN\s+(GP\d+)", kb_cfg)
+    # Verify USB_SRC_DET pin and zero duplicate pins across all 5 assigned GPIOs.
+    src_match = re.search(r"#define\s+OWO_PAD_USB_SRC_DET_PIN\s+(GP\d+)", kb_config)
     if not src_match or src_match.group(1) != EXPECTED_USB_SRC_DET_PIN:
         fail(f"config.h must define OWO_PAD_USB_SRC_DET_PIN {EXPECTED_USB_SRC_DET_PIN}")
 
@@ -133,22 +135,49 @@ def validate_headers(kb_dir: Path, vial_dir: Path, kb: dict) -> None:
     if len(set(all_pins)) != len(all_pins):
         fail(f"duplicate RP2040 GPIO detected across keyboard config: {all_pins}")
 
-    # Verify compile-time max brightness cap and 50 ms disconnect constant.
-    bright_match = re.search(r"#define\s+RGB_MATRIX_MAXIMUM_BRIGHTNESS\s+(\d+)", kb_cfg)
-    if not bright_match or int(bright_match.group(1)) > MAX_SAFE_QMK_BRIGHTNESS:
-        fail(f"config.h RGB_MATRIX_MAXIMUM_BRIGHTNESS must be <= {MAX_SAFE_QMK_BRIGHTNESS}")
+    # Cross-check C core/owo_pad_pins.h matches keyboard.json + config.h 1:1 (RULE-027).
+    expected_c_pins = {
+        "OWO_PAD_PIN_KEY_LEFT_GPIO": int(kb["matrix_pins"]["direct"][0][0][2:]),
+        "OWO_PAD_PIN_KEY_MIDDLE_GPIO": int(kb["matrix_pins"]["direct"][0][1][2:]),
+        "OWO_PAD_PIN_KEY_RIGHT_GPIO": int(kb["matrix_pins"]["direct"][0][2][2:]),
+        "OWO_PAD_PIN_RGB_DATA_GPIO": int(kb["ws2812"]["pin"][2:]),
+        "OWO_PAD_PIN_USB_SOURCE_DETECT_GPIO": int(src_match.group(1)[2:]),
+    }
+    for macro_name, expected_gpio in expected_c_pins.items():
+        match = re.search(rf"#define\s+{macro_name}\s+(\d+)u", pins_header)
+        if not match or int(match.group(1)) != expected_gpio:
+            fail(f"core/owo_pad_pins.h {macro_name} drifted from keyboard.json/config.h ({expected_gpio})")
 
-    disc_match = re.search(r"#define\s+OWO_PAD_USB_HANDOFF_DISCONNECT_MS\s+(\d+)", kb_cfg)
-    if not disc_match or int(disc_match.group(1)) != 50:
-        fail("config.h must define OWO_PAD_USB_HANDOFF_DISCONNECT_MS 50")
+    # Guard against macro redefinitions and duplicate data-driven QMK definitions.
+    for forbidden in (
+        "OWO_PAD_USB_HANDOFF_DEBOUNCE_MS",
+        "OWO_PAD_USB_HANDOFF_DISCONNECT_MS",
+        "OWO_PAD_USB_HANDOFF_COOLDOWN_MS",
+        "DIRECT_PINS",
+        "WS2812_DI_PIN",
+        "RGB_MATRIX_MAXIMUM_BRIGHTNESS",
+    ):
+        if re.search(rf"#define\s+{forbidden}\b", kb_config):
+            fail(f"keyboards/owo_pad/config.h must not duplicate {forbidden} (defined in JSON or core/)")
+
+    if "g_led_config" in owo_pad_c and "led_config_t g_led_config" in owo_pad_c:
+        fail("owo_pad.c must not redefine g_led_config (auto-generated from keyboard.json)")
+
+    # Verify 50 ms soft disconnect constant in single source of truth core/owo_pad_usb_source.h.
+    disc_match = re.search(r"#define\s+OWO_PAD_USB_HANDOFF_DISCONNECT_MS\s+(\d+)u", usb_header)
+    if not disc_match or int(disc_match.group(1)) != EXPECTED_USB_DISCONNECT_MS:
+        fail(
+            f"core/owo_pad_usb_source.h must define OWO_PAD_USB_HANDOFF_DISCONNECT_MS "
+            f"{EXPECTED_USB_DISCONNECT_MS}u"
+        )
 
     # Verify 8-byte non-zero Vial UID and unlock combo (Key 0 + Key 2).
-    uid_match = re.search(r"#define\s+VIAL_KEYBOARD_UID\s+\{([^}]+)\}", vial_cfg)
+    uid_match = re.search(r"#define\s+VIAL_KEYBOARD_UID\s+\{([^}]+)\}", vial_config)
     if not uid_match:
         fail("keymaps/vial/config.h missing VIAL_KEYBOARD_UID")
     uid_bytes = [tok.strip() for tok in uid_match.group(1).split(",") if tok.strip()]
-    if len(uid_bytes) != 8:
-        fail(f"VIAL_KEYBOARD_UID must have exactly 8 bytes, got {len(uid_bytes)}")
+    if len(uid_bytes) != VIAL_UID_BYTE_LENGTH:
+        fail(f"VIAL_KEYBOARD_UID must have exactly {VIAL_UID_BYTE_LENGTH} bytes, got {len(uid_bytes)}")
     parsed_bytes = []
     for tok in uid_bytes:
         try:
@@ -161,9 +190,9 @@ def validate_headers(kb_dir: Path, vial_dir: Path, kb: dict) -> None:
     if all(b == 0 for b in parsed_bytes):
         fail("VIAL_KEYBOARD_UID must not be all zeros")
 
-    if not re.search(r"#define\s+VIAL_UNLOCK_COMBO_ROWS\s+\{\s*0\s*,\s*0\s*\}", vial_cfg):
+    if not re.search(r"#define\s+VIAL_UNLOCK_COMBO_ROWS\s+\{\s*0\s*,\s*0\s*\}", vial_config):
         fail("keymaps/vial/config.h missing VIAL_UNLOCK_COMBO_ROWS { 0, 0 }")
-    if not re.search(r"#define\s+VIAL_UNLOCK_COMBO_COLS\s+\{\s*0\s*,\s*2\s*\}", vial_cfg):
+    if not re.search(r"#define\s+VIAL_UNLOCK_COMBO_COLS\s+\{\s*0\s*,\s*2\s*\}", vial_config):
         fail("keymaps/vial/config.h missing VIAL_UNLOCK_COMBO_COLS { 0, 2 }")
 
 
@@ -174,7 +203,7 @@ def main() -> None:
 
     kb = validate_keyboard_json(kb_dir)
     validate_vial_json(vial_dir, kb)
-    validate_headers(kb_dir, vial_dir, kb)
+    validate_headers_and_single_source_of_truth(root, kb_dir, vial_dir, kb)
 
     print("OwO Pad QMK/Vial JSON & header validation: PASS (3 keys, 7 LEDs, 5 unique pins, valid Vial UID)")
 

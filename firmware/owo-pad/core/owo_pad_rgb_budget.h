@@ -15,6 +15,7 @@ extern "C" {
 #define OWO_PAD_RGB_PER_KEY_LED_COUNT 3u
 #define OWO_PAD_RGB_UNDERGLOW_LED_COUNT 4u
 #define OWO_PAD_RGB_LED_COUNT (OWO_PAD_RGB_PER_KEY_LED_COUNT + OWO_PAD_RGB_UNDERGLOW_LED_COUNT)
+#define OWO_PAD_RGB_CHANNELS_PER_LED 3u
 
 /**
  * Current units are tenths of a milliamp (100 uA) to enforce exact integer comparisons
@@ -41,8 +42,8 @@ extern "C" {
 _Static_assert(OWO_PAD_RGB_LED_COUNT == 7u, "OwO Pad must have exactly 7 SK6812MINI-E LEDs");
 _Static_assert(
     (OWO_PAD_RGB_LED_COUNT * OWO_PAD_RGB_LED_IDLE_TENTHS_MA) +
-        ((OWO_PAD_RGB_LED_COUNT * 3u * OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS *
-              OWO_PAD_RGB_CHANNEL_MAX_TENTHS_MA +
+        ((OWO_PAD_RGB_LED_COUNT * OWO_PAD_RGB_CHANNELS_PER_LED *
+              OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS * OWO_PAD_RGB_CHANNEL_MAX_TENTHS_MA +
           (OWO_PAD_RGB_CHANNEL_FULL_SCALE - 1u)) /
          OWO_PAD_RGB_CHANNEL_FULL_SCALE) <= OWO_PAD_RGB_HARD_MAX_CAP_TENTHS_MA,
     "OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS must stay strictly <= 148.2 mA including idle draw");
@@ -59,12 +60,14 @@ typedef struct {
 } owo_pad_rgb_color_t;
 
 typedef struct {
-    bool per_key_enabled;
-    owo_pad_rgb_color_t per_key_color;
-    uint8_t per_key_brightness; /* 0..255 */
-    bool underglow_enabled;
-    owo_pad_rgb_color_t underglow_color;
-    uint8_t underglow_brightness; /* 0..255 */
+    bool enabled;
+    owo_pad_rgb_color_t color;
+    uint8_t brightness; /* 0..255 */
+} owo_pad_rgb_zone_setting_t;
+
+typedef struct {
+    owo_pad_rgb_zone_setting_t per_key;
+    owo_pad_rgb_zone_setting_t underglow;
     uint16_t requested_cap_tenths_ma; /* Clamped to OWO_PAD_RGB_HARD_MAX_CAP_TENTHS_MA */
 } owo_pad_rgb_zone_config_t;
 

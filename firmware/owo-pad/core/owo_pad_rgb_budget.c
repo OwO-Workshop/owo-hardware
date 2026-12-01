@@ -8,9 +8,32 @@
  */
 #define OWO_PAD_RGB_MAX_BATCH_LEDS 1024u
 
+/** Standard 6-sector 8-bit HSV wheel geometry (6 * 43 = 258, covering 0..255). */
+#define OWO_PAD_HSV_SECTOR_WIDTH 43u
+#define OWO_PAD_HSV_SECTOR_COUNT 6u
+
 static uint8_t scale_channel_u8(uint8_t channel_value, uint8_t brightness) {
     return (uint8_t)(((uint32_t)channel_value * (uint32_t)brightness) /
                      OWO_PAD_RGB_CHANNEL_FULL_SCALE);
+}
+
+static owo_pad_rgb_color_t scale_zone_color(const owo_pad_rgb_zone_setting_t *zone_setting) {
+    owo_pad_rgb_color_t scaled = {0u, 0u, 0u};
+    if (!zone_setting->enabled) {
+        return scaled;
+    }
+    scaled.red = scale_channel_u8(zone_setting->color.red, zone_setting->brightness);
+    scaled.green = scale_channel_u8(zone_setting->color.green, zone_setting->brightness);
+    scaled.blue = scale_channel_u8(zone_setting->color.blue, zone_setting->brightness);
+    return scaled;
+}
+
+static uint32_t sum_rgb_channels(const owo_pad_rgb_color_t *leds, size_t led_count) {
+    uint32_t channel_sum = 0u;
+    for (size_t i = 0u; i < led_count; i++) {
+        channel_sum += (uint32_t)leds[i].red + (uint32_t)leds[i].green + (uint32_t)leds[i].blue;
+    }
+    return channel_sum;
 }
 
 owo_pad_error_t owo_pad_rgb_led_zone(size_t led_index, owo_pad_rgb_zone_t *zone_out) {
@@ -39,10 +62,7 @@ owo_pad_error_t owo_pad_rgb_estimate_tenths_ma(
         return OWO_PAD_ERR_ARITHMETIC_OVERFLOW;
     }
 
-    uint32_t channel_sum = 0u;
-    for (size_t i = 0u; i < led_count; i++) {
-        channel_sum += (uint32_t)leds[i].red + (uint32_t)leds[i].green + (uint32_t)leds[i].blue;
-    }
+    uint32_t channel_sum = sum_rgb_channels(leds, led_count);
 
     /* Ceiling division so estimated current never under-reports worst-case hardware draw. */
     uint32_t active_tenths_ma =
@@ -85,6 +105,7 @@ owo_pad_error_t owo_pad_rgb_apply_current_cap(
     }
 
     uint32_t idle_tenths_ma = (uint32_t)led_count * OWO_PAD_RGB_LED_IDLE_TENTHS_MA;
+    uint16_t final_tenths_ma = initial_tenths_ma;
     bool clamped = false;
 
     if (initial_tenths_ma > effective_cap_tenths_ma) {
@@ -92,11 +113,7 @@ owo_pad_error_t owo_pad_rgb_apply_current_cap(
         if ((uint32_t)effective_cap_tenths_ma <= idle_tenths_ma) {
             memset(leds, 0, led_count * sizeof(owo_pad_rgb_color_t));
         } else {
-            uint32_t channel_sum = 0u;
-            for (size_t i = 0u; i < led_count; i++) {
-                channel_sum +=
-                    (uint32_t)leds[i].red + (uint32_t)leds[i].green + (uint32_t)leds[i].blue;
-            }
+            uint32_t channel_sum = sum_rgb_channels(leds, led_count);
             if (channel_sum > 0u) {
                 uint32_t max_active_tenths_ma = (uint32_t)effective_cap_tenths_ma - idle_tenths_ma;
                 uint32_t max_channel_sum =
@@ -112,12 +129,11 @@ owo_pad_error_t owo_pad_rgb_apply_current_cap(
                 }
             }
         }
-    }
 
-    uint16_t final_tenths_ma = 0u;
-    estimate_err = owo_pad_rgb_estimate_tenths_ma(leds, led_count, &final_tenths_ma);
-    if (estimate_err != OWO_PAD_OK) {
-        return estimate_err;
+        estimate_err = owo_pad_rgb_estimate_tenths_ma(leds, led_count, &final_tenths_ma);
+        if (estimate_err != OWO_PAD_OK) {
+            return estimate_err;
+        }
     }
 
     if (estimated_tenths_ma_out != NULL) {
@@ -136,27 +152,12 @@ owo_pad_error_t owo_pad_rgb_render_zones(
         return OWO_PAD_ERR_INVALID_ARGUMENT;
     }
 
-    memset(frame_out, 0, sizeof(*frame_out));
+    /* Build into local frame first so failed calls never partially mutate frame_out (PROG-064). */
+    owo_pad_rgb_frame_t local_frame;
+    memset(&local_frame, 0, sizeof(local_frame));
 
-    owo_pad_rgb_color_t per_key_scaled = {0u, 0u, 0u};
-    if (config->per_key_enabled) {
-        per_key_scaled.red =
-            scale_channel_u8(config->per_key_color.red, config->per_key_brightness);
-        per_key_scaled.green =
-            scale_channel_u8(config->per_key_color.green, config->per_key_brightness);
-        per_key_scaled.blue =
-            scale_channel_u8(config->per_key_color.blue, config->per_key_brightness);
-    }
-
-    owo_pad_rgb_color_t underglow_scaled = {0u, 0u, 0u};
-    if (config->underglow_enabled) {
-        underglow_scaled.red =
-            scale_channel_u8(config->underglow_color.red, config->underglow_brightness);
-        underglow_scaled.green =
-            scale_channel_u8(config->underglow_color.green, config->underglow_brightness);
-        underglow_scaled.blue =
-            scale_channel_u8(config->underglow_color.blue, config->underglow_brightness);
-    }
+    owo_pad_rgb_color_t per_key_scaled = scale_zone_color(&config->per_key);
+    owo_pad_rgb_color_t underglow_scaled = scale_zone_color(&config->underglow);
 
     for (size_t i = 0u; i < OWO_PAD_RGB_LED_COUNT; i++) {
         owo_pad_rgb_zone_t zone = OWO_PAD_RGB_ZONE_PER_KEY;
@@ -164,16 +165,22 @@ owo_pad_error_t owo_pad_rgb_render_zones(
         if (zone_err != OWO_PAD_OK) {
             return zone_err;
         }
-        frame_out->leds[i] =
+        local_frame.leds[i] =
             (zone == OWO_PAD_RGB_ZONE_PER_KEY) ? per_key_scaled : underglow_scaled;
     }
 
-    return owo_pad_rgb_apply_current_cap(
-        frame_out->leds,
+    owo_pad_error_t cap_err = owo_pad_rgb_apply_current_cap(
+        local_frame.leds,
         OWO_PAD_RGB_LED_COUNT,
         config->requested_cap_tenths_ma,
-        &frame_out->estimated_tenths_ma,
-        &frame_out->was_clamped);
+        &local_frame.estimated_tenths_ma,
+        &local_frame.was_clamped);
+    if (cap_err != OWO_PAD_OK) {
+        return cap_err;
+    }
+
+    *frame_out = local_frame;
+    return OWO_PAD_OK;
 }
 
 owo_pad_error_t owo_pad_rgb_from_hsv(
@@ -192,50 +199,53 @@ owo_pad_error_t owo_pad_rgb_from_hsv(
         return OWO_PAD_OK;
     }
 
-    /* Standard 6-sector 8-bit integer HSV -> RGB matching QMK hsv_to_rgb(). */
-    uint32_t region = (uint32_t)hue / 43u;
-    uint32_t remainder = ((uint32_t)hue - (region * 43u)) * 6u;
-    if (remainder > 255u) {
-        remainder = 255u;
-    }
+    /* Exact 0..255 integer HSV -> RGB using 255 scaling to avoid off-by-one secondary colors. */
+    uint32_t sector = (uint32_t)hue / OWO_PAD_HSV_SECTOR_WIDTH;
+    uint32_t sector_offset =
+        ((uint32_t)hue - (sector * OWO_PAD_HSV_SECTOR_WIDTH)) * OWO_PAD_HSV_SECTOR_COUNT;
+    uint32_t full_scale = OWO_PAD_RGB_CHANNEL_FULL_SCALE;
 
-    uint8_t p = (uint8_t)(((uint32_t)value * (255u - (uint32_t)saturation)) >> 8u);
-    uint8_t q =
-        (uint8_t)(((uint32_t)value * (255u - (((uint32_t)saturation * remainder) >> 8u))) >> 8u);
-    uint8_t t =
-        (uint8_t)(((uint32_t)value * (255u - (((uint32_t)saturation * (255u - remainder)) >> 8u))) >>
-                  8u);
+    uint32_t sat_scaled_falling = ((uint32_t)saturation * sector_offset) / full_scale;
+    uint32_t sat_scaled_rising =
+        ((uint32_t)saturation * (full_scale - sector_offset)) / full_scale;
 
-    switch (region) {
+    uint8_t min_component =
+        (uint8_t)(((uint32_t)value * (full_scale - (uint32_t)saturation)) / full_scale);
+    uint8_t falling_component =
+        (uint8_t)(((uint32_t)value * (full_scale - sat_scaled_falling)) / full_scale);
+    uint8_t rising_component =
+        (uint8_t)(((uint32_t)value * (full_scale - sat_scaled_rising)) / full_scale);
+
+    switch (sector) {
         case 0u:
             color_out->red = value;
-            color_out->green = t;
-            color_out->blue = p;
+            color_out->green = rising_component;
+            color_out->blue = min_component;
             break;
         case 1u:
-            color_out->red = q;
+            color_out->red = falling_component;
             color_out->green = value;
-            color_out->blue = p;
+            color_out->blue = min_component;
             break;
         case 2u:
-            color_out->red = p;
+            color_out->red = min_component;
             color_out->green = value;
-            color_out->blue = t;
+            color_out->blue = rising_component;
             break;
         case 3u:
-            color_out->red = p;
-            color_out->green = q;
+            color_out->red = min_component;
+            color_out->green = falling_component;
             color_out->blue = value;
             break;
         case 4u:
-            color_out->red = t;
-            color_out->green = p;
+            color_out->red = rising_component;
+            color_out->green = min_component;
             color_out->blue = value;
             break;
         default:
             color_out->red = value;
-            color_out->green = p;
-            color_out->blue = q;
+            color_out->green = min_component;
+            color_out->blue = falling_component;
             break;
     }
 

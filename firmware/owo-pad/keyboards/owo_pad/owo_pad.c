@@ -6,36 +6,32 @@
 #include "hal.h"
 
 /*
- * 7x dual-side SK6812MINI-E physical mapping on the 72.0 x 34.5 mm OwO Pad PCB:
- *   Indices 0..2: Per-key south-facing LEDs on BOTTOM shining +Z (LED_FLAG_KEYLIGHT)
- *   Indices 3..6: Perimeter coplanar Z=4.5-6.7 mm Diffuser Rim LEDs on TOP shining -Z
+ * 7x dual-side SK6812MINI-E LED coordinates and KEYLIGHT/UNDERGLOW flags are
+ * auto-generated from keyboards/owo_pad/keyboard.json (rgb_matrix.layout) to
+ * avoid duplicate g_led_config linker definitions (RULE-027).
  */
-led_config_t g_led_config = {
-    {
-        { 0, 1, 2 }
-    },
-    {
-        {  56, 32 }, /* LED1 (Idx 0): Key 1 Left  (X = -19.05 mm, Y = -27.55 mm) */
-        { 112, 32 }, /* LED2 (Idx 1): Key 2 Mid   (X =   0.00 mm, Y = -27.55 mm) */
-        { 168, 32 }, /* LED3 (Idx 2): Key 3 Right (X = +19.05 mm, Y = -27.55 mm) */
-        { 174, 60 }, /* LED4 (Idx 3): Underglow Front-Right (X = +20.0, Y = -34.2 mm) */
-        {  50, 60 }, /* LED5 (Idx 4): Underglow Front-Left  (X = -20.0, Y = -34.2 mm) */
-        {   4, 34 }, /* LED6 (Idx 5): Underglow Left Flank  (X = -32.8, Y = -23.0 mm) */
-        { 220, 34 }, /* LED7 (Idx 6): Underglow Right Flank (X = +32.8, Y = -23.0 mm) */
-    },
-    {
-        LED_FLAG_KEYLIGHT,
-        LED_FLAG_KEYLIGHT,
-        LED_FLAG_KEYLIGHT,
-        LED_FLAG_UNDERGLOW,
-        LED_FLAG_UNDERGLOW,
-        LED_FLAG_UNDERGLOW,
-        LED_FLAG_UNDERGLOW
-    }
-};
 
 static owo_pad_usb_source_state_t g_usb_source_state;
 static bool g_usb_source_initialized = false;
+
+static void enforce_safe_rgb_brightness(void) {
+#ifdef RGB_MATRIX_ENABLE
+    /* Defense-in-depth <= 148.2 mA safety ceiling against stale EEPROM or out-of-band HID writes. */
+    if (rgb_matrix_get_val() > OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS) {
+        rgb_matrix_sethsv_noeeprom(
+            rgb_matrix_get_hue(),
+            rgb_matrix_get_sat(),
+            OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS);
+    }
+#endif
+}
+
+static void recover_usb_source_state(bool current_source_is_usbc) {
+    /* Recover explicitly on any state-machine error (RULE-025) and keep USB bus connected. */
+    g_usb_source_initialized =
+        (owo_pad_usb_source_init(&g_usb_source_state, current_source_is_usbc) == OWO_PAD_OK);
+    usbConnectBus(&USBD1);
+}
 
 void keyboard_post_init_kb(void) {
     /* TPS2116DRLR ST has an external 10 kOhm pull-up to 3V3_SYS; configure plain input. */
@@ -44,24 +40,20 @@ void keyboard_post_init_kb(void) {
 
     if (owo_pad_usb_source_init(&g_usb_source_state, initial_source_is_usbc) == OWO_PAD_OK) {
         g_usb_source_initialized = true;
+    } else {
+        recover_usb_source_state(initial_source_is_usbc);
     }
 
-#ifdef RGB_MATRIX_ENABLE
-    /* Enforce <= 148.2 mA safety ceiling even if stale EEPROM held a higher value. */
-    if (rgb_matrix_get_val() > OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS) {
-        rgb_matrix_sethsv_noeeprom(
-            rgb_matrix_get_hue(),
-            rgb_matrix_get_sat(),
-            OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS);
-    }
-#endif
-
+    enforce_safe_rgb_brightness();
     keyboard_post_init_user();
 }
 
 void housekeeping_task_kb(void) {
-    if (g_usb_source_initialized) {
-        bool raw_source_is_usbc = (readPin(OWO_PAD_USB_SRC_DET_PIN) != 0);
+    bool raw_source_is_usbc = (readPin(OWO_PAD_USB_SRC_DET_PIN) != 0);
+
+    if (!g_usb_source_initialized) {
+        recover_usb_source_state(raw_source_is_usbc);
+    } else {
         owo_pad_usb_action_t usb_action = OWO_PAD_USB_ACTION_NONE;
         owo_pad_error_t tick_err = owo_pad_usb_source_tick(
             &g_usb_source_state,
@@ -69,15 +61,17 @@ void housekeeping_task_kb(void) {
             timer_read32(),
             &usb_action);
 
-        if (tick_err == OWO_PAD_OK) {
-            if (usb_action == OWO_PAD_USB_ACTION_DISCONNECT_BUS) {
-                /* Drop USB D+ pull-up cleanly for 50 ms SE0 so newly active host re-enumerates. */
-                usbDisconnectBus(&USBD1);
-            } else if (usb_action == OWO_PAD_USB_ACTION_CONNECT_BUS) {
-                usbConnectBus(&USBD1);
-            }
+        if (tick_err != OWO_PAD_OK) {
+            recover_usb_source_state(raw_source_is_usbc);
+        } else if (usb_action == OWO_PAD_USB_ACTION_DISCONNECT_BUS) {
+            /* Release held keys before dropping USB D+ pull-up so host never sees a stuck key. */
+            clear_keyboard();
+            usbDisconnectBus(&USBD1);
+        } else if (usb_action == OWO_PAD_USB_ACTION_CONNECT_BUS) {
+            usbConnectBus(&USBD1);
         }
     }
 
+    enforce_safe_rgb_brightness();
     housekeeping_task_user();
 }

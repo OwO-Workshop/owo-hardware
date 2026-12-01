@@ -13,6 +13,7 @@ extern "C" {
 /** Locked USB_SRC_DET timing constants (docs/mfg-prep/03-owo-pad-schematic-and-pinout.md). */
 #define OWO_PAD_USB_HANDOFF_DEBOUNCE_MS 20u
 #define OWO_PAD_USB_HANDOFF_DISCONNECT_MS 50u
+#define OWO_PAD_USB_HANDOFF_MAX_DISCONNECT_MS 200u
 #define OWO_PAD_USB_HANDOFF_COOLDOWN_MS 500u
 
 /**
@@ -42,13 +43,11 @@ typedef struct {
     owo_pad_usb_source_t pending_source;
     owo_pad_usb_handoff_phase_t phase;
     uint32_t edge_detected_ms;
-    uint32_t disconnect_started_ms;
+    uint32_t disconnect_window_started_ms;
+    uint32_t disconnect_total_started_ms;
     uint32_t last_handoff_completed_ms;
-    bool has_completed_handoff;
+    bool cooldown_active;
     uint32_t handoff_count;
-    uint32_t debounce_window_ms;
-    uint32_t soft_disconnect_duration_ms;
-    uint32_t cooldown_window_ms;
 } owo_pad_usb_source_state_t;
 
 /** Initializes the USB_SRC_DET handoff state machine with default locked timings. */
