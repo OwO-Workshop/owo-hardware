@@ -1,0 +1,87 @@
+# OwO Terminal S1-Audio (V3) — Component Manifest
+
+- **ADR:** `ADR-0011` (`78.0 × 67.0 × 50.0 mm`)
+- **Total Individual Named Objects:** `80` (`0` Fusion imports, `80` datasheet-exact procedural)
+
+| # | Blender Object Name | Collection | BOM MPN | Category | Source | Polygons |
+|---:|---|---|---|---|---|---:|
+| 1 | `CNC_Aluminum_Top_Shell` | `Enclosure` | `OWO-V3-SHL-6061` | `enclosure` | `procedural` | 3225 |
+| 2 | `BOE_B024JMV_AMOLED_Cover_Glass` | `Display_Assembly` | `OWO-V3-GLASS-055` | `display` | `procedural` | 27 |
+| 3 | `AMOLED_VHB_Perimeter_Gasket` | `Display_Assembly` | `3M-4905-VHB-025` | `display` | `procedural` | 12 |
+| 4 | `BOE_B024JMV_AMOLED_Panel_Module` | `Display_Assembly` | `B024JMV-N50-6DP0` | `display` | `procedural` | 32 |
+| 5 | `AMOLED_Poron_Backing_Cushion` | `Display_Assembly` | `ROGERS-PORON-045` | `display` | `procedural` | 30 |
+| 6 | `AMOLED_45Pin_FPC_Flex_Tail` | `Display_Assembly` | `B024JMV-FPC-45P` | `display` | `procedural` | 58 |
+| 7 | `Same_Sky_CES_693118_Rear_Speaker_Module` | `Rear_Audio_Assembly` | `CES-693118-34L200` | `rear_audio` | `procedural` | 80 |
+| 8 | `Speaker_Poron_EPDM_Perimeter_Gasket` | `Rear_Audio_Assembly` | `OWO-V3-SPK-GSK-10` | `rear_audio` | `procedural` | 36 |
+| 9 | `Speaker_JST_GH_Wire_Harness` | `Rear_Audio_Assembly` | `GHR-02V-S` | `rear_audio` | `procedural` | 74 |
+| 10 | `Dock_N52_Magnet_Left` | `Dock_Magnet_Assembly` | `METRIC-N52-D8X3` | `dock_magnet` | `procedural` | 162 |
+| 11 | `Dock_N52_Magnet_Right` | `Dock_Magnet_Assembly` | `METRIC-N52-D8X3` | `dock_magnet` | `procedural` | 162 |
+| 12 | `Dock_1018_Steel_Bolted_L_Flange_Keeper` | `Dock_Magnet_Assembly` | `OWO-MAG-KEEPER-1018` | `dock_magnet` | `procedural` | 81 |
+| 13 | `Smoky_Polycarbonate_Diffuser_Rim` | `Plinth_And_Light_Bar` | `OWO-V3-DIF-PC` | `plinth` | `procedural` | 148 |
+| 14 | `CNC_Brass_Weighted_Base` | `Plinth_And_Light_Bar` | `OWO-V3-BAS-C360` | `plinth` | `procedural` | 396 |
+| 15 | `Recessed_Silicone_Desk_Foot_Pad` | `Plinth_And_Light_Bar` | `OWO-V3-FOOT-SIL` | `plinth` | `procedural` | 74 |
+| 16 | `Base_Torx_Screw_Front_Left` | `Fasteners` | `ISO-14581-M2.5x8-A2` | `fastener` | `procedural` | 78 |
+| 17 | `Base_Torx_Screw_Front_Right` | `Fasteners` | `ISO-14581-M2.5x8-A2` | `fastener` | `procedural` | 78 |
+| 18 | `Base_Torx_Screw_Rear_Left` | `Fasteners` | `ISO-14581-M2.5x8-A2` | `fastener` | `procedural` | 78 |
+| 19 | `Base_Torx_Screw_Rear_Right` | `Fasteners` | `ISO-14581-M2.5x8-A2` | `fastener` | `procedural` | 78 |
+| 20 | `Keeper_Torx_Screw_Left` | `Fasteners` | `ISO-14580-M2x4-A2` | `fastener` | `procedural` | 118 |
+| 21 | `Keeper_Torx_Screw_Right` | `Fasteners` | `ISO-14580-M2x4-A2` | `fastener` | `procedural` | 118 |
+| 22 | `Terminal_Motherboard_Four_Layer_PCB` | `Motherboard_PCB` | `OWO-V3-PCB-4L-ENIG` | `pcb_bare` | `procedural` | 306 |
+| 23 | `ESP32_S3_WROOM_1_N16R8_Module` | `Motherboard_ICs_And_Silicon` | `ESP32-S3-WROOM-1-N16R8` | `active_ic` | `procedural` | 82 |
+| 24 | `USB2514BI_AEZG_Four_Port_USB_Hub` | `Motherboard_ICs_And_Silicon` | `USB2514BI-AEZG` | `active_ic` | `procedural` | 44 |
+| 25 | `CP2102N_A02_GQFN24R_USB_UART_Bridge` | `Motherboard_ICs_And_Silicon` | `CP2102N-A02-GQFN24R` | `active_ic` | `procedural` | 44 |
+| 26 | `MAX98357AETE_Class_D_Audio_Amplifier` | `Motherboard_ICs_And_Silicon` | `MAX98357AETE+T` | `active_ic` | `procedural` | 44 |
+| 27 | `LM27762DSSR_Display_Dual_Supply_PMIC` | `Motherboard_ICs_And_Silicon` | `LM27762DSSR` | `active_ic` | `procedural` | 44 |
+| 28 | `TPS562201DDCR_Buck_Converter` | `Motherboard_ICs_And_Silicon` | `TPS562201DDCR` | `active_ic` | `procedural` | 44 |
+| 29 | `TPS2553DBVR_Port1_Power_Switch` | `Motherboard_ICs_And_Silicon` | `TPS2553DBVR` | `active_ic` | `procedural` | 44 |
+| 30 | `TPS2553DBVR_Port4_Pogo_Power_Switch` | `Motherboard_ICs_And_Silicon` | `TPS2553DBVR` | `active_ic` | `procedural` | 44 |
+| 31 | `TPS2553DBVR_Audio_SoftStart_Switch` | `Motherboard_ICs_And_Silicon` | `TPS2553DBVR` | `active_ic` | `procedural` | 44 |
+| 32 | `USBLC6_2SC6_Upstream_ESD` | `Motherboard_ICs_And_Silicon` | `USBLC6-2SC6` | `active_ic` | `procedural` | 44 |
+| 33 | `USBLC6_2SC6_Port1_ESD` | `Motherboard_ICs_And_Silicon` | `USBLC6-2SC6` | `active_ic` | `procedural` | 44 |
+| 34 | `USBLC6_2SC6_Pogo_ESD` | `Motherboard_ICs_And_Silicon` | `USBLC6-2SC6` | `active_ic` | `procedural` | 44 |
+| 35 | `TPS7A2033PDBVR_Display_3V3_LDO` | `Motherboard_ICs_And_Silicon` | `TPS7A2033PDBVR` | `active_ic` | `procedural` | 44 |
+| 36 | `SN74LV1T34DBVR_RGB_Level_Shifter` | `Motherboard_ICs_And_Silicon` | `SN74LV1T34DBVR` | `active_ic` | `procedural` | 44 |
+| 37 | `DRV5032FADBZR_Dock_Hall_Sensor` | `Motherboard_ICs_And_Silicon` | `DRV5032FADBZR` | `active_ic` | `procedural` | 44 |
+| 38 | `MMBT3904LT1G_AutoReset_EN` | `Motherboard_ICs_And_Silicon` | `MMBT3904LT1G` | `active_ic` | `procedural` | 44 |
+| 39 | `MMBT3904LT1G_AutoReset_GPIO0` | `Motherboard_ICs_And_Silicon` | `MMBT3904LT1G` | `active_ic` | `procedural` | 44 |
+| 40 | `MMBT3904LT1G_Hall_Inverter` | `Motherboard_ICs_And_Silicon` | `MMBT3904LT1G` | `active_ic` | `procedural` | 44 |
+| 41 | `TDK_SPM4020T_3R3M_Buck_Inductor` | `Motherboard_ICs_And_Silicon` | `SPM4020T-3R3M-LR` | `power_inductor` | `procedural` | 32 |
+| 42 | `Abracon_24MHz_USB_Hub_Crystal` | `Motherboard_ICs_And_Silicon` | `ABM8-24.000MHZ-B2-T` | `timing_crystal` | `procedural` | 32 |
+| 43 | `Hirose_FH35C_45Pin_Display_ZIF_Connector` | `Motherboard_Connectors` | `FH35C-45S-0.3SHW(50)` | `connector` | `procedural` | 38 |
+| 44 | `GCT_USB4105_Upstream_USBC_Receptacle` | `Motherboard_Connectors` | `USB4105-GF-A` | `connector` | `procedural` | 162 |
+| 45 | `GCT_USB4105_Downstream_Port1_USBC_Receptacle` | `Motherboard_Connectors` | `USB4105-GF-A` | `connector` | `procedural` | 162 |
+| 46 | `Mill_Max_829_Spring_Pogo_Header` | `Motherboard_Connectors` | `829-22-004-20-001101` | `connector` | `procedural` | 330 |
+| 47 | `JST_SM02B_GHS_Speaker_Header` | `Motherboard_Connectors` | `SM02B-GHS-TB` | `connector` | `procedural` | 50 |
+| 48 | `SK6812MINI_E_Underglow_LED_01` | `Motherboard_LEDs_And_Passives` | `SK6812MINI-E` | `rgb_led` | `procedural` | 44 |
+| 49 | `SK6812MINI_E_Underglow_LED_02` | `Motherboard_LEDs_And_Passives` | `SK6812MINI-E` | `rgb_led` | `procedural` | 44 |
+| 50 | `SK6812MINI_E_Underglow_LED_03` | `Motherboard_LEDs_And_Passives` | `SK6812MINI-E` | `rgb_led` | `procedural` | 44 |
+| 51 | `SK6812MINI_E_Underglow_LED_04` | `Motherboard_LEDs_And_Passives` | `SK6812MINI-E` | `rgb_led` | `procedural` | 44 |
+| 52 | `SK6812MINI_E_Underglow_LED_05` | `Motherboard_LEDs_And_Passives` | `SK6812MINI-E` | `rgb_led` | `procedural` | 44 |
+| 53 | `SK6812MINI_E_Underglow_LED_06` | `Motherboard_LEDs_And_Passives` | `SK6812MINI-E` | `rgb_led` | `procedural` | 44 |
+| 54 | `Audio_Bulk_Capacitor_22uF_0805_01` | `Motherboard_LEDs_And_Passives` | `GRM21BR61A226ME44L` | `passive_capacitor` | `procedural` | 78 |
+| 55 | `Audio_Bulk_Capacitor_22uF_0805_02` | `Motherboard_LEDs_And_Passives` | `GRM21BR61A226ME44L` | `passive_capacitor` | `procedural` | 78 |
+| 56 | `Buck_Output_Bulk_Capacitor_22uF_0805_01` | `Motherboard_LEDs_And_Passives` | `GRM21BR61A226ME44L` | `passive_capacitor` | `procedural` | 78 |
+| 57 | `Buck_Output_Bulk_Capacitor_22uF_0805_02` | `Motherboard_LEDs_And_Passives` | `GRM21BR61A226ME44L` | `passive_capacitor` | `procedural` | 78 |
+| 58 | `Port1_Switch_Output_Capacitor_22uF_0805` | `Motherboard_LEDs_And_Passives` | `GRM21BR61A226ME44L` | `passive_capacitor` | `procedural` | 78 |
+| 59 | `ESP32_Power_Decoupling_Capacitor_10uF_0603` | `Motherboard_LEDs_And_Passives` | `GRM188R61A106ME69D` | `passive_capacitor` | `procedural` | 78 |
+| 60 | `ESP32_HighFreq_Bypass_Capacitor_100nF_0603` | `Motherboard_LEDs_And_Passives` | `GRM188R71C104KA01D` | `passive_capacitor` | `procedural` | 78 |
+| 61 | `USB_Hub_Core_Bulk_Capacitor_4p7uF_0603` | `Motherboard_LEDs_And_Passives` | `GRM188R61A475KE15D` | `passive_capacitor` | `procedural` | 78 |
+| 62 | `USB_Hub_PLLFILT_Capacitor_1uF_0603` | `Motherboard_LEDs_And_Passives` | `GRM188R71A105KA61D` | `passive_capacitor` | `procedural` | 78 |
+| 63 | `USB_Hub_CRFILT_Capacitor_1uF_0603` | `Motherboard_LEDs_And_Passives` | `GRM188R71A105KA61D` | `passive_capacitor` | `procedural` | 78 |
+| 64 | `USB_Hub_RBIAS_Precision_Resistor_12k_0603` | `Motherboard_LEDs_And_Passives` | `RC0603FR-0712KL` | `passive_resistor` | `procedural` | 78 |
+| 65 | `CP2102N_Power_Decoupling_Capacitor_1uF_0603` | `Motherboard_LEDs_And_Passives` | `GRM188R71A105KA61D` | `passive_capacitor` | `procedural` | 78 |
+| 66 | `CP2102N_VBUS_Divider_Resistor_Top_0603` | `Motherboard_LEDs_And_Passives` | `RC0603FR-0733KL` | `passive_resistor` | `procedural` | 78 |
+| 67 | `CP2102N_VBUS_Divider_Resistor_Bottom_0603` | `Motherboard_LEDs_And_Passives` | `RC0603FR-0749K9L` | `passive_resistor` | `procedural` | 78 |
+| 68 | `LM27762_Flying_Capacitor_1uF_0603` | `Motherboard_LEDs_And_Passives` | `GRM188R71A105KA61D` | `passive_capacitor` | `procedural` | 78 |
+| 69 | `LM27762_ELVDD_Output_Capacitor_10uF_0603` | `Motherboard_LEDs_And_Passives` | `GRM188R61A106ME69D` | `passive_capacitor` | `procedural` | 78 |
+| 70 | `LM27762_ELVSS_Output_Capacitor_10uF_0603` | `Motherboard_LEDs_And_Passives` | `GRM188R61A106ME69D` | `passive_capacitor` | `procedural` | 78 |
+| 71 | `Buck_Input_Decoupling_Capacitor_4p7uF_0603` | `Motherboard_LEDs_And_Passives` | `GRM188R61A475KE15D` | `passive_capacitor` | `procedural` | 78 |
+| 72 | `Display_LDO_Output_Capacitor_10uF_0603` | `Motherboard_LEDs_And_Passives` | `GRM188R61A106ME69D` | `passive_capacitor` | `procedural` | 78 |
+| 73 | `Audio_Amp_HighFreq_Bypass_Capacitor_100nF_0603` | `Motherboard_LEDs_And_Passives` | `GRM188R71C104KA01D` | `passive_capacitor` | `procedural` | 78 |
+| 74 | `Port4_Switch_Output_Capacitor_10uF_0603` | `Motherboard_LEDs_And_Passives` | `GRM188R61A106ME69D` | `passive_capacitor` | `procedural` | 78 |
+| 75 | `Hall_Sensor_Decoupling_Capacitor_100nF_0603` | `Motherboard_LEDs_And_Passives` | `GRM188R71C104KA01D` | `passive_capacitor` | `procedural` | 78 |
+| 76 | `RGB_Shifter_Decoupling_Capacitor_100nF_0603` | `Motherboard_LEDs_And_Passives` | `GRM188R71C104KA01D` | `passive_capacitor` | `procedural` | 78 |
+| 77 | `Upstream_USBC_CC1_Resistor_5k1_0603` | `Motherboard_LEDs_And_Passives` | `RC0603FR-075K1L` | `passive_resistor` | `procedural` | 78 |
+| 78 | `Upstream_USBC_CC2_Resistor_5k1_0603` | `Motherboard_LEDs_And_Passives` | `RC0603FR-075K1L` | `passive_resistor` | `procedural` | 78 |
+| 79 | `Port1_USBC_CC1_Resistor_56k_0603` | `Motherboard_LEDs_And_Passives` | `RC0603FR-0756KL` | `passive_resistor` | `procedural` | 78 |
+| 80 | `Port1_USBC_CC2_Resistor_56k_0603` | `Motherboard_LEDs_And_Passives` | `RC0603FR-0756KL` | `passive_resistor` | `procedural` | 78 |

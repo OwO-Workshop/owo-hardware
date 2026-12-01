@@ -1,0 +1,753 @@
+{
+  "schema_version": "1.0.0",
+  "model": "OwO Terminal S1-Audio (V3)",
+  "adr": "ADR-0011",
+  "envelope_mm": [
+    78.0,
+    67.0,
+    50.0
+  ],
+  "pcb_mm": [
+    70.0,
+    48.0,
+    1.6
+  ],
+  "root_collection": "OwO_Terminal_V3",
+  "collections": [
+    "Enclosure",
+    "Display_Assembly",
+    "Rear_Audio_Assembly",
+    "Dock_Magnet_Assembly",
+    "Plinth_And_Light_Bar",
+    "Fasteners",
+    "Motherboard_PCB",
+    "Motherboard_ICs_And_Silicon",
+    "Motherboard_Connectors",
+    "Motherboard_LEDs_And_Passives"
+  ],
+  "component_count": 80,
+  "fusion_override_count": 0,
+  "procedural_count": 80,
+  "components": [
+    {
+      "name": "CNC_Aluminum_Top_Shell",
+      "collection": "Enclosure",
+      "mpn": "OWO-V3-SHL-6061",
+      "category": "enclosure",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 3225
+    },
+    {
+      "name": "BOE_B024JMV_AMOLED_Cover_Glass",
+      "collection": "Display_Assembly",
+      "mpn": "OWO-V3-GLASS-055",
+      "category": "display",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 27
+    },
+    {
+      "name": "AMOLED_VHB_Perimeter_Gasket",
+      "collection": "Display_Assembly",
+      "mpn": "3M-4905-VHB-025",
+      "category": "display",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 12
+    },
+    {
+      "name": "BOE_B024JMV_AMOLED_Panel_Module",
+      "collection": "Display_Assembly",
+      "mpn": "B024JMV-N50-6DP0",
+      "category": "display",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 32
+    },
+    {
+      "name": "AMOLED_Poron_Backing_Cushion",
+      "collection": "Display_Assembly",
+      "mpn": "ROGERS-PORON-045",
+      "category": "display",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 30
+    },
+    {
+      "name": "AMOLED_45Pin_FPC_Flex_Tail",
+      "collection": "Display_Assembly",
+      "mpn": "B024JMV-FPC-45P",
+      "category": "display",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 58
+    },
+    {
+      "name": "Same_Sky_CES_693118_Rear_Speaker_Module",
+      "collection": "Rear_Audio_Assembly",
+      "mpn": "CES-693118-34L200",
+      "category": "rear_audio",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 80
+    },
+    {
+      "name": "Speaker_Poron_EPDM_Perimeter_Gasket",
+      "collection": "Rear_Audio_Assembly",
+      "mpn": "OWO-V3-SPK-GSK-10",
+      "category": "rear_audio",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 36
+    },
+    {
+      "name": "Speaker_JST_GH_Wire_Harness",
+      "collection": "Rear_Audio_Assembly",
+      "mpn": "GHR-02V-S",
+      "category": "rear_audio",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 74
+    },
+    {
+      "name": "Dock_N52_Magnet_Left",
+      "collection": "Dock_Magnet_Assembly",
+      "mpn": "METRIC-N52-D8X3",
+      "category": "dock_magnet",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 162
+    },
+    {
+      "name": "Dock_N52_Magnet_Right",
+      "collection": "Dock_Magnet_Assembly",
+      "mpn": "METRIC-N52-D8X3",
+      "category": "dock_magnet",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 162
+    },
+    {
+      "name": "Dock_1018_Steel_Bolted_L_Flange_Keeper",
+      "collection": "Dock_Magnet_Assembly",
+      "mpn": "OWO-MAG-KEEPER-1018",
+      "category": "dock_magnet",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 81
+    },
+    {
+      "name": "Smoky_Polycarbonate_Diffuser_Rim",
+      "collection": "Plinth_And_Light_Bar",
+      "mpn": "OWO-V3-DIF-PC",
+      "category": "plinth",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 148
+    },
+    {
+      "name": "CNC_Brass_Weighted_Base",
+      "collection": "Plinth_And_Light_Bar",
+      "mpn": "OWO-V3-BAS-C360",
+      "category": "plinth",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 396
+    },
+    {
+      "name": "Recessed_Silicone_Desk_Foot_Pad",
+      "collection": "Plinth_And_Light_Bar",
+      "mpn": "OWO-V3-FOOT-SIL",
+      "category": "plinth",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 74
+    },
+    {
+      "name": "Base_Torx_Screw_Front_Left",
+      "collection": "Fasteners",
+      "mpn": "ISO-14581-M2.5x8-A2",
+      "category": "fastener",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Base_Torx_Screw_Front_Right",
+      "collection": "Fasteners",
+      "mpn": "ISO-14581-M2.5x8-A2",
+      "category": "fastener",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Base_Torx_Screw_Rear_Left",
+      "collection": "Fasteners",
+      "mpn": "ISO-14581-M2.5x8-A2",
+      "category": "fastener",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Base_Torx_Screw_Rear_Right",
+      "collection": "Fasteners",
+      "mpn": "ISO-14581-M2.5x8-A2",
+      "category": "fastener",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Keeper_Torx_Screw_Left",
+      "collection": "Fasteners",
+      "mpn": "ISO-14580-M2x4-A2",
+      "category": "fastener",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 118
+    },
+    {
+      "name": "Keeper_Torx_Screw_Right",
+      "collection": "Fasteners",
+      "mpn": "ISO-14580-M2x4-A2",
+      "category": "fastener",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 118
+    },
+    {
+      "name": "Terminal_Motherboard_Four_Layer_PCB",
+      "collection": "Motherboard_PCB",
+      "mpn": "OWO-V3-PCB-4L-ENIG",
+      "category": "pcb_bare",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 306
+    },
+    {
+      "name": "ESP32_S3_WROOM_1_N16R8_Module",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "ESP32-S3-WROOM-1-N16R8",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 82
+    },
+    {
+      "name": "USB2514BI_AEZG_Four_Port_USB_Hub",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "USB2514BI-AEZG",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "CP2102N_A02_GQFN24R_USB_UART_Bridge",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "CP2102N-A02-GQFN24R",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "MAX98357AETE_Class_D_Audio_Amplifier",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "MAX98357AETE+T",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "LM27762DSSR_Display_Dual_Supply_PMIC",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "LM27762DSSR",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "TPS562201DDCR_Buck_Converter",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "TPS562201DDCR",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "TPS2553DBVR_Port1_Power_Switch",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "TPS2553DBVR",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "TPS2553DBVR_Port4_Pogo_Power_Switch",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "TPS2553DBVR",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "TPS2553DBVR_Audio_SoftStart_Switch",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "TPS2553DBVR",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "USBLC6_2SC6_Upstream_ESD",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "USBLC6-2SC6",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "USBLC6_2SC6_Port1_ESD",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "USBLC6-2SC6",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "USBLC6_2SC6_Pogo_ESD",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "USBLC6-2SC6",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "TPS7A2033PDBVR_Display_3V3_LDO",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "TPS7A2033PDBVR",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "SN74LV1T34DBVR_RGB_Level_Shifter",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "SN74LV1T34DBVR",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "DRV5032FADBZR_Dock_Hall_Sensor",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "DRV5032FADBZR",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "MMBT3904LT1G_AutoReset_EN",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "MMBT3904LT1G",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "MMBT3904LT1G_AutoReset_GPIO0",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "MMBT3904LT1G",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "MMBT3904LT1G_Hall_Inverter",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "MMBT3904LT1G",
+      "category": "active_ic",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "TDK_SPM4020T_3R3M_Buck_Inductor",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "SPM4020T-3R3M-LR",
+      "category": "power_inductor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 32
+    },
+    {
+      "name": "Abracon_24MHz_USB_Hub_Crystal",
+      "collection": "Motherboard_ICs_And_Silicon",
+      "mpn": "ABM8-24.000MHZ-B2-T",
+      "category": "timing_crystal",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 32
+    },
+    {
+      "name": "Hirose_FH35C_45Pin_Display_ZIF_Connector",
+      "collection": "Motherboard_Connectors",
+      "mpn": "FH35C-45S-0.3SHW(50)",
+      "category": "connector",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 38
+    },
+    {
+      "name": "GCT_USB4105_Upstream_USBC_Receptacle",
+      "collection": "Motherboard_Connectors",
+      "mpn": "USB4105-GF-A",
+      "category": "connector",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 162
+    },
+    {
+      "name": "GCT_USB4105_Downstream_Port1_USBC_Receptacle",
+      "collection": "Motherboard_Connectors",
+      "mpn": "USB4105-GF-A",
+      "category": "connector",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 162
+    },
+    {
+      "name": "Mill_Max_829_Spring_Pogo_Header",
+      "collection": "Motherboard_Connectors",
+      "mpn": "829-22-004-20-001101",
+      "category": "connector",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 330
+    },
+    {
+      "name": "JST_SM02B_GHS_Speaker_Header",
+      "collection": "Motherboard_Connectors",
+      "mpn": "SM02B-GHS-TB",
+      "category": "connector",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 50
+    },
+    {
+      "name": "SK6812MINI_E_Underglow_LED_01",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "SK6812MINI-E",
+      "category": "rgb_led",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "SK6812MINI_E_Underglow_LED_02",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "SK6812MINI-E",
+      "category": "rgb_led",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "SK6812MINI_E_Underglow_LED_03",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "SK6812MINI-E",
+      "category": "rgb_led",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "SK6812MINI_E_Underglow_LED_04",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "SK6812MINI-E",
+      "category": "rgb_led",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "SK6812MINI_E_Underglow_LED_05",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "SK6812MINI-E",
+      "category": "rgb_led",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "SK6812MINI_E_Underglow_LED_06",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "SK6812MINI-E",
+      "category": "rgb_led",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 44
+    },
+    {
+      "name": "Audio_Bulk_Capacitor_22uF_0805_01",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM21BR61A226ME44L",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Audio_Bulk_Capacitor_22uF_0805_02",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM21BR61A226ME44L",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Buck_Output_Bulk_Capacitor_22uF_0805_01",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM21BR61A226ME44L",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Buck_Output_Bulk_Capacitor_22uF_0805_02",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM21BR61A226ME44L",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Port1_Switch_Output_Capacitor_22uF_0805",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM21BR61A226ME44L",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "ESP32_Power_Decoupling_Capacitor_10uF_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM188R61A106ME69D",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "ESP32_HighFreq_Bypass_Capacitor_100nF_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM188R71C104KA01D",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "USB_Hub_Core_Bulk_Capacitor_4p7uF_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM188R61A475KE15D",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "USB_Hub_PLLFILT_Capacitor_1uF_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM188R71A105KA61D",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "USB_Hub_CRFILT_Capacitor_1uF_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM188R71A105KA61D",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "USB_Hub_RBIAS_Precision_Resistor_12k_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "RC0603FR-0712KL",
+      "category": "passive_resistor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "CP2102N_Power_Decoupling_Capacitor_1uF_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM188R71A105KA61D",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "CP2102N_VBUS_Divider_Resistor_Top_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "RC0603FR-0733KL",
+      "category": "passive_resistor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "CP2102N_VBUS_Divider_Resistor_Bottom_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "RC0603FR-0749K9L",
+      "category": "passive_resistor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "LM27762_Flying_Capacitor_1uF_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM188R71A105KA61D",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "LM27762_ELVDD_Output_Capacitor_10uF_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM188R61A106ME69D",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "LM27762_ELVSS_Output_Capacitor_10uF_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM188R61A106ME69D",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Buck_Input_Decoupling_Capacitor_4p7uF_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM188R61A475KE15D",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Display_LDO_Output_Capacitor_10uF_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM188R61A106ME69D",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Audio_Amp_HighFreq_Bypass_Capacitor_100nF_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM188R71C104KA01D",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Port4_Switch_Output_Capacitor_10uF_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM188R61A106ME69D",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Hall_Sensor_Decoupling_Capacitor_100nF_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM188R71C104KA01D",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "RGB_Shifter_Decoupling_Capacitor_100nF_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "GRM188R71C104KA01D",
+      "category": "passive_capacitor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Upstream_USBC_CC1_Resistor_5k1_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "RC0603FR-075K1L",
+      "category": "passive_resistor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Upstream_USBC_CC2_Resistor_5k1_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "RC0603FR-075K1L",
+      "category": "passive_resistor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Port1_USBC_CC1_Resistor_56k_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "RC0603FR-0756KL",
+      "category": "passive_resistor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    },
+    {
+      "name": "Port1_USBC_CC2_Resistor_56k_0603",
+      "collection": "Motherboard_LEDs_And_Passives",
+      "mpn": "RC0603FR-0756KL",
+      "category": "passive_resistor",
+      "geometry_source": "procedural",
+      "source_file": null,
+      "polygon_count": 78
+    }
+  ]
+}
