@@ -1,5 +1,7 @@
 # OwO Buildable Finalists (`R1`–`R4`) — 100%-Real Hardware Production Candidates
 
+> **🏆 Locked Winner (`ADR-0009`, `#19`):** **[`R1` LEGO-Proportioned `2×2` Cyberdeck Wedge Pro + `2×1` OwO Pad](./r01-lego-wedge-pro/)** (`80.0 × 80.0 × 76.0 mm` `45.0°` Terminal + `80.0 × 40.0 × 20.0 mm` Pad → exact `2×3` `80.0 × 120.0 mm` docked monolith · `9.2 / 10` PCBWay 3-axis CNC · `~160–168 cm³` `DMA45-4` + `DMA58-PR` · `+18.62 / +2.00 mm` sightline · `4×` 96-spp photoreal `1:1` LEGO comparison renders in [`./r01-lego-wedge-pro/NOTES.md`](./r01-lego-wedge-pro/NOTES.md) · [`ADR-0009`](../adr/0009-lego-wedge-pro-and-2x1-owo-pad.md)).
+
 All four finalists below are **100% physically buildable, collision-free production candidates** built strictly around the verified **`2.41"` BOE `B024JMV-N50-6DP0` (`RM690B0` QSPI AMOLED, `48.96 × 36.72 mm` active, `600×450` 4:3)**, **`ESP32-S3-WROOM-1-N16R8`**, **`USB2514B`**, **`CP2102N`**, **`MAX98357A`**, and **3× 5-pin `Kailh CPG151101S11` MX hot-swap sockets**. Every render is a verified `1280×720` `Blender 5.2.1 LTS` Cycles `METAL` GPU (`96` samples + OpenImageDenoise) output with `0` BVH hand or internal collisions.
 
 ---

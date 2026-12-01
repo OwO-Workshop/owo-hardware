@@ -1,6 +1,6 @@
 # OwO Terminal & OwO Pad — v1 Technical Specification
 
-Status: Draft v1.2 (locked architecture baseline — updated per ADR-0008)
+Status: Draft v1.3 (locked architecture baseline — updated per ADR-0009)
 
 ## 1. Product Vision & Goals
 
@@ -105,29 +105,29 @@ The schematic and PCB layout are partitioned into cleanly decoupled functional s
 
 ## 5. Mechanical, Enclosure & Industrial Design
 
-### 5.1 Locked Industrial Design Envelope — Cyberdeck Wedge (ADR-0008)
+### 5.1 Locked Industrial Design Envelope — LEGO-Proportioned `2×2` Cyberdeck Wedge Pro (ADR-0009)
 
-The v1 mechanical envelope locks **Concept B — Cyberdeck Wedge** (`docs/adr/0008-cyberdeck-wedge-industrial-design.md`, `docs/mockups/02-cyberdeck-wedge/`):
+The v1 mechanical envelope locks the **LEGO-Proportioned `2×2` Cyberdeck Wedge Pro + `2×1` OwO Pad** (`docs/adr/0009-lego-wedge-pro-and-2x1-owo-pad.md`, superseding `ADR-0008`), scaled cleanly at **`5×` official LEGO proportions** (`1 LU = 40.0 mm` per `8.0 mm` stud pitch, inspired by classic LEGO Space / Rock Raiders **`Part 3039` `2×2` `45°` Computer Console Slope** paired with a **`2×1` Brick/Tile**, zero studs):
 
-- **OwO Terminal dimensions:** `78.0 mm` (W) × `86.0 mm` (D) × `20.0 mm` front → `58.0 mm` rear (H), rising along a `35.0°` reclined display plane (`66.25 mm` slope) to a flat `58.0 mm` rear crown (`Y = 55.07–86.0 mm`).
-- **Combined docked footprint:** Mates flush at its `20.0 mm` front dock wall to **OwO Pad** (`75.0 × 56.6 × 20.0 mm`, `28.2 mm` XDA keycap tops) for a continuous `78.0 × 142.6 × 58.0 mm` desktop wedge; bottom edge of the AMOLED cover glass sits at `Z = 29.43 mm` to clear the keycaps at desk eye levels.
-- **Display & flank detailing:** `51.56 × 38.72 mm` cover glass inset flush into a `0.65 mm` CNC pocket on the `35.0°` deck; precision-milled horizontal CNC flank ribs (`2.0 mm` tall × `1.6 mm` deep stadium slots, `4.7 mm` pitch, `≥ 2.0 mm` internal backing wall); zero external buttons, switches, or knobs.
-- **Horizontal motherboard & sealed acoustic cavity:** A flat lower PCB bay (`~68 × 72 × 7.5 mm` envelope) sits beneath an airtight acoustic isolation bulkhead, leaving `~112 cm³` (`110–115 cm³` / `0.112 L`, inside the `0.10–0.15 L` `DMA45-4` + passive radiator band) behind a 16-slot CNC rear acoustic grille (`Z = 22.0–50.0 mm`), with `2×` recessed rear USB-C ports at `X = ±14.0 mm, Z = 12.6 mm`.
+- **OwO Terminal dimensions (`2×2` studless `45°` slope):** **`80.0 mm` (W) × `80.0 mm` (D) × `76.0 mm` (H)** (`20.0 mm` lower vertical front skirt → pure unbroken **`45.0°`** flat slope plane over `56.0 mm` run / `79.20 mm` slope length → flat horizontal **`24.0 mm`** top crown plateau at `Y = 56.0–80.0 mm`), with razor-crisp `0.50 mm` 45° CNC chamfers and `R1.2 mm` vertical corners.
+- **Combined docked footprint (`2×3` LEGO plate rectangle):** Mates flush at its `20.0 mm` front dock skirt (`0.00 mm` step) to the matching **`2×1` OwO Pad** (**`80.0 × 40.0 × 20.0 mm`**, `28.2 mm` XDA PBT keycap tops) for an exact **`80.0 × 120.0 × 76.0 mm`** desktop wedge (`2.00 : 3.00` planform ratio).
+- **Flush AMOLED plane & pure monolithic flanks:** `51.56 × 38.72 mm` cover glass (`48.96 × 36.72 mm` active area) inset flush into a `52.16 × 39.32 × 0.65 mm` CNC pocket high on the pure `45.0°` slope (`6.00 mm` top brow / `34.48 mm` iconic lower chin, `14.22 mm` symmetrical side cheeks; **`Y_active = 25.09–51.05 mm`**, **`Z_active = 45.09–71.05 mm`**), clearing seated knuckles cleanly in both upright (`+18.60 mm`) and slouched (`+2.02 mm`) postures. Zero stepped sightline ledge, zero decorative horizontal flank ribs, and zero external buttons, switches, or knobs (`9.2 / 10` PCBWay 3-axis CNC score).
+- **Horizontal motherboard & sealed acoustic cavity:** A flat lower PCB bay (`72.0 × 72.0 mm` 4-layer ENIG **Single Motherboard** at `Z = 6.0–14.5 mm`) sits beneath a sealed `2.0 mm` acoustic isolation bulkhead (`Z = 14.5–16.5 mm`), unlocking **`~160–170 cm³`** net sealed acoustic volume (`~168 cm³` @ `2.5 mm` walls / `~160 cm³` @ `3.0 mm` walls, inside the optimal `0.15–0.17 L` `Dayton Audio DMA45-4` + `DMA58-PR` band) behind a precision CNC rear acoustic grille (`Z = 24.0–70.0 mm`), with `2×` recessed rear USB-C ports at `X = ±14.0 mm, Z = 12.6 mm`.
 
 ### 5.2 Materials & Finish (PCBWay Turnkey)
 
-- **Production main housings (OwO Terminal & OwO Pad):** CNC-machined 6061-T6 aluminum, fine bead-blasted, Type II matte-black anodized so both halves share one cohesive cyberdeck aesthetic and also harmonize with the matte-black **Wooting UwU Stealth** (`75.00 × 56.60 × 20.00 mm`).
-- **Early structural prototypes:** MJF PA12 black nylon (PCBWay) for rapid dimensional, acoustic (`DMA58-PR` vs. `DMA45-PR` rear-wall fitment), and **Hidden Coupling** / **Magnetic Pogo Dock** iteration before committing CNC tooling.
-- **Weighted Base:** CNC-machined `C36000` satin-brass (or stainless steel) bottom plate (`4.5 mm` thick on **OwO Terminal** with `1.0 mm` bottom / `0.55 mm` top chamfers; `3.5 mm` on **OwO Pad**) adding low-center-of-gravity heft so keypresses never shift the docked assembly.
-- **Diffuser Rim:** Thin smoky-translucent polycarbonate rim (`2.5 mm` high, `76.8 × 84.8 mm` on **OwO Terminal** with `0.6 mm` inset architectural reveal; `2.2 mm` on **OwO Pad**) sandwiched between the anodized aluminum shell and **Weighted Base**, casting uniform **Ambient RGB** underglow onto the desk without breaking the **Sealed Acoustic Chamber**.
-- **Desk interface:** Custom recessed matte-black silicone foot pad (`1.0 mm` desk gap) bonded flush into the **Weighted Base**, concealing bottom M2.5 fasteners.
+- **Production main housings (OwO Terminal & OwO Pad):** CNC-machined 6061-T6 aluminum, fine bead-blasted, Type II matte-black anodized with hairline `0.50 mm` chamfers and `R1.2 mm` crisp LEGO corners so both halves read as one cohesive monolithic instrument and harmonize with the matte-black **Wooting UwU Stealth** (`75.00 × 56.60 × 20.00 mm`).
+- **Early structural prototypes:** MJF PA12 black nylon (PCBWay) for rapid dimensional, acoustic (`DMA45-4` + `DMA58-PR` radiation-path validation), and **Hidden Coupling** / **Magnetic Pogo Dock** iteration before committing CNC tooling.
+- **Weighted Base:** CNC-machined `C36000` satin-brass (or stainless steel) bottom plate (`5.0 mm` thick on **OwO Terminal** with `0.80 mm` bottom / `0.50 mm` top chamfers; `3.5 mm` on **OwO Pad** with milled `Z = 3.7 mm` interior pocket) adding low-center-of-gravity heft so keypresses never shift the docked assembly.
+- **Diffuser Rim:** Thin smoky-translucent polycarbonate rim (`2.5 mm` high, `78.8 × 78.8 mm` on **OwO Terminal** with `0.6 mm` inset architectural reveal; `2.2 mm` high, `78.8 × 38.8 mm` on **OwO Pad**) sandwiched between the anodized aluminum shell and **Weighted Base**, casting Rock Raiders-inspired neon-teal/amber **Ambient RGB** underglow onto the desk without breaking the **Sealed Acoustic Chamber**.
+- **Desk interface:** Custom recessed matte-black silicone foot pad (`1.0 mm` desk gap) bonded flush into the **Weighted Base**, concealing bottom Torx fasteners.
 
 ### 5.3 Hidden Coupling & Magnetic Pogo Dock
 
-- **Front Magnetic Pogo Dock (OwO Pad primary):** `1.0 mm` recessed front CNC alignment step (`73.4 × 10.6 mm`) and `Z = 14.8 mm` docking centerline housing opposing `Ø6.0 mm` N52 alignment magnets (`X = ±22.0 mm`) and a 4-pin spring-loaded `Mill-Max` pogo header (`5V`, `D-`, `D+`, `GND`, `2.54 mm` pitch, Hub Port 4) that snaps **OwO Pad** flush against **OwO Terminal** with zero visible cables and zero connector strain during typing.
-- **Rear Hub Port 1 USB-C (UwU Stealth & generic USB-C compatibility):** Rear downstream USB-C port (`X = +14.0 mm, Z = 12.6 mm`) paired with an optional clean underside cable pass-through groove so a **Wooting UwU Stealth** (or any third-party USB-C keypad/peripheral) can dock neatly in front of **OwO Terminal**.
-- **RF clearance:** Enclosure design preserves an unobstructed RF window or non-shielded aperture aligned with the `ESP32-S3-WROOM-1` PCB antenna for optional Wi-Fi/BLE.
-- **Prototyping & DFM reference:** Parametric geometry and datum coordinates live in `docs/mockups/02-cyberdeck-wedge/` (`NOTES.md` and `hardware/mockups/02-cyberdeck-wedge/build_mockup.py`), progressing through MJF PA12 mechanical verification in `#8` before CNC sign-off.
+- **Front Magnetic Pogo Dock (OwO Pad primary):** `1.0 mm` recessed front CNC alignment step (`75.0 × 9.8 mm`, `Z = 9.5–19.3 mm`) and `Z = 14.8 mm` docking centerline housing opposite-pole keyed `Ø6.0 × 3.0 mm` N52 alignment magnets (**`X = ±16.5 mm`**, Terminal `N`-Left / `S`-Right) with a `TI DRV5032` Hall-effect dock-presence sensor (`0 V` when undocked) and a centered 4-pin spring-loaded `Mill-Max 829-22-004-20-001101` pogo header (`5V`, `D-`, `D+`, `GND`, `2.54 mm` pitch, Hub Port 4) that snaps **OwO Pad** flush against **OwO Terminal** with zero visible cables and zero connector strain during typing.
+- **Rear Hub Port 1 USB-C (UwU Stealth & generic USB-C compatibility):** Rear downstream USB-C port (`X = +14.0 mm, Z = 12.6 mm`) paired with an optional clean underside cable pass-through groove so a **Wooting UwU Stealth** (`75.0 × 56.6 × 20.0 mm`; upright `+22.35 mm` / slouched `+4.54 mm` sightline margins!) or any third-party USB-C keypad/peripheral can dock neatly in front of **OwO Terminal**.
+- **RF clearance:** Enclosure design preserves an unobstructed RF window aligned with the `ESP32-S3-WROOM-1` PCB antenna facing the `-X` smoky polycarbonate **Diffuser Rim** for optional Wi-Fi/BLE.
+- **Prototyping & DFM reference:** Locked dimensional datums and clearance proofs live in `docs/adr/0009-lego-wedge-pro-and-2x1-owo-pad.md`, progressing through Blender photoreal/blowout validation and MJF PA12 mechanical verification in `#8` before CNC sign-off.
 
 ---
 
@@ -144,16 +144,18 @@ The v1 mechanical envelope locks **Concept B — Cyberdeck Wedge** (`docs/adr/00
 
 **OwO Pad** is the sibling 3-key mechanical companion keypad engineered to dock seamlessly with **OwO Terminal** or operate standalone anywhere on the desk. Full electrical architecture, MCU selection, pogo/USB-C dual-source protection/muxing, and switch acoustic recommendations are tracked in `docs/research/owo-pad-architecture.md`.
 
-### 7.1 Industrial Design & Materials
+### 7.1 Industrial Design, Locked `2×1` Envelope & Materials (ADR-0009)
 
-- **Cohesive family aesthetic:** CNC bead-blasted matte-black anodized 6061 aluminum upper shell, CNC brass or stainless steel **Weighted Base**, flush recessed matte-black silicone desk pad, and a smoky-translucent polycarbonate **Diffuser Rim** matching **OwO Terminal**'s underglow profile.
-- **Zero-cable docked silhouette:** Front-to-back height, chamfer angle, width, and **Diffuser Rim** alignment mate cleanly against **OwO Terminal**'s front docking face so the docked pair reads as one sculpted miniature computer.
+- **Locked `2×1` studless LEGO envelope (`5×` scale):** **`80.0 mm` (W) × `40.0 mm` (D) × `20.0 mm` (H)** (`2.00 : 1.00` exact LEGO `2×1` planform; **`28.2 mm`** to top of 3× XDA PBT keycaps on `19.05 mm` pitch; `R1.2 mm` vertical corners, `0.50 mm` 45° CNC chamfers).
+- **Internal key-well & rear-bay layout:** `3×` MX switches (`58.5 × 19.0 mm` CNC key well) centered forward at `Y_keys = -22.5 mm` inside a `74.0 × 34.5 mm` 4-layer ENIG PCB (`Z = 6.80–8.40 mm`) + `1.5 mm` FR-4 switch plate (`Z = 11.90–13.40 mm`), leaving an `8.0 mm` front bezel, `10.75 mm` symmetrical side cheeks, and a clean **`13.0 mm` rear bay** housing the standalone rear USB-C (`GCT USB4105-GF-A` at `X = -26.0 mm, Z = 10.0 mm`), centered `Mill-Max 399` 4-pin target strip (`X = 0.0 mm, Z = 14.8 mm`), keyed N52 magnets (`X = ±16.5 mm, Z = 14.8 mm`), and `RP2040` / `GD25Q16ETIGR` / `TPS2116` / `TS3USB221A` silicon with zero overlaps.
+- **Cohesive family aesthetic:** CNC bead-blasted matte-black anodized 6061 aluminum upper shell, `3.5 mm` CNC `C36000` satin-brass (or stainless steel) **Weighted Base**, flush recessed matte-black silicone desk pad (`1.0 mm` desk gap), and a `2.2 mm` smoky-translucent polycarbonate **Diffuser Rim** (`78.8 × 38.8 mm`, `0.6 mm` inset reveal) matching **OwO Terminal**'s underglow profile.
+- **Zero-cable docked silhouette:** Exact `80.0 mm` width, `20.0 mm` deck height, `0.50 mm` chamfer angle, and **Diffuser Rim** alignment mate flush against **OwO Terminal**'s front docking face so the docked pair reads as one continuous `2×3` (`80.0 × 120.0 × 76.0 mm`) studless LEGO cyberdeck.
 
 ### 7.2 Dual-Mode Connectivity (Snap-On + Standalone)
 
-- **Snap-on docked mode (zero cables):** Rear-mounted flush 4-pin gold-plated pogo contact pads (`5V`, `D-`, `D+`, `GND`) flanked by recessed N52 alignment magnets snap onto **OwO Terminal**'s front Hub Port 4 **Magnetic Pogo Dock**.
-- **Standalone detached mode:** Dedicated rear USB-C receptacle (with `5.1 kΩ` CC pulldowns and `ST USBLC6-2SC6` ESD protection) lets **OwO Pad** run independently anywhere on the desk as a standalone 3-key USB HID keypad.
-- **Safe source arbitration:** Power and USB data paths between the rear pogo pads and rear USB-C port must prevent back-feeding and stub reflections when switching modes (exact circuit defined in `docs/research/owo-pad-architecture.md`).
+- **Snap-on docked mode (zero cables):** Rear-mounted flush 4-pin gold-plated `Mill-Max 399` pogo contact pads (`X = 0.0 mm, Z = 14.8 mm`; `5V`, `D-`, `D+`, `GND`) flanked by opposite-pole keyed `Ø6.0 × 3.0 mm` N52 alignment magnets (`X = ±16.5 mm, Z = 14.8 mm`; Pad `S`-Left / `N`-Right) snap onto **OwO Terminal**'s front Hub Port 4 **Magnetic Pogo Dock**.
+- **Standalone detached mode:** Dedicated rear `GCT USB4105-GF-A` USB-C receptacle (`X = -26.0 mm, Z = 10.0 mm`, with `5.1 kΩ` CC pulldowns and `ST USBLC6-2SC6` ESD protection) lets **OwO Pad** run independently anywhere on the desk as a standalone 3-key USB HID keypad.
+- **Safe source arbitration:** Power and USB data paths between the rear pogo pads and rear USB-C port prevent back-feeding and stub reflections when switching modes via `TI TPS2116DRLR` + `TI TS3USB221ARSER` (`docs/research/owo-pad-architecture.md`).
 
 ### 7.3 Switches, Hot-Swap & Acoustics
 

@@ -1,5 +1,7 @@
 # OwO Step-by-Step Hardware Blowouts (`R1` & `R2`)
 
+> **🏆 Locked Winner (`ADR-0009`, `#19`):** **[`R1` LEGO-Proportioned `2×2` Cyberdeck Wedge Pro + `2×1` OwO Pad](./r01-lego-wedge-pro/)** (`80.0 × 80.0 × 76.0 mm` `45.0°` Terminal + `80.0 × 40.0 × 20.0 mm` Pad → exact `2×3` `80.0 × 120.0 mm` · `~12–15 min/unit` zero-solder assembly · `29` unique parts / `49` pcs · `~160–168 cm³` `DMA45-4` + `DMA58-PR` · `9.2 / 10` PCBWay 3-axis CNC · complete 6-stage blowout & [`ASSEMBLY.md`](./r01-lego-wedge-pro/ASSEMBLY.md) · [`ADR-0009`](../adr/0009-lego-wedge-pro-and-2x1-owo-pad.md)).
+
 Complete 6-stage exploded-view Blender 5.2.1 LTS (`Cycles METAL` GPU, `64` samples + OpenImageDenoise, `AgX - Medium High Contrast`) assembly guides for the two top-ranked detachable production finalists: **`R1` Cyberdeck Wedge Pro** (`#17`) and **`R2` Slim Flatscreen Studio Pedestal Pro** (`#18`).
 
 Both architectures use **zero soldering during final assembly** (all SMT parts arrive PCBWay turnkey-populated; hand assembly uses only Torx fasteners, `JST-PH`/`JST-GH`, `Hirose FH35C` ZIF, hot-swap MX sockets, and EPDM/Poron seals) and pair with the identical zero-cable magnetic-pogo **`OwO Pad`** (`RP2040` + `TPS2116` + `TS3USB221A` + `3× TTC Silent Bluish White V2`).

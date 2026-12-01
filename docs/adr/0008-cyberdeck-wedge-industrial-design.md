@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0009
 ---
 
 # Cyberdeck Wedge Industrial Design (`02-cyberdeck-wedge`)
