@@ -1,12 +1,13 @@
-"""Top-level 2x1 OwO Pad Blender scene builder, BOM manifest generator & GLB exporter.
+"""Top-level 2x1 OwO Pad Blender scene builder, Inspector manifest generator & GLB exporter.
 
 Usage (headless Blender 5.2.1 LTS):
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \\
-        --python hardware/blender/owo-pad/build_owo_pad.py -- \\
-        --manifest docs/blender/owo-pad/component_manifest.json \\
+        --python-exit-code 1 --python hardware/blender/owo-pad/build_owo_pad.py -- \\
+        --manifest hardware/blender/owo-pad/exports/components_manifest.json \\
         --export-glb hardware/blender/owo-pad/exports/owo_pad_components.glb
 """
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -22,7 +23,20 @@ from components_pad_mechanical import build_pad_mechanical_components
 from components_pad_pcb_ics import build_pad_pcb_components
 from fusion_import_bridge import apply_fusion_overrides
 from pad_datums import (
+    BODY_WIDTH_MM,
     MM,
+    PAD_DEPTH_MM,
+    PAD_HEIGHT_MM,
+    PAD_KEYCAP_BASE_Z_MM,
+    PAD_KEYCAP_HEIGHT_MM,
+    PAD_USBC_X_MM,
+    PAD_USBC_Z_MM,
+    POGO_PIN_COUNT,
+    Z_DIFFUSER_BOT_MM,
+    Z_DIFFUSER_TOP_MM,
+    Z_PCB_BOT_MM,
+    Z_PCB_TOP_MM,
+    Z_POGO_CENTER_MM,
     create_studio_materials,
     get_or_create_collection,
 )
@@ -33,11 +47,7 @@ def build_owo_pad_scene(
     parent_collection=None,
     fusion_exports_dir=None,
 ):
-    """Build the complete 2x1 OwO Pad with 100% individual named components.
-
-    Returns a dictionary containing root collection, materials, ordered object
-    registry, and any applied Fusion CAD overrides.
-    """
+    """Build the complete 2x1 OwO Pad with 100% individual named components."""
     if mats is None:
         mats = create_studio_materials()
 
@@ -72,25 +82,30 @@ def _object_world_bbox_mm(obj):
     }
 
 
-def export_component_manifest(pad_scene, out_path):
-    """Write a deterministic JSON manifest listing every individual Pad component, SKU & bbox."""
+def export_components_manifest(objects_dict, out_path, assembly_name="OwO Pad (2x1)", envelope_mm=None):
+    """Write deterministic JSON manifest for 3D Inspector (`inspector-3d.html`) & BOM audit."""
     bpy.context.view_layer.update()
     components = []
     collection_counts = {}
     unique_mpns = set()
 
-    for name in sorted(pad_scene["objects"].keys()):
-        obj = pad_scene["objects"][name]
+    for name in sorted(objects_dict.keys()):
+        obj = objects_dict[name]
         coll_name = obj.users_collection[0].name if obj.users_collection else "Unassigned"
         collection_counts[coll_name] = collection_counts.get(coll_name, 0) + 1
         mpn = str(obj.get("bom_mpn", "UNKNOWN"))
         unique_mpns.add(mpn)
         entry = {
             "object_name": name,
-            "collection": coll_name,
+            "designator": str(obj.get("designator", "")),
+            "verbose_name": str(obj.get("verbose_name", name.replace("_", " "))),
+            "mpn": mpn,
             "bom_mpn": mpn,
-            "bom_category": str(obj.get("bom_category", "unknown")),
-            "geometry_source": str(obj.get("geometry_source", "procedural_adr0011")),
+            "value_or_spec": str(obj.get("value_or_spec", "")),
+            "subsystem": str(obj.get("subsystem", assembly_name)),
+            "category": str(obj.get("bom_category", "unknown")),
+            "collection": coll_name,
+            "geometry_source": str(obj.get("geometry_source", "procedural_adr0012")),
             "vertex_count": len(obj.data.vertices),
             "material_slots": [m.name for m in obj.data.materials if m is not None],
             "bbox": _object_world_bbox_mm(obj),
@@ -102,14 +117,16 @@ def export_component_manifest(pad_scene, out_path):
         components.append(entry)
 
     manifest = {
-        "schema": "owo-pad-component-manifest-v1",
-        "adr": "ADR-0011",
-        "envelope_mm": [78.0, 40.0, 20.0],
-        "keycap_top_z_mm": 28.80,
-        "pcb_z_range_mm": [7.30, 8.90],
-        "diffuser_rim_z_range_mm": [4.50, 6.70],
-        "pogo_z_mm": 11.44,
-        "rear_usbc_xz_mm": [-27.50, 10.00],
+        "schema": "owo-components-manifest-v2",
+        "assembly": assembly_name,
+        "adr": "ADR-0011 + ADR-0012",
+        "envelope_mm": envelope_mm or [BODY_WIDTH_MM, PAD_DEPTH_MM, PAD_HEIGHT_MM],
+        "keycap_top_z_mm": round(PAD_KEYCAP_BASE_Z_MM + PAD_KEYCAP_HEIGHT_MM, 2),
+        "pcb_z_range_mm": [Z_PCB_BOT_MM, Z_PCB_TOP_MM],
+        "diffuser_rim_z_range_mm": [Z_DIFFUSER_BOT_MM, Z_DIFFUSER_TOP_MM],
+        "pogo_z_mm": Z_POGO_CENTER_MM,
+        "pogo_pin_count": POGO_PIN_COUNT,
+        "rear_usbc_xz_mm": [PAD_USBC_X_MM, PAD_USBC_Z_MM],
         "total_component_count": len(components),
         "unique_bom_mpn_count": len(unique_mpns),
         "collection_counts": collection_counts,
@@ -121,55 +138,57 @@ def export_component_manifest(pad_scene, out_path):
     return manifest
 
 
+def export_component_manifest(pad_scene, out_path):
+    """Convenience wrapper exporting the OwO Pad components manifest."""
+    return export_components_manifest(pad_scene["objects"], out_path)
+
+
 def export_scene_glb(objects_to_export, glb_path):
     """Export the specified component mesh objects cleanly to a binary glTF (.glb) file."""
     target = Path(glb_path)
     target.parent.mkdir(parents=True, exist_ok=True)
+    saved_vis = {}
     bpy.ops.object.select_all(action="DESELECT")
-    for obj in objects_to_export:
-        if obj.type == "MESH":
-            obj.hide_viewport = False
-            obj.select_set(True)
-    bpy.ops.export_scene.gltf(
-        filepath=str(target),
-        export_format="GLB",
-        use_selection=True,
-        export_apply=True,
-        export_materials="EXPORT",
-        export_yup=True,
-    )
+    try:
+        for obj in objects_to_export:
+            if obj.type == "MESH":
+                saved_vis[obj.name] = obj.hide_viewport
+                obj.hide_viewport = False
+                obj.select_set(True)
+        bpy.ops.export_scene.gltf(
+            filepath=str(target),
+            export_format="GLB",
+            use_selection=True,
+            export_apply=True,
+            export_materials="EXPORT",
+            export_yup=True,
+        )
+    finally:
+        for obj in objects_to_export:
+            if obj.name in saved_vis:
+                obj.hide_viewport = saved_vis[obj.name]
     return target
 
 
 def _parse_cli_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    opts = {"manifest": None, "export_glb": None, "fusion_dir": None}
-    i = 0
-    while i < len(argv):
-        if argv[i] == "--manifest" and i + 1 < len(argv):
-            opts["manifest"] = argv[i + 1]
-            i += 2
-        elif argv[i] == "--export-glb" and i + 1 < len(argv):
-            opts["export_glb"] = argv[i + 1]
-            i += 2
-        elif argv[i] == "--fusion-dir" and i + 1 < len(argv):
-            opts["fusion_dir"] = argv[i + 1]
-            i += 2
-        else:
-            i += 1
-    return opts
+    parser = argparse.ArgumentParser(description="Build 2x1 OwO Pad Blender scene & export manifest/GLB.")
+    parser.add_argument("--manifest", default=None, help="Output path for components_manifest.json")
+    parser.add_argument("--export-glb", default=None, help="Output path for binary glTF (.glb)")
+    parser.add_argument("--fusion-dir", default=None, help="Optional Fusion 360 export directory")
+    return parser.parse_args(argv)
 
 
 def main():
-    opts = _parse_cli_args()
+    args = _parse_cli_args()
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    pad_scene = build_owo_pad_scene(fusion_exports_dir=opts["fusion_dir"])
-    if opts["manifest"]:
-        manifest = export_component_manifest(pad_scene, opts["manifest"])
-        print(f"[Manifest] Wrote {manifest['total_component_count']} components -> {opts['manifest']}")
-    if opts["export_glb"]:
-        export_scene_glb(pad_scene["objects"].values(), opts["export_glb"])
-        print(f"[GLB] Exported OwO Pad -> {opts['export_glb']}")
+    pad_scene = build_owo_pad_scene(fusion_exports_dir=args.fusion_dir)
+    if args.manifest:
+        manifest = export_component_manifest(pad_scene, args.manifest)
+        print(f"[Manifest] Wrote {manifest['total_component_count']} components -> {args.manifest}")
+    if args.export_glb:
+        export_scene_glb(pad_scene["objects"].values(), args.export_glb)
+        print(f"[GLB] Exported OwO Pad -> {args.export_glb}")
 
 
 if __name__ == "__main__":

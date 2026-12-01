@@ -3,13 +3,15 @@
 Renders 5 crisp engineering views to `docs/blender/owo-pad/`:
   1. 01-pad-assembled-hero.png      - Assembled 2x1 OwO Pad front-left 3/4 hero
   2. 02-pad-full-blowout.png        - Full mechanical + PCB component blowout
-  3. 03-pad-pcb-ic-blowout.png      - Macro 72.0 x 34.5 mm PCB IC-level blowout
+  3. 03-pad-pcb-ic-blowout.png      - Macro 72.0 x 34.5 mm PCB IC-level blowout w/ laser designators
   4. 04-docked-system-assembled.png - Docked Terminal V3 + OwO Pad (78x107x50 mm)
   5. 05-docked-system-blowout.png   - Full docked system blowout w/ coplanar plinth guides
 
-Also exports component manifest JSON & GLB assets when `--export-assets` is passed.
+Pass `--export-assets` to also regenerate component-level `.glb` files and
+`components_manifest.json` files alongside the renders.
 """
 
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -36,15 +38,22 @@ from build_docked_system import (
     apply_docked_system_blowout,
     build_docked_system_scene,
 )
-from build_owo_pad import export_component_manifest, export_scene_glb
+from build_owo_pad import (
+    export_component_manifest,
+    export_components_manifest,
+    export_scene_glb,
+)
 from pad_datums import (
+    BODY_WIDTH_MM,
     MAGNET_X_MM,
-    MAGNET_Z_MM,
     MM,
     PAD_CENTER_Y_MM,
+    PAD_DEPTH_MM,
     PAD_KEY_XS_MM,
     PAD_SCREW_XY_MM,
     PAD_Y_KEYS_MM,
+    TERM_DEPTH_MM,
+    TERM_HEIGHT_MM,
     Z_POGO_CENTER_MM,
     get_or_create_collection,
     link_object_to_collection,
@@ -53,11 +62,11 @@ from pad_datums import (
 
 def _build_studio_floor(mats, studio_coll):
     bm = bmesh.new()
-    s = 2.6
-    v0 = bm.verts.new((-s, -s, 0.0))
-    v1 = bm.verts.new((+s, -s, 0.0))
-    v2 = bm.verts.new((+s, +s, 0.0))
-    v3 = bm.verts.new((-s, +s, 0.0))
+    span = 2.6
+    v0 = bm.verts.new((-span, -span, 0.0))
+    v1 = bm.verts.new((+span, -span, 0.0))
+    v2 = bm.verts.new((+span, +span, 0.0))
+    v3 = bm.verts.new((-span, +span, 0.0))
     bm.faces.new((v0, v1, v2, v3))
     mesh = bpy.data.meshes.new("Studio_Floor_Grid_Plane")
     bm.to_mesh(mesh)
@@ -68,20 +77,20 @@ def _build_studio_floor(mats, studio_coll):
 
 
 def _add_area_light(name, loc_mm, target_mm, energy, sx_mm, sy_mm, color, spread_deg, studio_coll):
-    ldata = bpy.data.lights.new(name, type="AREA")
-    ldata.shape = "RECTANGLE"
-    ldata.energy = energy
-    ldata.size = sx_mm * MM
-    ldata.size_y = sy_mm * MM
-    ldata.color = color
-    if hasattr(ldata, "spread"):
-        ldata.spread = math.radians(spread_deg)
-    lobj = bpy.data.objects.new(name, ldata)
-    link_object_to_collection(lobj, studio_coll)
-    lobj.location = Vector((loc_mm[0] * MM, loc_mm[1] * MM, loc_mm[2] * MM))
-    direction = Vector((target_mm[0] * MM, target_mm[1] * MM, target_mm[2] * MM)) - lobj.location
-    lobj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
-    return lobj
+    light_data = bpy.data.lights.new(name, type="AREA")
+    light_data.shape = "RECTANGLE"
+    light_data.energy = energy
+    light_data.size = sx_mm * MM
+    light_data.size_y = sy_mm * MM
+    light_data.color = color
+    if hasattr(light_data, "spread"):
+        light_data.spread = math.radians(spread_deg)
+    light_obj = bpy.data.objects.new(name, light_data)
+    link_object_to_collection(light_obj, studio_coll)
+    light_obj.location = Vector((loc_mm[0] * MM, loc_mm[1] * MM, loc_mm[2] * MM))
+    direction = Vector((target_mm[0] * MM, target_mm[1] * MM, target_mm[2] * MM)) - light_obj.location
+    light_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    return light_obj
 
 
 def _setup_studio_lighting(scene, studio_coll):
@@ -117,10 +126,11 @@ def _configure_cycles_metal(scene, samples=48, width=1280, height=720, exposure=
     scene.cycles.use_adaptive_sampling = True
     scene.cycles.adaptive_threshold = 0.02
     scene.cycles.use_denoising = True
-    try:
-        scene.cycles.denoiser = "OPENIMAGEDENOISE"
-    except Exception:
-        pass
+    if hasattr(scene.cycles, "denoiser"):
+        try:
+            scene.cycles.denoiser = "OPENIMAGEDENOISE"
+        except TypeError as exc:
+            print(f"[Cycles] OPENIMAGEDENOISE unavailable, using default denoiser ({exc})")
     scene.cycles.max_bounces = 8
     scene.cycles.diffuse_bounces = 4
     scene.cycles.glossy_bounces = 4
@@ -158,11 +168,11 @@ def _configure_cycles_metal(scene, samples=48, width=1280, height=720, exposure=
 
 
 def _create_camera(scene, studio_coll):
-    cdata = bpy.data.cameras.new("OwO_Studio_Camera")
-    cdata.sensor_width = 36.0
-    cdata.clip_start = 0.005
-    cdata.clip_end = 25.0
-    cam = bpy.data.objects.new("OwO_Studio_Camera", cdata)
+    cam_data = bpy.data.cameras.new("OwO_Studio_Camera")
+    cam_data.sensor_width = 36.0
+    cam_data.clip_start = 0.005
+    cam_data.clip_end = 25.0
+    cam = bpy.data.objects.new("OwO_Studio_Camera", cam_data)
     link_object_to_collection(cam, studio_coll)
     scene.camera = cam
     return cam
@@ -190,8 +200,8 @@ def _add_dashed_guide(name, p0_mm, p1_mm, diam_mm, dash_mm, gap_mm, mat, guide_c
     total_len = delta.length
     if total_len < 1.0:
         return
-    u = delta / total_len
-    rot_m = Vector((0.0, 0.0, 1.0)).rotation_difference(u).to_matrix().to_4x4()
+    unit = delta / total_len
+    rot_m = Vector((0.0, 0.0, 1.0)).rotation_difference(unit).to_matrix().to_4x4()
 
     bm = bmesh.new()
     dist = 0.0
@@ -200,7 +210,7 @@ def _add_dashed_guide(name, p0_mm, p1_mm, diam_mm, dash_mm, gap_mm, mat, guide_c
         seg = min(dash_mm, total_len - dist)
         if seg < 0.4:
             break
-        mid = v0 + u * (dist + seg * 0.5)
+        mid = v0 + unit * (dist + seg * 0.5)
         ret = bmesh.ops.create_cone(
             bm, cap_ends=True, cap_tris=False, segments=8,
             radius1=diam_mm * 0.5 * MM, radius2=diam_mm * 0.5 * MM, depth=seg * MM,
@@ -216,6 +226,13 @@ def _add_dashed_guide(name, p0_mm, p1_mm, diam_mm, dash_mm, gap_mm, mat, guide_c
     link_object_to_collection(obj, guide_coll)
 
 
+def _set_primary_material(obj, mat):
+    if len(obj.data.materials) == 0:
+        obj.data.materials.append(mat)
+    else:
+        obj.data.materials[0] = mat
+
+
 def _set_terminal_visible(docked, visible):
     for obj in docked["terminal"]["objects"].values():
         set_object_visible(obj, visible)
@@ -223,78 +240,70 @@ def _set_terminal_visible(docked, visible):
 
 def _parse_cli_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    opts = {
-        "samples": 48,
-        "width": 1280,
-        "height": 720,
-        "out_dir": str(REPO_ROOT / "docs" / "blender" / "owo-pad"),
-        "only": None,
-        "export_assets": True,
-        "fusion_dir": None,
-    }
-    i = 0
-    while i < len(argv):
-        if argv[i] == "--samples" and i + 1 < len(argv):
-            opts["samples"] = int(argv[i + 1])
-            i += 2
-        elif argv[i] == "--out-dir" and i + 1 < len(argv):
-            opts["out_dir"] = argv[i + 1]
-            i += 2
-        elif argv[i] == "--only" and i + 1 < len(argv):
-            opts["only"] = set(argv[i + 1].split(","))
-            i += 2
-        elif argv[i] == "--fusion-dir" and i + 1 < len(argv):
-            opts["fusion_dir"] = argv[i + 1]
-            i += 2
-        elif argv[i] == "--no-export-assets":
-            opts["export_assets"] = False
-            i += 1
-        else:
-            i += 1
-    return opts
+    parser = argparse.ArgumentParser(description="Render OwO Pad & Docked System Cycles Metal views.")
+    parser.add_argument("--samples", type=int, default=48, help="Cycles samples per pixel")
+    parser.add_argument("--width", type=int, default=1280, help="Render width in pixels")
+    parser.add_argument("--height", type=int, default=720, help="Render height in pixels")
+    parser.add_argument("--out-dir", default=str(REPO_ROOT / "docs" / "blender" / "owo-pad"), help="Output directory for PNG renders")
+    parser.add_argument("--only", default=None, help="Comma-separated shot numbers to render (e.g. 1,3,5)")
+    parser.add_argument("--fusion-dir", default=None, help="Optional Fusion 360 export override directory")
+    parser.add_argument("--export-assets", action="store_true", help="Export GLB files & components_manifest.json alongside renders")
+    return parser.parse_args(argv)
 
 
 def main():
-    opts = _parse_cli_args()
-    out_dir = Path(opts["out_dir"])
+    args = _parse_cli_args()
+    out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    only = set(args.only.split(",")) if args.only else None
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    docked = build_docked_system_scene(fusion_exports_dir=opts["fusion_dir"])
+    docked = build_docked_system_scene(fusion_exports_dir=args.fusion_dir)
     mats = docked["materials"]
 
-    # Export manifest + clean component-level .glb files in assembled state first
     apply_docked_assembled(docked)
-    if opts["export_assets"]:
-        manifest_path = out_dir / "component_manifest.json"
-        manifest = export_component_manifest(docked["pad"], manifest_path)
-        print(f"[Manifest] {manifest['total_component_count']} OwO Pad components -> {manifest_path}")
+    if args.export_assets:
+        pad_exports_dir = REPO_ROOT / "hardware" / "blender" / "owo-pad" / "exports"
+        docked_exports_dir = REPO_ROOT / "hardware" / "blender" / "docked" / "exports"
+        all_docked_dict = {**docked["pad"]["objects"], **docked["terminal"]["objects"]}
 
-        pad_glb = REPO_ROOT / "hardware" / "blender" / "owo-pad" / "exports" / "owo_pad_components.glb"
+        pad_manifest = export_component_manifest(docked["pad"], pad_exports_dir / "components_manifest.json")
+        export_component_manifest(docked["pad"], out_dir / "component_manifest.json")
+        print(f"[Manifest] {pad_manifest['total_component_count']} OwO Pad components -> {pad_exports_dir / 'components_manifest.json'}")
+
+        docked_manifest = export_components_manifest(
+            all_docked_dict,
+            docked_exports_dir / "components_manifest.json",
+            assembly_name="OwO Docked System (Terminal S1-Audio V3 + 2x1 OwO Pad)",
+            envelope_mm=[BODY_WIDTH_MM, PAD_DEPTH_MM + TERM_DEPTH_MM, TERM_HEIGHT_MM],
+        )
+        print(f"[Manifest] {docked_manifest['total_component_count']} Docked components -> {docked_exports_dir / 'components_manifest.json'}")
+
+        pad_glb = pad_exports_dir / "owo_pad_components.glb"
         export_scene_glb(docked["pad"]["objects"].values(), pad_glb)
         print(f"[GLB] OwO Pad -> {pad_glb}")
 
-        docked_glb = REPO_ROOT / "hardware" / "blender" / "docked" / "exports" / "owo_docked_system_components.glb"
-        all_docked = list(docked["pad"]["objects"].values()) + list(docked["terminal"]["objects"].values())
-        export_scene_glb(all_docked, docked_glb)
+        docked_glb = docked_exports_dir / "owo_docked_system_components.glb"
+        export_scene_glb(all_docked_dict.values(), docked_glb)
         print(f"[GLB] Docked System -> {docked_glb}")
 
     studio_coll = get_or_create_collection("Studio_Environment")
     guide_coll = get_or_create_collection("Explosion_Guide_Rods", studio_coll)
     floor_obj = _build_studio_floor(mats, studio_coll)
     _setup_studio_lighting(scene, studio_coll)
-    _configure_cycles_metal(scene, samples=opts["samples"], width=opts["width"], height=opts["height"])
+    _configure_cycles_metal(scene, samples=args.samples, width=args.width, height=args.height)
     cam = _create_camera(scene, studio_coll)
 
-    only = opts["only"]
+    pad_diffuser = docked["pad"]["objects"]["OwO_Pad_Diffuser_Rim_Polycarbonate"]
+    term_diffuser = docked["terminal"]["diffuser"]
 
     # 1. Pad Assembled Hero
     if only is None or "1" in only:
         _clear_collection(guide_coll)
         apply_pad_assembled(docked["pad"], base_shift_xyz_mm=(0.0, -PAD_CENTER_Y_MM, 0.0))
         _set_terminal_visible(docked, False)
-        docked["pad"]["objects"]["OwO_Pad_Diffuser_Rim_Polycarbonate"].data.materials[0] = mats["diffuser_glow"]
+        _set_primary_material(pad_diffuser, mats["diffuser_glow"])
         floor_obj.location.z = 0.0
         _aim_camera(cam, (-145.0, -118.0, 96.0), (0.0, 0.0, 14.0), lens_mm=62.0)
         scene.render.filepath = str(out_dir / "01-pad-assembled-hero.png")
@@ -306,18 +315,18 @@ def main():
         _clear_collection(guide_coll)
         apply_pad_full_blowout(docked["pad"], base_shift_xyz_mm=(0.0, -PAD_CENTER_Y_MM, 0.0))
         _set_terminal_visible(docked, False)
-        docked["pad"]["objects"]["OwO_Pad_Diffuser_Rim_Polycarbonate"].data.materials[0] = mats["diffuser"]
+        _set_primary_material(pad_diffuser, mats["diffuser"])
         floor_obj.location.z = -18.0 * MM
         for tag, sx, sy in PAD_SCREW_XY_MM:
-            _add_dashed_guide(f"Guide_PadScrew_{tag}", (sx, sy - PAD_CENTER_Y_MM, -13.0), (sx, sy - PAD_CENTER_Y_MM, 174.0), 0.40, 3.6, 3.2, mats["guide_brass"], guide_coll)
+            _add_dashed_guide(f"Guide_PadScrew_{tag}", (sx, sy - PAD_CENTER_Y_MM, -13.0), (sx, sy - PAD_CENTER_Y_MM, 176.0), 0.40, 3.6, 3.2, mats["guide_brass"], guide_coll)
         for idx, kx in enumerate(PAD_KEY_XS_MM):
-            _add_dashed_guide(f"Guide_PadKey_{idx}", (kx, PAD_Y_KEYS_MM - PAD_CENTER_Y_MM, 50.0), (kx, PAD_Y_KEYS_MM - PAD_CENTER_Y_MM, 210.0), 0.36, 3.0, 2.8, mats["guide_cyan"], guide_coll)
+            _add_dashed_guide(f"Guide_PadKey_{idx}", (kx, PAD_Y_KEYS_MM - PAD_CENTER_Y_MM, 50.0), (kx, PAD_Y_KEYS_MM - PAD_CENTER_Y_MM, 212.0), 0.36, 3.0, 2.8, mats["guide_cyan"], guide_coll)
         _aim_camera(cam, (-430.0, 360.0, 325.0), (0.0, 6.0, 102.0), lens_mm=46.0)
         scene.render.filepath = str(out_dir / "02-pad-full-blowout.png")
         print(f"[Render 2/5] {scene.render.filepath}")
         bpy.ops.render.render(write_still=True)
 
-    # 3. Pad PCB IC-Level Macro Blowout
+    # 3. Pad PCB IC-Level Macro Blowout (showing laser-marked U1-U8, J1-J2, Y1, SW1-SW3, LED1-LED7, R/C)
     if only is None or "3" in only:
         _clear_collection(guide_coll)
         apply_pad_pcb_ic_blowout(docked["pad"], base_shift_xyz_mm=(0.0, -PAD_CENTER_Y_MM, 0.0))
@@ -325,19 +334,19 @@ def main():
         floor_obj.location.z = -18.0 * MM
         for idx, kx in enumerate(PAD_KEY_XS_MM):
             _add_dashed_guide(f"Guide_Kailh_{idx}", (kx, PAD_Y_KEYS_MM + 3.8 - PAD_CENTER_Y_MM, -8.5), (kx, PAD_Y_KEYS_MM + 3.8 - PAD_CENTER_Y_MM, 7.5), 0.28, 1.8, 1.6, mats["guide_brass"], guide_coll)
-        for x_ic, y_ic, tag in ((+12.5, -7.8, "RP2040"), (+24.2, -7.8, "Flash"), (-11.5, -8.5, "TPS2116"), (-17.5, -8.5, "TS3USB")):
+        for x_ic, y_ic, tag in ((+12.5, -7.8, "RP2040"), (+26.5, -8.5, "Flash"), (-11.5, -8.8, "TPS2116"), (-17.5, -8.8, "TS3USB")):
             _add_dashed_guide(f"Guide_IC_{tag}", (x_ic, y_ic - PAD_CENTER_Y_MM, 9.0), (x_ic, y_ic - PAD_CENTER_Y_MM, 23.5), 0.24, 1.6, 1.5, mats["guide_cyan"], guide_coll)
-        _aim_camera(cam, (-126.0, 122.0, 56.0), (0.0, 2.0, 8.0), lens_mm=62.0)
+        _aim_camera(cam, (-118.0, 128.0, 72.0), (1.0, 2.0, 9.0), lens_mm=62.0)
         scene.render.filepath = str(out_dir / "03-pad-pcb-ic-blowout.png")
         print(f"[Render 3/5] {scene.render.filepath}")
         bpy.ops.render.render(write_still=True)
 
-    # 4. Combined Docked System Assembled (78.0 x 107.0 x 50.0 mm, coplanar Z = 4.5-6.7 mm RGB bar!)
+    # 4. Combined Docked System Assembled (78.0 x 107.0 x 50.0 mm, coplanar Z = 4.5-6.7 mm RGB bar)
     if only is None or "4" in only:
         _clear_collection(guide_coll)
         apply_docked_assembled(docked)
-        docked["pad"]["objects"]["OwO_Pad_Diffuser_Rim_Polycarbonate"].data.materials[0] = mats["diffuser_glow"]
-        docked["terminal"]["diffuser"].data.materials[0] = mats["diffuser_glow"]
+        _set_primary_material(pad_diffuser, mats["diffuser_glow"])
+        _set_primary_material(term_diffuser, mats["diffuser_glow"])
         floor_obj.location.z = 0.0
         _aim_camera(cam, (-235.0, -162.0, 118.0), (0.0, 12.0, 22.0), lens_mm=56.0)
         scene.render.filepath = str(out_dir / "04-docked-system-assembled.png")
@@ -349,12 +358,12 @@ def main():
         _clear_collection(guide_coll)
         pad_gap = 72.0
         apply_docked_system_blowout(docked, pad_forward_gap_mm=pad_gap)
-        docked["pad"]["objects"]["OwO_Pad_Diffuser_Rim_Polycarbonate"].data.materials[0] = mats["diffuser"]
-        docked["terminal"]["diffuser"].data.materials[0] = mats["diffuser"]
+        _set_primary_material(pad_diffuser, mats["diffuser"])
+        _set_primary_material(term_diffuser, mats["diffuser"])
         floor_obj.location.z = -18.0 * MM
         for mx, tag in ((-MAGNET_X_MM, "L"), (+MAGNET_X_MM, "R")):
-            _add_dashed_guide(f"Guide_DockMag_{tag}", (mx, -pad_gap + 14.0, 180.0), (mx, -12.0, 132.0), 0.46, 3.2, 2.8, mats["guide_cyan"], guide_coll)
-        _add_dashed_guide("Guide_DockPogo", (0.0, -pad_gap + 12.0, Z_POGO_CENTER_MM + 86.0), (0.0, -12.0, Z_POGO_CENTER_MM + 64.0), 0.42, 2.8, 2.6, mats["guide_brass"], guide_coll)
+            _add_dashed_guide(f"Guide_DockMag_{tag}", (mx, -pad_gap + 14.0, 182.0), (mx, -12.0, 132.0), 0.46, 3.2, 2.8, mats["guide_cyan"], guide_coll)
+        _add_dashed_guide("Guide_DockPogo", (0.0, -pad_gap + 12.0, Z_POGO_CENTER_MM + 88.0), (0.0, -12.0, Z_POGO_CENTER_MM + 64.0), 0.42, 2.8, 2.6, mats["guide_brass"], guide_coll)
         _aim_camera(cam, (-515.0, -430.0, 345.0), (0.0, -24.0, 96.0), lens_mm=53.0)
         scene.render.filepath = str(out_dir / "05-docked-system-blowout.png")
         print(f"[Render 5/5] {scene.render.filepath}")

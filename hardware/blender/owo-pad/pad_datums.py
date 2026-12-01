@@ -1,4 +1,4 @@
-"""Locked ADR-0011 dimensional datums, materials, and multi-material BMesh builders for OwO Pad.
+"""Locked ADR-0011 / ADR-0012 dimensional datums, materials, and BMesh builders for OwO Pad.
 
 All geometric coordinates are authored in millimeters (Z-up right-handed world frame:
 X in [-39.0, +39.0], Y = 0.0 at flush Terminal-to-Pad dock seam, Z = 0.0 on desk)
@@ -8,7 +8,9 @@ and converted to Blender meters via MM = 0.001.
 import math
 import os
 import struct
+import tempfile
 import zlib
+from pathlib import Path
 
 import bmesh
 import bpy
@@ -17,16 +19,15 @@ from mathutils import Euler, Matrix, Vector
 MM = 0.001
 
 # ---------------------------------------------------------------------------
-# Locked ADR-0011 Coplanar Plinth & 2x1 OwO Pad Datums (mm)
+# Locked ADR-0011 / ADR-0012 Coplanar Plinth & 2x1 OwO Pad Datums (mm)
 # ---------------------------------------------------------------------------
 
 BODY_WIDTH_MM = 78.0
 CORNER_RADIUS_MM = 1.80
 CNC_CHAMFER_MM = 0.50
 
-# Shared Coplanar Exterior Plinth Stack (Terminal V3 & OwO Pad identical!)
+# Shared Coplanar Exterior Plinth Stack (Terminal V3 & OwO Pad identical)
 Z_DESK_MM = 0.00
-Z_FOOT_TOP_MM = 1.00
 Z_FOOT_RECESS_TOP_MM = 1.45
 Z_BRASS_BOT_MM = 1.00
 Z_BRASS_TOP_MM = 4.50
@@ -38,7 +39,6 @@ DIFFUSER_INSET_MM = 0.60
 PAD_DEPTH_MM = 40.0
 PAD_HEIGHT_MM = 20.0
 PAD_CENTER_Y_MM = -PAD_DEPTH_MM * 0.5  # -20.0 mm (Y in [-40.0, 0.0])
-PAD_WALL_MM = 2.50
 PAD_KEY_WELL_W_MM = 59.0
 PAD_KEY_WELL_D_MM = 19.6
 PAD_Y_KEYS_MM = -22.50
@@ -46,13 +46,12 @@ PAD_KEY_PITCH_MM = 19.05
 PAD_KEY_XS_MM = (-PAD_KEY_PITCH_MM, 0.0, +PAD_KEY_PITCH_MM)
 PAD_BRASS_POCKET_FLOOR_Z_MM = 3.70
 
-# Co-leveled 4-Layer ENIG PCB Datum (Z = 7.30..8.90 mm on BOTH Pad and Terminal!)
-PCB_THICKNESS_MM = 1.60
+# Co-leveled 4-Layer ENIG PCB Datum (Z = 7.30..8.90 mm on BOTH Pad and Terminal)
 Z_PCB_BOT_MM = 7.30
 Z_PCB_TOP_MM = 8.90
 PAD_PCB_W_MM = 72.0
 PAD_PCB_D_MM = 34.5
-PAD_PCB_CENTER_Y_MM = -19.25  # Y in [-36.50, -2.00]
+PAD_PCB_CENTER_Y_MM = -19.50  # Y in [-36.75, -2.25] -> +0.25 mm clear of rear cavity wall Y=-2.00
 PAD_SCREW_XY_MM = [
     ("Front_Left", -33.0, -33.2),
     ("Front_Right", +33.0, -33.2),
@@ -68,18 +67,15 @@ PAD_FOAM_TOP_Z_MM = 12.35
 PAD_KEYCAP_BASE_Z_MM = 20.00
 PAD_KEYCAP_HEIGHT_MM = 8.80  # Top Z = 28.80 mm (center of ADR-0011 28.6..29.0 mm lock)
 
-# Magnetic Pogo Dock & Shifted Standalone Rear USB-C (ADR-0011 P0 Locks)
+# ADR-0012 5-Pin Magnetic Pogo Dock (5V, D-, D+, GND, POGO_DOCK_ID) & Shifted Rear USB-C
 Z_POGO_CENTER_MM = 11.44  # 8.90 + 2.54 mm direct-solder Mill-Max 399 / 829 centerline
-POGO_PIN_XS_MM = (-3.81, -1.27, +1.27, +3.81)
+POGO_PIN_COUNT = 5
+POGO_PIN_XS_MM = (-5.08, -2.54, 0.0, +2.54, +5.08)
 MAGNET_X_MM = 16.50
 MAGNET_Z_MM = 14.80
 MAGNET_DIAM_MM = 8.00
 MAGNET_THICK_MM = 3.00
 MAGNET_SKIN_MM = 0.50
-HALL_TRIGGER_X_MM = 28.00
-HALL_TRIGGER_Z_MM = 12.00
-HALL_TRIGGER_DIAM_MM = 4.00
-HALL_TRIGGER_THICK_MM = 2.00
 
 PAD_USBC_X_MM = -27.50  # >=2.12 mm solid aluminum web to left Ø8 mm magnet channel
 PAD_USBC_Z_MM = 10.00   # Locked ADR-0011 Pad standalone USB-C centerline
@@ -96,14 +92,25 @@ TERM_SLOPE_RAD = math.radians(TERM_SLOPE_DEG)
 TERM_SLOPE_RISE_MM = TERM_HEIGHT_MM - TERM_FRONT_WALL_H_MM  # 30.00 mm
 TERM_SLOPE_RUN_MM = TERM_SLOPE_RISE_MM / math.tan(TERM_SLOPE_RAD)  # 42.8444 mm
 TERM_SLOPE_LEN_MM = TERM_SLOPE_RISE_MM / math.sin(TERM_SLOPE_RAD)  # 52.3034 mm
-TERM_CROWN_DEPTH_MM = TERM_DEPTH_MM - TERM_SLOPE_RUN_MM  # 24.1556 mm
 TERM_RAMP_NORMAL = Vector((0.0, -math.sin(TERM_SLOPE_RAD), math.cos(TERM_SLOPE_RAD)))
-TERM_RAMP_TANGENT = Vector((0.0, math.cos(TERM_SLOPE_RAD), math.sin(TERM_SLOPE_RAD)))
-TERM_USBC_XS_MM = (-14.0, +14.0)
 TERM_USBC_Z_MM = 10.50
 TERM_PCB_W_MM = 70.0
 TERM_PCB_D_MM = 48.0
 TERM_PCB_CENTER_Y_MM = 30.0
+
+
+def get_owo_temp_dir(subdir=None):
+    """Return a portable temporary directory honoring OWO_TMP_DIR, TMPDIR, Tabletop, or system temp."""
+    env_override = os.environ.get("OWO_TMP_DIR") or os.environ.get("TMPDIR")
+    if env_override:
+        base = Path(env_override) / "owo-terminal"
+    elif Path("/Volumes/Tabletop/.tmp").is_dir():
+        base = Path("/Volumes/Tabletop/.tmp/owo-terminal")
+    else:
+        base = Path(tempfile.gettempdir()) / "owo-terminal"
+    target = base / subdir if subdir else base
+    target.mkdir(parents=True, exist_ok=True)
+    return target
 
 
 # ---------------------------------------------------------------------------
@@ -112,13 +119,13 @@ TERM_PCB_CENTER_Y_MM = 30.0
 
 def get_or_create_collection(name, parent_collection=None):
     """Return existing collection by name or create and link it under parent_collection."""
-    coll = bpy.data.collections.get(name)
-    if coll is None:
-        coll = bpy.data.collections.new(name)
+    collection = bpy.data.collections.get(name)
+    if collection is None:
+        collection = bpy.data.collections.new(name)
     target_parent = parent_collection if parent_collection is not None else bpy.context.scene.collection
-    if coll.name not in target_parent.children:
-        target_parent.children.link(coll)
-    return coll
+    if collection.name not in target_parent.children:
+        target_parent.children.link(collection)
+    return collection
 
 
 def link_object_to_collection(obj, collection):
@@ -135,13 +142,21 @@ def register_component(
     collection,
     bom_mpn,
     bom_category,
+    designator="",
+    verbose_name="",
+    value_or_spec="",
+    subsystem="OwO Pad",
     extra_props=None,
 ):
-    """Place object in its collection, record nominal transform & BOM metadata."""
+    """Place object in its collection, record nominal transform & BOM/inspector metadata."""
     link_object_to_collection(obj, collection)
     obj["bom_mpn"] = str(bom_mpn)
     obj["bom_category"] = str(bom_category)
-    obj["geometry_source"] = "procedural_adr0011"
+    obj["designator"] = str(designator)
+    obj["verbose_name"] = str(verbose_name or obj.name.replace("_", " "))
+    obj["value_or_spec"] = str(value_or_spec)
+    obj["subsystem"] = str(subsystem)
+    obj["geometry_source"] = "procedural_adr0012"
     obj["nominal_location_mm"] = [
         round(obj.location.x / MM, 4),
         round(obj.location.y / MM, 4),
@@ -152,6 +167,32 @@ def register_component(
             obj[key] = val
     registry[obj.name] = obj
     return obj
+
+
+# Ultra-lean geometric vector stroke font for laser-marked PCB reference designators
+# Each glyph maps to line segments ((x0, y0), (x1, y1)) in normalized [0..1] x [0..1] box
+_STROKE_GLYPHS = {
+    "0": [((0.1, 0.0), (0.9, 0.0)), ((0.9, 0.0), (0.9, 1.0)), ((0.9, 1.0), (0.1, 1.0)), ((0.1, 1.0), (0.1, 0.0))],
+    "1": [((0.5, 0.0), (0.5, 1.0)), ((0.2, 0.8), (0.5, 1.0)), ((0.2, 0.0), (0.8, 0.0))],
+    "2": [((0.1, 1.0), (0.9, 1.0)), ((0.9, 1.0), (0.9, 0.5)), ((0.9, 0.5), (0.1, 0.5)), ((0.1, 0.5), (0.1, 0.0)), ((0.1, 0.0), (0.9, 0.0))],
+    "3": [((0.1, 1.0), (0.9, 1.0)), ((0.9, 1.0), (0.9, 0.0)), ((0.1, 0.5), (0.9, 0.5)), ((0.1, 0.0), (0.9, 0.0))],
+    "4": [((0.1, 1.0), (0.1, 0.5)), ((0.1, 0.5), (0.9, 0.5)), ((0.9, 1.0), (0.9, 0.0))],
+    "5": [((0.9, 1.0), (0.1, 1.0)), ((0.1, 1.0), (0.1, 0.5)), ((0.1, 0.5), (0.9, 0.5)), ((0.9, 0.5), (0.9, 0.0)), ((0.9, 0.0), (0.1, 0.0))],
+    "6": [((0.9, 1.0), (0.1, 1.0)), ((0.1, 1.0), (0.1, 0.0)), ((0.1, 0.0), (0.9, 0.0)), ((0.9, 0.0), (0.9, 0.5)), ((0.9, 0.5), (0.1, 0.5))],
+    "7": [((0.1, 1.0), (0.9, 1.0)), ((0.9, 1.0), (0.4, 0.0))],
+    "8": [((0.1, 0.0), (0.9, 0.0)), ((0.9, 0.0), (0.9, 1.0)), ((0.9, 1.0), (0.1, 1.0)), ((0.1, 1.0), (0.1, 0.0)), ((0.1, 0.5), (0.9, 0.5))],
+    "9": [((0.1, 0.0), (0.9, 0.0)), ((0.9, 0.0), (0.9, 1.0)), ((0.9, 1.0), (0.1, 1.0)), ((0.1, 1.0), (0.1, 0.5)), ((0.1, 0.5), (0.9, 0.5))],
+    "C": [((0.9, 1.0), (0.1, 1.0)), ((0.1, 1.0), (0.1, 0.0)), ((0.1, 0.0), (0.9, 0.0))],
+    "D": [((0.1, 0.0), (0.1, 1.0)), ((0.1, 1.0), (0.7, 1.0)), ((0.7, 1.0), (0.9, 0.75)), ((0.9, 0.75), (0.9, 0.25)), ((0.9, 0.25), (0.7, 0.0)), ((0.7, 0.0), (0.1, 0.0))],
+    "E": [((0.9, 1.0), (0.1, 1.0)), ((0.1, 1.0), (0.1, 0.0)), ((0.1, 0.0), (0.9, 0.0)), ((0.1, 0.5), (0.75, 0.5))],
+    "J": [((0.2, 1.0), (0.9, 1.0)), ((0.7, 1.0), (0.7, 0.15)), ((0.7, 0.15), (0.4, 0.0)), ((0.4, 0.0), (0.1, 0.2))],
+    "L": [((0.1, 1.0), (0.1, 0.0)), ((0.1, 0.0), (0.9, 0.0))],
+    "R": [((0.1, 0.0), (0.1, 1.0)), ((0.1, 1.0), (0.85, 1.0)), ((0.85, 1.0), (0.85, 0.52)), ((0.85, 0.52), (0.1, 0.52)), ((0.45, 0.52), (0.9, 0.0))],
+    "S": [((0.9, 1.0), (0.1, 1.0)), ((0.1, 1.0), (0.1, 0.5)), ((0.1, 0.5), (0.9, 0.5)), ((0.9, 0.5), (0.9, 0.0)), ((0.9, 0.0), (0.1, 0.0))],
+    "U": [((0.1, 1.0), (0.1, 0.0)), ((0.1, 0.0), (0.9, 0.0)), ((0.9, 0.0), (0.9, 1.0))],
+    "W": [((0.05, 1.0), (0.25, 0.0)), ((0.25, 0.0), (0.5, 0.55)), ((0.5, 0.55), (0.75, 0.0)), ((0.75, 0.0), (0.95, 1.0))],
+    "Y": [((0.1, 1.0), (0.5, 0.5)), ((0.9, 1.0), (0.5, 0.5)), ((0.5, 0.5), (0.5, 0.0))],
+}
 
 
 # ---------------------------------------------------------------------------
@@ -206,6 +247,8 @@ class MultiMaterialMeshBuilder:
 
     def add_cylinder(self, diameter_mm, length_mm, axis="Z", offset_xyz_mm=(0.0, 0.0, 0.0), segs=24, bevel_mm=0.0, mat=None):
         """Append a cylinder oriented along X, Y, or Z in local millimeter coordinates."""
+        if axis not in ("X", "Y", "Z"):
+            raise ValueError(f"Unsupported cylinder axis '{axis}'; expected 'X', 'Y', or 'Z'")
         before_verts = set(self.bm.verts)
         ret = bmesh.ops.create_cone(
             self.bm, cap_ends=True, cap_tris=False, segments=segs,
@@ -268,6 +311,54 @@ class MultiMaterialMeshBuilder:
         if mat is not None:
             self._assign_mat(all_verts, mat)
 
+    def add_laser_designator(
+        self,
+        text,
+        center_xy_mm,
+        z_surface_mm,
+        max_width_mm,
+        max_height_mm,
+        mat,
+        facing_sign=1.0,
+        relief_mm=0.035,
+    ):
+        """Emboss crisp, low-poly laser-marked reference designator text onto a component face."""
+        clean = str(text).upper()
+        if not clean:
+            return
+        n_chars = len(clean)
+        char_aspect = 0.62
+        gap_ratio = 0.30
+        total_units = n_chars * char_aspect + max(0, n_chars - 1) * gap_ratio
+        char_h = min(max_height_mm, max_width_mm / max(0.1, total_units))
+        char_w = char_h * char_aspect
+        gap = char_h * gap_ratio
+        stroke_w = max(0.055, char_h * 0.16)
+        total_w = n_chars * char_w + max(0, n_chars - 1) * gap
+        x_cursor = center_xy_mm[0] - total_w * 0.5
+        y_base = center_xy_mm[1] - char_h * 0.5
+        z_mid = z_surface_mm + facing_sign * (relief_mm * 0.5)
+
+        for ch in clean:
+            segs = _STROKE_GLYPHS.get(ch, [])
+            for (u0, v0), (u1, v1) in segs:
+                px0 = x_cursor + u0 * char_w
+                py0 = y_base + v0 * char_h
+                px1 = x_cursor + u1 * char_w
+                py1 = y_base + v1 * char_h
+                dx, dy = px1 - px0, py1 - py0
+                seg_len = math.hypot(dx, dy)
+                if seg_len < 1e-4:
+                    continue
+                ang = math.atan2(dy, dx)
+                self.add_box(
+                    (seg_len + stroke_w * 0.6, stroke_w, relief_mm),
+                    ((px0 + px1) * 0.5, (py0 + py1) * 0.5, z_mid),
+                    rot_euler=(0.0, 0.0, ang),
+                    mat=mat,
+                )
+            x_cursor += char_w + gap
+
     def build(self, loc_xyz_mm=(0.0, 0.0, 0.0), rot_euler=(0.0, 0.0, 0.0), split_angle_deg=28.0):
         """Finalize BMesh into a Blender Object with CAD edge-split shading."""
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
@@ -303,27 +394,29 @@ def finalize_cad_shading(obj, split_angle_deg=26.0):
 
 
 def apply_boolean(target_obj, cutter_obj, operation="DIFFERENCE"):
-    """Apply an EXACT boolean modifier and remove the temporary cutter object."""
+    """Apply an EXACT boolean modifier and always clean up the temporary cutter object."""
     for mod in list(target_obj.modifiers):
         if mod.type == "EDGE_SPLIT":
             target_obj.modifiers.remove(mod)
-    # Target must be linked to view layer for modifier_apply
     linked_temp = False
     if target_obj.name not in bpy.context.scene.collection.objects and not target_obj.users_collection:
         bpy.context.scene.collection.objects.link(target_obj)
         linked_temp = True
-    mod = target_obj.modifiers.new(name=f"Bool_{cutter_obj.name}", type="BOOLEAN")
-    mod.operation = operation
-    mod.solver = "EXACT"
-    mod.object = cutter_obj
-    bpy.context.view_layer.objects.active = target_obj
-    bpy.ops.object.modifier_apply(modifier=mod.name)
-    cutter_mesh = cutter_obj.data
-    bpy.data.objects.remove(cutter_obj, do_unlink=True)
-    if cutter_mesh is not None and cutter_mesh.users == 0:
-        bpy.data.meshes.remove(cutter_mesh)
-    if linked_temp:
-        bpy.context.scene.collection.objects.unlink(target_obj)
+    try:
+        mod = target_obj.modifiers.new(name=f"Bool_{cutter_obj.name}", type="BOOLEAN")
+        mod.operation = operation
+        mod.solver = "EXACT"
+        mod.object = cutter_obj
+        bpy.context.view_layer.objects.active = target_obj
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+    finally:
+        if cutter_obj.name in bpy.data.objects:
+            cutter_mesh = cutter_obj.data
+            bpy.data.objects.remove(cutter_obj, do_unlink=True)
+            if cutter_mesh is not None and cutter_mesh.users == 0:
+                bpy.data.meshes.remove(cutter_mesh)
+        if linked_temp and target_obj.name in bpy.context.scene.collection.objects:
+            bpy.context.scene.collection.objects.unlink(target_obj)
 
 
 def rounded_rect_points(width_mm, depth_mm, radius_mm, segments=8):
@@ -359,99 +452,63 @@ def make_chamfered_slab(
     segments=8,
     mat=None,
 ):
-    """Create a chamfered rounded-rectangle slab object whose geometry lives in local coords centered at (0, 0, z_mid)."""
+    """Create a chamfered rounded-rectangle slab centered in local coords at (0, 0, z_mid)."""
+    if chamfer_bot_mm + chamfer_top_mm >= (z1_mm - z0_mm):
+        raise ValueError(f"Slab '{name}' chamfers exceed height ({z1_mm - z0_mm:.3f} mm)")
     z_mid = 0.5 * (z0_mm + z1_mm)
     lz0 = z0_mm - z_mid
     lz1 = z1_mm - z_mid
 
-    bm = bmesh.new()
-    rings = []
-
-    def add_ring(w, d, r, z):
-        pts = rounded_rect_points(w, d, max(0.15, r), segments=segments)
-        return [bm.verts.new((px * MM, py * MM, z * MM)) for (px, py) in pts]
-
+    ring_specs = []
     if chamfer_bot_mm > 0.0:
-        rings.append(add_ring(width_mm - 2.0 * chamfer_bot_mm, depth_mm - 2.0 * chamfer_bot_mm, radius_mm - chamfer_bot_mm * 0.7, lz0))
-        rings.append(add_ring(width_mm, depth_mm, radius_mm, lz0 + chamfer_bot_mm))
+        ring_specs.append((lz0, width_mm - 2.0 * chamfer_bot_mm, depth_mm - 2.0 * chamfer_bot_mm, max(0.15, radius_mm - chamfer_bot_mm * 0.7)))
+        ring_specs.append((lz0 + chamfer_bot_mm, width_mm, depth_mm, max(0.15, radius_mm)))
     else:
-        rings.append(add_ring(width_mm, depth_mm, radius_mm, lz0))
+        ring_specs.append((lz0, width_mm, depth_mm, max(0.15, radius_mm)))
 
     if chamfer_top_mm > 0.0:
-        rings.append(add_ring(width_mm, depth_mm, radius_mm, lz1 - chamfer_top_mm))
-        rings.append(add_ring(width_mm - 2.0 * chamfer_top_mm, depth_mm - 2.0 * chamfer_top_mm, radius_mm - chamfer_top_mm * 0.7, lz1))
+        ring_specs.append((lz1 - chamfer_top_mm, width_mm, depth_mm, max(0.15, radius_mm)))
+        ring_specs.append((lz1, width_mm - 2.0 * chamfer_top_mm, depth_mm - 2.0 * chamfer_top_mm, max(0.15, radius_mm - chamfer_top_mm * 0.7)))
     else:
-        rings.append(add_ring(width_mm, depth_mm, radius_mm, lz1))
+        ring_specs.append((lz1, width_mm, depth_mm, max(0.15, radius_mm)))
 
-    n = len(rings[0])
-    for ri in range(len(rings) - 1):
-        r0, r1 = rings[ri], rings[ri + 1]
-        for i in range(n):
-            ni = (i + 1) % n
-            bm.faces.new((r0[i], r0[ni], r1[ni], r1[i]))
-    bm.faces.new(list(reversed(rings[0])))
-    bm.faces.new(rings[-1])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-
-    mesh = bpy.data.meshes.new(name)
-    bm.to_mesh(mesh)
-    bm.free()
-    obj = bpy.data.objects.new(name, mesh)
-    obj.location = (center_x_mm * MM, center_y_mm * MM, z_mid * MM)
-    if mat is not None:
-        obj.data.materials.append(mat)
-    finalize_cad_shading(obj, 26.0)
-    return obj
+    builder = MultiMaterialMeshBuilder(name)
+    builder.add_lofted_rounded_rings(ring_specs, segments=segments, mat=mat)
+    return builder.build(loc_xyz_mm=(center_x_mm, center_y_mm, z_mid), split_angle_deg=26.0)
 
 
 def make_cutter_box(name, size_xyz_mm, loc_xyz_mm, rot_euler=(0.0, 0.0, 0.0), bevel_mm=0.0):
     """Create a temporary boolean cutter box positioned in world mm."""
-    bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1.0)
-    bmesh.ops.scale(bm, vec=(size_xyz_mm[0] * MM, size_xyz_mm[1] * MM, size_xyz_mm[2] * MM), verts=bm.verts)
-    if bevel_mm > 0.0:
-        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel_mm * MM, segments=2, affect="EDGES", clamp_overlap=True)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    mesh = bpy.data.meshes.new(name)
-    bm.to_mesh(mesh)
-    bm.free()
-    obj = bpy.data.objects.new(name, mesh)
-    obj.location = (loc_xyz_mm[0] * MM, loc_xyz_mm[1] * MM, loc_xyz_mm[2] * MM)
-    obj.rotation_euler = rot_euler
-    return obj
+    builder = MultiMaterialMeshBuilder(name)
+    builder.add_box(size_xyz_mm, bevel_mm=bevel_mm)
+    return builder.build(loc_xyz_mm=loc_xyz_mm, rot_euler=rot_euler, split_angle_deg=26.0)
 
 
 def make_cutter_cylinder(name, diameter_mm, length_mm, axis="Z", loc_xyz_mm=(0.0, 0.0, 0.0), segs=24):
     """Create a temporary boolean cutter cylinder positioned in world mm."""
-    bm = bmesh.new()
-    bmesh.ops.create_cone(
-        bm, cap_ends=True, cap_tris=False, segments=segs,
-        radius1=diameter_mm * 0.5 * MM, radius2=diameter_mm * 0.5 * MM, depth=length_mm * MM,
-    )
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    mesh = bpy.data.meshes.new(name)
-    bm.to_mesh(mesh)
-    bm.free()
-    obj = bpy.data.objects.new(name, mesh)
-    obj.location = (loc_xyz_mm[0] * MM, loc_xyz_mm[1] * MM, loc_xyz_mm[2] * MM)
-    if axis == "Y":
-        obj.rotation_euler = (math.pi * 0.5, 0.0, 0.0)
-    elif axis == "X":
-        obj.rotation_euler = (0.0, math.pi * 0.5, 0.0)
-    return obj
+    builder = MultiMaterialMeshBuilder(name)
+    builder.add_cylinder(diameter_mm, length_mm, axis=axis, segs=segs)
+    return builder.build(loc_xyz_mm=loc_xyz_mm, split_angle_deg=34.0)
 
 
 def make_stadium_prism(name, width_mm, height_mm, depth_mm, axis="Y", loc_xyz_mm=(0.0, 0.0, 0.0), segs=10, bevel_mm=0.0, mat=None):
-    """Create a rounded-end stadium prism (USB-C cutouts, shield, flank ribs)."""
+    """Create a rounded-end stadium prism with baked axis orientation (identity object rotation)."""
+    if axis not in ("X", "Y", "Z"):
+        raise ValueError(f"Unsupported stadium axis '{axis}'; expected 'X', 'Y', or 'Z'")
     r = min(height_mm * 0.5, width_mm * 0.5)
     straight = max(0.0, width_mm - 2.0 * r)
     pts2d = []
-    for i in range(segs + 1):
-        ang = -math.pi * 0.5 + math.pi * (i / segs)
-        pts2d.append((straight * 0.5 + r * math.cos(ang), r * math.sin(ang)))
-    for i in range(segs + 1):
-        ang = math.pi * 0.5 + math.pi * (i / segs)
-        pts2d.append((-straight * 0.5 + r * math.cos(ang), r * math.sin(ang)))
+    if straight > 1e-6:
+        for i in range(segs + 1):
+            ang = -math.pi * 0.5 + math.pi * (i / segs)
+            pts2d.append((straight * 0.5 + r * math.cos(ang), r * math.sin(ang)))
+        for i in range(segs + 1):
+            ang = math.pi * 0.5 + math.pi * (i / segs)
+            pts2d.append((-straight * 0.5 + r * math.cos(ang), r * math.sin(ang)))
+    else:
+        for i in range(segs * 2):
+            ang = 2.0 * math.pi * (i / (segs * 2))
+            pts2d.append((r * math.cos(ang), r * math.sin(ang)))
 
     bm = bmesh.new()
     hd = depth_mm * 0.5 * MM
@@ -466,16 +523,19 @@ def make_stadium_prism(name, width_mm, height_mm, depth_mm, axis="Y", loc_xyz_mm
     if bevel_mm > 0.0:
         cap_edges = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) < 1e-6]
         bmesh.ops.bevel(bm, geom=cap_edges, offset=bevel_mm * MM, segments=2, affect="EDGES", clamp_overlap=True)
+
+    # Bake axis rotation directly into vertices so object keeps clean identity rotation_euler
+    if axis == "Y":
+        bmesh.ops.transform(bm, matrix=Euler((math.pi * 0.5, 0.0, 0.0), "XYZ").to_matrix().to_4x4(), verts=bm.verts)
+    elif axis == "X":
+        bmesh.ops.transform(bm, matrix=Euler((math.pi * 0.5, 0.0, math.pi * 0.5), "XYZ").to_matrix().to_4x4(), verts=bm.verts)
+
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
     obj = bpy.data.objects.new(name, mesh)
     obj.location = (loc_xyz_mm[0] * MM, loc_xyz_mm[1] * MM, loc_xyz_mm[2] * MM)
-    if axis == "Y":
-        obj.rotation_euler = (math.pi * 0.5, 0.0, 0.0)
-    elif axis == "X":
-        obj.rotation_euler = (math.pi * 0.5, 0.0, math.pi * 0.5)
     if mat is not None:
         obj.data.materials.append(mat)
     finalize_cad_shading(obj, 34.0)
@@ -583,11 +643,11 @@ def _make_anodized_aluminum_black(name="Aluminum_6061_MatteBlack"):
     n_macro.inputs["Scale"].default_value = 65.0
     n_macro.inputs["Detail"].default_value = 3.0
 
-    rmap = nt.nodes.new("ShaderNodeMapRange")
-    rmap.inputs["From Min"].default_value = 0.25
-    rmap.inputs["From Max"].default_value = 0.75
-    rmap.inputs["To Min"].default_value = 0.41
-    rmap.inputs["To Max"].default_value = 0.50
+    roughness_map = nt.nodes.new("ShaderNodeMapRange")
+    roughness_map.inputs["From Min"].default_value = 0.25
+    roughness_map.inputs["From Max"].default_value = 0.75
+    roughness_map.inputs["To Min"].default_value = 0.41
+    roughness_map.inputs["To Max"].default_value = 0.50
 
     bump = nt.nodes.new("ShaderNodeBump")
     bump.inputs["Strength"].default_value = 0.030
@@ -600,8 +660,8 @@ def _make_anodized_aluminum_black(name="Aluminum_6061_MatteBlack"):
 
     nt.links.new(tc.outputs["Object"], n_fine.inputs["Vector"])
     nt.links.new(tc.outputs["Object"], n_macro.inputs["Vector"])
-    nt.links.new(n_macro.outputs["Fac"], rmap.inputs["Value"])
-    nt.links.new(rmap.outputs["Result"], bsdf.inputs["Roughness"])
+    nt.links.new(n_macro.outputs["Fac"], roughness_map.inputs["Value"])
+    nt.links.new(roughness_map.outputs["Result"], bsdf.inputs["Roughness"])
     nt.links.new(n_fine.outputs["Fac"], bump.inputs["Height"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
@@ -625,11 +685,11 @@ def _make_satin_brass(name="Brass_Satin_C36000"):
     noise.inputs["Scale"].default_value = 1100.0
     noise.inputs["Detail"].default_value = 6.0
 
-    rmap = nt.nodes.new("ShaderNodeMapRange")
-    rmap.inputs["From Min"].default_value = 0.30
-    rmap.inputs["From Max"].default_value = 0.70
-    rmap.inputs["To Min"].default_value = 0.29
-    rmap.inputs["To Max"].default_value = 0.38
+    roughness_map = nt.nodes.new("ShaderNodeMapRange")
+    roughness_map.inputs["From Min"].default_value = 0.30
+    roughness_map.inputs["From Max"].default_value = 0.70
+    roughness_map.inputs["To Min"].default_value = 0.29
+    roughness_map.inputs["To Max"].default_value = 0.38
 
     bump = nt.nodes.new("ShaderNodeBump")
     bump.inputs["Strength"].default_value = 0.020
@@ -643,8 +703,8 @@ def _make_satin_brass(name="Brass_Satin_C36000"):
 
     nt.links.new(tc.outputs["Object"], mapping.inputs["Vector"])
     nt.links.new(mapping.outputs["Vector"], noise.inputs["Vector"])
-    nt.links.new(noise.outputs["Fac"], rmap.inputs["Value"])
-    nt.links.new(rmap.outputs["Result"], bsdf.inputs["Roughness"])
+    nt.links.new(noise.outputs["Fac"], roughness_map.inputs["Value"])
+    nt.links.new(roughness_map.outputs["Result"], bsdf.inputs["Roughness"])
     nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
@@ -823,7 +883,6 @@ def _write_simple_amoled_png(filepath):
     draw_rounded_eye(195, 195, 48, 66, cyan)
     draw_rounded_eye(405, 195, 48, 66, cyan)
 
-    # Subtle happy OwO mouth arc in center
     for deg in range(20, 160):
         rad = math.radians(deg)
         for mx_off in (-34, +34):
@@ -834,7 +893,6 @@ def _write_simple_amoled_png(filepath):
                     if dx * dx + dy * dy <= 20:
                         blend(int(mx + dx), int(my + dy), amber, 0.92)
 
-    # Top subtle status bar pill
     for y in range(32, 46):
         for x in range(180, 420):
             blend(x, y, cyan if x < 300 else amber, 0.65)
@@ -850,24 +908,25 @@ def _write_simple_amoled_png(filepath):
         raw.extend(buf[y * stride:(y + 1) * stride])
     ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
     png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b"")
-    os.makedirs(os.path.dirname(filepath), exist_ok=True)
-    with open(filepath, "wb") as f:
-        f.write(png)
+    target = Path(filepath)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(png)
 
 
 def _make_amoled_material(tex_path, name="AMOLED_Active_V3"):
     existing = bpy.data.materials.get(name)
     if existing is not None:
         return existing
-    if not os.path.exists(tex_path):
-        _write_simple_amoled_png(tex_path)
+    target = Path(tex_path)
+    if not target.is_file():
+        _write_simple_amoled_png(target)
     mat = bpy.data.materials.new(name)
     nt = mat.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
     tex = nt.nodes.new("ShaderNodeTexImage")
-    img = bpy.data.images.load(tex_path, check_existing=True)
+    img = bpy.data.images.load(str(target), check_existing=True)
     img.colorspace_settings.name = "sRGB"
     tex.image = img
     tex.interpolation = "Cubic"
@@ -887,7 +946,7 @@ def _make_amoled_material(tex_path, name="AMOLED_Active_V3"):
 def create_studio_materials(amoled_tex_path=None):
     """Build and return the complete dictionary of calibrated Cycles Metal PBR materials."""
     if amoled_tex_path is None:
-        amoled_tex_path = "/Volumes/Tabletop/.tmp/owo-terminal/33-blender-pad-docked/amoled_v3_600x450.png"
+        amoled_tex_path = get_owo_temp_dir("assets") / "amoled_v3_600x450.png"
     return {
         "al_black": _make_anodized_aluminum_black(),
         "brass": _make_satin_brass(),
@@ -909,7 +968,6 @@ def create_studio_materials(amoled_tex_path=None):
             "FR4_Switch_Plate_MatteBlack", (0.012, 0.014, 0.018), metallic=0.04, roughness=0.48,
             specular=0.32, bump_scale=2400.0, bump_str=0.016,
         ),
-        # Cherry MX2A-G1NW 5-pin tactile switch materials (distinct body, clear top, tactile stem)
         "cherry_bottom": _make_principled(
             "Cherry_MX2A_Bottom_Nylon", (0.018, 0.020, 0.024), roughness=0.44, specular=0.35,
         ),
@@ -921,13 +979,9 @@ def create_studio_materials(amoled_tex_path=None):
             "Cherry_MX2A_Tactile_Stem", (0.42, 0.22, 0.10), roughness=0.28, specular=0.48,
             coat=0.20, coat_rough=0.14,
         ),
-        # 4-layer Emerald Matte FR-4 PCB & Silicon
         "pcb_green": _make_principled(
-            "PCB_Emerald_FR4", (0.006, 0.095, 0.029), metallic=0.02, roughness=0.44,
-            specular=0.35, coat=0.12, coat_rough=0.26, bump_scale=2800.0, bump_str=0.012,
-        ),
-        "pcb_trace": _make_principled(
-            "PCB_Copper_Trace", (0.016, 0.185, 0.058), metallic=0.24, roughness=0.32,
+            "PCB_Emerald_FR4", (0.006, 0.095, 0.029), metallic=0.02, roughness=0.50,
+            specular=0.25, coat=0.06, coat_rough=0.32, bump_scale=2800.0, bump_str=0.012,
         ),
         "pcb_silk": _make_principled(
             "PCB_White_Silkscreen", (0.78, 0.82, 0.80), roughness=0.52,
@@ -983,10 +1037,6 @@ def create_studio_materials(amoled_tex_path=None):
         "glass": _make_principled(
             "AMOLED_CoverGlass", (0.0012, 0.0015, 0.0022), roughness=0.025,
             specular=0.50, coat=0.88, coat_rough=0.014,
-        ),
-        "bare_amoled": _make_principled(
-            "BOE_BareAMOLED_Panel", (0.014, 0.020, 0.030), metallic=0.20, roughness=0.16,
-            coat=0.55, coat_rough=0.04,
         ),
         "amoled": _make_amoled_material(amoled_tex_path),
         "guide_brass": _make_principled(
