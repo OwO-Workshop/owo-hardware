@@ -14,6 +14,14 @@ Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `
 
 Single-context (`GLOSSARY.md` + `docs/adr/` at repo root). See `docs/agents/domain.md`.
 
+## Ticket runbook
+
+- **Deploy:** GitHub Pages for `host/web/` (`merge deploys: no`; manual/CI workflow TBD). No production deploy for hardware or firmware.
+- **Deploy window & freeze:** none
+- **Shared code:** `docs/PROTOCOL.md`, `hardware/BOM.md`, `docs/SPEC.md`
+- **Expected outages:** none
+- **Step 13 human review:** default
+
 ## Subagent execution policy
 
 - **Charter (main chat):** Strictly for planning, design decisions, creating/updating tickets, and orchestrating subagents — never do implementation, prototyping, or research directly.
