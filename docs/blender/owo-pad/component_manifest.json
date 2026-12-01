@@ -1,0 +1,2034 @@
+{
+  "schema": "owo-pad-component-manifest-v1",
+  "adr": "ADR-0011",
+  "envelope_mm": [
+    78.0,
+    40.0,
+    20.0
+  ],
+  "keycap_top_z_mm": 28.8,
+  "pcb_z_range_mm": [
+    7.3,
+    8.9
+  ],
+  "diffuser_rim_z_range_mm": [
+    4.5,
+    6.7
+  ],
+  "pogo_z_mm": 11.44,
+  "rear_usbc_xz_mm": [
+    -27.5,
+    10.0
+  ],
+  "total_component_count": 67,
+  "unique_bom_mpn_count": 37,
+  "collection_counts": {
+    "Pad_LEDs_And_Passives": 31,
+    "Fasteners": 6,
+    "Keycaps_And_Switches": 6,
+    "Dock_Magnet_Assembly": 4,
+    "Pad_Connectors_And_Sockets": 5,
+    "Pad_ICs_And_Silicon": 8,
+    "Enclosure_And_Plate": 3,
+    "Plinth_And_Light_Bar": 3,
+    "Pad_PCB": 1
+  },
+  "components": [
+    {
+      "object_name": "Abracon_12MHz_RP2040_Crystal",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "ABM8-12.000MHZ-B2-T",
+      "bom_category": "crystal",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "IC_Black_Epoxy",
+        "Metal_RF_Shield_Silver",
+        "Gold_ENIG_Plating"
+      ],
+      "bbox": {
+        "min_mm": [
+          2.6,
+          -9.45,
+          8.9
+        ],
+        "max_mm": [
+          5.8,
+          -6.95,
+          9.7
+        ],
+        "size_mm": [
+          3.2,
+          2.5,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Base_Torx_Screw_M2_Front_Left",
+      "collection": "Fasteners",
+      "bom_mpn": "ISO-14581-M2x6-A2-BLK",
+      "bom_category": "fastener",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 148,
+      "material_slots": [
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -34.9,
+          -35.1,
+          1.0
+        ],
+        "max_mm": [
+          -31.1,
+          -31.3,
+          7.0
+        ],
+        "size_mm": [
+          3.8,
+          3.8,
+          6.0
+        ]
+      }
+    },
+    {
+      "object_name": "Base_Torx_Screw_M2_Front_Right",
+      "collection": "Fasteners",
+      "bom_mpn": "ISO-14581-M2x6-A2-BLK",
+      "bom_category": "fastener",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 148,
+      "material_slots": [
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          31.1,
+          -35.1,
+          1.0
+        ],
+        "max_mm": [
+          34.9,
+          -31.3,
+          7.0
+        ],
+        "size_mm": [
+          3.8,
+          3.8,
+          6.0
+        ]
+      }
+    },
+    {
+      "object_name": "Base_Torx_Screw_M2_Rear_Left",
+      "collection": "Fasteners",
+      "bom_mpn": "ISO-14581-M2x6-A2-BLK",
+      "bom_category": "fastener",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 148,
+      "material_slots": [
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -34.9,
+          -14.9,
+          1.0
+        ],
+        "max_mm": [
+          -31.1,
+          -11.1,
+          7.0
+        ],
+        "size_mm": [
+          3.8,
+          3.8,
+          6.0
+        ]
+      }
+    },
+    {
+      "object_name": "Base_Torx_Screw_M2_Rear_Right",
+      "collection": "Fasteners",
+      "bom_mpn": "ISO-14581-M2x6-A2-BLK",
+      "bom_category": "fastener",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 148,
+      "material_slots": [
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          31.1,
+          -14.9,
+          1.0
+        ],
+        "max_mm": [
+          34.9,
+          -11.1,
+          7.0
+        ],
+        "size_mm": [
+          3.8,
+          3.8,
+          6.0
+        ]
+      }
+    },
+    {
+      "object_name": "Bulk_Cap_0805_5V_SYS_22uF",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM21BR61A226ME51L",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -12.525,
+          -5.845,
+          8.88
+        ],
+        "max_mm": [
+          -10.475,
+          -4.555,
+          10.07
+        ],
+        "size_mm": [
+          2.05,
+          1.29,
+          1.19
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Cherry_MX2A_G1NW_Switch_01",
+      "collection": "Keycaps_And_Switches",
+      "bom_mpn": "Cherry MX2A-G1NW",
+      "bom_category": "mechanical_switch",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 300,
+      "material_slots": [
+        "Cherry_MX2A_Bottom_Nylon",
+        "Cherry_MX2A_Clear_Top",
+        "Cherry_MX2A_Tactile_Stem",
+        "Gold_ENIG_Plating"
+      ],
+      "bbox": {
+        "min_mm": [
+          -26.85,
+          -30.3,
+          5.75
+        ],
+        "max_mm": [
+          -11.25,
+          -14.7,
+          23.9
+        ],
+        "size_mm": [
+          15.6,
+          15.6,
+          18.15
+        ]
+      }
+    },
+    {
+      "object_name": "Cherry_MX2A_G1NW_Switch_02",
+      "collection": "Keycaps_And_Switches",
+      "bom_mpn": "Cherry MX2A-G1NW",
+      "bom_category": "mechanical_switch",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 300,
+      "material_slots": [
+        "Cherry_MX2A_Bottom_Nylon",
+        "Cherry_MX2A_Clear_Top",
+        "Cherry_MX2A_Tactile_Stem",
+        "Gold_ENIG_Plating"
+      ],
+      "bbox": {
+        "min_mm": [
+          -7.8,
+          -30.3,
+          5.75
+        ],
+        "max_mm": [
+          7.8,
+          -14.7,
+          23.9
+        ],
+        "size_mm": [
+          15.6,
+          15.6,
+          18.15
+        ]
+      }
+    },
+    {
+      "object_name": "Cherry_MX2A_G1NW_Switch_03",
+      "collection": "Keycaps_And_Switches",
+      "bom_mpn": "Cherry MX2A-G1NW",
+      "bom_category": "mechanical_switch",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 300,
+      "material_slots": [
+        "Cherry_MX2A_Bottom_Nylon",
+        "Cherry_MX2A_Clear_Top",
+        "Cherry_MX2A_Tactile_Stem",
+        "Gold_ENIG_Plating"
+      ],
+      "bbox": {
+        "min_mm": [
+          11.25,
+          -30.3,
+          5.75
+        ],
+        "max_mm": [
+          26.85,
+          -14.7,
+          23.9
+        ],
+        "size_mm": [
+          15.6,
+          15.6,
+          18.15
+        ]
+      }
+    },
+    {
+      "object_name": "Crystal_Load_Cap_0603_12MHz_C1_27pF",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM1885C1H270JA01D",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          2.22,
+          -5.62,
+          8.88
+        ],
+        "max_mm": [
+          3.78,
+          -4.78,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Crystal_Load_Cap_0603_12MHz_C2_27pF",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM1885C1H270JA01D",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          5.02,
+          -5.62,
+          8.88
+        ],
+        "max_mm": [
+          6.58,
+          -4.78,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Decoupling_Cap_0603_GD25Q16E_VCC_100nF",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM188R71C104KA01D",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          29.08,
+          -8.58,
+          8.88
+        ],
+        "max_mm": [
+          29.92,
+          -7.02,
+          9.6
+        ],
+        "size_mm": [
+          0.84,
+          1.56,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Decoupling_Cap_0603_RP2040_DVDD_1uF",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM188R61A105KA61D",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          14.02,
+          -13.02,
+          8.88
+        ],
+        "max_mm": [
+          15.58,
+          -12.18,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Decoupling_Cap_0603_RP2040_IOVDD_01_100nF",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM188R71C104KA01D",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          9.42,
+          -3.82,
+          8.88
+        ],
+        "max_mm": [
+          10.98,
+          -2.98,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Decoupling_Cap_0603_RP2040_IOVDD_02_100nF",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM188R71C104KA01D",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          14.02,
+          -3.82,
+          8.88
+        ],
+        "max_mm": [
+          15.58,
+          -2.98,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Decoupling_Cap_0603_RP2040_VREG_IN_1uF",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM188R61A105KA61D",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          9.42,
+          -13.02,
+          8.88
+        ],
+        "max_mm": [
+          10.98,
+          -12.18,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Decoupling_Cap_0603_SN74LV1T34_VCC_100nF",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM188R71C104KA01D",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          31.02,
+          -29.62,
+          8.88
+        ],
+        "max_mm": [
+          32.58,
+          -28.78,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Decoupling_Cap_0603_TPS2116_VIN1_10uF",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM188R61A106ME69D",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -15.28,
+          -5.62,
+          8.88
+        ],
+        "max_mm": [
+          -13.72,
+          -4.78,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Decoupling_Cap_0603_TPS2116_VIN2_10uF",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM188R61A106ME69D",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -9.28,
+          -5.62,
+          8.88
+        ],
+        "max_mm": [
+          -7.72,
+          -4.78,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Decoupling_Cap_0603_TPS7A2033_IN_1uF",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM188R61A105KA61D",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          31.02,
+          -16.22,
+          8.88
+        ],
+        "max_mm": [
+          32.58,
+          -15.38,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Decoupling_Cap_0603_TPS7A2033_OUT_2u2F",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM188R61A225KE34D",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          31.02,
+          -22.62,
+          8.88
+        ],
+        "max_mm": [
+          32.58,
+          -21.78,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Decoupling_Cap_0603_TS3USB221A_VCC_100nF",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM188R71C104KA01D",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -18.28,
+          -5.62,
+          8.88
+        ],
+        "max_mm": [
+          -16.72,
+          -4.78,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Decoupling_Cap_0603_USBLC6_Pogo_100nF",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM188R71C104KA01D",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -6.28,
+          -5.62,
+          8.88
+        ],
+        "max_mm": [
+          -4.72,
+          -4.78,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Decoupling_Cap_0603_USBLC6_USBC_100nF",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "GRM188R71C104KA01D",
+      "bom_category": "passive_capacitor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "MLCC_Ceramic_Tan",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -24.38,
+          -10.62,
+          8.88
+        ],
+        "max_mm": [
+          -22.82,
+          -9.78,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Dock_Alignment_Magnet_Left_N52",
+      "collection": "Dock_Magnet_Assembly",
+      "bom_mpn": "METRIC-N52-D8X3",
+      "bom_category": "dock_magnet",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 192,
+      "material_slots": [
+        "Magnet_N52_Nickel"
+      ],
+      "bbox": {
+        "min_mm": [
+          -20.5,
+          -3.5,
+          10.8
+        ],
+        "max_mm": [
+          -12.5,
+          -0.5,
+          18.8
+        ],
+        "size_mm": [
+          8.0,
+          3.0,
+          8.0
+        ]
+      }
+    },
+    {
+      "object_name": "Dock_Alignment_Magnet_Right_N52",
+      "collection": "Dock_Magnet_Assembly",
+      "bom_mpn": "METRIC-N52-D8X3",
+      "bom_category": "dock_magnet",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 192,
+      "material_slots": [
+        "Magnet_N52_Nickel"
+      ],
+      "bbox": {
+        "min_mm": [
+          12.5,
+          -3.5,
+          10.8
+        ],
+        "max_mm": [
+          20.5,
+          -0.5,
+          18.8
+        ],
+        "size_mm": [
+          8.0,
+          3.0,
+          8.0
+        ]
+      }
+    },
+    {
+      "object_name": "Dock_Hall_Trigger_Magnet_N52",
+      "collection": "Dock_Magnet_Assembly",
+      "bom_mpn": "METRIC-N52-D4X2",
+      "bom_category": "hall_trigger_magnet",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 144,
+      "material_slots": [
+        "Magnet_N52_Nickel"
+      ],
+      "bbox": {
+        "min_mm": [
+          26.0,
+          -2.5,
+          10.0
+        ],
+        "max_mm": [
+          30.0,
+          -0.5,
+          14.0
+        ],
+        "size_mm": [
+          4.0,
+          2.0,
+          4.0
+        ]
+      }
+    },
+    {
+      "object_name": "Dock_Steel_Flux_Keeper_Plate_1018",
+      "collection": "Dock_Magnet_Assembly",
+      "bom_mpn": "OWO-MAG-KEEPER-1018",
+      "bom_category": "steel_flux_keeper",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 139,
+      "material_slots": [
+        "Steel_Keeper_1018_Nickel"
+      ],
+      "bbox": {
+        "min_mm": [
+          -23.0,
+          -8.1,
+          10.2
+        ],
+        "max_mm": [
+          23.0,
+          -3.6,
+          19.4
+        ],
+        "size_mm": [
+          46.0,
+          4.5,
+          9.2
+        ]
+      }
+    },
+    {
+      "object_name": "GCT_USB4105_Standalone_USBC_Receptacle",
+      "collection": "Pad_Connectors_And_Sockets",
+      "bom_mpn": "USB4105-GF-A",
+      "bom_category": "connector",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 240,
+      "material_slots": [
+        "Stainless_Steel_Brushed",
+        "PEEK_Black_Insulator"
+      ],
+      "bbox": {
+        "min_mm": [
+          -32.15,
+          -7.855,
+          8.175
+        ],
+        "max_mm": [
+          -22.85,
+          -0.505,
+          11.58
+        ],
+        "size_mm": [
+          9.3,
+          7.35,
+          3.405
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "GigaDevice_GD25Q16ESIGR_QSPI_Flash",
+      "collection": "Pad_ICs_And_Silicon",
+      "bom_mpn": "GD25Q16ESIGR",
+      "bom_category": "active_ic",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 120,
+      "material_slots": [
+        "IC_Black_Epoxy",
+        "PCB_White_Silkscreen",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          21.56,
+          -11.75,
+          8.9
+        ],
+        "max_mm": [
+          26.84,
+          -3.85,
+          11.0
+        ],
+        "size_mm": [
+          5.28,
+          7.9,
+          2.1
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Kailh_CPG151101S11_HotSwap_Socket_01",
+      "collection": "Pad_Connectors_And_Sockets",
+      "bom_mpn": "CPG151101S11",
+      "bom_category": "hotswap_socket",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 48,
+      "material_slots": [
+        "Kailh_Socket_Housing",
+        "Gold_ENIG_Plating"
+      ],
+      "bbox": {
+        "min_mm": [
+          -26.05,
+          -22.31,
+          5.45
+        ],
+        "max_mm": [
+          -13.25,
+          -15.09,
+          7.3
+        ],
+        "size_mm": [
+          12.8,
+          7.22,
+          1.85
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "Kailh_CPG151101S11_HotSwap_Socket_02",
+      "collection": "Pad_Connectors_And_Sockets",
+      "bom_mpn": "CPG151101S11",
+      "bom_category": "hotswap_socket",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 48,
+      "material_slots": [
+        "Kailh_Socket_Housing",
+        "Gold_ENIG_Plating"
+      ],
+      "bbox": {
+        "min_mm": [
+          -7.0,
+          -22.31,
+          5.45
+        ],
+        "max_mm": [
+          5.8,
+          -15.09,
+          7.3
+        ],
+        "size_mm": [
+          12.8,
+          7.22,
+          1.85
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "Kailh_CPG151101S11_HotSwap_Socket_03",
+      "collection": "Pad_Connectors_And_Sockets",
+      "bom_mpn": "CPG151101S11",
+      "bom_category": "hotswap_socket",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 48,
+      "material_slots": [
+        "Kailh_Socket_Housing",
+        "Gold_ENIG_Plating"
+      ],
+      "bbox": {
+        "min_mm": [
+          12.05,
+          -22.31,
+          5.45
+        ],
+        "max_mm": [
+          24.85,
+          -15.09,
+          7.3
+        ],
+        "size_mm": [
+          12.8,
+          7.22,
+          1.85
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "Keeper_Torx_Screw_M2_Left",
+      "collection": "Fasteners",
+      "bom_mpn": "ISO-14580-M2x4-A2",
+      "bom_category": "fastener",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 204,
+      "material_slots": [
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -23.322,
+          -8.25,
+          8.75
+        ],
+        "max_mm": [
+          -19.678,
+          -4.55,
+          14.2
+        ],
+        "size_mm": [
+          3.644,
+          3.7,
+          5.45
+        ]
+      }
+    },
+    {
+      "object_name": "Keeper_Torx_Screw_M2_Right",
+      "collection": "Fasteners",
+      "bom_mpn": "ISO-14580-M2x4-A2",
+      "bom_category": "fastener",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 204,
+      "material_slots": [
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          19.678,
+          -8.25,
+          8.75
+        ],
+        "max_mm": [
+          23.322,
+          -4.55,
+          14.2
+        ],
+        "size_mm": [
+          3.644,
+          3.7,
+          5.45
+        ]
+      }
+    },
+    {
+      "object_name": "Keycap_Center",
+      "collection": "Keycaps_And_Switches",
+      "bom_mpn": "XDA-PBT-1U-MATTE-BLK",
+      "bom_category": "keycap",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 253,
+      "material_slots": [
+        "PBT_Keycap_MatteBlack"
+      ],
+      "bbox": {
+        "min_mm": [
+          -9.1,
+          -31.6,
+          20.0
+        ],
+        "max_mm": [
+          9.1,
+          -13.4,
+          28.8
+        ],
+        "size_mm": [
+          18.2,
+          18.2,
+          8.8
+        ]
+      }
+    },
+    {
+      "object_name": "Keycap_Left",
+      "collection": "Keycaps_And_Switches",
+      "bom_mpn": "XDA-PBT-1U-MATTE-BLK",
+      "bom_category": "keycap",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 253,
+      "material_slots": [
+        "PBT_Keycap_MatteBlack"
+      ],
+      "bbox": {
+        "min_mm": [
+          -28.15,
+          -31.6,
+          20.0
+        ],
+        "max_mm": [
+          -9.95,
+          -13.4,
+          28.8
+        ],
+        "size_mm": [
+          18.2,
+          18.2,
+          8.8
+        ]
+      }
+    },
+    {
+      "object_name": "Keycap_Right",
+      "collection": "Keycaps_And_Switches",
+      "bom_mpn": "XDA-PBT-1U-MATTE-BLK",
+      "bom_category": "keycap",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 253,
+      "material_slots": [
+        "PBT_Keycap_MatteBlack"
+      ],
+      "bbox": {
+        "min_mm": [
+          9.95,
+          -31.6,
+          20.0
+        ],
+        "max_mm": [
+          28.15,
+          -13.4,
+          28.8
+        ],
+        "size_mm": [
+          18.2,
+          18.2,
+          8.8
+        ]
+      }
+    },
+    {
+      "object_name": "Mill_Max_399_Flat_Pogo_Target_Header",
+      "collection": "Pad_Connectors_And_Sockets",
+      "bom_mpn": "399-10-104-10-008000",
+      "bom_category": "connector",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 640,
+      "material_slots": [
+        "PEEK_Black_Insulator",
+        "Gold_ENIG_Plating"
+      ],
+      "bbox": {
+        "min_mm": [
+          -5.08,
+          -3.67,
+          5.7
+        ],
+        "max_mm": [
+          5.08,
+          -0.025,
+          12.837
+        ],
+        "size_mm": [
+          10.16,
+          3.645,
+          7.137
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_Aluminum_Top_Shell",
+      "collection": "Enclosure_And_Plate",
+      "bom_mpn": "OWO-PAD-SHL-001",
+      "bom_category": "cnc_enclosure",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 346,
+      "material_slots": [
+        "Aluminum_6061_MatteBlack"
+      ],
+      "bbox": {
+        "min_mm": [
+          -39.0,
+          -40.0,
+          6.7
+        ],
+        "max_mm": [
+          39.0,
+          0.0,
+          20.0
+        ],
+        "size_mm": [
+          78.0,
+          40.0,
+          13.3
+        ]
+      }
+    },
+    {
+      "object_name": "OwO_Pad_Diffuser_Rim_Polycarbonate",
+      "collection": "Plinth_And_Light_Bar",
+      "bom_mpn": "OWO-PAD-DIF-001",
+      "bom_category": "diffuser_rim",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 218,
+      "material_slots": [
+        "Polycarbonate_Diffuser_Rim"
+      ],
+      "bbox": {
+        "min_mm": [
+          -38.4,
+          -39.4,
+          4.5
+        ],
+        "max_mm": [
+          38.4,
+          -0.6,
+          6.7
+        ],
+        "size_mm": [
+          76.8,
+          38.8,
+          2.2
+        ]
+      }
+    },
+    {
+      "object_name": "OwO_Pad_FR4_Switch_Plate",
+      "collection": "Enclosure_And_Plate",
+      "bom_mpn": "OWO-PAD-PLT-001",
+      "bom_category": "switch_plate",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 270,
+      "material_slots": [
+        "FR4_Switch_Plate_MatteBlack"
+      ],
+      "bbox": {
+        "min_mm": [
+          -35.8,
+          -35.4,
+          12.4
+        ],
+        "max_mm": [
+          35.8,
+          -11.0,
+          13.9
+        ],
+        "size_mm": [
+          71.6,
+          24.4,
+          1.5
+        ]
+      }
+    },
+    {
+      "object_name": "OwO_Pad_Main_PCB_FR4_ENIG",
+      "collection": "Pad_PCB",
+      "bom_mpn": "OWO-PAD-PCB-001",
+      "bom_category": "pcb_bare",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 623,
+      "material_slots": [
+        "PCB_Emerald_FR4"
+      ],
+      "bbox": {
+        "min_mm": [
+          -36.0,
+          -36.5,
+          7.3
+        ],
+        "max_mm": [
+          36.0,
+          -2.0,
+          8.9
+        ],
+        "size_mm": [
+          72.0,
+          34.5,
+          1.6
+        ]
+      }
+    },
+    {
+      "object_name": "OwO_Pad_Poron_Plate_Foam",
+      "collection": "Enclosure_And_Plate",
+      "bom_mpn": "OWO-PAD-PORON-001",
+      "bom_category": "acoustic_foam",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "Poron_Plate_Foam"
+      ],
+      "bbox": {
+        "min_mm": [
+          -31.0,
+          -32.7,
+          8.95
+        ],
+        "max_mm": [
+          31.0,
+          -12.3,
+          12.35
+        ],
+        "size_mm": [
+          62.0,
+          20.4,
+          3.4
+        ]
+      }
+    },
+    {
+      "object_name": "OwO_Pad_Silicone_Desk_Foot",
+      "collection": "Plinth_And_Light_Bar",
+      "bom_mpn": "OWO-PAD-FOOT-001",
+      "bom_category": "silicone_foot",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 108,
+      "material_slots": [
+        "Silicone_Desk_Foot"
+      ],
+      "bbox": {
+        "min_mm": [
+          -35.0,
+          -36.0,
+          0.0
+        ],
+        "max_mm": [
+          35.0,
+          -4.0,
+          1.45
+        ],
+        "size_mm": [
+          70.0,
+          32.0,
+          1.45
+        ]
+      }
+    },
+    {
+      "object_name": "OwO_Pad_Weighted_Base_Brass",
+      "collection": "Plinth_And_Light_Bar",
+      "bom_mpn": "OWO-PAD-BAS-001",
+      "bom_category": "weighted_base",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 581,
+      "material_slots": [
+        "Brass_Satin_C36000"
+      ],
+      "bbox": {
+        "min_mm": [
+          -39.0,
+          -40.0,
+          1.0
+        ],
+        "max_mm": [
+          39.0,
+          0.0,
+          7.3
+        ],
+        "size_mm": [
+          78.0,
+          40.0,
+          6.3
+        ]
+      }
+    },
+    {
+      "object_name": "RP2040_Microcontroller",
+      "collection": "Pad_ICs_And_Silicon",
+      "bom_mpn": "SC0914(7)",
+      "bom_category": "active_ic",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "IC_Black_Epoxy",
+        "PCB_White_Silkscreen",
+        "Gold_ENIG_Plating"
+      ],
+      "bbox": {
+        "min_mm": [
+          8.82,
+          -11.48,
+          8.9
+        ],
+        "max_mm": [
+          16.18,
+          -4.12,
+          9.85
+        ],
+        "size_mm": [
+          7.36,
+          7.36,
+          0.95
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Resistor_0603_RGB_Data_Series_220R",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "RC0603FR-07220RL",
+      "bom_category": "passive_resistor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "Resistor_0603_Body",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          29.08,
+          -26.58,
+          8.88
+        ],
+        "max_mm": [
+          29.92,
+          -25.02,
+          9.6
+        ],
+        "size_mm": [
+          0.84,
+          1.56,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Resistor_0603_RP2040_USB_DM_27R4",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "RC0603FR-0727R4L",
+      "bom_category": "passive_resistor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "Resistor_0603_Body",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          2.72,
+          -11.82,
+          8.88
+        ],
+        "max_mm": [
+          4.28,
+          -10.98,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Resistor_0603_RP2040_USB_DP_27R4",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "RC0603FR-0727R4L",
+      "bom_category": "passive_resistor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "Resistor_0603_Body",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          5.72,
+          -11.82,
+          8.88
+        ],
+        "max_mm": [
+          7.28,
+          -10.98,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Resistor_0603_TPS2116_PR1_100K",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "RC0603FR-07100KL",
+      "bom_category": "passive_resistor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "Resistor_0603_Body",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -10.78,
+          -11.82,
+          8.88
+        ],
+        "max_mm": [
+          -9.22,
+          -10.98,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Resistor_0603_TPS2116_PR1_330K",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "RC0603FR-07330KL",
+      "bom_category": "passive_resistor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "Resistor_0603_Body",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -13.78,
+          -11.82,
+          8.88
+        ],
+        "max_mm": [
+          -12.22,
+          -10.98,
+          9.6
+        ],
+        "size_mm": [
+          1.56,
+          0.84,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Resistor_0603_USBC_CC1_5K1",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "RC0603FR-075K1L",
+      "bom_category": "passive_resistor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "Resistor_0603_Body",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -32.62,
+          -8.58,
+          8.88
+        ],
+        "max_mm": [
+          -31.78,
+          -7.02,
+          9.6
+        ],
+        "size_mm": [
+          0.84,
+          1.56,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "Resistor_0603_USBC_CC2_5K1",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "RC0603FR-075K1L",
+      "bom_category": "passive_resistor",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "Resistor_0603_Body",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -32.62,
+          -11.18,
+          8.88
+        ],
+        "max_mm": [
+          -31.78,
+          -9.62,
+          9.6
+        ],
+        "size_mm": [
+          0.84,
+          1.56,
+          0.72
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "SK6812MINI_E_PerKey_LED_01",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "SK6812MINI-E",
+      "bom_category": "rgb_led_perkey",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "Gold_ENIG_Plating",
+        "SK6812_Ceramic_Body",
+        "LED_Emit_Cyan"
+      ],
+      "bbox": {
+        "min_mm": [
+          -21.85,
+          -28.95,
+          6.88
+        ],
+        "max_mm": [
+          -16.25,
+          -26.15,
+          8.57
+        ],
+        "size_mm": [
+          5.6,
+          2.8,
+          1.69
+        ]
+      },
+      "mount_side": "BOTTOM",
+      "emit_direction": "+Z"
+    },
+    {
+      "object_name": "SK6812MINI_E_PerKey_LED_02",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "SK6812MINI-E",
+      "bom_category": "rgb_led_perkey",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "Gold_ENIG_Plating",
+        "SK6812_Ceramic_Body",
+        "LED_Emit_Cyan"
+      ],
+      "bbox": {
+        "min_mm": [
+          -2.8,
+          -28.95,
+          6.88
+        ],
+        "max_mm": [
+          2.8,
+          -26.15,
+          8.57
+        ],
+        "size_mm": [
+          5.6,
+          2.8,
+          1.69
+        ]
+      },
+      "mount_side": "BOTTOM",
+      "emit_direction": "+Z"
+    },
+    {
+      "object_name": "SK6812MINI_E_PerKey_LED_03",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "SK6812MINI-E",
+      "bom_category": "rgb_led_perkey",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "Gold_ENIG_Plating",
+        "SK6812_Ceramic_Body",
+        "LED_Emit_Amber"
+      ],
+      "bbox": {
+        "min_mm": [
+          16.25,
+          -28.95,
+          6.88
+        ],
+        "max_mm": [
+          21.85,
+          -26.15,
+          8.57
+        ],
+        "size_mm": [
+          5.6,
+          2.8,
+          1.69
+        ]
+      },
+      "mount_side": "BOTTOM",
+      "emit_direction": "+Z"
+    },
+    {
+      "object_name": "SK6812MINI_E_Underglow_LED_01",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "SK6812MINI-E",
+      "bom_category": "rgb_led_underglow",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "Gold_ENIG_Plating",
+        "SK6812_Ceramic_Body",
+        "LED_Emit_Amber"
+      ],
+      "bbox": {
+        "min_mm": [
+          17.2,
+          -35.6,
+          7.63
+        ],
+        "max_mm": [
+          22.8,
+          -32.8,
+          9.32
+        ],
+        "size_mm": [
+          5.6,
+          2.8,
+          1.69
+        ]
+      },
+      "mount_side": "TOP",
+      "emit_direction": "-Z"
+    },
+    {
+      "object_name": "SK6812MINI_E_Underglow_LED_02",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "SK6812MINI-E",
+      "bom_category": "rgb_led_underglow",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "Gold_ENIG_Plating",
+        "SK6812_Ceramic_Body",
+        "LED_Emit_Cyan"
+      ],
+      "bbox": {
+        "min_mm": [
+          -22.8,
+          -35.6,
+          7.63
+        ],
+        "max_mm": [
+          -17.2,
+          -32.8,
+          9.32
+        ],
+        "size_mm": [
+          5.6,
+          2.8,
+          1.69
+        ]
+      },
+      "mount_side": "TOP",
+      "emit_direction": "-Z"
+    },
+    {
+      "object_name": "SK6812MINI_E_Underglow_LED_03",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "SK6812MINI-E",
+      "bom_category": "rgb_led_underglow",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "Gold_ENIG_Plating",
+        "SK6812_Ceramic_Body",
+        "LED_Emit_Cyan"
+      ],
+      "bbox": {
+        "min_mm": [
+          -34.2,
+          -25.8,
+          7.63
+        ],
+        "max_mm": [
+          -31.4,
+          -20.2,
+          9.32
+        ],
+        "size_mm": [
+          2.8,
+          5.6,
+          1.69
+        ]
+      },
+      "mount_side": "TOP",
+      "emit_direction": "-Z"
+    },
+    {
+      "object_name": "SK6812MINI_E_Underglow_LED_04",
+      "collection": "Pad_LEDs_And_Passives",
+      "bom_mpn": "SK6812MINI-E",
+      "bom_category": "rgb_led_underglow",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 96,
+      "material_slots": [
+        "Gold_ENIG_Plating",
+        "SK6812_Ceramic_Body",
+        "LED_Emit_Amber"
+      ],
+      "bbox": {
+        "min_mm": [
+          31.4,
+          -25.8,
+          7.63
+        ],
+        "max_mm": [
+          34.2,
+          -20.2,
+          9.32
+        ],
+        "size_mm": [
+          2.8,
+          5.6,
+          1.69
+        ]
+      },
+      "mount_side": "TOP",
+      "emit_direction": "-Z"
+    },
+    {
+      "object_name": "SN74LV1T34DBVR_RGB_Level_Shifter",
+      "collection": "Pad_ICs_And_Silicon",
+      "bom_mpn": "SN74LV1T34DBVR",
+      "bom_category": "active_ic",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 104,
+      "material_slots": [
+        "IC_TI_Charcoal",
+        "PCB_White_Silkscreen",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          30.35,
+          -27.2,
+          8.9
+        ],
+        "max_mm": [
+          33.25,
+          -24.4,
+          10.15
+        ],
+        "size_mm": [
+          2.9,
+          2.8,
+          1.25
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "TPS2116DRLR_Dual_Power_Mux",
+      "collection": "Pad_ICs_And_Silicon",
+      "bom_mpn": "TPS2116DRLR",
+      "bom_category": "active_ic",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 120,
+      "material_slots": [
+        "IC_TI_Charcoal",
+        "PCB_White_Silkscreen",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -12.55,
+          -9.55,
+          8.9
+        ],
+        "max_mm": [
+          -10.45,
+          -7.45,
+          9.6
+        ],
+        "size_mm": [
+          2.1,
+          2.1,
+          0.7
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "TPS7A2033PDBVR_System_3V3_LDO",
+      "collection": "Pad_ICs_And_Silicon",
+      "bom_mpn": "TPS7A2033PDBVR",
+      "bom_category": "active_ic",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 104,
+      "material_slots": [
+        "IC_TI_Charcoal",
+        "PCB_White_Silkscreen",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          30.35,
+          -20.6,
+          8.9
+        ],
+        "max_mm": [
+          33.25,
+          -17.8,
+          10.15
+        ],
+        "size_mm": [
+          2.9,
+          2.8,
+          1.25
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "TS3USB221ARSER_USB_Data_Mux",
+      "collection": "Pad_ICs_And_Silicon",
+      "bom_mpn": "TS3USB221ARSER",
+      "bom_category": "active_ic",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 88,
+      "material_slots": [
+        "IC_TI_Charcoal",
+        "PCB_White_Silkscreen",
+        "Gold_ENIG_Plating"
+      ],
+      "bbox": {
+        "min_mm": [
+          -18.68,
+          -9.43,
+          8.9
+        ],
+        "max_mm": [
+          -16.32,
+          -7.57,
+          9.55
+        ],
+        "size_mm": [
+          2.36,
+          1.86,
+          0.65
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "USBLC6_2SC6_Pogo_ESD_Protection",
+      "collection": "Pad_ICs_And_Silicon",
+      "bom_mpn": "USBLC6-2SC6",
+      "bom_category": "active_ic",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 104,
+      "material_slots": [
+        "IC_Black_Epoxy",
+        "PCB_White_Silkscreen",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -6.95,
+          -9.9,
+          8.9
+        ],
+        "max_mm": [
+          -4.05,
+          -7.1,
+          10.1
+        ],
+        "size_mm": [
+          2.9,
+          2.8,
+          1.2
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "USBLC6_2SC6_USBC_ESD_Protection",
+      "collection": "Pad_ICs_And_Silicon",
+      "bom_mpn": "USBLC6-2SC6",
+      "bom_category": "active_ic",
+      "geometry_source": "procedural_adr0011",
+      "vertex_count": 104,
+      "material_slots": [
+        "IC_Black_Epoxy",
+        "PCB_White_Silkscreen",
+        "Stainless_Steel_Brushed"
+      ],
+      "bbox": {
+        "min_mm": [
+          -28.95,
+          -11.6,
+          8.9
+        ],
+        "max_mm": [
+          -26.05,
+          -8.8,
+          10.1
+        ],
+        "size_mm": [
+          2.9,
+          2.8,
+          1.2
+        ]
+      },
+      "mount_side": "TOP"
+    }
+  ]
+}
