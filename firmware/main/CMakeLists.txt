@@ -1,0 +1,12 @@
+idf_component_register(
+    SRCS
+        "app_main.c"
+    INCLUDE_DIRS
+        "."
+    REQUIRES
+        owo_core
+        owo_drivers
+        nvs_flash
+        esp_timer
+        freertos
+)

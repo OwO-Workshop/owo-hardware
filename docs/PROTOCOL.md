@@ -1,0 +1,494 @@
+# OwO Terminal Open Wire Protocol Specification (`v1`)
+
+- **Protocol Version:** `1` (`0x01`)
+- **Target Hardware:** `OwO Terminal S1-Audio (V3)` (`ADR-0011`, `docs/SPEC.md` v2.1 §8–§9)
+- **Transport:** USB CDC-ACM over Hub Port 2 (`ESP32-S3-WROOM-1-N16R8` native USB — WebSerial in Chromium & standard serial for `Mini MCP` / CLI tools)
+- **Flashing & Hard Recovery Port:** Hub Port 3 (`CP2102N-A02-GQFN24R` UART0 + `DTR`/`RTS` Unbrickable Auto-Reset — separate from Wire Protocol runtime)
+- **License:** MIT (`LICENSE-SOFTWARE`)
+
+---
+
+## 1. Design Principles
+
+1. **Deterministic & resync-safe:** Every packet is COBS-framed with `0x00` delimiters and protected by `CRC-16/CCITT-FALSE`. Truncated, corrupted, or oversized packets never crash or stall firmware; the receiver returns a structured NACK and resyncs on the next `0x00` delimiter.
+2. **Human-hackable control + fast binary frames:** Control commands, responses, and telemetry events use compact UTF-8 JSON; pixel streaming (`frame.push`) uses a tight binary header + RGB565/RLE/QOI payload.
+3. **Zero on-device web server:** Firmware never hosts an HTTP server or captive portal (`ADR-0004`). All configuration, asset upload, Foley auditioning, and `Factory Wipe` run over this protocol (plus `esptool-js` over `CP2102N` Port 3 for unbrickable flashing).
+4. **Hardware protection enforced in firmware:**
+   - **Audio (`ADR-0011` `V3`):** Mandatory `300 Hz` 2nd-order Butterworth high-pass filter protecting `Same Sky CES-693118-34L200` (`F0 = 300 Hz`), `6 dB` (`1.61 W`, `0%` clip) ceiling/soft-clip limiter on `MAX98357AETE+T`, and 3rd `TI TPS2553DBVR` soft-start sequencing before enabling I2S/amp.
+   - **Ambient RGB (`ADR-0006`):** Global current budget cap (`180 mA` default, strictly bounded `≤ 200 mA`) across all `6× SK6812MINI-E` LEDs regardless of commanded color/brightness.
+
+---
+
+## 2. Physical & Serial Link Settings
+
+| Parameter | Value |
+|---|---|
+| Interface | Native USB CDC-ACM (`Port 2`, Full-Speed `12 Mbps`) |
+| Nominal baud (WebSerial / pyserial) | `115200` *(ignored by native USB CDC; accepted for API compatibility)* |
+| Data / Parity / Stop | `8N1`, no hardware flow control |
+| Packet delimiter | Single `0x00` byte |
+| Max unencoded raw frame size | `4096` bytes (`OWO_PROTOCOL_MAX_RAW_FRAME_BYTES`) |
+| Max COBS-encoded frame size (excl. delimiter) | `4114` bytes (`4096 + ceil(4096 / 254) + 1`) |
+
+Empty frames (consecutive `0x00` bytes) are silently ignored and may be sent by a host after opening the port to flush stale line bytes.
+
+---
+
+## 3. Binary Framing & Checksum
+
+### 3.1 Unencoded Raw Frame Layout
+
+All multi-byte integers are **big-endian** (network byte order).
+
+| Byte Offset | Field | Type | Description |
+|---:|---|---|---|
+| `0` | `version` | `uint8_t` | Protocol version: `0x01` (`v1`) |
+| `1` | `frame_type` | `uint8_t` | Frame kind (see §3.2) |
+| `2..3` | `seq` | `uint16_t` | Request correlation sequence ID (`0..65535`); echoed verbatim in response; `0` for unsolicited events |
+| `4..(N-3)` | `payload` | `uint8_t[]` | UTF-8 JSON (`0x01`, `0x03`, `0x04`) or binary pixel frame (`0x02`) |
+| `(N-2)..(N-1)` | `crc16` | `uint16_t` | `CRC-16/CCITT-FALSE` over bytes `0..(N-3)` |
+
+Minimum valid raw frame length is `6` bytes (4-byte header + 0-byte payload + 2-byte CRC).
+
+### 3.2 Frame Types
+
+| Value | Name | Direction | Payload Format |
+|---:|---|---|---|
+| `0x01` | `OWO_FRAME_COMMAND` | Host → Device | UTF-8 JSON command object |
+| `0x02` | `OWO_FRAME_BINARY_PIXEL` | Host → Device | 12-byte pixel header + pixel bytes (`frame.push`) |
+| `0x03` | `OWO_FRAME_RESPONSE` | Device → Host | UTF-8 JSON ACK / NACK response object |
+| `0x04` | `OWO_FRAME_EVENT` | Device → Host | UTF-8 JSON event object (e.g. `telemetry.state`) |
+
+### 3.3 Checksum (`CRC-16/CCITT-FALSE`)
+
+- **Polynomial:** `0x1021`
+- **Initial value:** `0xFFFF`
+- **Reflect input / output:** `false` / `false`
+- **Final XOR:** `0x0000`
+- **Test vector:** ASCII `"123456789"` → `0x29B1`
+
+### 3.4 COBS Encoding
+
+The raw frame (`N` bytes) is encoded using standard Consistent Overhead Byte Stuffing (COBS), replacing all `0x00` bytes, and terminated with a single `0x00` byte on the wire:
+
+```
+[ COBS( raw_frame[0..N-1] ) ] [ 0x00 ]
+```
+
+---
+
+## 4. Response Envelope & Stable Error Codes
+
+Every host frame (`0x01` or `0x02`) receives exactly one `OWO_FRAME_RESPONSE` (`0x03`) with matching `seq`.
+
+### 4.1 Success Response (ACK)
+
+```json
+{"ok":true,"cmd":"device.info","code":0,"hw_rev":"S1-Audio V3",...}
+```
+
+### 4.2 Failure Response (NACK)
+
+```json
+{"ok":false,"cmd":"system.factory_wipe","code":8,"err":"ERR_CONFIRMATION_REQUIRED","message":"confirm must equal FACTORY_WIPE"}
+```
+
+When a frame fails before command parsing (bad COBS, bad CRC, unsupported version, or frame too large), `"cmd"` is `"frame"` and `seq` is `0` if the header could not be decoded.
+
+### 4.3 Canonical Error Codes
+
+Numeric codes are permanently assigned and never reused:
+
+| Code | Name | Meaning |
+|---:|---|---|
+| `0` | `OK` | Command succeeded |
+| `1` | `ERR_INVALID_ARG` | Missing required field, invalid type, or out-of-range value |
+| `2` | `ERR_FRAMING` | Malformed COBS encoding, truncated frame, or invalid frame type |
+| `3` | `ERR_CRC` | `CRC-16/CCITT-FALSE` mismatch |
+| `4` | `ERR_UNSUPPORTED_VERSION` | `version` byte is not `0x01` |
+| `5` | `ERR_UNKNOWN_COMMAND` | Unrecognized `"cmd"` value |
+| `6` | `ERR_PAYLOAD_TOO_LARGE` | Encoded or decoded frame exceeds `4096` bytes |
+| `7` | `ERR_BOUNDS` | Display rectangle out of `600×450` bounds or violates 2-pixel alignment |
+| `8` | `ERR_CONFIRMATION_REQUIRED` | Destructive command missing exact confirmation token |
+| `9` | `ERR_AUDIO_NOT_READY` | Audio rail soft-start not complete or hardware fault |
+| `10` | `ERR_STORAGE` | NVS or LittleFS read/write/erase failure |
+| `11` | `ERR_NOT_FOUND` | Requested asset or Foley clip does not exist |
+| `12` | `ERR_UNSUPPORTED_FORMAT` | Unsupported pixel encoding or WAV audio format |
+| `13` | `ERR_OVERFLOW` | Arithmetic, asset quota, or buffer capacity overflow |
+
+---
+
+## 5. Control Commands (`frame_type = 0x01`)
+
+### 5.1 Handshake & Device Telemetry
+
+#### `hello` *(alias: `device.ping`)*
+Verifies link liveness, protocol version, and hardware capabilities. Used by `Mini MCP` and `Web Configurator` during USB serial auto-discovery.
+
+- **Request:** `{"cmd":"hello"}` (or `{"cmd":"device.ping"}`)
+- **Response:**
+```json
+{
+  "ok": true,
+  "cmd": "hello",
+  "code": 0,
+  "protocol_version": 1,
+  "fw_version": "0.1.0",
+  "hw_rev": "S1-Audio V3",
+  "capabilities": [
+    "display_rm690b0",
+    "audio_max98357a_300hz_hpf",
+    "rgb_sk6812_6x",
+    "telemetry_state",
+    "factory_wipe"
+  ]
+}
+```
+
+#### `device.info` *(alias: `info`)*
+Returns full device hardware/firmware identity, storage capacity, and current live state.
+
+- **Request:** `{"cmd":"device.info"}`
+- **Response:**
+```json
+{
+  "ok": true,
+  "cmd": "device.info",
+  "code": 0,
+  "protocol_version": 1,
+  "fw_version": "0.1.0",
+  "hw_rev": "S1-Audio V3",
+  "display_width": 600,
+  "display_height": 450,
+  "active_avatar": "idle",
+  "card_active": false,
+  "amoled_brightness": 200,
+  "audio_volume": 70,
+  "audio_muted": false,
+  "audio_rail_ready": true,
+  "audio_hpf_hz": 300,
+  "audio_gain_db": 6,
+  "rgb_mode": "follow_avatar",
+  "rgb_color": "#7C5CFF",
+  "rgb_brightness": 65,
+  "rgb_cap_ma": 180,
+  "rgb_est_ma": 84,
+  "pad_docked": true,
+  "wifi_configured": false,
+  "user_asset_count": 0,
+  "free_storage_kb": 10240,
+  "uptime_ms": 12450
+}
+```
+
+---
+
+### 5.2 Display, Avatar States & Status Cards
+
+Display panel: `2.41"` `600×450` (4:3 landscape) `RM690B0` QSPI AMOLED (`BOE B024JMV-N50-6DP0` / `American Bright AB-J240-A800R`). Brightness maps directly to MIPI DCS `0x51` (`0..255`).
+
+#### `avatar.set`
+Sets the active **Avatar State**, optional subtitle, optional timed duration, and optional paired **Foley Clip**.
+
+- **Request:**
+```json
+{
+  "cmd": "avatar.set",
+  "state": "thinking",
+  "subtitle": "Running tests...",
+  "duration_ms": 0,
+  "foley": "chime_soft"
+}
+```
+- **Valid `state` values:** `"idle"`, `"thinking"`, `"working"`, `"happy"`, `"alert"`, `"sleeping"`.
+- **Optional fields:**
+  - `subtitle` (string, `≤ 64` bytes UTF-8; default `""`)
+  - `duration_ms` (`uint32_t`, `0` = persistent; `> 0` reverts to configured `default_avatar` after expiry)
+  - `foley` (string clip ID, `≤ 48` bytes; if supplied, triggers `foley.play` semantics respecting master mute)
+- **Response:** `{"ok":true,"cmd":"avatar.set","code":0,"active_avatar":"thinking","foley_played":true}`
+
+#### `anim.play`
+Triggers a one-shot animation or uploaded sprite loop, reverting deterministically to the active Avatar State when finished.
+
+- **Request:** `{"cmd":"anim.play","asset_id":"sparkle_01","duration_ms":1500,"loop":false}`
+- **Response:** `{"ok":true,"cmd":"anim.play","code":0,"asset_id":"sparkle_01"}`
+
+#### `card.show`
+Displays a structured **Status Card** over the active avatar.
+
+- **Request:**
+```json
+{
+  "cmd": "card.show",
+  "title": "Build #42",
+  "lines": ["Compiling owo_core", "0 warnings"],
+  "progress": 75,
+  "accent": "#22C55E",
+  "mono_snippet": "make -C firmware test"
+}
+```
+- **Constraints:**
+  - `title`: required non-empty string (`≤ 64` bytes)
+  - `lines`: optional array of up to `6` strings (`≤ 80` bytes each)
+  - `progress`: optional integer `-1` (hidden/indeterminate) or `0..100`
+  - `accent`: optional `"#RRGGBB"` hex color (default `"#7C5CFF"`)
+  - `mono_snippet`: optional string (`≤ 128` bytes)
+- **Response:** `{"ok":true,"cmd":"card.show","code":0,"card_active":true}`
+
+#### `card.clear`
+Dismisses the active Status Card and immediately restores the active Avatar State.
+
+- **Request:** `{"cmd":"card.clear"}`
+- **Response:** `{"ok":true,"cmd":"card.clear","code":0,"card_active":false,"active_avatar":"idle"}`
+
+---
+
+### 5.3 Rear-Firing Foley Audio (`ADR-0011` `V3`)
+
+Hardware chain: `ESP32-S3` I2S DMA → mandatory `300 Hz` 2nd-order Butterworth HPF + `6 dB` (`0%` clip) soft-limiter → `Analog Devices MAX98357AETE+T` (`0 Ω` `R_GAIN` → `6 dB` = `1.61 W`) gated by the 3rd `TI TPS2553DBVR` soft-start load switch → factory-sealed rear-firing `Same Sky CES-693118-34L200` (`4 Ω`, `F0 = 300 Hz`).
+
+#### `foley.play`
+Plays a built-in stock clip or user-uploaded `.wav` **Foley Clip** from LittleFS.
+
+- **Request:**
+```json
+{
+  "cmd": "foley.play",
+  "clip_id": "click_confirm",
+  "volume": 80
+}
+```
+- **Built-in stock clip IDs:** `"click_confirm"`, `"chime_soft"`, `"pulse_think"`, `"ding_happy"`, `"tone_alert"`, `"whoosh_sleep"`.
+- **Optional `volume`:** `0..100` per-play gain override (if omitted, uses NVS `audio_volume`). Master `audio_muted = true` suppresses playback cleanly (`"played": false, "muted": true`) without returning an error.
+- **Errors:**
+  - `ERR_INVALID_ARG` (`1`) if `clip_id` is empty/invalid or `volume > 100`.
+  - `ERR_AUDIO_NOT_READY` (`9`) if the 3rd `TPS2553DBVR` soft-start rail has not settled or faulted.
+  - `ERR_NOT_FOUND` (`11`) if `clip_id` is neither built-in nor present in LittleFS.
+- **Response:** `{"ok":true,"cmd":"foley.play","code":0,"clip_id":"click_confirm","played":true,"muted":false,"effective_volume":80}`
+
+#### `foley.stop`
+Immediately stops active Foley playback and asserts `MAX98357A` `SD_MODE` LOW (`0.6 µA` shutdown).
+
+- **Request:** `{"cmd":"foley.stop"}`
+- **Response:** `{"ok":true,"cmd":"foley.stop","code":0}`
+
+#### Uploaded `.wav` Foley Clip Requirements
+Uploaded Foley clips (`asset.upload` with `"kind":"foley_wav"`) MUST satisfy:
+- RIFF/WAVE PCM (`audio_format = 1`)
+- Mono (`channels = 1`)
+- `16-bit` signed little-endian (`bits_per_sample = 16`)
+- Sample rate: `16000`, `22050`, `24000`, `44100`, or `48000` Hz (native DSP pipeline runs at `24000` Hz / `48000` Hz)
+- Max single clip size: `262144` bytes (`256 KiB`)
+
+---
+
+### 5.4 Ambient RGB (`6× SK6812MINI-E`, Coplanar `Z = 4.5–6.7 mm` Diffuser Rim)
+
+#### `rgb.set`
+Configures the `6× SK6812MINI-E` **Ambient RGB** underglow. Firmware computes estimated current across all 6 LEDs (`1 mA` idle + `20 mA` per channel at `255`) and uniformly scales RGB channels to stay strictly `≤ rgb_cap_ma` (`180 mA` default, hard upper ceiling `200 mA`).
+
+- **Request:**
+```json
+{
+  "cmd": "rgb.set",
+  "mode": "solid",
+  "color": "#FFFFFF",
+  "brightness": 100,
+  "speed": 50
+}
+```
+- **Valid `mode` values:** `"follow_avatar"`, `"breathe"`, `"pulse"`, `"solid"`, `"pad_sync"`, `"uwu_match"`, `"off"`.
+- **Optional fields:**
+  - `color`: `"#RRGGBB"` hex string
+  - `brightness`: integer `0..100`
+  - `speed`: integer `0..100`
+- **Response:**
+```json
+{
+  "ok": true,
+  "cmd": "rgb.set",
+  "code": 0,
+  "rgb_mode": "solid",
+  "rgb_color": "#FFFFFF",
+  "rgb_brightness": 100,
+  "rgb_cap_ma": 180,
+  "rgb_est_ma": 178,
+  "clamped": true
+}
+```
+
+---
+
+### 5.5 Asset Management (Avatars, Animations & `.wav` Foley Clips)
+
+#### `asset.upload`
+Uploads a user asset in bounded chunks (`≤ 2048` raw bytes per chunk base64-encoded inside the `4096`-byte frame limit) into LittleFS.
+
+- **Request:**
+```json
+{
+  "cmd": "asset.upload",
+  "asset_id": "custom_chime",
+  "kind": "foley_wav",
+  "offset": 0,
+  "total_size": 12800,
+  "data_b64": "UklGR...",
+  "final": false,
+  "sha256": "optional-64-hex-on-final-chunk"
+}
+```
+- **Valid `kind` values:** `"avatar"`, `"foley_wav"`.
+- **Valid `asset_id`:** `1..48` chars matching `[a-zA-Z0-9_-]` (no path traversal `/`, `..`, or whitespace).
+- **Response:** `{"ok":true,"cmd":"asset.upload","code":0,"asset_id":"custom_chime","bytes_written":1024,"complete":false}`
+
+#### `asset.list`
+Lists user-uploaded assets stored in LittleFS.
+
+- **Request:** `{"cmd":"asset.list"}`
+- **Response:** `{"ok":true,"cmd":"asset.list","code":0,"assets":[{"asset_id":"custom_chime","kind":"foley_wav","size":12800}]}`
+
+#### `asset.delete`
+Deletes a user-uploaded asset from LittleFS (stock built-in assets cannot be deleted).
+
+- **Request:** `{"cmd":"asset.delete","asset_id":"custom_chime"}`
+- **Response:** `{"ok":true,"cmd":"asset.delete","code":0,"asset_id":"custom_chime"}`
+
+---
+
+### 5.6 Configuration Persistence (NVS)
+
+#### `config.get`
+Reads persisted user configuration (never returns Wi-Fi passwords).
+
+- **Request:** `{"cmd":"config.get"}`
+- **Response:**
+```json
+{
+  "ok": true,
+  "cmd": "config.get",
+  "code": 0,
+  "amoled_brightness": 200,
+  "audio_volume": 70,
+  "audio_muted": false,
+  "rgb_mode": "follow_avatar",
+  "rgb_color": "#7C5CFF",
+  "rgb_brightness": 65,
+  "rgb_cap_ma": 180,
+  "default_avatar": "idle",
+  "wifi_enabled": false,
+  "wifi_configured": false
+}
+```
+
+#### `config.set`
+Atomically validates all supplied keys before persisting any change to NVS (checks before effects).
+
+- **Request:** Any subset of:
+```json
+{
+  "cmd": "config.set",
+  "amoled_brightness": 180,
+  "audio_volume": 60,
+  "audio_muted": false,
+  "rgb_mode": "breathe",
+  "rgb_color": "#00E5FF",
+  "rgb_brightness": 50,
+  "rgb_cap_ma": 180,
+  "default_avatar": "idle",
+  "wifi_enabled": false
+}
+```
+- **Hard bounds enforced:**
+  - `amoled_brightness`: `0..255`
+  - `audio_volume`: `0..100`
+  - `rgb_brightness`: `0..100`
+  - `rgb_cap_ma`: `50..200` (hard hardware safety ceiling `200 mA` per `ADR-0006`)
+- **Response:** Returns the updated config snapshot (`ok: true, code: 0, ...`).
+
+---
+
+### 5.7 Real-Time 3D Digital Twin Telemetry (`telemetry.subscribe` / `telemetry.state`)
+
+Per `ADR-0004` and `docs/SPEC.md` §9–§10, telemetry streaming is **strictly opt-in**: `0` frames and `0` bus overhead when unsubscribed or disconnected.
+
+#### `telemetry.subscribe`
+- **Request:** `{"cmd":"telemetry.subscribe","enabled":true,"rate_hz":25}`
+- **Bounds:** `rate_hz` in `1..30` (default `25` Hz when `enabled: true`; ignored when `enabled: false`).
+- **Response:** `{"ok":true,"cmd":"telemetry.subscribe","code":0,"enabled":true,"rate_hz":25}`
+
+#### `telemetry.state` Event (`frame_type = 0x04`, `seq = 0`)
+Emitted by the device at the subscribed rate while USB CDC is open:
+
+```json
+{
+  "event": "telemetry.state",
+  "uptime_ms": 48200,
+  "pad_docked": true,
+  "active_avatar": "working",
+  "card_active": false,
+  "amoled_brightness": 200,
+  "audio_active": false,
+  "audio_volume": 70,
+  "audio_muted": false,
+  "rgb_mode": "follow_avatar",
+  "rgb_color": "#7C5CFF",
+  "rgb_est_ma": 84,
+  "leds": [[48,36,102],[48,36,102],[48,36,102],[48,36,102],[48,36,102],[48,36,102]],
+  "body": null
+}
+```
+The `"body"` field is reserved (`null` on v1 `S1-Audio V3`) for future `v2` articulated `OwO Arm` joint telemetry.
+
+---
+
+### 5.8 One-Click Factory Wipe (`system.factory_wipe`)
+
+Erases all user settings, optional Wi-Fi credentials, and LittleFS user assets, restoring gift-ready stock defaults (`idle` avatar, stock Foley clips, `audio_volume = 70`, `audio_muted = false`, `rgb_mode = "follow_avatar"`, `rgb_cap_ma = 180`, `wifi_enabled = false`), then sends a clean ACK before rebooting.
+
+- **Request:**
+```json
+{
+  "cmd": "system.factory_wipe",
+  "confirm": "FACTORY_WIPE"
+}
+```
+- **Execution contract:**
+  1. **Confirmation guard (checks before effects):** If `"confirm"` is missing or not exact ASCII `"FACTORY_WIPE"`, immediately return `ERR_CONFIRMATION_REQUIRED` (`8`) with zero storage mutations.
+  2. **Audio mute:** Immediately mute `MAX98357A` (`SD_MODE = LOW`) before touching Flash/NVS.
+  3. **Storage purge:** Erase NVS user namespace → erase Wi-Fi credentials → format/purge LittleFS user asset partition → seed stock defaults. If any step fails, abort reboot and return `ERR_STORAGE` (`10`) naming the failed step.
+  4. **Clean ACK & reboot:** Transmit `{"ok":true,"cmd":"system.factory_wipe","code":0,"rebooting":true}`, flush USB CDC TX buffer, wait `50 ms`, and perform clean software reset (`esp_restart()`).
+
+---
+
+## 6. Binary Pixel Streaming (`frame.push`, `frame_type = 0x02`)
+
+For high-rate custom graphics, shaders, or Web Configurator frame previews, the host sends an `OWO_FRAME_BINARY_PIXEL` (`0x02`) frame whose payload begins with a fixed **12-byte big-endian header**:
+
+| Offset | Field | Type | Description |
+|---:|---|---|---|
+| `0..1` | `x` | `uint16_t` | Left coordinate (`0..598`, **must be even**) |
+| `2..3` | `y` | `uint16_t` | Top coordinate (`0..448`, **must be even**) |
+| `4..5` | `w` | `uint16_t` | Width in pixels (`2..600`, **must be even**, `x + w ≤ 600`) |
+| `6..7` | `h` | `uint16_t` | Height in pixels (`2..450`, **must be even**, `y + h ≤ 450`) |
+| `8` | `encoding` | `uint8_t` | `0` = `RGB565_RAW` (big-endian), `1` = `RGB565_RLE`, `2` = `QOI` |
+| `9` | `flags` | `uint8_t` | Bit `0`: `1` = commit/flush frame on next `TE` VSYNC |
+| `10..11` | `data_len` | `uint16_t` | Exact byte count of pixel data immediately following this header (`N - 18`) |
+
+### RM690B0 Alignment & GRAM Offset Rule
+- The `RM690B0` controller requires even start coordinates and even widths/heights (`CASET`/`RASET` 2-pixel alignment). Misaligned or out-of-bounds rectangles return `ERR_BOUNDS` (`7`).
+- Firmware internally adds the panel's `+16` GRAM Y-offset (`0x36 = 0x30` landscape mode) when issuing `RASET`; host coordinates are always logical `(0..599, 0..449)`.
+
+### Success Response
+```json
+{"ok":true,"cmd":"frame.push","code":0,"x":0,"y":0,"w":64,"h":32,"flushed":true}
+```
+
+---
+
+## 7. Host Consumer Compatibility Matrix (`#10`)
+
+| Host Surface | Commands Used |
+|---|---|
+| **1-Line Claude `Mini MCP` (`host/mcp/`)** | `hello` / `device.ping` (auto-discovery), `avatar.set` (`set_avatar_state` + optional `foley`), `foley.play` (`play_foley`), `rgb.set` (`set_ambient_rgb`), `card.show` / `card.clear` (`show_status_card` / `clear_card`), `frame.push` (`push_frame`), `device.info` (`get_terminal_status`) |
+| **GitHub Pages `Web Configurator` (`host/web/`)** | All v1 commands including `asset.upload`/`list`/`delete`, `config.get`/`set`, `foley.play`/`stop`, `rgb.set` (coplanar sync), `telemetry.subscribe` + `telemetry.state` (60 FPS Three.js 3D Digital Twin), and 1-click `system.factory_wipe` |
+| **EOL Gift Batch QC (`host/qc/owo_qc.py`)** | `device.info`, `frame.push`, `card.show`, `rgb.set`, `foley.play`, `config.get`, `system.factory_wipe` |

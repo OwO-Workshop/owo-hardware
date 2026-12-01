@@ -1,0 +1,39 @@
+menu "OwO Terminal Hardware Configuration"
+
+    choice OWO_BOARD_TARGET
+        prompt "Target Board Pinout"
+        default OWO_BOARD_TERMINAL_V3
+        help
+            Select the hardware target board pinout. Both targets strictly enforce
+            GPIO35-37 NC for ESP32-S3-WROOM-1-N16R8 Octal PSRAM.
+
+        config OWO_BOARD_TERMINAL_V3
+            bool "OwO Terminal S1-Audio (V3) Single Motherboard"
+            help
+                Production V3 board: native SPI2 IO MUX QSPI, GPIO8 reset,
+                GPIO17/18 display rail sequencing, GPIO4 RGB, GPIO5 Hall dock,
+                GPIO6/7/15/16 MAX98357A I2S, GPIO38 3rd TPS2553DBVR audio soft-start.
+
+        config OWO_BOARD_WAVESHARE_241
+            bool "Waveshare ESP32-S3-Touch-AMOLED-2.41 V2 Dev Board"
+            help
+                Pre-PCB bring-up board: Waveshare V2 QSPI pinout, TCA9554 EXIO0 reset,
+                touch FT6336 disabled, external MAX98357A breakout & 6x SK6812MINI-E on J8.
+    endchoice
+
+    config OWO_QSPI_CLOCK_MHZ
+        int "RM690B0 QSPI Clock (MHz)"
+        default 40
+        range 20 80
+        help
+            40 MHz is 100% within RM690B0 50 MHz datasheet spec (60 FPS TE-synced dirty-rect).
+            80 MHz is bench characterization only on native IO MUX pins.
+
+    config OWO_RGB_DEFAULT_CAP_MA_CFG
+        int "Default Ambient RGB Current Cap (mA)"
+        default 180
+        range 50 200
+        help
+            Hard software current cap for 6x SK6812MINI-E (ADR-0006: <= 150-200 mA).
+
+endmenu
