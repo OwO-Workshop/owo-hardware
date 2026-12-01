@@ -1,6 +1,6 @@
 # OwO Terminal & OwO Pad — Locked Hardware Technical Specification
 
-Status: **v2.1 — Locked ADR-0011 V3 Rear-Audio `S1-Audio` + Verified P0 Hardware Fixes** (per [`ADR-0011`](./adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md) — `OwO Terminal S1-Audio (V3)` `78.0 × 67.0 × 50.0 mm` + `2×1` Smooth-Top `OwO Pad` `78.0 × 40.0 × 20.0 mm` + Coplanar `Z = 4.5–6.7 mm` RGB Light Bar)
+Status: **v2.2 — Locked ADR-0011 V3 Rear-Audio `S1-Audio` + ADR-0012 5-Pin Resistive `POGO_DOCK_ID`** (per [`ADR-0011`](./adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md) & [`ADR-0012`](./adr/0012-5pin-resistive-pogo-dock-id.md) — `OwO Terminal S1-Audio (V3)` `78.0 × 67.0 × 50.0 mm` + `2×1` Smooth-Top `OwO Pad` `78.0 × 40.0 × 20.0 mm` + Coplanar `Z = 4.5–6.7 mm` RGB Light Bar + 5-Pin Resistive `POGO_DOCK_ID` Magnetic Pogo Dock)
 
 ## 1. Product Vision & Goals
 
@@ -12,7 +12,7 @@ Together they form a compact **`78.0 × 107.0 × 50.0 mm`** desktop cyberdeck wi
 
 Primary goals:
 1. **Gift-grade industrial design:** Matching CNC bead-blasted matte-black Type II anodized 6061-T6 aluminum housings (`6×` machined flank ribs, continuous unbroken `35.0°` AMOLED ramp, sleek rear micro-dot speaker grille), satin-brass **Weighted Bases** (`3.5 mm` exterior skirt), coplanar smoky polycarbonate **Diffuser Rims** (`Z = 4.5–6.7 mm`), a flush `2.41"` 4:3 AMOLED, warm `300 Hz` rear-firing Foley audio, and 5-pin MX hot-swap switches (`Cherry MX2A-G1NW` Tier-1 baseline, 100% compatible with `TTC Silent Bluish White V2`, plus matte-black XDA PBT caps).
-2. **Productizable open-source engineering:** Clean modular architecture, Tier-1 multi-year component longevity verified via official PDFs and live distributor stock (`hardware/datasheets/`), zero DIY acoustic chamber or O-ring leaks, `~7–9 min/unit` zero-solder assembly, **`$112.29`** small-batch (**`$85.60`** qty-100) Terminal BOM (`$156.36` / `$116.08` complete pair), and a zero-install GitHub Pages **Web Configurator**.
+2. **Productizable open-source engineering:** Clean modular architecture, Tier-1 multi-year component longevity verified via official PDFs and live distributor stock (`hardware/datasheets/`), zero DIY acoustic chamber or O-ring leaks, `~7–9 min/unit` zero-solder assembly, **`$113.43`** small-batch (**`$86.50`** qty-100) Terminal BOM (`$157.79` / `$117.22` complete pair), and a zero-install GitHub Pages **Web Configurator**.
 3. **Zero-friction AI integration:** Open **Wire Protocol** plus a one-line-install **Mini MCP** server so Claude sessions and local scripts drive **Avatar States**, **Status Cards**, **Foley Clips**, and **Ambient RGB** directly.
 4. **Zero-maintenance ownership:** Single host USB-C cable (no wall power brick), zero external controls on **OwO Terminal**, no on-device web server, and unbrickable USB recovery/**Factory Wipe**.
 
@@ -27,9 +27,10 @@ flowchart LR
     HUB -->|"Port 1 + TPS2553DBVR + USBLC6-2SC6"| REAR_USB["Rear USB-C (GCT USB4105) -> Wooting UwU Stealth / Peripheral"]
     HUB -->|"Port 2 (Native USB)"| MCU["ESP32-S3-WROOM-1-N16R8 (CDC / WebSerial / JTAG)"]
     HUB -->|"Port 3"| UART["Silicon Labs CP2102N-A02-GQFN24R (UART0 + DTR/RTS Auto-Reset)"]
-    HUB -->|"Port 4 + TPS2553DBVR + USBLC6-2SC6 + DRV5032FADBZR"| POGO["Front 4-Pin Magnetic Pogo Dock (Z=11.44 mm, Mill-Max 829)"]
+    HUB -->|"Port 4 + TPS2553DBVR + USBLC6-2SC6"| POGO["Front 5-Pin Magnetic Pogo Dock (Z=11.44 mm, Mill-Max 829-22-005)"]
+    MCU <-->|"POGO_DOCK_ID ADC (1.35-1.95V) / POGO_DOCK_POWER_ENABLE"| POGO
     UART --> MCU
-    POGO -->|"Zero-Cable Snap-On"| PAD["OwO Pad (RP2040 + GD25Q16ESIGR + 3-Key MX Hot-Swap + Rear USB-C)"]
+    POGO -->|"Zero-Cable Snap-On (10k ID->GND)"| PAD["OwO Pad (RP2040 + GD25Q16ESIGR + 3-Key MX Hot-Swap + Rear USB-C)"]
 
     HOST -->|"5V VBUS (<=10uF unswitched)"| BUCK["TI TPS562201DDCR + TDK SPM4020T-3R3M-LR (3.3V Buck)"]
     BUCK --> MCU
@@ -56,22 +57,22 @@ The schematic and PCB layout are partitioned into cleanly decoupled functional s
 
 | Sub-Block | Core Components (Verified Tier-1 MPNs) | Clean Interface Boundary |
 |---|---|---|
-| **USB Hub & IO** | `Microchip USB2514B-AEZC` (alt `USB2514BI-AEZG`), `TI TPS2553DBVR` (×3 total: Port 1, Port 4, Audio soft-start), `ST USBLC6-2SC6` (×3: upstream, Port 1, Port 4), `GCT USB4105-GF-A` (×2 rear USB-C), `Silicon Labs CP2102N-A02-GQFN24R` + `3× onsemi MMBT3904LT1G` (2× auto-reset + 1× Hall polarity inverter), `TI TPS562201DDCR` + `TDK SPM4020T-3R3M-LR` (`3.3 µH`, `3.5–5 A` Isat), `TI DRV5032FADBZR` Hall switch, co-lowered `Mill-Max 829-22-004-20-001101` (`Z_pogo = 11.44 mm`) | 5V VBUS (`9.1 µF` nom unswitched), regulated 3.3V rail, USB2 D+/D− to MCU, UART0 TX/RX + `EN`/`GPIO0`, Port 1 rear USB-C, Port 4 front pogo (`5V`, `D-`, `D+`, `GND`) |
-| **MCU** | `Espressif ESP32-S3-WROOM-1-N16R8` (16 MB Flash, 8 MB Octal PSRAM; **`GPIO35–37` strictly `NC`**; `-X` `9.5 × 23.0 mm` 4-layer antenna keepout), internal Recovery Pads | QSPI bus, I2S (`BCLK`/`LRCLK`/`DIN`/`SD_MODE`), RMT RGB GPIO, USB D+/D−, UART0, reset/boot lines |
+| **USB Hub & IO** | `Microchip USB2514B-AEZC` (alt `USB2514BI-AEZG`), `TI TPS2553DBVR` (×3 total: Port 1, Port 4, Audio soft-start), `ST USBLC6-2SC6` (×3: upstream, Port 1, Port 4), `GCT USB4105-GF-A` (×2 rear USB-C), `Silicon Labs CP2102N-A02-GQFN24R` + `2× onsemi MMBT3904LT1G` (auto-reset only), `TI TPS562201DDCR` + `TDK SPM4020T-3R3M-LR` (`3.3 µH`, `3.5–5 A` Isat), co-lowered 5-pin `Mill-Max 829-22-005-20-001101` (`12.70 mm` W, `Z_pogo = 11.44 mm`) + shared `10 kΩ / 100 nF` `POGO_DOCK_ID` divider & RC filter (`ADR-0012`) | 5V VBUS (`9.1 µF` nom unswitched), regulated 3.3V rail, USB2 D+/D− to MCU, UART0 TX/RX + `EN`/`GPIO0`, Port 1 rear USB-C, Port 4 front 5-pin pogo (`5V`, `D-`, `D+`, `GND`, `POGO_DOCK_ID`), `POGO_DOCK_ID_ADC` & `POGO_DOCK_POWER_ENABLE` (`10 kΩ` PD) |
+| **MCU** | `Espressif ESP32-S3-WROOM-1-N16R8` (16 MB Flash, 8 MB Octal PSRAM; **`GPIO35–37` strictly `NC`**; `-X` `9.5 × 23.0 mm` 4-layer antenna keepout), internal Recovery Pads | QSPI bus, I2S (`BCLK`/`LRCLK`/`DIN`/`SD_MODE`), RMT RGB GPIO, `POGO_DOCK_ID_ADC`, `POGO_DOCK_POWER_ENABLE`, USB D+/D−, UART0, reset/boot lines |
 | **Display + Rails** | `RM690B0` 2.41" AMOLED FPC connector (`Hirose FH35C-45S-0.3SHW(50)`, `0.10 mm` stencil, ENIG `2U"`), `TI LM27762DSSR` (`±3.6 V`), `TI TPS7A2033PDBVR` (`3.3 V`), reset/TE GPIOs | QSPI (`CS`, `CLK`, `D0–D3`), `RST`, `TE`, `PWR_EN`, 3.3V/5V input |
 | **Rear Audio (`V3`)** | `Analog Devices MAX98357AETE+T` (Tape & Reel, `3×3 mm` TQFN-16, `0 Ω` `R_GAIN` → `6 dB`), 3rd shared `TI TPS2553DBVR` soft-start switch feeding `2× 22 µF 10 V 0805` X5R MLCCs (`+ 100 nF 0603`), right-angle `JST SM02B-GHS-TB` (`4.25 mm` mated H → `Z = 13.15 mm`) | I2S (`BCLK`, `LRCLK`, `DIN`), `AMP_EN`/`SD_MODE`, 5V VBUS, GND, 2-pin speaker output to `Same Sky CES-693118-34L200` |
 | **Ambient RGB** | `TI SN74LV1T34DBVR` 3.3V→5V level shifter, `6× Opsco SK6812MINI-E` reverse-mount LEDs aligned to `Z = 4.5–6.7 mm` Diffuser Rim, `220 Ω` damping + `10 kΩ` PD | Single RMT GPIO (`RGB_DATA`), 5V VBUS, GND |
 
 ### 3.2 Tier-1 BOM Policy & Verified P0 Electrical Locks
 
-- **Fewest unique parts:** Consolidate passives and silicon aggressively (`3× TPS2553DBVR`, `3× USBLC6-2SC6`, `3× MMBT3904LT1G`, `3× GCT USB4105-GF-A` across the family).
+- **Fewest unique parts:** Consolidate passives and silicon aggressively (`3× TPS2553DBVR`, `3× USBLC6-2SC6`, `2× MMBT3904LT1G`, `3× GCT USB4105-GF-A` across the family; zero Hall IC or extra passive SKUs for `POGO_DOCK_ID`).
 - **Standard packages:** `0603` passives (`0805` for `2× 22 µF 10 V` X5R audio MLCCs); `SOIC`, `QFN`, `WSON`, `SOT-23` ICs (zero BGA).
 - **Tier-1 longevity & verified stock:** Core silicon strictly from verified high-stock Tier-1 manufacturers (`Espressif`, `Microchip`, `TI`, `Silicon Labs`, `Analog Devices`, `Same Sky`, `ST`, `Hirose`, `Mill-Max`, `GCT`, `TDK`, `Cherry`) audited in [`hardware/datasheets/README.md`](../hardware/datasheets/README.md).
 - **Locked P0 Silicon Straps & Rules:**
   - **`USB2514B-AEZC`** (2nd source: active industrial `USB2514BI-AEZG`; **never** discontinued commercial `USB2514B-AEZG`) MUST strap **`CFG_SEL[1:0] = 00`** (avoids macOS `100 mA` bus-powered rejection!), **`NON_REM[1:0] = 00`**, and **`10 kΩ` pull-ups on all 4 `OCS_N`** pins.
   - **`CP2102N-A02-GQFN24R`** (`4×4 mm` QFN-24 T&R) MUST include the mandatory **`VBUS` resistor divider (`33.0 kΩ / 49.9 kΩ` or `22.1 kΩ / 47.5 kΩ`)** and tie **`VREGIN = VDD = 3V3_SYS`**.
   - **`ESP32-S3-WROOM-1-N16R8`** (`12-yr` longevity): **`GPIO35–37` strictly `NC`** (Octal PSRAM reserved); `-X` **`9.5 × 23.0 mm` 4-layer PCB antenna keepout** aligned to the `-X` brass RF relief pocket and smoky PC Diffuser Rim.
-  - **Hall Dock Safety Polarity Fix:** **`TI DRV5032FADBZR`** (`34,600+` DigiKey stock, active-LOW push-pull) is inverted via a **3rd shared `onsemi MMBT3904LT1G`** (or pin-compatible active-LOW **`TI TPS2552DBVR`**) into Port 4's active-HIGH `TPS2553DBVR` `EN` pin so front pogo pins sit strictly at `0.00 V` whenever undocked.
+  - **5-Pin Resistive `POGO_DOCK_ID` Safety (`ADR-0012`):** OwO Pad ties Pin 5 (`POGO_DOCK_ID`) to `GND` via a shared `10 kΩ 0603` resistor; Terminal pulls Pin 5 up to `+3V3_SYSTEM` via a shared `10 kΩ 0603` resistor into an `ESP32-S3` ADC GPIO (`10 kΩ` series protection + `100 nF` RC filter). Firmware enables Port 4 `TPS2553DBVR` via `POGO_DOCK_POWER_ENABLE` (`10 kΩ` hardware pull-down ensuring `0.00 V` during boot/reset) **only** when `POGO_DOCK_ID_ADC` sits cleanly inside **`1.35–1.95 V`** (`~1.65 V` nominal), holding `0.00 V` when undocked (`> 2.8 V`) and rejecting dead shorts / paperclips / Wooting bezels (`< 0.5 V`). Eliminates `DRV5032FADBZR`, the Pad `Ø4×2 mm` trigger magnet, and the 3rd `MMBT3904LT1G` inverter.
 
 ### 3.3 Power & USB Topology
 
@@ -80,7 +81,7 @@ The schematic and PCB layout are partitioned into cleanly decoupled functional s
 - **Hub Port 1 (Rear downstream USB-C — UwU Stealth / Peripheral Compatibility):** `GCT USB4105-GF-A` (`X = +14.0 mm, Z = 10.5 mm`) via `TI TPS2553DBVR` (`500 mA` `ILIM`, `56 kΩ` `CC1`/`CC2` to switched `VBUS_P1`) + `ST USBLC6-2SC6`. Keeps 100% backwards-compatibility with a **Wooting UwU Stealth** or any USB-C peripheral.
 - **Hub Port 2 (ESP32-S3 Native USB):** Direct USB 2.0 connection for low-latency CDC/WebSerial **Wire Protocol** traffic and USB-JTAG debugging.
 - **Hub Port 3 (Unbrickable Auto-Reset):** `Silicon Labs CP2102N-A02-GQFN24R` wired to `ESP32-S3` `UART0` plus dual `MMBT3904LT1G` `DTR`/`RTS` auto-reset into `EN` and `GPIO0`.
-- **Hub Port 4 (Front 4-Pin Magnetic Pogo Dock — OwO Pad):** Drives the front co-lowered `Mill-Max 829-22-004-20-001101` (`5V`, `D-`, `D+`, `GND`, **`Z_pogo = 11.44 mm`**), protected by shared `TI TPS2553DBVR` (gated by `DRV5032FADBZR` + 3rd `MMBT3904LT1G` so pins sit at `0.00 V` undocked) and `ST USBLC6-2SC6`.
+- **Hub Port 4 (Front 5-Pin Magnetic Pogo Dock — OwO Pad, `ADR-0012`):** Drives the front co-lowered `Mill-Max 829-22-005-20-001101` (`5V`, `D-`, `D+`, `GND`, `POGO_DOCK_ID`, `12.70 mm` width, **`Z_pogo = 11.44 mm`**), protected by shared `TI TPS2553DBVR` (gated by `ESP32-S3` `POGO_DOCK_POWER_ENABLE` w/ `10 kΩ` pull-down only when `POGO_DOCK_ID_ADC` is in `1.35–1.95 V`, keeping pins at `0.00 V` undocked, during reset, or on dead shorts) and `ST USBLC6-2SC6`.
 - **System 3.3V rail:** `TI TPS562201DDCR` synchronous buck + **`TDK SPM4020T-3R3M-LR`** (`3.3 µH`, `3.5–5.0 A` Isat; 2nd source `Bourns SRP4020TA-3R3M`).
 - **Power budget target:** Combined worst-case load stays **`≤ 1.0–1.15 A`** (comfortable inside `1.5 A` USB-C; `~0.55–0.70 A` typical inside `900 mA` USB 3.0): ESP32-S3 + AMOLED `~250–350 mA`, **Ambient RGB** capped `≤150–200 mA`, `MAX98357A` Foley bursts `~90–180 mA` (`367 mA` sine peak), and one docked keypad (`OwO Pad` `≤180 mA` or `UwU Stealth` `~200–400 mA`).
 
@@ -137,9 +138,9 @@ The final v1 mechanical envelope locks **`OwO Terminal S1-Audio (V3)` + `2×1` S
 
 ### 5.3 Captive Zero-Pop-Out Magnetic Pogo Dock & Hidden Coupling
 
-- **Co-Lowered Direct-Solder Pogo Match (`Z_pogo = 11.44 mm`, `0.00 mm` Z mismatch):** Matching PCB height (`Z = 7.30–8.90 mm` on BOTH Terminal and Pad) mates Terminal's **`Mill-Max 829-22-004-20-001101`** directly onto Pad's **`Mill-Max 399-10-104-10-008000`** (`MM #1940` flat gold target face — NOT `-009000`!) at **`Z_pogo = 11.44 mm`** with **zero riser mini-PCBs**.
-- **Zero-Pop-Out Captive Magnet Architecture:** **`4×` metric `Ø8.0 × 3.0 mm` N52** magnets (`X = ±16.50 mm, Z = 14.80 mm`, Terminal `N`-Left / `S`-Right) installed from `-Z` into **captive blind CNC U-channels** behind **`0.50 ± 0.05 mm` solid 6061-T6 aluminum skin** + **`1.00 mm` Ni-plated `1018` cold-rolled steel bolted L-flange keeper** (`2× M2×4` screws from `-Z`) + **`3M Scotch-Weld DP420` Black** toughened epoxy. Delivers **`~1.45 kgf` net nominal** after `2.35 N` pogo push-back (`>1.0 kgf` worst-case) and is **physically impossible to pull out forward**.
-- **High-SNR Hall Dock Safety:** Dedicated **`Ø4.0 × 2.0 mm` N52** trigger magnet in `OwO Pad` (`X = +28.0 mm, Z = 12.0 mm`) paired with **`TI DRV5032FADBZR`** on Terminal PCB (`X = +28.0 mm, Y = 3.5 mm`) achieves **`>30:1` SNR** (`<0.6 mT` undocked vs `18–32 mT` docked), gating Port 4 `TPS2553DBVR` via the 3rd shared `MMBT3904LT1G` inverter (`0.00 V` whenever undocked).
+- **Co-Lowered Direct-Solder 5-Pin Pogo Match (`Z_pogo = 11.44 mm`, `0.00 mm` Z mismatch, `ADR-0012`):** Matching PCB height (`Z = 7.30–8.90 mm` on BOTH Terminal and Pad) mates Terminal's **`Mill-Max 829-22-005-20-001101`** directly onto Pad's **`Mill-Max 399-10-105-10-008000`** (`MM #1940` flat gold target face — NOT `-009000`!; `2.54 mm` pitch, `12.70 mm` width; pin order `5V`, `D-`, `D+`, `GND`, `POGO_DOCK_ID`) at **`Z_pogo = 11.44 mm`** with **zero riser mini-PCBs**.
+- **Zero-Pop-Out Captive Magnet Architecture:** **`4×` metric `Ø8.0 × 3.0 mm` N52** magnets (`X = ±16.50 mm, Z = 14.80 mm`, Terminal `N`-Left / `S`-Right) installed from `-Z` into **captive blind CNC U-channels** behind **`0.50 ± 0.05 mm` solid 6061-T6 aluminum skin** + **`1.00 mm` Ni-plated `1018` cold-rolled steel bolted L-flange keeper** (`2× M2×4` screws from `-Z`) + **`3M Scotch-Weld DP420` Black** toughened epoxy. Delivers **`~1.39 kgf` net nominal** after `~2.94 N` 5-pin pogo push-back (`>1.0 kgf` worst-case) and is **physically impossible to pull out forward**.
+- **5-Pin Resistive `POGO_DOCK_ID` Safety (`ADR-0012`):** Replaces the legacy Hall sensor (`DRV5032FADBZR`), `Ø4.0 × 2.0 mm` Pad trigger magnet, and 3rd `MMBT3904LT1G` inverter. OwO Pad ties Pin 5 (`POGO_DOCK_ID`) to `GND` via a shared `10 kΩ 0603` resistor; Terminal pulls Pin 5 up to `+3V3_SYSTEM` via `10 kΩ` → `10 kΩ / 100 nF` RC filter into an `ESP32-S3` ADC GPIO. Firmware enables `POGO_DOCK_POWER_ENABLE` (`10 kΩ` pull-down) into Port 4 `TPS2553DBVR` only inside **`1.35–1.95 V`** (`~1.65 V` nominal), holding `0.00 V` when undocked (`> 2.8 V`) and rejecting dead shorts / paperclips / magnetic Wooting bezels (`< 0.5 V`).
 - **Rear Hub Port 1 USB-C (`UwU Stealth` & generic USB-C compatibility):** Rear downstream USB-C (`X = +14.0 mm, Z = 10.5 mm`) keeps 100% compatibility with a **Wooting UwU Stealth** or any third-party USB-C peripheral.
 
 ---
@@ -162,12 +163,12 @@ Onboard audio is locked to a **drop-in factory-sealed pre-enclosed micro-speaker
 ### 7.1 Industrial Design, Locked `2×1` Smooth-Top Envelope & Materials (`ADR-0011`)
 
 - **Locked `2×1` smooth-top envelope:** **`78.0 mm` (W) × `40.0 mm` (D) × `20.0 mm` (H)** (`28.6–29.0 mm` to top of `3×` matte-black XDA PBT keycaps on `19.05 mm` pitch; smooth flat anodized top deck; hairline `0.50 mm` 45° CNC chamfers) matching **OwO Terminal `V3`**'s `78.0 mm` width for a **`78.0 × 107.0 × 50.0 mm`** docked monolith.
-- **Internal key-well & co-leveled PCB layout:** `3×` MX switches (`59.0 × 19.6 mm` CNC key well) centered forward at `Y_keys = -22.5 mm` inside a **`72.0 × 34.5 × 1.6 mm`** 4-layer ENIG PCB co-leveled at **`Z = 7.30–8.90 mm`** (matching Terminal PCB Z-datum!) + `1.5 mm` FR-4 switch plate, leaving a clean rear bay housing the shifted standalone rear USB-C (`GCT USB4105-GF-A` at **`X = -27.5 mm, Z = 10.0 mm`** for `≥ 2.05 mm` / `+2.12 mm` solid 6061 web next to the left `Ø8` magnet channel), centered `Mill-Max 399-10-104-10-008000` flat gold target strip (`X = 0.0 mm, Z_pogo = 11.44 mm`), captive `Ø8.0 × 3.0 mm` N52 magnets (`X = ±16.50 mm, Z = 14.80 mm`) + `1.00 mm` bolted `1018` steel keeper, and dedicated `Ø4.0 × 2.0 mm` N52 Hall trigger (`X = +28.0 mm, Z = 12.0 mm`).
+- **Internal key-well & co-leveled PCB layout:** `3×` MX switches (`59.0 × 19.6 mm` CNC key well) centered forward at `Y_keys = -22.5 mm` inside a **`72.0 × 34.5 × 1.6 mm`** 4-layer ENIG PCB co-leveled at **`Z = 7.30–8.90 mm`** (matching Terminal PCB Z-datum!) + `1.5 mm` FR-4 switch plate, leaving a clean rear bay housing the shifted standalone rear USB-C (`GCT USB4105-GF-A` at **`X = -27.5 mm, Z = 10.0 mm`** for `≥ 2.05 mm` / `+2.12 mm` solid 6061 web next to the left `Ø8` magnet channel), centered 5-pin `Mill-Max 399-10-105-10-008000` flat gold target strip (`X = 0.0 mm, 12.70 mm` W, `Z_pogo = 11.44 mm`, Pin 5 `POGO_DOCK_ID` → `10 kΩ` to `GND`), and captive `Ø8.0 × 3.0 mm` N52 magnets (`X = ±16.50 mm, Z = 14.80 mm`) + `1.00 mm` bolted `1018` steel keeper (zero `Ø4×2` trigger magnet pocket per `ADR-0012`).
 - **Cohesive family aesthetic & Coplanar Plinth (`ADR-0006` / `ADR-0011`):** CNC bead-blasted matte-black Type II anodized `6061-T6` aluminum shell, `1.0 mm` recessed matte-black silicone desk gap (`Z = 0.0–1.0 mm`), **`3.5 mm` exterior CNC `C36000` satin-brass Weighted Base skirt (`Z = 1.0–4.5 mm`, milled `Z = 3.70 mm` interior floor clearing `Kailh` sockets by `+1.75 mm` and `Mill-Max 399` tails by `+2.00 mm`)**, and **`2.2 mm` smoky polycarbonate Diffuser Rim (`Z = 4.5–6.7 mm`, `76.8 × 38.8 mm`, `0.60 mm` inset)** — laser-level coplanar with **OwO Terminal `V3`**.
 
 ### 7.2 Dual-Mode Connectivity (Snap-On + Standalone)
 
-- **Snap-on docked mode (zero cables):** Rear-mounted flush 4-pin flat gold **`Mill-Max 399-10-104-10-008000`** targets (`MM #1940`; `X = 0.0 mm, Z_pogo = 11.44 mm`; `5V`, `D-`, `D+`, `GND`) flanked by opposite-pole keyed captive `Ø8.0 × 3.0 mm` N52 magnets (`X = ±16.50 mm, Z = 14.80 mm`; Pad `S`-Left / `N`-Right) snap onto **OwO Terminal**'s front Hub Port 4 **Magnetic Pogo Dock**.
+- **Snap-on docked mode (zero cables):** Rear-mounted flush **5-pin** flat gold **`Mill-Max 399-10-105-10-008000`** targets (`MM #1940`; `X = 0.0 mm, 12.70 mm` W, `Z_pogo = 11.44 mm`; `5V`, `D-`, `D+`, `GND`, `POGO_DOCK_ID` tied to `GND` via shared `10 kΩ 0603` per `ADR-0012`) flanked by opposite-pole keyed captive `Ø8.0 × 3.0 mm` N52 magnets (`X = ±16.50 mm, Z = 14.80 mm`; Pad `S`-Left / `N`-Right) snap onto **OwO Terminal**'s front Hub Port 4 **Magnetic Pogo Dock**.
 - **Standalone detached mode:** Dedicated rear `GCT USB4105-GF-A` USB-C receptacle (**`X = -27.5 mm, Z = 10.0 mm`**, `5.1 kΩ` CC pulldowns, `ST USBLC6-2SC6` ESD) lets **OwO Pad** run independently anywhere on the desk as a standalone 3-key USB HID keypad.
 - **Safe source arbitration:** `TI TPS2116DRLR` priority power mux (USB-C priority, true RCB) + `TI TS3USB221ARSER` USB 2.0 1:2 switch + `2× ST USBLC6-2SC6` prevent back-feeding and stub reflections when switching modes.
 
@@ -192,10 +193,11 @@ Core modules:
 1. **Display engine:** QSPI DMA driver for `RM690B0` (600×450, 16-bit RGB565), double-buffered in PSRAM, targeting smooth 60 FPS **Avatar State** animations and crisp anti-aliased **Status Cards**.
 2. **Foley audio engine (`ADR-0011` `V3`):** Non-blocking ESP32-S3 I2S DMA driver feeding `MAX98357AETE+T` (`SD_MODE` mute when idle for `0.6 µA` shutdown, 3rd `TPS2553DBVR` soft-start enabled post-USB enumeration) with a mandatory **`300 Hz` 2nd-order Butterworth HPF** and master volume control for crisp, warm **Foley Clips** and notifications.
 3. **Ambient RGB engine:** Non-blocking ESP32-S3 RMT driver for the `6× SK6812MINI-E` LEDs with a hard software current cap (**≤150–200 mA**), supporting **Avatar State**-reactive modes, static/gradient colors, and **OwO Pad** / **UwU Stealth** coplanar RGB sync.
-4. **Wire Protocol handler:** Runs over ESP32-S3 native USB CDC (`Port 2`) with framed commands, checksums/framing resilience, and structured acknowledgements.
-5. **Asset & config storage:** Dedicated LittleFS/SPIFFS asset partition for custom avatars, animations, and short `.wav` **Foley Clips**, plus NVS for user preferences (AMOLED brightness, Foley volume/mute, RGB mode/brightness, default idle state) and optional Wi-Fi credentials (radio stays off unless explicitly configured).
-6. **Factory Wipe routine:** Single command erases NVS user config, Wi-Fi credentials, and user asset partition, restoring stock gift-ready **Avatar States**, **Foley Clips**, and **Ambient RGB** defaults, then reboots cleanly.
-7. **Explicit non-goals:** Firmware MUST NOT host a Wi-Fi captive portal or embedded HTTP web server.
+4. **5-pin `POGO_DOCK_ID` dock safety monitor (`ADR-0012`):** Periodically samples `POGO_DOCK_ID_ADC` with debounced 3-state window discrimination (`> 2.8 V` undocked → OFF; `< 0.5 V` dead short / paperclip / Wooting bezel → REJECTED; `1.35–1.95 V` valid OwO Pad → asserts `POGO_DOCK_POWER_ENABLE = HIGH` to energize Port 4 `TPS2553DBVR` and emit `telemetry.state`).
+5. **Wire Protocol handler:** Runs over ESP32-S3 native USB CDC (`Port 2`) with framed commands, checksums/framing resilience, and structured acknowledgements.
+6. **Asset & config storage:** Dedicated LittleFS/SPIFFS asset partition for custom avatars, animations, and short `.wav` **Foley Clips**, plus NVS for user preferences (AMOLED brightness, Foley volume/mute, RGB mode/brightness, default idle state) and optional Wi-Fi credentials (radio stays off unless explicitly configured).
+7. **Factory Wipe routine:** Single command erases NVS user config, Wi-Fi credentials, and user asset partition, restoring stock gift-ready **Avatar States**, **Foley Clips**, and **Ambient RGB** defaults, then reboots cleanly.
+8. **Explicit non-goals:** Firmware MUST NOT host a Wi-Fi captive portal or embedded HTTP web server.
 
 ---
 
@@ -213,7 +215,7 @@ Required v1 command capabilities:
 - `rgb.set`: Configure **Ambient RGB** underglow (`follow_avatar`, `breathe`, `pulse`, `solid`, `pad_sync`, `uwu_match`, `off`), RGB color/palette, animation speed, and brightness (clamped to the ≤150–200 mA current budget).
 - `asset.upload` / `asset.list` / `asset.delete`: Manage custom avatar packs, animations, and `.wav` **Foley Clips** in Flash.
 - `config.get` / `config.set`: AMOLED brightness, Foley master volume/mute, **Ambient RGB** defaults, default idle state, optional Wi-Fi credentials.
-- `telemetry.state` *(optional configurator-subscribed event @ `20–30 Hz`; `0` overhead when disconnected)*: Lightweight state frames streaming live dock/undock (`DRV5032FADBZR` Hall) state, active RGB/AMOLED/audio state, and extensible fields for future `v2` articulated **`OwO Arm`** body telemetry to the Web Configurator 3D Digital Twin.
+- `telemetry.state` *(optional configurator-subscribed event @ `20–30 Hz`; `0` overhead when disconnected)*: Lightweight state frames streaming live dock/undock (`ADR-0012` 5-pin `POGO_DOCK_ID` ADC) state, active RGB/AMOLED/audio state, and extensible fields for future `v2` articulated **`OwO Arm`** body telemetry to the Web Configurator 3D Digital Twin.
 - `system.factory_wipe`: Execute full **Factory Wipe**.
 
 Exact binary/COBS framing and schema will be finalized during firmware prototyping and documented in `docs/PROTOCOL.md`.
@@ -228,7 +230,7 @@ Modeled directly after Wooting's no-install browser experience:
 - **No on-device web server:** Zero captive portal, zero on-device HTML/JS serving on either **OwO Terminal** or **OwO Pad**.
 - **Embedded Real-Time 3D Digital Twin (Three.js, 60 FPS):** Interactive 3D viewer of the active OwO hardware (`OwO Terminal S1-Audio V3` + `OwO Pad`, plus future `v2` `OwO Arm` bodies) embedded directly inside the live configuration workspace:
   - **Config → Twin & Hardware:** Live RGB **Diffuser Rim** color/mode edits, AMOLED **Avatar State** / **Status Card** previews, **Foley Clip** auditioning, brightness/volume sliders, and **OwO Pad** keymap tests update both the connected hardware (WebSerial / Vial WebHID) and the 3D model simultaneously.
-  - **Hardware → Twin (Live State Telemetry):** Physical **OwO Pad** key presses depress the corresponding 3D XDA keycap, magnetic dock/undock (`DRV5032FADBZR` Hall event) animates **OwO Pad** snapping/detaching in 3D, and future `v2` articulated bodies mirror live joint telemetry over `telemetry.state` frames.
+  - **Hardware → Twin (Live State Telemetry):** Physical **OwO Pad** key presses depress the corresponding 3D XDA keycap, magnetic dock/undock (`ADR-0012` `POGO_DOCK_ID` ADC event) animates **OwO Pad** snapping/detaching in 3D, and future `v2` articulated bodies mirror live joint telemetry over `telemetry.state` frames.
   - **Offline Preview Mode:** Visitors on GitHub Pages can orbit and preview live configurations on the 3D Digital Twin before plugging in USB-C.
 - **OwO Terminal capabilities:**
   - Live preview and customization of **Avatar States**, **Status Card** themes, **Foley Clips** (upload/audition/master volume), and **Ambient RGB** underglow.
