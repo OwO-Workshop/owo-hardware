@@ -50,7 +50,7 @@ Machine-readable manifests (`{object_name, designator, verbose_name, mpn, value_
 
 ## Reproducing Tests, Renders & Fusion 360 Overrides
 
-Run automated Blender verification suite (8 tests: component naming & `ADR-0011`/`ADR-0012` datums, Matte Black + ENIG PCB material lock, unique PCB designators & manifest schema, zero assembled-state internal collisions, zero blowout overlaps, docked coplanar alignment, multi-body & world-space Fusion `.obj`/`.step` bridge, and `.glb` export):
+Run automated Blender verification suite (7 tests: component naming & `ADR-0011`/`ADR-0012` datums, unique PCB designators & manifest schema, zero assembled-state internal collisions, zero blowout overlaps, docked coplanar alignment + Matte Black ENIG PCB/plate material lock, multi-body & world-space Fusion `.obj`/`.step` bridge, and `.glb` export):
 
 ```bash
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python hardware/blender/owo-pad/test_owo_pad_and_docked_scene.py

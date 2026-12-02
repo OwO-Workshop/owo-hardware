@@ -1,6 +1,6 @@
 # PCB & PCBA Submission Schemas (Fusion Electronics → PCBWay)
 
-Reference for `01-pcb-pcba/` packaging of the **OwO Terminal `S1-Audio (V3)` Single Motherboard** (`70.0 × 48.0 × 1.6 mm`, `Z = 7.30–8.90 mm`), **`OwO Pad` PCB** (`72.0 × 34.5 × 1.6 mm`, `Z = 7.30–8.90 mm`), and **`OwO Pad` `1.5 mm` FR-4 switch plate** per **`ADR-0011`** (4-layer FR-4 `TG150+`, `1.6 mm`, **Black & Gold PCB finish**: **Matte Black LPI solder mask + ENIG `2U"` immersion gold + White silkscreen**, optional DRC-safe exposed-ENIG gold branding accents, `90 Ω` USB 2.0 diff pairs).
+Reference for `01-pcb-pcba/` packaging of the **OwO Terminal `S1-Audio (V3)` Single Motherboard** (`70.0 × 48.0 × 1.6 mm`, `Z = 7.30–8.90 mm`) and **`OwO Pad` PCB** (`72.0 × 34.5 × 1.6 mm`, `Z = 7.30–8.90 mm`) — both 4-layer FR-4 `TG150+`, `1.6 mm`, `90 Ω` USB 2.0 diff pairs — plus the matching **`OwO Pad` `1.5 mm` 2-layer FR-4 switch plate**, all locked per **`ADR-0011`** to **Black & Gold PCB finish**: **Matte Black LPI solder mask + ENIG `2U"` immersion gold + White silkscreen** (with optional DRC-safe exposed-ENIG gold branding accents).
 
 ## 1. Gerber (RS-274X) & Excellon Drill Layer Map
 
