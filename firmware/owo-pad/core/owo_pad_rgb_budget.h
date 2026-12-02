@@ -47,6 +47,13 @@ _Static_assert(
           (OWO_PAD_RGB_CHANNEL_FULL_SCALE - 1u)) /
          OWO_PAD_RGB_CHANNEL_FULL_SCALE) <= OWO_PAD_RGB_HARD_MAX_CAP_TENTHS_MA,
     "OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS must stay strictly <= 148.2 mA including idle draw");
+_Static_assert(
+    (OWO_PAD_RGB_LED_COUNT * OWO_PAD_RGB_LED_IDLE_TENTHS_MA) +
+        ((OWO_PAD_RGB_LED_COUNT * OWO_PAD_RGB_CHANNELS_PER_LED *
+              (OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS + 1u) * OWO_PAD_RGB_CHANNEL_MAX_TENTHS_MA +
+          (OWO_PAD_RGB_CHANNEL_FULL_SCALE - 1u)) /
+         OWO_PAD_RGB_CHANNEL_FULL_SCALE) > OWO_PAD_RGB_HARD_MAX_CAP_TENTHS_MA,
+    "OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS must be the exact tight integer ceiling for 148.2 mA");
 
 typedef struct {
     uint8_t red;

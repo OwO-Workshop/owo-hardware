@@ -95,9 +95,11 @@ owo_pad_error_t owo_pad_rgb_apply_current_cap(
             }
         }
 
-        estimate_err = owo_pad_rgb_estimate_tenths_ma(leds, led_count, &final_tenths_ma);
-        if (estimate_err != OWO_PAD_OK) {
-            return estimate_err;
+        if (estimated_tenths_ma_out != NULL) {
+            estimate_err = owo_pad_rgb_estimate_tenths_ma(leds, led_count, &final_tenths_ma);
+            if (estimate_err != OWO_PAD_OK) {
+                return estimate_err;
+            }
         }
     }
 
