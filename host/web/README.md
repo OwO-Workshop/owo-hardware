@@ -20,10 +20,6 @@ npm run dev --workspace=@owo-terminal/web
 npm run build --workspace=@owo-terminal/web
 ```
 
-## GitHub Pages Workflow Activation
+## GitHub Pages Deployment
 
-A SHA-pinned GitHub Actions workflow (`merge deploys: no` — builds/tests on PR and `main`, deploys strictly on manual `workflow_dispatch`) is staged at `host/web/github-pages.workflow.yml`. Enable it in GitHub Actions with `workflow` OAuth scope:
-
-```bash
-mkdir -p .github/workflows && git mv host/web/github-pages.workflow.yml .github/workflows/pages.yml
-```
+The SHA-pinned GitHub Actions workflow lives at [`.github/workflows/deploy-pages.yml`](../../.github/workflows/deploy-pages.yml) (`merge deploys: no` — deploys strictly on manual `workflow_dispatch` after CI passes).

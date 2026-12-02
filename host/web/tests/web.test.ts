@@ -152,8 +152,8 @@ describe("OwOPadController (Vial WebHID companion & coplanar RGB sync)", () => {
     pad.setKeyPressed(1, true);
     expect(pad.getState().pressedKeys).toEqual([false, true, false]);
 
-    // Verify Vial HID input report mask parsing
-    const reportBytes = new Uint8Array([0x02, 0b101]);
+    // Verify VIA switch matrix state response parsing ([0x02, 0x03, row0_mask])
+    const reportBytes = new Uint8Array([0x02, 0x03, 0b101]);
     pad.handleHidInputReport(new DataView(reportBytes.buffer));
     expect(pad.getState().pressedKeys).toEqual([true, false, true]);
 
@@ -194,7 +194,8 @@ describe("OwOPadController (Vial WebHID companion & coplanar RGB sync)", () => {
     const firstLed = pad.getState().leds[0];
     expect(firstLed?.r).toBeGreaterThan(firstLed?.b ?? 255);
 
-    // Verify canonical VialRGB SET_MODE packet (0x07, subcmd 0x41) caps brightness <= 85 (<= 148.2 mA)
+    // Verify canonical VialRGB SET_MODE packet (0x07, subcmd 0x41) maps solid -> 2 (VIALRGB_EFFECT_SOLID_COLOR)
+    // and caps brightness <= 85 (<= 148.2 mA)
     const rgbPacket = buildVialRgbModePacket({
       mode: "solid",
       colorHex: "#FFFFFF",
@@ -203,7 +204,7 @@ describe("OwOPadController (Vial WebHID companion & coplanar RGB sync)", () => {
     });
     expect(rgbPacket[0]).toBe(VIA_CMD_LIGHTING_SET_VALUE);
     expect(rgbPacket[1]).toBe(VIALRGB_CMD_MODE);
-    expect(rgbPacket[2]).toBe(1);
+    expect(rgbPacket[2]).toBe(2);
     expect(rgbPacket[3]).toBe(0);
     expect(rgbPacket[7]).toBe(OWO_PAD_VIALRGB_SAFE_MAX_BRIGHTNESS);
 

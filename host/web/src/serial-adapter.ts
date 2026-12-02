@@ -2,15 +2,13 @@ import {
   OWO_USB_DEFAULT_BAUD_RATE,
   OWO_USB_ESPRESSIF_VENDOR_ID,
   VirtualOwoTerminal,
+  type WireByteLink,
 } from "@owo-terminal/protocol";
 
-export interface WebSerialByteLink {
+export interface WebSerialByteLink extends WireByteLink {
   readonly label: string;
   readonly isVirtual: boolean;
-  onData(listener: (chunk: Uint8Array) => void): () => void;
   onDisconnect(listener: () => void): () => void;
-  write(bytes: Uint8Array): Promise<void>;
-  close(): Promise<void>;
 }
 
 interface BrowserSerialPortLike {
