@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import csv
 import os
 import subprocess
 import sys
@@ -63,6 +64,13 @@ Revision: v1.0 (Locked ADR-0011)
 """
 
 
+def _write_text_or_bytes(path: Path, content: str | bytes) -> None:
+    if isinstance(content, bytes):
+        path.write_bytes(content)
+    else:
+        path.write_text(content, encoding="utf-8")
+
+
 def _write_minimal_pcb_package(
     root: Path,
     fab_notes: str | bytes = FULL_TEMPLATE_FAB_NOTES,
@@ -81,34 +89,20 @@ def _write_minimal_pcb_package(
         zip_content = fab_notes if zip_fab_notes is None else zip_fab_notes
         zf.writestr("FAB-NOTES.txt", zip_content)
 
-    standalone_path = pcb_dir / "FAB-NOTES.txt"
-    if isinstance(fab_notes, bytes):
-        standalone_path.write_bytes(fab_notes)
-    else:
-        standalone_path.write_text(fab_notes, encoding="utf-8")
+    _write_text_or_bytes(pcb_dir / "FAB-NOTES.txt", fab_notes)
 
     (pcb_dir / "owo-mobo-v1-Assembly-Top.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
     default_bom = (
         "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n"
         "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,ESP32-S3 Module,SMD Module,SMT,\n"
     )
-    bom_path = pcb_dir / "owo-mobo-v1-BOM.csv"
-    actual_bom = default_bom if bom_content is None else bom_content
-    if isinstance(actual_bom, bytes):
-        bom_path.write_bytes(actual_bom)
-    else:
-        bom_path.write_text(actual_bom, encoding="utf-8")
+    _write_text_or_bytes(pcb_dir / "owo-mobo-v1-BOM.csv", default_bom if bom_content is None else bom_content)
 
     default_cpl = (
         "Designator,Mid X,Mid Y,Layer,Rotation\n"
         "U1,15.0,20.0,Top,0\n"
     )
-    cpl_path = pcb_dir / "owo-mobo-v1-CPL.csv"
-    actual_cpl = default_cpl if cpl_content is None else cpl_content
-    if isinstance(actual_cpl, bytes):
-        cpl_path.write_bytes(actual_cpl)
-    else:
-        cpl_path.write_text(actual_cpl, encoding="utf-8")
+    _write_text_or_bytes(pcb_dir / "owo-mobo-v1-CPL.csv", default_cpl if cpl_content is None else cpl_content)
     return root
 
 
@@ -301,15 +295,17 @@ class TestFabNotesBlackAndGoldValidation(unittest.TestCase):
 
 
 class TestCsvEncodingHardening(unittest.TestCase):
-    def test_utf8_cpl_with_degree_symbol_passes_with_zero_warnings(self) -> None:
+    def test_utf8_and_utf8_bom_cpl_with_degree_symbol_pass_with_zero_warnings(self) -> None:
         utf8_cpl = "Designator,Mid X,Mid Y,Layer,Rotation\nU1,15.0mm,20.0mm,Top,90°\n"
-        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-validate-pcbway-") as tmp:
-            package_root = _write_minimal_pcb_package(Path(tmp), cpl_content=utf8_cpl)
-            errors: list[str] = []
-            warnings: list[str] = []
-            validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
-            self.assertEqual(errors, [])
-            self.assertEqual(warnings, [])
+        for cpl_payload in (utf8_cpl.encode("utf-8"), b"\xef\xbb\xbf" + utf8_cpl.encode("utf-8")):
+            with self.subTest(has_bom=cpl_payload.startswith(b"\xef\xbb\xbf")):
+                with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-validate-pcbway-") as tmp:
+                    package_root = _write_minimal_pcb_package(Path(tmp), cpl_content=cpl_payload)
+                    errors: list[str] = []
+                    warnings: list[str] = []
+                    validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+                    self.assertEqual(errors, [])
+                    self.assertEqual(warnings, [])
 
     def test_latin1_windows1252_cpl_with_degree_symbol_validates_with_warning(self) -> None:
         cp1252_cpl = b"Designator,Mid X,Mid Y,Layer,Rotation\nU1,15.0mm,20.0mm,Top,90\xb0\n"
@@ -319,10 +315,9 @@ class TestCsvEncodingHardening(unittest.TestCase):
             warnings: list[str] = []
             validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
             self.assertEqual(errors, [])
-            self.assertTrue(
-                any("cp1252" in warning.lower() and "owo-mobo-v1-CPL.csv" in warning for warning in warnings),
-                warnings,
-            )
+            self.assertEqual(len(warnings), 1, warnings)
+            self.assertIn("cp1252", warnings[0].lower())
+            self.assertIn("owo-mobo-v1-CPL.csv", warnings[0])
 
             completed_process = subprocess.run(
                 [sys.executable, str(SCRIPT_DIR / "validate_pcbway_package.py"), "--pcb-only", str(package_root)],
@@ -341,8 +336,10 @@ class TestCsvEncodingHardening(unittest.TestCase):
             errors: list[str] = []
             warnings: list[str] = []
             validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
-            self.assertTrue(any("non-numeric rotation" in err for err in errors), errors)
-            self.assertTrue(any("cp1252" in warning.lower() for warning in warnings), warnings)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("non-numeric rotation", errors[0])
+            self.assertEqual(len(warnings), 1, warnings)
+            self.assertIn("cp1252", warnings[0].lower())
 
     def test_windows1252_bom_csv_decodes_with_warning_and_validates(self) -> None:
         cp1252_bom = (
@@ -355,20 +352,34 @@ class TestCsvEncodingHardening(unittest.TestCase):
             warnings: list[str] = []
             validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
             self.assertEqual(errors, [])
-            self.assertTrue(
-                any("cp1252" in warning.lower() and "owo-mobo-v1-BOM.csv" in warning for warning in warnings),
-                warnings,
-            )
+            self.assertEqual(len(warnings), 1, warnings)
+            self.assertIn("cp1252", warnings[0].lower())
+            self.assertIn("owo-mobo-v1-BOM.csv", warnings[0])
+
+    def test_utf16_bom_cpl_reports_structured_error_without_crashing(self) -> None:
+        for utf16_payload in (b"\xff\xfe", b"\xff\xfeD\x00e\x00s\x00", b"\xfe\xff\x00D"):
+            with self.subTest(payload=utf16_payload):
+                with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-validate-pcbway-") as tmp:
+                    package_root = _write_minimal_pcb_package(Path(tmp), cpl_content=utf16_payload)
+                    errors: list[str] = []
+                    warnings: list[str] = []
+                    validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+                    self.assertEqual(len(errors), 1, errors)
+                    self.assertIn("failed to parse CPL", errors[0])
+                    self.assertIn("UTF-16/UTF-32 BOM", errors[0])
+                    self.assertEqual(warnings, [])
 
     def test_binary_nul_garbage_cpl_reports_structured_error_without_crashing(self) -> None:
-        binary_garbage = b"\xff\xfe\x00\x00binary_garbage"
+        binary_garbage = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
         with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-validate-pcbway-") as tmp:
             package_root = _write_minimal_pcb_package(Path(tmp), cpl_content=binary_garbage)
             errors: list[str] = []
             warnings: list[str] = []
             validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
-            self.assertTrue(any("failed to parse CPL" in err for err in errors), errors)
-            self.assertFalse(any("CPL has no data rows" in err for err in errors), errors)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("failed to parse CPL", errors[0])
+            self.assertIn("NUL bytes", errors[0])
+            self.assertEqual(warnings, [])
 
             completed_process = subprocess.run(
                 [sys.executable, str(SCRIPT_DIR / "validate_pcbway_package.py"), "--pcb-only", str(package_root)],
@@ -387,8 +398,49 @@ class TestCsvEncodingHardening(unittest.TestCase):
             errors: list[str] = []
             warnings: list[str] = []
             validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
-            self.assertTrue(any("failed to parse CPL" in err for err in errors), errors)
-            self.assertFalse(any("CPL has no data rows" in err for err in errors), errors)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("failed to parse CPL", errors[0])
+            self.assertIn("cp1252", errors[0])
+            self.assertEqual(warnings, [])
+
+    def test_bom_parse_failure_reports_single_structured_error(self) -> None:
+        invalid_bom = b"Line #,Designator\n1,\x81\x8d\x8f\x90\x9d\n"
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-validate-pcbway-") as tmp:
+            package_root = _write_minimal_pcb_package(Path(tmp), bom_content=invalid_bom)
+            errors: list[str] = []
+            warnings: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("failed to parse BOM", errors[0])
+            self.assertEqual(warnings, [])
+
+    def test_header_only_cpl_reports_no_data_rows(self) -> None:
+        header_only_cpl = "Designator,Mid X,Mid Y,Layer,Rotation\n\n"
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-validate-pcbway-") as tmp:
+            package_root = _write_minimal_pcb_package(Path(tmp), cpl_content=header_only_cpl)
+            errors: list[str] = []
+            warnings: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("CPL has no data rows", errors[0])
+            self.assertEqual(warnings, [])
+
+    def test_csv_error_on_cp1252_cpl_leaves_warnings_clean(self) -> None:
+        cp1252_cpl = b"Designator,Mid X,Mid Y,Layer,Rotation\nU1,15.0mm,20.0mm,Top,90\xb0\n"
+        previous_limit = csv.field_size_limit()
+        try:
+            csv.field_size_limit(4)
+            with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-validate-pcbway-") as tmp:
+                package_root = _write_minimal_pcb_package(Path(tmp), cpl_content=cp1252_cpl)
+                errors: list[str] = []
+                warnings: list[str] = []
+                validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+                self.assertEqual(len(errors), 2, errors)
+                self.assertTrue(any("failed to parse BOM" in err for err in errors), errors)
+                self.assertTrue(any("failed to parse CPL" in err for err in errors), errors)
+                self.assertEqual(warnings, [])
+        finally:
+            csv.field_size_limit(previous_limit)
 
 
 if __name__ == "__main__":

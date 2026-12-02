@@ -130,7 +130,15 @@ def split_designators(raw: str) -> list[str]:
 
 
 def decode_csv_bytes(raw_bytes: bytes) -> tuple[str, str | None]:
-    """Decode CSV bytes as UTF-8 (with optional BOM), falling back to Windows-1252."""
+    """Decode CSV bytes as UTF-8 (with optional BOM), falling back to Windows-1252.
+
+    Returns ``(decoded_text, fallback_encoding)``, where ``fallback_encoding`` is
+    ``None`` for valid UTF-8 and ``"cp1252"`` when Windows-1252 fallback was used.
+    Raises ``ValueError`` for UTF-16/UTF-32 BOMs, NUL-containing binary data, or
+    byte sequences invalid in both UTF-8 and Windows-1252.
+    """
+    if raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+        raise ValueError("UTF-16/UTF-32 BOM detected; re-export CSV as UTF-8")
     if b"\x00" in raw_bytes:
         raise ValueError("CSV contains NUL bytes (binary file)")
     try:
@@ -144,13 +152,19 @@ def decode_csv_bytes(raw_bytes: bytes) -> tuple[str, str | None]:
             ) from cp1252_exc
 
 
-def read_csv_rows(path: Path, warnings: list[str] | None = None) -> tuple[list[str], list[list[str]]]:
+def read_csv_rows(path: Path, warnings: list[str]) -> tuple[list[str], list[list[str]]]:
+    """Read and parse a BOM or CPL CSV file into ``(header_row, data_rows)``.
+
+    Appends a warning to ``warnings`` only after CSV parsing succeeds using the
+    Windows-1252 fallback encoding. Raises ``OSError``, ``ValueError``, or
+    ``csv.Error`` on read, decode, or CSV syntax failures.
+    """
     text, fallback_encoding = decode_csv_bytes(path.read_bytes())
-    if fallback_encoding is not None and warnings is not None:
+    rows = list(csv.reader(io.StringIO(text, newline="")))
+    if fallback_encoding is not None:
         warnings.append(
             f"{path.name}: non-UTF-8 CSV decoded as {fallback_encoding}; re-export as UTF-8 recommended"
         )
-    rows = list(csv.reader(io.StringIO(text, newline="")))
     rows = [r for r in rows if any(c.strip() for c in r)]
     if not rows:
         return [], []
@@ -324,10 +338,11 @@ def check_pcb_pcba(pcb_dir: Path, errors: list[str], warnings: list[str]) -> Non
             )
         except (
             OSError,
+            EOFError,
             ValueError,
-            UnicodeDecodeError,
             csv.Error,
             zipfile.BadZipFile,
+            zipfile.LargeZipFile,
             zlib.error,
             RuntimeError,
             ET.ParseError,
@@ -377,7 +392,7 @@ def check_pcb_pcba(pcb_dir: Path, errors: list[str], warnings: list[str]) -> Non
         cpl_path = cpl_files[0]
         try:
             headers, rows = read_csv_rows(cpl_path, warnings)
-        except (OSError, ValueError, UnicodeDecodeError, csv.Error) as exc:
+        except (OSError, ValueError, csv.Error) as exc:
             errors.append(f"{cpl_path.name}: failed to parse CPL ({exc})")
         else:
             if not rows:

@@ -23,10 +23,10 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Run OwO Terminal firmware C host tests
-        run: make -C firmware test
+        run: make -C firmware CC=clang test
 
       - name: Run OwO Pad C host tests and QMK/Vial JSON validation
-        run: make -C firmware/owo-pad test
+        run: make -C firmware/owo-pad CC=clang test
 
   host-tests:
     name: Host Protocol, MCP & Web CI
@@ -69,17 +69,11 @@ jobs:
 
       - name: Run ECAD library and schematic tests
         run: |
-          found_suites=0
-          for test_dir in hardware/ecad/*; do
-            if [ -d "$test_dir" ] && [ -n "$(find "$test_dir" -maxdepth 1 -name 'test_*.py' -print -quit)" ]; then
-              found_suites=$((found_suites + 1))
-              python3 -m unittest discover -s "$test_dir" -p "test_*.py" -v
-            fi
-          done
-          if [ "$found_suites" -eq 0 ]; then
-            echo "No ECAD test suites found under hardware/ecad/" >&2
-            exit 1
-          fi
+          test_files="$(find hardware/ecad -type f -name 'test_*.py' | sort)"
+          test -n "$test_files"
+          while IFS= read -r test_file; do
+            python3 -m unittest discover -s "$(dirname "$test_file")" -p "$(basename "$test_file")" -v
+          done <<< "$test_files"
 
       - name: Run PCBWay package validator tests
         run: python3 -m unittest discover -s .claude/skills/pcbway-package/scripts -p "test_*.py" -v

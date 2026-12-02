@@ -35,7 +35,13 @@ jobs:
       - name: Run typecheck, tests, and static build
         run: npm run ci
 
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: host/web/dist
+
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build-and-test
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -47,27 +53,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Setup Node.js 22
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "22.14.0"
-          cache: "npm"
-          cache-dependency-path: "host/package-lock.json"
-
-      - name: Install dependencies and build static site
-        working-directory: host
-        run: npm ci && npm run build
-
       - name: Configure GitHub Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
-
-      - name: Upload GitHub Pages artifact
-        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
-        with:
-          path: host/web/dist
 
       - name: Deploy to GitHub Pages
         id: deployment
