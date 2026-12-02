@@ -1,0 +1,166 @@
+import { OWO_PAD_RGB_HARD_MAX_CAP_MA } from "@owo-terminal/protocol";
+import {
+  OWO_PAD_LAYER_COUNT,
+  PAD_COMMON_KEYCODES,
+  extractMacroSlotIndex,
+  isWebHidSupported,
+  resolveQmkKeycode,
+  type OwOPadController,
+  type OwOPadState,
+} from "../pad-controller.js";
+import { requireElement, setInputValueIfUnfocused, showToast } from "./dom.js";
+
+export interface PadPanelController {
+  render(padState: OwOPadState): void;
+  selectKey(keyIndex: 0 | 1 | 2): void;
+}
+
+export function mountPadPanel(deps: {
+  readonly padController: OwOPadController;
+  readonly onSyncPadRgb: () => void;
+}): PadPanelController {
+  const { padController, onSyncPadRgb } = deps;
+  let selectedPadKeyIndex: 0 | 1 | 2 = 0;
+  let lastSelectedPadBindingSignature = "";
+
+  const padLayerButtons: HTMLButtonElement[] = [];
+  const padKeyButtons: { button: HTMLButtonElement; labelEl: HTMLElement; codeEl: HTMLElement }[] = [];
+
+  const layerTabs = requireElement<HTMLDivElement>("pad-layer-tabs");
+  layerTabs.innerHTML = "";
+  for (let layerIndex = 0; layerIndex < OWO_PAD_LAYER_COUNT; layerIndex += 1) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "segmented-btn";
+    btn.textContent = `L${layerIndex}`;
+    btn.addEventListener("click", () => {
+      padController.setActiveLayer(layerIndex);
+    });
+    padLayerButtons.push(btn);
+    layerTabs.appendChild(btn);
+  }
+
+  const keysVisual = requireElement<HTMLDivElement>("pad-keys-visual");
+  keysVisual.innerHTML = "";
+  for (let index = 0; index < 3; index += 1) {
+    const keyIndex = index as 0 | 1 | 2;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "xda-key-btn";
+    const labelEl = document.createElement("strong");
+    const codeEl = document.createElement("span");
+    codeEl.className = "xda-key-code";
+    btn.append(labelEl, codeEl);
+
+    btn.addEventListener("pointerdown", () => {
+      selectedPadKeyIndex = keyIndex;
+      padController.setKeyPressed(keyIndex, true);
+    });
+    btn.addEventListener("pointerup", () => {
+      padController.setKeyPressed(keyIndex, false);
+    });
+    btn.addEventListener("pointercancel", () => {
+      padController.setKeyPressed(keyIndex, false);
+    });
+    btn.addEventListener("pointerleave", () => {
+      if (padController.getState().pressedKeys[keyIndex]) {
+        padController.setKeyPressed(keyIndex, false);
+      }
+    });
+
+    padKeyButtons.push({ button: btn, labelEl, codeEl });
+    keysVisual.appendChild(btn);
+  }
+
+  const keycodeDatalist = requireElement<HTMLDataListElement>("pad-keycode-list");
+  keycodeDatalist.innerHTML = "";
+  for (const code of PAD_COMMON_KEYCODES) {
+    const option = document.createElement("option");
+    option.value = code;
+    keycodeDatalist.appendChild(option);
+  }
+
+  requireElement<HTMLButtonElement>("connect-pad-btn").addEventListener("click", () => {
+    if (!isWebHidSupported()) {
+      showToast("Vial WebHID requires Chromium. Continuing with Virtual OwO Pad.", true);
+      return;
+    }
+    void padController.connectWebHid().then((res) => {
+      if (!res.ok) showToast(res.message, true);
+      else showToast("Connected to OwO Pad over Vial WebHID");
+    });
+  });
+
+  requireElement<HTMLButtonElement>("disconnect-pad-btn").addEventListener("click", () => {
+    void padController.disconnectWebHid();
+  });
+
+  requireElement<HTMLButtonElement>("save-pad-key-btn").addEventListener("click", () => {
+    const label = requireElement<HTMLInputElement>("pad-key-label").value.trim() || `Key ${selectedPadKeyIndex + 1}`;
+    const keycode = requireElement<HTMLInputElement>("pad-key-code").value.trim();
+    const macroText = requireElement<HTMLInputElement>("pad-key-macro").value;
+    void padController
+      .updateKeyBinding(padController.getState().activeLayer, selectedPadKeyIndex, {
+        label,
+        keycode,
+        macroText,
+      })
+      .then((res) => {
+        if (!res.ok) showToast(res.message, true);
+        else showToast(`Saved ${label} (${keycode})`);
+      });
+  });
+
+  requireElement<HTMLButtonElement>("pad-sync-now-btn").addEventListener("click", onSyncPadRgb);
+  requireElement<HTMLButtonElement>("pad-reset-defaults-btn").addEventListener("click", () => {
+    void padController.resetDefaults().then((res) => {
+      if (!res.ok) showToast(res.message, true);
+      else showToast("Restored OwO Pad factory keymaps & RGB");
+    });
+  });
+
+  const render = (padState: OwOPadState): void => {
+    requireElement<HTMLSpanElement>("pad-connection-label").textContent = padState.deviceName;
+    requireElement<HTMLParagraphElement>("pad-event-note").textContent = padState.lastEventNote;
+    requireElement<HTMLButtonElement>("connect-pad-btn").hidden = padState.connectedMode === "webhid";
+    requireElement<HTMLButtonElement>("disconnect-pad-btn").hidden = padState.connectedMode !== "webhid";
+
+    padLayerButtons.forEach((btn, layerIndex) => {
+      btn.classList.toggle("is-active", padState.activeLayer === layerIndex);
+    });
+
+    padKeyButtons.forEach(({ button, labelEl, codeEl }, index) => {
+      const binding = padState.keys[index];
+      if (binding) {
+        labelEl.textContent = binding.label;
+        codeEl.textContent = binding.keycode;
+      }
+      button.classList.toggle("is-selected", selectedPadKeyIndex === index);
+      button.classList.toggle("is-pressed", padState.pressedKeys[index] === true);
+    });
+
+    const selected = padState.keys[selectedPadKeyIndex];
+    const resolvedSelected = selected ? resolveQmkKeycode(selected.keycode) : null;
+    const macroSlot = resolvedSelected?.ok ? extractMacroSlotIndex(resolvedSelected.code) : null;
+    const effectiveMacroText =
+      macroSlot !== null ? (padState.macros[macroSlot] ?? selected?.macroText ?? "") : (selected?.macroText ?? "");
+
+    const bindingSig = `${padState.activeLayer}:${selectedPadKeyIndex}:${selected?.label ?? ""}:${selected?.keycode ?? ""}:${effectiveMacroText}`;
+    if (selected && bindingSig !== lastSelectedPadBindingSignature) {
+      lastSelectedPadBindingSignature = bindingSig;
+      setInputValueIfUnfocused(requireElement<HTMLInputElement>("pad-key-label"), selected.label);
+      setInputValueIfUnfocused(requireElement<HTMLInputElement>("pad-key-code"), selected.keycode);
+      setInputValueIfUnfocused(requireElement<HTMLInputElement>("pad-key-macro"), effectiveMacroText);
+    }
+
+    requireElement<HTMLSpanElement>("pad-rgb-readout").textContent =
+      `${padState.rgbEstMa} / ${OWO_PAD_RGB_HARD_MAX_CAP_MA} mA${padState.rgbClamped ? " (clamped)" : ""}`;
+  };
+
+  return {
+    render,
+    selectKey(keyIndex: 0 | 1 | 2): void {
+      selectedPadKeyIndex = keyIndex;
+    },
+  };
+}

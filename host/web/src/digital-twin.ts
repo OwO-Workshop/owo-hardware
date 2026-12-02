@@ -10,6 +10,7 @@ import { AmoledDisplayRenderer } from "./amoled-canvas.js";
 import type { OwOPadState } from "./pad-controller.js";
 import type { TerminalUiState } from "./terminal-controller.js";
 import {
+  AmoledFrameScheduler,
   CAMERA_PRESETS,
   PAD_DIMENSIONS_MM,
   TERMINAL_DIMENSIONS_MM,
@@ -25,10 +26,11 @@ export interface DigitalTwinCallbacks {
 }
 
 /**
- * 60 FPS Real-Time 3D Digital Twin of OwO Terminal S1-Audio (V3) + 2x1 OwO Pad
- * matching exact ADR-0011 dimensions, 35.0-degree AMOLED ramp, 6x flank ribs,
- * coplanar Z = 4.5-6.7 mm smoky polycarbonate Diffuser Rim, rear micro-dot grille,
- * acoustic Foley ripples, interactive 3.6 mm XDA keycaps, and magnetic dock animation.
+ * Real-Time 3D Digital Twin of OwO Terminal S1-Audio (V3) + 2x1 OwO Pad
+ * matching exact ADR-0011 + ADR-0012 dimensions, 35.0-degree AMOLED ramp, 6x flank ribs,
+ * coplanar Z = 4.5-6.7 mm smoky polycarbonate Diffuser Rim, 5-pin resistive POGO_DOCK_ID dock
+ * at Z_pogo = 10.17 mm, rear micro-dot grille, acoustic Foley ripples, interactive 3.6 mm XDA keycaps,
+ * and magnetic dock animation.
  */
 export class OwODigitalTwinScene {
   private readonly container: HTMLElement;
@@ -39,6 +41,9 @@ export class OwODigitalTwinScene {
   private readonly controls: OrbitControls;
   private readonly amoledRenderer: AmoledDisplayRenderer;
   private readonly amoledTexture: THREE.CanvasTexture;
+  private readonly amoledFrameScheduler = new AmoledFrameScheduler();
+  private readonly scratchTerminalColor = new THREE.Color();
+  private readonly scratchPadColor = new THREE.Color();
   private readonly resizeObserver: ResizeObserver;
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2();
@@ -441,17 +446,18 @@ export class OwODigitalTwinScene {
       group.add(usb);
     }
 
-    // 9. Front 4-pin Magnetic Pogo Dock pins at Z_pogo = 11.44 mm (visible when Pad is detached)
+    // 9. Front 5-pin resistive POGO_DOCK_ID Magnetic Pogo Dock pins at Z_pogo = 10.17 mm (ADR-0012; visible when Pad is detached)
     const goldPinMat = new THREE.MeshStandardMaterial({
       color: "#e6c373",
       roughness: 0.22,
       metalness: 0.95,
     });
-    for (let pin = 0; pin < 4; pin += 1) {
-      const pinX = (pin - 1.5) * 2.54 * MM_TO_UNITS;
+    const halfPinSpan = (t.pogoPinCount - 1) / 2;
+    for (let pin = 0; pin < t.pogoPinCount; pin += 1) {
+      const pinX = (pin - halfPinSpan) * t.pogoPitchMm * MM_TO_UNITS;
       const pogo = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.18, 12), goldPinMat);
       pogo.rotation.x = Math.PI / 2;
-      pogo.position.set(pinX, 11.44 * MM_TO_UNITS, 0.06);
+      pogo.position.set(pinX, t.pogoCenterZ * MM_TO_UNITS, 0.06);
       group.add(pogo);
     }
 
@@ -560,6 +566,21 @@ export class OwODigitalTwinScene {
     padUsb.position.set(p.rearUsbOffsetX * MM_TO_UNITS, p.rearUsbCenterZ * MM_TO_UNITS, -0.02);
     group.add(padUsb);
 
+    // 8. Rear 5-pin flat gold target pads (Mill-Max 399-10-105) at Z_pogo = 10.17 mm (ADR-0012)
+    const targetMat = new THREE.MeshStandardMaterial({
+      color: "#e6c373",
+      roughness: 0.22,
+      metalness: 0.95,
+    });
+    const halfPadPinSpan = (p.pogoPinCount - 1) / 2;
+    for (let pin = 0; pin < p.pogoPinCount; pin += 1) {
+      const pinX = (pin - halfPadPinSpan) * p.pogoPitchMm * MM_TO_UNITS;
+      const target = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.04, 12), targetMat);
+      target.rotation.x = Math.PI / 2;
+      target.position.set(pinX, p.pogoCenterZ * MM_TO_UNITS, -0.01);
+      group.add(target);
+    }
+
     return group;
   }
 
@@ -606,8 +627,10 @@ export class OwODigitalTwinScene {
     const nowEpochMs = Date.now();
 
     if (this.terminalState) {
-      this.amoledRenderer.render(this.terminalState, elapsedSeconds);
-      this.amoledTexture.needsUpdate = true;
+      if (this.amoledFrameScheduler.shouldRender(this.terminalState, nowPerf)) {
+        this.amoledRenderer.render(this.terminalState, elapsedSeconds);
+        this.amoledTexture.needsUpdate = true;
+      }
 
       // Live coplanar Diffuser Rim RGB: use streamed telemetry.state.leds when connected over WebSerial,
       // falling back to local firmware-matched renderer in Offline Preview.
@@ -637,7 +660,11 @@ export class OwODigitalTwinScene {
         }),
         { r: 0, g: 0, b: 0 },
       );
-      const termColor = new THREE.Color(avgTermLed.r / 255, avgTermLed.g / 255, avgTermLed.b / 255);
+      const termColor = this.scratchTerminalColor.setRGB(
+        avgTermLed.r / 255,
+        avgTermLed.g / 255,
+        avgTermLed.b / 255,
+      );
       const termOn = this.terminalState.rgbMode !== "off" && this.terminalState.rgbBrightness > 0;
       this.terminalDiffuserMat.emissive.copy(termColor);
       this.terminalDiffuserMat.emissiveIntensity = termOn ? 2.1 : 0.05;
@@ -665,7 +692,11 @@ export class OwODigitalTwinScene {
         OWO_PAD_RGB_HARD_MAX_CAP_MA,
       );
       const avgPadLed = padFrame.leds[0] ?? { r: 0, g: 0, b: 0 };
-      const padColor = new THREE.Color(avgPadLed.r / 255, avgPadLed.g / 255, avgPadLed.b / 255);
+      const padColor = this.scratchPadColor.setRGB(
+        avgPadLed.r / 255,
+        avgPadLed.g / 255,
+        avgPadLed.b / 255,
+      );
       const padOn = padMode !== "off" && padBright > 0;
       this.padDiffuserMat.emissive.copy(padColor);
       this.padDiffuserMat.emissiveIntensity = padOn ? 2.1 : 0.05;

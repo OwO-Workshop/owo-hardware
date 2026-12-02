@@ -1,6 +1,9 @@
+import type { OwoAvatarState } from "@owo-terminal/protocol";
+import type { TerminalStatusCardDraft } from "./terminal-controller.js";
+
 /**
- * Exact ADR-0011 locked millimeter geometry & state-to-transform bindings
- * for the 60 FPS Real-Time 3D Digital Twin (OwO Terminal S1-Audio V3 + 2x1 OwO Pad).
+ * Exact ADR-0011 + ADR-0012 locked millimeter geometry & state-to-transform bindings
+ * for the Real-Time 3D Digital Twin (OwO Terminal S1-Audio V3 + 2x1 OwO Pad).
  */
 
 export const TERMINAL_DIMENSIONS_MM = {
@@ -26,6 +29,10 @@ export const TERMINAL_DIMENSIONS_MM = {
   grilleTopZ: 38.5,
   rearUsbOffsetX: 14.0,
   rearUsbCenterZ: 10.5,
+  /** ADR-0012 5-pin resistive POGO_DOCK_ID header (Mill-Max 829-22-005-20-001101). */
+  pogoPinCount: 5,
+  pogoCenterZ: 10.17,
+  pogoPitchMm: 2.54,
 } as const;
 
 export const PAD_DIMENSIONS_MM = {
@@ -46,10 +53,15 @@ export const PAD_DIMENSIONS_MM = {
   keyTravelMm: 3.6,
   rearUsbOffsetX: -27.5,
   rearUsbCenterZ: 10.0,
+  /** ADR-0012 5-pin flat gold target strip (Mill-Max 399-10-105-10-008000). */
+  pogoPinCount: 5,
+  pogoCenterZ: 10.17,
+  pogoPitchMm: 2.54,
 } as const;
 
 export const DETACHED_PAD_SEPARATION_MM = 24.0;
 export const FOLEY_RIPPLE_DURATION_MS = 750;
+export const AMOLED_AVATAR_FRAME_INTERVAL_MS = 42;
 
 export interface CameraPreset {
   readonly id: "hero" | "amoled" | "rear" | "top" | "plinth";
@@ -124,4 +136,60 @@ export function computeDigitalTwinTransforms(
     keyDepressionsMm,
     foleyRippleProgress,
   };
+}
+
+export interface AmoledRenderSnapshot {
+  readonly cardActive: boolean;
+  readonly statusCard: TerminalStatusCardDraft | null;
+  readonly activeAvatar: OwoAvatarState;
+  readonly subtitle: string;
+  readonly amoledBrightness: number;
+  readonly audioMuted: boolean;
+  readonly audioVolume: number;
+}
+
+function buildAmoledContentSignature(snapshot: AmoledRenderSnapshot): string {
+  const card = snapshot.cardActive && snapshot.statusCard ? snapshot.statusCard : null;
+  const cardSig = card
+    ? `${card.title}\x1f${card.lines.join("\x1e")}\x1f${card.progress}\x1f${card.accent}\x1f${card.monoSnippet}`
+    : "";
+  return `${snapshot.cardActive ? "C" : "A"}|${snapshot.activeAvatar}|${snapshot.subtitle}|${snapshot.amoledBrightness}|${snapshot.audioMuted ? 1 : 0}|${snapshot.audioVolume}|${cardSig}`;
+}
+
+/**
+ * Dirty-flag & frame-pacing gate for the 600x450 AMOLED CanvasTexture:
+ * - Static Status Cards skip canvas redraws and GPU uploads completely when unchanged.
+ * - Any visible state change triggers an immediate redraw.
+ * - Animated avatar frames pace at ~24 FPS instead of uploading ~1.08 MB 60 times/sec.
+ */
+export class AmoledFrameScheduler {
+  private readonly avatarFrameIntervalMs: number;
+  private lastSignature: string | null = null;
+  private lastRenderMs = -Infinity;
+
+  public constructor(avatarFrameIntervalMs: number = AMOLED_AVATAR_FRAME_INTERVAL_MS) {
+    this.avatarFrameIntervalMs = avatarFrameIntervalMs;
+  }
+
+  public shouldRender(snapshot: AmoledRenderSnapshot, nowMs: number): boolean {
+    const signature = buildAmoledContentSignature(snapshot);
+    if (signature !== this.lastSignature) {
+      this.lastSignature = signature;
+      this.lastRenderMs = nowMs;
+      return true;
+    }
+    if (snapshot.cardActive && snapshot.statusCard !== null) {
+      return false;
+    }
+    if (nowMs - this.lastRenderMs >= this.avatarFrameIntervalMs) {
+      this.lastRenderMs = nowMs;
+      return true;
+    }
+    return false;
+  }
+
+  public reset(): void {
+    this.lastSignature = null;
+    this.lastRenderMs = -Infinity;
+  }
 }
