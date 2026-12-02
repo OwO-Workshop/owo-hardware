@@ -14,7 +14,6 @@ Generates under hardware/ecad/owo-pad/:
 
 from __future__ import annotations
 
-import collections
 import copy
 import csv
 import json
@@ -41,6 +40,26 @@ REPORT_OUT = OUT_DIR / "ecad-verification-report.md"
 BOARD_W = 72.0
 BOARD_H = 34.5
 BOARD_CORNER_R = 1.2
+
+SHEET_FRAME_W_MM = 419.1
+SHEET_FRAME_H_MM = 297.18
+PLATE_W_MM = 71.6
+PLATE_H_MM = 24.4
+PLATE_CORNER_R_MM = 1.0
+PLATE_CUTOUT_HALF_MM = 7.0
+PLATE_CUTOUT_CORNER_R_MM = 0.5
+PLATE_ENIG_RING_RADIUS_MM = 1.48
+PLATE_ENIG_RING_COPPER_W_MM = 0.30
+PLATE_ENIG_RING_MASK_W_MM = 0.36
+
+NON_POPULATED_DEVICESETS = frozenset(
+    {
+        "MOUNTING_HOLE_M2_0_NPTH",
+        "OPTICAL_FIDUCIAL_MARK_1MM",
+        "BENCH_RECOVERY_TEST_PAD_DNP",
+    }
+)
+THT_DEVICESETS = frozenset({"MILL_MAX_399_5PIN_FLAT_POGO_TARGET"})
 
 SUPPLY_NET_FOR_DS = {
     "SUPPLY_GROUND_GND": "GND",
@@ -69,11 +88,21 @@ def fmt(val: float) -> str:
     return f"{rounded:.4f}".rstrip("0").rstrip(".")
 
 
+def parse_eagle_rotation(rot: str) -> tuple[bool, int]:
+    """Parse an EAGLE rotation string (R0/R90/R180/R270/MR0/MR90/MR180/MR270)."""
+    mirrored = rot.startswith("M")
+    body = rot[1:] if mirrored else rot
+    if not body.startswith("R") or not body[1:].isdigit():
+        raise ValueError(f"Invalid EAGLE rotation string: {rot!r}")
+    deg = int(body[1:]) % 360
+    if deg not in (0, 90, 180, 270):
+        raise ValueError(f"Unsupported non-orthogonal rotation: {rot!r}")
+    return mirrored, deg
+
+
 def transform_xy(x: float, y: float, rot: str) -> tuple[float, float]:
     """Apply EAGLE rotation/mirror (R0/R90/R180/R270/MR0/MR90/MR180/MR270) to local coords."""
-    mirrored = rot.startswith("M")
-    deg_str = rot[2:] if mirrored else rot[1:]
-    deg = int(deg_str) % 360
+    mirrored, deg = parse_eagle_rotation(rot)
     lx = -x if mirrored else x
     ly = y
     if deg == 0:
@@ -82,21 +111,87 @@ def transform_xy(x: float, y: float, rot: str) -> tuple[float, float]:
         return (-ly, lx)
     if deg == 180:
         return (-lx, -ly)
-    if deg == 270:
-        return (ly, -lx)
-    raise ValueError(f"Unsupported rotation: {rot}")
+    return (ly, -lx)
 
 
 def base_outward_vector(pin_rot: str) -> tuple[float, float]:
-    if pin_rot == "R0":
-        return (-1.0, 0.0)
-    if pin_rot == "R180":
-        return (1.0, 0.0)
-    if pin_rot == "R90":
-        return (0.0, -1.0)
-    if pin_rot == "R270":
-        return (0.0, 1.0)
-    return (-1.0, 0.0)
+    vectors = {
+        "R0": (-1.0, 0.0),
+        "R180": (1.0, 0.0),
+        "R90": (0.0, -1.0),
+        "R270": (0.0, 1.0),
+    }
+    if pin_rot not in vectors:
+        raise ValueError(f"Unsupported pin rotation: {pin_rot!r}")
+    return vectors[pin_rot]
+
+
+def _new_eagle_drawing(
+    lib_root: ET.Element,
+    always_vector_font: str,
+    grid_attrs: dict[str, str],
+) -> tuple[ET.Element, ET.Element]:
+    eagle = ET.Element("eagle", {"version": "9.6.2"})
+    drawing = ET.SubElement(eagle, "drawing")
+    settings = ET.SubElement(drawing, "settings")
+    ET.SubElement(settings, "setting", {"alwaysvectorfont": always_vector_font})
+    ET.SubElement(settings, "setting", {"verticaltext": "up"})
+    ET.SubElement(drawing, "grid", grid_attrs)
+    layers_src = lib_root.find("./drawing/layers")
+    if layers_src is None:
+        raise ValueError("OwO-Custom-Parts.lbr is missing ./drawing/layers")
+    drawing.append(copy.deepcopy(layers_src))
+    return eagle, drawing
+
+
+def _add_rounded_rect_wires(
+    parent: ET.Element,
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    radius: float,
+    layer: str,
+) -> None:
+    segments = [
+        (x0 + radius, y0, x1 - radius, y0, None),
+        (x1 - radius, y0, x1, y0 + radius, "90"),
+        (x1, y0 + radius, x1, y1 - radius, None),
+        (x1, y1 - radius, x1 - radius, y1, "90"),
+        (x1 - radius, y1, x0 + radius, y1, None),
+        (x0 + radius, y1, x0, y1 - radius, "90"),
+        (x0, y1 - radius, x0, y0 + radius, None),
+        (x0, y0 + radius, x0 + radius, y0, "90"),
+    ]
+    for ax, ay, bx, by, curve in segments:
+        attr = {"x1": fmt(ax), "y1": fmt(ay), "x2": fmt(bx), "y2": fmt(by), "width": "0.1", "layer": layer}
+        if curve:
+            attr["curve"] = curve
+        ET.SubElement(parent, "wire", attr)
+
+
+def rounded_rect_polyline(
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    radius: float,
+    arc_steps: int = 8,
+) -> list[tuple[float, float]]:
+    """Sample a closed CCW rounded rectangle into straight+arc chord vertices for RS-274X Gerber."""
+    corners = [
+        (x1 - radius, y0 + radius, -math.pi / 2.0, 0.0),
+        (x1 - radius, y1 - radius, 0.0, math.pi / 2.0),
+        (x0 + radius, y1 - radius, math.pi / 2.0, math.pi),
+        (x0 + radius, y0 + radius, math.pi, 1.5 * math.pi),
+    ]
+    pts: list[tuple[float, float]] = []
+    for cx, cy, start_a, end_a in corners:
+        for step in range(arc_steps + 1):
+            ang = start_a + (end_a - start_a) * step / arc_steps
+            pts.append((cx + radius * math.cos(ang), cy + radius * math.sin(ang)))
+    pts.append(pts[0])
+    return pts
 
 
 def supply_rotation_for_outward_vector(supply_ds: str, dx: float, dy: float) -> str:
@@ -114,11 +209,14 @@ class SchematicBuilder:
     """Clean EAGLE 9.6.2 / Fusion Electronics 2-sheet schematic builder backed by OwO-Custom-Parts.lbr."""
 
     def __init__(self, library_path: pathlib.Path, sheet_titles: list[tuple[str, str]]) -> None:
-        self.lib_tree = ET.parse(library_path)
+        try:
+            self.lib_tree = ET.parse(library_path)
+        except (OSError, ET.ParseError) as exc:
+            raise RuntimeError(f"Failed to load library XML {library_path}: {exc}") from exc
         self.lib_root = self.lib_tree.getroot()
         self.lib_el = self.lib_root.find("./drawing/library")
         if self.lib_el is None:
-            raise RuntimeError(f"Invalid library XML: {library_path}")
+            raise RuntimeError(f"Invalid library XML (missing ./drawing/library): {library_path}")
 
         self.packages_by_name = {p.attrib["name"]: p for p in self.lib_el.findall("./packages/package")}
         self.symbols_by_name = {s.attrib["name"]: s for s in self.lib_el.findall("./symbols/symbol")}
@@ -127,17 +225,9 @@ class SchematicBuilder:
         self.used_devicesets: set[str] = set()
         self.parts: list[dict[str, str | None]] = []
         self.part_ds: dict[str, str] = {}
-        self.sheet_titles = sheet_titles
         self.sheets: list[dict[str, object]] = [
-            {
-                "title": title,
-                "subtitle": subtitle,
-                "plain": [],
-                "instances": [],
-                "nets": collections.OrderedDict(),
-                "nc_marks": [],
-            }
-            for title, subtitle in sheet_titles
+            {"plain": [], "instances": [], "nets": {}}
+            for _ in sheet_titles
         ]
         self.instance_pose: dict[tuple[int, str], tuple[float, float, str]] = {}
         self.supply_counter = 0
@@ -149,7 +239,7 @@ class SchematicBuilder:
         self, sheet_idx: int, sheet_num: int, total_sheets: int, title: str, subtitle: str
     ) -> None:
         plain: list[ET.Element] = self.sheets[sheet_idx]["plain"]  # type: ignore[assignment]
-        w, h = 419.1, 297.18
+        w, h = SHEET_FRAME_W_MM, SHEET_FRAME_H_MM
         for x1, y1, x2, y2 in [(0, 0, w, 0), (w, 0, w, h), (w, h, 0, h), (0, h, 0, 0)]:
             plain.append(
                 ET.Element(
@@ -228,7 +318,8 @@ class SchematicBuilder:
         ix, iy, rot = self.instance_pose[(sheet_idx, part)]
         ds_el = self.devicesets_by_name[self.part_ds[part]]
         gate = ds_el.find("./gates/gate")
-        assert gate is not None
+        if gate is None:
+            raise ValueError(f"Deviceset {self.part_ds[part]} has no ./gates/gate in OwO-Custom-Parts.lbr")
         sym_el = self.symbols_by_name[gate.attrib["symbol"]]
         for pin in sym_el.findall("./pin"):
             if pin.attrib["name"] == pin_name:
@@ -243,7 +334,6 @@ class SchematicBuilder:
 
     def mark_nc(self, sheet_idx: int, part: str, pin_name: str) -> None:
         wx, wy, _, _ = self.pin_world_pose(sheet_idx, part, pin_name)
-        self.sheets[sheet_idx]["nc_marks"].append((part, pin_name, wx, wy))  # type: ignore[union-attr]
         plain: list[ET.Element] = self.sheets[sheet_idx]["plain"]  # type: ignore[assignment]
         r = 0.635
         plain.append(
@@ -260,7 +350,7 @@ class SchematicBuilder:
         )
 
     def _get_net(self, sheet_idx: int, net_name: str, net_class: int) -> dict[str, object]:
-        nets: collections.OrderedDict[str, dict[str, object]] = self.sheets[sheet_idx]["nets"]  # type: ignore[assignment]
+        nets: dict[str, dict[str, object]] = self.sheets[sheet_idx]["nets"]  # type: ignore[assignment]
         if net_name not in nets:
             nets[net_name] = {"class": net_class, "segments": []}
         return nets[net_name]
@@ -380,6 +470,21 @@ class SchematicBuilder:
             label=(lx, ly, xref),
         )
 
+    def _connect_passive_terminal(
+        self,
+        sheet_idx: int,
+        refdes: str,
+        pin_name: str,
+        net_name: str,
+        supply_ds: str | None,
+        net_class: int = NET_CLASS_DEFAULT,
+        xref: bool = False,
+    ) -> None:
+        if supply_ds is not None:
+            self.attach_supply(sheet_idx, refdes, pin_name, supply_ds, stub_len=2.54)
+        else:
+            self.stub_net(sheet_idx, refdes, pin_name, net_name, net_class=net_class, stub_len=5.08, xref=xref)
+
     def place_shunt_passive(
         self,
         sheet_idx: int,
@@ -391,18 +496,10 @@ class SchematicBuilder:
         bot_net: str = "GND",
         top_supply: str | None = None,
         bot_supply: str | None = "SUPPLY_GROUND_GND",
-        net_class: int = NET_CLASS_DEFAULT,
-        top_xref: bool = False,
     ) -> None:
         self.add_part(refdes, deviceset, sheet_idx, x, y, rot="R270")
-        if top_supply is not None:
-            self.attach_supply(sheet_idx, refdes, "TERMINAL_1", top_supply, stub_len=2.54)
-        else:
-            self.stub_net(sheet_idx, refdes, "TERMINAL_1", top_net, net_class=net_class, stub_len=5.08, xref=top_xref)
-        if bot_supply is not None:
-            self.attach_supply(sheet_idx, refdes, "TERMINAL_2", bot_supply, stub_len=2.54)
-        else:
-            self.stub_net(sheet_idx, refdes, "TERMINAL_2", bot_net, net_class=net_class, stub_len=5.08)
+        self._connect_passive_terminal(sheet_idx, refdes, "TERMINAL_1", top_net, top_supply)
+        self._connect_passive_terminal(sheet_idx, refdes, "TERMINAL_2", bot_net, bot_supply)
 
     def place_series_passive(
         self,
@@ -413,32 +510,19 @@ class SchematicBuilder:
         y: float,
         left_net: str,
         right_net: str,
-        left_supply: str | None = None,
-        right_supply: str | None = None,
         net_class: int = NET_CLASS_DEFAULT,
         left_xref: bool = False,
         right_xref: bool = False,
     ) -> None:
         self.add_part(refdes, deviceset, sheet_idx, x, y, rot="R0")
-        if left_supply is not None:
-            self.attach_supply(sheet_idx, refdes, "TERMINAL_1", left_supply, stub_len=2.54)
-        else:
-            self.stub_net(sheet_idx, refdes, "TERMINAL_1", left_net, net_class=net_class, stub_len=5.08, xref=left_xref)
-        if right_supply is not None:
-            self.attach_supply(sheet_idx, refdes, "TERMINAL_2", right_supply, stub_len=2.54)
-        else:
-            self.stub_net(sheet_idx, refdes, "TERMINAL_2", right_net, net_class=net_class, stub_len=5.08, xref=right_xref)
+        self._connect_passive_terminal(sheet_idx, refdes, "TERMINAL_1", left_net, None, net_class, left_xref)
+        self._connect_passive_terminal(sheet_idx, refdes, "TERMINAL_2", right_net, None, net_class, right_xref)
 
     def build_xml(self) -> ET.ElementTree:
-        eagle = ET.Element("eagle", {"version": "9.6.2"})
-        drawing = ET.SubElement(eagle, "drawing")
-        settings = ET.SubElement(drawing, "settings")
-        ET.SubElement(settings, "setting", {"alwaysvectorfont": "no"})
-        ET.SubElement(settings, "setting", {"verticaltext": "up"})
-        ET.SubElement(
-            drawing,
-            "grid",
-            {
+        eagle, drawing = _new_eagle_drawing(
+            self.lib_root,
+            always_vector_font="no",
+            grid_attrs={
                 "distance": "0.1",
                 "unitdist": "inch",
                 "unit": "inch",
@@ -450,9 +534,6 @@ class SchematicBuilder:
                 "altunit": "inch",
             },
         )
-        layers_src = self.lib_root.find("./drawing/layers")
-        assert layers_src is not None
-        drawing.append(copy.deepcopy(layers_src))
 
         schematic = ET.SubElement(drawing, "schematic", {"xreflabel": "%F%N/%S.%C%R", "xrefpart": "/%S.%C%R"})
         libraries = ET.SubElement(schematic, "libraries")
@@ -540,7 +621,7 @@ class SchematicBuilder:
                 pmap[conn.attrib["pin"]] = conn.attrib["pad"].split()
             pin_to_pad_map[ref] = pmap
 
-        signals: dict[str, list[tuple[str, str]]] = collections.OrderedDict()
+        signals: dict[str, list[tuple[str, str]]] = {}
         for s in self.sheets:
             for net_name, ndata in s["nets"].items():  # type: ignore[union-attr]
                 for seg in ndata["segments"]:
@@ -963,8 +1044,12 @@ def build_owo_pad_schematic() -> SchematicBuilder:
 
 
 def parse_dru_params(dru_path: pathlib.Path) -> list[tuple[str, str]]:
+    try:
+        raw_text = dru_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise RuntimeError(f"Failed to read DRU file {dru_path}: {exc}") from exc
     params: list[tuple[str, str]] = []
-    for line in dru_path.read_text(encoding="utf-8").splitlines():
+    for line in raw_text.splitlines():
         line = line.strip()
         if not line or line.startswith("description[") or "=" not in line:
             continue
@@ -1083,18 +1168,16 @@ def build_owo_pad_board(
     }
 
     missing = set(physical_parts.keys()) - set(placements.keys())
+    extra_placements = set(placements.keys()) - set(physical_parts.keys())
     if missing:
-        raise RuntimeError(f"Unplaced board elements: {sorted(missing)}")
+        raise ValueError(f"Unplaced board elements: {sorted(missing)}")
+    if extra_placements:
+        raise ValueError(f"Stale placement keys not present in schematic: {sorted(extra_placements)}")
 
-    eagle = ET.Element("eagle", {"version": "9.6.2"})
-    drawing = ET.SubElement(eagle, "drawing")
-    settings = ET.SubElement(drawing, "settings")
-    ET.SubElement(settings, "setting", {"alwaysvectorfont": "yes"})
-    ET.SubElement(settings, "setting", {"verticaltext": "up"})
-    ET.SubElement(
-        drawing,
-        "grid",
-        {
+    eagle, drawing = _new_eagle_drawing(
+        sb.lib_root,
+        always_vector_font="yes",
+        grid_attrs={
             "distance": "0.1",
             "unitdist": "mm",
             "unit": "mm",
@@ -1106,30 +1189,12 @@ def build_owo_pad_board(
             "altunit": "mm",
         },
     )
-    layers_src = sb.lib_root.find("./drawing/layers")
-    assert layers_src is not None
-    drawing.append(copy.deepcopy(layers_src))
 
     board = ET.SubElement(drawing, "board")
     plain = ET.SubElement(board, "plain")
 
     # Board outline 72.00 x 34.50 mm with R1.20 mm corner arcs on Layer 20 (Dimension)
-    r = BOARD_CORNER_R
-    outline_segs = [
-        (r, 0.0, BOARD_W - r, 0.0, None),
-        (BOARD_W - r, 0.0, BOARD_W, r, "90"),
-        (BOARD_W, r, BOARD_W, BOARD_H - r, None),
-        (BOARD_W, BOARD_H - r, BOARD_W - r, BOARD_H, "90"),
-        (BOARD_W - r, BOARD_H, r, BOARD_H, None),
-        (r, BOARD_H, 0.0, BOARD_H - r, "90"),
-        (0.0, BOARD_H - r, 0.0, r, None),
-        (0.0, r, r, 0.0, "90"),
-    ]
-    for x1, y1, x2, y2, curve in outline_segs:
-        attr = {"x1": fmt(x1), "y1": fmt(y1), "x2": fmt(x2), "y2": fmt(y2), "width": "0.1", "layer": "20"}
-        if curve:
-            attr["curve"] = curve
-        ET.SubElement(plain, "wire", attr)
+    _add_rounded_rect_wires(plain, 0.0, 0.0, BOARD_W, BOARD_H, BOARD_CORNER_R, "20")
 
     # Crisp White Silkscreen (tPlace/bPlace) matching live Fusion board (strictly clear of SMD pads)
     def add_brd_text(x: float, y: float, txt: str, layer: str, size: float = 1.0, rot: str = "R0") -> None:
@@ -1191,7 +1256,18 @@ def build_owo_pad_board(
     routed_layout_path = OUT_DIR / "routed_layout.json"
     if not routed_layout_path.exists():
         raise FileNotFoundError(f"Missing verified routed layout geometry: {routed_layout_path}")
-    routed_layout = json.loads(routed_layout_path.read_text(encoding="utf-8"))
+    try:
+        routed_layout = json.loads(routed_layout_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Failed to load routed layout JSON {routed_layout_path}: {exc}") from exc
+
+    known_signals = set(signals.keys())
+    for section_name in ("polygons", "wires", "vias"):
+        unknown_nets = set(routed_layout.get(section_name, {}).keys()) - known_signals
+        if unknown_nets:
+            raise ValueError(
+                f"routed_layout.json section '{section_name}' references unknown signals: {sorted(unknown_nets)}"
+            )
 
     sigs_el = ET.SubElement(board, "signals")
     for sig_name, contacts in signals.items():
@@ -1251,73 +1327,38 @@ def build_switch_plate(lib_root: ET.Element) -> None:
     PLATE_DIR.mkdir(parents=True, exist_ok=True)
     PLATE_GERBER_DIR.mkdir(parents=True, exist_ok=True)
 
-    pw, ph, pr = 71.6, 24.4, 1.0
+    plate_w, plate_h, plate_r = PLATE_W_MM, PLATE_H_MM, PLATE_CORNER_R_MM
     # Aligned to PCB (X_plate = X_pcb - 0.20, Y_plate = Y_pcb - 1.10)
     m2_holes = [(2.80, 2.20), (68.80, 2.20), (2.80, 22.40), (68.80, 22.40)]
     sw_centers = [(16.75, 12.90), (35.80, 12.90), (54.85, 12.90)]
-    cut_half = 7.0  # 14.00 x 14.00 mm MX switch cutout
-    cut_r = 0.5     # R0.50 mm corner relief
+    cut_half = PLATE_CUTOUT_HALF_MM
+    cut_r = PLATE_CUTOUT_CORNER_R_MM
 
     # 1) EAGLE / Fusion .brd for switch plate
-    eagle = ET.Element("eagle", {"version": "9.6.2"})
-    drawing = ET.SubElement(eagle, "drawing")
-    settings = ET.SubElement(drawing, "settings")
-    ET.SubElement(settings, "setting", {"alwaysvectorfont": "yes"})
-    ET.SubElement(settings, "setting", {"verticaltext": "up"})
-    ET.SubElement(
-        drawing,
-        "grid",
-        {"distance": "0.1", "unitdist": "mm", "unit": "mm", "style": "lines", "multiple": "1", "display": "yes"},
+    eagle, drawing = _new_eagle_drawing(
+        lib_root,
+        always_vector_font="yes",
+        grid_attrs={"distance": "0.1", "unitdist": "mm", "unit": "mm", "style": "lines", "multiple": "1", "display": "yes"},
     )
-    layers_src = lib_root.find("./drawing/layers")
-    assert layers_src is not None
-    drawing.append(copy.deepcopy(layers_src))
 
     board = ET.SubElement(drawing, "board")
     plain = ET.SubElement(board, "plain")
 
-    # Outer outline (Layer 20)
-    for x1, y1, x2, y2, curve in [
-        (pr, 0.0, pw - pr, 0.0, None),
-        (pw - pr, 0.0, pw, pr, "90"),
-        (pw, pr, pw, ph - pr, None),
-        (pw, ph - pr, pw - pr, ph, "90"),
-        (pw - pr, ph, pr, ph, None),
-        (pr, ph, 0.0, ph - pr, "90"),
-        (0.0, ph - pr, 0.0, pr, None),
-        (0.0, pr, pr, 0.0, "90"),
-    ]:
-        attr = {"x1": fmt(x1), "y1": fmt(y1), "x2": fmt(x2), "y2": fmt(y2), "width": "0.1", "layer": "20"}
-        if curve:
-            attr["curve"] = curve
-        ET.SubElement(plain, "wire", attr)
-
-    # 3x 14.00 x 14.00 mm (R0.50) MX switch cutouts on Layer 46 Milling
+    # Outer outline (Layer 20) & 3x 14.00 x 14.00 mm (R0.50) MX switch cutouts (Layer 46 Milling)
+    _add_rounded_rect_wires(plain, 0.0, 0.0, plate_w, plate_h, plate_r, "20")
     for cx, cy in sw_centers:
-        x0, x1 = cx - cut_half, cx + cut_half
-        y0, y1 = cy - cut_half, cy + cut_half
-        for a, b, c, d, curve in [
-            (x0 + cut_r, y0, x1 - cut_r, y0, None),
-            (x1 - cut_r, y0, x1, y0 + cut_r, "90"),
-            (x1, y0 + cut_r, x1, y1 - cut_r, None),
-            (x1, y1 - cut_r, x1 - cut_r, y1, "90"),
-            (x1 - cut_r, y1, x0 + cut_r, y1, None),
-            (x0 + cut_r, y1, x0, y1 - cut_r, "90"),
-            (x0, y1 - cut_r, x0, y0 + cut_r, None),
-            (x0, y0 + cut_r, x0 + cut_r, y0, "90"),
-        ]:
-            attr = {"x1": fmt(a), "y1": fmt(b), "x2": fmt(c), "y2": fmt(d), "width": "0.1", "layer": "46"}
-            if curve:
-                attr["curve"] = curve
-            ET.SubElement(plain, "wire", attr)
+        _add_rounded_rect_wires(plain, cx - cut_half, cy - cut_half, cx + cut_half, cy + cut_half, cut_r, "46")
 
-    # 4x M2.0 NPTH holes (2.30 mm drill) + decorative ENIG gold rings (Black & Gold!)
+    # 4x M2.0 NPTH holes (2.30 mm drill) + DRC-safe decorative ENIG gold rings (>= 0.37 mm from rear edge!)
+    ring_r_str = fmt(PLATE_ENIG_RING_RADIUS_MM)
+    ring_cu_w_str = fmt(PLATE_ENIG_RING_COPPER_W_MM)
+    ring_mask_w_str = fmt(PLATE_ENIG_RING_MASK_W_MM)
     for hx, hy in m2_holes:
         ET.SubElement(plain, "hole", {"x": fmt(hx), "y": fmt(hy), "drill": "2.3"})
-        ET.SubElement(plain, "circle", {"x": fmt(hx), "y": fmt(hy), "radius": "1.85", "width": "0.45", "layer": "1"})
-        ET.SubElement(plain, "circle", {"x": fmt(hx), "y": fmt(hy), "radius": "1.85", "width": "0.55", "layer": "29"})
-        ET.SubElement(plain, "circle", {"x": fmt(hx), "y": fmt(hy), "radius": "1.85", "width": "0.45", "layer": "16"})
-        ET.SubElement(plain, "circle", {"x": fmt(hx), "y": fmt(hy), "radius": "1.85", "width": "0.55", "layer": "30"})
+        ET.SubElement(plain, "circle", {"x": fmt(hx), "y": fmt(hy), "radius": ring_r_str, "width": ring_cu_w_str, "layer": "1"})
+        ET.SubElement(plain, "circle", {"x": fmt(hx), "y": fmt(hy), "radius": ring_r_str, "width": ring_mask_w_str, "layer": "29"})
+        ET.SubElement(plain, "circle", {"x": fmt(hx), "y": fmt(hy), "radius": ring_r_str, "width": ring_cu_w_str, "layer": "16"})
+        ET.SubElement(plain, "circle", {"x": fmt(hx), "y": fmt(hy), "radius": ring_r_str, "width": ring_mask_w_str, "layer": "30"})
 
     txt = ET.SubElement(
         plain, "text", {"x": "35.8", "y": "2.0", "size": "1.0", "layer": "21", "ratio": "15", "align": "center"}
@@ -1335,7 +1376,7 @@ def build_switch_plate(lib_root: ET.Element) -> None:
     ET.ElementTree(eagle).write(PLATE_BOARD_OUT, encoding="utf-8", xml_declaration=True)
 
     # 2) RS-274X Gerber & Excellon Drill fabrication files (PCBWay 2L 1.5mm FR-4 Matte Black + ENIG 2U")
-    def gcoord(val_mm: float) -> str:
+    def gerber_coord(val_mm: float) -> str:
         return f"{int(round(val_mm * 10000)):06d}"
 
     def gerber_header(func: str) -> list[str]:
@@ -1344,67 +1385,63 @@ def build_switch_plate(lib_root: ET.Element) -> None:
             "G04 Finish: Matte Black LPI Solder Mask + ENIG 2U\" Gold + White Silkscreen*",
             "%FSLAX44Y44*%",
             "%MOMM*%",
-            "%ADD10C,0.1000*%",
-            "%ADD11C,0.4500*%",
-            "%ADD12C,0.5500*%",
+            f"%ADD10C,0.1000*%",
+            f"%ADD11C,{PLATE_ENIG_RING_COPPER_W_MM:.4f}*%",
+            f"%ADD12C,{PLATE_ENIG_RING_MASK_W_MM:.4f}*%",
             "%ADD13C,0.1500*%",
+            "G01*",
         ]
 
-    # Profile + 3x MX cutouts (.GKO)
-    gko = gerber_header("Board Outline + 3x 14.0x14.0mm MX Cutouts (GKO)")
-    gko.append("D10*")
-    outline_pts = [(0.0, 0.0), (pw, 0.0), (pw, ph), (0.0, ph), (0.0, 0.0)]
-    gko.append(f"X{gcoord(outline_pts[0][0])}Y{gcoord(outline_pts[0][1])}D02*")
+    # Profile (R1.00 mm outer corners) + 3x 14.0x14.0 mm (R0.50 mm) MX cutouts (.GKO)
+    gko_lines = gerber_header("Board Outline (R1.00mm) + 3x 14.0x14.0mm MX Cutouts (R0.50mm) (GKO)")
+    gko_lines.append("D10*")
+    outline_pts = rounded_rect_polyline(0.0, 0.0, plate_w, plate_h, plate_r)
+    gko_lines.append(f"X{gerber_coord(outline_pts[0][0])}Y{gerber_coord(outline_pts[0][1])}D02*")
     for x, y in outline_pts[1:]:
-        gko.append(f"X{gcoord(x)}Y{gcoord(y)}D01*")
+        gko_lines.append(f"X{gerber_coord(x)}Y{gerber_coord(y)}D01*")
     for cx, cy in sw_centers:
-        cpts = [
-            (cx - cut_half, cy - cut_half),
-            (cx + cut_half, cy - cut_half),
-            (cx + cut_half, cy + cut_half),
-            (cx - cut_half, cy + cut_half),
-            (cx - cut_half, cy - cut_half),
-        ]
-        gko.append(f"X{gcoord(cpts[0][0])}Y{gcoord(cpts[0][1])}D02*")
-        for x, y in cpts[1:]:
-            gko.append(f"X{gcoord(x)}Y{gcoord(y)}D01*")
-    gko.append("M02*")
-    (PLATE_GERBER_DIR / "OwO-Pad-Switch-Plate-1p5mm.GKO").write_text("\n".join(gko) + "\n", encoding="utf-8")
+        cutout_pts = rounded_rect_polyline(cx - cut_half, cy - cut_half, cx + cut_half, cy + cut_half, cut_r)
+        gko_lines.append(f"X{gerber_coord(cutout_pts[0][0])}Y{gerber_coord(cutout_pts[0][1])}D02*")
+        for x, y in cutout_pts[1:]:
+            gko_lines.append(f"X{gerber_coord(x)}Y{gerber_coord(y)}D01*")
+    gko_lines.append("M02*")
+    (PLATE_GERBER_DIR / "OwO-Pad-Switch-Plate-1p5mm.GKO").write_text("\n".join(gko_lines) + "\n", encoding="utf-8")
 
     # Decorative ENIG gold rings around 4x M2 holes on Top/Bot Copper (.GTL/.GBL) & Mask (.GTS/.GBS)
-    for ext, ap, desc in [
+    for ext, aperture, desc in [
         ("GTL", "D11", "Top Copper Decorative ENIG Rings"),
         ("GBL", "D11", "Bottom Copper Decorative ENIG Rings"),
         ("GTS", "D12", "Top Solder Mask Openings for ENIG Rings"),
         ("GBS", "D12", "Bottom Solder Mask Openings for ENIG Rings"),
     ]:
         lines = gerber_header(desc)
-        lines.append(f"{ap}*")
+        lines.append(f"{aperture}*")
         for hx, hy in m2_holes:
-            ring_r = 1.85
             steps = 24
             for i in range(steps + 1):
                 ang = 2.0 * math.pi * i / steps
-                rx = hx + ring_r * math.cos(ang)
-                ry = hy + ring_r * math.sin(ang)
+                rx = hx + PLATE_ENIG_RING_RADIUS_MM * math.cos(ang)
+                ry = hy + PLATE_ENIG_RING_RADIUS_MM * math.sin(ang)
                 cmd = "D02" if i == 0 else "D01"
-                lines.append(f"X{gcoord(rx)}Y{gcoord(ry)}{cmd}*")
+                lines.append(f"X{gerber_coord(rx)}Y{gerber_coord(ry)}{cmd}*")
         lines.append("M02*")
         (PLATE_GERBER_DIR / f"OwO-Pad-Switch-Plate-1p5mm.{ext}").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    # Top White Silkscreen registration border (.GTO)
-    gto = gerber_header("Top White Silkscreen Registration Marks")
-    gto.append("D13*")
-    for x0, y0, x1, y1 in [(1.0, 1.0, 4.0, 1.0), (1.0, 1.0, 1.0, 4.0), (pw - 4.0, ph - 1.0, pw - 1.0, ph - 1.0)]:
-        gto.append(f"X{gcoord(x0)}Y{gcoord(y0)}D02*")
-        gto.append(f"X{gcoord(x1)}Y{gcoord(y1)}D01*")
-    gto.append("M02*")
-    (PLATE_GERBER_DIR / "OwO-Pad-Switch-Plate-1p5mm.GTO").write_text("\n".join(gto) + "\n", encoding="utf-8")
+    # Top White Silkscreen registration marks strictly clear of M2 holes, ENIG rings, and MX cutouts (.GTO)
+    gto_lines = gerber_header("Top White Silkscreen Registration Marks")
+    gto_lines.append("D13*")
+    for x0, y0, x1, y1 in [(10.0, 1.5, 14.0, 1.5), (57.6, 22.9, 61.6, 22.9)]:
+        gto_lines.append(f"X{gerber_coord(x0)}Y{gerber_coord(y0)}D02*")
+        gto_lines.append(f"X{gerber_coord(x1)}Y{gerber_coord(y1)}D01*")
+    gto_lines.append("M02*")
+    (PLATE_GERBER_DIR / "OwO-Pad-Switch-Plate-1p5mm.GTO").write_text("\n".join(gto_lines) + "\n", encoding="utf-8")
 
     # Excellon NPTH Drill File (.XLN)
-    xln = [
+    xln_lines = [
         "M48",
         "; OwO Pad 1.5mm FR-4 Switch Plate — 4x M2.0 Clearance NPTH (2.30 mm)",
+        ";FILE_FORMAT=3:3",
+        "FMAT,2",
         "METRIC,TZ",
         "T01C2.300",
         "%",
@@ -1412,9 +1449,9 @@ def build_switch_plate(lib_root: ET.Element) -> None:
         "T01",
     ]
     for hx, hy in m2_holes:
-        xln.append(f"X{hx:.3f}Y{hy:.3f}")
-    xln.append("M30")
-    (PLATE_GERBER_DIR / "OwO-Pad-Switch-Plate-1p5mm.XLN").write_text("\n".join(xln) + "\n", encoding="utf-8")
+        xln_lines.append(f"X{hx:.3f}Y{hy:.3f}")
+    xln_lines.append("M30")
+    (PLATE_GERBER_DIR / "OwO-Pad-Switch-Plate-1p5mm.XLN").write_text("\n".join(xln_lines) + "\n", encoding="utf-8")
 
     (PLATE_DIR / "README-FAB-NOTES.txt").write_text(
         "\n".join(
@@ -1442,65 +1479,104 @@ def write_manufacturing_outputs(
     physical_parts: dict[str, dict[str, str]],
 ) -> None:
     """Write BOM CSV, CPL CSV (with Kailh Bottom centroid offset), FAB-NOTES.txt & verification report."""
-    # Extract MPN/manufacturer metadata from library deviceset technologies
+    # Extract MPN/manufacturer/description metadata from library deviceset technologies
     ds_meta: dict[str, dict[str, str]] = {}
+    ds_desc: dict[str, str] = {}
     for ds_name, ds_el in sb.devicesets_by_name.items():
         attrs: dict[str, str] = {}
         for a in ds_el.findall("./devices/device/technologies/technology/attribute"):
             attrs[a.attrib["name"]] = a.attrib.get("value", "")
         ds_meta[ds_name] = attrs
+        desc_el = ds_el.find("./description")
+        desc_text = (desc_el.text or "").strip().splitlines()[0] if desc_el is not None and desc_el.text else ""
+        ds_desc[ds_name] = desc_text or ds_name.replace("_", " ").title()
 
-    # 1) Consolidated BOM CSV
-    grouped: dict[str, list[str]] = collections.OrderedDict()
+    # 1) Consolidated BOM CSV (PCBWay validator schema: Line #, Designator, Qty, Manufacturer, MPN, Description, Package, Type)
+    grouped: dict[str, list[str]] = {}
     for ref in sorted(physical_parts.keys()):
-        ds = physical_parts[ref]["deviceset"]
-        if ds in ("MOUNTING_HOLE_M2_0_NPTH", "OPTICAL_FIDUCIAL_MARK_1MM", "BENCH_RECOVERY_TEST_PAD_DNP"):
+        deviceset_name = physical_parts[ref]["deviceset"]
+        if deviceset_name in NON_POPULATED_DEVICESETS:
             continue
-        grouped.setdefault(ds, []).append(ref)
+        grouped.setdefault(deviceset_name, []).append(ref)
 
-    with BOM_CSV_OUT.open("w", newline="", encoding="utf-8") as fh:
-        w = csv.writer(fh)
-        w.writerow(["Item", "Designators", "Qty", "Deviceset", "Package", "Manufacturer", "MPN", "Supplier_PN"])
-        for idx, (ds, refs) in enumerate(grouped.items(), start=1):
-            m = ds_meta.get(ds, {})
+    with BOM_CSV_OUT.open("w", newline="", encoding="utf-8") as bom_file:
+        writer = csv.writer(bom_file)
+        writer.writerow(
+            [
+                "Item",
+                "Designators",
+                "Qty",
+                "Manufacturer",
+                "MPN",
+                "Description",
+                "Package",
+                "Type",
+                "Deviceset",
+                "Supplier_PN",
+            ]
+        )
+        for idx, (deviceset_name, refs) in enumerate(grouped.items(), start=1):
+            meta = ds_meta.get(deviceset_name, {})
             pkg = physical_parts[refs[0]]["package"]
-            w.writerow(
+            mount_type = "THT" if deviceset_name in THT_DEVICESETS else "SMT"
+            writer.writerow(
                 [
                     idx,
                     ",".join(refs),
                     len(refs),
-                    ds,
+                    meta.get("MANUFACTURER", ""),
+                    meta.get("MPN", ""),
+                    ds_desc.get(deviceset_name, deviceset_name),
                     pkg,
-                    m.get("MANUFACTURER", ""),
-                    m.get("MPN", ""),
-                    m.get("SUPPLIER_PN", ""),
+                    mount_type,
+                    deviceset_name,
+                    meta.get("SUPPLIER_PN", ""),
                 ]
             )
 
-    # 2) PCBA CPL CSV (with mandatory Kailh Bottom layer + (-0.635, +3.81 mm) nozzle centroid offset!)
-    with CPL_CSV_OUT.open("w", newline="", encoding="utf-8") as fh:
-        w = csv.writer(fh)
-        w.writerow(["Designator", "Mid X", "Mid Y", "Layer", "Rotation", "Package", "MPN", "Notes"])
+    # 2) PCBA CPL CSV (with rotation-aware Kailh Bottom layer + (-0.635, +3.81 mm) nozzle centroid offset)
+    with CPL_CSV_OUT.open("w", newline="", encoding="utf-8") as cpl_file:
+        writer = csv.writer(cpl_file)
+        writer.writerow(["Designator", "Mid X", "Mid Y", "Layer", "Rotation", "Package", "MPN", "Notes"])
         for ref in sorted(physical_parts.keys()):
-            ds = physical_parts[ref]["deviceset"]
-            if ds in ("MOUNTING_HOLE_M2_0_NPTH", "OPTICAL_FIDUCIAL_MARK_1MM", "BENCH_RECOVERY_TEST_PAD_DNP"):
+            deviceset_name = physical_parts[ref]["deviceset"]
+            if deviceset_name in NON_POPULATED_DEVICESETS:
                 continue
             ex, ey, rot = placements[ref]
+            mirrored, deg = parse_eagle_rotation(rot)
             pkg = physical_parts[ref]["package"]
-            mpn = ds_meta.get(ds, {}).get("MPN", "")
+            mpn = ds_meta.get(deviceset_name, {}).get("MPN", "")
             note = ""
-            if ds == "KAILH_CPG151101S11_MX_HOTSWAP_SOCKET":
-                # Footprint SMD pads are natively on layer 16 (Bottom); export Layer=Bottom + centroid offset
-                cx = ex + KAILH_CPL_OFFSET_MM[0]
-                cy = ey + KAILH_CPL_OFFSET_MM[1]
+            if deviceset_name == "KAILH_CPG151101S11_MX_HOTSWAP_SOCKET":
+                # Footprint SMD pads are natively on layer 16 (Bottom); rotate centroid offset with placement
+                offset_x, offset_y = transform_xy(*KAILH_CPL_OFFSET_MM, rot)
+                cx = ex + offset_x
+                cy = ey + offset_y
                 layer = "Bottom"
-                deg = int(rot.lstrip("MR"))
                 note = "Kailh native Bottom footprint; centroid offset (-0.635, +3.81 mm) from MX stem"
             else:
                 cx, cy = ex, ey
-                layer = "Bottom" if rot.startswith("M") else "Top"
-                deg = int(rot.lstrip("MR"))
-            w.writerow([ref, f"{cx:.4f}", f"{cy:.4f}", layer, deg, pkg, mpn, note])
+                layer = "Bottom" if mirrored else "Top"
+                if deviceset_name in THT_DEVICESETS:
+                    note = "THT 5-pin pogo target (selective/hand solder; mechanical coordinate reference)"
+            writer.writerow([ref, f"{cx:.4f}", f"{cy:.4f}", layer, deg, pkg, mpn, note])
+
+    signoff_path = OUT_DIR / "fusion-signoff.json"
+    signoff: dict[str, object] | None = None
+    if signoff_path.exists():
+        try:
+            signoff = json.loads(signoff_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError(f"Failed to load Fusion sign-off JSON {signoff_path}: {exc}") from exc
+
+    if signoff is not None:
+        signoff_summary = (
+            f"ERC = {signoff['erc_errors']} errors ({signoff['erc_code_104_warnings']} benign code-104 supply warnings); "
+            f"DRC = {signoff['drc_board_errors']} real board errors, {signoff['drc_airwires']} airwires "
+            f"({signoff['drc_footprint_internal_j1_boss_hole_notes']} footprint-internal J1 GCT boss-hole notes)."
+        )
+    else:
+        signoff_summary = "Pending live Autodesk Fusion ERC/DRC sign-off."
 
     # 3) FAB-NOTES.txt (Black & Gold PCBWay 4-Layer Spec)
     FAB_NOTES_OUT.write_text(
@@ -1512,19 +1588,21 @@ def write_manufacturing_outputs(
                 "Layer Count / Stack  : 4-Layer FR-4 TG150+, 1.60 mm +/- 10%, PCBWay Standard 1x7628",
                 "                       L1 Top (1 oz) | L2 Solid GND (0.5 oz) | L3 Power+GND (0.5 oz) | L4 Bot (1 oz)",
                 "Impedance Control    : 90 Ohm +/- 10% USB 2.0 Differential Pairs on L1 (0.24 mm W / 0.15 mm S)",
+                "                       CAM authorized to tune L1 differential pair trace width within 0.20-0.27 mm.",
                 "Aesthetic Finish     : BLACK & GOLD",
                 "  - Solder Mask      : Matte Black LPI (both sides)",
                 "  - Surface Finish   : ENIG 2U\" Immersion Gold (2 micro-inch Au over Ni)",
                 "  - Silkscreen       : Crisp White LPI",
                 "Fine-Pitch & Mask    : Gang-opened tStop windows on 0.40 mm pitch RP2040 & TS3USB221ARSER",
                 "                       (Matte Black LPI minimum solder mask dam >= 0.127 mm)",
-                "SMT Stencil          : 0.10 mm electropolished laser-cut stainless steel stencil",
-                "                       55-60% windowpane paste on RP2040 QFN-56 EPAD over 3x3 tented 0.30 mm vias",
-                "Dual-Side SMT Notes  : TOP = U1-U8, Y1, J1, J2, D4-D7 (underglow -Z), R1-R15, C23-C24, C32-C35",
+                "SMT Stencil & MSL    : 0.10 mm electropolished laser-cut stainless steel stencil;",
+                "                       55-60% windowpane paste on RP2040 QFN-56 EPAD over 3x3 tented 0.30 mm vias.",
+                "                       Bake MSL-3 SK6812MINI-E LEDs (60 C / 24 h) prior to lead-free reflow.",
+                "Dual-Side SMT Notes  : TOP = U1-U8, Y1, J1, J2 (THT), D4-D7 (underglow -Z), R1-R15, C23-C24, C32-C35",
                 "                       BOTTOM = SW1-SW3 (Kailh CPG151101S11), D1-D3 (per-key +Z), C1-C8/C10-C22/C25-C31/C36-C39, TP1-TP5 (DNP)",
                 "Milling Cutouts      : 7x 3.60 x 3.20 mm (R0.40) NPTH SK6812MINI-E cutouts + 4x plated J1 USB4105 slots",
                 "Companion Plate      : Order switch-plate/gerbers/ as 2-layer 1.50 mm FR-4 Matte Black + ENIG 2U\"",
-                "Live Fusion Signoff  : ERC = 0 errors (54 benign code-104 supply warnings); DRC = 0 real board errors, 0 airwires (4 footprint-internal J1 GCT boss-hole notes).",
+                f"Live Fusion Signoff  : {signoff_summary}",
                 "Manufacturing Freeze : Final Gerber/CPL production release gated on physical caliper checks in #22.",
             ]
         )
@@ -1535,10 +1613,8 @@ def write_manufacturing_outputs(
     # 4) Auto-generated ECAD Verification Report
     res_skus = sorted({physical_parts[r]["deviceset"] for r in physical_parts if physical_parts[r]["deviceset"].startswith("RESISTOR_")})
     cap_skus = sorted({physical_parts[r]["deviceset"] for r in physical_parts if physical_parts[r]["deviceset"].startswith("CAPACITOR_")})
-    signoff_path = OUT_DIR / "fusion-signoff.json"
     signoff_lines: list[str] = []
-    if signoff_path.exists():
-        signoff = json.loads(signoff_path.read_text(encoding="utf-8"))
+    if signoff is not None:
         signoff_lines = [
             "",
             "## 3. Live Autodesk Fusion Sign-Off",
