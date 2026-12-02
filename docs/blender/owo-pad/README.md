@@ -14,7 +14,7 @@ Every single mechanical part, switch, hot-swap socket, active IC, crystal, conne
 ### 2. Full `2×1` OwO Pad Mechanical + PCB Component Blowout (`80` Individual Objects)
 ![Full 2x1 OwO Pad Blowout](./02-pad-full-blowout.png)
 
-### 3. `72.0 × 34.5 mm` 4-Layer ENIG PCB IC-Level Macro Blowout (`Z = 7.30–8.90 mm`)
+### 3. `72.0 × 34.5 mm` 4-Layer Matte Black + ENIG `2U"` PCB IC-Level Macro Blowout (`Z = 7.30–8.90 mm`)
 Shows every individual laser-marked silicon package (`U1` `RP2040`, `U2` `GD25Q16ESIGR` 208-mil SOP-8, `U3` `TPS2116DRLR` SOT-583, `U4` `TS3USB221ARSER` UQFN-10, `U5` `TPS7A2033PDBVR`, `U6`/`U7` `USBLC6-2SC6`, `U8` `SN74LV1T34DBVR`), `Y1` `Abracon 12 MHz` crystal, `J1` `GCT USB4105` (`X = -27.5, Z = 10.0 mm`), `J2` **5-pin `Mill-Max 399-10-105-10-008000`** flat gold targets (`Z_pogo = 11.44 mm`), `SW1`–`SW3` underside `Kailh CPG151101S11` hot-swap sockets, `LED1`–`LED7` dual-side `SK6812MINI-E` (`3` bottom `+Z` per-key + `4` top `-Z` underglow), and all `37` individual `0603`/`0805` passives (`R1`–`R14`, `C1`–`C23`).
 
 ![OwO Pad PCB IC-Level Blowout](./03-pad-pcb-ic-blowout.png)
@@ -39,7 +39,7 @@ Machine-readable manifests (`{object_name, designator, verbose_name, mpn, value_
 | **XDA PBT Keycap Height** | `28.80 mm` (`ADR-0011` lock: `28.6–29.0 mm`, `Y_keys = -22.50 mm`) | `Keycaps_And_Switches / Keycap_Left, _Center, _Right` |
 | **Baseline MX Switches** | `3× Cherry MX2A-G1NW` (distinct bottom nylon, clear PC top, tactile stem, gold pins) | `Keycaps_And_Switches / Cherry_MX2A_G1NW_Switch_01..03` |
 | **Coplanar Plinth & Light Bar** | Silicone `0.00–1.00 mm` → Brass `1.00–4.50 mm` → Smoky PC **`4.50–6.70 mm`** (`0.00 mm` step) | `Plinth_And_Light_Bar / OwO_Pad_Diffuser_Rim_Polycarbonate` |
-| **Co-Leveled Pad PCB** | `72.0 × 34.5 × 1.60 mm` at **`Z = 7.30–8.90 mm`** (matches Terminal V3) | `Pad_PCB / OwO_Pad_Main_PCB_FR4_ENIG` (`PCB1`) |
+| **Co-Leveled Pad PCB** | `72.0 × 34.5 × 1.60 mm` **Matte Black LPI + ENIG `2U"` + White Silk** at **`Z = 7.30–8.90 mm`** (matches Terminal V3) | `Pad_PCB / OwO_Pad_Main_PCB_FR4_ENIG` (`PCB1`) |
 | **Shifted Rear USB-C** | `X = -27.50 mm, Z = 10.00 mm` (`+2.12 mm` solid aluminum web to left magnet channel) | `Pad_Connectors_And_Sockets / GCT_USB4105_Standalone_USBC_Receptacle` (`J1`) |
 | **5-Pin Pogo Dock (`ADR-0012`)** | `Z_pogo = 11.44 mm` (`Mill-Max 399-10-105-10-008000`, 5× `#1940` flat gold targets; Hall trigger magnet removed) | `Pad_Connectors_And_Sockets / Mill_Max_399_Flat_Pogo_Target_Header` (`J2`) |
 | **Dock Magnets & Keeper** | `2× Ø8.0 × 3.0 mm` N52 (`X = ±16.50, Z = 14.80 mm`) + `1.00 mm` `1018` steel keeper (`16.6 mm` pogo notch) | `Dock_Magnet_Assembly / Dock_Alignment_Magnet_*`, `Dock_Steel_Flux_Keeper_Plate_1018` |
@@ -50,7 +50,7 @@ Machine-readable manifests (`{object_name, designator, verbose_name, mpn, value_
 
 ## Reproducing Tests, Renders & Fusion 360 Overrides
 
-Run automated Blender verification suite (7 tests: component naming & `ADR-0011`/`ADR-0012` datums, unique PCB designators & manifest schema, zero assembled-state internal collisions, zero blowout overlaps, docked coplanar alignment, multi-body & world-space Fusion `.obj`/`.step` bridge, and `.glb` export):
+Run automated Blender verification suite (8 tests: component naming & `ADR-0011`/`ADR-0012` datums, Matte Black + ENIG PCB material lock, unique PCB designators & manifest schema, zero assembled-state internal collisions, zero blowout overlaps, docked coplanar alignment, multi-body & world-space Fusion `.obj`/`.step` bridge, and `.glb` export):
 
 ```bash
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python hardware/blender/owo-pad/test_owo_pad_and_docked_scene.py

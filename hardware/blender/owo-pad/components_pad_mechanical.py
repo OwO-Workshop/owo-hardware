@@ -475,8 +475,8 @@ def build_pad_mechanical_components(pad_root_collection, mats, registry):
     plate, foam = _build_pad_switch_plate_and_foam(mats)
     register_component(
         plate, registry, coll_enclosure, "OWO-PAD-PLT-001", "switch_plate",
-        designator="MECH-PAD-PLT", verbose_name="OwO Pad 1.5 mm Matte-Black FR-4 Switch Plate",
-        value_or_spec="71.6 x 24.4 x 1.50 mm Rear-Cleared FR-4 Plate", subsystem="OwO Pad Enclosure",
+        designator="MECH-PAD-PLT", verbose_name="OwO Pad 1.5 mm Matte-Black ENIG FR-4 Switch Plate",
+        value_or_spec="71.6 x 24.4 x 1.50 mm Rear-Cleared Matte Black LPI + ENIG 2U\" FR-4 Plate", subsystem="OwO Pad Enclosure",
     )
     register_component(
         foam, registry, coll_enclosure, "OWO-PAD-PORON-001", "acoustic_foam",

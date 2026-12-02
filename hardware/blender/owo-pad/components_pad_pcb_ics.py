@@ -53,7 +53,7 @@ UNDERGLOW_LED_SPECS = [
 
 
 def _build_pad_main_pcb(mats):
-    """Build 72.0 x 34.5 x 1.60 mm 4-layer ENIG FR-4 PCB (Z = 7.30..8.90 mm) with real cutouts."""
+    """Build 72.0 x 34.5 x 1.60 mm 4-layer Matte Black + ENIG FR-4 PCB (Z = 7.30..8.90 mm) with real cutouts."""
     pcb = make_chamfered_slab(
         "OwO_Pad_Main_PCB_FR4_ENIG",
         width_mm=PAD_PCB_W_MM,
@@ -64,7 +64,7 @@ def _build_pad_main_pcb(mats):
         chamfer_bot_mm=0.08,
         chamfer_top_mm=0.08,
         center_y_mm=PAD_PCB_CENTER_Y_MM,
-        mat=mats["pcb_green"],
+        mat=mats["pcb_black"],
     )
     z_mid = 0.5 * (Z_PCB_BOT_MM + Z_PCB_TOP_MM)
 
@@ -342,8 +342,8 @@ def build_pad_pcb_components(pad_root_collection, mats, registry):
     register_component(
         pcb, registry, coll_pcb, "OWO-PAD-PCB-001", "pcb_bare",
         designator="PCB1",
-        verbose_name="OwO Pad 4-Layer ENIG PCB",
-        value_or_spec="72.0 x 34.5 x 1.60 mm FR-4 TG150 ENIG 2U\"",
+        verbose_name="OwO Pad 4-Layer Matte Black ENIG PCB",
+        value_or_spec="72.0 x 34.5 x 1.60 mm FR-4 TG150 Matte Black LPI + ENIG 2U\" + White Silk",
         subsystem="OwO Pad PCB",
     )
 

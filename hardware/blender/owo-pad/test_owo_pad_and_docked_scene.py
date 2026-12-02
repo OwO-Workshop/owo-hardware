@@ -540,9 +540,33 @@ def test_glb_and_manifest_exports():
     print(f"[PASS] test_glb_and_manifest_exports (valid GLBs & {len(all_docked)}-part docked manifest)")
 
 
+def test_pcb_matte_black_enig_materials():
+    from build_docked_system import build_docked_system_scene
+
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    docked = build_docked_system_scene()
+
+    for label, pcb_obj in (
+        ("OwO Pad PCB", docked["pad"]["objects"]["OwO_Pad_Main_PCB_FR4_ENIG"]),
+        ("OwO Terminal V3 PCB", docked["terminal"]["objects"]["OwO_Terminal_V3_Main_PCB_FR4_ENIG"]),
+    ):
+        mat_names = [m.name for m in pcb_obj.data.materials if m is not None]
+        if "PCB_MatteBlack_ENIG" not in mat_names:
+            raise AssertionError(f"{label} expected material 'PCB_MatteBlack_ENIG', got {mat_names}")
+        if "PCB_Emerald_FR4" in mat_names:
+            raise AssertionError(f"{label} still uses disallowed legacy material 'PCB_Emerald_FR4'")
+
+    emerald = [m.name for m in bpy.data.materials if "emerald" in m.name.lower()]
+    if emerald:
+        raise AssertionError(f"Found disallowed emerald PCB material(s) in scene: {emerald}")
+
+    print("[PASS] test_pcb_matte_black_enig_materials (Matte Black + ENIG on Pad & Terminal PCBs, 0 emerald)")
+
+
 def main():
     tests = [
         test_pad_named_components_and_dimensions,
+        test_pcb_matte_black_enig_materials,
         test_pcb_reference_designators_and_inspector_manifest,
         test_pad_assembled_zero_collisions,
         test_pad_blowouts_zero_overlap,

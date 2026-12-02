@@ -1,8 +1,8 @@
 # PCB Routing Best Practices & ECAD Craft Guide (`OwO Terminal V3` & `OwO Pad`)
 
-- **Scope:** Authoritative schematic, custom-library, placement, and 4-layer PCB layout craft reference for both **`ADR-0011` (`V3`)** boards inside the unified Autodesk Fusion project **`OwO`** (`Libraries/`, `OwO Terminal/`, `OwO Pad/`, `System Assembly/`):
-  1. **`OwO Terminal S1-Audio (V3)` Single Motherboard:** `70.0 × 48.0 × 1.6 mm`, 4-layer ENIG `2 µin`, single-sided Top SMT (`Z = 7.30–8.90 mm`), vendored DRC [`hardware/ecad/rules/pcbway-4layer-1.6mm-enig.dru`](../../hardware/ecad/rules/pcbway-4layer-1.6mm-enig.dru).
-  2. **`OwO Pad` Hot-Swap Keypad PCB:** `72.0 × 34.5 × 1.6 mm`, 4-layer ENIG `2 µin`, double-sided SMT (`Z = 7.30–8.90 mm`, co-leveled with Terminal for direct-solder **`Z_pogo = 10.17 mm`** contact centerline / `11.44 mm` insulator top).
+- **Scope:** Authoritative schematic, custom-library, placement, and 4-layer PCB layout craft reference for both **`ADR-0011` (`V3`)** boards (plus the `OwO Pad` `1.5 mm` FR-4 switch plate) inside the unified Autodesk Fusion project **`OwO`** (`Libraries/`, `OwO Terminal/`, `OwO Pad/`, `System Assembly/`) — all locked to **Black & Gold finish** (**Matte Black LPI solder mask + ENIG `2U"` (`2 µin`) immersion gold + White silkscreen**, with optional DRC-safe exposed-ENIG gold branding accents):
+  1. **`OwO Terminal S1-Audio (V3)` Single Motherboard:** `70.0 × 48.0 × 1.6 mm`, 4-layer **Matte Black LPI + ENIG `2U"` (`2 µin`) + White silkscreen**, single-sided Top SMT (`Z = 7.30–8.90 mm`), vendored DRC [`hardware/ecad/rules/pcbway-4layer-1.6mm-enig.dru`](../../hardware/ecad/rules/pcbway-4layer-1.6mm-enig.dru).
+  2. **`OwO Pad` Hot-Swap Keypad PCB & Switch Plate:** `72.0 × 34.5 × 1.6 mm`, 4-layer **Matte Black LPI + ENIG `2U"` (`2 µin`) + White silkscreen**, double-sided SMT (`Z = 7.30–8.90 mm`, co-leveled with Terminal for direct-solder **`Z_pogo = 10.17 mm`** contact centerline / `11.44 mm` insulator top), paired with a matching **`1.5 mm` Matte Black LPI + ENIG `2U"` FR-4 switch plate**.
 - **Companion Specs:** [`AGENTS.md`](../../AGENTS.md), [`docs/adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md`](../adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md), [`docs/adr/0012-5pin-resistive-pogo-dock-id.md`](../adr/0012-5pin-resistive-pogo-dock-id.md), [`docs/SPEC.md`](../SPEC.md), [`hardware/BOM.md`](../../hardware/BOM.md), and [`docs/mfg-prep/04-pcb-stackup-and-pcba-dfm.md`](../mfg-prep/04-pcb-stackup-and-pcba-dfm.md) *(note: `04-pcb-stackup-and-pcba-dfm.md` retains the locked `1 × 7628` stackup, impedance, and DFM numbers, while `ADR-0011` + `ADR-0012` supersede its speakerless/Hall delta by adding `MAX98357AETE+T` + 3rd `TPS2553DBVR` + `2× 22 µF` + `JST SM02B-GHS-TB`, moving `CP2102N` to `4×4 mm` `QFN-24`, switching to 5-pin direct-solder `Z_pogo = 10.17 mm` (`11.44 mm` insulator top) resistive `POGO_DOCK_ID` with zero Hall sensor, shifting Pad USB-C to `X = -27.5 mm`, and adding the 7th Pad `SK6812MINI-E`)*.
 - **Unblocks:** Custom parts library build (`#23`), `OwO Terminal V3` ECAD (`#7`), and `OwO Pad` ECAD (`#11`).
 
@@ -98,7 +98,7 @@ External Connector (USB4105 / Mill-Max)
 
 ## 4. Stage 1 Craft — 4-Layer Stackup, Return Currents & Decoupling Geometry
 
-### 4.1 Locked PCBWay `1 × 7628` 4-Layer Stackup (`1.60 mm` ENIG)
+### 4.1 Locked PCBWay `1 × 7628` 4-Layer Stackup (`1.60 mm` Matte Black LPI + ENIG `2U"` + White Silkscreen)
 Both boards share the zero-surcharge PCBWay standard `1 × 7628` (`h ≈ 0.19 mm`, `Er ≈ 4.6`, `1 oz` outer / `0.5 oz` inner Cu) stackup defined in `docs/mfg-prep/04-pcb-stackup-and-pcba-dfm.md` and `hardware/ecad/rules/pcbway-4layer-1.6mm-enig.dru`:
 
 | Layer | Role | Hard Craft Rule |
@@ -192,7 +192,7 @@ Once Stages 1 and 2 are locked and verified:
    - **Teardrops:** Enable smooth teardrops on via-to-trace and fine-pitch pad entries (`0.30 mm` drill vias, `FH35C`, `RP2040`, `TS3USB221A`) to strengthen annular rings against drill wander.
    - **Edge & Cutout Clearances:** Keep copper **`≥ 0.40 mm`** from board outline (`≥ 0.30 mm` minimum / `≥ 0.50 mm` preferred around `3.60 × 3.20 mm` `R0.40` `SK6812MINI-E` `46 Milling` cutouts and all `M2.5`/`M2.0`/Kailh NPTH drills).
    - **Copper Balance:** Pour stitched `GND` across unused areas on L1, L3, and L4 (leaving the Terminal `-X` RF keepout 100% void on L1–L4) to balance copper density top-to-bottom and prevent warp/bow during lead-free reflow.
-   - **Silkscreen Craft:** `0.15 mm` minimum line width, `0.80 mm` minimum height, clipped `≥ 0.15 mm` off all exposed solder pads (`tStop`/`bStop`), unambiguous Pin-1 dots/chevrons outside every IC body (visible *after* assembly!), clear polarity `+` marks on connectors, and verbose labels on all test points and connectors. Never place silkscreen or PCBWay order numbers inside the `ESP32-S3` RF keepout.
+   - **Silkscreen & Black & Gold Visual Craft:** **White silkscreen** over **Matte Black LPI solder mask** (`≥ 0.127 mm` / `5 mil` minimum matte-black dam) + **ENIG `2U"` immersion gold** (optional DRC-safe exposed-ENIG gold branding accents allowed outside high-speed/RF zones); `0.15 mm` minimum line width, `0.80 mm` minimum height, clipped `≥ 0.15 mm` off all exposed solder pads (`tStop`/`bStop`), unambiguous Pin-1 dots/chevrons outside every IC body (visible *after* assembly!), clear polarity `+` marks on connectors, and verbose labels on all test points and connectors. Never place silkscreen or PCBWay order numbers inside the `ESP32-S3` RF keepout.
 
 ---
 

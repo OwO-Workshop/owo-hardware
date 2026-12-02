@@ -441,12 +441,12 @@ def _build_standalone_terminal_v3(mats, parent_collection):
         chamfer_bot_mm=0.08,
         chamfer_top_mm=0.08,
         center_y_mm=TERM_PCB_CENTER_Y_MM,
-        mat=mats["pcb_green"],
+        mat=mats["pcb_black"],
     )
     register_component(
         pcb, registry, coll_pcb, "OWO-V3-PCB-001", "pcb_bare",
-        designator="PCB-TERM", verbose_name="OwO Terminal V3 4-Layer ENIG Motherboard",
-        value_or_spec="70.0 x 48.0 x 1.60 mm FR-4 ENIG (Z = 7.30-8.90 mm)", subsystem="OwO Terminal V3 PCB",
+        designator="PCB-TERM", verbose_name="OwO Terminal V3 4-Layer Matte Black ENIG Motherboard",
+        value_or_spec="70.0 x 48.0 x 1.60 mm FR-4 Matte Black LPI + ENIG 2U\" + White Silk (Z = 7.30-8.90 mm)", subsystem="OwO Terminal V3 PCB",
     )
 
     esp_builder = MultiMaterialMeshBuilder("OwO_Terminal_V3_ESP32_S3_Module")

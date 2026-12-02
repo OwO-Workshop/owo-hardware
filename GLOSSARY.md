@@ -15,7 +15,7 @@ The open-source desktop visual & rear-firing audio AI companion terminal (locked
 _Avoid_: companion screen, macro pad monitor, smart dock
 
 **OwO Pad**:
-The matching CNC bead-blasted matte-black anodized aluminum detachable `2×1` smooth-top 3-key mechanical companion keypad (`78.0 × 40.0 × 20.0 mm`, `28.6–29.0 mm` to XDA PBT caps, `72.0 × 34.5 mm` PCB at `Z = 7.30–8.90 mm`) featuring 5-pin MX hot-swap sockets (`Kailh CPG151101S11`) + `1.5 mm` FR-4 plate (Tier-1 RGB clear-housing `Cherry MX2A-G1NA` 3-pin plate-mount tactile Brown baseline and 100% hot-swap compatible with `TTC Silent Bluish White V2` or any 3/5-pin MX switch), a **Weighted Base** (`3.5 mm` exterior brass skirt), a coplanar `Z = 4.5–6.7 mm` addressable RGB **Diffuser Rim** (`7×` dual-side `SK6812MINI-E`), rear 5-pin magnetic pogo docking onto **OwO Terminal** (`Mill-Max 399-10-105-10-008000` at **`Z_pogo = 10.17 mm`** contact centerline / `11.44 mm` insulator top with `10 kΩ` `POGO_DOCK_ID` to `GND` per `ADR-0012`), and a standalone rear USB-C port (`X = -27.5 mm, Z = 10.0 mm`) for detached desk use.
+The matching CNC bead-blasted matte-black anodized aluminum detachable `2×1` smooth-top 3-key mechanical companion keypad (`78.0 × 40.0 × 20.0 mm`, `28.6–29.0 mm` to XDA PBT caps, `72.0 × 34.5 mm` 4-layer **Matte Black LPI + ENIG `2U"` + White silkscreen** PCB at `Z = 7.30–8.90 mm`) featuring 5-pin MX hot-swap sockets (`Kailh CPG151101S11`) + **`1.5 mm` Matte Black LPI + ENIG `2U"` FR-4 switch plate** (Tier-1 RGB clear-housing `Cherry MX2A-G1NA` 3-pin plate-mount tactile Brown baseline and 100% hot-swap compatible with `TTC Silent Bluish White V2` or any 3/5-pin MX switch), a **Weighted Base** (`3.5 mm` exterior brass skirt), a coplanar `Z = 4.5–6.7 mm` addressable RGB **Diffuser Rim** (`7×` dual-side `SK6812MINI-E`), rear 5-pin magnetic pogo docking onto **OwO Terminal** (`Mill-Max 399-10-105-10-008000` at **`Z_pogo = 10.17 mm`** contact centerline / `11.44 mm` insulator top with `10 kΩ` `POGO_DOCK_ID` to `GND` per `ADR-0012`), and a standalone rear USB-C port (`X = -27.5 mm, Z = 10.0 mm`) for detached desk use.
 _Avoid_: donor keypad, macro dongle, add-on numpad
 
 **Magnetic Pogo Dock**:
@@ -41,7 +41,7 @@ _Avoid_: LED strip window, acrylic bezel, light ring
 ### Electronics
 
 **Single Motherboard**:
-The solitary `70.0 × 48.0 mm` **OwO Terminal** 4-layer ENIG `2U"` main PCB (`Z = 7.30–8.90 mm`) organized into cleanly decoupled functional sub-blocks (USB hub/IO, MCU, display + rails, rear audio, Ambient RGB) so future revisions can swap or extend subsystems independently.
+The solitary `70.0 × 48.0 mm` **OwO Terminal** 4-layer **Black & Gold** (**Matte Black LPI solder mask + ENIG `2U"` immersion gold + White silkscreen**, optional DRC-safe exposed-ENIG gold branding accents) main PCB (`Z = 7.30–8.90 mm`) organized into cleanly decoupled functional sub-blocks (USB hub/IO, MCU, display + rails, rear audio, Ambient RGB) so future revisions can swap or extend subsystems independently.
 _Avoid_: carrier board, daughterboard stack, mainboard sandwich
 
 **Tier-1 BOM Policy**:

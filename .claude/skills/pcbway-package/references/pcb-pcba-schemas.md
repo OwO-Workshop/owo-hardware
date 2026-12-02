@@ -1,6 +1,6 @@
 # PCB & PCBA Submission Schemas (Fusion Electronics → PCBWay)
 
-Reference for `01-pcb-pcba/` packaging of the **OwO Terminal `S1-Audio (V3)` Single Motherboard** (`70.0 × 48.0 × 1.6 mm`, `Z = 7.30–8.90 mm`) and **`OwO Pad` PCB** (`72.0 × 34.5 × 1.6 mm`, `Z = 7.30–8.90 mm`) per **`ADR-0011`** (4-layer FR-4 `TG150+`, `1.6 mm`, **ENIG `2U"`**, matte-black soldermask, `90 Ω` USB 2.0 diff pairs).
+Reference for `01-pcb-pcba/` packaging of the **OwO Terminal `S1-Audio (V3)` Single Motherboard** (`70.0 × 48.0 × 1.6 mm`, `Z = 7.30–8.90 mm`), **`OwO Pad` PCB** (`72.0 × 34.5 × 1.6 mm`, `Z = 7.30–8.90 mm`), and **`OwO Pad` `1.5 mm` FR-4 switch plate** per **`ADR-0011`** (4-layer FR-4 `TG150+`, `1.6 mm`, **Black & Gold PCB finish**: **Matte Black LPI solder mask + ENIG `2U"` immersion gold + White silkscreen**, optional DRC-safe exposed-ENIG gold branding accents, `90 Ω` USB 2.0 diff pairs).
 
 ## 1. Gerber (RS-274X) & Excellon Drill Layer Map
 
@@ -39,7 +39,7 @@ Zip all layer files plus `FAB-NOTES.txt` into a single **flat** archive `owo-mob
 The `0.3 mm` pitch 45-pin `Hirose FH35C-45S-0.3SHW(50)` display FPC connector, `LM27762DSSR` 12-WSON, and `MAX98357AETE+T` TQFN-16 drive PCBWay fab/stencil precision:
 
 - **Surface finish:** Specify **ENIG (`2U"` gold)**; omit Lead-Free HASL to preserve pad coplanarity across the `0.3 mm` staggered pads and QFN/WSON thermal slugs.
-- **Solder mask web:** Verify solder mask sliver clearance meets PCBWay's minimum (`≥0.08 mm` matte-black mask dam) or use gang-opened mask window per Hirose datasheet recommended land pattern (`FH35C-45S-0.3SHW(50)`) to avoid mask-bridge EQs.
+- **Solder mask web:** Verify solder mask sliver clearance meets PCBWay's minimum for matte-black LPI (`≥0.127 mm` / `5 mil` matte-black mask dam per `docs/mfg-prep/04-pcb-stackup-and-pcba-dfm.md` & `docs/research/pcb-routing-best-practices.md`) or use gang-opened mask window per Hirose datasheet recommended land pattern (`FH35C-45S-0.3SHW(50)`) and `0.40 mm`-pitch ICs (`RP2040`, `TS3USB221ARSER`) to avoid mask-bridge EQs.
 - **Stencil paste aperture (`.GTP`):** Confirm `tCream` stencil aperture matches Hirose's recommended reduction (80–90% area on staggered `0.3 mm` leads) and request a **`0.10 mm` (`4 mil`) electropolished laser-cut stencil** in `FAB-NOTES.txt`.
 - **Thermal pad paste:** Window-pane (`50–70%` paste coverage) thermal center pads on `USB2514B-AEZC` (QFN-36), `CP2102N-A02-GQFN24R` (QFN-24), `MAX98357AETE+T` (TQFN-16), `LM27762DSSR` (12-WSON), and `RP2040` (QFN-56) to prevent solder voiding and part float.
 

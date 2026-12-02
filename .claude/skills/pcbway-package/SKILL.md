@@ -39,7 +39,7 @@ hardware/releases/<rev>/pcbway/
 Verify every in-scope gate in Fusion Electronics and Fusion 360 before exporting:
 
 - **DRC & stackup:** Zero DRC errors against `pcbway/PCBWay-Design-Rules` (`.dru`); 4-layer FR-4, `1.6 mm` thickness, `90 Ω ±10%` USB 2.0 diff pairs on L1 over continuous L2 GND.
-- **Finish & fine-pitch FPC:** Specify **ENIG (2U" gold), lead-free RoHS** (use ENIG rather than HASL for pad coplanarity); verify `0.3 mm` pitch `Hirose FH35C-45S-0.3SHW(50)` solder-mask web/gang-open clearance and reduced `.GTP` stencil paste apertures, plus window-pane paste on QFN/WSON thermal pads.
+- **Black & Gold PCB finish & fine-pitch FPC:** Lock **Matte Black LPI solder mask (`≥0.127 mm` / `5 mil` minimum dam) + ENIG `2U"` immersion gold + White silkscreen** (lead-free RoHS, with optional DRC-safe exposed-ENIG gold branding accents) across **OwO Terminal V3 PCB**, **OwO Pad 4-layer PCB**, and **OwO Pad `1.5 mm` FR-4 switch plate** (never HASL, never green solder mask); verify `0.3 mm` pitch `Hirose FH35C-45S-0.3SHW(50)` solder-mask web/gang-open clearance and reduced `.GTP` stencil paste apertures, plus window-pane paste on QFN/WSON thermal pads.
 - **BOM hygiene:** Cross-check every MPN against `hardware/BOM.md` Tier-1 vendors and live DigiKey/LCSC stock; mark bench-only `Recovery Pads` (`GND`/`EN`/`GPIO0`) and unpopulated parts **`DNP`**; confirm Pin-1 dots and reverse-mount `SK6812MINI-E` polarity for the Assembly PDF.
 - **CNC & MJF drawings (when mechanical parts are in scope):** Confirm one solid body per `.step`; verify `2D .pdf` callouts for O-ring/EPDM gasket and EMI masking, `M2`/`M2.5`/`M3` tapped threads (depth + mask/chase), `#120`–`#150` bead-blast + Type II matte-black anodize with internal racking points, and `HP PA12` dyed-black (plus optional vapor smoothing) on `05-mjf-prototype/`.
 
@@ -49,7 +49,7 @@ Verify every in-scope gate in Fusion Electronics and Fusion 360 before exporting
 
 Read [`references/pcb-pcba-schemas.md`](references/pcb-pcba-schemas.md) for the RS-274X/Excellon layer table, Fusion Electronics CAM settings, BOM/CPL schemas, `FH35C` stencil rules, Pin-1 Assembly PDF checklist, and `FAB-NOTES.txt` template.
 
-- Export positive-polarity RS-274X Gerbers + Excellon PTH/NPTH drills (`.drl` or `.txt`) with origin `(0,0)` at bottom-left, bundle them **flat** (no subfolders) with `FAB-NOTES.txt` into `uwu-mobo-<rev>-gerbers.zip`, and verify outline, USB-C shield slots, `SK6812MINI-E` cutouts, drills, and silkscreen in PCBWay's Online Gerber Viewer.
+- Export positive-polarity RS-274X Gerbers + Excellon PTH/NPTH drills (`.drl` or `.txt`) with origin `(0,0)` at bottom-left, bundle them **flat** (no subfolders) with `FAB-NOTES.txt` (explicitly specifying Matte Black LPI solder mask, ENIG `2U"` immersion gold, and White silkscreen) into `uwu-mobo-<rev>-gerbers.zip`, and verify outline, USB-C shield slots, `SK6812MINI-E` cutouts, drills, and silkscreen in PCBWay's Online Gerber Viewer.
 - Export normalized BOM (`.xlsx`/`.csv`), CPL (`.csv`, mm, matching bottom-left origin, omitting THT-only and `DNP` rows), vector Assembly/Polarity PDF(s), and standalone `FAB-NOTES.txt`.
 
 *Done when:* All `01-pcb-pcba/` deliverables exist, match schemas in [`references/pcb-pcba-schemas.md`](references/pcb-pcba-schemas.md), and render cleanly in the Gerber viewer.
@@ -71,7 +71,7 @@ Run the release validator from repo root (add `--pcb-only` or `--mjf-only` for p
 python3 .claude/skills/pcbway-package/scripts/validate_pcbway_package.py hardware/releases/<rev>/pcbway
 ```
 
-The script fails **red** on missing 4-layer Gerber/outline/drill files, nested paths or corrupt ZIPs, top-level ZIP bundles, zero-byte files, empty required BOM columns, Qty/designator count mismatches, BOM↔CPL SMT designator mismatches, or missing CNC 2D PDFs. Fix every error and re-run until **green**.
+The script fails **red** on missing 4-layer Gerber/outline/drill files, nested paths or corrupt ZIPs, top-level ZIP bundles, zero-byte files, `FAB-NOTES.txt` missing Matte Black solder mask / ENIG `2U"` immersion gold or requesting HASL/green, empty required BOM columns, Qty/designator count mismatches, BOM↔CPL SMT designator mismatches, or missing CNC 2D PDFs. Fix every error and re-run until **green**.
 
 *Done when:* Validator exits `0` (`GREEN`) with zero errors and every file in `hardware/releases/<rev>/pcbway/` is accounted for.
 

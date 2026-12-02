@@ -39,6 +39,45 @@ CNC_DIRS = (
     "03-cnc-weighted-base",
     "04-diffuser-rim",
 )
+NEGATED_FINISH_CLAUSE_RE = re.compile(
+    r"\b(?:do\s+not|don't|never|no|not|without|omit|avoid)\s+"
+    r"(?:use\s+|substitute\s+|allow\s+|specify\s+)?"
+    r"(?:lead[\s-]*free\s+)?(?:matte[\s-]*black|enig|hasl|green)\b",
+    re.IGNORECASE,
+)
+MATTE_BLACK_MASK_RE = re.compile(r"\bmatte[\s-]+black\b", re.IGNORECASE)
+ENIG_FINISH_RE = re.compile(r"\benig\b", re.IGNORECASE)
+ENIG_TWO_MICROINCH_RE = re.compile(
+    r"\b2(?:\.0+)?\s*(?:u(?:\"|''|in\b)|[µμ]in\b|micro[\s-]*inch(?:es)?\b)",
+    re.IGNORECASE,
+)
+DISALLOWED_HASL_RE = re.compile(r"\bhasl\b", re.IGNORECASE)
+DISALLOWED_GREEN_MASK_RE = re.compile(r"\bgreen\b", re.IGNORECASE)
+
+
+def validate_fab_notes_finish(fab_notes_text: str, source_name: str) -> list[str]:
+    """Verify FAB-NOTES.txt locks Matte Black solder mask + ENIG 2U\" gold and rejects HASL/green."""
+    positive_text = NEGATED_FINISH_CLAUSE_RE.sub(" ", fab_notes_text)
+    finish_errors: list[str] = []
+
+    if DISALLOWED_GREEN_MASK_RE.search(positive_text):
+        finish_errors.append(
+            f"{source_name}: Green solder mask is disallowed; specify Matte Black LPI solder mask"
+        )
+    if not MATTE_BLACK_MASK_RE.search(positive_text):
+        finish_errors.append(
+            f"{source_name}: missing required 'Matte Black' LPI solder mask specification"
+        )
+    if DISALLOWED_HASL_RE.search(positive_text):
+        finish_errors.append(
+            f"{source_name}: HASL surface finish is disallowed; specify ENIG 2U\" immersion gold"
+        )
+    if not (ENIG_FINISH_RE.search(positive_text) and ENIG_TWO_MICROINCH_RE.search(positive_text)):
+        finish_errors.append(
+            f"{source_name}: missing required 'ENIG 2U\"' (2 µin) immersion gold surface finish specification"
+        )
+
+    return finish_errors
 
 
 def norm_header(s: str) -> str:
@@ -153,13 +192,34 @@ def check_pcb_pcba(pcb_dir: Path, errors: list[str], warnings: list[str]) -> Non
                 ]
                 if not drill_files:
                     errors.append(f"{gerber_zip.name}: missing Excellon drill file (.DRL/.TXT/.XLN)")
-                if not any(Path(n).name.lower() == "fab-notes.txt" for n in names):
+                fab_notes_entries = [n for n in names if Path(n).name.lower() == "fab-notes.txt"]
+                if not fab_notes_entries:
                     warnings.append(f"{gerber_zip.name}: FAB-NOTES.txt not bundled inside Gerber ZIP")
+                else:
+                    try:
+                        bundled_text = zf.read(fab_notes_entries[0]).decode("utf-8-sig")
+                    except UnicodeDecodeError as exc:
+                        errors.append(f"{gerber_zip.name} ({fab_notes_entries[0]}): failed to decode UTF-8 ({exc})")
+                    else:
+                        errors.extend(
+                            validate_fab_notes_finish(
+                                bundled_text,
+                                f"{gerber_zip.name}:{fab_notes_entries[0]}",
+                            )
+                        )
         except zipfile.BadZipFile:
             errors.append(f"{gerber_zip.name}: invalid ZIP archive")
 
-    if not (pcb_dir / "FAB-NOTES.txt").is_file():
+    fab_notes_path = pcb_dir / "FAB-NOTES.txt"
+    if not fab_notes_path.is_file():
         errors.append(f"{pcb_dir.name}: missing FAB-NOTES.txt")
+    else:
+        try:
+            standalone_text = fab_notes_path.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeDecodeError) as exc:
+            errors.append(f"{pcb_dir.name}/FAB-NOTES.txt: failed to read UTF-8 ({exc})")
+        else:
+            errors.extend(validate_fab_notes_finish(standalone_text, f"{pcb_dir.name}/FAB-NOTES.txt"))
 
     if not list(pcb_dir.glob("*.pdf")):
         errors.append(f"{pcb_dir.name}: missing Assembly/Polarity .pdf")
