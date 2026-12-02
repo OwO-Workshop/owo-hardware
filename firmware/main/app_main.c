@@ -41,6 +41,11 @@ static bool rt_is_audio_active(void *ctx) {
     return max98357_i2s_is_active();
 }
 
+static bool rt_is_audio_ready(void *ctx) {
+    (void)ctx;
+    return max98357_i2s_is_rail_ready();
+}
+
 static owo_error_t rt_play_foley(void *ctx, const char *clip_id, uint8_t effective_volume) {
     (void)ctx;
     return max98357_i2s_play_clip(clip_id, effective_volume);
@@ -59,6 +64,14 @@ static owo_error_t rt_push_pixels(
     size_t pixel_len) {
     (void)ctx;
     return rm690b0_qspi_push_window(header, window, pixel_data, pixel_len);
+}
+
+static owo_error_t rt_render_display(
+    void *ctx,
+    const owo_avatar_sm_t *avatar_sm,
+    const owo_status_card_t *status_card) {
+    (void)ctx;
+    return rm690b0_qspi_render_scene(avatar_sm, status_card);
 }
 
 static void rt_apply_brightness(void *ctx, uint8_t brightness) {
@@ -110,10 +123,12 @@ void app_main(void) {
         .play_foley = rt_play_foley,
         .stop_foley = rt_stop_foley,
         .push_pixels = rt_push_pixels,
+        .render_display = rt_render_display,
         .apply_amoled_brightness = rt_apply_brightness,
         .apply_rgb_frame = rt_apply_rgb,
         .read_pad_docked = rt_read_pad_docked,
         .is_audio_active = rt_is_audio_active,
+        .is_audio_ready = rt_is_audio_ready,
         .now_ms = rt_now_ms,
     };
 
@@ -121,6 +136,10 @@ void app_main(void) {
     owo_protocol_engine_init(&s_engine, has_soft_start, &storage_port, &runtime_port);
     s_engine.config = loaded_cfg;
     owo_avatar_sm_init(&s_engine.avatar_sm, loaded_cfg.default_avatar);
+    owo_protocol_mark_display_dirty(&s_engine);
+    if (owo_protocol_flush_display(&s_engine) != OWO_OK) {
+        ESP_LOGW(TAG, "Initial AMOLED scene render failed");
+    }
     if (owo_protocol_refresh_rgb(&s_engine, rt_now_ms(NULL)) != OWO_OK) {
         ESP_LOGW(TAG, "Initial RGB refresh failed");
     }
@@ -160,17 +179,19 @@ void app_main(void) {
         /* Enable 3rd TPS2553DBVR audio soft-start strictly post-USB enumeration (ADR-0011). */
         if (!audio_enum_notified && usb_cdc_drv_is_enumerated()) {
             audio_enum_notified = true;
-            owo_error_t err = owo_audio_sequencer_on_usb_enumerated(&s_engine.audio_seq, now_ms);
+            owo_error_t err = max98357_i2s_on_usb_enumerated(now_ms);
             if (err != OWO_OK) {
                 ESP_LOGW(TAG, "Audio soft-start start failed: %s", owo_error_name(err));
             }
-            max98357_i2s_sync_power_gpios(&s_engine.audio_seq);
         }
-        if (owo_audio_sequencer_tick(&s_engine.audio_seq, now_ms) == OWO_OK) {
-            max98357_i2s_sync_power_gpios(&s_engine.audio_seq);
+        if (max98357_i2s_tick(now_ms) != OWO_OK) {
+            ESP_LOGW(TAG, "Audio sequencer tick failed");
         }
 
         bool avatar_changed = owo_avatar_sm_tick(&s_engine.avatar_sm, now_ms);
+        if (avatar_changed) {
+            owo_protocol_mark_display_dirty(&s_engine);
+        }
         bool animated_rgb = (s_engine.config.rgb.mode == OWO_RGB_MODE_BREATHE ||
                              s_engine.config.rgb.mode == OWO_RGB_MODE_PULSE);
         if (avatar_changed || (animated_rgb && (uint32_t)(now_ms - last_rgb_tick_ms) >= OWO_RGB_ANIM_PERIOD_MS)) {
@@ -185,6 +206,7 @@ void app_main(void) {
             owo_protocol_on_disconnect(&s_engine);
         }
         was_connected = connected;
+        owo_protocol_tick_upload_timeout(&s_engine, now_ms);
 
         size_t rx_len = usb_cdc_drv_read(rx_buf, sizeof(rx_buf));
         for (size_t i = 0u; i < rx_len; i++) {
@@ -206,6 +228,13 @@ void app_main(void) {
                     (void)rm690b0_qspi_power_off();
                     esp_restart();
                 }
+            }
+        }
+
+        if (s_engine.display_dirty) {
+            owo_error_t disp_err = owo_protocol_flush_display(&s_engine);
+            if (disp_err != OWO_OK) {
+                ESP_LOGW(TAG, "AMOLED scene render failed: %s", owo_error_name(disp_err));
             }
         }
 

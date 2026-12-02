@@ -13,6 +13,13 @@ typedef struct {
     uint8_t last_foley_vol;
     int pixel_push_calls;
     owo_rm690b0_window_t last_window;
+    int render_display_calls;
+    owo_avatar_state_t last_rendered_avatar;
+    bool last_rendered_card_active;
+    bool last_rendered_anim_active;
+    int abort_upload_calls;
+    char last_aborted_asset[OWO_ASSET_ID_MAX + 1u];
+    owo_asset_kind_t last_aborted_kind;
     int rgb_apply_calls;
     int brightness_apply_calls;
     uint8_t last_brightness;
@@ -57,8 +64,7 @@ static owo_error_t sim_write_asset(
     sim_env_t *e = (sim_env_t *)ctx;
     if (is_final) {
         for (size_t i = 0; i < e->asset_count; i++) {
-            if (strcmp(e->assets[i].asset_id, asset_id) == 0) {
-                e->assets[i].kind = kind;
+            if (strcmp(e->assets[i].asset_id, asset_id) == 0 && e->assets[i].kind == kind) {
                 e->assets[i].size_bytes = total_size;
                 return OWO_OK;
             }
@@ -72,16 +78,37 @@ static owo_error_t sim_write_asset(
     }
     return OWO_OK;
 }
-static owo_error_t sim_delete_asset(void *ctx, const char *asset_id) {
+static void sim_abort_upload(void *ctx, const char *asset_id, owo_asset_kind_t kind) {
     sim_env_t *e = (sim_env_t *)ctx;
+    e->abort_upload_calls++;
+    strncpy(e->last_aborted_asset, asset_id, OWO_ASSET_ID_MAX);
+    e->last_aborted_asset[OWO_ASSET_ID_MAX] = '\0';
+    e->last_aborted_kind = kind;
+}
+static owo_error_t sim_delete_asset(
+    void *ctx,
+    const char *asset_id,
+    bool has_kind,
+    owo_asset_kind_t kind) {
+    sim_env_t *e = (sim_env_t *)ctx;
+    size_t matches = 0u;
+    size_t match_idx = 0u;
     for (size_t i = 0; i < e->asset_count; i++) {
-        if (strcmp(e->assets[i].asset_id, asset_id) == 0) {
-            e->assets[i] = e->assets[e->asset_count - 1u];
-            e->asset_count--;
-            return OWO_OK;
+        if (strcmp(e->assets[i].asset_id, asset_id) == 0 &&
+            (!has_kind || e->assets[i].kind == kind)) {
+            matches++;
+            match_idx = i;
         }
     }
-    return OWO_ERR_NOT_FOUND;
+    if (matches == 0u) {
+        return OWO_ERR_NOT_FOUND;
+    }
+    if (!has_kind && matches > 1u) {
+        return OWO_ERR_INVALID_ARG;
+    }
+    e->assets[match_idx] = e->assets[e->asset_count - 1u];
+    e->asset_count--;
+    return OWO_OK;
 }
 static owo_error_t sim_list_assets(void *ctx, owo_asset_meta_t *out_items, size_t max_items, size_t *out_count) {
     sim_env_t *e = (sim_env_t *)ctx;
@@ -123,6 +150,18 @@ static owo_error_t sim_push_pixels(
     e->last_window = *win;
     return OWO_OK;
 }
+static owo_error_t sim_render_display(
+    void *ctx, const owo_avatar_sm_t *avatar_sm, const owo_status_card_t *card) {
+    static uint8_t strip_buf[OWO_DISPLAY_STRIP_BYTES_DEFAULT];
+    sim_env_t *e = (sim_env_t *)ctx;
+    e->render_display_calls++;
+    e->last_rendered_avatar = avatar_sm->current_state;
+    e->last_rendered_card_active = card->active;
+    e->last_rendered_anim_active = avatar_sm->anim_active;
+    return owo_display_composite_scene(
+        avatar_sm, card, strip_buf, sizeof(strip_buf),
+        OWO_DISPLAY_STRIP_LINES_DEFAULT, sim_push_pixels, ctx);
+}
 static void sim_apply_brightness(void *ctx, uint8_t b) {
     sim_env_t *e = (sim_env_t *)ctx;
     e->brightness_apply_calls++;
@@ -148,6 +187,7 @@ static bool init_sim_engine(owo_protocol_engine_t *eng, sim_env_t *env) {
         .erase_wifi_creds = sim_erase_wifi,
         .format_asset_fs = sim_format_fs,
         .write_asset_chunk = sim_write_asset,
+        .abort_asset_upload = sim_abort_upload,
         .delete_asset = sim_delete_asset,
         .list_assets = sim_list_assets,
         .asset_exists = sim_asset_exists,
@@ -159,6 +199,7 @@ static bool init_sim_engine(owo_protocol_engine_t *eng, sim_env_t *env) {
         .play_foley = sim_play_foley,
         .stop_foley = sim_stop_foley,
         .push_pixels = sim_push_pixels,
+        .render_display = sim_render_display,
         .apply_amoled_brightness = sim_apply_brightness,
         .apply_rgb_frame = sim_apply_rgb,
         .read_pad_docked = sim_pad_docked,
@@ -484,10 +525,183 @@ static bool test_pogo_dock_transition_emits_immediate_telemetry_state(void) {
     return true;
 }
 
+static bool test_display_dirty_and_render_dispatch_for_avatar_card_anim(void) {
+    owo_protocol_engine_t eng;
+    sim_env_t env;
+    OWO_ASSERT(init_sim_engine(&eng, &env));
+
+    /* Engine starts dirty so boot flush draws the stock idle avatar (15 strips = 600x450). */
+    OWO_ASSERT(eng.display_dirty);
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_protocol_flush_display(&eng));
+    OWO_ASSERT(!eng.display_dirty);
+    OWO_ASSERT_EQ_INT(1, env.render_display_calls);
+    OWO_ASSERT_EQ_INT(15, env.pixel_push_calls);
+    OWO_ASSERT_EQ_INT(OWO_AVATAR_IDLE, env.last_rendered_avatar);
+
+    /* Second flush with nothing dirty is a clean no-op. */
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_protocol_flush_display(&eng));
+    OWO_ASSERT_EQ_INT(1, env.render_display_calls);
+
+    char resp[1024];
+    uint16_t rseq = 0;
+
+    /* avatar.set marks display dirty and flush renders the new state. */
+    OWO_ASSERT(send_json_command(&eng, 60u, "{\"cmd\":\"avatar.set\",\"state\":\"working\",\"subtitle\":\"Compiling\"}", resp, sizeof(resp), &rseq));
+    OWO_ASSERT(eng.display_dirty);
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_protocol_flush_display(&eng));
+    OWO_ASSERT(!eng.display_dirty);
+    OWO_ASSERT_EQ_INT(2, env.render_display_calls);
+    OWO_ASSERT_EQ_INT(OWO_AVATAR_WORKING, env.last_rendered_avatar);
+
+    /* card.show marks display dirty and flush renders the active status card. */
+    OWO_ASSERT(send_json_command(&eng, 61u, "{\"cmd\":\"card.show\",\"title\":\"Deploy\",\"progress\":50}", resp, sizeof(resp), &rseq));
+    OWO_ASSERT(eng.display_dirty);
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_protocol_flush_display(&eng));
+    OWO_ASSERT_EQ_INT(3, env.render_display_calls);
+    OWO_ASSERT(env.last_rendered_card_active);
+
+    /* card.clear marks display dirty and flush restores avatar rendering. */
+    OWO_ASSERT(send_json_command(&eng, 62u, "{\"cmd\":\"card.clear\"}", resp, sizeof(resp), &rseq));
+    OWO_ASSERT(eng.display_dirty);
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_protocol_flush_display(&eng));
+    OWO_ASSERT_EQ_INT(4, env.render_display_calls);
+    OWO_ASSERT(!env.last_rendered_card_active);
+
+    /* anim.play marks display dirty and flush renders with anim_active == true. */
+    OWO_ASSERT(send_json_command(
+        &eng, 63u,
+        "{\"cmd\":\"asset.upload\",\"asset_id\":\"sparkle\",\"kind\":\"avatar\","
+        "\"offset\":0,\"total_size\":4,\"data_b64\":\"AQIDBA==\",\"final\":true}",
+        resp, sizeof(resp), &rseq));
+    OWO_ASSERT(send_json_command(&eng, 64u, "{\"cmd\":\"anim.play\",\"asset_id\":\"sparkle\",\"duration_ms\":500}", resp, sizeof(resp), &rseq));
+    OWO_ASSERT(eng.display_dirty);
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_protocol_flush_display(&eng));
+    OWO_ASSERT_EQ_INT(5, env.render_display_calls);
+    OWO_ASSERT(env.last_rendered_anim_active);
+    return true;
+}
+
+static bool test_asset_upload_contiguous_offset_and_abort_cleanup(void) {
+    owo_protocol_engine_t eng;
+    sim_env_t env;
+    OWO_ASSERT(init_sim_engine(&eng, &env));
+
+    char resp[1024];
+    uint16_t rseq = 0;
+
+    /* Chunk starting at offset > 0 with no active session MUST be rejected with ERR_FRAMING. */
+    OWO_ASSERT(send_json_command(
+        &eng, 70u,
+        "{\"cmd\":\"asset.upload\",\"asset_id\":\"gap_ava\",\"kind\":\"avatar\","
+        "\"offset\":4,\"total_size\":8,\"data_b64\":\"AQIDBA==\",\"final\":true}",
+        resp, sizeof(resp), &rseq));
+    OWO_ASSERT_CONTAINS(resp, "\"err\":\"ERR_FRAMING\"");
+
+    /* Start valid multi-chunk upload at offset 0 (4 of 8 bytes). */
+    OWO_ASSERT(send_json_command(
+        &eng, 71u,
+        "{\"cmd\":\"asset.upload\",\"asset_id\":\"multi_ava\",\"kind\":\"avatar\","
+        "\"offset\":0,\"total_size\":8,\"data_b64\":\"AQIDBA==\",\"final\":false}",
+        resp, sizeof(resp), &rseq));
+    OWO_ASSERT_CONTAINS(resp, "\"ok\":true");
+    OWO_ASSERT(eng.upload_session.active);
+    OWO_ASSERT_EQ_INT(4u, eng.upload_session.expected_offset);
+
+    /* Out-of-order offset (1 instead of 4) or mismatched total_size MUST be rejected with ERR_FRAMING. */
+    OWO_ASSERT(send_json_command(
+        &eng, 72u,
+        "{\"cmd\":\"asset.upload\",\"asset_id\":\"multi_ava\",\"kind\":\"avatar\","
+        "\"offset\":1,\"total_size\":8,\"data_b64\":\"AQIDBA==\",\"final\":false}",
+        resp, sizeof(resp), &rseq));
+    OWO_ASSERT_CONTAINS(resp, "\"err\":\"ERR_FRAMING\"");
+
+    OWO_ASSERT(send_json_command(
+        &eng, 73u,
+        "{\"cmd\":\"asset.upload\",\"asset_id\":\"multi_ava\",\"kind\":\"avatar\","
+        "\"offset\":4,\"total_size\":12,\"data_b64\":\"AQIDBA==\",\"final\":false}",
+        resp, sizeof(resp), &rseq));
+    OWO_ASSERT_CONTAINS(resp, "\"err\":\"ERR_FRAMING\"");
+
+    /* Contiguous chunk 2 at offset 4 completes upload cleanly. */
+    OWO_ASSERT(send_json_command(
+        &eng, 74u,
+        "{\"cmd\":\"asset.upload\",\"asset_id\":\"multi_ava\",\"kind\":\"avatar\","
+        "\"offset\":4,\"total_size\":8,\"data_b64\":\"BQYHCA==\",\"final\":true}",
+        resp, sizeof(resp), &rseq));
+    OWO_ASSERT_CONTAINS(resp, "\"complete\":true");
+    OWO_ASSERT(!eng.upload_session.active);
+
+    /* Disconnect during an unfinished upload MUST invoke abort_asset_upload to unlink .tmp. */
+    OWO_ASSERT(send_json_command(
+        &eng, 75u,
+        "{\"cmd\":\"asset.upload\",\"asset_id\":\"abandoned_ava\",\"kind\":\"avatar\","
+        "\"offset\":0,\"total_size\":8,\"data_b64\":\"AQIDBA==\",\"final\":false}",
+        resp, sizeof(resp), &rseq));
+    OWO_ASSERT(eng.upload_session.active);
+    owo_protocol_on_disconnect(&eng);
+    OWO_ASSERT(!eng.upload_session.active);
+    OWO_ASSERT_EQ_INT(1, env.abort_upload_calls);
+    OWO_ASSERT_EQ_STR("abandoned_ava", env.last_aborted_asset);
+
+    /* Idle timeout also cleans up unfinished upload .tmp. */
+    env.now_ms = 5000u;
+    OWO_ASSERT(send_json_command(
+        &eng, 76u,
+        "{\"cmd\":\"asset.upload\",\"asset_id\":\"timed_out_ava\",\"kind\":\"avatar\","
+        "\"offset\":0,\"total_size\":8,\"data_b64\":\"AQIDBA==\",\"final\":false}",
+        resp, sizeof(resp), &rseq));
+    OWO_ASSERT(eng.upload_session.active);
+    owo_protocol_tick_upload_timeout(&eng, 5000u + OWO_UPLOAD_SESSION_TIMEOUT_MS - 1u);
+    OWO_ASSERT(eng.upload_session.active);
+    owo_protocol_tick_upload_timeout(&eng, 5000u + OWO_UPLOAD_SESSION_TIMEOUT_MS);
+    OWO_ASSERT(!eng.upload_session.active);
+    OWO_ASSERT_EQ_INT(2, env.abort_upload_calls);
+    OWO_ASSERT_EQ_STR("timed_out_ava", env.last_aborted_asset);
+    return true;
+}
+
+static bool test_asset_delete_disambiguates_kind_when_sharing_asset_id(void) {
+    owo_protocol_engine_t eng;
+    sim_env_t env;
+    OWO_ASSERT(init_sim_engine(&eng, &env));
+
+    char resp[1024];
+    uint16_t rseq = 0;
+
+    /* Seed both avatar and foley_wav sharing the exact same asset_id "shared_item". */
+    OWO_ASSERT_EQ_INT(OWO_OK, sim_write_asset(&env, "shared_item", OWO_ASSET_KIND_AVATAR, 0u, 16u, NULL, 16u, true));
+    OWO_ASSERT_EQ_INT(OWO_OK, sim_write_asset(&env, "shared_item", OWO_ASSET_KIND_FOLEY_WAV, 0u, 64u, NULL, 64u, true));
+    OWO_ASSERT_EQ_INT(2u, env.asset_count);
+
+    /* Omitting kind when BOTH exist must fail with ERR_INVALID_ARG without deleting either. */
+    OWO_ASSERT(send_json_command(&eng, 80u, "{\"cmd\":\"asset.delete\",\"asset_id\":\"shared_item\"}", resp, sizeof(resp), &rseq));
+    OWO_ASSERT_CONTAINS(resp, "\"err\":\"ERR_INVALID_ARG\"");
+    OWO_ASSERT_EQ_INT(2u, env.asset_count);
+
+    /* Invalid kind string rejected with ERR_UNSUPPORTED_FORMAT. */
+    OWO_ASSERT(send_json_command(&eng, 81u, "{\"cmd\":\"asset.delete\",\"asset_id\":\"shared_item\",\"kind\":\"mp3\"}", resp, sizeof(resp), &rseq));
+    OWO_ASSERT_CONTAINS(resp, "\"err\":\"ERR_UNSUPPORTED_FORMAT\"");
+
+    /* Deleting kind="avatar" removes ONLY the avatar, keeping the foley_wav intact! */
+    OWO_ASSERT(send_json_command(&eng, 82u, "{\"cmd\":\"asset.delete\",\"asset_id\":\"shared_item\",\"kind\":\"avatar\"}", resp, sizeof(resp), &rseq));
+    OWO_ASSERT_CONTAINS(resp, "\"ok\":true");
+    OWO_ASSERT(!sim_asset_exists(&env, "shared_item", OWO_ASSET_KIND_AVATAR));
+    OWO_ASSERT(sim_asset_exists(&env, "shared_item", OWO_ASSET_KIND_FOLEY_WAV));
+
+    /* Now only foley_wav remains -> deleting kind="foley_wav" removes it cleanly. */
+    OWO_ASSERT(send_json_command(&eng, 83u, "{\"cmd\":\"asset.delete\",\"asset_id\":\"shared_item\",\"kind\":\"foley_wav\"}", resp, sizeof(resp), &rseq));
+    OWO_ASSERT_CONTAINS(resp, "\"ok\":true");
+    OWO_ASSERT_EQ_INT(0u, env.asset_count);
+    return true;
+}
+
 void run_protocol_integration_tests(void) {
     OWO_RUN_TEST(test_hello_info_avatar_foley_rgb_and_card_flow);
     OWO_RUN_TEST(test_binary_frame_push_telemetry_throttle_and_factory_wipe);
     OWO_RUN_TEST(test_json_hardening_and_corrupt_oversized_resync);
     OWO_RUN_TEST(test_config_wifi_assets_multichunk_wav_and_anim);
     OWO_RUN_TEST(test_pogo_dock_transition_emits_immediate_telemetry_state);
+    OWO_RUN_TEST(test_display_dirty_and_render_dispatch_for_avatar_card_anim);
+    OWO_RUN_TEST(test_asset_upload_contiguous_offset_and_abort_cleanup);
+    OWO_RUN_TEST(test_asset_delete_disambiguates_kind_when_sharing_asset_id);
 }

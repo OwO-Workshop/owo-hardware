@@ -75,7 +75,12 @@ typedef struct {
         const uint8_t *data,
         size_t data_len,
         bool is_final);
-    owo_error_t (*delete_asset)(void *ctx, const char *asset_id);
+    void (*abort_asset_upload)(void *ctx, const char *asset_id, owo_asset_kind_t kind);
+    owo_error_t (*delete_asset)(
+        void *ctx,
+        const char *asset_id,
+        bool has_kind,
+        owo_asset_kind_t kind);
     owo_error_t (*list_assets)(
         void *ctx,
         owo_asset_meta_t *out_items,

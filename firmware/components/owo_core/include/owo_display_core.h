@@ -34,6 +34,10 @@ _Static_assert((OWO_DISPLAY_WIDTH % 2u) == 0u && (OWO_DISPLAY_HEIGHT % 2u) == 0u
 /** Maximum asset identifier length (excluding NUL). */
 #define OWO_ASSET_ID_MAX 48u
 
+/** Default RM690B0 DMA strip height (even divisor of 450: 15 strips of 600x30 RGB565). */
+#define OWO_DISPLAY_STRIP_LINES_DEFAULT 30u
+#define OWO_DISPLAY_STRIP_BYTES_DEFAULT (OWO_DISPLAY_WIDTH * OWO_DISPLAY_STRIP_LINES_DEFAULT * 2u)
+
 /** Binary pixel push header length in bytes. */
 #define OWO_PIXEL_HEADER_BYTES 12u
 
@@ -173,6 +177,41 @@ owo_error_t owo_status_card_set(
     int32_t progress,
     owo_rgb_color_t accent,
     const char *mono_snippet);
+
+/** Callback sink receiving one composited RGB565 big-endian strip for RM690B0 push. */
+typedef owo_error_t (*owo_display_push_strip_fn)(
+    void *ctx,
+    const owo_pixel_push_header_t *header,
+    const owo_rm690b0_window_t *window,
+    const uint8_t *pixel_data,
+    size_t pixel_len);
+
+/**
+ * Renders one horizontal band `[strip_y, strip_y + strip_h)` of the 600x450 AMOLED scene
+ * (Status Card when active, otherwise Avatar State + subtitle/animation indicator) into
+ * big-endian RGB565 pixels with zero heap allocation.
+ */
+owo_error_t owo_display_render_strip_rgb565(
+    const owo_avatar_sm_t *avatar_sm,
+    const owo_status_card_t *status_card,
+    uint16_t strip_y,
+    uint16_t strip_h,
+    uint8_t *rgb565_be_out,
+    size_t out_capacity_bytes);
+
+/**
+ * Composites the full 600x450 scene strip-by-strip into caller-provided `strip_buf`
+ * (`strip_lines` must be even and evenly divide OWO_DISPLAY_HEIGHT) and pushes each strip
+ * to `push_fn` with `flags = 0x01` (TE VSYNC flush) on the final strip.
+ */
+owo_error_t owo_display_composite_scene(
+    const owo_avatar_sm_t *avatar_sm,
+    const owo_status_card_t *status_card,
+    uint8_t *strip_buf,
+    size_t strip_buf_bytes,
+    uint16_t strip_lines,
+    owo_display_push_strip_fn push_fn,
+    void *push_ctx);
 
 #ifdef __cplusplus
 }

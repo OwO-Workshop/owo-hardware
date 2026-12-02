@@ -264,7 +264,7 @@ bool owo_avatar_sm_tick(owo_avatar_sm_t *sm, uint32_t now_ms) {
     bool state_changed = false;
     if (sm->timed_override_active && (int32_t)(now_ms - sm->override_expires_ms) >= 0) {
         sm->timed_override_active = false;
-        if (sm->current_state != sm->default_state) {
+        if (sm->current_state != sm->default_state || sm->subtitle[0] != '\0') {
             sm->current_state = sm->default_state;
             state_changed = true;
         }
@@ -275,6 +275,7 @@ bool owo_avatar_sm_tick(owo_avatar_sm_t *sm, uint32_t now_ms) {
         sm->anim_active = false;
         sm->anim_has_expiry = false;
         sm->anim_asset_id[0] = '\0';
+        state_changed = true;
     }
     return state_changed;
 }
@@ -331,6 +332,346 @@ owo_error_t owo_status_card_set(
     if (mono_snippet != NULL) {
         size_t mlen = strlen(mono_snippet);
         memcpy(card->mono_snippet, mono_snippet, mlen + 1u);
+    }
+    return OWO_OK;
+}
+
+/* --- Zero-heap 600x450 RM690B0 strip-based RGB565 compositor --- */
+
+#define OWO_DISP_FONT_W          5u
+#define OWO_DISP_FONT_H          7u
+#define OWO_DISP_FONT_ADVANCE    6u
+#define OWO_DISP_PIXEL_FLUSH_BIT 0x01u
+
+/* Compact 5x7 uppercase + digits + common punctuation glyphs (5 columns x 7 rows, bit 0 = top). */
+static const uint8_t *lookup_glyph_5x7(char c) {
+    static const uint8_t k_space[5] = {0x00, 0x00, 0x00, 0x00, 0x00};
+    static const uint8_t k_excl[5]  = {0x00, 0x00, 0x5F, 0x00, 0x00};
+    static const uint8_t k_hash[5]  = {0x14, 0x7F, 0x14, 0x7F, 0x14};
+    static const uint8_t k_pct[5]   = {0x23, 0x13, 0x08, 0x64, 0x62};
+    static const uint8_t k_dash[5]  = {0x08, 0x08, 0x08, 0x08, 0x08};
+    static const uint8_t k_dot[5]   = {0x00, 0x60, 0x60, 0x00, 0x00};
+    static const uint8_t k_slash[5] = {0x20, 0x10, 0x08, 0x04, 0x02};
+    static const uint8_t k_colon[5] = {0x00, 0x36, 0x36, 0x00, 0x00};
+    static const uint8_t k_under[5] = {0x40, 0x40, 0x40, 0x40, 0x40};
+    static const uint8_t k_digits[10][5] = {
+        {0x3E, 0x51, 0x49, 0x45, 0x3E}, {0x00, 0x42, 0x7F, 0x40, 0x00},
+        {0x42, 0x61, 0x51, 0x49, 0x46}, {0x21, 0x41, 0x45, 0x4B, 0x31},
+        {0x18, 0x14, 0x12, 0x7F, 0x10}, {0x27, 0x45, 0x45, 0x45, 0x39},
+        {0x3C, 0x4A, 0x49, 0x49, 0x30}, {0x01, 0x71, 0x09, 0x05, 0x03},
+        {0x36, 0x49, 0x49, 0x49, 0x36}, {0x06, 0x49, 0x49, 0x29, 0x1E},
+    };
+    static const uint8_t k_alpha[26][5] = {
+        {0x7E, 0x11, 0x11, 0x11, 0x7E}, {0x7F, 0x49, 0x49, 0x49, 0x36},
+        {0x3E, 0x41, 0x41, 0x41, 0x22}, {0x7F, 0x41, 0x41, 0x22, 0x1C},
+        {0x7F, 0x49, 0x49, 0x49, 0x41}, {0x7F, 0x09, 0x09, 0x09, 0x01},
+        {0x3E, 0x41, 0x49, 0x49, 0x7A}, {0x7F, 0x08, 0x08, 0x08, 0x7F},
+        {0x00, 0x41, 0x7F, 0x41, 0x00}, {0x20, 0x40, 0x41, 0x3F, 0x01},
+        {0x7F, 0x08, 0x14, 0x22, 0x41}, {0x7F, 0x40, 0x40, 0x40, 0x40},
+        {0x7F, 0x02, 0x0C, 0x02, 0x7F}, {0x7F, 0x04, 0x08, 0x10, 0x7F},
+        {0x3E, 0x41, 0x41, 0x41, 0x3E}, {0x7F, 0x09, 0x09, 0x09, 0x06},
+        {0x3E, 0x41, 0x51, 0x21, 0x5E}, {0x7F, 0x09, 0x19, 0x29, 0x46},
+        {0x46, 0x49, 0x49, 0x49, 0x31}, {0x01, 0x01, 0x7F, 0x01, 0x01},
+        {0x3F, 0x40, 0x40, 0x40, 0x3F}, {0x1F, 0x20, 0x40, 0x20, 0x1F},
+        {0x3F, 0x40, 0x38, 0x40, 0x3F}, {0x63, 0x14, 0x08, 0x14, 0x63},
+        {0x07, 0x08, 0x70, 0x08, 0x07}, {0x61, 0x51, 0x49, 0x45, 0x43},
+    };
+    static const uint8_t k_fallback[5] = {0x3E, 0x22, 0x22, 0x22, 0x3E};
+
+    if (c >= 'a' && c <= 'z') {
+        return k_alpha[c - 'a'];
+    }
+    if (c >= 'A' && c <= 'Z') {
+        return k_alpha[c - 'A'];
+    }
+    if (c >= '0' && c <= '9') {
+        return k_digits[c - '0'];
+    }
+    switch (c) {
+        case ' ': return k_space;
+        case '!': return k_excl;
+        case '#': return k_hash;
+        case '%': return k_pct;
+        case '-': return k_dash;
+        case '.': return k_dot;
+        case '/': return k_slash;
+        case ':': return k_colon;
+        case '_': return k_under;
+        default: return k_fallback;
+    }
+}
+
+static uint16_t rgb888_to_rgb565(owo_rgb_color_t c) {
+    return (uint16_t)((((uint16_t)(c.r & 0xF8u)) << 8u) |
+                      (((uint16_t)(c.g & 0xFCu)) << 3u) |
+                      (((uint16_t)(c.b)) >> 3u));
+}
+
+static void strip_fill_rect(
+    uint8_t *buf,
+    uint16_t strip_y,
+    uint16_t strip_h,
+    int32_t rx,
+    int32_t ry,
+    int32_t rw,
+    int32_t rh,
+    uint16_t rgb565) {
+    if (rw <= 0 || rh <= 0) {
+        return;
+    }
+    int32_t x0 = (rx < 0) ? 0 : rx;
+    int32_t y0 = (ry < (int32_t)strip_y) ? (int32_t)strip_y : ry;
+    int32_t x1 = rx + rw;
+    int32_t y1 = ry + rh;
+    if (x1 > (int32_t)OWO_DISPLAY_WIDTH) x1 = (int32_t)OWO_DISPLAY_WIDTH;
+    int32_t strip_end = (int32_t)strip_y + (int32_t)strip_h;
+    if (y1 > strip_end) y1 = strip_end;
+    if (x0 >= x1 || y0 >= y1) {
+        return;
+    }
+    uint8_t hi = (uint8_t)(rgb565 >> 8u);
+    uint8_t lo = (uint8_t)(rgb565 & 0xFFu);
+    for (int32_t y = y0; y < y1; y++) {
+        size_t row_off = (size_t)(y - (int32_t)strip_y) * (size_t)OWO_DISPLAY_WIDTH * 2u;
+        for (int32_t x = x0; x < x1; x++) {
+            size_t px = row_off + (size_t)x * 2u;
+            buf[px] = hi;
+            buf[px + 1u] = lo;
+        }
+    }
+}
+
+static void strip_draw_text(
+    uint8_t *buf,
+    uint16_t strip_y,
+    uint16_t strip_h,
+    int32_t x,
+    int32_t y,
+    int32_t scale,
+    const char *text,
+    uint16_t rgb565) {
+    if (text == NULL || scale <= 0) {
+        return;
+    }
+    int32_t text_bottom = y + (int32_t)OWO_DISP_FONT_H * scale;
+    if (text_bottom <= (int32_t)strip_y || y >= (int32_t)strip_y + (int32_t)strip_h) {
+        return;
+    }
+    int32_t cursor_x = x;
+    for (const char *p = text; *p != '\0' && cursor_x < (int32_t)OWO_DISPLAY_WIDTH; p++) {
+        const uint8_t *glyph = lookup_glyph_5x7(*p);
+        for (uint32_t col = 0u; col < OWO_DISP_FONT_W; col++) {
+            uint8_t bits = glyph[col];
+            for (uint32_t row = 0u; row < OWO_DISP_FONT_H; row++) {
+                if ((bits & (1u << row)) != 0u) {
+                    strip_fill_rect(
+                        buf, strip_y, strip_h,
+                        cursor_x + (int32_t)col * scale,
+                        y + (int32_t)row * scale,
+                        scale, scale, rgb565);
+                }
+            }
+        }
+        cursor_x += (int32_t)OWO_DISP_FONT_ADVANCE * scale;
+    }
+}
+
+static void render_avatar_scene_strip(
+    const owo_avatar_sm_t *sm,
+    uint16_t strip_y,
+    uint16_t strip_h,
+    uint8_t *buf) {
+    owo_rgb_color_t accent = owo_avatar_accent_color(sm->current_state);
+    uint16_t c_accent = rgb888_to_rgb565(accent);
+    uint16_t c_white = rgb888_to_rgb565((owo_rgb_color_t){0xF0u, 0xF4u, 0xFFu});
+    uint16_t c_muted = rgb888_to_rgb565((owo_rgb_color_t){0x88u, 0x92u, 0xA8u});
+    uint16_t c_dim = rgb888_to_rgb565((owo_rgb_color_t){0x18u, 0x1Cu, 0x28u});
+
+    /* Top accent hairline + subtle status bezel. */
+    strip_fill_rect(buf, strip_y, strip_h, 0, 0, (int32_t)OWO_DISPLAY_WIDTH, 6, c_accent);
+
+    /* Expressive face geometry distinct per Avatar State. */
+    switch (sm->current_state) {
+        case OWO_AVATAR_IDLE:
+            strip_fill_rect(buf, strip_y, strip_h, 150, 120, 80, 96, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 370, 120, 80, 96, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 172, 144, 24, 24, c_white);
+            strip_fill_rect(buf, strip_y, strip_h, 392, 144, 24, 24, c_white);
+            strip_fill_rect(buf, strip_y, strip_h, 250, 268, 100, 12, c_accent);
+            break;
+        case OWO_AVATAR_THINKING:
+            strip_fill_rect(buf, strip_y, strip_h, 145, 130, 88, 60, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 367, 112, 88, 86, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 224, 262, 24, 24, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 288, 262, 24, 24, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 352, 262, 24, 24, c_accent);
+            break;
+        case OWO_AVATAR_WORKING:
+            strip_fill_rect(buf, strip_y, strip_h, 136, 136, 112, 46, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 352, 136, 112, 46, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 180, 260, 240, 16, c_dim);
+            strip_fill_rect(buf, strip_y, strip_h, 180, 260, 144, 16, c_accent);
+            break;
+        case OWO_AVATAR_HAPPY:
+            /* Uplifted chevron eyes + wide smile. */
+            strip_fill_rect(buf, strip_y, strip_h, 146, 130, 96, 22, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 146, 130, 22, 54, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 220, 130, 22, 54, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 358, 130, 96, 22, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 358, 130, 22, 54, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 432, 130, 22, 54, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 220, 264, 160, 18, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 204, 246, 18, 24, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 378, 246, 18, 24, c_accent);
+            break;
+        case OWO_AVATAR_ALERT:
+            /* Wide warning eyes + exclamation badge. */
+            strip_fill_rect(buf, strip_y, strip_h, 128, 110, 108, 108, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 364, 110, 108, 108, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 286, 116, 28, 72, c_white);
+            strip_fill_rect(buf, strip_y, strip_h, 286, 204, 28, 24, c_white);
+            strip_fill_rect(buf, strip_y, strip_h, 210, 272, 180, 16, c_accent);
+            break;
+        case OWO_AVATAR_SLEEPING:
+            strip_fill_rect(buf, strip_y, strip_h, 146, 174, 104, 14, c_accent);
+            strip_fill_rect(buf, strip_y, strip_h, 350, 174, 104, 14, c_accent);
+            strip_draw_text(buf, strip_y, strip_h, 456, 94, 4, "ZZZ", c_muted);
+            break;
+    }
+
+    /* Active uploaded animation badge. */
+    if (sm->anim_active && sm->anim_asset_id[0] != '\0') {
+        strip_fill_rect(buf, strip_y, strip_h, 28, 26, 280, 34, c_dim);
+        strip_fill_rect(buf, strip_y, strip_h, 28, 26, 8, 34, c_accent);
+        strip_draw_text(buf, strip_y, strip_h, 46, 36, 2, sm->anim_asset_id, c_white);
+    }
+
+    /* Bottom state label + optional subtitle. */
+    strip_fill_rect(buf, strip_y, strip_h, 0, 350, (int32_t)OWO_DISPLAY_WIDTH, 100, c_dim);
+    strip_draw_text(buf, strip_y, strip_h, 32, 368, 3, owo_avatar_state_to_string(sm->current_state), c_accent);
+    if (sm->subtitle[0] != '\0') {
+        strip_draw_text(buf, strip_y, strip_h, 32, 408, 2, sm->subtitle, c_white);
+    }
+}
+
+static void render_status_card_strip(
+    const owo_status_card_t *card,
+    uint16_t strip_y,
+    uint16_t strip_h,
+    uint8_t *buf) {
+    uint16_t c_accent = rgb888_to_rgb565(card->accent);
+    uint16_t c_white = rgb888_to_rgb565((owo_rgb_color_t){0xF4u, 0xF7u, 0xFFu});
+    uint16_t c_panel = rgb888_to_rgb565((owo_rgb_color_t){0x14u, 0x18u, 0x22u});
+    uint16_t c_track = rgb888_to_rgb565((owo_rgb_color_t){0x28u, 0x30u, 0x42u});
+    uint16_t c_mono = rgb888_to_rgb565((owo_rgb_color_t){0x9Au, 0xB8u, 0xD8u});
+
+    /* Outer accent frame + card surface. */
+    strip_fill_rect(buf, strip_y, strip_h, 16, 16, 568, 418, c_panel);
+    strip_fill_rect(buf, strip_y, strip_h, 16, 16, 568, 10, c_accent);
+    strip_fill_rect(buf, strip_y, strip_h, 16, 16, 8, 418, c_accent);
+
+    /* Card title. */
+    strip_draw_text(buf, strip_y, strip_h, 42, 44, 3, card->title, c_white);
+    strip_fill_rect(buf, strip_y, strip_h, 42, 80, 516, 2, c_track);
+
+    /* Up to 6 body lines. */
+    for (uint8_t i = 0u; i < card->line_count && i < OWO_CARD_MAX_LINES; i++) {
+        int32_t line_y = 98 + (int32_t)i * 34;
+        strip_draw_text(buf, strip_y, strip_h, 42, line_y, 2, card->lines[i], c_white);
+    }
+
+    /* Optional mono snippet box. */
+    if (card->mono_snippet[0] != '\0') {
+        strip_fill_rect(buf, strip_y, strip_h, 42, 314, 516, 38, c_track);
+        strip_draw_text(buf, strip_y, strip_h, 54, 326, 2, card->mono_snippet, c_mono);
+    }
+
+    /* Determinate progress bar (0..100). */
+    if (card->progress >= 0 && card->progress <= 100) {
+        int32_t bar_w = 516;
+        int32_t fill_w = (bar_w * (int32_t)card->progress) / 100;
+        strip_fill_rect(buf, strip_y, strip_h, 42, 374, bar_w, 24, c_track);
+        if (fill_w > 0) {
+            strip_fill_rect(buf, strip_y, strip_h, 42, 374, fill_w, 24, c_accent);
+        }
+    }
+}
+
+owo_error_t owo_display_render_strip_rgb565(
+    const owo_avatar_sm_t *avatar_sm,
+    const owo_status_card_t *status_card,
+    uint16_t strip_y,
+    uint16_t strip_h,
+    uint8_t *rgb565_be_out,
+    size_t out_capacity_bytes) {
+    if (avatar_sm == NULL || rgb565_be_out == NULL) {
+        return OWO_ERR_INVALID_ARG;
+    }
+    if (strip_h == 0u || (strip_y & 1u) != 0u || (strip_h & 1u) != 0u ||
+        (uint32_t)strip_y + (uint32_t)strip_h > OWO_DISPLAY_HEIGHT) {
+        return OWO_ERR_BOUNDS;
+    }
+    size_t required_bytes = (size_t)OWO_DISPLAY_WIDTH * (size_t)strip_h * 2u;
+    if (out_capacity_bytes < required_bytes) {
+        return OWO_ERR_OVERFLOW;
+    }
+
+    /* True-black OLED background minimizes power draw on AMOLED. */
+    memset(rgb565_be_out, 0, required_bytes);
+
+    if (status_card != NULL && status_card->active) {
+        render_status_card_strip(status_card, strip_y, strip_h, rgb565_be_out);
+    } else {
+        render_avatar_scene_strip(avatar_sm, strip_y, strip_h, rgb565_be_out);
+    }
+    return OWO_OK;
+}
+
+owo_error_t owo_display_composite_scene(
+    const owo_avatar_sm_t *avatar_sm,
+    const owo_status_card_t *status_card,
+    uint8_t *strip_buf,
+    size_t strip_buf_bytes,
+    uint16_t strip_lines,
+    owo_display_push_strip_fn push_fn,
+    void *push_ctx) {
+    if (avatar_sm == NULL || strip_buf == NULL || push_fn == NULL) {
+        return OWO_ERR_INVALID_ARG;
+    }
+    if (strip_lines == 0u || (strip_lines & 1u) != 0u ||
+        (OWO_DISPLAY_HEIGHT % strip_lines) != 0u) {
+        return OWO_ERR_BOUNDS;
+    }
+    size_t strip_bytes = (size_t)OWO_DISPLAY_WIDTH * (size_t)strip_lines * 2u;
+    if (strip_buf_bytes < strip_bytes || strip_bytes > UINT16_MAX) {
+        return OWO_ERR_OVERFLOW;
+    }
+
+    for (uint16_t y = 0u; y < OWO_DISPLAY_HEIGHT; y = (uint16_t)(y + strip_lines)) {
+        owo_error_t err = owo_display_render_strip_rgb565(
+            avatar_sm, status_card, y, strip_lines, strip_buf, strip_bytes);
+        if (err != OWO_OK) {
+            return err;
+        }
+        bool is_last = ((uint32_t)y + (uint32_t)strip_lines) >= OWO_DISPLAY_HEIGHT;
+        owo_pixel_push_header_t hdr = {
+            .x = 0u,
+            .y = y,
+            .w = OWO_DISPLAY_WIDTH,
+            .h = strip_lines,
+            .encoding = OWO_PIXEL_ENC_RGB565_RAW,
+            .flags = is_last ? OWO_DISP_PIXEL_FLUSH_BIT : 0u,
+            .data_len = (uint16_t)strip_bytes,
+        };
+        owo_rm690b0_window_t win;
+        err = owo_rm690b0_align_window((owo_rect_t){0u, y, OWO_DISPLAY_WIDTH, strip_lines}, &win);
+        if (err != OWO_OK) {
+            return err;
+        }
+        err = push_fn(push_ctx, &hdr, &win, strip_buf, strip_bytes);
+        if (err != OWO_OK) {
+            return err;
+        }
     }
     return OWO_OK;
 }

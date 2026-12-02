@@ -35,6 +35,9 @@ extern "C" {
 /** Maximum uploaded asset / Foley WAV file size in bytes (256 KiB). */
 #define OWO_AUDIO_MAX_WAV_BYTES (256u * 1024u)
 
+/** Maximum WAV header prefix bytes inspected during upload and playback (matches upload chunk max). */
+#define OWO_AUDIO_WAV_HEADER_MAX_BYTES 2048u
+
 /** 2nd-order Direct Form II Transposed biquad filter state (pure float math). */
 typedef struct {
     float b0;

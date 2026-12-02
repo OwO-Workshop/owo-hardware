@@ -463,6 +463,38 @@ static uint32_t engine_now_ms(const owo_protocol_engine_t *engine) {
     return (engine->runtime.now_ms != NULL) ? engine->runtime.now_ms(engine->runtime.ctx) : 0u;
 }
 
+static bool engine_is_audio_ready(const owo_protocol_engine_t *engine) {
+    if (engine->runtime.is_audio_ready != NULL) {
+        return engine->runtime.is_audio_ready(engine->runtime.ctx);
+    }
+    return owo_audio_sequencer_is_ready(&engine->audio_seq);
+}
+
+static bool parse_asset_kind_str(const char *kind_str, owo_asset_kind_t *kind_out) {
+    if (strcmp(kind_str, "avatar") == 0) {
+        *kind_out = OWO_ASSET_KIND_AVATAR;
+        return true;
+    }
+    if (strcmp(kind_str, "foley_wav") == 0) {
+        *kind_out = OWO_ASSET_KIND_FOLEY_WAV;
+        return true;
+    }
+    return false;
+}
+
+static void abort_active_upload(owo_protocol_engine_t *engine) {
+    if (engine == NULL || !engine->upload_session.active) {
+        return;
+    }
+    if (engine->storage.abort_asset_upload != NULL) {
+        engine->storage.abort_asset_upload(
+            engine->storage.ctx,
+            engine->upload_session.asset_id,
+            engine->upload_session.kind);
+    }
+    memset(&engine->upload_session, 0, sizeof(engine->upload_session));
+}
+
 static void json_escape_copy(const char *src, char *dst, size_t dst_cap) {
     if (dst_cap == 0u) return;
     if (src == NULL) {
@@ -570,7 +602,7 @@ static owo_error_t trigger_foley_clip(
     if (engine->config.audio_muted || effective_volume == 0u) {
         return OWO_OK;
     }
-    if (!owo_audio_sequencer_is_ready(&engine->audio_seq)) {
+    if (!engine_is_audio_ready(engine)) {
         return OWO_ERR_AUDIO_NOT_READY;
     }
     if (engine->runtime.play_foley != NULL) {
@@ -640,7 +672,7 @@ static owo_error_t cmd_device_info(const cmd_ctx_t *ctx, const char *cmd) {
         (unsigned)e->config.amoled_brightness,
         (unsigned)e->config.audio_volume,
         e->config.audio_muted ? "true" : "false",
-        owo_audio_sequencer_is_ready(&e->audio_seq) ? "true" : "false",
+        engine_is_audio_ready(e) ? "true" : "false",
         (unsigned)OWO_AUDIO_HPF_CUTOFF_HZ,
         (unsigned)OWO_AUDIO_HW_GAIN_DB,
         owo_rgb_mode_to_string(e->config.rgb.mode),
@@ -708,6 +740,7 @@ static owo_error_t cmd_avatar_set(const cmd_ctx_t *ctx) {
     }
 
     e->avatar_sm = next_sm;
+    e->display_dirty = true;
     (void)owo_protocol_refresh_rgb(e, now);
     return pack_fmt_response(
         ctx,
@@ -744,6 +777,7 @@ static owo_error_t cmd_anim_play(const cmd_ctx_t *ctx) {
     if (err != OWO_OK) {
         return ctx_err(ctx, "anim.play", err, "anim play failed");
     }
+    e->display_dirty = true;
     return pack_fmt_response(ctx, "{\"ok\":true,\"cmd\":\"anim.play\",\"code\":0,\"asset_id\":\"%s\"}", asset_id);
 }
 
@@ -888,11 +922,13 @@ static owo_error_t cmd_card_show(const cmd_ctx_t *ctx) {
     if (err != OWO_OK) {
         return ctx_err(ctx, "card.show", err, "invalid status card");
     }
+    e->display_dirty = true;
     return pack_fmt_response(ctx, "{\"ok\":true,\"cmd\":\"card.show\",\"code\":0,\"card_active\":true}");
 }
 
 static owo_error_t cmd_card_clear(const cmd_ctx_t *ctx) {
     owo_status_card_clear(&ctx->engine->status_card);
+    ctx->engine->display_dirty = true;
     return pack_fmt_response(
         ctx,
         "{\"ok\":true,\"cmd\":\"card.clear\",\"code\":0,\"card_active\":false,\"active_avatar\":\"%s\"}",
@@ -976,12 +1012,8 @@ static owo_error_t cmd_asset_upload(const cmd_ctx_t *ctx) {
     if (err != OWO_OK || !has_kind) {
         return ctx_err(ctx, "asset.upload", OWO_ERR_INVALID_ARG, "missing asset kind");
     }
-    owo_asset_kind_t kind;
-    if (strcmp(kind_str, "avatar") == 0) {
-        kind = OWO_ASSET_KIND_AVATAR;
-    } else if (strcmp(kind_str, "foley_wav") == 0) {
-        kind = OWO_ASSET_KIND_FOLEY_WAV;
-    } else {
+    owo_asset_kind_t kind = OWO_ASSET_KIND_AVATAR;
+    if (!parse_asset_kind_str(kind_str, &kind)) {
         return ctx_err(ctx, "asset.upload", OWO_ERR_UNSUPPORTED_FORMAT, "unsupported asset kind");
     }
 
@@ -1017,6 +1049,9 @@ static owo_error_t cmd_asset_upload(const cmd_ctx_t *ctx) {
     if (err != OWO_OK) {
         return ctx_err(ctx, "asset.upload", err, "invalid base64 data");
     }
+    if (chunk_len == 0u) {
+        return ctx_err(ctx, "asset.upload", OWO_ERR_INVALID_ARG, "empty upload chunk");
+    }
     if ((uint64_t)offset_i64 + (uint64_t)chunk_len > (uint64_t)total_i64) {
         return ctx_err(ctx, "asset.upload", OWO_ERR_OVERFLOW, "chunk exceeds total_size");
     }
@@ -1031,6 +1066,25 @@ static owo_error_t cmd_asset_upload(const cmd_ctx_t *ctx) {
             return ctx_err(ctx, "asset.upload", err, "invalid mono 16-bit PCM WAV");
         }
     }
+
+    /* Enforce contiguous chunk sequencing from offset 0 (checks before effects, PROG-064). */
+    if (offset_i64 > 0) {
+        if (!e->upload_session.active ||
+            strcmp(e->upload_session.asset_id, asset_id) != 0 ||
+            e->upload_session.kind != kind ||
+            e->upload_session.total_size != (uint32_t)total_i64 ||
+            e->upload_session.expected_offset != (uint32_t)offset_i64) {
+            return ctx_err(ctx, "asset.upload", OWO_ERR_FRAMING, "upload chunk offset must be contiguous from offset 0");
+        }
+    } else if (e->upload_session.active) {
+        /* Clean up any abandoned prior upload .tmp before starting a fresh offset-0 transfer. */
+        if (strcmp(e->upload_session.asset_id, asset_id) != 0 || e->upload_session.kind != kind) {
+            abort_active_upload(e);
+        } else {
+            memset(&e->upload_session, 0, sizeof(e->upload_session));
+        }
+    }
+
     if (e->storage.write_asset_chunk != NULL) {
         err = e->storage.write_asset_chunk(
             e->storage.ctx,
@@ -1042,8 +1096,24 @@ static owo_error_t cmd_asset_upload(const cmd_ctx_t *ctx) {
             chunk_len,
             is_final);
         if (err != OWO_OK) {
+            if (e->storage.abort_asset_upload != NULL) {
+                e->storage.abort_asset_upload(e->storage.ctx, asset_id, kind);
+            }
+            memset(&e->upload_session, 0, sizeof(e->upload_session));
             return ctx_err(ctx, "asset.upload", err, "asset write failed");
         }
+    }
+
+    if (is_final) {
+        memset(&e->upload_session, 0, sizeof(e->upload_session));
+    } else {
+        e->upload_session.active = true;
+        size_t id_len = strlen(asset_id);
+        memcpy(e->upload_session.asset_id, asset_id, id_len + 1u);
+        e->upload_session.kind = kind;
+        e->upload_session.total_size = (uint32_t)total_i64;
+        e->upload_session.expected_offset = (uint32_t)offset_i64 + (uint32_t)chunk_len;
+        e->upload_session.last_chunk_ms = engine_now_ms(e);
     }
     return pack_fmt_response(
         ctx,
@@ -1097,8 +1167,20 @@ static owo_error_t cmd_asset_delete(const cmd_ctx_t *ctx) {
     if (err != OWO_OK || !has_id || !owo_asset_id_is_valid(asset_id)) {
         return ctx_err(ctx, "asset.delete", OWO_ERR_INVALID_ARG, "invalid asset_id");
     }
+
+    char kind_str[24];
+    bool has_kind = false;
+    owo_asset_kind_t kind = OWO_ASSET_KIND_AVATAR;
+    err = json_get_string(ctx->json, ctx->json_len, "kind", kind_str, sizeof(kind_str), &has_kind);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "asset.delete", OWO_ERR_INVALID_ARG, "invalid asset kind");
+    }
+    if (has_kind && !parse_asset_kind_str(kind_str, &kind)) {
+        return ctx_err(ctx, "asset.delete", OWO_ERR_UNSUPPORTED_FORMAT, "unsupported asset kind");
+    }
+
     if (e->storage.delete_asset != NULL) {
-        err = e->storage.delete_asset(e->storage.ctx, asset_id);
+        err = e->storage.delete_asset(e->storage.ctx, asset_id, has_kind, kind);
         if (err != OWO_OK) {
             return ctx_err(ctx, "asset.delete", err, "asset delete failed");
         }
@@ -1282,6 +1364,8 @@ static owo_error_t cmd_factory_wipe(const cmd_ctx_t *ctx) {
     }
     owo_avatar_sm_init(&e->avatar_sm, e->config.default_avatar);
     owo_status_card_clear(&e->status_card);
+    memset(&e->upload_session, 0, sizeof(e->upload_session));
+    e->display_dirty = true;
     e->telemetry_enabled = false;
     e->telemetry_has_emitted = false;
     e->reboot_pending = true;
@@ -1354,6 +1438,8 @@ static owo_error_t handle_binary_pixel_frame(
             return ctx_err(&ctx, "frame.push", err, "display push failed");
         }
     }
+    /* Host explicitly pushed raw pixels; do not overwrite them on the next scene flush. */
+    engine->display_dirty = false;
 
     return pack_fmt_response(
         &ctx,
@@ -1386,6 +1472,7 @@ void owo_protocol_engine_init(
     if (runtime != NULL) {
         engine->runtime = *runtime;
     }
+    engine->display_dirty = true;
     (void)owo_protocol_refresh_rgb(engine, engine_now_ms(engine));
 }
 
@@ -1402,6 +1489,40 @@ owo_error_t owo_protocol_refresh_rgb(owo_protocol_engine_t *engine, uint32_t now
         engine->runtime.apply_rgb_frame(engine->runtime.ctx, &engine->last_rgb_frame);
     }
     return OWO_OK;
+}
+
+void owo_protocol_mark_display_dirty(owo_protocol_engine_t *engine) {
+    if (engine == NULL) {
+        return;
+    }
+    engine->display_dirty = true;
+}
+
+owo_error_t owo_protocol_flush_display(owo_protocol_engine_t *engine) {
+    if (engine == NULL) {
+        return OWO_ERR_INVALID_ARG;
+    }
+    if (!engine->display_dirty) {
+        return OWO_OK;
+    }
+    if (engine->runtime.render_display != NULL) {
+        owo_error_t err = engine->runtime.render_display(
+            engine->runtime.ctx, &engine->avatar_sm, &engine->status_card);
+        if (err != OWO_OK) {
+            return err;
+        }
+    }
+    engine->display_dirty = false;
+    return OWO_OK;
+}
+
+void owo_protocol_tick_upload_timeout(owo_protocol_engine_t *engine, uint32_t now_ms) {
+    if (engine == NULL || !engine->upload_session.active) {
+        return;
+    }
+    if ((uint32_t)(now_ms - engine->upload_session.last_chunk_ms) >= OWO_UPLOAD_SESSION_TIMEOUT_MS) {
+        abort_active_upload(engine);
+    }
 }
 
 owo_error_t owo_protocol_handle_cobs_frame(
@@ -1583,6 +1704,7 @@ void owo_protocol_on_disconnect(owo_protocol_engine_t *engine) {
     if (engine == NULL) {
         return;
     }
+    abort_active_upload(engine);
     engine->rx_cobs_len = 0u;
     engine->rx_overflowed = false;
     engine->telemetry_enabled = false;
