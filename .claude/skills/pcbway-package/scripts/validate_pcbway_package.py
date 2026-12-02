@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -128,9 +129,28 @@ def split_designators(raw: str) -> list[str]:
     return [tok.strip() for tok in re.split(r"[,;\s]+", raw.strip()) if tok.strip()]
 
 
-def read_csv_rows(path: Path) -> tuple[list[str], list[list[str]]]:
-    with path.open("r", encoding="utf-8-sig", newline="") as fh:
-        rows = list(csv.reader(fh))
+def decode_csv_bytes(raw_bytes: bytes) -> tuple[str, str | None]:
+    """Decode CSV bytes as UTF-8 (with optional BOM), falling back to Windows-1252."""
+    if b"\x00" in raw_bytes:
+        raise ValueError("CSV contains NUL bytes (binary file)")
+    try:
+        return raw_bytes.decode("utf-8-sig"), None
+    except UnicodeDecodeError as utf8_exc:
+        try:
+            return raw_bytes.decode("cp1252"), "cp1252"
+        except UnicodeDecodeError as cp1252_exc:
+            raise ValueError(
+                f"failed to decode as UTF-8 ({utf8_exc}) or cp1252 ({cp1252_exc})"
+            ) from cp1252_exc
+
+
+def read_csv_rows(path: Path, warnings: list[str] | None = None) -> tuple[list[str], list[list[str]]]:
+    text, fallback_encoding = decode_csv_bytes(path.read_bytes())
+    if fallback_encoding is not None and warnings is not None:
+        warnings.append(
+            f"{path.name}: non-UTF-8 CSV decoded as {fallback_encoding}; re-export as UTF-8 recommended"
+        )
+    rows = list(csv.reader(io.StringIO(text, newline="")))
     rows = [r for r in rows if any(c.strip() for c in r)]
     if not rows:
         return [], []
@@ -297,80 +317,98 @@ def check_pcb_pcba(pcb_dir: Path, errors: list[str], warnings: list[str]) -> Non
     else:
         bom_path = bom_files[0]
         try:
-            headers, rows = read_xlsx_rows(bom_path) if bom_path.suffix.lower() == ".xlsx" else read_csv_rows(bom_path)
-        except Exception as exc:
+            headers, rows = (
+                read_xlsx_rows(bom_path)
+                if bom_path.suffix.lower() == ".xlsx"
+                else read_csv_rows(bom_path, warnings)
+            )
+        except (
+            OSError,
+            ValueError,
+            UnicodeDecodeError,
+            csv.Error,
+            zipfile.BadZipFile,
+            zlib.error,
+            RuntimeError,
+            ET.ParseError,
+            IndexError,
+        ) as exc:
             errors.append(f"{bom_path.name}: failed to parse BOM ({exc})")
-            headers, rows = [], []
-        if not rows:
-            errors.append(f"{bom_path.name}: BOM has no data rows")
         else:
-            col_map, missing_cols = map_columns(headers, BOM_REQUIRED_COLS)
-            if missing_cols:
-                errors.append(f"{bom_path.name}: missing required BOM columns {missing_cols}")
+            if not rows:
+                errors.append(f"{bom_path.name}: BOM has no data rows")
             else:
-                normed = {norm_header(h): i for i, h in enumerate(headers)}
-                remarks_idx = normed.get("remarks", normed.get("notes", normed.get("dnp")))
-                for row_num, row in enumerate(rows, start=2):
-                    def cell(idx: int) -> str:
-                        return row[idx].strip() if idx < len(row) else ""
+                col_map, missing_cols = map_columns(headers, BOM_REQUIRED_COLS)
+                if missing_cols:
+                    errors.append(f"{bom_path.name}: missing required BOM columns {missing_cols}")
+                else:
+                    normed = {norm_header(h): i for i, h in enumerate(headers)}
+                    remarks_idx = normed.get("remarks", normed.get("notes", normed.get("dnp")))
+                    for row_num, row in enumerate(rows, start=2):
+                        def cell(idx: int) -> str:
+                            return row[idx].strip() if idx < len(row) else ""
 
-                    remarks = cell(remarks_idx).lower() if remarks_idx is not None else ""
-                    is_dnp = "dnp" in remarks or "do not populate" in remarks
-                    for col_name, idx in col_map.items():
-                        if not cell(idx):
-                            errors.append(f"{bom_path.name} row {row_num}: empty '{col_name}'")
+                        remarks = cell(remarks_idx).lower() if remarks_idx is not None else ""
+                        is_dnp = "dnp" in remarks or "do not populate" in remarks
+                        for col_name, idx in col_map.items():
+                            if not cell(idx):
+                                errors.append(f"{bom_path.name} row {row_num}: empty '{col_name}'")
 
-                    desigs = split_designators(cell(col_map["designator"]))
-                    qty_raw = cell(col_map["qty"])
-                    try:
-                        qty_val = int(float(qty_raw))
-                        if qty_val != len(desigs):
-                            errors.append(
-                                f"{bom_path.name} row {row_num}: Qty={qty_val} does not match {len(desigs)} designators ({desigs})"
-                            )
-                    except ValueError:
-                        errors.append(f"{bom_path.name} row {row_num}: non-numeric Qty '{qty_raw}'")
+                        desigs = split_designators(cell(col_map["designator"]))
+                        qty_raw = cell(col_map["qty"])
+                        try:
+                            qty_val = int(float(qty_raw))
+                            if qty_val != len(desigs):
+                                errors.append(
+                                    f"{bom_path.name} row {row_num}: Qty={qty_val} does not match {len(desigs)} designators ({desigs})"
+                                )
+                        except ValueError:
+                            errors.append(f"{bom_path.name} row {row_num}: non-numeric Qty '{qty_raw}'")
 
-                    mount_type = cell(col_map["type"]).lower()
-                    bom_all_designators.update(desigs)
-                    if not is_dnp and mount_type not in {"tht", "mechanical", "fiducial"}:
-                        bom_smt_designators.update(desigs)
+                        mount_type = cell(col_map["type"]).lower()
+                        bom_all_designators.update(desigs)
+                        if not is_dnp and mount_type not in {"tht", "mechanical", "fiducial"}:
+                            bom_smt_designators.update(desigs)
 
     cpl_designators: set[str] = set()
     if len(cpl_files) != 1:
         errors.append(f"{pcb_dir.name}: expected 1 CPL .csv (with 'CPL'/'PnP'/'Centroid' in name), found {len(cpl_files)}")
     else:
         cpl_path = cpl_files[0]
-        headers, rows = read_csv_rows(cpl_path)
-        if not rows:
-            errors.append(f"{cpl_path.name}: CPL has no data rows")
+        try:
+            headers, rows = read_csv_rows(cpl_path, warnings)
+        except (OSError, ValueError, UnicodeDecodeError, csv.Error) as exc:
+            errors.append(f"{cpl_path.name}: failed to parse CPL ({exc})")
         else:
-            col_map, missing_cols = map_columns(headers, CPL_REQUIRED_COLS)
-            if missing_cols:
-                errors.append(f"{cpl_path.name}: missing required CPL columns {missing_cols}")
+            if not rows:
+                errors.append(f"{cpl_path.name}: CPL has no data rows")
             else:
-                for row_num, row in enumerate(rows, start=2):
-                    def cell(idx: int) -> str:
-                        return row[idx].strip() if idx < len(row) else ""
+                col_map, missing_cols = map_columns(headers, CPL_REQUIRED_COLS)
+                if missing_cols:
+                    errors.append(f"{cpl_path.name}: missing required CPL columns {missing_cols}")
+                else:
+                    for row_num, row in enumerate(rows, start=2):
+                        def cell(idx: int) -> str:
+                            return row[idx].strip() if idx < len(row) else ""
 
-                    for col_name, idx in col_map.items():
-                        if not cell(idx):
-                            errors.append(f"{cpl_path.name} row {row_num}: empty '{col_name}'")
-                    desig = cell(col_map["designator"])
-                    if desig in cpl_designators:
-                        errors.append(f"{cpl_path.name} row {row_num}: duplicate designator '{desig}'")
-                    cpl_designators.add(desig)
+                        for col_name, idx in col_map.items():
+                            if not cell(idx):
+                                errors.append(f"{cpl_path.name} row {row_num}: empty '{col_name}'")
+                        desig = cell(col_map["designator"])
+                        if desig in cpl_designators:
+                            errors.append(f"{cpl_path.name} row {row_num}: duplicate designator '{desig}'")
+                        cpl_designators.add(desig)
 
-                    for num_col in ("mid x", "mid y", "rotation"):
-                        val = re.sub(r"(mm|mil|deg|°)$", "", cell(col_map[num_col]).lower()).strip()
-                        try:
-                            float(val)
-                        except ValueError:
-                            errors.append(f"{cpl_path.name} row {row_num}: non-numeric {num_col} '{cell(col_map[num_col])}'")
+                        for num_col in ("mid x", "mid y", "rotation"):
+                            val = re.sub(r"(mm|mil|deg|°)$", "", cell(col_map[num_col]).lower()).strip()
+                            try:
+                                float(val)
+                            except ValueError:
+                                errors.append(f"{cpl_path.name} row {row_num}: non-numeric {num_col} '{cell(col_map[num_col])}'")
 
-                    layer = cell(col_map["layer"]).lower()
-                    if layer not in {"top", "bottom"}:
-                        errors.append(f"{cpl_path.name} row {row_num}: Layer '{cell(col_map['layer'])}' must be Top or Bottom")
+                        layer = cell(col_map["layer"]).lower()
+                        if layer not in {"top", "bottom"}:
+                            errors.append(f"{cpl_path.name} row {row_num}: Layer '{cell(col_map['layer'])}' must be Top or Bottom")
 
     if bom_smt_designators and cpl_designators:
         missing_in_cpl = sorted(bom_smt_designators - cpl_designators)

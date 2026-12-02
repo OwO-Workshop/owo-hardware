@@ -1,27 +1,20 @@
-name: Host CI & GitHub Pages
+name: Deploy Web Configurator (GitHub Pages)
 
 on:
-  pull_request:
-    paths:
-      - "host/**"
-      - ".github/workflows/pages.yml"
-  push:
-    branches: ["main"]
-    paths:
-      - "host/**"
-      - ".github/workflows/pages.yml"
+  # Per AGENTS.md Ticket runbook settings (merge deploys: no), deploy strictly on manual workflow_dispatch.
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && 'owo-pages-deploy' || format('owo-host-ci-{0}', github.ref) }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  group: owo-pages-deploy
+  cancel-in-progress: false
 
 jobs:
   build-and-test:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: host
@@ -43,10 +36,9 @@ jobs:
         run: npm run ci
 
   deploy:
-    # Per AGENTS.md Ticket runbook settings (merge deploys: no), deploy strictly on manual workflow_dispatch.
-    if: github.event_name == 'workflow_dispatch'
     needs: build-and-test
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
       pages: write
