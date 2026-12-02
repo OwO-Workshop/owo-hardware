@@ -3,7 +3,6 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/stat.h>
 
 #include "owo_state.h"
 
@@ -162,24 +161,31 @@ static void play_wav_clip(owo_audio_ctrl_t *ctrl, const owo_audio_play_req_t *re
         return;
     }
 
-    struct stat st;
-    if (stat(path, &st) != 0 || st.st_size < (off_t)OWO_AUDIO_MIN_WAV_SIZE) {
-        ctrl_log_warn(ctrl, "Uploaded WAV missing or smaller than 44 bytes");
-        return;
-    }
     FILE *fp = fopen(path, "rb");
     if (fp == NULL) {
-        ctrl_log_warn(ctrl, "Uploaded WAV file unreadable");
+        ctrl_log_warn(ctrl, "Uploaded WAV missing or unreadable");
         return;
     }
     ctrl_lock(ctrl);
     ctrl->wav_file_open = true;
     ctrl_unlock(ctrl);
 
+    if (fseek(fp, 0L, SEEK_END) != 0) {
+        ctrl_log_warn(ctrl, "Uploaded WAV size seek failed");
+        close_wav_file(ctrl, fp);
+        return;
+    }
+    long file_size = ftell(fp);
+    if (file_size < (long)OWO_AUDIO_MIN_WAV_SIZE || fseek(fp, 0L, SEEK_SET) != 0) {
+        ctrl_log_warn(ctrl, "Uploaded WAV smaller than 44 bytes");
+        close_wav_file(ctrl, fp);
+        return;
+    }
+
     /* Read up to OWO_AUDIO_WAV_HEADER_MAX_BYTES (2048 B) into struct-owned buffer (Finding #4). */
     size_t hdr_read = fread(ctrl->wav_hdr_buf, 1u, sizeof(ctrl->wav_hdr_buf), fp);
     owo_wav_info_t info;
-    if (owo_wav_parse_header(ctrl->wav_hdr_buf, hdr_read, (size_t)st.st_size, &info) != OWO_OK) {
+    if (owo_wav_parse_header(ctrl->wav_hdr_buf, hdr_read, (size_t)file_size, &info) != OWO_OK) {
         ctrl_log_warn(ctrl, "Uploaded WAV header parse failed");
         close_wav_file(ctrl, fp);
         return;

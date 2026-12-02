@@ -1,4 +1,6 @@
+#ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
+#endif
 
 #include "test_framework.h"
 
@@ -538,6 +540,42 @@ static bool test_max98357_wav_large_list_header_and_sync_stop_before_wipe(void) 
     owo_audio_ctrl_process_pending(&ctrl);
     OWO_ASSERT_EQ_INT(0u, harness.i2s_samples_written);
     OWO_ASSERT(harness.warn_count >= 1);
+    OWO_ASSERT(!owo_audio_ctrl_is_file_open(&ctrl));
+
+    /* Missing WAV and undersized 43 B WAV (<44 B min) warn and close cleanly; 46 B 1-sample WAV plays. */
+    int warns_before = harness.warn_count;
+    harness.i2s_samples_written = 0u;
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_play_clip(&ctrl, "missing_wav", 80u));
+    owo_audio_ctrl_process_pending(&ctrl);
+    OWO_ASSERT_EQ_INT(0u, harness.i2s_samples_written);
+    OWO_ASSERT_EQ_INT(warns_before + 1, harness.warn_count);
+    OWO_ASSERT(!owo_audio_ctrl_is_file_open(&ctrl));
+
+    uint8_t tiny_wav[43];
+    memset(tiny_wav, 0, sizeof(tiny_wav));
+    OWO_ASSERT_EQ_INT(
+        OWO_OK,
+        owo_storage_fs_write_chunk(dir, "too_small_43", OWO_ASSET_KIND_FOLEY_WAV, 0u, (uint32_t)sizeof(tiny_wav), tiny_wav, sizeof(tiny_wav), true));
+    warns_before = harness.warn_count;
+    harness.i2s_samples_written = 0u;
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_play_clip(&ctrl, "too_small_43", 80u));
+    owo_audio_ctrl_process_pending(&ctrl);
+    OWO_ASSERT_EQ_INT(0u, harness.i2s_samples_written);
+    OWO_ASSERT_EQ_INT(warns_before + 1, harness.warn_count);
+    OWO_ASSERT(!owo_audio_ctrl_is_file_open(&ctrl));
+
+    uint8_t min_wav[64];
+    size_t min_wav_len = build_test_wav_with_list(min_wav, sizeof(min_wav), 24000u, 0u, 1u);
+    OWO_ASSERT_EQ_INT(46u, min_wav_len);
+    OWO_ASSERT_EQ_INT(
+        OWO_OK,
+        owo_storage_fs_write_chunk(dir, "min_valid_46", OWO_ASSET_KIND_FOLEY_WAV, 0u, (uint32_t)min_wav_len, min_wav, min_wav_len, true));
+    warns_before = harness.warn_count;
+    harness.i2s_samples_written = 0u;
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_play_clip(&ctrl, "min_valid_46", 80u));
+    owo_audio_ctrl_process_pending(&ctrl);
+    OWO_ASSERT_EQ_INT(1u, harness.i2s_samples_written);
+    OWO_ASSERT_EQ_INT(warns_before, harness.warn_count);
     OWO_ASSERT(!owo_audio_ctrl_is_file_open(&ctrl));
 
     /* Builtin clip plays cleanly through 300 Hz HPF at 24 kHz. */
