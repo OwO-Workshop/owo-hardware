@@ -176,7 +176,12 @@ static void play_wav_clip(owo_audio_ctrl_t *ctrl, const owo_audio_play_req_t *re
         return;
     }
     long file_size = ftell(fp);
-    if (file_size < (long)OWO_AUDIO_MIN_WAV_SIZE || fseek(fp, 0L, SEEK_SET) != 0) {
+    if (file_size < 0L || fseek(fp, 0L, SEEK_SET) != 0) {
+        ctrl_log_warn(ctrl, "Uploaded WAV size or rewind failed");
+        close_wav_file(ctrl, fp);
+        return;
+    }
+    if (file_size < (long)OWO_AUDIO_MIN_WAV_SIZE) {
         ctrl_log_warn(ctrl, "Uploaded WAV smaller than 44 bytes");
         close_wav_file(ctrl, fp);
         return;

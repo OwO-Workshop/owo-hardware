@@ -1,10 +1,13 @@
 CC ?= clang
-CFLAGS_ISO_C11 := -std=c11 -Wall -Wextra -Werror -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion -O2 -g
-CFLAGS_COMMON := $(CFLAGS_ISO_C11) -D_POSIX_C_SOURCE=200809L
+CFLAGS_COMMON := -std=c11 -Wall -Wextra -Werror -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion -O2 -g
 SANITIZE_FLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer
 
 CORE_INC := components/owo_core/include
 DRV_INC := components/owo_drivers/include
+ISO_C11_HDRS := \
+	$(wildcard $(CORE_INC)/*.h) \
+	$(DRV_INC)/owo_driver_core.h \
+	$(DRV_INC)/max98357_audio_core.h
 ISO_C11_SRCS := \
 	components/owo_core/src/owo_error.c \
 	components/owo_core/src/owo_pogo_dock.c \
@@ -45,10 +48,10 @@ all: test
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-check-c11-portability: $(ISO_C11_SRCS)
-	$(CC) $(CFLAGS_ISO_C11) -DCONFIG_OWO_BOARD_TERMINAL_V3=1 -I$(CORE_INC) -I$(DRV_INC) -fsyntax-only $(ISO_C11_SRCS)
-	@if grep -nE '(<(sys/|unistd\.h|dirent\.h|pthread\.h)|(^|[^A-Za-z0-9_])(off_t|ssize_t)([^A-Za-z0-9_]|$$))' $(ISO_C11_SRCS); then \
-		echo "ERROR: POSIX header or off_t/ssize_t found in pure ISO C11 sources"; \
+check-c11-portability: $(ISO_C11_SRCS) $(ISO_C11_HDRS)
+	$(CC) $(CFLAGS_COMMON) -DCONFIG_OWO_BOARD_TERMINAL_V3=1 -I$(CORE_INC) -I$(DRV_INC) -fsyntax-only $(ISO_C11_SRCS)
+	@if grep -nE '(<(sys/|unistd\.h|dirent\.h|pthread\.h)|(^|[^A-Za-z0-9_])(off_t|ssize_t|fseeko|ftello|strnlen|strdup|strndup|usleep|nanosleep|clock_gettime|dprintf|mkstemp|mkdtemp|fileno|fdopen|strlcpy|strlcat|M_PI)([^A-Za-z0-9_]|$$))' $(ISO_C11_SRCS) $(ISO_C11_HDRS); then \
+		echo "ERROR: POSIX/BSD header or non-ISO-C11 symbol found in pure ISO C11 sources"; \
 		exit 1; \
 	else \
 		rc=$$?; if [ $$rc -ne 1 ]; then exit $$rc; fi; \
