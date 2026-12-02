@@ -21,7 +21,11 @@ function createVirtualTransportProvider(
   terminalsByPath: ReadonlyMap<string, VirtualOwoTerminal>,
   candidates: readonly SerialPortCandidate[],
   capturedWireFrames: Uint8Array[] = [],
-  options: { readonly openDelayMs?: number; readonly dropResponsesAfter?: number } = {},
+  options: {
+    readonly openDelayMs?: number;
+    readonly responseDelayMs?: number;
+    readonly dropResponsesAfter?: number;
+  } = {},
 ): { readonly provider: SerialTransportProvider; readonly openCount: () => number } {
   let opens = 0;
   let totalWrites = 0;
@@ -68,13 +72,19 @@ function createVirtualTransportProvider(
             return;
           }
           const responses = terminal.feedWireBytes(bytes);
-          queueMicrotask(() => {
+          const emitResponses = (): void => {
+            if (!open) return;
             for (const responseBytes of responses) {
               for (const listener of dataListeners) {
                 listener(responseBytes);
               }
             }
-          });
+          };
+          if (options.responseDelayMs && options.responseDelayMs > 0) {
+            setTimeout(emitResponses, options.responseDelayMs);
+          } else {
+            queueMicrotask(emitResponses);
+          }
         },
         async close(): Promise<void> {
           if (!open) return;
@@ -114,6 +124,64 @@ async function sendRpcAndReadResponse(
     stdout.on("data", onData);
     stdin.write(`${JSON.stringify(request)}\n`);
   });
+}
+
+function createPipedStdioHarness(client: OwoTerminalClient): {
+  readonly stdin: PassThrough;
+  readonly stdout: PassThrough;
+  readonly stderr: PassThrough;
+  readonly server: McpStdioServer;
+  readonly receivedLines: Record<string, unknown>[];
+  readonly waitUntilStopped: () => Promise<void>;
+} {
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  const receivedLines: Record<string, unknown>[] = [];
+
+  let resolveStopped!: () => void;
+  let rejectStopped!: (reason: unknown) => void;
+  const stoppedPromise = new Promise<void>((resolve, reject) => {
+    resolveStopped = resolve;
+    rejectStopped = reject;
+  });
+
+  let stdoutBuffer = "";
+  stdout.on("data", (chunk: Buffer) => {
+    stdoutBuffer += chunk.toString("utf8");
+    let newlineIndex = stdoutBuffer.indexOf("\n");
+    while (newlineIndex >= 0) {
+      const line = stdoutBuffer.slice(0, newlineIndex).trim();
+      stdoutBuffer = stdoutBuffer.slice(newlineIndex + 1);
+      if (line.length > 0) {
+        try {
+          receivedLines.push(JSON.parse(line) as Record<string, unknown>);
+        } catch (parseError) {
+          rejectStopped(parseError);
+          return;
+        }
+      }
+      newlineIndex = stdoutBuffer.indexOf("\n");
+    }
+  });
+
+  let stderrBuffer = "";
+  stderr.on("data", (chunk: Buffer) => {
+    stderrBuffer += chunk.toString("utf8");
+    if (stderrBuffer.includes('"event":"server_stopped"')) {
+      resolveStopped();
+    }
+  });
+
+  const server = new McpStdioServer({ client, input: stdin, output: stdout, errorOutput: stderr });
+  return {
+    stdin,
+    stdout,
+    stderr,
+    server,
+    receivedLines,
+    waitUntilStopped: () => stoppedPromise,
+  };
 }
 
 describe("OwO Terminal Mini-MCP server (v1 S1-Audio V3)", () => {
@@ -306,6 +374,7 @@ describe("OwO Terminal Mini-MCP server (v1 S1-Audio V3)", () => {
     expect(timedOut.ok).toBe(false);
     if (!timedOut.ok) {
       expect(timedOut.error.code).toBe("TIMEOUT");
+      expect(timedOut.error.message).not.toContain("TIMEOUT: TIMEOUT:");
     }
     expect(client.getConnectedPortPath()).toBeNull();
   });
@@ -413,5 +482,142 @@ describe("OwO Terminal Mini-MCP server (v1 S1-Audio V3)", () => {
     expect(logged).not.toContain("SUPER_SECRET_AUTH");
     expect(logged).toContain("[redacted]");
     expect(logged).toContain("visible_value");
+  });
+
+  it("completes all in-flight piped JSON-RPC requests and flushes responses before stdin EOF disconnects serial", async () => {
+    const virtualDevice = new VirtualOwoTerminal({ nowMs: () => 6000 });
+    const { provider } = createVirtualTransportProvider(
+      new Map([["/dev/cu.usbmodemOWO1", virtualDevice]]),
+      [{ path: "/dev/cu.usbmodemOWO1", vendorId: "303a", productId: "4001" }],
+      [],
+      { openDelayMs: 20, responseDelayMs: 15 },
+    );
+    const client = new OwoTerminalClient(provider, { responseTimeoutMs: 500 });
+    const { stdin, server, receivedLines, waitUntilStopped } = createPipedStdioHarness(client);
+    server.start();
+
+    const pipedPayload = [
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 101,
+        method: "tools/call",
+        params: { name: "set_avatar_state", arguments: { state: "working", subtitle: "Piped 1" } },
+      }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 102,
+        method: "tools/call",
+        params: { name: "get_terminal_status", arguments: {} },
+      }),
+    ].join("\n");
+
+    // Pipe newline-terminated lines and immediately close stdin (EOF)
+    stdin.end(`${pipedPayload}\n`);
+
+    await waitUntilStopped();
+
+    expect(receivedLines.length).toBe(2);
+    const byId = new Map(receivedLines.map((msg) => [msg.id, msg]));
+    const first = byId.get(101);
+    const second = byId.get(102);
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+
+    const firstResult = first?.result as { isError?: boolean; content: Array<{ text: string }> };
+    expect(firstResult.isError).toBeUndefined();
+    const firstPayload = JSON.parse(firstResult.content[0]?.text ?? "{}") as Record<string, unknown>;
+    expect(firstPayload.ok).toBe(true);
+    expect(firstPayload.active_avatar).toBe("working");
+
+    const secondResult = second?.result as { isError?: boolean; content: Array<{ text: string }> };
+    expect(secondResult.isError).toBeUndefined();
+    const secondPayload = JSON.parse(secondResult.content[0]?.text ?? "{}") as Record<string, unknown>;
+    expect(secondPayload.connected).toBe(true);
+    expect(secondPayload.hw_rev).toBe("S1-Audio V3");
+    expect(client.getConnectedPortPath()).toBeNull();
+  });
+
+  it("drains earlier slow requests even when a fast trailing line arrives right before stdin EOF", async () => {
+    const virtualDevice = new VirtualOwoTerminal({ nowMs: () => 7000 });
+    const { provider } = createVirtualTransportProvider(
+      new Map([["/dev/cu.usbmodemOWO1", virtualDevice]]),
+      [{ path: "/dev/cu.usbmodemOWO1", vendorId: "303a", productId: "4001" }],
+      [],
+      { openDelayMs: 20, responseDelayMs: 15 },
+    );
+    const client = new OwoTerminalClient(provider, { responseTimeoutMs: 500 });
+    const { stdin, server, receivedLines, waitUntilStopped } = createPipedStdioHarness(client);
+    server.start();
+
+    // Slow newline-terminated tool call followed by a fast non-newline-terminated ping at EOF
+    const slowToolCall = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 201,
+      method: "tools/call",
+      params: { name: "get_terminal_status", arguments: {} },
+    });
+    const trailingPing = JSON.stringify({ jsonrpc: "2.0", id: 202, method: "ping" });
+    stdin.end(`${slowToolCall}\n${trailingPing}`);
+
+    await waitUntilStopped();
+
+    expect(receivedLines.length).toBe(2);
+    const byId = new Map(receivedLines.map((msg) => [msg.id, msg]));
+    expect(byId.get(202)?.result).toEqual({});
+    const slowResult = byId.get(201)?.result as { isError?: boolean; content: Array<{ text: string }> };
+    expect(slowResult.isError).toBeUndefined();
+    const slowPayload = JSON.parse(slowResult.content[0]?.text ?? "{}") as Record<string, unknown>;
+    expect(slowPayload.connected).toBe(true);
+    expect(slowPayload.ok).toBe(true);
+    expect(client.getConnectedPortPath()).toBeNull();
+  });
+
+  it("handles concurrent stop() calls and stdout EPIPE stream errors without crashing", async () => {
+    const virtualDevice = new VirtualOwoTerminal({ nowMs: () => 9000 });
+    const { provider } = createVirtualTransportProvider(
+      new Map([["/dev/cu.usbmodemOWO1", virtualDevice]]),
+      [{ path: "/dev/cu.usbmodemOWO1", vendorId: "303a", productId: "4001" }],
+    );
+    const client = new OwoTerminalClient(provider, { responseTimeoutMs: 500 });
+    const { stdout, stderr, server, waitUntilStopped } = createPipedStdioHarness(client);
+    let stderrText = "";
+    stderr.on("data", (chunk: Buffer) => {
+      stderrText += chunk.toString("utf8");
+    });
+
+    server.start();
+    stdout.emit("error", new Error("EPIPE: broken pipe"));
+    await Promise.all([waitUntilStopped(), server.stop(), server.stop()]);
+    expect(stderrText).toContain('"event":"stdout_stream_error"');
+    expect(stderrText).toContain('"event":"server_stopped"');
+  });
+
+  it("preserves device NACK responses with connected: true through CobsWireClient delegation", async () => {
+    const virtualDevice = new VirtualOwoTerminal({ nowMs: () => 8000, audioRailReady: false });
+    const { provider } = createVirtualTransportProvider(
+      new Map([["/dev/cu.usbmodemOWO1", virtualDevice]]),
+      [{ path: "/dev/cu.usbmodemOWO1", vendorId: "303a", productId: "4001" }],
+    );
+    const client = new OwoTerminalClient(provider, { responseTimeoutMs: 500 });
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    const server = new McpStdioServer({ client, input: stdin, output: stdout, errorOutput: stderr });
+    server.start();
+
+    const nackResp = await sendRpcAndReadResponse(stdin, stdout, {
+      jsonrpc: "2.0",
+      id: 301,
+      method: "tools/call",
+      params: { name: "play_foley", arguments: { clip_id: "click_confirm" } },
+    });
+    const result = nackResp.result as { isError?: boolean; content: Array<{ text: string }> };
+    expect(result.isError).toBe(true);
+    const body = JSON.parse(result.content[0]?.text ?? "{}") as Record<string, unknown>;
+    expect(body.connected).toBe(true);
+    expect(body.ok).toBe(false);
+    expect(body.code).toBe(OWO_ERROR_CODE.ERR_AUDIO_NOT_READY);
+
+    await server.stop();
   });
 });
