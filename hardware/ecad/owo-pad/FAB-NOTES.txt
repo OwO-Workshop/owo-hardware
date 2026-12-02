@@ -1,0 +1,20 @@
+OwO Pad 2x1 Rev A — PCBWay 4-Layer PCB & PCBA Fabrication Notes
+===============================================================
+Board Dimensions     : 72.00 x 34.50 mm (R1.20 mm corners), seated at Z = 7.30-8.90 mm
+Layer Count / Stack  : 4-Layer FR-4 TG150+, 1.60 mm +/- 10%, PCBWay Standard 1x7628
+                       L1 Top (1 oz) | L2 Solid GND (0.5 oz) | L3 Power+GND (0.5 oz) | L4 Bot (1 oz)
+Impedance Control    : 90 Ohm +/- 10% USB 2.0 Differential Pairs on L1 (0.24 mm W / 0.15 mm S)
+Aesthetic Finish     : BLACK & GOLD
+  - Solder Mask      : Matte Black LPI (both sides)
+  - Surface Finish   : ENIG 2U" Immersion Gold (2 micro-inch Au over Ni)
+  - Silkscreen       : Crisp White LPI
+Fine-Pitch & Mask    : Gang-opened tStop windows on 0.40 mm pitch RP2040 & TS3USB221ARSER
+                       (Matte Black LPI minimum solder mask dam >= 0.127 mm)
+SMT Stencil          : 0.10 mm electropolished laser-cut stainless steel stencil
+                       55-60% windowpane paste on RP2040 QFN-56 EPAD over 3x3 tented 0.30 mm vias
+Dual-Side SMT Notes  : TOP = U1-U8, Y1, J1, J2, D4-D7 (underglow -Z), R1-R15, C23-C24, C32-C35
+                       BOTTOM = SW1-SW3 (Kailh CPG151101S11), D1-D3 (per-key +Z), C1-C8/C10-C22/C25-C31/C36-C39, TP1-TP5 (DNP)
+Milling Cutouts      : 7x 3.60 x 3.20 mm (R0.40) NPTH SK6812MINI-E cutouts + 4x plated J1 USB4105 slots
+Companion Plate      : Order switch-plate/gerbers/ as 2-layer 1.50 mm FR-4 Matte Black + ENIG 2U"
+Live Fusion Signoff  : ERC = 0 errors (54 benign code-104 supply warnings); DRC = 0 real board errors, 0 airwires (4 footprint-internal J1 GCT boss-hole notes).
+Manufacturing Freeze : Final Gerber/CPL production release gated on physical caliper checks in #22.

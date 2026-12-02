@@ -1,0 +1,119 @@
+<?xml version='1.0' encoding='utf-8'?>
+<eagle version="9.6.2">
+  <drawing>
+    <settings>
+      <setting alwaysvectorfont="yes" />
+      <setting verticaltext="up" />
+    </settings>
+    <grid distance="0.1" unitdist="mm" unit="mm" style="lines" multiple="1" display="yes" />
+    <layers>
+      <layer number="1" name="Top" color="4" fill="1" visible="yes" active="yes" />
+      <layer number="2" name="Route2" color="16" fill="1" visible="yes" active="yes" />
+      <layer number="15" name="Route15" color="23" fill="1" visible="yes" active="yes" />
+      <layer number="16" name="Bottom" color="1" fill="1" visible="yes" active="yes" />
+      <layer number="17" name="Pads" color="2" fill="1" visible="yes" active="yes" />
+      <layer number="18" name="Vias" color="2" fill="1" visible="yes" active="yes" />
+      <layer number="19" name="Unrouted" color="6" fill="1" visible="yes" active="yes" />
+      <layer number="20" name="Dimension" color="24" fill="1" visible="yes" active="yes" />
+      <layer number="21" name="tPlace" color="7" fill="1" visible="yes" active="yes" />
+      <layer number="22" name="bPlace" color="7" fill="1" visible="yes" active="yes" />
+      <layer number="23" name="tOrigins" color="15" fill="1" visible="yes" active="yes" />
+      <layer number="24" name="bOrigins" color="15" fill="1" visible="yes" active="yes" />
+      <layer number="25" name="tNames" color="7" fill="1" visible="yes" active="yes" />
+      <layer number="26" name="bNames" color="7" fill="1" visible="yes" active="yes" />
+      <layer number="27" name="tValues" color="7" fill="1" visible="yes" active="yes" />
+      <layer number="28" name="bValues" color="7" fill="1" visible="yes" active="yes" />
+      <layer number="29" name="tStop" color="7" fill="3" visible="yes" active="yes" />
+      <layer number="30" name="bStop" color="7" fill="6" visible="yes" active="yes" />
+      <layer number="31" name="tCream" color="7" fill="4" visible="yes" active="yes" />
+      <layer number="32" name="bCream" color="7" fill="5" visible="yes" active="yes" />
+      <layer number="35" name="tGlue" color="7" fill="4" visible="yes" active="yes" />
+      <layer number="36" name="bGlue" color="7" fill="5" visible="yes" active="yes" />
+      <layer number="39" name="tKeepout" color="4" fill="11" visible="yes" active="yes" />
+      <layer number="40" name="bKeepout" color="1" fill="11" visible="yes" active="yes" />
+      <layer number="41" name="tRestrict" color="4" fill="10" visible="yes" active="yes" />
+      <layer number="42" name="bRestrict" color="1" fill="10" visible="yes" active="yes" />
+      <layer number="43" name="vRestrict" color="2" fill="10" visible="yes" active="yes" />
+      <layer number="44" name="Drills" color="7" fill="1" visible="yes" active="yes" />
+      <layer number="45" name="Holes" color="7" fill="1" visible="yes" active="yes" />
+      <layer number="46" name="Milling" color="3" fill="1" visible="yes" active="yes" />
+      <layer number="48" name="Document" color="7" fill="1" visible="yes" active="yes" />
+      <layer number="49" name="Reference" color="7" fill="1" visible="yes" active="yes" />
+      <layer number="51" name="tDocu" color="7" fill="1" visible="yes" active="yes" />
+      <layer number="52" name="bDocu" color="7" fill="1" visible="yes" active="yes" />
+      <layer number="91" name="Nets" color="2" fill="1" visible="yes" active="yes" />
+      <layer number="92" name="Busses" color="1" fill="1" visible="yes" active="yes" />
+      <layer number="93" name="Pins" color="2" fill="1" visible="yes" active="yes" />
+      <layer number="94" name="Symbols" color="4" fill="1" visible="yes" active="yes" />
+      <layer number="95" name="Names" color="7" fill="1" visible="yes" active="yes" />
+      <layer number="96" name="Values" color="7" fill="1" visible="yes" active="yes" />
+      <layer number="97" name="Info" color="7" fill="1" visible="yes" active="yes" />
+      <layer number="98" name="Guide" color="6" fill="1" visible="yes" active="yes" />
+    </layers>
+    <board>
+      <plain>
+        <wire x1="1" y1="0" x2="70.6" y2="0" width="0.1" layer="20" />
+        <wire x1="70.6" y1="0" x2="71.6" y2="1" width="0.1" layer="20" curve="90" />
+        <wire x1="71.6" y1="1" x2="71.6" y2="23.4" width="0.1" layer="20" />
+        <wire x1="71.6" y1="23.4" x2="70.6" y2="24.4" width="0.1" layer="20" curve="90" />
+        <wire x1="70.6" y1="24.4" x2="1" y2="24.4" width="0.1" layer="20" />
+        <wire x1="1" y1="24.4" x2="0" y2="23.4" width="0.1" layer="20" curve="90" />
+        <wire x1="0" y1="23.4" x2="0" y2="1" width="0.1" layer="20" />
+        <wire x1="0" y1="1" x2="1" y2="0" width="0.1" layer="20" curve="90" />
+        <wire x1="10.25" y1="5.9" x2="23.25" y2="5.9" width="0.1" layer="46" />
+        <wire x1="23.25" y1="5.9" x2="23.75" y2="6.4" width="0.1" layer="46" curve="90" />
+        <wire x1="23.75" y1="6.4" x2="23.75" y2="19.4" width="0.1" layer="46" />
+        <wire x1="23.75" y1="19.4" x2="23.25" y2="19.9" width="0.1" layer="46" curve="90" />
+        <wire x1="23.25" y1="19.9" x2="10.25" y2="19.9" width="0.1" layer="46" />
+        <wire x1="10.25" y1="19.9" x2="9.75" y2="19.4" width="0.1" layer="46" curve="90" />
+        <wire x1="9.75" y1="19.4" x2="9.75" y2="6.4" width="0.1" layer="46" />
+        <wire x1="9.75" y1="6.4" x2="10.25" y2="5.9" width="0.1" layer="46" curve="90" />
+        <wire x1="29.3" y1="5.9" x2="42.3" y2="5.9" width="0.1" layer="46" />
+        <wire x1="42.3" y1="5.9" x2="42.8" y2="6.4" width="0.1" layer="46" curve="90" />
+        <wire x1="42.8" y1="6.4" x2="42.8" y2="19.4" width="0.1" layer="46" />
+        <wire x1="42.8" y1="19.4" x2="42.3" y2="19.9" width="0.1" layer="46" curve="90" />
+        <wire x1="42.3" y1="19.9" x2="29.3" y2="19.9" width="0.1" layer="46" />
+        <wire x1="29.3" y1="19.9" x2="28.8" y2="19.4" width="0.1" layer="46" curve="90" />
+        <wire x1="28.8" y1="19.4" x2="28.8" y2="6.4" width="0.1" layer="46" />
+        <wire x1="28.8" y1="6.4" x2="29.3" y2="5.9" width="0.1" layer="46" curve="90" />
+        <wire x1="48.35" y1="5.9" x2="61.35" y2="5.9" width="0.1" layer="46" />
+        <wire x1="61.35" y1="5.9" x2="61.85" y2="6.4" width="0.1" layer="46" curve="90" />
+        <wire x1="61.85" y1="6.4" x2="61.85" y2="19.4" width="0.1" layer="46" />
+        <wire x1="61.85" y1="19.4" x2="61.35" y2="19.9" width="0.1" layer="46" curve="90" />
+        <wire x1="61.35" y1="19.9" x2="48.35" y2="19.9" width="0.1" layer="46" />
+        <wire x1="48.35" y1="19.9" x2="47.85" y2="19.4" width="0.1" layer="46" curve="90" />
+        <wire x1="47.85" y1="19.4" x2="47.85" y2="6.4" width="0.1" layer="46" />
+        <wire x1="47.85" y1="6.4" x2="48.35" y2="5.9" width="0.1" layer="46" curve="90" />
+        <hole x="2.8" y="2.2" drill="2.3" />
+        <circle x="2.8" y="2.2" radius="1.85" width="0.45" layer="1" />
+        <circle x="2.8" y="2.2" radius="1.85" width="0.55" layer="29" />
+        <circle x="2.8" y="2.2" radius="1.85" width="0.45" layer="16" />
+        <circle x="2.8" y="2.2" radius="1.85" width="0.55" layer="30" />
+        <hole x="68.8" y="2.2" drill="2.3" />
+        <circle x="68.8" y="2.2" radius="1.85" width="0.45" layer="1" />
+        <circle x="68.8" y="2.2" radius="1.85" width="0.55" layer="29" />
+        <circle x="68.8" y="2.2" radius="1.85" width="0.45" layer="16" />
+        <circle x="68.8" y="2.2" radius="1.85" width="0.55" layer="30" />
+        <hole x="2.8" y="22.4" drill="2.3" />
+        <circle x="2.8" y="22.4" radius="1.85" width="0.45" layer="1" />
+        <circle x="2.8" y="22.4" radius="1.85" width="0.55" layer="29" />
+        <circle x="2.8" y="22.4" radius="1.85" width="0.45" layer="16" />
+        <circle x="2.8" y="22.4" radius="1.85" width="0.55" layer="30" />
+        <hole x="68.8" y="22.4" drill="2.3" />
+        <circle x="68.8" y="22.4" radius="1.85" width="0.45" layer="1" />
+        <circle x="68.8" y="22.4" radius="1.85" width="0.55" layer="29" />
+        <circle x="68.8" y="22.4" radius="1.85" width="0.45" layer="16" />
+        <circle x="68.8" y="22.4" radius="1.85" width="0.55" layer="30" />
+        <text x="35.8" y="2.0" size="1.0" layer="21" ratio="15" align="center">OwO PAD 1.5mm FR-4 SWITCH PLATE | MATTE BLACK + ENIG 2U"</text>
+      </plain>
+      <libraries />
+      <attributes />
+      <variantdefs />
+      <classes>
+        <class number="0" name="default" width="0.2" drill="0.3" />
+      </classes>
+      <elements />
+      <signals />
+    </board>
+  </drawing>
+</eagle>
