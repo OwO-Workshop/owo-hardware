@@ -11,7 +11,8 @@ menu "OwO Terminal Hardware Configuration"
             bool "OwO Terminal S1-Audio (V3) Single Motherboard"
             help
                 Production V3 board: native SPI2 IO MUX QSPI, GPIO8 reset,
-                GPIO17/18 display rail sequencing, GPIO4 RGB, GPIO5 Hall dock,
+                GPIO17/18 display rail sequencing, GPIO4 RGB,
+                GPIO5/1/2 ADR-0012 resistive POGO_DOCK_ID & Port 4 TPS2553 power/fault,
                 GPIO6/7/15/16 MAX98357A I2S, GPIO38 3rd TPS2553DBVR audio soft-start.
 
         config OWO_BOARD_WAVESHARE_241

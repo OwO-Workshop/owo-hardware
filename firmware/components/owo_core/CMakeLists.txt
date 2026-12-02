@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS
         "src/owo_error.c"
+        "src/owo_pogo_dock.c"
         "src/owo_cobs_crc.c"
         "src/owo_audio_dsp.c"
         "src/owo_rgb_budget.c"

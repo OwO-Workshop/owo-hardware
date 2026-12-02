@@ -66,6 +66,7 @@ extern owo_test_stats_t g_owo_test_stats;
     } while (0)
 
 void run_pins_tests(void);
+void run_pogo_dock_tests(void);
 void run_cobs_crc_tests(void);
 void run_audio_dsp_tests(void);
 void run_rgb_budget_tests(void);

@@ -6,6 +6,7 @@ owo_test_stats_t g_owo_test_stats = {0, 0};
 int main(void) {
     printf("Running OwO Terminal host tests [%s]...\n", OWO_BOARD_NAME);
     run_pins_tests();
+    run_pogo_dock_tests();
     run_cobs_crc_tests();
     run_audio_dsp_tests();
     run_rgb_budget_tests();

@@ -115,6 +115,12 @@ owo_error_t owo_protocol_maybe_emit_telemetry(
     size_t *wire_event_length_out,
     bool *emitted_out);
 
+/**
+ * Requests an immediate `telemetry.state` emission on the next `owo_protocol_maybe_emit_telemetry`
+ * call (e.g. on ADR-0012 dock/undock transition), bypassing the periodic throttle while subscribed.
+ */
+void owo_protocol_request_immediate_telemetry(owo_protocol_engine_t *engine);
+
 /** Resets streaming RX accumulator and unsubscribes telemetry (e.g. on USB CDC disconnect). */
 void owo_protocol_on_disconnect(owo_protocol_engine_t *engine);
 

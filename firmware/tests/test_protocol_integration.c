@@ -1,5 +1,6 @@
 #include "test_framework.h"
 #include "owo_pins.h"
+#include "owo_pogo_dock.h"
 #include "owo_protocol.h"
 
 typedef struct {
@@ -421,9 +422,72 @@ static bool test_config_wifi_assets_multichunk_wav_and_anim(void) {
     return true;
 }
 
+static bool test_pogo_dock_transition_emits_immediate_telemetry_state(void) {
+    owo_protocol_engine_t eng;
+    sim_env_t env;
+    OWO_ASSERT(init_sim_engine(&eng, &env));
+
+    owo_pogo_dock_state_t dock;
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_pogo_dock_init(&dock, true));
+    env.pad_docked = owo_pogo_dock_is_pad_docked(&dock);
+
+    /* Subscribe telemetry at 1 Hz (1000 ms period) and emit initial undocked frame at t=0. */
+    char resp[512];
+    uint16_t rseq = 0;
+    OWO_ASSERT(send_json_command(&eng, 60u, "{\"cmd\":\"telemetry.subscribe\",\"enabled\":true,\"rate_hz\":1}", resp, sizeof(resp), &rseq));
+
+    uint8_t evt_wire[1024];
+    uint8_t evt_raw[1024];
+    owo_frame_view_t evt_view;
+    char evt_json[1024];
+    size_t evt_len = 0;
+    bool emitted = false;
+
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_protocol_maybe_emit_telemetry(&eng, 0u, evt_wire, sizeof(evt_wire), &evt_len, &emitted));
+    OWO_ASSERT(emitted);
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_frame_unpack_wire(evt_wire, evt_len - 1u, evt_raw, sizeof(evt_raw), &evt_view));
+    OWO_ASSERT(evt_view.payload_length < sizeof(evt_json));
+    memcpy(evt_json, evt_view.payload, evt_view.payload_length);
+    evt_json[evt_view.payload_length] = '\0';
+    OWO_ASSERT_CONTAINS(evt_json, "\"pad_docked\":false");
+
+    /* Valid OwO Pad docks across 25 ms (still well inside 1000 ms telemetry throttle window). */
+    bool transitioned = false;
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_pogo_dock_step(&dock, 1650u, true, 10u, &transitioned));
+    OWO_ASSERT(!transitioned);
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_pogo_dock_step(&dock, 1650u, true, 35u, &transitioned));
+    OWO_ASSERT(transitioned);
+    env.pad_docked = owo_pogo_dock_is_pad_docked(&dock);
+    owo_protocol_request_immediate_telemetry(&eng);
+
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_protocol_maybe_emit_telemetry(&eng, 35u, evt_wire, sizeof(evt_wire), &evt_len, &emitted));
+    OWO_ASSERT(emitted);
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_frame_unpack_wire(evt_wire, evt_len - 1u, evt_raw, sizeof(evt_raw), &evt_view));
+    OWO_ASSERT(evt_view.payload_length < sizeof(evt_json));
+    memcpy(evt_json, evt_view.payload, evt_view.payload_length);
+    evt_json[evt_view.payload_length] = '\0';
+    OWO_ASSERT_CONTAINS(evt_json, "\"pad_docked\":true");
+
+    /* Port 4 overcurrent fault drops power & triggers immediate pad_docked=false telemetry. */
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_pogo_dock_step(&dock, 1650u, false, 40u, &transitioned));
+    OWO_ASSERT(transitioned);
+    env.pad_docked = owo_pogo_dock_is_pad_docked(&dock);
+    owo_protocol_request_immediate_telemetry(&eng);
+
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_protocol_maybe_emit_telemetry(&eng, 40u, evt_wire, sizeof(evt_wire), &evt_len, &emitted));
+    OWO_ASSERT(emitted);
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_frame_unpack_wire(evt_wire, evt_len - 1u, evt_raw, sizeof(evt_raw), &evt_view));
+    OWO_ASSERT(evt_view.payload_length < sizeof(evt_json));
+    memcpy(evt_json, evt_view.payload, evt_view.payload_length);
+    evt_json[evt_view.payload_length] = '\0';
+    OWO_ASSERT_CONTAINS(evt_json, "\"pad_docked\":false");
+    return true;
+}
+
 void run_protocol_integration_tests(void) {
     OWO_RUN_TEST(test_hello_info_avatar_foley_rgb_and_card_flow);
     OWO_RUN_TEST(test_binary_frame_push_telemetry_throttle_and_factory_wipe);
     OWO_RUN_TEST(test_json_hardening_and_corrupt_oversized_resync);
     OWO_RUN_TEST(test_config_wifi_assets_multichunk_wav_and_anim);
+    OWO_RUN_TEST(test_pogo_dock_transition_emits_immediate_telemetry_state);
 }
