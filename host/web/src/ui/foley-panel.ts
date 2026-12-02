@@ -10,9 +10,9 @@ const MAX_WAV_ASSET_ID_LENGTH = 48;
 const DEFAULT_WAV_ASSET_ID = "custom_clip";
 
 /**
- * Produces a valid protocol asset ID ([a-zA-Z0-9_-], 1..48 chars) from either an explicit
- * input value or a WAV filename, falling back to `custom_clip` when non-ASCII filenames
- * (e.g. emoji) sanitize to empty or punctuation-only strings.
+ * Resolves a WAV clip asset ID: preserves non-empty user input (up to 48 chars, validated
+ * upstream by `isValidAssetId`) or derives a safe `[a-zA-Z0-9_-]` ID from the filename,
+ * falling back to `custom_clip` when non-ASCII filenames (e.g. emoji) sanitize to empty.
  */
 export function sanitizeWavAssetId(
   rawInput: string,
@@ -108,11 +108,22 @@ export function mountFoleyPanel(deps: {
       return;
     }
     const assetId = sanitizeWavAssetId(requireElement<HTMLInputElement>("wav-asset-id").value, file.name);
-    void file.arrayBuffer().then((buf) => handleWavUpload(assetId, new Uint8Array(buf)));
+    void file
+      .arrayBuffer()
+      .then((buf) => handleWavUpload(assetId, new Uint8Array(buf)))
+      .catch((readError: unknown) => {
+        const message = readError instanceof Error ? readError.message : String(readError);
+        requireElement<HTMLParagraphElement>("wav-upload-status").textContent = `File read failed: ${message}`;
+        showToast(`Could not read WAV file: ${message}`, true);
+      });
   });
 
   requireElement<HTMLButtonElement>("generate-sample-wav-btn").addEventListener("click", () => {
-    const sampleId = requireElement<HTMLInputElement>("wav-asset-id").value.trim() || "synth_bell";
+    const sampleId = sanitizeWavAssetId(
+      requireElement<HTMLInputElement>("wav-asset-id").value,
+      "synth_bell.wav",
+      "synth_bell",
+    );
     const wav = synthesizeMonoPcm16Wav(24000, 0.22, 920);
     void handleWavUpload(sampleId, wav);
   });

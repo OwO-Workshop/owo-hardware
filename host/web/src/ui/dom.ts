@@ -1,3 +1,6 @@
+/** Auto-dismiss lifetime for transient status/error toasts (ms). */
+const TOAST_DURATION_MS = 3200;
+
 export function requireElement<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
   if (!el) {
@@ -7,7 +10,14 @@ export function requireElement<T extends HTMLElement>(id: string): T {
 }
 
 export function setInputValueIfUnfocused(input: HTMLInputElement, nextValue: string): void {
-  if (document.activeElement !== input && input.value !== nextValue) {
+  if (document.activeElement === input) {
+    return;
+  }
+  const unchanged =
+    input.type === "color"
+      ? input.value.toLowerCase() === nextValue.toLowerCase()
+      : input.value === nextValue;
+  if (!unchanged) {
     input.value = nextValue;
   }
 }
@@ -20,7 +30,7 @@ export function showToast(message: string, isError: boolean = false): void {
   region.appendChild(item);
   setTimeout(() => {
     item.remove();
-  }, 3200);
+  }, TOAST_DURATION_MS);
 }
 
 export function reportIfFailed(result: {

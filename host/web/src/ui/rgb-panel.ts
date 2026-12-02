@@ -18,28 +18,6 @@ export function mountRgbPanel(deps: {
   const { terminalController, onSyncPadRgb } = deps;
   const rgbModeButtons = new Map<OwoRgbMode, HTMLButtonElement>();
 
-  const modeGrid = requireElement<HTMLDivElement>("rgb-mode-grid");
-  modeGrid.innerHTML = "";
-  for (const mode of OWO_RGB_MODES) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "tile-btn";
-    btn.textContent = mode.replace("_", " ");
-    btn.addEventListener("click", () => {
-      const state = terminalController.getState();
-      void terminalController
-        .setAmbientRgb({
-          mode,
-          color: state.rgbColor,
-          brightness: state.rgbBrightness,
-          speed: state.rgbSpeed,
-        })
-        .then(reportIfFailed);
-    });
-    rgbModeButtons.set(mode, btn);
-    modeGrid.appendChild(btn);
-  }
-
   const applyRgbFromInputs = (): void => {
     const state = terminalController.getState();
     const color = requireElement<HTMLInputElement>("rgb-color").value;
@@ -54,6 +32,29 @@ export function mountRgbPanel(deps: {
     applyRgbFromInputs,
     RGB_SLIDER_THROTTLE_INTERVAL_MS,
   );
+
+  const modeGrid = requireElement<HTMLDivElement>("rgb-mode-grid");
+  modeGrid.innerHTML = "";
+  for (const mode of OWO_RGB_MODES) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "tile-btn";
+    btn.textContent = mode.replace("_", " ");
+    btn.addEventListener("click", () => {
+      throttledApplyRgb.cancel();
+      const state = terminalController.getState();
+      void terminalController
+        .setAmbientRgb({
+          mode,
+          color: state.rgbColor,
+          brightness: state.rgbBrightness,
+          speed: state.rgbSpeed,
+        })
+        .then(reportIfFailed);
+    });
+    rgbModeButtons.set(mode, btn);
+    modeGrid.appendChild(btn);
+  }
 
   const rgbColorInput = requireElement<HTMLInputElement>("rgb-color");
   rgbColorInput.addEventListener("input", () => {
@@ -97,6 +98,7 @@ export function mountRgbPanel(deps: {
   });
 
   requireElement<HTMLInputElement>("rgb-cap-ma").addEventListener("change", (event) => {
+    throttledApplyRgb.cancel();
     const capMa = Number((event.target as HTMLInputElement).value);
     void terminalController.updateConfig({ rgbCapMa: capMa }).then((res) => {
       if (!res.ok) {
@@ -109,6 +111,10 @@ export function mountRgbPanel(deps: {
 
   requireElement<HTMLButtonElement>("sync-pad-rgb-btn").addEventListener("click", onSyncPadRgb);
 
+  const hexInput = requireElement<HTMLInputElement>("rgb-hex-input");
+  const brightnessReadout = requireElement<HTMLSpanElement>("rgb-brightness-val");
+  const speedReadout = requireElement<HTMLSpanElement>("rgb-speed-val");
+
   return {
     render(state: TerminalUiState): void {
       for (const [mode, btn] of rgbModeButtons.entries()) {
@@ -116,11 +122,17 @@ export function mountRgbPanel(deps: {
       }
 
       setInputValueIfUnfocused(rgbColorInput, state.rgbColor);
-      setInputValueIfUnfocused(requireElement<HTMLInputElement>("rgb-hex-input"), state.rgbColor);
+      if (document.activeElement !== rgbColorInput) {
+        setInputValueIfUnfocused(hexInput, state.rgbColor);
+      }
       setInputValueIfUnfocused(rgbBrightnessInput, String(state.rgbBrightness));
-      requireElement<HTMLSpanElement>("rgb-brightness-val").textContent = `${state.rgbBrightness}%`;
+      if (document.activeElement !== rgbBrightnessInput) {
+        brightnessReadout.textContent = `${state.rgbBrightness}%`;
+      }
       setInputValueIfUnfocused(rgbSpeedInput, String(state.rgbSpeed));
-      requireElement<HTMLSpanElement>("rgb-speed-val").textContent = `${state.rgbSpeed}%`;
+      if (document.activeElement !== rgbSpeedInput) {
+        speedReadout.textContent = `${state.rgbSpeed}%`;
+      }
       setInputValueIfUnfocused(requireElement<HTMLInputElement>("rgb-cap-ma"), String(state.rgbCapMa));
       requireElement<HTMLSpanElement>("rgb-cap-ma-val").textContent = `${state.rgbCapMa} mA`;
 

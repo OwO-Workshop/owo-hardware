@@ -1,7 +1,10 @@
 export interface ThrottledInvoker {
   trigger(): void;
-  flush(): void;
   cancel(): void;
+}
+
+function defaultMonotonicNowMs(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
 }
 
 /**
@@ -12,8 +15,9 @@ export interface ThrottledInvoker {
 export function createLeadingTrailingThrottle(
   callback: () => void,
   intervalMs: number,
-  nowMs: () => number = () => Date.now(),
+  nowMs: () => number = defaultMonotonicNowMs,
 ): ThrottledInvoker {
+  const safeIntervalMs = Number.isFinite(intervalMs) && intervalMs > 0 ? intervalMs : 0;
   let lastInvokeMs = -Infinity;
   let pendingTimer: ReturnType<typeof setTimeout> | null = null;
   let hasTrailingCall = false;
@@ -28,28 +32,19 @@ export function createLeadingTrailingThrottle(
     trigger(): void {
       const now = nowMs();
       const elapsed = now - lastInvokeMs;
-      if (elapsed >= intervalMs && pendingTimer === null) {
+      if (elapsed >= safeIntervalMs && pendingTimer === null) {
         invokeNow();
         return;
       }
       hasTrailingCall = true;
       if (pendingTimer === null) {
-        const remainingMs = Math.max(0, intervalMs - elapsed);
+        const remainingMs = Math.max(0, Math.min(safeIntervalMs, safeIntervalMs - elapsed));
         pendingTimer = setTimeout(() => {
           pendingTimer = null;
           if (hasTrailingCall) {
             invokeNow();
           }
         }, remainingMs);
-      }
-    },
-    flush(): void {
-      if (pendingTimer !== null) {
-        clearTimeout(pendingTimer);
-        pendingTimer = null;
-      }
-      if (hasTrailingCall) {
-        invokeNow();
       }
     },
     cancel(): void {

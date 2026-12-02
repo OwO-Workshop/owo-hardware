@@ -160,6 +160,15 @@ export class OwODigitalTwinScene {
     });
     this.resizeObserver.observe(container);
 
+    // Re-draw static Status Cards once async web fonts finish loading so crisp font metrics apply.
+    if (typeof document !== "undefined" && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!this.disposed) {
+          this.amoledFrameScheduler.reset();
+        }
+      });
+    }
+
     this.animate();
   }
 
@@ -188,11 +197,18 @@ export class OwODigitalTwinScene {
     window.removeEventListener("pointerup", this.handlePointerUp);
     window.removeEventListener("pointercancel", this.handlePointerUp);
     this.controls.dispose();
+    const disposedGeometries = new Set<THREE.BufferGeometry>();
+    const disposedMaterials = new Set<THREE.Material>();
     this.scene.traverse((object) => {
-      if (object instanceof THREE.Mesh) {
-        object.geometry.dispose();
+      if (object instanceof THREE.Mesh || object instanceof THREE.LineSegments) {
+        if (!disposedGeometries.has(object.geometry)) {
+          disposedGeometries.add(object.geometry);
+          object.geometry.dispose();
+        }
         const materials = Array.isArray(object.material) ? object.material : [object.material];
         for (const material of materials) {
+          if (disposedMaterials.has(material)) continue;
+          disposedMaterials.add(material);
           if ("map" in material && material.map instanceof THREE.Texture) {
             material.map.dispose();
           }
@@ -221,6 +237,34 @@ export class OwODigitalTwinScene {
       roughness: 0.34,
       metalness: 0.88,
     });
+  }
+
+  /** Adds a shared-geometry 5-pin gold contact strip (ADR-0012, Z_pogo = 10.17 mm, 2.54 mm pitch). */
+  private addPogoContactStrip(
+    group: THREE.Group,
+    params: {
+      readonly pinCount: number;
+      readonly pitchMm: number;
+      readonly centerZMm: number;
+      readonly radius: number;
+      readonly depth: number;
+      readonly posZ: number;
+    },
+  ): void {
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: "#e6c373",
+      roughness: 0.22,
+      metalness: 0.95,
+    });
+    const pinGeo = new THREE.CylinderGeometry(params.radius, params.radius, params.depth, 12);
+    const halfSpan = (params.pinCount - 1) / 2;
+    for (let pin = 0; pin < params.pinCount; pin += 1) {
+      const pinX = (pin - halfSpan) * params.pitchMm * MM_TO_UNITS;
+      const contact = new THREE.Mesh(pinGeo, goldMat);
+      contact.rotation.x = Math.PI / 2;
+      contact.position.set(pinX, params.centerZMm * MM_TO_UNITS, params.posZ);
+      group.add(contact);
+    }
   }
 
   private buildStudioLightingAndDesk(): void {
@@ -447,19 +491,14 @@ export class OwODigitalTwinScene {
     }
 
     // 9. Front 5-pin resistive POGO_DOCK_ID Magnetic Pogo Dock pins at Z_pogo = 10.17 mm (ADR-0012; visible when Pad is detached)
-    const goldPinMat = new THREE.MeshStandardMaterial({
-      color: "#e6c373",
-      roughness: 0.22,
-      metalness: 0.95,
+    this.addPogoContactStrip(group, {
+      pinCount: t.pogoPinCount,
+      pitchMm: t.pogoPitchMm,
+      centerZMm: t.pogoCenterZ,
+      radius: 0.055,
+      depth: 0.18,
+      posZ: 0.06,
     });
-    const halfPinSpan = (t.pogoPinCount - 1) / 2;
-    for (let pin = 0; pin < t.pogoPinCount; pin += 1) {
-      const pinX = (pin - halfPinSpan) * t.pogoPitchMm * MM_TO_UNITS;
-      const pogo = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.18, 12), goldPinMat);
-      pogo.rotation.x = Math.PI / 2;
-      pogo.position.set(pinX, t.pogoCenterZ * MM_TO_UNITS, 0.06);
-      group.add(pogo);
-    }
 
     this.scene.add(group);
   }
@@ -548,7 +587,7 @@ export class OwODigitalTwinScene {
       // Tapered XDA profile frustum (4-sided cylinder rotated 45 deg gives crisp chamfered square keycap)
       const capGeo = new THREE.CylinderGeometry(0.95, 1.18, 0.82, 4);
       capGeo.rotateY(Math.PI / 4);
-      const capMesh = new THREE.Mesh(capGeo, keycapMat.clone());
+      const capMesh = new THREE.Mesh(capGeo, keycapMat);
       capMesh.position.set(keyX, capBaseY, keyZ);
       capMesh.castShadow = true;
       capMesh.receiveShadow = true;
@@ -567,19 +606,14 @@ export class OwODigitalTwinScene {
     group.add(padUsb);
 
     // 8. Rear 5-pin flat gold target pads (Mill-Max 399-10-105) at Z_pogo = 10.17 mm (ADR-0012)
-    const targetMat = new THREE.MeshStandardMaterial({
-      color: "#e6c373",
-      roughness: 0.22,
-      metalness: 0.95,
+    this.addPogoContactStrip(group, {
+      pinCount: p.pogoPinCount,
+      pitchMm: p.pogoPitchMm,
+      centerZMm: p.pogoCenterZ,
+      radius: 0.065,
+      depth: 0.04,
+      posZ: -0.01,
     });
-    const halfPadPinSpan = (p.pogoPinCount - 1) / 2;
-    for (let pin = 0; pin < p.pogoPinCount; pin += 1) {
-      const pinX = (pin - halfPadPinSpan) * p.pogoPitchMm * MM_TO_UNITS;
-      const target = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.04, 12), targetMat);
-      target.rotation.x = Math.PI / 2;
-      target.position.set(pinX, p.pogoCenterZ * MM_TO_UNITS, -0.01);
-      group.add(target);
-    }
 
     return group;
   }

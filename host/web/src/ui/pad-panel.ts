@@ -1,5 +1,6 @@
 import { OWO_PAD_RGB_HARD_MAX_CAP_MA } from "@owo-terminal/protocol";
 import {
+  OWO_PAD_KEY_COUNT,
   OWO_PAD_LAYER_COUNT,
   PAD_COMMON_KEYCODES,
   extractMacroSlotIndex,
@@ -21,6 +22,7 @@ export function mountPadPanel(deps: {
 }): PadPanelController {
   const { padController, onSyncPadRgb } = deps;
   let selectedPadKeyIndex: 0 | 1 | 2 = 0;
+  let lastSelectedKeyAddress = "";
   let lastSelectedPadBindingSignature = "";
 
   const padLayerButtons: HTMLButtonElement[] = [];
@@ -42,7 +44,7 @@ export function mountPadPanel(deps: {
 
   const keysVisual = requireElement<HTMLDivElement>("pad-keys-visual");
   keysVisual.innerHTML = "";
-  for (let index = 0; index < 3; index += 1) {
+  for (let index = 0; index < OWO_PAD_KEY_COUNT; index += 1) {
     const keyIndex = index as 0 | 1 | 2;
     const btn = document.createElement("button");
     btn.type = "button";
@@ -52,6 +54,12 @@ export function mountPadPanel(deps: {
     codeEl.className = "xda-key-code";
     btn.append(labelEl, codeEl);
 
+    btn.addEventListener("click", () => {
+      if (selectedPadKeyIndex !== keyIndex) {
+        selectedPadKeyIndex = keyIndex;
+        render(padController.getState());
+      }
+    });
     btn.addEventListener("pointerdown", () => {
       selectedPadKeyIndex = keyIndex;
       padController.setKeyPressed(keyIndex, true);
@@ -99,15 +107,21 @@ export function mountPadPanel(deps: {
     const label = requireElement<HTMLInputElement>("pad-key-label").value.trim() || `Key ${selectedPadKeyIndex + 1}`;
     const keycode = requireElement<HTMLInputElement>("pad-key-code").value.trim();
     const macroText = requireElement<HTMLInputElement>("pad-key-macro").value;
+    const targetLayer = padController.getState().activeLayer;
+    const targetKey = selectedPadKeyIndex;
     void padController
-      .updateKeyBinding(padController.getState().activeLayer, selectedPadKeyIndex, {
+      .updateKeyBinding(targetLayer, targetKey, {
         label,
         keycode,
         macroText,
       })
       .then((res) => {
-        if (!res.ok) showToast(res.message, true);
-        else showToast(`Saved ${label} (${keycode})`);
+        if (!res.ok) {
+          showToast(res.message, true);
+          return;
+        }
+        const savedKeycode = padController.getState().layers[targetLayer]?.[targetKey]?.keycode ?? keycode;
+        showToast(`Saved ${label} (${savedKeycode})`);
       });
   });
 
@@ -145,12 +159,33 @@ export function mountPadPanel(deps: {
     const effectiveMacroText =
       macroSlot !== null ? (padState.macros[macroSlot] ?? selected?.macroText ?? "") : (selected?.macroText ?? "");
 
-    const bindingSig = `${padState.activeLayer}:${selectedPadKeyIndex}:${selected?.label ?? ""}:${selected?.keycode ?? ""}:${effectiveMacroText}`;
-    if (selected && bindingSig !== lastSelectedPadBindingSignature) {
-      lastSelectedPadBindingSignature = bindingSig;
-      setInputValueIfUnfocused(requireElement<HTMLInputElement>("pad-key-label"), selected.label);
-      setInputValueIfUnfocused(requireElement<HTMLInputElement>("pad-key-code"), selected.keycode);
-      setInputValueIfUnfocused(requireElement<HTMLInputElement>("pad-key-macro"), effectiveMacroText);
+    const keyAddress = `${padState.activeLayer}:${selectedPadKeyIndex}`;
+    const bindingSignature = `${keyAddress}:${selected?.label ?? ""}:${selected?.keycode ?? ""}:${effectiveMacroText}`;
+
+    if (selected) {
+      const labelInput = requireElement<HTMLInputElement>("pad-key-label");
+      const codeInput = requireElement<HTMLInputElement>("pad-key-code");
+      const macroInput = requireElement<HTMLInputElement>("pad-key-macro");
+
+      if (keyAddress !== lastSelectedKeyAddress) {
+        // Switching active key or layer always syncs all three inputs even if one held focus.
+        lastSelectedKeyAddress = keyAddress;
+        lastSelectedPadBindingSignature = bindingSignature;
+        labelInput.value = selected.label;
+        codeInput.value = selected.keycode;
+        macroInput.value = effectiveMacroText;
+      } else if (bindingSignature !== lastSelectedPadBindingSignature) {
+        const anyFocused =
+          document.activeElement === labelInput ||
+          document.activeElement === codeInput ||
+          document.activeElement === macroInput;
+        setInputValueIfUnfocused(labelInput, selected.label);
+        setInputValueIfUnfocused(codeInput, selected.keycode);
+        setInputValueIfUnfocused(macroInput, effectiveMacroText);
+        if (!anyFocused) {
+          lastSelectedPadBindingSignature = bindingSignature;
+        }
+      }
     }
 
     requireElement<HTMLSpanElement>("pad-rgb-readout").textContent =
@@ -161,6 +196,7 @@ export function mountPadPanel(deps: {
     render,
     selectKey(keyIndex: 0 | 1 | 2): void {
       selectedPadKeyIndex = keyIndex;
+      render(padController.getState());
     },
   };
 }

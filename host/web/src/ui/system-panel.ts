@@ -123,12 +123,19 @@ export function mountSystemPanel(deps: {
   requireElement<HTMLInputElement>("firmware-bin-input").addEventListener("change", (event) => {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
-    void file.arrayBuffer().then((buf) => {
-      loadedFirmwareBytes = new Uint8Array(buf);
-      loadedFirmwareLabel = file.name;
-      flashBtn.disabled = false;
-      releaseSummary.textContent = `Loaded local binary ${file.name} (${loadedFirmwareBytes.length} bytes).`;
-    });
+    void file
+      .arrayBuffer()
+      .then((buf) => {
+        loadedFirmwareBytes = new Uint8Array(buf);
+        loadedFirmwareLabel = file.name;
+        flashBtn.disabled = false;
+        releaseSummary.textContent = `Loaded local binary ${file.name} (${loadedFirmwareBytes.length} bytes).`;
+      })
+      .catch((readError: unknown) => {
+        const message = readError instanceof Error ? readError.message : String(readError);
+        releaseSummary.textContent = `Failed to read binary: ${message}`;
+        showToast(`Could not read firmware .bin: ${message}`, true);
+      });
   });
 
   flashBtn.addEventListener("click", () => {

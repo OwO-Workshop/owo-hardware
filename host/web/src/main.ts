@@ -163,6 +163,18 @@ async function bootstrap(): Promise<void> {
   if (!virtualBoot.ok) {
     showToast(virtualBoot.error.message, true);
   }
+
+  window.addEventListener("beforeunload", () => {
+    rgbPanel.dispose();
+    twin.dispose();
+  });
 }
 
-void bootstrap();
+void bootstrap().catch((bootError: unknown) => {
+  const message = bootError instanceof Error ? bootError.message : String(bootError);
+  try {
+    showToast(`OwO Studio failed to initialize: ${message}`, true);
+  } catch {
+    console.error("OwO Studio failed to initialize:", bootError);
+  }
+});

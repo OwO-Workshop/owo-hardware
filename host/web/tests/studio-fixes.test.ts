@@ -9,31 +9,48 @@ import {
   VIALRGB_EFFECT_BREATHING,
   VIALRGB_EFFECT_OFF,
   VIALRGB_EFFECT_SOLID_COLOR,
+  VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER,
+  VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER_SIZE,
   VIA_CMD_DYNAMIC_KEYMAP_MACRO_SET_BUFFER,
   VIA_CMD_DYNAMIC_KEYMAP_SET_KEYCODE,
   VIA_CMD_EEPROM_RESET,
   VIA_CMD_GET_KEYBOARD_VALUE,
   VIA_CMD_LIGHTING_SET_VALUE,
   VIA_KB_VALUE_SWITCH_MATRIX_STATE,
+  VIA_MACRO_BUFFER_MAX_BYTES,
   VIA_MACRO_CHUNK_MAX_BYTES,
   buildViaMacroSetBufferPackets,
   buildViaPollMatrixStatePacket,
   buildVialRgbModePacket,
   buildVialSetKeycodePacket,
+  decodeViaMacroBuffer,
   encodeViaMacroBuffer,
   resolveQmkKeycode,
   type BrowserHidDeviceLike,
 } from "../src/core.js";
-import { createLeadingTrailingThrottle } from "../src/ui/throttle.js";
-import { sanitizeWavAssetId } from "../src/ui/foley-panel.js";
-import { RGB_SLIDER_THROTTLE_INTERVAL_MS, mountRgbPanel } from "../src/ui/rgb-panel.js";
-import { mountPadPanel } from "../src/ui/pad-panel.js";
-import { buildDiagnosticsSummary, mountSystemPanel } from "../src/ui/system-panel.js";
+import { BrowserFoleyPreviewer } from "../src/foley-audio-preview.js";
 import { OwoTerminalController } from "../src/terminal-controller.js";
+import { mountDisplayPanel } from "../src/ui/display-panel.js";
+import { mountFoleyPanel, sanitizeWavAssetId } from "../src/ui/foley-panel.js";
+import { mountPadPanel } from "../src/ui/pad-panel.js";
+import { RGB_SLIDER_THROTTLE_INTERVAL_MS, mountRgbPanel } from "../src/ui/rgb-panel.js";
+import { buildDiagnosticsSummary, mountSystemPanel } from "../src/ui/system-panel.js";
+import { createLeadingTrailingThrottle } from "../src/ui/throttle.js";
 
-function createFakeHidDevice() {
+function createFakeHidDevice(options: { readonly initialMacroEeprom?: Uint8Array } = {}) {
   const sentReports: Uint8Array[] = [];
   const listeners = new Set<(event: { data: DataView }) => void>();
+  const macroEeprom = options.initialMacroEeprom
+    ? options.initialMacroEeprom.slice()
+    : new Uint8Array(128);
+
+  const emitReport = (bytes: Uint8Array): void => {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    for (const listener of listeners) {
+      listener({ data: view });
+    }
+  };
+
   const device: BrowserHidDeviceLike = {
     productName: "OwO Pad Test",
     opened: true,
@@ -44,7 +61,32 @@ function createFakeHidDevice() {
         data instanceof ArrayBuffer
           ? new Uint8Array(data)
           : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-      sentReports.push(view.slice());
+      const copy = view.slice();
+      sentReports.push(copy);
+
+      // Simulate vial-qmk quantum/via.c responses for 0x0D (macro buffer size) and 0x0E (macro buffer read)
+      const cmd = copy[0];
+      if (cmd === VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER_SIZE) {
+        const reply = new Uint8Array(32);
+        reply[0] = VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER_SIZE;
+        reply[1] = (macroEeprom.length >>> 8) & 0xff;
+        reply[2] = macroEeprom.length & 0xff;
+        queueMicrotask(() => emitReport(reply));
+      } else if (cmd === VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER) {
+        const offset = ((copy[1] ?? 0) << 8) | (copy[2] ?? 0);
+        const size = copy[3] ?? 0;
+        const reply = new Uint8Array(32);
+        reply[0] = VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER;
+        reply[1] = (offset >>> 8) & 0xff;
+        reply[2] = offset & 0xff;
+        reply[3] = size;
+        reply.set(macroEeprom.subarray(offset, offset + size), 4);
+        queueMicrotask(() => emitReport(reply));
+      } else if (cmd === VIA_CMD_DYNAMIC_KEYMAP_MACRO_SET_BUFFER) {
+        const offset = ((copy[1] ?? 0) << 8) | (copy[2] ?? 0);
+        const size = copy[3] ?? 0;
+        macroEeprom.set(copy.subarray(4, 4 + size), offset);
+      }
     }),
     addEventListener: (_type, listener) => {
       listeners.add(listener);
@@ -53,13 +95,7 @@ function createFakeHidDevice() {
       listeners.delete(listener);
     },
   };
-  const emitReport = (bytes: Uint8Array): void => {
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    for (const listener of listeners) {
-      listener({ data: view });
-    }
-  };
-  return { device, sentReports, emitReport };
+  return { device, sentReports, emitReport, macroEeprom };
 }
 
 function mockNavigatorHid(device: BrowserHidDeviceLike): () => void {
@@ -87,12 +123,41 @@ describe("Finding #6 — OwO Pad QMK/Vial keycode validation & VIA macro-buffer 
     vi.useRealTimers();
   });
 
-  it("rejects unknown keycodes instead of silently writing 0x0000 (KC_NO)", async () => {
-    expect(resolveQmkKeycode("KC_NOT_A_REAL_KEY").ok).toBe(false);
-    expect(resolveQmkKeycode("").ok).toBe(false);
-    expect(resolveQmkKeycode("0x10000").ok).toBe(false);
-    expect(resolveQmkKeycode("0xZZZZ").ok).toBe(false);
-    expect(resolveQmkKeycode("LCTL(RALT(KC_A))").ok).toBe(false);
+  it("rejects unknown, out-of-range, and malformed keycodes with exact errors and unchanged state", async () => {
+    const unknown = resolveQmkKeycode("KC_NOT_A_REAL_KEY");
+    expect(unknown.ok).toBe(false);
+    if (!unknown.ok) expect(unknown.message).toMatch(/Unknown QMK\/Vial keycode/i);
+
+    const empty = resolveQmkKeycode("");
+    expect(empty.ok).toBe(false);
+    if (!empty.ok) expect(empty.message).toMatch(/cannot be empty/i);
+
+    // Boundary pair: 0xFFFF passes, 0x10000 fails
+    expect(resolveQmkKeycode("0xFFFF")).toEqual({ ok: true, code: 0xffff, normalized: "0xFFFF" });
+    const hexTooLarge = resolveQmkKeycode("0x10000");
+    expect(hexTooLarge.ok).toBe(false);
+    if (!hexTooLarge.ok) expect(hexTooLarge.message).toMatch(/Invalid hex keycode/i);
+
+    const hexBad = resolveQmkKeycode("0xZZZZ");
+    expect(hexBad.ok).toBe(false);
+    if (!hexBad.ok) expect(hexBad.message).toMatch(/Invalid hex keycode/i);
+
+    // Boundary pair: MO(3) passes, MO(4) fails
+    expect(resolveQmkKeycode("MO(3)")).toEqual({ ok: true, code: 0x5223, normalized: "MO(3)" });
+    const badLayer = resolveQmkKeycode("MO(4)");
+    expect(badLayer.ok).toBe(false);
+    if (!badLayer.ok) expect(badLayer.message).toMatch(/out of range/i);
+
+    // Boundary pair: MACRO_15 passes, MACRO_16 fails
+    expect(resolveQmkKeycode("MACRO_15")).toEqual({ ok: true, code: 0x770f, normalized: "MACRO_15" });
+    const badMacro = resolveQmkKeycode("MACRO_16");
+    expect(badMacro.ok).toBe(false);
+    if (!badMacro.ok) expect(badMacro.message).toMatch(/Unknown QMK\/Vial keycode/i);
+
+    // Mixed left+right modifiers rejected
+    const mixedMods = resolveQmkKeycode("LCTL(RALT(KC_A))");
+    expect(mixedMods.ok).toBe(false);
+    if (!mixedMods.ok) expect(mixedMods.message).toMatch(/Cannot combine left and right modifiers/i);
 
     expect(() => buildVialSetKeycodePacket(0, 0, "KC_BOGUS")).toThrow(/Unknown QMK\/Vial keycode/i);
 
@@ -104,11 +169,21 @@ describe("Finding #6 — OwO Pad QMK/Vial keycode validation & VIA macro-buffer 
       macroText: "",
     });
     expect(res.ok).toBe(false);
-    // State must stay completely unchanged on validation failure (PROG-064)
+    if (!res.ok) expect(res.message).toMatch(/Unknown QMK\/Vial keycode/i);
     expect(pad.getState().layers[0]?.[0]).toEqual(before);
+
+    // Out-of-bounds keyIndex must be rejected cleanly before state mutation (PROG-064)
+    const badKeyIndex = await pad.updateKeyBinding(0, 99 as 0, {
+      label: "OOB",
+      keycode: "KC_A",
+      macroText: "",
+    });
+    expect(badKeyIndex.ok).toBe(false);
+    if (!badKeyIndex.ok) expect(badKeyIndex.message).toMatch(/Invalid OwO Pad key index/i);
+    expect(pad.getState().layers[0]?.length).toBe(3);
   });
 
-  it("supports standard QMK basic, modifier, layer, macro, and 16-bit hex keycodes", () => {
+  it("supports standard QMK basic, modifier, layer, macro, uppercase 0X hex, and wrapped hex keycodes", () => {
     expect(resolveQmkKeycode("KC_NO")).toEqual({ ok: true, code: 0x0000, normalized: "KC_NO" });
     expect(resolveQmkKeycode("KC_A")).toEqual({ ok: true, code: 0x0004, normalized: "KC_A" });
     expect(resolveQmkKeycode("KC_SPC")).toEqual({ ok: true, code: 0x002c, normalized: "KC_SPC" });
@@ -126,6 +201,17 @@ describe("Finding #6 — OwO Pad QMK/Vial keycode validation & VIA macro-buffer 
     });
     expect(resolveQmkKeycode("MACRO_3")).toEqual({ ok: true, code: 0x7703, normalized: "MACRO_3" });
     expect(resolveQmkKeycode("0x7c00")).toEqual({ ok: true, code: 0x7c00, normalized: "0x7C00" });
+    expect(resolveQmkKeycode("0X7C00")).toEqual({ ok: true, code: 0x7c00, normalized: "0x7C00" });
+    expect(resolveQmkKeycode("LCTL(0x0004)")).toEqual({
+      ok: true,
+      code: 0x0104,
+      normalized: "LCTL(0x0004)",
+    });
+    expect(resolveQmkKeycode("LT(1, 0x0029)")).toEqual({
+      ok: true,
+      code: 0x4129,
+      normalized: "LT(1, 0x0029)",
+    });
 
     const packet = buildVialSetKeycodePacket(0, 1, "LCTL(KC_C)");
     expect(packet[0]).toBe(VIA_CMD_DYNAMIC_KEYMAP_SET_KEYCODE);
@@ -133,35 +219,40 @@ describe("Finding #6 — OwO Pad QMK/Vial keycode validation & VIA macro-buffer 
     expect(packet[5]).toBe(0x06);
   });
 
-  it("encodes VIA macro buffers into <= 28-byte 0x0F packets and transmits them on WebHID save", async () => {
+  it("hydrates existing hardware macros via 0x0D/0x0E, preserves sibling slots, writes 0x0F before 0x05, and bounds EEPROM size", async () => {
     expect(VIA_CMD_DYNAMIC_KEYMAP_MACRO_SET_BUFFER).toBe(0x0f);
     expect(VIA_CMD_EEPROM_RESET).toBe(0x0a);
 
-    const longMacro = "npm run typecheck && npm test && npm run build";
-    const encoded = encodeViaMacroBuffer(["echo hi", longMacro]);
-    expect(encoded.ok).toBe(true);
-    if (!encoded.ok) return;
-    expect(encoded.bytes[encoded.bytes.length - 1]).toBe(0x00);
+    // ASCII boundary pairs: 0x20/0x7E allowed, 0x1F/0x7F rejected; 16 slots allowed, 17 rejected
+    expect(encodeViaMacroBuffer([" ~"]).ok).toBe(true);
+    const lowCtrl = encodeViaMacroBuffer(["bad\x1fchar"]);
+    expect(lowCtrl.ok).toBe(false);
+    if (!lowCtrl.ok) expect(lowCtrl.message).toMatch(/unsupported character/i);
+    const delChar = encodeViaMacroBuffer(["bad\x7fchar"]);
+    expect(delChar.ok).toBe(false);
+    if (!delChar.ok) expect(delChar.message).toMatch(/unsupported character/i);
+    const tooManySlots = encodeViaMacroBuffer(Array.from({ length: 17 }, () => ""));
+    expect(tooManySlots.ok).toBe(false);
+    if (!tooManySlots.ok) expect(tooManySlots.message).toMatch(/at most 16 macro slots/i);
+    expect(() => buildViaMacroSetBufferPackets(new Uint8Array(VIA_MACRO_BUFFER_MAX_BYTES + 1))).toThrow(
+      /16-bit offset ceiling/i,
+    );
 
-    const packets = buildViaMacroSetBufferPackets(encoded.bytes);
-    expect(packets.length).toBeGreaterThanOrEqual(2);
-    expect(packets[0]?.[0]).toBe(VIA_CMD_DYNAMIC_KEYMAP_MACRO_SET_BUFFER);
-    expect(packets[0]?.[1]).toBe(0x00);
-    expect(packets[0]?.[2]).toBe(0x00);
-    expect(packets[0]?.[3]).toBe(VIA_MACRO_CHUNK_MAX_BYTES);
+    // Pre-populate simulated keyboard EEPROM with an existing MACRO_0 ("git status")
+    const seeded = encodeViaMacroBuffer(["git status"]);
+    expect(seeded.ok).toBe(true);
+    if (!seeded.ok) return;
+    const eeprom = new Uint8Array(96);
+    eeprom.set(seeded.bytes, 0);
 
-    // Reject NUL/non-ASCII macro text cleanly
-    expect(encodeViaMacroBuffer(["ok", "bad\u0000text"]).ok).toBe(false);
-    expect(encodeViaMacroBuffer(["emoji 🚀"]).ok).toBe(false);
-
-    const { device, sentReports } = createFakeHidDevice();
+    const { device, sentReports, macroEeprom } = createFakeHidDevice({ initialMacroEeprom: eeprom });
     const restoreNav = mockNavigatorHid(device);
     try {
       const pad = new OwOPadController({ matrixPollIntervalMs: 0 });
-      const connected = await pad.connectWebHid();
-      expect(connected.ok).toBe(true);
+      expect((await pad.connectWebHid()).ok).toBe(true);
       sentReports.length = 0;
 
+      const longMacro = "npm run typecheck && npm test && npm run build";
       const saveRes = await pad.updateKeyBinding(0, 2, {
         label: "Run CI",
         keycode: "MACRO_1",
@@ -169,34 +260,43 @@ describe("Finding #6 — OwO Pad QMK/Vial keycode validation & VIA macro-buffer 
       });
       expect(saveRes.ok).toBe(true);
       expect(pad.getState().macros.length).toBe(OWO_PAD_MACRO_SLOT_COUNT);
+      // Pre-existing MACRO_0 MUST survive untouched on both state and keyboard EEPROM
+      expect(pad.getState().macros[0]).toBe("git status");
       expect(pad.getState().macros[1]).toBe(longMacro);
+      const decodedEeprom = decodeViaMacroBuffer(macroEeprom);
+      expect(decodedEeprom[0]).toBe("git status");
+      expect(decodedEeprom[1]).toBe(longMacro);
 
-      // First packet sets keycode 0x7701; remaining packets write VIA macro buffer (0x0F)
-      expect(sentReports[0]?.[0]).toBe(VIA_CMD_DYNAMIC_KEYMAP_SET_KEYCODE);
-      expect(sentReports[0]?.[4]).toBe(0x77);
-      expect(sentReports[0]?.[5]).toBe(0x01);
+      // Verify packet ordering: 0x0D size -> 0x0E reads -> 0x0F macro writes -> 0x05 keycode bind LAST
+      expect(sentReports[0]?.[0]).toBe(VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER_SIZE);
+      expect(sentReports.some((p) => p[0] === VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER)).toBe(true);
+      const firstSetIdx = sentReports.findIndex((p) => p[0] === VIA_CMD_DYNAMIC_KEYMAP_MACRO_SET_BUFFER);
+      const keycodeIdx = sentReports.findIndex((p) => p[0] === VIA_CMD_DYNAMIC_KEYMAP_SET_KEYCODE);
+      expect(firstSetIdx).toBeGreaterThan(0);
+      expect(keycodeIdx).toBeGreaterThan(firstSetIdx);
+      expect(sentReports[keycodeIdx]?.[4]).toBe(0x77);
+      expect(sentReports[keycodeIdx]?.[5]).toBe(0x01);
 
-      const macroPackets = sentReports.slice(1);
-      expect(macroPackets.length).toBeGreaterThanOrEqual(2);
-      const reassembled: number[] = [];
-      for (const pkt of macroPackets) {
-        expect(pkt[0]).toBe(VIA_CMD_DYNAMIC_KEYMAP_MACRO_SET_BUFFER);
-        const offset = ((pkt[1] ?? 0) << 8) | (pkt[2] ?? 0);
-        const size = pkt[3] ?? 0;
-        expect(offset).toBe(reassembled.length);
-        expect(size).toBeGreaterThan(0);
-        expect(size).toBeLessThanOrEqual(VIA_MACRO_CHUNK_MAX_BYTES);
-        for (let i = 0; i < size; i += 1) {
-          reassembled.push(pkt[4 + i] ?? 0);
-        }
+      // Verify chunks are <= 28 bytes
+      const setPackets = sentReports.filter((p) => p[0] === VIA_CMD_DYNAMIC_KEYMAP_MACRO_SET_BUFFER);
+      expect(setPackets.length).toBeGreaterThanOrEqual(2);
+      for (const pkt of setPackets) {
+        expect(pkt[3]).toBeGreaterThan(0);
+        expect(pkt[3]).toBeLessThanOrEqual(VIA_MACRO_CHUNK_MAX_BYTES);
       }
-      // Slot 0 is empty -> leading 0x00, slot 1 is longMacro + 0x00
-      const decodedSlot1 = new TextDecoder().decode(new Uint8Array(reassembled.slice(1, 1 + longMacro.length)));
-      expect(decodedSlot1).toBe(longMacro);
-      expect(reassembled[1 + longMacro.length]).toBe(0x00);
+
+      // Oversized macro exceeding 96-byte device EEPROM must be rejected before any 0x0F write
+      sentReports.length = 0;
+      const oversizeRes = await pad.updateKeyBinding(0, 2, {
+        label: "Too Big",
+        keycode: "MACRO_2",
+        macroText: "x".repeat(90),
+      });
+      expect(oversizeRes.ok).toBe(false);
+      if (!oversizeRes.ok) expect(oversizeRes.message).toMatch(/exceeds device EEPROM limit/i);
+      expect(sentReports.length).toBe(0);
 
       // EEPROM reset uses canonical VIA 0x0A (never 0x0B bootloader jump)
-      sentReports.length = 0;
       const resetRes = await pad.resetDefaults();
       expect(resetRes.ok).toBe(true);
       expect(sentReports[0]?.[0]).toBe(VIA_CMD_EEPROM_RESET);
@@ -212,7 +312,7 @@ describe("Finding #7 — Canonical VialRGB effect IDs & VIA switch matrix pollin
     vi.useRealTimers();
   });
 
-  it("maps OwO RGB modes to real vial-qmk vialrgb_effects.inc IDs (0=OFF, 2=SOLID, 6=BREATHING)", () => {
+  it("maps OwO RGB modes to real vial-qmk vialrgb_effects.inc IDs (0=OFF, 2=SOLID, 6=BREATHING) and rejects NaN", () => {
     expect(VIALRGB_EFFECT_OFF).toBe(0);
     expect(VIALRGB_EFFECT_SOLID_COLOR).toBe(2);
     expect(VIALRGB_EFFECT_BREATHING).toBe(6);
@@ -234,9 +334,13 @@ describe("Finding #7 — Canonical VialRGB effect IDs & VIA switch matrix pollin
       expect(pkt[2]).toBe(VIALRGB_EFFECT_BREATHING);
       expect(pkt[3]).toBe(0);
     }
+
+    expect(() =>
+      buildVialRgbModePacket({ mode: "solid", colorHex: "#7C5CFF", brightnessPercent: Number.NaN }),
+    ).toThrow(/Invalid VialRGB brightnessPercent/i);
   });
 
-  it("polls VIA [0x02, 0x03] and reads switch matrix mask at byte 2 (ignoring legacy 2-byte reports)", async () => {
+  it("polls VIA [0x02, 0x03], reads switch matrix mask at byte 2, and stops polling cleanly on disconnect", async () => {
     vi.useFakeTimers();
     const pollPacket = buildViaPollMatrixStatePacket();
     expect(pollPacket.length).toBe(32);
@@ -247,10 +351,12 @@ describe("Finding #7 — Canonical VialRGB effect IDs & VIA switch matrix pollin
     const restoreNav = mockNavigatorHid(device);
     try {
       const pad = new OwOPadController({ matrixPollIntervalMs: 50 });
-      const connected = await pad.connectWebHid();
-      expect(connected.ok).toBe(true);
+      expect((await pad.connectWebHid()).ok).toBe(true);
 
-      // Advance timer -> sends [0x02, 0x03] poll packet
+      // Re-selecting the same open device keeps it open (never closes itself)
+      expect((await pad.connectWebHid()).ok).toBe(true);
+      expect(device.close).not.toHaveBeenCalled();
+
       await vi.advanceTimersByTimeAsync(55);
       expect(
         sentReports.some(
@@ -278,7 +384,6 @@ describe("Finding #7 — Canonical VialRGB effect IDs & VIA switch matrix pollin
       unsub();
       await pad.disconnectWebHid();
 
-      // Polling must stop after disconnect
       const countAfterDisconnect = sentReports.length;
       await vi.advanceTimersByTimeAsync(200);
       expect(sentReports.length).toBe(countAfterDisconnect);
@@ -300,37 +405,8 @@ describe("Finding #14 — ADR-0012 5-pin resistive POGO_DOCK_ID geometry & diagn
   });
 
   it("reports Docked (5-pin ID) instead of superseded Hall sensor in diagnostics", () => {
-    const dockedDiag = buildDiagnosticsSummary({
-      connectionMode: "virtual",
-      connectionLabel: "Virtual",
-      deviceInfo: null,
-      activeAvatar: "idle",
-      subtitle: "",
-      defaultAvatar: "idle",
-      cardActive: false,
-      statusCard: null,
-      amoledBrightness: 200,
-      audioVolume: 70,
-      audioMuted: false,
-      audioRailReady: true,
-      audioActive: false,
-      lastFoleyClipId: null,
-      lastFoleyTimestampMs: 0,
-      rgbMode: "follow_avatar",
-      rgbColor: "#7C5CFF",
-      rgbBrightness: 65,
-      rgbSpeed: 50,
-      rgbCapMa: 180,
-      rgbEstMa: 84,
-      rgbClamped: false,
-      leds: [],
-      hasTelemetryLeds: false,
-      padDocked: true,
-      wifiEnabled: false,
-      wifiConfigured: false,
-      assets: [],
-      lastWireStatus: "Ready",
-    });
+    const controller = new OwoTerminalController();
+    const dockedDiag = buildDiagnosticsSummary(controller.getState());
     expect(dockedDiag.dock).toBe("Docked (5-pin ID)");
     expect(dockedDiag.dock).not.toMatch(/hall/i);
   });
@@ -354,7 +430,6 @@ describe("Finding #15 — Modular UI helpers: RGB slider throttling & WAV filena
       () => now,
     );
 
-    // 10 rapid drag events over 18 ms -> only 1 leading call immediately
     for (let i = 0; i < 10; i += 1) {
       latestValue = `#00000${i}`;
       throttled.trigger();
@@ -362,7 +437,6 @@ describe("Finding #15 — Modular UI helpers: RGB slider throttling & WAV filena
     }
     expect(sentValues).toEqual(["#000000"]);
 
-    // Advance past 50 ms cooldown -> trailing call delivers final color #000009
     now += 50;
     vi.advanceTimersByTime(50);
     expect(sentValues).toEqual(["#000000", "#000009"]);
@@ -379,7 +453,7 @@ describe("Finding #15 — Modular UI helpers: RGB slider throttling & WAV filena
 });
 
 describe("Finding #17 — AMOLED canvas dirty-flag & animation frame pacing", () => {
-  it("skips redraws/GPU uploads on static Status Cards and redraws immediately on content changes", () => {
+  it("skips redraws/GPU uploads on static Status Cards, invalidates on reset, and paces animated avatars", () => {
     const scheduler = new AmoledFrameScheduler(42);
     const staticCardState = {
       cardActive: true,
@@ -397,33 +471,33 @@ describe("Finding #17 — AMOLED canvas dirty-flag & animation frame pacing", ()
       audioVolume: 70,
     };
 
-    // First frame draws; subsequent static frames at 60 FPS skip redraw completely
     expect(scheduler.shouldRender(staticCardState, 1000)).toBe(true);
     expect(scheduler.shouldRender(staticCardState, 1016)).toBe(false);
-    expect(scheduler.shouldRender(staticCardState, 1033)).toBe(false);
     expect(scheduler.shouldRender(staticCardState, 5000)).toBe(false);
 
-    // Changing progress triggers immediate redraw
+    // Async font ready reset forces one fresh redraw of the static card
+    scheduler.reset();
+    expect(scheduler.shouldRender(staticCardState, 5016)).toBe(true);
+    expect(scheduler.shouldRender(staticCardState, 5032)).toBe(false);
+
     const updatedCard = {
       ...staticCardState,
       statusCard: { ...staticCardState.statusCard, progress: 100 },
     };
-    expect(scheduler.shouldRender(updatedCard, 5016)).toBe(true);
-    expect(scheduler.shouldRender(updatedCard, 5033)).toBe(false);
+    expect(scheduler.shouldRender(updatedCard, 5048)).toBe(true);
+    expect(scheduler.shouldRender(updatedCard, 5064)).toBe(false);
 
-    // Switching to animated avatar redraws immediately, then paces at ~24 FPS (42 ms)
     const avatarState = { ...staticCardState, cardActive: false, statusCard: null };
-    expect(scheduler.shouldRender(avatarState, 5050)).toBe(true);
-    expect(scheduler.shouldRender(avatarState, 5066)).toBe(false);
-    expect(scheduler.shouldRender(avatarState, 5082)).toBe(false);
-    expect(scheduler.shouldRender(avatarState, 5092)).toBe(true);
+    expect(scheduler.shouldRender(avatarState, 5080)).toBe(true);
+    expect(scheduler.shouldRender(avatarState, 5096)).toBe(false);
+    expect(scheduler.shouldRender(avatarState, 5122)).toBe(true);
   });
 });
 
 interface FakeElement {
   id?: string;
   tagName: string;
-  type?: string;
+  type: string;
   value: string;
   textContent: string;
   innerHTML: string;
@@ -433,6 +507,7 @@ interface FakeElement {
   href: string;
   scrollTop: number;
   scrollHeight: number;
+  files?: readonly { name: string; arrayBuffer(): Promise<ArrayBuffer> }[];
   style: Record<string, string>;
   children: FakeElement[];
   classList: { toggle(name: string, force?: boolean): void; active: Set<string> };
@@ -445,11 +520,12 @@ interface FakeElement {
   remove(): void;
 }
 
-function createFakeElement(tagName: string, initialValue: string = ""): FakeElement {
+function createFakeElement(tagName: string, initialValue: string = "", type: string = ""): FakeElement {
   const active = new Set<string>();
   const listeners = new Map<string, Array<(event: { target: FakeElement }) => void>>();
   const el: FakeElement = {
     tagName,
+    type,
     value: initialValue,
     textContent: "",
     innerHTML: "",
@@ -475,13 +551,13 @@ function createFakeElement(tagName: string, initialValue: string = ""): FakeElem
       },
     },
     listeners,
-    addEventListener(type, listener) {
-      const list = listeners.get(type) ?? [];
+    addEventListener(eventType, listener) {
+      const list = listeners.get(eventType) ?? [];
       list.push(listener);
-      listeners.set(type, list);
+      listeners.set(eventType, list);
     },
-    dispatch(type) {
-      for (const listener of listeners.get(type) ?? []) {
+    dispatch(eventType) {
+      for (const listener of listeners.get(eventType) ?? []) {
         listener({ target: el });
       }
     },
@@ -498,25 +574,37 @@ function createFakeElement(tagName: string, initialValue: string = ""): FakeElem
   return el;
 }
 
-function installFakeDocument(elementsById: Record<string, FakeElement>): () => void {
+function getElement(elementsById: Record<string, FakeElement>, id: string): FakeElement {
+  const element = elementsById[id];
+  if (!element) {
+    throw new Error(`Test fixture missing element #${id}`);
+  }
+  return element;
+}
+
+function installFakeDocument(elementsById: Record<string, FakeElement>) {
   const originalDocument = (globalThis as { document?: unknown }).document;
+  const fakeDoc = {
+    activeElement: null as FakeElement | null,
+    getElementById: (id: string) => elementsById[id] ?? null,
+    createElement: (tag: string) => createFakeElement(tag),
+  };
   Object.defineProperty(globalThis, "document", {
     configurable: true,
-    value: {
-      activeElement: null,
-      getElementById: (id: string) => elementsById[id] ?? null,
-      createElement: (tag: string) => createFakeElement(tag),
-    },
+    value: fakeDoc,
   });
-  return () => {
-    if (originalDocument === undefined) {
-      delete (globalThis as { document?: unknown }).document;
-    } else {
-      Object.defineProperty(globalThis, "document", {
-        configurable: true,
-        value: originalDocument,
-      });
-    }
+  return {
+    fakeDoc,
+    restore(): void {
+      if (originalDocument === undefined) {
+        delete (globalThis as { document?: unknown }).document;
+      } else {
+        Object.defineProperty(globalThis, "document", {
+          configurable: true,
+          value: originalDocument,
+        });
+      }
+    },
   };
 }
 
@@ -525,25 +613,25 @@ describe("Modularized UI panel controllers (Finding #14 & #15)", () => {
     vi.useRealTimers();
   });
 
-  it("mountRgbPanel throttles rapid #rgb-color input drags instead of flooding setAmbientRgb", () => {
+  it("mountRgbPanel throttles drags, cancels trailing write on mode click, and avoids mid-drag telemetry snap-back", () => {
     vi.useFakeTimers();
     const elements: Record<string, FakeElement> = {
       "toast-region": createFakeElement("div"),
       "rgb-mode-grid": createFakeElement("div"),
-      "rgb-color": createFakeElement("input", "#7C5CFF"),
-      "rgb-hex-input": createFakeElement("input", "#7C5CFF"),
-      "rgb-brightness": createFakeElement("input", "65"),
+      "rgb-color": createFakeElement("input", "#7C5CFF", "color"),
+      "rgb-hex-input": createFakeElement("input", "#7C5CFF", "text"),
+      "rgb-brightness": createFakeElement("input", "65", "range"),
       "rgb-brightness-val": createFakeElement("span"),
-      "rgb-speed": createFakeElement("input", "50"),
+      "rgb-speed": createFakeElement("input", "50", "range"),
       "rgb-speed-val": createFakeElement("span"),
-      "rgb-cap-ma": createFakeElement("input", "180"),
+      "rgb-cap-ma": createFakeElement("input", "180", "range"),
       "rgb-cap-ma-val": createFakeElement("span"),
       "rgb-power-readout": createFakeElement("span"),
       "rgb-power-fill": createFakeElement("div"),
       "rgb-clamp-note": createFakeElement("p"),
       "sync-pad-rgb-btn": createFakeElement("button"),
     };
-    const restoreDoc = installFakeDocument(elements);
+    const { fakeDoc, restore } = installFakeDocument(elements);
     try {
       const terminalController = new OwoTerminalController();
       const setRgbSpy = vi.spyOn(terminalController, "setAmbientRgb").mockResolvedValue({
@@ -552,7 +640,9 @@ describe("Modularized UI panel controllers (Finding #14 & #15)", () => {
       });
 
       const panel = mountRgbPanel({ terminalController, onSyncPadRgb: vi.fn() });
-      const colorInput = elements["rgb-color"]!;
+      const colorInput = getElement(elements, "rgb-color");
+      const hexInput = getElement(elements, "rgb-hex-input");
+      fakeDoc.activeElement = colorInput;
 
       for (let i = 0; i < 8; i += 1) {
         colorInput.value = `#11223${i}`;
@@ -560,18 +650,113 @@ describe("Modularized UI panel controllers (Finding #14 & #15)", () => {
         vi.advanceTimersByTime(4);
       }
 
-      // 8 drags in 32 ms must coalesce to just 1 leading call
+      // 25 Hz telemetry tick mid-drag must NOT snap #rgb-hex-input back to old color
+      panel.render(terminalController.getState());
+      expect(hexInput.value).toBe("#112237");
+
       expect(setRgbSpy).toHaveBeenCalledTimes(1);
       expect(setRgbSpy).toHaveBeenLastCalledWith(expect.objectContaining({ color: "#112230" }));
 
-      // Trailing edge flushes the final dragged color (#112237)
+      // Trailing edge flushes final dragged color
       vi.advanceTimersByTime(RGB_SLIDER_THROTTLE_INTERVAL_MS);
       expect(setRgbSpy).toHaveBeenCalledTimes(2);
       expect(setRgbSpy).toHaveBeenLastCalledWith(expect.objectContaining({ color: "#112237" }));
 
+      // Clicking a mode button cancels any pending trailing drag timer
+      colorInput.value = "#AABBCC";
+      colorInput.dispatch("input");
+      colorInput.value = "#DDEEFF";
+      colorInput.dispatch("input");
+      setRgbSpy.mockClear();
+      const firstModeButton = getElement(elements, "rgb-mode-grid").children[0];
+      expect(firstModeButton).toBeDefined();
+      firstModeButton?.dispatch("click");
+      vi.advanceTimersByTime(RGB_SLIDER_THROTTLE_INTERVAL_MS * 2);
+      expect(setRgbSpy).toHaveBeenCalledTimes(1);
+
       panel.dispose();
     } finally {
-      restoreDoc();
+      restore();
+    }
+  });
+
+  it("mountDisplayPanel renders active avatar and submits status cards", async () => {
+    const elements: Record<string, FakeElement> = {
+      "toast-region": createFakeElement("div"),
+      "avatar-grid": createFakeElement("div"),
+      "avatar-subtitle": createFakeElement("input", "Ship it"),
+      "avatar-foley": createFakeElement("select", ""),
+      "amoled-brightness": createFakeElement("input", "200", "range"),
+      "amoled-brightness-val": createFakeElement("span"),
+      "card-progress": createFakeElement("input", "80", "range"),
+      "card-progress-val": createFakeElement("span"),
+      "card-title": createFakeElement("input", "Release"),
+      "card-lines": createFakeElement("textarea", "Line A\nLine B"),
+      "card-accent": createFakeElement("input", "#22C55E", "color"),
+      "card-mono": createFakeElement("input", "npm run ci"),
+      "show-card-btn": createFakeElement("button"),
+      "clear-card-btn": createFakeElement("button"),
+    };
+    const { restore } = installFakeDocument(elements);
+    try {
+      const terminalController = new OwoTerminalController();
+      await terminalController.connectVirtual();
+      const panel = mountDisplayPanel({
+        terminalController,
+        foleyPreviewer: new BrowserFoleyPreviewer(),
+      });
+      panel.render(terminalController.getState());
+      expect(getElement(elements, "amoled-brightness-val").textContent).toBe("200 / 255");
+
+      getElement(elements, "show-card-btn").dispatch("click");
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(terminalController.getState().cardActive).toBe(true);
+      expect(terminalController.getState().statusCard?.title).toBe("Release");
+      await terminalController.disconnect();
+    } finally {
+      restore();
+    }
+  });
+
+  it("mountFoleyPanel renders volume/mute controls and handles file read rejection cleanly", async () => {
+    const elements: Record<string, FakeElement> = {
+      "toast-region": createFakeElement("div"),
+      "stock-foley-list": createFakeElement("div"),
+      "audio-volume": createFakeElement("input", "70", "range"),
+      "audio-volume-val": createFakeElement("span"),
+      "audio-mute-btn": createFakeElement("button"),
+      "audio-stop-btn": createFakeElement("button"),
+      "wav-file-input": createFakeElement("input"),
+      "wav-asset-id": createFakeElement("input", ""),
+      "upload-wav-btn": createFakeElement("button"),
+      "generate-sample-wav-btn": createFakeElement("button"),
+      "wav-upload-status": createFakeElement("p"),
+      "uploaded-assets-list": createFakeElement("div"),
+    };
+    const { restore } = installFakeDocument(elements);
+    try {
+      const terminalController = new OwoTerminalController();
+      const panel = mountFoleyPanel({
+        terminalController,
+        foleyPreviewer: new BrowserFoleyPreviewer(),
+      });
+      panel.render(terminalController.getState());
+      expect(getElement(elements, "audio-volume-val").textContent).toBe("70%");
+
+      getElement(elements, "wav-file-input").files = [
+        {
+          name: "broken.wav",
+          arrayBuffer: async () => {
+            throw new Error("disk unreadable");
+          },
+        },
+      ];
+      getElement(elements, "upload-wav-btn").dispatch("click");
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(getElement(elements, "wav-upload-status").textContent).toMatch(/disk unreadable/i);
+    } finally {
+      restore();
     }
   });
 
@@ -599,21 +784,21 @@ describe("Modularized UI panel controllers (Finding #14 & #15)", () => {
       "open-wipe-modal-btn": createFakeElement("button"),
       "cancel-wipe-btn": createFakeElement("button"),
     };
-    const restoreDoc = installFakeDocument(elements);
+    const { restore } = installFakeDocument(elements);
     try {
       const terminalController = new OwoTerminalController();
       const panel = mountSystemPanel({ terminalController });
       panel.render(terminalController.getState());
 
-      const diagItems = elements["diagnostics-list"]!.children;
+      const diagItems = getElement(elements, "diagnostics-list").children;
       const dockRow = diagItems.find((item) => item.children[0]?.textContent === "OwO Pad dock");
       expect(dockRow?.children[1]?.textContent).toBe("Docked (5-pin ID)");
     } finally {
-      restoreDoc();
+      restore();
     }
   });
 
-  it("mountPadPanel rejects invalid keycode with error toast and updates macro slot cleanly", async () => {
+  it("mountPadPanel rejects invalid keycode, force-syncs inputs on selectKey while focused, and updates macro slot", async () => {
     const elements: Record<string, FakeElement> = {
       "toast-region": createFakeElement("div"),
       "pad-layer-tabs": createFakeElement("div"),
@@ -631,34 +816,41 @@ describe("Modularized UI panel controllers (Finding #14 & #15)", () => {
       "pad-key-macro": createFakeElement("input", ""),
       "pad-rgb-readout": createFakeElement("span"),
     };
-    const restoreDoc = installFakeDocument(elements);
+    const { fakeDoc, restore } = installFakeDocument(elements);
     try {
       const padController = new OwOPadController({ matrixPollIntervalMs: 0 });
       const panel = mountPadPanel({ padController, onSyncPadRgb: vi.fn() });
       panel.render(padController.getState());
 
-      elements["pad-key-code"]!.value = "KC_INVALID";
-      elements["save-pad-key-btn"]!.dispatch("click");
-      await Promise.resolve();
-      await Promise.resolve();
+      // Even while #pad-key-code holds focus, switching selected key via selectKey() must sync all inputs
+      const codeInput = getElement(elements, "pad-key-code");
+      fakeDoc.activeElement = codeInput;
+      panel.selectKey(1);
+      expect(codeInput.value).toBe("KC_ENT");
+      expect(getElement(elements, "pad-key-label").value).toBe("Accept");
 
-      // Must show error toast and leave key 0 as KC_F13
-      const toasts = elements["toast-region"]!.children;
+      // Switch back to key 0 and test invalid keycode rejection
+      panel.selectKey(0);
+      codeInput.value = "KC_INVALID";
+      getElement(elements, "save-pad-key-btn").dispatch("click");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const toasts = getElement(elements, "toast-region").children;
       expect(toasts.some((t) => t.className.includes("toast--error"))).toBe(true);
       expect(padController.getState().keys[0]?.keycode).toBe("KC_F13");
 
       // Valid MACRO_0 save updates macro slot 0
-      elements["pad-key-label"]!.value = "CI";
-      elements["pad-key-code"]!.value = "MACRO_0";
-      elements["pad-key-macro"]!.value = "npm run ci";
-      elements["save-pad-key-btn"]!.dispatch("click");
-      await Promise.resolve();
-      await Promise.resolve();
+      getElement(elements, "pad-key-label").value = "CI";
+      codeInput.value = "MACRO_0";
+      getElement(elements, "pad-key-macro").value = "npm run ci";
+      getElement(elements, "save-pad-key-btn").dispatch("click");
+      await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(padController.getState().keys[0]?.keycode).toBe("MACRO_0");
       expect(padController.getState().macros[0]).toBe("npm run ci");
+      expect(toasts.some((t) => t.textContent === "Saved CI (MACRO_0)")).toBe(true);
     } finally {
-      restoreDoc();
+      restore();
     }
   });
 });

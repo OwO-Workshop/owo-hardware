@@ -55,8 +55,10 @@ interface BrowserHidNavigatorLike {
 }
 
 export interface OwOPadControllerOptions {
-  /** Switch matrix polling interval in milliseconds while WebHID is open (0 disables background polling). */
+  /** Switch matrix polling interval in ms while WebHID is open (0 disables background polling). */
   readonly matrixPollIntervalMs?: number;
+  /** Timeout in ms for VIA request-response transactions (0x0D/0x0E macro buffer reads). */
+  readonly hidResponseTimeoutMs?: number;
 }
 
 export type QmkKeycodeResolution =
@@ -66,7 +68,7 @@ export type QmkKeycodeResolution =
 /**
  * Canonical VIA / VialRGB Raw HID command & subcommand IDs matching
  * vial-kb/vial-qmk (quantum/via.h, quantum/vialrgb.h, quantum/vialrgb_effects.inc)
- * and firmware/owo-pad/core/owo_pad_keymap_logic.h (32-byte packets).
+ * and firmware/owo-pad/keyboards/owo_pad/ (32-byte packets).
  */
 export const VIA_RAW_HID_PACKET_SIZE = 32;
 export const VIA_CMD_GET_KEYBOARD_VALUE = 0x02;
@@ -75,9 +77,13 @@ export const VIA_CMD_DYNAMIC_KEYMAP_SET_KEYCODE = 0x05;
 export const VIA_CMD_LIGHTING_SET_VALUE = 0x07;
 export const VIA_CMD_LIGHTING_GET_VALUE = 0x08;
 export const VIA_CMD_EEPROM_RESET = 0x0a;
+export const VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER_SIZE = 0x0d;
 export const VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER = 0x0e;
 export const VIA_CMD_DYNAMIC_KEYMAP_MACRO_SET_BUFFER = 0x0f;
+/** Max payload bytes per 32-byte VIA macro buffer packet (32 - 4 header bytes). */
 export const VIA_MACRO_CHUNK_MAX_BYTES = 28;
+/** Max addressable byte length for VIA 16-bit big-endian macro buffer offsets. */
+export const VIA_MACRO_BUFFER_MAX_BYTES = 0xffff;
 
 export const VIALRGB_CMD_GET_INFO = 0x40;
 export const VIALRGB_CMD_MODE = 0x41;
@@ -87,20 +93,34 @@ export const VIALRGB_CMD_GET_LED_INFO = 0x44;
 
 /** Canonical VialRGB effect IDs from vial-kb/vial-qmk quantum/vialrgb_effects.inc. */
 export const VIALRGB_EFFECT_OFF = 0;
-export const VIALRGB_EFFECT_DIRECT = 1;
 export const VIALRGB_EFFECT_SOLID_COLOR = 2;
-export const VIALRGB_EFFECT_GRADIENT_LEFT_RIGHT = 5;
 export const VIALRGB_EFFECT_BREATHING = 6;
 
 /**
- * Hardware-safe QMK/VialRGB brightness ceiling (0..255) locked in firmware/owo-pad:
+ * Hardware-safe QMK/VialRGB brightness ceiling (0..255) locked in firmware/owo-pad/keyboards/owo_pad/keyboard.json:
  * 7 * 1.0 mA + 7 * 60.0 mA * (85 / 255) = 147.0 mA <= 148.2 mA.
  */
 export const OWO_PAD_VIALRGB_SAFE_MAX_BRIGHTNESS = 85;
 export const OWO_PAD_VIALRGB_MAX_EFFECT_ID = VIALRGB_EFFECT_BREATHING;
+/** Physical 1x3 direct-pin switch count on OwO Pad (GP2/GP3/GP4). */
+export const OWO_PAD_KEY_COUNT = 3;
+/** Dynamic keymap layer count configured in firmware/owo-pad/keyboards/owo_pad/config.h. */
 export const OWO_PAD_LAYER_COUNT = 4;
+/** Dynamic macro slot count configured in firmware/owo-pad/keyboards/owo_pad/config.h. */
 export const OWO_PAD_MACRO_SLOT_COUNT = 16;
+/** 20 Hz VIA switch matrix polling cadence when OwO Pad WebHID is open. */
 export const OWO_PAD_MATRIX_POLL_INTERVAL_MS = 50;
+/** Default timeout for VIA 0x0D/0x0E EEPROM macro buffer queries over USB HID. */
+const DEFAULT_HID_RESPONSE_TIMEOUT_MS = 500;
+/** Minimum response length for VIA [0x02, 0x03, row0_mask] switch matrix reports. */
+const VIA_MATRIX_RESPONSE_MIN_BYTES = 3;
+/** Header bytes before payload in VIA 0x0E/0x0F macro buffer packets: [cmd, offHi, offLo, len]. */
+const VIA_MACRO_PACKET_HEADER_BYTES = 4;
+/** Allowed ASCII byte bounds for VIA null-delimited macro text (tab, LF, printable 0x20..0x7E). */
+const ASCII_TAB = 0x09;
+const ASCII_NEWLINE = 0x0a;
+const ASCII_PRINTABLE_MIN = 0x20;
+const ASCII_PRINTABLE_MAX = 0x7e;
 
 const QK_BASIC_MAX = 0x00ff;
 const QK_MODS_MIN = 0x0100;
@@ -256,7 +276,7 @@ export const PAD_COMMON_KEYCODES = [
   "MACRO_2",
 ] as const;
 
-/** Default 4-layer AI companion keymap matching firmware/owo-pad/core/owo_pad_keymap_logic.c. */
+/** Default 4-layer AI companion keymap matching firmware/owo-pad/keyboards/owo_pad/keymaps/vial/keymap.c. */
 const DEFAULT_LAYER_ZERO: readonly [PadKeyBinding, PadKeyBinding, PadKeyBinding] = [
   { label: "Voice", keycode: "KC_F13", macroText: "" },
   { label: "Accept", keycode: "KC_ENT", macroText: "" },
@@ -286,6 +306,25 @@ function createEmptyMacroSlots(): readonly string[] {
   return Array.from({ length: OWO_PAD_MACRO_SLOT_COUNT }, () => "");
 }
 
+function validatePadKeyAddress(
+  layerIndex: number,
+  keyIndex: number,
+): { readonly ok: true } | { readonly ok: false; readonly message: string } {
+  if (!Number.isInteger(layerIndex) || layerIndex < 0 || layerIndex >= OWO_PAD_LAYER_COUNT) {
+    return {
+      ok: false,
+      message: `Invalid OwO Pad layer index ${layerIndex}; expected 0..${OWO_PAD_LAYER_COUNT - 1}.`,
+    };
+  }
+  if (!Number.isInteger(keyIndex) || keyIndex < 0 || keyIndex >= OWO_PAD_KEY_COUNT) {
+    return {
+      ok: false,
+      message: `Invalid OwO Pad key index ${keyIndex}; expected 0..${OWO_PAD_KEY_COUNT - 1}.`,
+    };
+  }
+  return { ok: true };
+}
+
 /**
  * Resolves a QMK/Vial keycode string (basic, media, RGB Matrix, macros, layer ops,
  * modifier wrappers, or explicit 16-bit hex 0x0000..0xFFFF). Rejects unknown inputs
@@ -298,7 +337,7 @@ export function resolveQmkKeycode(keycodeInput: string): QmkKeycodeResolution {
   }
 
   if (/^0x/i.test(trimmed)) {
-    const hexMatch = /^0x([0-9a-fA-F]{1,4})$/.exec(trimmed);
+    const hexMatch = /^0x([0-9a-fA-F]{1,4})$/i.exec(trimmed);
     if (!hexMatch || !hexMatch[1]) {
       return {
         ok: false,
@@ -318,12 +357,15 @@ export function resolveQmkKeycode(keycodeInput: string): QmkKeycodeResolution {
 
   const funcMatch = /^([A-Z0-9_]+)\((.+)\)$/.exec(upper);
   if (funcMatch && funcMatch[1] && funcMatch[2]) {
-    const fnName = funcMatch[1];
+    const functionName = funcMatch[1];
     const innerRaw = funcMatch[2].trim();
 
-    if (fnName === "MO" || fnName === "TG" || fnName === "TO") {
+    if (functionName === "MO" || functionName === "TG" || functionName === "TO") {
       if (!/^[0-9]+$/.test(innerRaw)) {
-        return { ok: false, message: `Invalid layer index in "${trimmed}". Expected 0..${OWO_PAD_LAYER_COUNT - 1}.` };
+        return {
+          ok: false,
+          message: `Invalid layer index in "${trimmed}". Expected 0..${OWO_PAD_LAYER_COUNT - 1}.`,
+        };
       }
       const layer = Number.parseInt(innerRaw, 10);
       if (layer < 0 || layer >= OWO_PAD_LAYER_COUNT) {
@@ -332,11 +374,12 @@ export function resolveQmkKeycode(keycodeInput: string): QmkKeycodeResolution {
           message: `Layer ${layer} in "${trimmed}" is out of range (0..${OWO_PAD_LAYER_COUNT - 1}).`,
         };
       }
-      const base = fnName === "MO" ? QK_MOMENTARY_BASE : fnName === "TG" ? QK_TOGGLE_LAYER_BASE : QK_TO_BASE;
-      return { ok: true, code: base + layer, normalized: `${fnName}(${layer})` };
+      const base =
+        functionName === "MO" ? QK_MOMENTARY_BASE : functionName === "TG" ? QK_TOGGLE_LAYER_BASE : QK_TO_BASE;
+      return { ok: true, code: base + layer, normalized: `${functionName}(${layer})` };
     }
 
-    if (fnName === "LT") {
+    if (functionName === "LT") {
       const commaIndex = innerRaw.indexOf(",");
       if (commaIndex === -1) {
         return { ok: false, message: `Invalid layer-tap syntax "${trimmed}". Expected LT(layer, KC_...).` };
@@ -370,8 +413,8 @@ export function resolveQmkKeycode(keycodeInput: string): QmkKeycodeResolution {
       };
     }
 
-    const modBits = MODIFIER_WRAPPER_BITS[fnName];
-    if (modBits !== undefined) {
+    const modifierBits = MODIFIER_WRAPPER_BITS[functionName];
+    if (modifierBits !== undefined) {
       const innerKey = resolveQmkKeycode(innerRaw);
       if (!innerKey.ok) {
         return innerKey;
@@ -379,10 +422,10 @@ export function resolveQmkKeycode(keycodeInput: string): QmkKeycodeResolution {
       if (innerKey.code > QK_MODS_MAX) {
         return {
           ok: false,
-          message: `Modifier ${fnName}() can only wrap basic or modified keycodes; "${innerRaw}" cannot be modified.`,
+          message: `Modifier ${functionName}() can only wrap basic or modified keycodes; "${innerRaw}" cannot be modified.`,
         };
       }
-      const outerRight = (modBits & QK_MODS_RIGHT_BIT) !== 0;
+      const outerRight = (modifierBits & QK_MODS_RIGHT_BIT) !== 0;
       const innerHasMods = innerKey.code >= QK_MODS_MIN;
       const innerRight = (innerKey.code & QK_MODS_RIGHT_BIT) !== 0;
       if (innerHasMods && outerRight !== innerRight) {
@@ -393,8 +436,8 @@ export function resolveQmkKeycode(keycodeInput: string): QmkKeycodeResolution {
       }
       return {
         ok: true,
-        code: modBits | innerKey.code,
-        normalized: `${fnName}(${innerKey.normalized})`,
+        code: modifierBits | innerKey.code,
+        normalized: `${functionName}(${innerKey.normalized})`,
       };
     }
   }
@@ -422,11 +465,9 @@ export function buildVialSetKeycodePacket(
   keyIndex: 0 | 1 | 2,
   keycodeName: string,
 ): Uint8Array<ArrayBuffer> {
-  if (!Number.isInteger(layerIndex) || layerIndex < 0 || layerIndex >= OWO_PAD_LAYER_COUNT) {
-    throw new Error(`Invalid OwO Pad layer index ${layerIndex}; expected 0..${OWO_PAD_LAYER_COUNT - 1}.`);
-  }
-  if (!Number.isInteger(keyIndex) || keyIndex < 0 || keyIndex > 2) {
-    throw new Error(`Invalid OwO Pad key index ${keyIndex}; expected 0..2.`);
+  const addressCheck = validatePadKeyAddress(layerIndex, keyIndex);
+  if (!addressCheck.ok) {
+    throw new Error(addressCheck.message);
   }
   const resolved = resolveQmkKeycode(keycodeName);
   if (!resolved.ok) {
@@ -444,10 +485,11 @@ export function buildVialSetKeycodePacket(
 
 /**
  * Serializes all 16 OwO Pad VIA macro slots as null-terminated printable ASCII strings
- * matching vial-kb/vial-qmk `dynamic_keymap_macro_send()`.
+ * matching vial-kb/vial-qmk `dynamic_keymap_macro_send()`, bounded by `maxBufferBytes`.
  */
 export function encodeViaMacroBuffer(
   macros: readonly string[],
+  maxBufferBytes: number = VIA_MACRO_BUFFER_MAX_BYTES,
 ): { readonly ok: true; readonly bytes: Uint8Array } | { readonly ok: false; readonly message: string } {
   if (macros.length > OWO_PAD_MACRO_SLOT_COUNT) {
     return {
@@ -455,12 +497,16 @@ export function encodeViaMacroBuffer(
       message: `Expected at most ${OWO_PAD_MACRO_SLOT_COUNT} macro slots, got ${macros.length}.`,
     };
   }
+  const effectiveMax = Math.min(VIA_MACRO_BUFFER_MAX_BYTES, Math.max(0, Math.floor(maxBufferBytes)));
   const encoded: number[] = [];
   for (let slot = 0; slot < OWO_PAD_MACRO_SLOT_COUNT; slot += 1) {
     const text = macros[slot] ?? "";
     for (let i = 0; i < text.length; i += 1) {
       const code = text.charCodeAt(i);
-      const isAllowedAscii = (code >= 0x20 && code <= 0x7e) || code === 0x09 || code === 0x0a;
+      const isAllowedAscii =
+        (code >= ASCII_PRINTABLE_MIN && code <= ASCII_PRINTABLE_MAX) ||
+        code === ASCII_TAB ||
+        code === ASCII_NEWLINE;
       if (!isAllowedAscii) {
         return {
           ok: false,
@@ -471,7 +517,64 @@ export function encodeViaMacroBuffer(
     }
     encoded.push(0x00);
   }
+  if (encoded.length > effectiveMax) {
+    return {
+      ok: false,
+      message: `Encoded macro buffer (${encoded.length} bytes) exceeds device EEPROM limit (${effectiveMax} bytes).`,
+    };
+  }
   return { ok: true, bytes: new Uint8Array(encoded) };
+}
+
+/** Decodes 16 null-terminated macro slots from a VIA EEPROM macro buffer read via 0x0E. */
+export function decodeViaMacroBuffer(buffer: Uint8Array): readonly string[] {
+  const slots: string[] = [];
+  let cursor = 0;
+  for (let slot = 0; slot < OWO_PAD_MACRO_SLOT_COUNT; slot += 1) {
+    const chars: string[] = [];
+    while (cursor < buffer.length) {
+      const byte = buffer[cursor] ?? 0;
+      cursor += 1;
+      if (byte === 0x00) {
+        break;
+      }
+      if (
+        (byte >= ASCII_PRINTABLE_MIN && byte <= ASCII_PRINTABLE_MAX) ||
+        byte === ASCII_TAB ||
+        byte === ASCII_NEWLINE
+      ) {
+        chars.push(String.fromCharCode(byte));
+      }
+    }
+    slots.push(chars.join(""));
+  }
+  return slots;
+}
+
+/** Builds a 32-byte VIA `id_dynamic_keymap_macro_get_buffer_size` (0x0D) query packet. */
+export function buildViaMacroGetBufferSizePacket(): Uint8Array<ArrayBuffer> {
+  const packet = new Uint8Array(new ArrayBuffer(VIA_RAW_HID_PACKET_SIZE));
+  packet[0] = VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER_SIZE;
+  return packet;
+}
+
+/** Builds a 32-byte VIA `id_dynamic_keymap_macro_get_buffer` (0x0E) chunk read packet. */
+export function buildViaMacroGetBufferPacket(
+  offset: number,
+  size: number,
+): Uint8Array<ArrayBuffer> {
+  if (!Number.isInteger(offset) || offset < 0 || offset > VIA_MACRO_BUFFER_MAX_BYTES) {
+    throw new Error(`Invalid VIA macro read offset ${offset}; expected 0..${VIA_MACRO_BUFFER_MAX_BYTES}.`);
+  }
+  if (!Number.isInteger(size) || size <= 0 || size > VIA_MACRO_CHUNK_MAX_BYTES) {
+    throw new Error(`Invalid VIA macro read size ${size}; expected 1..${VIA_MACRO_CHUNK_MAX_BYTES}.`);
+  }
+  const packet = new Uint8Array(new ArrayBuffer(VIA_RAW_HID_PACKET_SIZE));
+  packet[0] = VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER;
+  packet[1] = (offset >>> 8) & 0xff;
+  packet[2] = offset & 0xff;
+  packet[3] = size;
+  return packet;
 }
 
 /**
@@ -479,6 +582,11 @@ export function encodeViaMacroBuffer(
  * Raw HID packets of at most 28 payload bytes per packet.
  */
 export function buildViaMacroSetBufferPackets(buffer: Uint8Array): readonly Uint8Array<ArrayBuffer>[] {
+  if (buffer.length > VIA_MACRO_BUFFER_MAX_BYTES) {
+    throw new Error(
+      `VIA macro buffer length ${buffer.length} exceeds 16-bit offset ceiling (${VIA_MACRO_BUFFER_MAX_BYTES} bytes).`,
+    );
+  }
   const packets: Uint8Array<ArrayBuffer>[] = [];
   for (let offset = 0; offset < buffer.length; offset += VIA_MACRO_CHUNK_MAX_BYTES) {
     const chunkLength = Math.min(VIA_MACRO_CHUNK_MAX_BYTES, buffer.length - offset);
@@ -487,7 +595,7 @@ export function buildViaMacroSetBufferPackets(buffer: Uint8Array): readonly Uint
     packet[1] = (offset >>> 8) & 0xff;
     packet[2] = offset & 0xff;
     packet[3] = chunkLength;
-    packet.set(buffer.subarray(offset, offset + chunkLength), 4);
+    packet.set(buffer.subarray(offset, offset + chunkLength), VIA_MACRO_PACKET_HEADER_BYTES);
     packets.push(packet);
   }
   return packets;
@@ -547,10 +655,17 @@ export function buildVialRgbModePacket(params: {
   readonly brightnessPercent: number;
   readonly speedPercent?: number;
 }): Uint8Array<ArrayBuffer> {
+  if (!Number.isFinite(params.brightnessPercent)) {
+    throw new Error(`Invalid VialRGB brightnessPercent: ${String(params.brightnessPercent)}.`);
+  }
+  const rawSpeedPercent = params.speedPercent ?? 50;
+  if (!Number.isFinite(rawSpeedPercent)) {
+    throw new Error(`Invalid VialRGB speedPercent: ${String(rawSpeedPercent)}.`);
+  }
   const packet = new Uint8Array(new ArrayBuffer(VIA_RAW_HID_PACKET_SIZE));
   const effectId = Math.min(OWO_PAD_VIALRGB_MAX_EFFECT_ID, mapTerminalModeToVialRgbEffect(params.mode));
   const [hue, sat] = hexToQmkHueSat(params.colorHex);
-  const speed = Math.max(0, Math.min(255, Math.round(((params.speedPercent ?? 50) / 100) * 255)));
+  const speed = Math.max(0, Math.min(255, Math.round((rawSpeedPercent / 100) * 255)));
   const scaledValue = Math.round(
     (Math.max(0, Math.min(100, params.brightnessPercent)) / 100) * OWO_PAD_VIALRGB_SAFE_MAX_BRIGHTNESS,
   );
@@ -574,23 +689,36 @@ export function isWebHidSupported(): boolean {
   return Boolean((navigator as unknown as BrowserHidNavigatorLike).hid);
 }
 
+interface PendingHidWaiter {
+  readonly match: (data: DataView) => boolean;
+  readonly resolve: (data: DataView) => void;
+  readonly reject: (error: Error) => void;
+  readonly timer: ReturnType<typeof setTimeout>;
+}
+
 /**
  * OwO Pad companion controller supporting Vial WebHID (0xFF60/0x61, VialRGB 0x40..0x44,
- * VIA macro buffer 0x0F, VIA switch matrix polling 0x02/0x03) and Offline Virtual Pad mode.
+ * VIA macro buffer 0x0D/0x0E/0x0F, VIA switch matrix polling 0x02/0x03) and Offline Virtual Pad mode.
  * Enforces <= 148.2 mA (brightness <= 85) across 7x SK6812MINI-E.
  */
 export class OwOPadController {
   private readonly listeners = new Set<(state: OwOPadState) => void>();
   private readonly matrixPollIntervalMs: number;
+  private readonly hidResponseTimeoutMs: number;
   private hidDevice: BrowserHidDeviceLike | null = null;
   private inputReportHandler: ((event: { data: DataView }) => void) | null = null;
   private hidDisconnectHandler: ((event: { device: BrowserHidDeviceLike }) => void) | null = null;
   private matrixPollTimer: ReturnType<typeof setInterval> | null = null;
   private matrixPollInFlight = false;
+  private hidOpQueue: Promise<void> = Promise.resolve();
+  private pendingWaiters = new Set<PendingHidWaiter>();
+  private deviceMacroBufferSize: number | null = null;
+  private macrosHydratedFromDevice = false;
   private state: OwOPadState;
 
   public constructor(options: OwOPadControllerOptions = {}) {
     this.matrixPollIntervalMs = options.matrixPollIntervalMs ?? OWO_PAD_MATRIX_POLL_INTERVAL_MS;
+    this.hidResponseTimeoutMs = options.hidResponseTimeoutMs ?? DEFAULT_HID_RESPONSE_TIMEOUT_MS;
     const initialRgb = this.computePadRgb("follow_avatar", OWO_AVATAR_ACCENT_HEX.idle, 65, "idle");
     this.state = {
       connectedMode: "virtual",
@@ -639,11 +767,19 @@ export class OwOPadController {
       if (!selected) {
         return { ok: false, message: "No OwO Pad Vial HID device selected." };
       }
+
+      // If the user re-selected the already-attached open device, keep it active instead of closing it.
+      if (selected === this.hidDevice && selected.opened) {
+        return { ok: true };
+      }
+
       if (!selected.opened) {
         await selected.open();
       }
       await this.closeExistingHidDevice();
       this.hidDevice = selected;
+      this.deviceMacroBufferSize = null;
+      this.macrosHydratedFromDevice = false;
 
       const onReport = (event: { data: DataView }): void => {
         this.handleHidInputReport(event.data);
@@ -683,23 +819,45 @@ export class OwOPadController {
 
   /** Sends one VIA [0x02, 0x03] switch matrix state poll if a WebHID device is open. */
   public async pollMatrixState(): Promise<boolean> {
-    if (!this.hidDevice?.opened || this.matrixPollInFlight) {
+    const activeDevice = this.hidDevice;
+    if (!activeDevice?.opened || this.matrixPollInFlight) {
       return false;
     }
     this.matrixPollInFlight = true;
     try {
-      await this.hidDevice.sendReport(0, buildViaPollMatrixStatePacket());
-      return true;
-    } catch {
+      await this.enqueueHidOperation(async () => {
+        if (this.hidDevice !== activeDevice || !activeDevice.opened) {
+          return;
+        }
+        await activeDevice.sendReport(0, buildViaPollMatrixStatePacket());
+      });
+      return this.hidDevice === activeDevice && activeDevice.opened;
+    } catch (pollError) {
+      const message = pollError instanceof Error ? pollError.message : String(pollError);
+      if (this.hidDevice === activeDevice) {
+        this.stopMatrixPolling();
+        this.updateState({ lastEventNote: `VIA matrix poll stopped: ${message}` });
+      }
       return false;
     } finally {
-      this.matrixPollInFlight = false;
+      if (this.hidDevice === activeDevice) {
+        this.matrixPollInFlight = false;
+      }
     }
   }
 
-  /** Handles VIA [0x02, 0x03, row0_mask] switch matrix responses from `id_get_keyboard_value`. */
+  /** Handles VIA [0x02, 0x03, row0_mask] switch matrix responses and pending 0x0D/0x0E replies. */
   public handleHidInputReport(data: DataView): void {
-    if (data.byteLength < 3) return;
+    for (const waiter of this.pendingWaiters) {
+      if (waiter.match(data)) {
+        clearTimeout(waiter.timer);
+        this.pendingWaiters.delete(waiter);
+        waiter.resolve(data);
+        return;
+      }
+    }
+
+    if (data.byteLength < VIA_MATRIX_RESPONSE_MIN_BYTES) return;
     const commandId = data.getUint8(0);
     const valueId = data.getUint8(1);
     if (commandId === VIA_CMD_GET_KEYBOARD_VALUE && valueId === VIA_KB_VALUE_SWITCH_MATRIX_STATE) {
@@ -709,8 +867,12 @@ export class OwOPadController {
         (mask & 0x02) !== 0,
         (mask & 0x04) !== 0,
       ];
-      const prev = this.state.pressedKeys;
-      if (prev[0] === nextPressed[0] && prev[1] === nextPressed[1] && prev[2] === nextPressed[2]) {
+      const previousPressed = this.state.pressedKeys;
+      if (
+        previousPressed[0] === nextPressed[0] &&
+        previousPressed[1] === nextPressed[1] &&
+        previousPressed[2] === nextPressed[2]
+      ) {
         return;
       }
       this.updateState({
@@ -748,9 +910,10 @@ export class OwOPadController {
     keyIndex: 0 | 1 | 2,
     binding: PadKeyBinding,
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
-    // Checks before effects (PROG-064): validate layer, keycode, and macro text before mutating state or sending HID.
-    if (!Number.isInteger(layerIndex) || layerIndex < 0 || layerIndex >= OWO_PAD_LAYER_COUNT) {
-      return { ok: false, message: `Invalid layer index ${layerIndex}; expected 0..${OWO_PAD_LAYER_COUNT - 1}.` };
+    // Checks before effects (PROG-064): validate address and keycode before any HID I/O or state write.
+    const addressCheck = validatePadKeyAddress(layerIndex, keyIndex);
+    if (!addressCheck.ok) {
+      return addressCheck;
     }
     const resolved = resolveQmkKeycode(binding.keycode);
     if (!resolved.ok) {
@@ -758,88 +921,105 @@ export class OwOPadController {
     }
 
     const macroSlot = extractMacroSlotIndex(resolved.code);
-    let nextMacros = this.state.macros;
-    let macroPackets: readonly Uint8Array<ArrayBuffer>[] = [];
-    if (macroSlot !== null) {
-      const updatedMacros = [...this.state.macros];
-      updatedMacros[macroSlot] = binding.macroText;
-      const encodedMacros = encodeViaMacroBuffer(updatedMacros);
-      if (!encodedMacros.ok) {
-        return { ok: false, message: encodedMacros.message };
-      }
-      nextMacros = updatedMacros;
-      macroPackets = buildViaMacroSetBufferPackets(encodedMacros.bytes);
-    }
-
     const normalizedBinding: PadKeyBinding = {
       label: binding.label,
       keycode: resolved.normalized,
       macroText: macroSlot !== null ? binding.macroText : "",
     };
 
-    if (this.hidDevice?.opened) {
-      const keycodePacket = buildVialSetKeycodePacket(layerIndex, keyIndex, resolved.normalized);
-      try {
-        await this.hidDevice.sendReport(0, keycodePacket);
-        for (const macroPacket of macroPackets) {
-          await this.hidDevice.sendReport(0, macroPacket);
+    return this.enqueueHidOperation(async () => {
+      let nextMacros = this.state.macros;
+      let macroPackets: readonly Uint8Array<ArrayBuffer>[] = [];
+
+      if (macroSlot !== null) {
+        // Hydrate existing hardware EEPROM macros via 0x0D/0x0E before writing offset 0 so sibling slots survive.
+        if (this.hidDevice?.opened && !this.macrosHydratedFromDevice) {
+          const hydrateRes = await this.hydrateMacrosFromDeviceLocked(this.hidDevice);
+          if (!hydrateRes.ok) {
+            this.updateState({ lastEventNote: `Vial macro sync failed: ${hydrateRes.message}` });
+            return hydrateRes;
+          }
         }
-      } catch (sendError) {
-        const message = sendError instanceof Error ? sendError.message : String(sendError);
-        this.updateState({ lastEventNote: `Vial HID write failed: ${message}` });
-        return { ok: false, message };
+
+        const updatedMacros = [...this.state.macros];
+        updatedMacros[macroSlot] = binding.macroText;
+        const maxBytes = this.deviceMacroBufferSize ?? VIA_MACRO_BUFFER_MAX_BYTES;
+        const encodedMacros = encodeViaMacroBuffer(updatedMacros, maxBytes);
+        if (!encodedMacros.ok) {
+          return { ok: false, message: encodedMacros.message };
+        }
+        nextMacros = updatedMacros;
+        macroPackets = buildViaMacroSetBufferPackets(encodedMacros.bytes);
       }
-    }
 
-    const nextLayers = this.state.layers.map((layer, index) => {
-      if (index !== layerIndex) return layer;
-      const updated: [PadKeyBinding, PadKeyBinding, PadKeyBinding] = [layer[0], layer[1], layer[2]];
-      updated[keyIndex] = normalizedBinding;
-      return updated;
-    });
+      if (this.hidDevice?.opened) {
+        const keycodePacket = buildVialSetKeycodePacket(layerIndex, keyIndex, resolved.normalized);
+        try {
+          // Write macro buffer (0x0F) BEFORE binding keycode (0x05) so USB error never points key at partial data.
+          for (const macroPacket of macroPackets) {
+            await this.hidDevice.sendReport(0, macroPacket);
+          }
+          await this.hidDevice.sendReport(0, keycodePacket);
+        } catch (sendError) {
+          const message = sendError instanceof Error ? sendError.message : String(sendError);
+          this.updateState({ lastEventNote: `Vial HID write failed: ${message}` });
+          return { ok: false, message };
+        }
+      }
 
-    const activeKeys = nextLayers[this.state.activeLayer] ?? this.state.keys;
-    this.updateState({
-      layers: nextLayers,
-      keys: activeKeys,
-      macros: nextMacros,
-      lastEventNote:
-        macroSlot !== null
-          ? `Key ${keyIndex + 1} (L${layerIndex}) → ${normalizedBinding.label} (${normalizedBinding.keycode}, macro slot ${macroSlot} updated)`
-          : `Key ${keyIndex + 1} (L${layerIndex}) → ${normalizedBinding.label} (${normalizedBinding.keycode})`,
+      const nextLayers = this.state.layers.map((layer, index) => {
+        if (index !== layerIndex) return layer;
+        const updated: [PadKeyBinding, PadKeyBinding, PadKeyBinding] = [layer[0], layer[1], layer[2]];
+        updated[keyIndex] = normalizedBinding;
+        return updated;
+      });
+
+      const activeKeys = nextLayers[this.state.activeLayer] ?? this.state.keys;
+      this.updateState({
+        layers: nextLayers,
+        keys: activeKeys,
+        macros: nextMacros,
+        lastEventNote:
+          macroSlot !== null
+            ? `Key ${keyIndex + 1} (L${layerIndex}) → ${normalizedBinding.label} (${normalizedBinding.keycode}, macro slot ${macroSlot} updated)`
+            : `Key ${keyIndex + 1} (L${layerIndex}) → ${normalizedBinding.label} (${normalizedBinding.keycode})`,
+      });
+      return { ok: true };
     });
-    return { ok: true };
   }
 
   public async resetDefaults(): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
-    if (this.hidDevice?.opened) {
-      const packet = new Uint8Array(VIA_RAW_HID_PACKET_SIZE);
-      packet[0] = VIA_CMD_EEPROM_RESET;
-      try {
-        await this.hidDevice.sendReport(0, packet);
-      } catch (sendError) {
-        const message = sendError instanceof Error ? sendError.message : String(sendError);
-        this.updateState({ lastEventNote: `Pad EEPROM reset failed: ${message}` });
-        return { ok: false, message };
+    return this.enqueueHidOperation(async () => {
+      if (this.hidDevice?.opened) {
+        const packet = new Uint8Array(VIA_RAW_HID_PACKET_SIZE);
+        packet[0] = VIA_CMD_EEPROM_RESET;
+        try {
+          await this.hidDevice.sendReport(0, packet);
+        } catch (sendError) {
+          const message = sendError instanceof Error ? sendError.message : String(sendError);
+          this.updateState({ lastEventNote: `Pad EEPROM reset failed: ${message}` });
+          return { ok: false, message };
+        }
       }
-    }
 
-    const initialRgb = this.computePadRgb("follow_avatar", OWO_AVATAR_ACCENT_HEX.idle, 65, "idle");
-    this.updateState({
-      activeLayer: 0,
-      layers: DEFAULT_LAYERS,
-      keys: DEFAULT_LAYER_ZERO,
-      macros: createEmptyMacroSlots(),
-      pressedKeys: [false, false, false],
-      rgbMode: "follow_avatar",
-      rgbColor: OWO_AVATAR_ACCENT_HEX.idle,
-      rgbBrightness: 65,
-      rgbEstMa: initialRgb.estimatedMa,
-      rgbClamped: initialRgb.wasClamped,
-      leds: initialRgb.leds,
-      lastEventNote: "OwO Pad keymaps & lighting restored to factory defaults",
+      this.macrosHydratedFromDevice = true;
+      const initialRgb = this.computePadRgb("follow_avatar", OWO_AVATAR_ACCENT_HEX.idle, 65, "idle");
+      this.updateState({
+        activeLayer: 0,
+        layers: DEFAULT_LAYERS,
+        keys: DEFAULT_LAYER_ZERO,
+        macros: createEmptyMacroSlots(),
+        pressedKeys: [false, false, false],
+        rgbMode: "follow_avatar",
+        rgbColor: OWO_AVATAR_ACCENT_HEX.idle,
+        rgbBrightness: 65,
+        rgbEstMa: initialRgb.estimatedMa,
+        rgbClamped: initialRgb.wasClamped,
+        leds: initialRgb.leds,
+        lastEventNote: "OwO Pad keymaps & lighting restored to factory defaults",
+      });
+      return { ok: true };
     });
-    return { ok: true };
   }
 
   public setKeyPressed(keyIndex: 0 | 1 | 2, pressed: boolean): void {
@@ -866,34 +1046,121 @@ export class OwOPadController {
     const avatarState = params.activeAvatar ?? "idle";
     const effectiveColor =
       params.mode === "follow_avatar" ? OWO_AVATAR_ACCENT_HEX[avatarState] : params.color;
-    const frame = this.computePadRgb(params.mode, effectiveColor, params.brightness, avatarState);
-    this.updateState({
-      rgbMode: params.mode,
-      rgbColor: effectiveColor,
-      rgbBrightness: params.brightness,
-      rgbEstMa: frame.estimatedMa,
-      rgbClamped: frame.wasClamped,
-      leds: frame.leds,
-      lastEventNote: `Coplanar RGB synced (${frame.estimatedMa} / ${OWO_PAD_RGB_HARD_MAX_CAP_MA} mA, max val ≤ ${OWO_PAD_VIALRGB_SAFE_MAX_BRIGHTNESS})`,
-    });
 
-    if (this.hidDevice?.opened) {
-      const modePacket = buildVialRgbModePacket({
+    let modePacket: Uint8Array<ArrayBuffer>;
+    try {
+      modePacket = buildVialRgbModePacket({
         mode: params.mode,
         colorHex: effectiveColor,
         brightnessPercent: params.brightness,
         speedPercent: params.speed,
       });
+    } catch (buildError) {
+      const message = buildError instanceof Error ? buildError.message : String(buildError);
+      return { ok: false, message };
+    }
 
-      try {
-        await this.hidDevice.sendReport(0, modePacket);
-      } catch (sendError) {
-        const message = sendError instanceof Error ? sendError.message : String(sendError);
-        this.updateState({ lastEventNote: `VialRGB HID sync failed: ${message}` });
-        return { ok: false, message };
+    return this.enqueueHidOperation(async () => {
+      if (this.hidDevice?.opened) {
+        try {
+          await this.hidDevice.sendReport(0, modePacket);
+        } catch (sendError) {
+          const message = sendError instanceof Error ? sendError.message : String(sendError);
+          this.updateState({ lastEventNote: `VialRGB HID sync failed: ${message}` });
+          return { ok: false, message };
+        }
+      }
+
+      const frame = this.computePadRgb(params.mode, effectiveColor, params.brightness, avatarState);
+      this.updateState({
+        rgbMode: params.mode,
+        rgbColor: effectiveColor,
+        rgbBrightness: params.brightness,
+        rgbEstMa: frame.estimatedMa,
+        rgbClamped: frame.wasClamped,
+        leds: frame.leds,
+        lastEventNote: `Coplanar RGB synced (${frame.estimatedMa} / ${OWO_PAD_RGB_HARD_MAX_CAP_MA} mA, max val ≤ ${OWO_PAD_VIALRGB_SAFE_MAX_BRIGHTNESS})`,
+      });
+      return { ok: true };
+    });
+  }
+
+  private async hydrateMacrosFromDeviceLocked(
+    device: BrowserHidDeviceLike,
+  ): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
+    try {
+      const sizeResponse = await this.transactHidReport(
+        device,
+        buildViaMacroGetBufferSizePacket(),
+        (data) => data.byteLength >= 3 && data.getUint8(0) === VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER_SIZE,
+      );
+      const bufferSize = (sizeResponse.getUint8(1) << 8) | sizeResponse.getUint8(2);
+      if (bufferSize === 0) {
+        return { ok: false, message: "OwO Pad reported 0-byte VIA macro buffer." };
+      }
+
+      const rawBuffer = new Uint8Array(bufferSize);
+      for (let offset = 0; offset < bufferSize; offset += VIA_MACRO_CHUNK_MAX_BYTES) {
+        const chunkLen = Math.min(VIA_MACRO_CHUNK_MAX_BYTES, bufferSize - offset);
+        const chunkResponse = await this.transactHidReport(
+          device,
+          buildViaMacroGetBufferPacket(offset, chunkLen),
+          (data) =>
+            data.byteLength >= VIA_MACRO_PACKET_HEADER_BYTES + chunkLen &&
+            data.getUint8(0) === VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER &&
+            ((data.getUint8(1) << 8) | data.getUint8(2)) === offset,
+        );
+        for (let i = 0; i < chunkLen; i += 1) {
+          rawBuffer[offset + i] = chunkResponse.getUint8(VIA_MACRO_PACKET_HEADER_BYTES + i);
+        }
+      }
+
+      this.deviceMacroBufferSize = bufferSize;
+      this.macrosHydratedFromDevice = true;
+      this.updateState({ macros: decodeViaMacroBuffer(rawBuffer) });
+      return { ok: true };
+    } catch (hydrateError) {
+      const message = hydrateError instanceof Error ? hydrateError.message : String(hydrateError);
+      return { ok: false, message: `Could not read existing OwO Pad macros before saving: ${message}` };
+    }
+  }
+
+  private async transactHidReport(
+    device: BrowserHidDeviceLike,
+    requestPacket: Uint8Array<ArrayBuffer>,
+    match: (data: DataView) => boolean,
+  ): Promise<DataView> {
+    const responsePromise = new Promise<DataView>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pendingWaiters.delete(waiter);
+        reject(new Error(`VIA HID command 0x${(requestPacket[0] ?? 0).toString(16)} timed out`));
+      }, this.hidResponseTimeoutMs);
+      const waiter: PendingHidWaiter = { match, resolve, reject, timer };
+      this.pendingWaiters.add(waiter);
+    });
+
+    try {
+      await device.sendReport(0, requestPacket);
+    } catch (sendError) {
+      const errObj = sendError instanceof Error ? sendError : new Error(String(sendError));
+      for (const waiter of this.pendingWaiters) {
+        if (waiter.match === match) {
+          clearTimeout(waiter.timer);
+          this.pendingWaiters.delete(waiter);
+          waiter.reject(errObj);
+        }
       }
     }
-    return { ok: true };
+    return responsePromise;
+  }
+
+  private enqueueHidOperation<T>(operation: () => Promise<T>): Promise<T> {
+    const next = this.hidOpQueue.then(operation, operation);
+    this.hidOpQueue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
   }
 
   private computePadRgb(
@@ -937,8 +1204,18 @@ export class OwOPadController {
     this.matrixPollInFlight = false;
   }
 
+  private rejectAllPendingWaiters(reason: string): void {
+    const error = new Error(reason);
+    for (const waiter of this.pendingWaiters) {
+      clearTimeout(waiter.timer);
+      waiter.reject(error);
+    }
+    this.pendingWaiters.clear();
+  }
+
   private detachHidListeners(): void {
     this.stopMatrixPolling();
+    this.rejectAllPendingWaiters("OwO Pad WebHID disconnected");
     if (this.hidDevice && this.inputReportHandler) {
       this.hidDevice.removeEventListener("inputreport", this.inputReportHandler);
     }
@@ -949,6 +1226,8 @@ export class OwOPadController {
     this.hidDevice = null;
     this.inputReportHandler = null;
     this.hidDisconnectHandler = null;
+    this.deviceMacroBufferSize = null;
+    this.macrosHydratedFromDevice = false;
   }
 
   private async closeExistingHidDevice(): Promise<void> {

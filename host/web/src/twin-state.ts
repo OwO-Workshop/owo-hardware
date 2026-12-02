@@ -61,6 +61,7 @@ export const PAD_DIMENSIONS_MM = {
 
 export const DETACHED_PAD_SEPARATION_MM = 24.0;
 export const FOLEY_RIPPLE_DURATION_MS = 750;
+/** ~24 FPS pacing interval for animated AMOLED avatar frames to avoid 60 FPS full-texture churn. */
 export const AMOLED_AVATAR_FRAME_INTERVAL_MS = 42;
 
 export interface CameraPreset {
@@ -150,10 +151,15 @@ export interface AmoledRenderSnapshot {
 
 function buildAmoledContentSignature(snapshot: AmoledRenderSnapshot): string {
   const card = snapshot.cardActive && snapshot.statusCard ? snapshot.statusCard : null;
-  const cardSig = card
-    ? `${card.title}\x1f${card.lines.join("\x1e")}\x1f${card.progress}\x1f${card.accent}\x1f${card.monoSnippet}`
-    : "";
-  return `${snapshot.cardActive ? "C" : "A"}|${snapshot.activeAvatar}|${snapshot.subtitle}|${snapshot.amoledBrightness}|${snapshot.audioMuted ? 1 : 0}|${snapshot.audioVolume}|${cardSig}`;
+  return JSON.stringify([
+    snapshot.cardActive,
+    snapshot.activeAvatar,
+    snapshot.subtitle,
+    snapshot.amoledBrightness,
+    snapshot.audioMuted,
+    snapshot.audioVolume,
+    card ? [card.title, card.lines, card.progress, card.accent, card.monoSnippet] : null,
+  ]);
 }
 
 /**
