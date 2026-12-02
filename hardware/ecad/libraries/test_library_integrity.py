@@ -1,10 +1,11 @@
 """Automated verification suite for OwO-Custom-Parts Fusion Electronics library.
 
-Validates XML structure, ADR-0011 MPN coverage across OwO Terminal S1-Audio (V3)
-and 2x1 OwO Pad, datasheet pin/pad counts, zero generic library prefixes,
-PCBWay turnkey BOM attributes, passive R/C/L consolidation bounds, geometric
-pad non-overlap, window-pane thermal paste ratios, milling cutouts, and
-critical datasheet package locks.
+Validates XML structure, native Fusion .flbr archive integrity and parity,
+ADR-0011 MPN coverage across OwO Terminal S1-Audio (V3) and 2x1 OwO Pad,
+datasheet pin/pad counts, zero generic library prefixes, PCBWay turnkey BOM
+attributes, passive R/C/L consolidation bounds, geometric pad non-overlap,
+window-pane thermal paste ratios, milling cutouts, and critical datasheet
+package locks.
 """
 
 from __future__ import annotations
@@ -13,12 +14,23 @@ import math
 import pathlib
 import unittest
 import xml.etree.ElementTree as ET
+import zipfile
+import zlib
 
 
 LIBRARIES_DIR = pathlib.Path(__file__).resolve().parent
 LIBRARY_XML_PATH = LIBRARIES_DIR / "OwO-Custom-Parts.lbr"
+LIBRARY_ARCHIVE_PATH = LIBRARIES_DIR / "OwO-Custom-Parts.flbr"
 PASSIVE_DOC_PATH = LIBRARIES_DIR / "passive-bom-consolidation.md"
 VERIFICATION_DOC_PATH = LIBRARIES_DIR / "library-verification-table.md"
+
+REQUIRED_FUSION_ARCHIVE_ENTRIES = (
+    "Manifest.dat",
+    "Properties.dat",
+    "Library Document Asset[Active]/Manifest.dat",
+)
+EMBEDDED_LIBRARY_BLOB_PREFIX = "Library Document Asset[Active]/electron.BlobParts/"
+EMBEDDED_LIBRARY_SUFFIX = ".lbr"
 
 FORBIDDEN_GENERIC_PREFIXES = (
     "GPLIB_",
@@ -972,6 +984,72 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
                 mpn = get_device_attributes(get_primary_device(ds))["MPN"]
                 self.assertIn(ds_name, passive_text, f"{ds_name} missing from passive-bom-consolidation.md")
                 self.assertIn(mpn, passive_text, f"{mpn} missing from passive-bom-consolidation.md")
+
+    def test_native_fusion_flbr_archive_valid_and_in_parity(self) -> None:
+        self.assertTrue(
+            LIBRARY_ARCHIVE_PATH.is_file(),
+            f"Missing native Fusion library archive: {LIBRARY_ARCHIVE_PATH}",
+        )
+        self.assertTrue(
+            zipfile.is_zipfile(LIBRARY_ARCHIVE_PATH),
+            f"Native Fusion library archive is not a valid ZIP file: {LIBRARY_ARCHIVE_PATH}",
+        )
+
+        try:
+            with zipfile.ZipFile(LIBRARY_ARCHIVE_PATH, "r") as archive:
+                corrupt_member = archive.testzip()
+                self.assertIsNone(
+                    corrupt_member,
+                    f"Corrupt ZIP member in {LIBRARY_ARCHIVE_PATH}: {corrupt_member}",
+                )
+                archive_namelist = archive.namelist()
+                archive_names = set(archive_namelist)
+                for required_entry in REQUIRED_FUSION_ARCHIVE_ENTRIES:
+                    self.assertIn(
+                        required_entry,
+                        archive_names,
+                        f"Missing required Fusion archive entry '{required_entry}' in {LIBRARY_ARCHIVE_PATH}",
+                    )
+                embedded_library_members = [
+                    name
+                    for name in archive_namelist
+                    if name.startswith(EMBEDDED_LIBRARY_BLOB_PREFIX) and name.endswith(EMBEDDED_LIBRARY_SUFFIX)
+                ]
+                self.assertEqual(
+                    len(embedded_library_members),
+                    1,
+                    f"Expected exactly 1 embedded .lbr blob under {EMBEDDED_LIBRARY_BLOB_PREFIX}, got: {embedded_library_members}",
+                )
+                embedded_xml_bytes = archive.read(embedded_library_members[0])
+        except (zipfile.BadZipFile, OSError, RuntimeError, zlib.error) as exc:
+            self.fail(f"Failed to read Fusion library ZIP archive {LIBRARY_ARCHIVE_PATH}: {exc}")
+
+        try:
+            embedded_root = ET.fromstring(embedded_xml_bytes)
+        except ET.ParseError as exc:
+            self.fail(f"Embedded library XML inside {LIBRARY_ARCHIVE_PATH} is malformed: {exc}")
+
+        self.assertEqual(
+            embedded_root.tag,
+            "eagle",
+            f"Expected <eagle> root in embedded archive XML, got <{embedded_root.tag}>",
+        )
+        embedded_packages, embedded_symbols, embedded_devicesets = index_library(embedded_root)
+        self.assertEqual(
+            set(embedded_packages),
+            set(self.packages),
+            "Native .flbr package set drifted from OwO-Custom-Parts.lbr",
+        )
+        self.assertEqual(
+            set(embedded_symbols),
+            set(self.symbols),
+            "Native .flbr symbol set drifted from OwO-Custom-Parts.lbr",
+        )
+        self.assertEqual(
+            set(embedded_devicesets),
+            set(self.devicesets),
+            "Native .flbr deviceset set drifted from OwO-Custom-Parts.lbr",
+        )
 
 
 if __name__ == "__main__":
