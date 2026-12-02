@@ -64,16 +64,9 @@ function toWireByteLink(connection: SerialByteConnection): WireByteLink {
 }
 
 function toTransportError(error: CobsClientError): OwoTransportError {
-  switch (error.code) {
-    case "NOT_CONNECTED":
-      return new OwoTransportError("DEVICE_NOT_CONNECTED", error.message);
-    case "TIMEOUT":
-      return new OwoTransportError("TIMEOUT", error.message);
-    case "IO_ERROR":
-      return new OwoTransportError("IO_ERROR", error.message);
-    case "PROTOCOL_ERROR":
-      return new OwoTransportError("PROTOCOL_ERROR", error.message);
-  }
+  const code: OwoTransportErrorCode =
+    error.code === "NOT_CONNECTED" ? "DEVICE_NOT_CONNECTED" : error.code;
+  return new OwoTransportError(code, error.detail);
 }
 
 /**
@@ -122,6 +115,7 @@ export class OwoTerminalClient {
   private connectingPromise: Promise<Result<DeviceHelloResponse, OwoTransportError>> | null = null;
   private connectedPortPath: string | null = null;
   private lastHello: DeviceHelloResponse | null = null;
+  private connectionGeneration = 0;
 
   public constructor(provider: SerialTransportProvider, options: OwoTerminalClientOptions = {}) {
     this.provider = provider;
@@ -132,6 +126,7 @@ export class OwoTerminalClient {
     this.wireClient = new CobsWireClient({
       defaultTimeoutMs: this.responseTimeoutMs,
       onDisconnect: () => {
+        this.connectionGeneration += 1;
         this.connectedPortPath = null;
         this.lastHello = null;
       },
@@ -143,6 +138,7 @@ export class OwoTerminalClient {
   }
 
   public async disconnect(): Promise<void> {
+    this.connectionGeneration += 1;
     this.connectedPortPath = null;
     this.lastHello = null;
     await this.wireClient.disconnect("serial connection closed");
@@ -228,6 +224,7 @@ export class OwoTerminalClient {
       return err(new OwoTransportError("IO_ERROR", `unable to open ${portPath}: ${message}`));
     }
 
+    this.connectionGeneration += 1;
     this.connectedPortPath = portPath;
     this.wireClient.attach(toWireByteLink(connection));
 
@@ -235,6 +232,11 @@ export class OwoTerminalClient {
     const flushResult = await this.wireClient.flush();
     if (!flushResult.ok) {
       await this.disconnect();
+      if (flushResult.error.code === "IO_ERROR") {
+        return err(
+          new OwoTransportError("IO_ERROR", `flush write failed on ${portPath}: ${flushResult.error.detail}`),
+        );
+      }
       return err(toTransportError(flushResult.error));
     }
 
@@ -265,9 +267,13 @@ export class OwoTerminalClient {
     commandObject: Record<string, unknown>,
     timeoutMs: number,
   ): Promise<Result<WireResponseEnvelope, OwoTransportError>> {
+    const activeGeneration = this.connectionGeneration;
     const responseResult = await this.wireClient.sendCommand(commandObject, timeoutMs);
     if (!responseResult.ok) {
-      if (responseResult.error.code === "TIMEOUT" || responseResult.error.code === "IO_ERROR") {
+      if (
+        (responseResult.error.code === "TIMEOUT" || responseResult.error.code === "IO_ERROR") &&
+        this.connectionGeneration === activeGeneration
+      ) {
         // Tear down a timed-out/wedged serial port so the next call re-discovers cleanly.
         await this.disconnect();
       }

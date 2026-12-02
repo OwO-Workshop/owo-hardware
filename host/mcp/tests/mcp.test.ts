@@ -126,6 +126,64 @@ async function sendRpcAndReadResponse(
   });
 }
 
+function createPipedStdioHarness(client: OwoTerminalClient): {
+  readonly stdin: PassThrough;
+  readonly stdout: PassThrough;
+  readonly stderr: PassThrough;
+  readonly server: McpStdioServer;
+  readonly receivedLines: Record<string, unknown>[];
+  readonly waitUntilStopped: () => Promise<void>;
+} {
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  const receivedLines: Record<string, unknown>[] = [];
+
+  let resolveStopped!: () => void;
+  let rejectStopped!: (reason: unknown) => void;
+  const stoppedPromise = new Promise<void>((resolve, reject) => {
+    resolveStopped = resolve;
+    rejectStopped = reject;
+  });
+
+  let stdoutBuffer = "";
+  stdout.on("data", (chunk: Buffer) => {
+    stdoutBuffer += chunk.toString("utf8");
+    let newlineIndex = stdoutBuffer.indexOf("\n");
+    while (newlineIndex >= 0) {
+      const line = stdoutBuffer.slice(0, newlineIndex).trim();
+      stdoutBuffer = stdoutBuffer.slice(newlineIndex + 1);
+      if (line.length > 0) {
+        try {
+          receivedLines.push(JSON.parse(line) as Record<string, unknown>);
+        } catch (parseError) {
+          rejectStopped(parseError);
+          return;
+        }
+      }
+      newlineIndex = stdoutBuffer.indexOf("\n");
+    }
+  });
+
+  let stderrBuffer = "";
+  stderr.on("data", (chunk: Buffer) => {
+    stderrBuffer += chunk.toString("utf8");
+    if (stderrBuffer.includes('"event":"server_stopped"')) {
+      resolveStopped();
+    }
+  });
+
+  const server = new McpStdioServer({ client, input: stdin, output: stdout, errorOutput: stderr });
+  return {
+    stdin,
+    stdout,
+    stderr,
+    server,
+    receivedLines,
+    waitUntilStopped: () => stoppedPromise,
+  };
+}
+
 describe("OwO Terminal Mini-MCP server (v1 S1-Audio V3)", () => {
   it("exposes all 6 locked v1 MCP tools and executes end-to-end COBS+CRC16 wire round-trips", async () => {
     const virtualDevice = new VirtualOwoTerminal({ nowMs: () => 42000, padDocked: true });
@@ -316,6 +374,7 @@ describe("OwO Terminal Mini-MCP server (v1 S1-Audio V3)", () => {
     expect(timedOut.ok).toBe(false);
     if (!timedOut.ok) {
       expect(timedOut.error.code).toBe("TIMEOUT");
+      expect(timedOut.error.message).not.toContain("TIMEOUT: TIMEOUT:");
     }
     expect(client.getConnectedPortPath()).toBeNull();
   });
@@ -425,7 +484,7 @@ describe("OwO Terminal Mini-MCP server (v1 S1-Audio V3)", () => {
     expect(logged).toContain("visible_value");
   });
 
-  it("completes all in-flight piped JSON-RPC requests and flushes responses before stdin EOF disconnects serial (Finding #8)", async () => {
+  it("completes all in-flight piped JSON-RPC requests and flushes responses before stdin EOF disconnects serial", async () => {
     const virtualDevice = new VirtualOwoTerminal({ nowMs: () => 6000 });
     const { provider } = createVirtualTransportProvider(
       new Map([["/dev/cu.usbmodemOWO1", virtualDevice]]),
@@ -434,36 +493,7 @@ describe("OwO Terminal Mini-MCP server (v1 S1-Audio V3)", () => {
       { openDelayMs: 20, responseDelayMs: 15 },
     );
     const client = new OwoTerminalClient(provider, { responseTimeoutMs: 500 });
-    const stdin = new PassThrough();
-    const stdout = new PassThrough();
-    const stderr = new PassThrough();
-
-    const receivedLines: Record<string, unknown>[] = [];
-    let stdoutBuffer = "";
-    stdout.on("data", (chunk: Buffer) => {
-      stdoutBuffer += chunk.toString("utf8");
-      let newlineIndex = stdoutBuffer.indexOf("\n");
-      while (newlineIndex >= 0) {
-        const line = stdoutBuffer.slice(0, newlineIndex).trim();
-        stdoutBuffer = stdoutBuffer.slice(newlineIndex + 1);
-        if (line.length > 0) {
-          receivedLines.push(JSON.parse(line) as Record<string, unknown>);
-        }
-        newlineIndex = stdoutBuffer.indexOf("\n");
-      }
-    });
-
-    const serverStopped = new Promise<void>((resolve) => {
-      let stderrBuffer = "";
-      stderr.on("data", (chunk: Buffer) => {
-        stderrBuffer += chunk.toString("utf8");
-        if (stderrBuffer.includes('"event":"server_stopped"')) {
-          resolve();
-        }
-      });
-    });
-
-    const server = new McpStdioServer({ client, input: stdin, output: stdout, errorOutput: stderr });
+    const { stdin, server, receivedLines, waitUntilStopped } = createPipedStdioHarness(client);
     server.start();
 
     const pipedPayload = [
@@ -484,7 +514,7 @@ describe("OwO Terminal Mini-MCP server (v1 S1-Audio V3)", () => {
     // Pipe newline-terminated lines and immediately close stdin (EOF)
     stdin.end(`${pipedPayload}\n`);
 
-    await serverStopped;
+    await waitUntilStopped();
 
     expect(receivedLines.length).toBe(2);
     const byId = new Map(receivedLines.map((msg) => [msg.id, msg]));
@@ -516,36 +546,7 @@ describe("OwO Terminal Mini-MCP server (v1 S1-Audio V3)", () => {
       { openDelayMs: 20, responseDelayMs: 15 },
     );
     const client = new OwoTerminalClient(provider, { responseTimeoutMs: 500 });
-    const stdin = new PassThrough();
-    const stdout = new PassThrough();
-    const stderr = new PassThrough();
-
-    const receivedLines: Record<string, unknown>[] = [];
-    let stdoutBuffer = "";
-    stdout.on("data", (chunk: Buffer) => {
-      stdoutBuffer += chunk.toString("utf8");
-      let newlineIndex = stdoutBuffer.indexOf("\n");
-      while (newlineIndex >= 0) {
-        const line = stdoutBuffer.slice(0, newlineIndex).trim();
-        stdoutBuffer = stdoutBuffer.slice(newlineIndex + 1);
-        if (line.length > 0) {
-          receivedLines.push(JSON.parse(line) as Record<string, unknown>);
-        }
-        newlineIndex = stdoutBuffer.indexOf("\n");
-      }
-    });
-
-    const serverStopped = new Promise<void>((resolve) => {
-      let stderrBuffer = "";
-      stderr.on("data", (chunk: Buffer) => {
-        stderrBuffer += chunk.toString("utf8");
-        if (stderrBuffer.includes('"event":"server_stopped"')) {
-          resolve();
-        }
-      });
-    });
-
-    const server = new McpStdioServer({ client, input: stdin, output: stdout, errorOutput: stderr });
+    const { stdin, server, receivedLines, waitUntilStopped } = createPipedStdioHarness(client);
     server.start();
 
     // Slow newline-terminated tool call followed by a fast non-newline-terminated ping at EOF
@@ -558,7 +559,7 @@ describe("OwO Terminal Mini-MCP server (v1 S1-Audio V3)", () => {
     const trailingPing = JSON.stringify({ jsonrpc: "2.0", id: 202, method: "ping" });
     stdin.end(`${slowToolCall}\n${trailingPing}`);
 
-    await serverStopped;
+    await waitUntilStopped();
 
     expect(receivedLines.length).toBe(2);
     const byId = new Map(receivedLines.map((msg) => [msg.id, msg]));
@@ -569,6 +570,26 @@ describe("OwO Terminal Mini-MCP server (v1 S1-Audio V3)", () => {
     expect(slowPayload.connected).toBe(true);
     expect(slowPayload.ok).toBe(true);
     expect(client.getConnectedPortPath()).toBeNull();
+  });
+
+  it("handles concurrent stop() calls and stdout EPIPE stream errors without crashing", async () => {
+    const virtualDevice = new VirtualOwoTerminal({ nowMs: () => 9000 });
+    const { provider } = createVirtualTransportProvider(
+      new Map([["/dev/cu.usbmodemOWO1", virtualDevice]]),
+      [{ path: "/dev/cu.usbmodemOWO1", vendorId: "303a", productId: "4001" }],
+    );
+    const client = new OwoTerminalClient(provider, { responseTimeoutMs: 500 });
+    const { stdout, stderr, server, waitUntilStopped } = createPipedStdioHarness(client);
+    let stderrText = "";
+    stderr.on("data", (chunk: Buffer) => {
+      stderrText += chunk.toString("utf8");
+    });
+
+    server.start();
+    stdout.emit("error", new Error("EPIPE: broken pipe"));
+    await Promise.all([waitUntilStopped(), server.stop(), server.stop()]);
+    expect(stderrText).toContain('"event":"stdout_stream_error"');
+    expect(stderrText).toContain('"event":"server_stopped"');
   });
 
   it("preserves device NACK responses with connected: true through CobsWireClient delegation", async () => {

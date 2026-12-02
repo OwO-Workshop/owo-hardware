@@ -36,6 +36,8 @@ export class McpStdioServer {
   private readonly inFlightLines = new Set<Promise<void>>();
   private lineBuffer = "";
   private running = false;
+  private runGeneration = 0;
+  private stopPromise: Promise<void> | null = null;
 
   private readonly onInputData = (chunk: Buffer | string): void => {
     this.lineBuffer += typeof chunk === "string" ? chunk : this.utf8Decoder.write(chunk);
@@ -51,22 +53,32 @@ export class McpStdioServer {
   };
 
   private readonly onInputEnd = (): void => {
+    const generation = this.runGeneration;
     const trailing = `${this.lineBuffer}${this.utf8Decoder.end()}`.trim();
     this.lineBuffer = "";
     if (trailing.length > 0) {
       this.trackRawLine(trailing);
     }
     if (this.inFlightLines.size === 0) {
-      void this.stop();
+      if (this.runGeneration === generation) {
+        void this.stop();
+      }
       return;
     }
     void Promise.allSettled([...this.inFlightLines]).finally(() => {
-      void this.stop();
+      if (this.runGeneration === generation) {
+        void this.stop();
+      }
     });
   };
 
   private readonly onInputError = (streamError: Error): void => {
     this.logger.log("error", "stdin_stream_error", { message: streamError.message });
+    void this.stop();
+  };
+
+  private readonly onOutputError = (streamError: Error): void => {
+    this.logger.log("error", "stdout_stream_error", { message: streamError.message });
     void this.stop();
   };
 
@@ -83,26 +95,53 @@ export class McpStdioServer {
       return;
     }
     this.running = true;
+    this.runGeneration += 1;
     this.input.on("data", this.onInputData);
     this.input.on("end", this.onInputEnd);
     this.input.on("error", this.onInputError);
+    this.output.on("error", this.onOutputError);
     this.logger.log("info", "server_started", { version: this.serverVersion });
   }
 
   public async stop(): Promise<void> {
+    if (this.stopPromise) {
+      return this.stopPromise;
+    }
     if (!this.running) {
       return;
     }
     this.running = false;
+    this.runGeneration += 1;
     this.input.off("data", this.onInputData);
     this.input.off("end", this.onInputEnd);
     this.input.off("error", this.onInputError);
-    await this.client.disconnect();
-    this.logger.log("info", "server_stopped");
+    this.output.off("error", this.onOutputError);
+
+    const stopOperation = (async (): Promise<void> => {
+      await this.client.disconnect();
+      this.logger.log("info", "server_stopped");
+    })();
+    this.stopPromise = stopOperation;
+    try {
+      await stopOperation;
+    } finally {
+      if (this.stopPromise === stopOperation) {
+        this.stopPromise = null;
+      }
+    }
   }
 
   private writeMessage(message: Record<string, unknown>): void {
-    this.output.write(`${JSON.stringify(message)}\n`);
+    if (!this.running || this.output.destroyed || this.output.writableEnded) {
+      return;
+    }
+    try {
+      this.output.write(`${JSON.stringify(message)}\n`);
+    } catch (writeError) {
+      const errorMessage = writeError instanceof Error ? writeError.message : String(writeError);
+      this.logger.log("error", "stdout_write_failed", { message: errorMessage });
+      void this.stop();
+    }
   }
 
   private writeError(id: string | number | null, code: number, message: string): void {
@@ -209,19 +248,21 @@ export class McpStdioServer {
           return;
         }
 
+        let result: Awaited<ReturnType<typeof executeMcpToolCall>>;
         try {
-          const result = await executeMcpToolCall(this.client, toolName, toolArgs);
-          this.writeMessage({
-            jsonrpc: "2.0",
-            id: requestId,
-            result,
-          });
+          result = await executeMcpToolCall(this.client, toolName, toolArgs);
         } catch (unexpectedError) {
           const message =
             unexpectedError instanceof Error ? unexpectedError.message : String(unexpectedError);
           this.logger.log("error", "tool_call_unexpected_failure", { toolName, message });
           this.writeError(requestId, -32603, `Internal tool execution error: ${message}`);
+          return;
         }
+        this.writeMessage({
+          jsonrpc: "2.0",
+          id: requestId,
+          result,
+        });
         return;
       }
 

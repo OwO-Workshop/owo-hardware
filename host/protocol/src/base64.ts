@@ -1,6 +1,9 @@
 const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+/** ASCII range (0..127) covered by the Base64 lookup table; any code >= 128 is rejected. */
 const BASE64_ASCII_TABLE_SIZE = 128;
+/** Sentinel stored in BASE64_DECODE_TABLE for characters outside the standard Base64 alphabet. */
 const BASE64_INVALID_SEXTET = 0xff;
+/** ASCII code for '=' padding. */
 const BASE64_PADDING_CHAR_CODE = 61;
 
 /** O(1) ASCII lookup table mapping Base64 characters to 6-bit sextets (0xff = invalid). */
