@@ -7,17 +7,33 @@
 #include "tusb.h"
 #include "tusb_cdc_acm.h"
 
+#include "owo_driver_core.h"
+
 static const char *TAG = "usb_cdc";
 
 #define OWO_USB_CDC_BUF_SIZE     4608u
 #define OWO_USB_CDC_FLUSH_TMO_MS 100u
-#define OWO_USB_CDC_WRITE_RETRIES 20u
 
 static volatile bool s_dtr_connected = false;
 
 static void cdc_line_state_changed_cb(int itf, cdcacm_event_t *event) {
     (void)itf;
     s_dtr_connected = event->line_state_changed_data.dtr;
+}
+
+static size_t esp_cdc_write_queue(void *ctx, const uint8_t *data, size_t len) {
+    (void)ctx;
+    return tinyusb_cdcacm_write_queue(TINYUSB_CDC_ACM_0, data, len);
+}
+
+static bool esp_cdc_write_flush(void *ctx) {
+    (void)ctx;
+    return tinyusb_cdcacm_write_flush(TINYUSB_CDC_ACM_0, pdMS_TO_TICKS(OWO_USB_CDC_FLUSH_TMO_MS)) == ESP_OK;
+}
+
+static void esp_cdc_delay_ms(void *ctx, uint32_t ms) {
+    (void)ctx;
+    vTaskDelay(pdMS_TO_TICKS(ms));
 }
 
 owo_error_t usb_cdc_drv_init(void) {
@@ -66,19 +82,11 @@ size_t usb_cdc_drv_read(uint8_t *buf, size_t max_len) {
 }
 
 owo_error_t usb_cdc_drv_write_flush(const uint8_t *data, size_t len) {
-    if (data == NULL || len == 0u) {
-        return OWO_ERR_INVALID_ARG;
-    }
-    size_t offset = 0u;
-    for (unsigned attempt = 0u; offset < len && attempt < OWO_USB_CDC_WRITE_RETRIES; attempt++) {
-        size_t queued = tinyusb_cdcacm_write_queue(TINYUSB_CDC_ACM_0, data + offset, len - offset);
-        offset += queued;
-        if (tinyusb_cdcacm_write_flush(TINYUSB_CDC_ACM_0, pdMS_TO_TICKS(OWO_USB_CDC_FLUSH_TMO_MS)) != ESP_OK) {
-            return OWO_ERR_STORAGE;
-        }
-        if (offset < len) {
-            vTaskDelay(pdMS_TO_TICKS(5));
-        }
-    }
-    return (offset == len) ? OWO_OK : OWO_ERR_OVERFLOW;
+    owo_usb_cdc_tx_ops_t ops = {
+        .ctx = NULL,
+        .write_queue = esp_cdc_write_queue,
+        .write_flush = esp_cdc_write_flush,
+        .delay_ms = esp_cdc_delay_ms,
+    };
+    return owo_usb_cdc_write_all(data, len, &ops);
 }

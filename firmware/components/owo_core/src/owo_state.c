@@ -82,7 +82,10 @@ owo_error_t owo_factory_wipe_execute(
     }
 
     if (storage->mute_audio_now != NULL) {
-        storage->mute_audio_now(storage->ctx);
+        if (!storage->mute_audio_now(storage->ctx)) {
+            if (failed_step_out != NULL) *failed_step_out = "mute_audio_now timed out";
+            return OWO_ERR_STORAGE;
+        }
     }
 
     if (storage->erase_nvs_user != NULL) {

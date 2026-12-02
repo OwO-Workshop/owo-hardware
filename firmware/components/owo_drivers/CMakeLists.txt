@@ -6,6 +6,9 @@ idf_component_register(
         "src/pogo_dock_drv.c"
         "src/usb_cdc_drv.c"
         "src/storage_esp_drv.c"
+        "src/owo_driver_core.c"
+        "src/storage_fs_core.c"
+        "src/max98357_audio_core.c"
     INCLUDE_DIRS
         "include"
     REQUIRES

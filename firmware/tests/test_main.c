@@ -13,6 +13,7 @@ int main(void) {
     run_display_core_tests();
     run_state_wipe_tests();
     run_protocol_integration_tests();
+    run_drivers_tests();
 
     printf("[%s] PASSED: %d, FAILED: %d\n",
            OWO_BOARD_NAME,

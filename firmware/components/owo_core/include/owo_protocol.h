@@ -24,6 +24,22 @@ extern "C" {
 #define OWO_JSON_MAX_RESP_BYTES 2048u
 #define OWO_UPLOAD_MAX_CHUNK_RAW_BYTES 2048u
 #define OWO_UPLOAD_MAX_B64_CHARS 2800u
+/** Idle timeout (ms) after which an unfinished multi-chunk upload .tmp file is aborted and unlinked. */
+#define OWO_UPLOAD_SESSION_TIMEOUT_MS 30000u
+
+_Static_assert(
+    OWO_UPLOAD_MAX_CHUNK_RAW_BYTES == OWO_AUDIO_WAV_HEADER_MAX_BYTES,
+    "Upload chunk max and audio WAV header read limit must match");
+
+/** Tracks an active multi-chunk asset upload to enforce contiguous offsets and .tmp cleanup. */
+typedef struct {
+    bool active;
+    char asset_id[OWO_ASSET_ID_MAX + 1u];
+    owo_asset_kind_t kind;
+    uint32_t total_size;
+    uint32_t expected_offset;
+    uint32_t last_chunk_ms;
+} owo_upload_session_t;
 
 /** Hardware edge callbacks invoked by the pure protocol dispatcher (PROG-035). */
 typedef struct {
@@ -36,10 +52,15 @@ typedef struct {
         const owo_rm690b0_window_t *window,
         const uint8_t *pixel_data,
         size_t pixel_len);
+    owo_error_t (*render_display)(
+        void *ctx,
+        const owo_avatar_sm_t *avatar_sm,
+        const owo_status_card_t *status_card);
     void (*apply_amoled_brightness)(void *ctx, uint8_t brightness);
     void (*apply_rgb_frame)(void *ctx, const owo_rgb_frame_t *frame);
     bool (*read_pad_docked)(void *ctx);
     bool (*is_audio_active)(void *ctx);
+    bool (*is_audio_ready)(void *ctx);
     uint32_t (*now_ms)(void *ctx);
 } owo_runtime_port_t;
 
@@ -50,6 +71,8 @@ typedef struct {
     owo_status_card_t status_card;
     owo_audio_sequencer_t audio_seq;
     owo_rgb_frame_t last_rgb_frame;
+    bool display_dirty;
+    owo_upload_session_t upload_session;
     bool telemetry_enabled;
     uint8_t telemetry_rate_hz;
     bool telemetry_has_emitted;
@@ -77,6 +100,18 @@ void owo_protocol_engine_init(
 
 /** Renders current RGB frame (enforcing <=cap_ma) and pushes it to runtime.apply_rgb_frame. */
 owo_error_t owo_protocol_refresh_rgb(owo_protocol_engine_t *engine, uint32_t now_ms);
+
+/** Marks the AMOLED display scene dirty so the next flush redraws avatar/status card. */
+void owo_protocol_mark_display_dirty(owo_protocol_engine_t *engine);
+
+/**
+ * If `display_dirty` is set, invokes `runtime.render_display` (or clears dirty when no callback
+ * is wired) and clears `display_dirty` on OWO_OK.
+ */
+owo_error_t owo_protocol_flush_display(owo_protocol_engine_t *engine);
+
+/** Aborts and cleans up an in-progress asset upload if idle longer than OWO_UPLOAD_SESSION_TIMEOUT_MS. */
+void owo_protocol_tick_upload_timeout(owo_protocol_engine_t *engine, uint32_t now_ms);
 
 /**
  * Processes one complete COBS-encoded frame (WITHOUT trailing 0x00 delimiter) and writes

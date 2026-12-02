@@ -73,5 +73,6 @@ void run_rgb_budget_tests(void);
 void run_display_core_tests(void);
 void run_state_wipe_tests(void);
 void run_protocol_integration_tests(void);
+void run_drivers_tests(void);
 
 #endif /* OWO_TEST_FRAMEWORK_H */
