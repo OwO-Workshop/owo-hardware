@@ -1,7 +1,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "driver/gpio.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -10,7 +9,9 @@
 
 #include "max98357_i2s_drv.h"
 #include "owo_pins.h"
+#include "owo_pogo_dock.h"
 #include "owo_protocol.h"
+#include "pogo_dock_drv.h"
 #include "rm690b0_qspi_drv.h"
 #include "sk6812_rmt_drv.h"
 #include "storage_esp_drv.h"
@@ -23,6 +24,7 @@ static const char *TAG = "owo_main";
 #define OWO_WIPE_REBOOT_FLUSH_MS    50u
 
 static owo_protocol_engine_t s_engine;
+static owo_pogo_dock_state_t s_pogo_dock;
 
 static uint32_t rt_now_ms(void *ctx) {
     (void)ctx;
@@ -31,10 +33,7 @@ static uint32_t rt_now_ms(void *ctx) {
 
 static bool rt_read_pad_docked(void *ctx) {
     (void)ctx;
-    if (OWO_PIN_DOCK_DET_N == OWO_PIN_NC) {
-        return false;
-    }
-    return gpio_get_level((gpio_num_t)OWO_PIN_DOCK_DET_N) == 0;
+    return owo_pogo_dock_is_pad_docked(&s_pogo_dock);
 }
 
 static bool rt_is_audio_active(void *ctx) {
@@ -78,22 +77,6 @@ static void rt_apply_rgb(void *ctx, const owo_rgb_frame_t *frame) {
     }
 }
 
-static void init_dock_sense_gpio(void) {
-    if (OWO_PIN_DOCK_DET_N == OWO_PIN_NC) {
-        return;
-    }
-    gpio_config_t io = {
-        .pin_bit_mask = 1ULL << (uint32_t)OWO_PIN_DOCK_DET_N,
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
-    };
-    if (gpio_config(&io) != ESP_OK) {
-        ESP_LOGW(TAG, "Failed to configure DOCK_DET_N GPIO");
-    }
-}
-
 void app_main(void) {
     ESP_LOGI(TAG, "OwO Terminal %s (%s) booting", OWO_FIRMWARE_VERSION_STR, OWO_BOARD_NAME);
 
@@ -103,7 +86,9 @@ void app_main(void) {
         return;
     }
 
-    init_dock_sense_gpio();
+    if (pogo_dock_drv_init(&s_pogo_dock) != OWO_OK) {
+        ESP_LOGE(TAG, "ADR-0012 pogo dock init failed; Port 4 5V held OFF");
+    }
 
     owo_device_config_t loaded_cfg;
     if (storage_esp_drv_init(&loaded_cfg) != OWO_OK) {
@@ -156,6 +141,16 @@ void app_main(void) {
     while (true) {
         uint32_t now_ms = rt_now_ms(NULL);
 
+        /* Poll ADR-0012 resistive POGO_DOCK_ID ADC & Port 4 TPS2553 overcurrent fault. */
+        bool dock_transitioned = false;
+        if (pogo_dock_drv_poll(&s_pogo_dock, now_ms, &dock_transitioned) != OWO_OK) {
+            ESP_LOGW(TAG, "Pogo dock poll failed; Port 4 5V held OFF");
+        }
+        if (dock_transitioned && s_engine.telemetry_enabled) {
+            /* Emit immediate telemetry.state update on dock/undock transition (ADR-0012). */
+            s_engine.telemetry_has_emitted = false;
+        }
+
         /* Enable 3rd TPS2553DBVR audio soft-start strictly post-USB enumeration (ADR-0011). */
         if (!audio_enum_notified && usb_cdc_drv_is_enumerated()) {
             audio_enum_notified = true;
@@ -201,6 +196,7 @@ void app_main(void) {
                 if (s_engine.reboot_pending) {
                     /* Reboot strictly AFTER ACK flush (docs/PROTOCOL.md §5.8). */
                     vTaskDelay(pdMS_TO_TICKS(OWO_WIPE_REBOOT_FLUSH_MS));
+                    pogo_dock_drv_force_power_off(&s_pogo_dock);
                     (void)rm690b0_qspi_power_off();
                     esp_restart();
                 }

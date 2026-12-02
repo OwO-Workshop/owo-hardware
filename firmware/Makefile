@@ -5,6 +5,7 @@ SANITIZE_FLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer
 CORE_INC := components/owo_core/include
 CORE_SRCS := \
 	components/owo_core/src/owo_error.c \
+	components/owo_core/src/owo_pogo_dock.c \
 	components/owo_core/src/owo_cobs_crc.c \
 	components/owo_core/src/owo_audio_dsp.c \
 	components/owo_core/src/owo_rgb_budget.c \
@@ -14,6 +15,7 @@ CORE_SRCS := \
 
 TEST_SRCS := \
 	tests/test_pins.c \
+	tests/test_pogo_dock.c \
 	tests/test_cobs_crc.c \
 	tests/test_audio_dsp.c \
 	tests/test_rgb_budget.c \
