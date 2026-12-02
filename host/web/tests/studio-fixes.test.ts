@@ -29,6 +29,7 @@ import {
   type BrowserHidDeviceLike,
 } from "../src/core.js";
 import { BrowserFoleyPreviewer } from "../src/foley-audio-preview.js";
+import type { WebSerialByteLink } from "../src/serial-adapter.js";
 import { OwoTerminalController } from "../src/terminal-controller.js";
 import { mountDisplayPanel } from "../src/ui/display-panel.js";
 import { mountFoleyPanel, sanitizeWavAssetId } from "../src/ui/foley-panel.js";
@@ -852,5 +853,49 @@ describe("Modularized UI panel controllers (Finding #14 & #15)", () => {
     } finally {
       restore();
     }
+  });
+});
+
+describe("Finding #13p2 — OwoTerminalController delegates COBS framing/timeouts to shared CobsWireClient", () => {
+  it("maps CobsWireClient timeout and unexpected link disconnect cleanly to OwoProtocolError & disconnected state", async () => {
+    const disconnectListeners = new Set<() => void>();
+    const silentLink: WebSerialByteLink = {
+      label: "Silent USB Test Link",
+      isVirtual: false,
+      onData: () => () => undefined,
+      onDisconnect: (listener) => {
+        disconnectListeners.add(listener);
+        return () => disconnectListeners.delete(listener);
+      },
+      write: async () => undefined,
+      close: async () => undefined,
+    };
+
+    const timeoutController = new OwoTerminalController({
+      responseTimeoutMs: 25,
+      openWebSerial: async () => silentLink,
+    });
+    const timedOut = await timeoutController.connectWebSerial();
+    expect(timedOut.ok).toBe(false);
+    if (!timedOut.ok) {
+      expect(timedOut.error.message).toMatch(/timed out after 25 ms/i);
+    }
+    expect(timeoutController.getState().connectionMode).toBe("disconnected");
+
+    const disconnectController = new OwoTerminalController({
+      responseTimeoutMs: 500,
+      openWebSerial: async () => silentLink,
+    });
+    const pendingConnect = disconnectController.connectWebSerial();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    for (const listener of disconnectListeners) {
+      listener();
+    }
+    const disconnectedRes = await pendingConnect;
+    expect(disconnectedRes.ok).toBe(false);
+    if (!disconnectedRes.ok) {
+      expect(disconnectedRes.error.message).toMatch(/disconnected/i);
+    }
+    expect(disconnectController.getState().connectionMode).toBe("disconnected");
   });
 });

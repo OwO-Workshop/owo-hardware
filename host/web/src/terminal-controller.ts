@@ -1,23 +1,18 @@
 import {
+  CobsWireClient,
   OWO_ASSET_UPLOAD_MAX_CHUNK_RAW_BYTES,
   OWO_AUDIO_VOLUME_DEFAULT,
   OWO_AVATAR_ACCENT_HEX,
   OWO_DISPLAY_BRIGHTNESS_DEFAULT,
   OWO_ERROR_CODE,
   OWO_FACTORY_WIPE_CONFIRM_TOKEN,
-  OWO_FRAME_TYPE,
-  OWO_PROTOCOL_FRAME_DELIMITER,
   OWO_RGB_BRIGHTNESS_DEFAULT,
   OWO_RGB_DEFAULT_CAP_MA,
   OWO_RGB_SPEED_DEFAULT,
   OWO_TELEMETRY_DEFAULT_RATE_HZ,
   OwoProtocolError,
   VirtualOwoTerminal,
-  WireFrameStreamDecoder,
-  decodeTelemetryEventFrame,
-  decodeWireResponseFrame,
   encodeBase64,
-  encodeJsonCommandFrame,
   err,
   isValidAssetId,
   ok,
@@ -86,10 +81,8 @@ export interface OwoTerminalControllerOptions {
   readonly openWebSerial?: () => Promise<WebSerialByteLink>;
 }
 
-interface PendingCommand {
-  readonly resolve: (value: Result<WireResponseEnvelope, OwoProtocolError>) => void;
-  readonly timer: ReturnType<typeof setTimeout>;
-}
+/** Default per-command WebSerial response timeout in milliseconds. */
+const DEFAULT_TERMINAL_RESPONSE_TIMEOUT_MS = 2000;
 
 function createInitialState(): TerminalUiState {
   const initialRgb = renderAmbientRgbFrame(
@@ -138,27 +131,36 @@ function createInitialState(): TerminalUiState {
 
 /**
  * OwO Terminal WebSerial + Offline Virtual Device state controller.
- * Always speaks canonical COBS+CRC16 Wire Protocol v1 frames across the byte link seam.
+ * Delegates COBS+CRC16 framing, sequence correlation, timeouts, and telemetry dispatch to
+ * shared `CobsWireClient` from `@owo-terminal/protocol` (RULE-027).
  */
 export class OwoTerminalController {
   private readonly nowMs: () => number;
-  private readonly responseTimeoutMs: number;
   private readonly openWebSerialFn: () => Promise<WebSerialByteLink>;
   private readonly listeners = new Set<(state: TerminalUiState) => void>();
-  private readonly streamDecoder = new WireFrameStreamDecoder();
-  private readonly pendingBySeq = new Map<number, PendingCommand>();
+  private readonly wireClient: CobsWireClient;
 
   private state: TerminalUiState = createInitialState();
-  private link: WebSerialByteLink | null = null;
   private virtualDevice: VirtualOwoTerminal | null = null;
-  private unsubscribeData: (() => void) | null = null;
-  private unsubscribeDisconnect: (() => void) | null = null;
-  private nextSequenceId = 1;
 
   public constructor(options: OwoTerminalControllerOptions = {}) {
     this.nowMs = options.nowMs ?? (() => Date.now());
-    this.responseTimeoutMs = options.responseTimeoutMs ?? 2000;
     this.openWebSerialFn = options.openWebSerial ?? openBrowserWebSerialLink;
+    this.wireClient = new CobsWireClient({
+      defaultTimeoutMs: options.responseTimeoutMs ?? DEFAULT_TERMINAL_RESPONSE_TIMEOUT_MS,
+      onEvent: (event) => {
+        this.applyTelemetryEvent(event);
+      },
+      onDisconnect: () => {
+        this.virtualDevice = null;
+        this.updateState({
+          connectionMode: "disconnected",
+          connectionLabel: "Disconnected",
+          hasTelemetryLeds: false,
+          lastWireStatus: "USB disconnected — reconnect or switch to Offline Preview",
+        });
+      },
+    });
   }
 
   public getState(): TerminalUiState {
@@ -197,22 +199,8 @@ export class OwoTerminalController {
   }
 
   public async disconnect(): Promise<void> {
-    this.failAllPending(new OwoProtocolError(OWO_ERROR_CODE.ERR_FRAMING, "connection closed"));
-    if (this.unsubscribeData) {
-      this.unsubscribeData();
-      this.unsubscribeData = null;
-    }
-    if (this.unsubscribeDisconnect) {
-      this.unsubscribeDisconnect();
-      this.unsubscribeDisconnect = null;
-    }
-    const existing = this.link;
-    this.link = null;
     this.virtualDevice = null;
-    this.streamDecoder.reset();
-    if (existing) {
-      await existing.close();
-    }
+    await this.wireClient.disconnect("connection closed");
     this.updateState({
       connectionMode: "disconnected",
       connectionLabel: "Disconnected",
@@ -577,61 +565,12 @@ export class OwoTerminalController {
     link: WebSerialByteLink,
     mode: "virtual" | "webserial",
   ): Promise<Result<DeviceInfoResponse, OwoProtocolError>> {
-    this.link = link;
-    this.streamDecoder.reset();
+    this.wireClient.attach(link);
 
-    this.unsubscribeData = link.onData((chunk) => {
-      const frames = this.streamDecoder.feed(chunk);
-      for (const frameResult of frames) {
-        if (!frameResult.ok) continue;
-        const frame = frameResult.value;
-        if (frame.frameType === OWO_FRAME_TYPE.RESPONSE) {
-          const decoded = decodeWireResponseFrame(frame);
-          if (!decoded.ok) continue;
-          const pending = this.pendingBySeq.get(frame.sequenceId);
-          if (!pending) continue;
-          clearTimeout(pending.timer);
-          this.pendingBySeq.delete(frame.sequenceId);
-          if (!decoded.value.ok) {
-            pending.resolve(
-              err(
-                new OwoProtocolError(
-                  decoded.value.code,
-                  decoded.value.message ?? decoded.value.err ?? "device returned NACK",
-                ),
-              ),
-            );
-          } else {
-            pending.resolve(ok(decoded.value));
-          }
-        } else if (frame.frameType === OWO_FRAME_TYPE.EVENT) {
-          const eventResult = decodeTelemetryEventFrame(frame);
-          if (eventResult.ok) {
-            this.applyTelemetryEvent(eventResult.value);
-          }
-        }
-      }
-    });
-
-    this.unsubscribeDisconnect = link.onDisconnect(() => {
-      if (this.link === link) {
-        this.link = null;
-        this.failAllPending(new OwoProtocolError(OWO_ERROR_CODE.ERR_FRAMING, "USB serial disconnected"));
-        this.updateState({
-          connectionMode: "disconnected",
-          connectionLabel: "Disconnected",
-          hasTelemetryLeds: false,
-          lastWireStatus: "USB disconnected — reconnect or switch to Offline Preview",
-        });
-      }
-    });
-
-    try {
-      await link.write(new Uint8Array([OWO_PROTOCOL_FRAME_DELIMITER]));
-    } catch (flushError) {
-      const message = flushError instanceof Error ? flushError.message : String(flushError);
+    const flushResult = await this.wireClient.flush();
+    if (!flushResult.ok) {
       await this.disconnect();
-      return err(new OwoProtocolError(OWO_ERROR_CODE.ERR_FRAMING, `flush write failed: ${message}`));
+      return err(new OwoProtocolError(OWO_ERROR_CODE.ERR_FRAMING, flushResult.error.detail));
     }
 
     const helloResult = await this.sendCommand({ cmd: "hello" });
@@ -686,56 +625,22 @@ export class OwoTerminalController {
   private async sendCommand(
     commandObject: Record<string, unknown>,
   ): Promise<Result<WireResponseEnvelope, OwoProtocolError>> {
-    const activeLink = this.link;
-    if (!activeLink) {
-      return err(new OwoProtocolError(OWO_ERROR_CODE.ERR_FRAMING, "No active Terminal connection"));
+    const wireResult = await this.wireClient.sendCommand(commandObject);
+    if (!wireResult.ok) {
+      return err(
+        wireResult.error.protocolError ??
+          new OwoProtocolError(OWO_ERROR_CODE.ERR_FRAMING, wireResult.error.detail),
+      );
     }
-
-    const seq = this.nextSequenceId;
-    this.nextSequenceId = this.nextSequenceId >= 0xffff ? 1 : this.nextSequenceId + 1;
-
-    const encoded = encodeJsonCommandFrame(seq, commandObject);
-    if (!encoded.ok) {
-      return encoded;
+    if (!wireResult.value.ok) {
+      return err(
+        new OwoProtocolError(
+          wireResult.value.code,
+          wireResult.value.message ?? wireResult.value.err ?? "device returned NACK",
+        ),
+      );
     }
-
-    const responsePromise = new Promise<Result<WireResponseEnvelope, OwoProtocolError>>((resolve) => {
-      const timer = setTimeout(() => {
-        this.pendingBySeq.delete(seq);
-        resolve(
-          err(
-            new OwoProtocolError(
-              OWO_ERROR_CODE.ERR_FRAMING,
-              `command "${String(commandObject.cmd)}" timed out after ${this.responseTimeoutMs} ms`,
-            ),
-          ),
-        );
-      }, this.responseTimeoutMs);
-
-      this.pendingBySeq.set(seq, { resolve, timer });
-    });
-
-    try {
-      await activeLink.write(encoded.value);
-    } catch (writeError) {
-      const pending = this.pendingBySeq.get(seq);
-      if (pending) {
-        clearTimeout(pending.timer);
-        this.pendingBySeq.delete(seq);
-      }
-      const message = writeError instanceof Error ? writeError.message : String(writeError);
-      return err(new OwoProtocolError(OWO_ERROR_CODE.ERR_FRAMING, `write failed: ${message}`));
-    }
-
-    return responsePromise;
-  }
-
-  private failAllPending(error: OwoProtocolError): void {
-    for (const [seq, pending] of this.pendingBySeq.entries()) {
-      clearTimeout(pending.timer);
-      this.pendingBySeq.delete(seq);
-      pending.resolve(err(error));
-    }
+    return ok(wireResult.value);
   }
 
   private updateState(patch: Partial<TerminalUiState>): void {
