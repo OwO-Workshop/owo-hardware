@@ -19,7 +19,7 @@
 #include "owo_state.h"
 #include "storage_fs_core.h"
 
-/* --- Helper: build a valid mono 16-bit 24 kHz WAV with arbitrary pre-data LIST chunk --- */
+/* --- Helper: build a valid mono 16-bit PCM WAV with arbitrary pre-data LIST chunk --- */
 
 static size_t build_test_wav_with_list(
     uint8_t *out,
@@ -62,21 +62,21 @@ static size_t build_test_wav_with_list(
 
     if (list_payload_bytes > 0u) {
         memcpy(out + pos, "LIST", 4u);
-        uint32_t lsz = (uint32_t)list_payload_bytes;
-        out[pos + 4u] = (uint8_t)(lsz & 0xFFu);
-        out[pos + 5u] = (uint8_t)((lsz >> 8u) & 0xFFu);
-        out[pos + 6u] = (uint8_t)((lsz >> 16u) & 0xFFu);
-        out[pos + 7u] = (uint8_t)((lsz >> 24u) & 0xFFu);
+        uint32_t list_size = (uint32_t)list_payload_bytes;
+        out[pos + 4u] = (uint8_t)(list_size & 0xFFu);
+        out[pos + 5u] = (uint8_t)((list_size >> 8u) & 0xFFu);
+        out[pos + 6u] = (uint8_t)((list_size >> 16u) & 0xFFu);
+        out[pos + 7u] = (uint8_t)((list_size >> 24u) & 0xFFu);
         memcpy(out + pos + 8u, "INFO", list_payload_bytes >= 4u ? 4u : list_payload_bytes);
         pos += list_chunk_total;
     }
 
     memcpy(out + pos, "data", 4u);
-    uint32_t dsz = (uint32_t)pcm_bytes;
-    out[pos + 4u] = (uint8_t)(dsz & 0xFFu);
-    out[pos + 5u] = (uint8_t)((dsz >> 8u) & 0xFFu);
-    out[pos + 6u] = (uint8_t)((dsz >> 16u) & 0xFFu);
-    out[pos + 7u] = (uint8_t)((dsz >> 24u) & 0xFFu);
+    uint32_t data_size = (uint32_t)pcm_bytes;
+    out[pos + 4u] = (uint8_t)(data_size & 0xFFu);
+    out[pos + 5u] = (uint8_t)((data_size >> 8u) & 0xFFu);
+    out[pos + 6u] = (uint8_t)((data_size >> 16u) & 0xFFu);
+    out[pos + 7u] = (uint8_t)((data_size >> 24u) & 0xFFu);
     pos += 8u;
 
     for (size_t i = 0u; i < pcm_sample_count; i++) {
@@ -152,8 +152,8 @@ static bool test_storage_nvs_record_roundtrip_and_corruption(void) {
 static bool make_clean_test_dir(char *dir_out, size_t cap, const char *suffix) {
     int n = snprintf(dir_out, cap, "build_host/test_fs_%s_%ld", suffix, (long)getpid());
     if (n < 0 || (size_t)n >= cap) return false;
-    (void)mkdir("build_host", 0755);
-    (void)mkdir(dir_out, 0755);
+    if (mkdir("build_host", 0755) != 0 && errno != EEXIST) return false;
+    if (mkdir(dir_out, 0755) != 0 && errno != EEXIST) return false;
     return true;
 }
 
@@ -200,13 +200,16 @@ static bool test_storage_fs_chunk_integrity_abort_and_kind_delete(void) {
         owo_storage_fs_write_chunk(dir, "shared", OWO_ASSET_KIND_AVATAR, 0u, 8u, chunk_a, 4u, false));
     OWO_ASSERT(!owo_storage_fs_asset_exists(dir, "shared", OWO_ASSET_KIND_AVATAR));
 
-    /* Wrong offset mid-upload (offset 2 instead of 4, or offset 6 instead of 4) must fail! */
+    /* Wrong offset mid-upload AND non-final chunk reaching total_size must fail with OWO_ERR_FRAMING. */
     OWO_ASSERT_EQ_INT(
         OWO_ERR_FRAMING,
         owo_storage_fs_write_chunk(dir, "shared", OWO_ASSET_KIND_AVATAR, 2u, 8u, chunk_b, 4u, false));
     OWO_ASSERT_EQ_INT(
         OWO_ERR_FRAMING,
         owo_storage_fs_write_chunk(dir, "shared", OWO_ASSET_KIND_AVATAR, 6u, 8u, chunk_b, 2u, true));
+    OWO_ASSERT_EQ_INT(
+        OWO_ERR_FRAMING,
+        owo_storage_fs_write_chunk(dir, "shared", OWO_ASSET_KIND_AVATAR, 4u, 8u, chunk_b, 4u, false));
 
     /* Contiguous final chunk commits cleanly. */
     OWO_ASSERT_EQ_INT(
@@ -219,7 +222,6 @@ static bool test_storage_fs_chunk_integrity_abort_and_kind_delete(void) {
         OWO_OK,
         owo_storage_fs_write_chunk(dir, "aborted_clip", OWO_ASSET_KIND_FOLEY_WAV, 0u, 8u, chunk_a, 4u, false));
     owo_storage_fs_abort_upload(dir, "aborted_clip", OWO_ASSET_KIND_FOLEY_WAV);
-    /* Subsequent chunk 1 after abort must fail because .tmp was unlinked. */
     OWO_ASSERT_EQ_INT(
         OWO_ERR_FRAMING,
         owo_storage_fs_write_chunk(dir, "aborted_clip", OWO_ASSET_KIND_FOLEY_WAV, 4u, 8u, chunk_b, 4u, true));
@@ -237,7 +239,12 @@ static bool test_storage_fs_chunk_integrity_abort_and_kind_delete(void) {
     OWO_ASSERT(owo_storage_fs_asset_exists(dir, "shared", OWO_ASSET_KIND_AVATAR));
     OWO_ASSERT(owo_storage_fs_asset_exists(dir, "shared", OWO_ASSET_KIND_FOLEY_WAV));
 
-    /* Deleting without kind when BOTH exist must refuse with OWO_ERR_INVALID_ARG leaving both intact. */
+    /* Invalid asset_id rejected with OWO_ERR_INVALID_ARG even when has_kind=false. */
+    OWO_ASSERT_EQ_INT(
+        OWO_ERR_INVALID_ARG,
+        owo_storage_fs_delete_asset(dir, "../bad", false, OWO_ASSET_KIND_AVATAR));
+
+    /* Deleting without kind when BOTH exist refuses with OWO_ERR_INVALID_ARG leaving both intact. */
     OWO_ASSERT_EQ_INT(
         OWO_ERR_INVALID_ARG,
         owo_storage_fs_delete_asset(dir, "shared", false, OWO_ASSET_KIND_AVATAR));
@@ -264,13 +271,14 @@ static bool test_storage_fs_chunk_integrity_abort_and_kind_delete(void) {
     return true;
 }
 
-/* --- 3. MAX98357A Audio Core: >128B WAV header (#4) + pthread race/stop barrier (#3, #11) --- */
+/* --- 3. MAX98357A Audio Core: 2048B WAV header boundary (#4) + pthread stop barrier (#3, #11) --- */
 
 typedef struct {
     pthread_mutex_t state_mtx;
     pthread_mutex_t wake_mtx;
     pthread_cond_t wake_cv;
     bool wake_signaled;
+    bool worker_stop;
     pthread_mutex_t idle_mtx;
     pthread_cond_t idle_cv;
     bool idle_signaled;
@@ -281,59 +289,54 @@ typedef struct {
     bool in_i2s_write;
     bool release_i2s_write;
 
-    char base_dir[128];
-    int open_file_count;
-    int max_open_file_count;
     size_t i2s_samples_written;
     uint32_t last_i2s_rate_hz;
     bool i2s_enabled;
     int warn_count;
-    bool worker_stop;
     owo_audio_ctrl_t *ctrl;
 } mock_audio_harness_t;
 
-static void mock_audio_lock(void *ctx) { pthread_mutex_lock(&((mock_audio_harness_t *)ctx)->state_mtx); }
-static void mock_audio_unlock(void *ctx) { pthread_mutex_unlock(&((mock_audio_harness_t *)ctx)->state_mtx); }
+static void mock_audio_lock(void *ctx) { (void)pthread_mutex_lock(&((mock_audio_harness_t *)ctx)->state_mtx); }
+static void mock_audio_unlock(void *ctx) { (void)pthread_mutex_unlock(&((mock_audio_harness_t *)ctx)->state_mtx); }
 
 static void mock_wake_give(void *ctx) {
     mock_audio_harness_t *h = (mock_audio_harness_t *)ctx;
-    pthread_mutex_lock(&h->wake_mtx);
+    (void)pthread_mutex_lock(&h->wake_mtx);
     h->wake_signaled = true;
-    pthread_cond_signal(&h->wake_cv);
-    pthread_mutex_unlock(&h->wake_mtx);
+    (void)pthread_cond_signal(&h->wake_cv);
+    (void)pthread_mutex_unlock(&h->wake_mtx);
 }
 
-static bool mock_wake_take(void *ctx) {
-    mock_audio_harness_t *h = (mock_audio_harness_t *)ctx;
-    pthread_mutex_lock(&h->wake_mtx);
+static bool mock_wake_take(mock_audio_harness_t *h) {
+    (void)pthread_mutex_lock(&h->wake_mtx);
     while (!h->wake_signaled && !h->worker_stop) {
-        pthread_cond_wait(&h->wake_cv, &h->wake_mtx);
+        (void)pthread_cond_wait(&h->wake_cv, &h->wake_mtx);
     }
-    bool got = h->wake_signaled;
+    bool should_run = (!h->worker_stop && h->wake_signaled);
     h->wake_signaled = false;
-    pthread_mutex_unlock(&h->wake_mtx);
-    return got;
+    (void)pthread_mutex_unlock(&h->wake_mtx);
+    return should_run;
 }
 
 static void mock_idle_give(void *ctx) {
     mock_audio_harness_t *h = (mock_audio_harness_t *)ctx;
-    pthread_mutex_lock(&h->idle_mtx);
+    (void)pthread_mutex_lock(&h->idle_mtx);
     h->idle_signaled = true;
-    pthread_cond_broadcast(&h->idle_cv);
-    pthread_mutex_unlock(&h->idle_mtx);
+    (void)pthread_cond_broadcast(&h->idle_cv);
+    (void)pthread_mutex_unlock(&h->idle_mtx);
 }
 
 static bool mock_idle_take_timeout(void *ctx, uint32_t timeout_ms) {
     mock_audio_harness_t *h = (mock_audio_harness_t *)ctx;
     struct timespec ts;
-    clock_gettime(CLOCK_REALTIME, &ts);
+    (void)clock_gettime(CLOCK_REALTIME, &ts);
     ts.tv_sec += (time_t)(timeout_ms / 1000u);
     ts.tv_nsec += (long)((timeout_ms % 1000u) * 1000000u);
     if (ts.tv_nsec >= 1000000000L) {
         ts.tv_sec += 1;
         ts.tv_nsec -= 1000000000L;
     }
-    pthread_mutex_lock(&h->idle_mtx);
+    (void)pthread_mutex_lock(&h->idle_mtx);
     int rc = 0;
     while (!h->idle_signaled && rc == 0) {
         rc = pthread_cond_timedwait(&h->idle_cv, &h->idle_mtx, &ts);
@@ -342,7 +345,7 @@ static bool mock_idle_take_timeout(void *ctx, uint32_t timeout_ms) {
     if (got) {
         h->idle_signaled = false;
     }
-    pthread_mutex_unlock(&h->idle_mtx);
+    (void)pthread_mutex_unlock(&h->idle_mtx);
     return got;
 }
 
@@ -353,117 +356,74 @@ static void mock_sync_gpios(void *ctx, const owo_audio_sequencer_t *seq) {
 
 static owo_error_t mock_i2s_reconfig(void *ctx, uint32_t rate_hz) {
     mock_audio_harness_t *h = (mock_audio_harness_t *)ctx;
-    pthread_mutex_lock(&h->io_mtx);
+    (void)pthread_mutex_lock(&h->io_mtx);
     h->last_i2s_rate_hz = rate_hz;
-    pthread_mutex_unlock(&h->io_mtx);
+    (void)pthread_mutex_unlock(&h->io_mtx);
     return OWO_OK;
 }
 
 static owo_error_t mock_i2s_enable(void *ctx) {
     mock_audio_harness_t *h = (mock_audio_harness_t *)ctx;
-    pthread_mutex_lock(&h->io_mtx);
+    (void)pthread_mutex_lock(&h->io_mtx);
     h->i2s_enabled = true;
-    pthread_mutex_unlock(&h->io_mtx);
+    (void)pthread_mutex_unlock(&h->io_mtx);
     return OWO_OK;
 }
 
 static owo_error_t mock_i2s_write(void *ctx, const int16_t *pcm, size_t sample_count) {
     (void)pcm;
     mock_audio_harness_t *h = (mock_audio_harness_t *)ctx;
-    pthread_mutex_lock(&h->io_mtx);
+    (void)pthread_mutex_lock(&h->io_mtx);
     h->i2s_samples_written += sample_count;
     if (h->block_first_i2s_write) {
         h->block_first_i2s_write = false;
         h->in_i2s_write = true;
-        pthread_cond_broadcast(&h->io_cv);
+        (void)pthread_cond_broadcast(&h->io_cv);
         while (!h->release_i2s_write) {
-            pthread_cond_wait(&h->io_cv, &h->io_mtx);
+            (void)pthread_cond_wait(&h->io_cv, &h->io_mtx);
         }
         h->in_i2s_write = false;
     }
-    pthread_mutex_unlock(&h->io_mtx);
+    (void)pthread_mutex_unlock(&h->io_mtx);
     return OWO_OK;
 }
 
 static void mock_i2s_disable(void *ctx) {
     mock_audio_harness_t *h = (mock_audio_harness_t *)ctx;
-    pthread_mutex_lock(&h->io_mtx);
+    (void)pthread_mutex_lock(&h->io_mtx);
     h->i2s_enabled = false;
-    pthread_mutex_unlock(&h->io_mtx);
-}
-
-static owo_error_t mock_resolve_wav(void *ctx, const char *clip_id, char *path_out, size_t path_cap) {
-    mock_audio_harness_t *h = (mock_audio_harness_t *)ctx;
-    return owo_storage_build_asset_path(h->base_dir, clip_id, OWO_ASSET_KIND_FOLEY_WAV, path_out, path_cap);
-}
-
-static void *mock_file_open(void *ctx, const char *path, size_t *file_size_out) {
-    mock_audio_harness_t *h = (mock_audio_harness_t *)ctx;
-    struct stat st;
-    if (stat(path, &st) != 0 || st.st_size < 0) {
-        return NULL;
-    }
-    FILE *fp = fopen(path, "rb");
-    if (fp == NULL) {
-        return NULL;
-    }
-    *file_size_out = (size_t)st.st_size;
-    pthread_mutex_lock(&h->io_mtx);
-    h->open_file_count++;
-    if (h->open_file_count > h->max_open_file_count) {
-        h->max_open_file_count = h->open_file_count;
-    }
-    pthread_mutex_unlock(&h->io_mtx);
-    return fp;
-}
-
-static size_t mock_file_read(void *ctx, void *handle, void *buf, size_t byte_len) {
-    (void)ctx;
-    return fread(buf, 1u, byte_len, (FILE *)handle);
-}
-
-static bool mock_file_seek(void *ctx, void *handle, size_t offset) {
-    (void)ctx;
-    return fseek((FILE *)handle, (long)offset, SEEK_SET) == 0;
-}
-
-static void mock_file_close(void *ctx, void *handle) {
-    mock_audio_harness_t *h = (mock_audio_harness_t *)ctx;
-    (void)fclose((FILE *)handle);
-    pthread_mutex_lock(&h->io_mtx);
-    h->open_file_count--;
-    pthread_mutex_unlock(&h->io_mtx);
+    (void)pthread_mutex_unlock(&h->io_mtx);
 }
 
 static void mock_log_warn(void *ctx, const char *msg) {
     (void)msg;
     mock_audio_harness_t *h = (mock_audio_harness_t *)ctx;
-    pthread_mutex_lock(&h->io_mtx);
+    (void)pthread_mutex_lock(&h->io_mtx);
     h->warn_count++;
-    pthread_mutex_unlock(&h->io_mtx);
+    (void)pthread_mutex_unlock(&h->io_mtx);
 }
 
-static void harness_init(mock_audio_harness_t *h, const char *base_dir, owo_audio_ctrl_t *ctrl) {
+static bool harness_init(mock_audio_harness_t *h, owo_audio_ctrl_t *ctrl) {
     memset(h, 0, sizeof(*h));
-    pthread_mutex_init(&h->state_mtx, NULL);
-    pthread_mutex_init(&h->wake_mtx, NULL);
-    pthread_cond_init(&h->wake_cv, NULL);
-    pthread_mutex_init(&h->idle_mtx, NULL);
-    pthread_cond_init(&h->idle_cv, NULL);
-    pthread_mutex_init(&h->io_mtx, NULL);
-    pthread_cond_init(&h->io_cv, NULL);
-    strncpy(h->base_dir, base_dir, sizeof(h->base_dir) - 1u);
+    if (pthread_mutex_init(&h->state_mtx, NULL) != 0) return false;
+    if (pthread_mutex_init(&h->wake_mtx, NULL) != 0) return false;
+    if (pthread_cond_init(&h->wake_cv, NULL) != 0) return false;
+    if (pthread_mutex_init(&h->idle_mtx, NULL) != 0) return false;
+    if (pthread_cond_init(&h->idle_cv, NULL) != 0) return false;
+    if (pthread_mutex_init(&h->io_mtx, NULL) != 0) return false;
+    if (pthread_cond_init(&h->io_cv, NULL) != 0) return false;
     h->ctrl = ctrl;
+    return true;
 }
 
 static void harness_destroy(mock_audio_harness_t *h) {
-    pthread_mutex_destroy(&h->state_mtx);
-    pthread_mutex_destroy(&h->wake_mtx);
-    pthread_cond_destroy(&h->wake_cv);
-    pthread_mutex_destroy(&h->idle_mtx);
-    pthread_cond_destroy(&h->idle_cv);
-    pthread_mutex_destroy(&h->io_mtx);
-    pthread_cond_destroy(&h->io_cv);
+    (void)pthread_mutex_destroy(&h->state_mtx);
+    (void)pthread_mutex_destroy(&h->wake_mtx);
+    (void)pthread_cond_destroy(&h->wake_cv);
+    (void)pthread_mutex_destroy(&h->idle_mtx);
+    (void)pthread_cond_destroy(&h->idle_cv);
+    (void)pthread_mutex_destroy(&h->io_mtx);
+    (void)pthread_cond_destroy(&h->io_cv);
 }
 
 static owo_audio_driver_ops_t harness_ops(mock_audio_harness_t *h) {
@@ -472,7 +432,6 @@ static owo_audio_driver_ops_t harness_ops(mock_audio_harness_t *h) {
         .mutex_lock = mock_audio_lock,
         .mutex_unlock = mock_audio_unlock,
         .wake_give = mock_wake_give,
-        .wake_take = mock_wake_take,
         .idle_give = mock_idle_give,
         .idle_take_timeout = mock_idle_take_timeout,
         .sync_power_gpios = mock_sync_gpios,
@@ -480,11 +439,6 @@ static owo_audio_driver_ops_t harness_ops(mock_audio_harness_t *h) {
         .i2s_enable = mock_i2s_enable,
         .i2s_write = mock_i2s_write,
         .i2s_disable = mock_i2s_disable,
-        .resolve_wav_path = mock_resolve_wav,
-        .file_open_read = mock_file_open,
-        .file_read = mock_file_read,
-        .file_seek = mock_file_seek,
-        .file_close = mock_file_close,
         .log_warn = mock_log_warn,
     };
     return ops;
@@ -492,10 +446,8 @@ static owo_audio_driver_ops_t harness_ops(mock_audio_harness_t *h) {
 
 static void *audio_worker_thread_fn(void *arg) {
     mock_audio_harness_t *h = (mock_audio_harness_t *)arg;
-    while (!h->worker_stop) {
-        if (mock_wake_take(h)) {
-            owo_audio_ctrl_process_pending(h->ctrl);
-        }
+    while (mock_wake_take(h)) {
+        owo_audio_ctrl_process_pending(h->ctrl);
     }
     return NULL;
 }
@@ -503,33 +455,34 @@ static void *audio_worker_thread_fn(void *arg) {
 static void *delayed_release_thread_fn(void *arg) {
     mock_audio_harness_t *h = (mock_audio_harness_t *)arg;
     struct timespec nap = {.tv_sec = 0, .tv_nsec = 30000000L}; /* 30 ms */
-    nanosleep(&nap, NULL);
-    pthread_mutex_lock(&h->io_mtx);
+    (void)nanosleep(&nap, NULL);
+    (void)pthread_mutex_lock(&h->io_mtx);
     h->release_i2s_write = true;
-    pthread_cond_broadcast(&h->io_cv);
-    pthread_mutex_unlock(&h->io_mtx);
+    (void)pthread_cond_broadcast(&h->io_cv);
+    (void)pthread_mutex_unlock(&h->io_mtx);
     return NULL;
 }
 
 typedef struct {
     owo_audio_ctrl_t *ctrl;
     mock_audio_harness_t *harness;
-    int open_files_at_format_time;
+    uint32_t stop_timeout_ms;
+    bool file_open_at_format_time;
     bool i2s_enabled_at_format_time;
     int format_calls;
 } wipe_sync_ctx_t;
 
-static void wipe_mute_cb(void *ctx) {
+static bool wipe_mute_cb(void *ctx) {
     wipe_sync_ctx_t *w = (wipe_sync_ctx_t *)ctx;
-    (void)owo_audio_ctrl_stop_sync(w->ctrl, OWO_AUDIO_STOP_WAIT_MAX_MS);
+    return owo_audio_ctrl_stop_sync(w->ctrl, w->stop_timeout_ms);
 }
 
 static owo_error_t wipe_format_cb(void *ctx) {
     wipe_sync_ctx_t *w = (wipe_sync_ctx_t *)ctx;
-    pthread_mutex_lock(&w->harness->io_mtx);
-    w->open_files_at_format_time = w->harness->open_file_count;
+    w->file_open_at_format_time = owo_audio_ctrl_is_file_open(w->ctrl);
+    (void)pthread_mutex_lock(&w->harness->io_mtx);
     w->i2s_enabled_at_format_time = w->harness->i2s_enabled;
-    pthread_mutex_unlock(&w->harness->io_mtx);
+    (void)pthread_mutex_unlock(&w->harness->io_mtx);
     w->format_calls++;
     return OWO_OK;
 }
@@ -538,29 +491,30 @@ static bool test_max98357_wav_large_list_header_and_sync_stop_before_wipe(void) 
     char dir[128];
     OWO_ASSERT(make_clean_test_dir(dir, sizeof(dir), "audio"));
 
-    /* Finding #4: build a real 48 kHz WAV with a 512-byte LIST/INFO chunk before data (>128 B, <2048 B). */
+    /* Finding #4 + PROG-020 boundary: exact 2048 B header (12+24+8+1996+8=2048) MUST pass;
+     * 2050 B header (12+24+8+1998+8=2050) MUST fail with warning. */
     uint8_t wav_buf[4096];
-    size_t wav_len = build_test_wav_with_list(wav_buf, sizeof(wav_buf), 48000u, 512u, 600u);
-    OWO_ASSERT(wav_len > 128u);
+    size_t wav_exact_len = build_test_wav_with_list(wav_buf, sizeof(wav_buf), 48000u, 1996u, 600u);
+    OWO_ASSERT(wav_exact_len > OWO_AUDIO_WAV_HEADER_MAX_BYTES);
     OWO_ASSERT_EQ_INT(
         OWO_OK,
-        owo_storage_fs_write_chunk(dir, "audacity_clip", OWO_ASSET_KIND_FOLEY_WAV, 0u, (uint32_t)wav_len, wav_buf, wav_len, true));
+        owo_storage_fs_write_chunk(dir, "exact_2048_hdr", OWO_ASSET_KIND_FOLEY_WAV, 0u, (uint32_t)wav_exact_len, wav_buf, wav_exact_len, true));
 
-    /* Also write a corrupt WAV to confirm header parse failure logs a warning and closes FILE*. */
-    const uint8_t junk[64] = {0};
+    size_t wav_over_len = build_test_wav_with_list(wav_buf, sizeof(wav_buf), 48000u, 1998u, 600u);
+    OWO_ASSERT(wav_over_len > OWO_AUDIO_WAV_HEADER_MAX_BYTES);
     OWO_ASSERT_EQ_INT(
         OWO_OK,
-        owo_storage_fs_write_chunk(dir, "corrupt_clip", OWO_ASSET_KIND_FOLEY_WAV, 0u, sizeof(junk), junk, sizeof(junk), true));
+        owo_storage_fs_write_chunk(dir, "over_2048_hdr", OWO_ASSET_KIND_FOLEY_WAV, 0u, (uint32_t)wav_over_len, wav_buf, wav_over_len, true));
 
     owo_audio_sequencer_t seq;
     owo_audio_sequencer_init(&seq, true);
 
     owo_audio_ctrl_t ctrl;
     mock_audio_harness_t harness;
-    harness_init(&harness, dir, &ctrl);
+    OWO_ASSERT(harness_init(&harness, &ctrl));
     owo_audio_driver_ops_t ops = harness_ops(&harness);
 
-    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_init(&ctrl, &seq, &ops));
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_init(&ctrl, &seq, dir, &ops));
     OWO_ASSERT(!owo_audio_ctrl_is_rail_ready(&ctrl));
     OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_on_usb_enumerated(&ctrl, 100u));
     OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_tick(&ctrl, 125u));
@@ -570,19 +524,21 @@ static bool test_max98357_wav_large_list_header_and_sync_stop_before_wipe(void) 
     OWO_ASSERT(owo_audio_builtin_clip_freq_hz("click_confirm") > 800.0f);
     OWO_ASSERT(owo_audio_builtin_clip_freq_hz("chime_soft") > 600.0f);
 
-    /* Single-threaded playback of >128B LIST/INFO WAV must stream all 600 PCM samples at 48 kHz! */
-    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_play_clip(&ctrl, "audacity_clip", 80u));
+    /* Exact 2048 B header WAV (>>128 B) must parse and stream all 600 PCM samples at 48 kHz! */
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_play_clip(&ctrl, "exact_2048_hdr", 80u));
     owo_audio_ctrl_process_pending(&ctrl);
     OWO_ASSERT_EQ_INT(48000u, harness.last_i2s_rate_hz);
     OWO_ASSERT_EQ_INT(600u, harness.i2s_samples_written);
-    OWO_ASSERT_EQ_INT(0, harness.open_file_count);
+    OWO_ASSERT(!owo_audio_ctrl_is_file_open(&ctrl));
     OWO_ASSERT(!harness.i2s_enabled);
 
-    /* Corrupt WAV logs a warning and closes its file handle cleanly. */
-    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_play_clip(&ctrl, "corrupt_clip", 80u));
+    /* Over-2048 B header WAV logs warning, streams 0 samples, and closes FILE* cleanly. */
+    harness.i2s_samples_written = 0u;
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_play_clip(&ctrl, "over_2048_hdr", 80u));
     owo_audio_ctrl_process_pending(&ctrl);
+    OWO_ASSERT_EQ_INT(0u, harness.i2s_samples_written);
     OWO_ASSERT(harness.warn_count >= 1);
-    OWO_ASSERT_EQ_INT(0, harness.open_file_count);
+    OWO_ASSERT(!owo_audio_ctrl_is_file_open(&ctrl));
 
     /* Builtin clip plays cleanly through 300 Hz HPF at 24 kHz. */
     harness.i2s_samples_written = 0u;
@@ -599,51 +555,65 @@ static bool test_max98357_wav_large_list_header_and_sync_stop_before_wipe(void) 
 
     pthread_t worker_tid;
     OWO_ASSERT_EQ_INT(0, pthread_create(&worker_tid, NULL, audio_worker_thread_fn, &harness));
-    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_play_clip(&ctrl, "audacity_clip", 80u));
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_play_clip(&ctrl, "exact_2048_hdr", 80u));
 
     /* Wait until worker has opened the WAV FILE* and is blocked inside i2s_write. */
-    pthread_mutex_lock(&harness.io_mtx);
+    OWO_ASSERT_EQ_INT(0, pthread_mutex_lock(&harness.io_mtx));
     while (!harness.in_i2s_write) {
-        pthread_cond_wait(&harness.io_cv, &harness.io_mtx);
+        OWO_ASSERT_EQ_INT(0, pthread_cond_wait(&harness.io_cv, &harness.io_mtx));
     }
-    int open_while_playing = harness.open_file_count;
-    pthread_mutex_unlock(&harness.io_mtx);
-    OWO_ASSERT_EQ_INT(1, open_while_playing);
+    OWO_ASSERT_EQ_INT(0, pthread_mutex_unlock(&harness.io_mtx));
+    OWO_ASSERT(owo_audio_ctrl_is_file_open(&ctrl));
 
-    /* Release the blocked i2s_write 30 ms later while factory wipe calls stop_sync -> format_asset_fs. */
-    pthread_t releaser_tid;
-    OWO_ASSERT_EQ_INT(0, pthread_create(&releaser_tid, NULL, delayed_release_thread_fn, &harness));
-
-    wipe_sync_ctx_t wctx = {
+    /* First verify a short timeout aborts factory wipe WITHOUT formatting SPIFFS while FILE* is still open! */
+    wipe_sync_ctx_t wctx_timeout = {
         .ctrl = &ctrl,
         .harness = &harness,
-        .open_files_at_format_time = -1,
+        .stop_timeout_ms = 10u,
+        .file_open_at_format_time = true,
         .i2s_enabled_at_format_time = true,
         .format_calls = 0,
     };
     owo_storage_port_t wipe_port;
     memset(&wipe_port, 0, sizeof(wipe_port));
-    wipe_port.ctx = &wctx;
+    wipe_port.ctx = &wctx_timeout;
     wipe_port.mute_audio_now = wipe_mute_cb;
     wipe_port.format_asset_fs = wipe_format_cb;
 
     owo_device_config_t cfg;
     owo_config_set_stock_defaults(&cfg);
     const char *failed_step = NULL;
+    OWO_ASSERT_EQ_INT(OWO_ERR_STORAGE, owo_factory_wipe_execute(OWO_FACTORY_WIPE_CONFIRM_TOKEN, &cfg, &wipe_port, &failed_step));
+    OWO_ASSERT_EQ_INT(0, wctx_timeout.format_calls);
+    OWO_ASSERT(owo_audio_ctrl_is_file_open(&ctrl));
+
+    /* Now release the blocked i2s_write 30 ms later and verify full stop_sync closes FILE* BEFORE format_asset_fs! */
+    pthread_t releaser_tid;
+    OWO_ASSERT_EQ_INT(0, pthread_create(&releaser_tid, NULL, delayed_release_thread_fn, &harness));
+
+    wipe_sync_ctx_t wctx = {
+        .ctrl = &ctrl,
+        .harness = &harness,
+        .stop_timeout_ms = OWO_AUDIO_STOP_WAIT_MAX_MS,
+        .file_open_at_format_time = true,
+        .i2s_enabled_at_format_time = true,
+        .format_calls = 0,
+    };
+    wipe_port.ctx = &wctx;
     OWO_ASSERT_EQ_INT(OWO_OK, owo_factory_wipe_execute(OWO_FACTORY_WIPE_CONFIRM_TOKEN, &cfg, &wipe_port, &failed_step));
     OWO_ASSERT_EQ_INT(1, wctx.format_calls);
-    OWO_ASSERT_EQ_INT(0, wctx.open_files_at_format_time);
+    OWO_ASSERT(!wctx.file_open_at_format_time);
     OWO_ASSERT(!wctx.i2s_enabled_at_format_time);
     OWO_ASSERT(!owo_audio_ctrl_is_active(&ctrl));
     OWO_ASSERT(!seq.sd_mode_gpio_high);
 
-    /* Tear down threads cleanly. */
-    pthread_join(releaser_tid, NULL);
-    pthread_mutex_lock(&harness.wake_mtx);
+    /* Tear down threads cleanly under lock (zero data race on worker_stop). */
+    OWO_ASSERT_EQ_INT(0, pthread_join(releaser_tid, NULL));
+    OWO_ASSERT_EQ_INT(0, pthread_mutex_lock(&harness.wake_mtx));
     harness.worker_stop = true;
-    pthread_cond_broadcast(&harness.wake_cv);
-    pthread_mutex_unlock(&harness.wake_mtx);
-    pthread_join(worker_tid, NULL);
+    OWO_ASSERT_EQ_INT(0, pthread_cond_broadcast(&harness.wake_cv));
+    OWO_ASSERT_EQ_INT(0, pthread_mutex_unlock(&harness.wake_mtx));
+    OWO_ASSERT_EQ_INT(0, pthread_join(worker_tid, NULL));
 
     harness_destroy(&harness);
     remove_test_dir_files(dir);
@@ -671,7 +641,7 @@ static owo_error_t capture_strip_cb(
         return OWO_ERR_INVALID_ARG;
     }
     cap->strip_calls++;
-    bool flushed = (header->flags & 0x01u) != 0u;
+    bool flushed = (header->flags & OWO_PIXEL_FLAG_FLUSH) != 0u;
     if (flushed) cap->flush_flag_count++;
     cap->last_had_flush = flushed;
     for (size_t i = 0u; i < pixel_len; i++) {
@@ -708,7 +678,7 @@ static bool test_rm690b0_driver_helpers_and_scene_compositor(void) {
     OWO_ASSERT_EQ_INT(0x01u, raset[2]); /* 465 = 0x01D1 */
     OWO_ASSERT_EQ_INT(0xD1u, raset[3]);
 
-    /* Payload prep: RAW + RLE + error checks. */
+    /* Payload prep: RAW + RLE + bounds & 32-bit overflow guard checks. */
     uint8_t dma_small[16];
     size_t decoded_bytes = 0u;
     owo_pixel_push_header_t raw_hdr = {.x = 0u, .y = 0u, .w = 2u, .h = 2u, .encoding = OWO_PIXEL_ENC_RGB565_RAW, .flags = 1u, .data_len = 8u};
@@ -728,12 +698,8 @@ static bool test_rm690b0_driver_helpers_and_scene_compositor(void) {
     owo_pixel_push_header_t huge_hdr = {.x = 0u, .y = 0u, .w = 20u, .h = 20u, .encoding = OWO_PIXEL_ENC_RGB565_RAW, .flags = 0u, .data_len = 800u};
     OWO_ASSERT_EQ_INT(OWO_ERR_PAYLOAD_TOO_LARGE, owo_rm690b0_prepare_window_payload(&huge_hdr, raw_px, 8u, dma_small, sizeof(dma_small), &decoded_bytes));
 
-    /* TCA9554 RMW preserves bits 1..7 while toggling EXIO0. */
-    uint8_t cfg_out = 0u, out_low = 0u, out_high = 0u;
-    owo_tca9554_compute_reset_regs(0xA5u, 0x5Au, &cfg_out, &out_low, &out_high);
-    OWO_ASSERT_EQ_INT(0xA4u, cfg_out);
-    OWO_ASSERT_EQ_INT(0x5Au, out_low);
-    OWO_ASSERT_EQ_INT(0x5Bu, out_high);
+    owo_pixel_push_header_t oob_hdr = {.x = 0u, .y = 0u, .w = 46341u, .h = 46341u, .encoding = OWO_PIXEL_ENC_RGB565_RAW, .flags = 0u, .data_len = 8u};
+    OWO_ASSERT_EQ_INT(OWO_ERR_BOUNDS, owo_rm690b0_prepare_window_payload(&oob_hdr, raw_px, 8u, dma_small, sizeof(dma_small), &decoded_bytes));
 
     /* Finding #2: full 600x450 compositor pushes 15 strips of 30 lines, flushes only on last strip,
      * and produces distinct non-zero RGB565 frames for different avatar states, anim, and status cards. */

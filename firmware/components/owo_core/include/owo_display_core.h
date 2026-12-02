@@ -41,6 +41,9 @@ _Static_assert((OWO_DISPLAY_WIDTH % 2u) == 0u && (OWO_DISPLAY_HEIGHT % 2u) == 0u
 /** Binary pixel push header length in bytes. */
 #define OWO_PIXEL_HEADER_BYTES 12u
 
+/** Binary pixel push header flags bit 0: synchronize flush on next RM690B0 TE VSYNC. */
+#define OWO_PIXEL_FLAG_FLUSH 0x01u
+
 /** Maximum duration_ms accepted by timers (INT32_MAX for wrap-safe signed delta). */
 #define OWO_TIMER_MAX_DURATION_MS 2147483647u
 

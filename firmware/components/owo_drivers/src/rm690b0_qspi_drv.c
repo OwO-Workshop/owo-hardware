@@ -5,6 +5,7 @@
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "driver/spi_master.h"
+#include "esp_err.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -33,6 +34,7 @@ static const char *TAG = "rm690b0_qspi";
 #define TCA9554_I2C_ADDR            0x20u
 #define TCA9554_REG_OUTPUT          0x01u
 #define TCA9554_REG_CONFIG          0x03u
+#define TCA9554_EXIO0_MASK          0x01u
 #define TCA9554_I2C_TIMEOUT_MS      100
 
 /* Even divisor of OWO_DISPLAY_HEIGHT (450 / 30 = 15 strips) satisfying 2-px alignment. */
@@ -115,8 +117,8 @@ static owo_error_t qspi_write_pixels_quad_dma(const uint8_t *dma_buf, size_t byt
     return OWO_OK;
 }
 
-static void qspi_wait_te_if_flush(uint8_t flags) {
-    if ((flags & 0x01u) != 0u && s_te_sem != NULL) {
+static void qspi_wait_te_vsync(void) {
+    if (s_te_sem != NULL) {
         /* Drain any stale VSYNC edge so we synchronize cleanly to the NEXT rising TE pulse. */
         (void)xSemaphoreTake(s_te_sem, 0);
         (void)xSemaphoreTake(s_te_sem, pdMS_TO_TICKS(RM690B0_TE_WAIT_TIMEOUT_MS));
@@ -183,10 +185,12 @@ static owo_error_t waveshare_tca9554_reset_pulse(void) {
             tca9554_read_reg(dev, TCA9554_REG_OUTPUT, &out_val) != OWO_OK) {
             res = OWO_ERR_STORAGE;
         } else {
-            uint8_t next_cfg = 0u, out_low = 0u, out_high = 0u;
-            owo_tca9554_compute_reset_regs(cfg_val, out_val, &next_cfg, &out_low, &out_high);
-            if (tca9554_write_reg(dev, TCA9554_REG_CONFIG, next_cfg) != OWO_OK ||
-                tca9554_write_reg(dev, TCA9554_REG_OUTPUT, out_low) != OWO_OK) {
+            uint8_t next_cfg = (uint8_t)(cfg_val & (uint8_t)~TCA9554_EXIO0_MASK);
+            uint8_t out_low = (uint8_t)(out_val & (uint8_t)~TCA9554_EXIO0_MASK);
+            uint8_t out_high = (uint8_t)(out_val | TCA9554_EXIO0_MASK);
+            /* Preset OUTPUT LOW before enabling output driver to prevent a HIGH glitch on EXIO0. */
+            if (tca9554_write_reg(dev, TCA9554_REG_OUTPUT, out_low) != OWO_OK ||
+                tca9554_write_reg(dev, TCA9554_REG_CONFIG, next_cfg) != OWO_OK) {
                 res = OWO_ERR_STORAGE;
             } else {
                 vTaskDelay(pdMS_TO_TICKS(RM690B0_RST_LOW_MS));
@@ -203,6 +207,22 @@ static owo_error_t waveshare_tca9554_reset_pulse(void) {
     return res;
 }
 #endif
+
+static void cleanup_partial_init(void) {
+    if (s_te_sem != NULL) {
+        vSemaphoreDelete(s_te_sem);
+        s_te_sem = NULL;
+    }
+    if (s_dma_strip != NULL) {
+        heap_caps_free(s_dma_strip);
+        s_dma_strip = NULL;
+    }
+    if (s_spi_dev != NULL) {
+        (void)spi_bus_remove_device(s_spi_dev);
+        s_spi_dev = NULL;
+        (void)spi_bus_free(SPI2_HOST);
+    }
+}
 
 owo_error_t rm690b0_qspi_init(uint8_t initial_brightness) {
     /* RM690B0 Sec 8.4 Power-On: hold QSPI lines, rails, and RST strictly LOW before VDD_EN. */
@@ -241,6 +261,10 @@ owo_error_t rm690b0_qspi_init(uint8_t initial_brightness) {
         .data1_io_num = OWO_PIN_DISP_D1,
         .data2_io_num = OWO_PIN_DISP_D2,
         .data3_io_num = OWO_PIN_DISP_D3,
+        .data4_io_num = -1,
+        .data5_io_num = -1,
+        .data6_io_num = -1,
+        .data7_io_num = -1,
         .max_transfer_sz = (int)RM690B0_DMA_STRIP_BYTES,
         .flags = SPICOMMON_BUSFLAG_MASTER | SPICOMMON_BUSFLAG_QUAD,
     };
@@ -258,6 +282,7 @@ owo_error_t rm690b0_qspi_init(uint8_t initial_brightness) {
         .flags = SPI_DEVICE_HALFDUPLEX,
     };
     if (spi_bus_add_device(SPI2_HOST, &dev_cfg, &s_spi_dev) != ESP_OK) {
+        (void)spi_bus_free(SPI2_HOST);
         return OWO_ERR_STORAGE;
     }
 
@@ -266,12 +291,14 @@ owo_error_t rm690b0_qspi_init(uint8_t initial_brightness) {
     for (size_t i = 0u; i < cmd_count; i++) {
         const uint8_t *p = (cmds[i].param_len > 0u) ? &cmds[i].param : NULL;
         if (qspi_write_cmd(cmds[i].cmd, p, cmds[i].param_len) != OWO_OK) {
+            cleanup_partial_init();
             return OWO_ERR_STORAGE;
         }
     }
 
     if (OWO_PIN_DISP_EL_EN != OWO_PIN_NC) {
         if (gpio_set_level((gpio_num_t)OWO_PIN_DISP_EL_EN, 1) != ESP_OK) {
+            cleanup_partial_init();
             return OWO_ERR_STORAGE;
         }
     }
@@ -279,6 +306,7 @@ owo_error_t rm690b0_qspi_init(uint8_t initial_brightness) {
 
     s_dma_strip = heap_caps_calloc(1u, RM690B0_DMA_STRIP_BYTES, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     if (s_dma_strip == NULL) {
+        cleanup_partial_init();
         return OWO_ERR_OVERFLOW;
     }
 
@@ -287,23 +315,24 @@ owo_error_t rm690b0_qspi_init(uint8_t initial_brightness) {
         owo_rect_t strip = {0u, y, OWO_DISPLAY_WIDTH, RM690B0_DMA_STRIP_LINES};
         owo_rm690b0_window_t win;
         owo_error_t err = owo_rm690b0_align_window(strip, &win);
-        if (err != OWO_OK) return err;
-        err = qspi_set_window(&win);
-        if (err != OWO_OK) return err;
-        err = qspi_write_pixels_quad_dma(s_dma_strip, RM690B0_DMA_STRIP_BYTES);
-        if (err != OWO_OK) return err;
+        if (err != OWO_OK ||
+            (err = qspi_set_window(&win)) != OWO_OK ||
+            (err = qspi_write_pixels_quad_dma(s_dma_strip, RM690B0_DMA_STRIP_BYTES)) != OWO_OK) {
+            cleanup_partial_init();
+            return err;
+        }
     }
 
-    if (qspi_write_cmd(OWO_RM690B0_DCS_DISPON, NULL, 0u) != OWO_OK) {
-        return OWO_ERR_STORAGE;
-    }
-    if (rm690b0_qspi_set_brightness(initial_brightness) != OWO_OK) {
+    if (qspi_write_cmd(OWO_RM690B0_DCS_DISPON, NULL, 0u) != OWO_OK ||
+        rm690b0_qspi_set_brightness(initial_brightness) != OWO_OK) {
+        cleanup_partial_init();
         return OWO_ERR_STORAGE;
     }
 
     if (OWO_PIN_DISP_TE != OWO_PIN_NC) {
         s_te_sem = xSemaphoreCreateBinary();
         if (s_te_sem == NULL) {
+            cleanup_partial_init();
             return OWO_ERR_OVERFLOW;
         }
         gpio_config_t te_io = {
@@ -314,13 +343,16 @@ owo_error_t rm690b0_qspi_init(uint8_t initial_brightness) {
             .intr_type = GPIO_INTR_POSEDGE,
         };
         if (gpio_config(&te_io) != ESP_OK) {
+            cleanup_partial_init();
             return OWO_ERR_STORAGE;
         }
         esp_err_t isr_err = gpio_install_isr_service(0);
         if (isr_err != ESP_OK && isr_err != ESP_ERR_INVALID_STATE) {
+            cleanup_partial_init();
             return OWO_ERR_STORAGE;
         }
         if (gpio_isr_handler_add((gpio_num_t)OWO_PIN_DISP_TE, te_gpio_isr_handler, NULL) != ESP_OK) {
+            cleanup_partial_init();
             return OWO_ERR_STORAGE;
         }
     }
@@ -331,6 +363,24 @@ owo_error_t rm690b0_qspi_init(uint8_t initial_brightness) {
 
 owo_error_t rm690b0_qspi_set_brightness(uint8_t brightness) {
     return qspi_write_cmd(OWO_RM690B0_DCS_WRDISBV, &brightness, 1u);
+}
+
+static owo_error_t qspi_push_strip_no_te(
+    void *ctx,
+    const owo_pixel_push_header_t *header,
+    const owo_rm690b0_window_t *window,
+    const uint8_t *pixel_data,
+    size_t pixel_len) {
+    (void)ctx;
+    (void)header;
+    if (window == NULL || pixel_data == NULL) {
+        return OWO_ERR_INVALID_ARG;
+    }
+    owo_error_t err = qspi_set_window(window);
+    if (err != OWO_OK) {
+        return err;
+    }
+    return qspi_write_pixels_quad_dma(pixel_data, pixel_len);
 }
 
 owo_error_t rm690b0_qspi_push_window(
@@ -347,31 +397,10 @@ owo_error_t rm690b0_qspi_push_window(
     if (prep_err != OWO_OK) {
         return prep_err;
     }
-
-    qspi_wait_te_if_flush(header->flags);
-    owo_error_t err = qspi_set_window(window);
-    if (err != OWO_OK) {
-        return err;
+    if ((header->flags & OWO_PIXEL_FLAG_FLUSH) != 0u) {
+        qspi_wait_te_vsync();
     }
-    return qspi_write_pixels_quad_dma(s_dma_strip, decoded_bytes);
-}
-
-static owo_error_t qspi_push_rendered_strip(
-    void *ctx,
-    const owo_pixel_push_header_t *header,
-    const owo_rm690b0_window_t *window,
-    const uint8_t *pixel_data,
-    size_t pixel_len) {
-    (void)ctx;
-    if (header == NULL || window == NULL || pixel_data == NULL) {
-        return OWO_ERR_INVALID_ARG;
-    }
-    qspi_wait_te_if_flush(header->flags);
-    owo_error_t err = qspi_set_window(window);
-    if (err != OWO_OK) {
-        return err;
-    }
-    return qspi_write_pixels_quad_dma(pixel_data, pixel_len);
+    return qspi_push_strip_no_te(NULL, header, window, s_dma_strip, decoded_bytes);
 }
 
 owo_error_t rm690b0_qspi_render_scene(
@@ -380,13 +409,15 @@ owo_error_t rm690b0_qspi_render_scene(
     if (s_dma_strip == NULL || s_spi_dev == NULL) {
         return OWO_ERR_INVALID_ARG;
     }
+    /* Synchronize to TE VSYNC once BEFORE strip 0 so all 15 strips land tear-free. */
+    qspi_wait_te_vsync();
     return owo_display_composite_scene(
         avatar_sm,
         status_card,
         s_dma_strip,
         RM690B0_DMA_STRIP_BYTES,
         RM690B0_DMA_STRIP_LINES,
-        qspi_push_rendered_strip,
+        qspi_push_strip_no_te,
         NULL);
 }
 
@@ -402,11 +433,7 @@ owo_error_t rm690b0_qspi_power_off(void) {
         (void)gpio_set_level((gpio_num_t)OWO_PIN_DISP_EL_EN, 0);
         vTaskDelay(pdMS_TO_TICKS(RM690B0_EL_SETTLE_MS));
     }
-    if (s_spi_dev != NULL) {
-        (void)spi_bus_remove_device(s_spi_dev);
-        s_spi_dev = NULL;
-        (void)spi_bus_free(SPI2_HOST);
-    }
+    cleanup_partial_init();
     /* Drive QSPI lines and RST LOW before dropping VDD_EN to prevent back-powering ESD diodes. */
     (void)hold_qspi_pins_low();
     if (OWO_PIN_DISP_RST != OWO_PIN_NC) {

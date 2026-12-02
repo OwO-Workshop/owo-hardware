@@ -88,7 +88,8 @@ typedef struct {
         size_t *out_count);
     bool (*asset_exists)(void *ctx, const char *asset_id, owo_asset_kind_t kind);
     uint32_t (*free_storage_kb)(void *ctx);
-    void (*mute_audio_now)(void *ctx);
+    /** Stops and mutes audio synchronously; returns false if playback worker timed out. */
+    bool (*mute_audio_now)(void *ctx);
 } owo_storage_port_t;
 
 /** Populates stock gift-ready defaults (wifi off, idle avatar, 70% audio, 180 mA RGB cap). */

@@ -7,6 +7,7 @@ typedef struct {
     int erase_wifi_calls;
     int format_fs_calls;
     int mute_calls;
+    bool fail_mute_audio;
     bool fail_format_fs;
 } sim_wipe_storage_t;
 
@@ -28,7 +29,11 @@ static owo_error_t sim_format_fs(void *ctx) {
     s->format_fs_calls++;
     return s->fail_format_fs ? OWO_ERR_STORAGE : OWO_OK;
 }
-static void sim_mute_audio(void *ctx) { ((sim_wipe_storage_t *)ctx)->mute_calls++; }
+static bool sim_mute_audio(void *ctx) {
+    sim_wipe_storage_t *s = (sim_wipe_storage_t *)ctx;
+    s->mute_calls++;
+    return !s->fail_mute_audio;
+}
 
 static owo_storage_port_t make_sim_port(sim_wipe_storage_t *sim) {
     owo_storage_port_t p;
@@ -91,6 +96,14 @@ static bool test_factory_wipe_propagates_storage_error_and_names_step(void) {
     OWO_ASSERT_EQ_INT(OWO_ERR_STORAGE, owo_factory_wipe_execute(OWO_FACTORY_WIPE_CONFIRM_TOKEN, &cfg, &port, &failed_step));
     OWO_ASSERT_CONTAINS(failed_step, "format_asset_fs");
     OWO_ASSERT_EQ_INT(0, sim.save_calls);
+
+    /* If mute_audio_now times out, wipe MUST abort BEFORE erasing NVS or formatting SPIFFS. */
+    memset(&sim, 0, sizeof(sim));
+    sim.fail_mute_audio = true;
+    OWO_ASSERT_EQ_INT(OWO_ERR_STORAGE, owo_factory_wipe_execute(OWO_FACTORY_WIPE_CONFIRM_TOKEN, &cfg, &port, &failed_step));
+    OWO_ASSERT_CONTAINS(failed_step, "mute_audio_now");
+    OWO_ASSERT_EQ_INT(0, sim.erase_nvs_calls);
+    OWO_ASSERT_EQ_INT(0, sim.format_fs_calls);
     return true;
 }
 

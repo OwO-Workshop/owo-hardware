@@ -24,6 +24,7 @@ extern "C" {
 #define OWO_JSON_MAX_RESP_BYTES 2048u
 #define OWO_UPLOAD_MAX_CHUNK_RAW_BYTES 2048u
 #define OWO_UPLOAD_MAX_B64_CHARS 2800u
+/** Idle timeout (ms) after which an unfinished multi-chunk upload .tmp file is aborted and unlinked. */
 #define OWO_UPLOAD_SESSION_TIMEOUT_MS 30000u
 
 _Static_assert(

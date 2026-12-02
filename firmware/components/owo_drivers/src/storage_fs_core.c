@@ -1,13 +1,22 @@
 #include "storage_fs_core.h"
 
 #include <dirent.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define OWO_STORAGE_PATH_CAP 192u
-#define OWO_STORAGE_TMP_CAP  200u
+#define OWO_STORAGE_EXT_LEN          4u /* ".wav", ".ava", ".tmp" */
+#define OWO_STORAGE_MIN_FILENAME_LEN 5u /* >=1 char asset_id + 4-byte extension */
+
+static owo_error_t unlink_with_error_mapping(const char *path) {
+    if (unlink(path) == 0) {
+        return OWO_OK;
+    }
+    return (errno == ENOENT) ? OWO_ERR_NOT_FOUND : OWO_ERR_STORAGE;
+}
 
 owo_error_t owo_storage_build_asset_path(
     const char *base_dir,
@@ -24,8 +33,8 @@ owo_error_t owo_storage_build_asset_path(
         return OWO_ERR_UNSUPPORTED_FORMAT;
     }
     const char *ext = (kind == OWO_ASSET_KIND_FOLEY_WAV) ? "wav" : "ava";
-    int n = snprintf(path_out, path_cap, "%s/%s.%s", base_dir, asset_id, ext);
-    if (n < 0 || (size_t)n >= path_cap) {
+    int written_len = snprintf(path_out, path_cap, "%s/%s.%s", base_dir, asset_id, ext);
+    if (written_len < 0 || (size_t)written_len >= path_cap) {
         return OWO_ERR_OVERFLOW;
     }
     return OWO_OK;
@@ -38,8 +47,8 @@ owo_error_t owo_storage_build_tmp_path(
     if (final_path == NULL || final_path[0] == '\0' || tmp_out == NULL || tmp_cap == 0u) {
         return OWO_ERR_INVALID_ARG;
     }
-    int n = snprintf(tmp_out, tmp_cap, "%s.tmp", final_path);
-    if (n < 0 || (size_t)n >= tmp_cap) {
+    int written_len = snprintf(tmp_out, tmp_cap, "%s.tmp", final_path);
+    if (written_len < 0 || (size_t)written_len >= tmp_cap) {
         return OWO_ERR_OVERFLOW;
     }
     return OWO_OK;
@@ -54,10 +63,10 @@ bool owo_storage_parse_asset_filename(
         return false;
     }
     size_t namelen = strlen(filename);
-    if (namelen < 5u) {
+    if (namelen < OWO_STORAGE_MIN_FILENAME_LEN) {
         return false;
     }
-    const char *ext = filename + namelen - 4u;
+    const char *ext = filename + namelen - OWO_STORAGE_EXT_LEN;
     owo_asset_kind_t kind;
     if (strcmp(ext, ".wav") == 0) {
         kind = OWO_ASSET_KIND_FOLEY_WAV;
@@ -66,7 +75,7 @@ bool owo_storage_parse_asset_filename(
     } else {
         return false;
     }
-    size_t id_len = namelen - 4u;
+    size_t id_len = namelen - OWO_STORAGE_EXT_LEN;
     if (id_len == 0u || id_len > OWO_ASSET_ID_MAX || id_len + 1u > asset_id_cap) {
         return false;
     }
@@ -91,11 +100,18 @@ owo_error_t owo_storage_fs_write_chunk(
     if (data == NULL || data_len == 0u || total_size == 0u) {
         return OWO_ERR_INVALID_ARG;
     }
-    if ((uint64_t)offset + (uint64_t)data_len > (uint64_t)total_size) {
+    if (total_size > OWO_AUDIO_MAX_WAV_BYTES) {
+        return OWO_ERR_PAYLOAD_TOO_LARGE;
+    }
+    uint64_t next_offset = (uint64_t)offset + (uint64_t)data_len;
+    if (next_offset > (uint64_t)total_size) {
         return OWO_ERR_OVERFLOW;
     }
-    if (is_final && ((uint64_t)offset + (uint64_t)data_len != (uint64_t)total_size)) {
+    if (is_final != (next_offset == (uint64_t)total_size)) {
         return OWO_ERR_FRAMING;
+    }
+    if ((uint64_t)offset > (uint64_t)LONG_MAX) {
+        return OWO_ERR_OVERFLOW;
     }
 
     char final_path[OWO_STORAGE_PATH_CAP];
@@ -120,6 +136,9 @@ owo_error_t owo_storage_fs_write_chunk(
     const char *mode = (offset == 0u) ? "wb" : "r+b";
     FILE *fp = fopen(tmp_path, mode);
     if (fp == NULL) {
+        if (offset > 0u) {
+            (void)unlink(tmp_path);
+        }
         return OWO_ERR_STORAGE;
     }
     if (offset > 0u && fseek(fp, (long)offset, SEEK_SET) != 0) {
@@ -168,13 +187,14 @@ size_t owo_storage_fs_cleanup_orphaned_tmps(const char *base_dir) {
         return 0u;
     }
     size_t removed = 0u;
-    struct dirent *ent = NULL;
-    while ((ent = readdir(dir)) != NULL) {
-        size_t len = strlen(ent->d_name);
-        if (len > 4u && strcmp(ent->d_name + len - 4u, ".tmp") == 0) {
-            char full[OWO_STORAGE_TMP_CAP];
-            int n = snprintf(full, sizeof(full), "%s/%s", base_dir, ent->d_name);
-            if (n > 0 && (size_t)n < sizeof(full) && unlink(full) == 0) {
+    struct dirent *entry = NULL;
+    while ((entry = readdir(dir)) != NULL) {
+        size_t len = strlen(entry->d_name);
+        if (len > OWO_STORAGE_EXT_LEN &&
+            strcmp(entry->d_name + len - OWO_STORAGE_EXT_LEN, ".tmp") == 0) {
+            char full_path[OWO_STORAGE_TMP_CAP];
+            int written_len = snprintf(full_path, sizeof(full_path), "%s/%s", base_dir, entry->d_name);
+            if (written_len > 0 && (size_t)written_len < sizeof(full_path) && unlink(full_path) == 0) {
                 removed++;
             }
         }
@@ -194,24 +214,31 @@ owo_error_t owo_storage_fs_delete_asset(
         if (err != OWO_OK) {
             return err;
         }
-        return (unlink(path) == 0) ? OWO_OK : OWO_ERR_NOT_FOUND;
+        return unlink_with_error_mapping(path);
     }
 
-    /* When kind is omitted, check BOTH extensions before unlinking so we never delete the wrong one. */
-    bool has_wav = owo_storage_fs_asset_exists(base_dir, asset_id, OWO_ASSET_KIND_FOLEY_WAV);
-    bool has_ava = owo_storage_fs_asset_exists(base_dir, asset_id, OWO_ASSET_KIND_AVATAR);
+    /* Validate inputs and resolve both candidate paths before probing disk (PROG-064). */
+    char wav_path[OWO_STORAGE_PATH_CAP];
+    char ava_path[OWO_STORAGE_PATH_CAP];
+    owo_error_t err = owo_storage_build_asset_path(base_dir, asset_id, OWO_ASSET_KIND_FOLEY_WAV, wav_path, sizeof(wav_path));
+    if (err != OWO_OK) {
+        return err;
+    }
+    err = owo_storage_build_asset_path(base_dir, asset_id, OWO_ASSET_KIND_AVATAR, ava_path, sizeof(ava_path));
+    if (err != OWO_OK) {
+        return err;
+    }
+
+    struct stat st;
+    bool has_wav = (stat(wav_path, &st) == 0);
+    bool has_ava = (stat(ava_path, &st) == 0);
     if (has_wav && has_ava) {
         return OWO_ERR_INVALID_ARG;
     }
     if (!has_wav && !has_ava) {
         return OWO_ERR_NOT_FOUND;
     }
-    owo_asset_kind_t target_kind = has_wav ? OWO_ASSET_KIND_FOLEY_WAV : OWO_ASSET_KIND_AVATAR;
-    owo_error_t err = owo_storage_build_asset_path(base_dir, asset_id, target_kind, path, sizeof(path));
-    if (err != OWO_OK) {
-        return err;
-    }
-    return (unlink(path) == 0) ? OWO_OK : OWO_ERR_STORAGE;
+    return unlink_with_error_mapping(has_wav ? wav_path : ava_path);
 }
 
 owo_error_t owo_storage_fs_list_assets(
@@ -227,26 +254,26 @@ owo_error_t owo_storage_fs_list_assets(
     if (dir == NULL) {
         return OWO_ERR_STORAGE;
     }
-    struct dirent *ent = NULL;
-    while ((ent = readdir(dir)) != NULL && *out_count < max_items) {
+    struct dirent *entry = NULL;
+    while ((entry = readdir(dir)) != NULL && *out_count < max_items) {
         char id_buf[OWO_ASSET_ID_MAX + 1u];
         owo_asset_kind_t kind = OWO_ASSET_KIND_AVATAR;
-        if (!owo_storage_parse_asset_filename(ent->d_name, id_buf, sizeof(id_buf), &kind)) {
+        if (!owo_storage_parse_asset_filename(entry->d_name, id_buf, sizeof(id_buf), &kind)) {
             continue;
         }
-        char full[OWO_STORAGE_TMP_CAP];
-        int fn = snprintf(full, sizeof(full), "%s/%s", base_dir, ent->d_name);
-        if (fn < 0 || (size_t)fn >= sizeof(full)) {
+        char full_path[OWO_STORAGE_TMP_CAP];
+        int written_len = snprintf(full_path, sizeof(full_path), "%s/%s", base_dir, entry->d_name);
+        if (written_len < 0 || (size_t)written_len >= sizeof(full_path)) {
             continue;
         }
         struct stat st;
-        uint32_t sz = (stat(full, &st) == 0 && st.st_size >= 0) ? (uint32_t)st.st_size : 0u;
+        uint32_t file_size = (stat(full_path, &st) == 0 && st.st_size >= 0) ? (uint32_t)st.st_size : 0u;
 
         owo_asset_meta_t *item = &out_items[*out_count];
         size_t id_len = strlen(id_buf);
         memcpy(item->asset_id, id_buf, id_len + 1u);
         item->kind = kind;
-        item->size_bytes = sz;
+        item->size_bytes = file_size;
         (*out_count)++;
     }
     closedir(dir);

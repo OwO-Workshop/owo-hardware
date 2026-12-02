@@ -1,13 +1,16 @@
 #include "max98357_audio_core.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "owo_state.h"
 
-#define OWO_AUDIO_PI_F         3.14159265358979323846f
-#define OWO_AUDIO_MIN_WAV_SIZE 44u
-#define OWO_AUDIO_PATH_CAP     192u
+#define OWO_AUDIO_PI_F               3.14159265358979323846f
+#define OWO_AUDIO_MIN_WAV_SIZE       44u
+#define OWO_AUDIO_TONE_DECAY_RATE    18.0f
+#define OWO_AUDIO_TONE_PEAK_AMPLITUDE 24000.0f
 
 static void ctrl_lock(owo_audio_ctrl_t *ctrl) {
     if (ctrl->ops.mutex_lock != NULL) {
@@ -79,98 +82,19 @@ static void finish_playback(owo_audio_ctrl_t *ctrl, bool disable_i2s) {
     }
 }
 
-static void execute_play_request(owo_audio_ctrl_t *ctrl, const owo_audio_play_req_t *req) {
-    if (ctrl->sequencer == NULL || req == NULL || ctrl_is_abort_requested(ctrl)) {
-        return;
+/* Starts I2S clocks BEFORE asserting MAX98357A SD_MODE HIGH for pop-free bring-up. */
+static bool begin_audio_stream(owo_audio_ctrl_t *ctrl) {
+    ctrl_lock(ctrl);
+    bool can_start = (!ctrl->abort_requested &&
+                      ctrl->sequencer != NULL &&
+                      owo_audio_sequencer_is_ready(ctrl->sequencer));
+    ctrl_unlock(ctrl);
+    if (!can_start) {
+        return false;
     }
 
-    if (owo_foley_is_builtin_clip(req->clip_id)) {
-        if (ensure_sample_rate(ctrl, OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ) != OWO_OK) {
-            return;
-        }
-        ctrl_lock(ctrl);
-        bool ready_ok = (!ctrl->abort_requested &&
-                         owo_audio_sequencer_begin_playback(ctrl->sequencer) == OWO_OK);
-        if (ready_ok) {
-            ctrl_sync_gpios_locked(ctrl);
-        }
-        ctrl_unlock(ctrl);
-        if (!ready_ok) {
-            return;
-        }
-        if (ctrl->ops.i2s_enable != NULL && ctrl->ops.i2s_enable(ctrl->ops.ctx) != OWO_OK) {
-            finish_playback(ctrl, false);
-            return;
-        }
-
-        ctrl_lock(ctrl);
-        ctrl->playing = true;
-        ctrl_unlock(ctrl);
-
-        float freq_hz = owo_audio_builtin_clip_freq_hz(req->clip_id);
-        size_t total_samples = (OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ * OWO_AUDIO_BUILTIN_TONE_MS) / 1000u;
-        size_t produced = 0u;
-        while (produced < total_samples && !ctrl_is_abort_requested(ctrl)) {
-            size_t n = total_samples - produced;
-            if (n > OWO_AUDIO_I2S_CHUNK_SAMPLES) {
-                n = OWO_AUDIO_I2S_CHUNK_SAMPLES;
-            }
-            for (size_t i = 0u; i < n; i++) {
-                float t = (float)(produced + i) / (float)OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ;
-                float env = expf(-18.0f * t);
-                ctrl->pcm_buf[i] = (int16_t)(24000.0f * env * sinf(2.0f * OWO_AUDIO_PI_F * freq_hz * t));
-            }
-            if (owo_audio_process_pcm16_block(&ctrl->hpf, ctrl->pcm_buf, n, req->volume_percent, false) != OWO_OK) {
-                break;
-            }
-            if (ctrl->ops.i2s_write != NULL &&
-                ctrl->ops.i2s_write(ctrl->ops.ctx, ctrl->pcm_buf, n) != OWO_OK) {
-                ctrl_log_warn(ctrl, "I2S write error during builtin clip");
-                break;
-            }
-            produced += n;
-        }
-        finish_playback(ctrl, true);
-        return;
-    }
-
-    if (ctrl->ops.resolve_wav_path == NULL || ctrl->ops.file_open_read == NULL ||
-        ctrl->ops.file_read == NULL || ctrl->ops.file_seek == NULL || ctrl->ops.file_close == NULL) {
-        return;
-    }
-
-    char path[OWO_AUDIO_PATH_CAP];
-    if (ctrl->ops.resolve_wav_path(ctrl->ops.ctx, req->clip_id, path, sizeof(path)) != OWO_OK) {
-        ctrl_log_warn(ctrl, "Failed to resolve uploaded WAV path");
-        return;
-    }
-
-    size_t file_size = 0u;
-    void *fp = ctrl->ops.file_open_read(ctrl->ops.ctx, path, &file_size);
-    if (fp == NULL) {
-        ctrl_log_warn(ctrl, "Uploaded WAV file missing or unreadable");
-        return;
-    }
-    if (file_size < OWO_AUDIO_MIN_WAV_SIZE) {
-        ctrl_log_warn(ctrl, "Uploaded WAV file smaller than 44 bytes");
-        ctrl->ops.file_close(ctrl->ops.ctx, fp);
-        return;
-    }
-
-    /* Read up to OWO_AUDIO_WAV_HEADER_MAX_BYTES (2048 B) into struct-owned buffer (Finding #4). */
-    size_t hdr_read = ctrl->ops.file_read(ctrl->ops.ctx, fp, ctrl->wav_hdr_buf, sizeof(ctrl->wav_hdr_buf));
-    owo_wav_info_t info;
-    owo_error_t parse_err = owo_wav_parse_header(ctrl->wav_hdr_buf, hdr_read, file_size, &info);
-    if (parse_err != OWO_OK) {
-        ctrl_log_warn(ctrl, "Uploaded WAV header parse failed");
-        ctrl->ops.file_close(ctrl->ops.ctx, fp);
-        return;
-    }
-    if (!ctrl->ops.file_seek(ctrl->ops.ctx, fp, (size_t)info.pcm_data_offset) ||
-        ensure_sample_rate(ctrl, info.sample_rate_hz) != OWO_OK) {
-        ctrl_log_warn(ctrl, "Failed seeking WAV PCM data or setting I2S clock");
-        ctrl->ops.file_close(ctrl->ops.ctx, fp);
-        return;
+    if (ctrl->ops.i2s_enable != NULL && ctrl->ops.i2s_enable(ctrl->ops.ctx) != OWO_OK) {
+        return false;
     }
 
     ctrl_lock(ctrl);
@@ -178,22 +102,98 @@ static void execute_play_request(owo_audio_ctrl_t *ctrl, const owo_audio_play_re
                   owo_audio_sequencer_begin_playback(ctrl->sequencer) == OWO_OK);
     if (began) {
         ctrl_sync_gpios_locked(ctrl);
+        ctrl->playing = true;
     }
     ctrl_unlock(ctrl);
-    if (!began) {
-        ctrl->ops.file_close(ctrl->ops.ctx, fp);
+
+    if (!began && ctrl->ops.i2s_disable != NULL) {
+        ctrl->ops.i2s_disable(ctrl->ops.ctx);
+    }
+    return began;
+}
+
+static void play_builtin_clip(owo_audio_ctrl_t *ctrl, const owo_audio_play_req_t *req) {
+    if (ensure_sample_rate(ctrl, OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ) != OWO_OK) {
+        return;
+    }
+    if (!begin_audio_stream(ctrl)) {
         return;
     }
 
-    if (ctrl->ops.i2s_enable != NULL && ctrl->ops.i2s_enable(ctrl->ops.ctx) != OWO_OK) {
-        ctrl->ops.file_close(ctrl->ops.ctx, fp);
-        finish_playback(ctrl, false);
-        return;
+    float freq_hz = owo_audio_builtin_clip_freq_hz(req->clip_id);
+    size_t total_samples = (OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ * OWO_AUDIO_BUILTIN_TONE_MS) / 1000u;
+    size_t produced = 0u;
+    while (produced < total_samples && !ctrl_is_abort_requested(ctrl)) {
+        size_t n = total_samples - produced;
+        if (n > OWO_AUDIO_I2S_CHUNK_SAMPLES) {
+            n = OWO_AUDIO_I2S_CHUNK_SAMPLES;
+        }
+        for (size_t i = 0u; i < n; i++) {
+            float t = (float)(produced + i) / (float)OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ;
+            float env = expf(-OWO_AUDIO_TONE_DECAY_RATE * t);
+            ctrl->pcm_buf[i] = (int16_t)(OWO_AUDIO_TONE_PEAK_AMPLITUDE * env *
+                                         sinf(2.0f * OWO_AUDIO_PI_F * freq_hz * t));
+        }
+        if (owo_audio_process_pcm16_block(&ctrl->hpf, ctrl->pcm_buf, n, req->volume_percent, false) != OWO_OK) {
+            break;
+        }
+        if (ctrl->ops.i2s_write != NULL &&
+            ctrl->ops.i2s_write(ctrl->ops.ctx, ctrl->pcm_buf, n) != OWO_OK) {
+            ctrl_log_warn(ctrl, "I2S write error during builtin clip");
+            break;
+        }
+        produced += n;
     }
+    finish_playback(ctrl, true);
+}
 
+static void close_wav_file(owo_audio_ctrl_t *ctrl, FILE *fp) {
+    (void)fclose(fp);
     ctrl_lock(ctrl);
-    ctrl->playing = true;
+    ctrl->wav_file_open = false;
     ctrl_unlock(ctrl);
+}
+
+static void play_wav_clip(owo_audio_ctrl_t *ctrl, const owo_audio_play_req_t *req) {
+    char path[OWO_STORAGE_PATH_CAP];
+    if (owo_storage_build_asset_path(
+            ctrl->assets_dir, req->clip_id, OWO_ASSET_KIND_FOLEY_WAV, path, sizeof(path)) != OWO_OK) {
+        ctrl_log_warn(ctrl, "Failed to resolve uploaded WAV path");
+        return;
+    }
+
+    struct stat st;
+    if (stat(path, &st) != 0 || st.st_size < (off_t)OWO_AUDIO_MIN_WAV_SIZE) {
+        ctrl_log_warn(ctrl, "Uploaded WAV missing or smaller than 44 bytes");
+        return;
+    }
+    FILE *fp = fopen(path, "rb");
+    if (fp == NULL) {
+        ctrl_log_warn(ctrl, "Uploaded WAV file unreadable");
+        return;
+    }
+    ctrl_lock(ctrl);
+    ctrl->wav_file_open = true;
+    ctrl_unlock(ctrl);
+
+    /* Read up to OWO_AUDIO_WAV_HEADER_MAX_BYTES (2048 B) into struct-owned buffer (Finding #4). */
+    size_t hdr_read = fread(ctrl->wav_hdr_buf, 1u, sizeof(ctrl->wav_hdr_buf), fp);
+    owo_wav_info_t info;
+    if (owo_wav_parse_header(ctrl->wav_hdr_buf, hdr_read, (size_t)st.st_size, &info) != OWO_OK) {
+        ctrl_log_warn(ctrl, "Uploaded WAV header parse failed");
+        close_wav_file(ctrl, fp);
+        return;
+    }
+    if (fseek(fp, (long)info.pcm_data_offset, SEEK_SET) != 0 ||
+        ensure_sample_rate(ctrl, info.sample_rate_hz) != OWO_OK) {
+        ctrl_log_warn(ctrl, "Failed seeking WAV PCM data or setting I2S clock");
+        close_wav_file(ctrl, fp);
+        return;
+    }
+    if (!begin_audio_stream(ctrl)) {
+        close_wav_file(ctrl, fp);
+        return;
+    }
 
     /* Bound PCM reads strictly to info.pcm_data_bytes so trailing WAV chunks are never played. */
     size_t bytes_left = (size_t)info.pcm_data_bytes;
@@ -202,9 +202,7 @@ static void execute_play_request(owo_audio_ctrl_t *ctrl, const owo_audio_play_re
         if (max_samples > OWO_AUDIO_I2S_CHUNK_SAMPLES) {
             max_samples = OWO_AUDIO_I2S_CHUNK_SAMPLES;
         }
-        size_t read_bytes = ctrl->ops.file_read(
-            ctrl->ops.ctx, fp, ctrl->pcm_buf, max_samples * sizeof(int16_t));
-        size_t read_samples = read_bytes / sizeof(int16_t);
+        size_t read_samples = fread(ctrl->pcm_buf, sizeof(int16_t), max_samples, fp);
         if (read_samples == 0u) {
             break;
         }
@@ -219,21 +217,41 @@ static void execute_play_request(owo_audio_ctrl_t *ctrl, const owo_audio_play_re
         bytes_left -= read_samples * sizeof(int16_t);
     }
 
-    /* Always close FILE* BEFORE finish_playback/idle signal so SPIFFS format never races an open handle. */
-    ctrl->ops.file_close(ctrl->ops.ctx, fp);
+    /* Close FILE* BEFORE finish_playback/idle signal so SPIFFS format never races an open handle. */
+    close_wav_file(ctrl, fp);
     finish_playback(ctrl, true);
+}
+
+static bool stop_request_and_check_busy(owo_audio_ctrl_t *ctrl) {
+    ctrl_lock(ctrl);
+    ctrl->has_pending_req = false;
+    ctrl->abort_requested = true;
+    bool busy = ctrl->task_busy;
+    if (!busy && ctrl->sequencer != NULL) {
+        (void)owo_audio_sequencer_end_playback(ctrl->sequencer);
+        ctrl_sync_gpios_locked(ctrl);
+    }
+    ctrl_unlock(ctrl);
+    return busy;
 }
 
 owo_error_t owo_audio_ctrl_init(
     owo_audio_ctrl_t *ctrl,
     owo_audio_sequencer_t *shared_sequencer,
+    const char *assets_dir,
     const owo_audio_driver_ops_t *ops) {
-    if (ctrl == NULL || shared_sequencer == NULL || ops == NULL) {
+    if (ctrl == NULL || shared_sequencer == NULL || assets_dir == NULL ||
+        assets_dir[0] == '\0' || ops == NULL) {
         return OWO_ERR_INVALID_ARG;
+    }
+    size_t dir_len = strlen(assets_dir);
+    if (dir_len >= sizeof(ctrl->assets_dir)) {
+        return OWO_ERR_OVERFLOW;
     }
     memset(ctrl, 0, sizeof(*ctrl));
     ctrl->sequencer = shared_sequencer;
     ctrl->ops = *ops;
+    memcpy(ctrl->assets_dir, assets_dir, dir_len + 1u);
     ctrl->active_rate_hz = OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ;
     owo_error_t err = owo_biquad_hpf_init(
         &ctrl->hpf, OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ, OWO_AUDIO_HPF_CUTOFF_HZ);
@@ -242,6 +260,13 @@ owo_error_t owo_audio_ctrl_init(
     }
     ctrl->initialized = true;
     return OWO_OK;
+}
+
+void owo_audio_ctrl_reset(owo_audio_ctrl_t *ctrl) {
+    if (ctrl == NULL) {
+        return;
+    }
+    memset(ctrl, 0, sizeof(*ctrl));
 }
 
 owo_error_t owo_audio_ctrl_on_usb_enumerated(owo_audio_ctrl_t *ctrl, uint32_t now_ms) {
@@ -288,6 +313,16 @@ bool owo_audio_ctrl_is_active(owo_audio_ctrl_t *ctrl) {
     return active;
 }
 
+bool owo_audio_ctrl_is_file_open(owo_audio_ctrl_t *ctrl) {
+    if (ctrl == NULL || !ctrl->initialized) {
+        return false;
+    }
+    ctrl_lock(ctrl);
+    bool open = ctrl->wav_file_open;
+    ctrl_unlock(ctrl);
+    return open;
+}
+
 owo_error_t owo_audio_ctrl_play_clip(
     owo_audio_ctrl_t *ctrl,
     const char *clip_id,
@@ -325,16 +360,7 @@ bool owo_audio_ctrl_stop_sync(owo_audio_ctrl_t *ctrl, uint32_t max_wait_ms) {
         return true;
     }
 
-    ctrl_lock(ctrl);
-    ctrl->has_pending_req = false;
-    ctrl->abort_requested = true;
-    bool need_wait = ctrl->task_busy;
-    if (!need_wait && ctrl->sequencer != NULL) {
-        (void)owo_audio_sequencer_end_playback(ctrl->sequencer);
-        ctrl_sync_gpios_locked(ctrl);
-    }
-    ctrl_unlock(ctrl);
-
+    bool need_wait = stop_request_and_check_busy(ctrl);
     uint32_t waited_ms = 0u;
     while (need_wait && waited_ms < max_wait_ms) {
         uint32_t slice_ms = max_wait_ms - waited_ms;
@@ -347,15 +373,7 @@ bool owo_audio_ctrl_stop_sync(owo_audio_ctrl_t *ctrl, uint32_t max_wait_ms) {
         if (!signaled) {
             waited_ms += slice_ms;
         }
-        ctrl_lock(ctrl);
-        ctrl->has_pending_req = false;
-        ctrl->abort_requested = true;
-        need_wait = ctrl->task_busy;
-        if (!need_wait && ctrl->sequencer != NULL) {
-            (void)owo_audio_sequencer_end_playback(ctrl->sequencer);
-            ctrl_sync_gpios_locked(ctrl);
-        }
-        ctrl_unlock(ctrl);
+        need_wait = stop_request_and_check_busy(ctrl);
     }
 
     if (need_wait) {
@@ -386,7 +404,11 @@ void owo_audio_ctrl_process_pending(owo_audio_ctrl_t *ctrl) {
             break;
         }
 
-        execute_play_request(ctrl, &req);
+        if (owo_foley_is_builtin_clip(req.clip_id)) {
+            play_builtin_clip(ctrl, &req);
+        } else {
+            play_wav_clip(ctrl, &req);
+        }
 
         ctrl_lock(ctrl);
         ctrl->task_busy = false;

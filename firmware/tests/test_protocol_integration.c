@@ -14,6 +14,7 @@ typedef struct {
     int pixel_push_calls;
     owo_rm690b0_window_t last_window;
     int render_display_calls;
+    int scene_strip_push_calls;
     owo_avatar_state_t last_rendered_avatar;
     bool last_rendered_card_active;
     bool last_rendered_anim_active;
@@ -125,7 +126,7 @@ static bool sim_asset_exists(void *ctx, const char *asset_id, owo_asset_kind_t k
     return false;
 }
 static uint32_t sim_free_kb(void *ctx) { (void)ctx; return 10240u; }
-static void sim_mute_now(void *ctx) { ((sim_env_t *)ctx)->audio_active = false; }
+static bool sim_mute_now(void *ctx) { ((sim_env_t *)ctx)->audio_active = false; return true; }
 
 static owo_error_t sim_play_foley(void *ctx, const char *clip_id, uint8_t vol) {
     sim_env_t *e = (sim_env_t *)ctx;
@@ -150,6 +151,13 @@ static owo_error_t sim_push_pixels(
     e->last_window = *win;
     return OWO_OK;
 }
+static owo_error_t sim_scene_push_strip(
+    void *ctx, const owo_pixel_push_header_t *hdr, const owo_rm690b0_window_t *win,
+    const uint8_t *data, size_t len) {
+    (void)hdr; (void)win; (void)data; (void)len;
+    ((sim_env_t *)ctx)->scene_strip_push_calls++;
+    return OWO_OK;
+}
 static owo_error_t sim_render_display(
     void *ctx, const owo_avatar_sm_t *avatar_sm, const owo_status_card_t *card) {
     static uint8_t strip_buf[OWO_DISPLAY_STRIP_BYTES_DEFAULT];
@@ -160,7 +168,7 @@ static owo_error_t sim_render_display(
     e->last_rendered_anim_active = avatar_sm->anim_active;
     return owo_display_composite_scene(
         avatar_sm, card, strip_buf, sizeof(strip_buf),
-        OWO_DISPLAY_STRIP_LINES_DEFAULT, sim_push_pixels, ctx);
+        OWO_DISPLAY_STRIP_LINES_DEFAULT, sim_scene_push_strip, ctx);
 }
 static void sim_apply_brightness(void *ctx, uint8_t b) {
     sim_env_t *e = (sim_env_t *)ctx;
@@ -535,7 +543,7 @@ static bool test_display_dirty_and_render_dispatch_for_avatar_card_anim(void) {
     OWO_ASSERT_EQ_INT(OWO_OK, owo_protocol_flush_display(&eng));
     OWO_ASSERT(!eng.display_dirty);
     OWO_ASSERT_EQ_INT(1, env.render_display_calls);
-    OWO_ASSERT_EQ_INT(15, env.pixel_push_calls);
+    OWO_ASSERT_EQ_INT(15, env.scene_strip_push_calls);
     OWO_ASSERT_EQ_INT(OWO_AVATAR_IDLE, env.last_rendered_avatar);
 
     /* Second flush with nothing dirty is a clean no-op. */
@@ -578,6 +586,23 @@ static bool test_display_dirty_and_render_dispatch_for_avatar_card_anim(void) {
     OWO_ASSERT_EQ_INT(OWO_OK, owo_protocol_flush_display(&eng));
     OWO_ASSERT_EQ_INT(5, env.render_display_calls);
     OWO_ASSERT(env.last_rendered_anim_active);
+
+    /* Partial-rect frame.push while display_dirty flushes the queued scene first. */
+    OWO_ASSERT(send_json_command(&eng, 65u, "{\"cmd\":\"avatar.set\",\"state\":\"happy\"}", resp, sizeof(resp), &rseq));
+    OWO_ASSERT(eng.display_dirty);
+    uint8_t pix[15];
+    memset(pix, 0, sizeof(pix));
+    pix[1] = 4; pix[3] = 6; pix[5] = 2; pix[7] = 2;
+    pix[8] = OWO_PIXEL_ENC_RGB565_RLE;
+    pix[9] = 1;
+    pix[11] = 3;
+    pix[12] = 4; pix[13] = 0xF8; pix[14] = 0x00;
+    uint8_t wire_req[128], wire_resp[512];
+    size_t wire_req_len = 0u, wire_resp_len = 0u;
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_frame_pack_wire(OWO_FRAME_BINARY_PIXEL, 66u, pix, sizeof(pix), wire_req, sizeof(wire_req), &wire_req_len));
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_protocol_handle_cobs_frame(&eng, wire_req, wire_req_len - 1u, wire_resp, sizeof(wire_resp), &wire_resp_len));
+    OWO_ASSERT(!eng.display_dirty);
+    OWO_ASSERT_EQ_INT(6, env.render_display_calls);
     return true;
 }
 
@@ -622,31 +647,53 @@ static bool test_asset_upload_contiguous_offset_and_abort_cleanup(void) {
         resp, sizeof(resp), &rseq));
     OWO_ASSERT_CONTAINS(resp, "\"err\":\"ERR_FRAMING\"");
 
-    /* Contiguous chunk 2 at offset 4 completes upload cleanly. */
+    /* Non-final chunk reaching total_size must be rejected with ERR_FRAMING (prevents wedged .tmp). */
     OWO_ASSERT(send_json_command(
         &eng, 74u,
+        "{\"cmd\":\"asset.upload\",\"asset_id\":\"multi_ava\",\"kind\":\"avatar\","
+        "\"offset\":4,\"total_size\":8,\"data_b64\":\"BQYHCA==\",\"final\":false}",
+        resp, sizeof(resp), &rseq));
+    OWO_ASSERT_CONTAINS(resp, "\"err\":\"ERR_FRAMING\"");
+
+    /* Contiguous chunk 2 at offset 4 with final:true completes upload cleanly. */
+    OWO_ASSERT(send_json_command(
+        &eng, 75u,
         "{\"cmd\":\"asset.upload\",\"asset_id\":\"multi_ava\",\"kind\":\"avatar\","
         "\"offset\":4,\"total_size\":8,\"data_b64\":\"BQYHCA==\",\"final\":true}",
         resp, sizeof(resp), &rseq));
     OWO_ASSERT_CONTAINS(resp, "\"complete\":true");
     OWO_ASSERT(!eng.upload_session.active);
 
+    /* Starting a different upload at offset 0 aborts the prior unfinished upload .tmp. */
+    OWO_ASSERT(send_json_command(
+        &eng, 76u,
+        "{\"cmd\":\"asset.upload\",\"asset_id\":\"first_partial\",\"kind\":\"avatar\","
+        "\"offset\":0,\"total_size\":8,\"data_b64\":\"AQIDBA==\",\"final\":false}",
+        resp, sizeof(resp), &rseq));
+    OWO_ASSERT(send_json_command(
+        &eng, 77u,
+        "{\"cmd\":\"asset.upload\",\"asset_id\":\"second_full\",\"kind\":\"avatar\","
+        "\"offset\":0,\"total_size\":4,\"data_b64\":\"AQIDBA==\",\"final\":true}",
+        resp, sizeof(resp), &rseq));
+    OWO_ASSERT_EQ_INT(1, env.abort_upload_calls);
+    OWO_ASSERT_EQ_STR("first_partial", env.last_aborted_asset);
+
     /* Disconnect during an unfinished upload MUST invoke abort_asset_upload to unlink .tmp. */
     OWO_ASSERT(send_json_command(
-        &eng, 75u,
+        &eng, 78u,
         "{\"cmd\":\"asset.upload\",\"asset_id\":\"abandoned_ava\",\"kind\":\"avatar\","
         "\"offset\":0,\"total_size\":8,\"data_b64\":\"AQIDBA==\",\"final\":false}",
         resp, sizeof(resp), &rseq));
     OWO_ASSERT(eng.upload_session.active);
     owo_protocol_on_disconnect(&eng);
     OWO_ASSERT(!eng.upload_session.active);
-    OWO_ASSERT_EQ_INT(1, env.abort_upload_calls);
+    OWO_ASSERT_EQ_INT(2, env.abort_upload_calls);
     OWO_ASSERT_EQ_STR("abandoned_ava", env.last_aborted_asset);
 
     /* Idle timeout also cleans up unfinished upload .tmp. */
     env.now_ms = 5000u;
     OWO_ASSERT(send_json_command(
-        &eng, 76u,
+        &eng, 79u,
         "{\"cmd\":\"asset.upload\",\"asset_id\":\"timed_out_ava\",\"kind\":\"avatar\","
         "\"offset\":0,\"total_size\":8,\"data_b64\":\"AQIDBA==\",\"final\":false}",
         resp, sizeof(resp), &rseq));
@@ -655,7 +702,7 @@ static bool test_asset_upload_contiguous_offset_and_abort_cleanup(void) {
     OWO_ASSERT(eng.upload_session.active);
     owo_protocol_tick_upload_timeout(&eng, 5000u + OWO_UPLOAD_SESSION_TIMEOUT_MS);
     OWO_ASSERT(!eng.upload_session.active);
-    OWO_ASSERT_EQ_INT(2, env.abort_upload_calls);
+    OWO_ASSERT_EQ_INT(3, env.abort_upload_calls);
     OWO_ASSERT_EQ_STR("timed_out_ava", env.last_aborted_asset);
     return true;
 }

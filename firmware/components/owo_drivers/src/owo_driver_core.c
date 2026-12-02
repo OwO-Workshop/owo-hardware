@@ -9,6 +9,13 @@
 
 /* --- NVS binary config record (storage_esp_drv) --- */
 
+static uint16_t compute_nvs_record_crc16(const owo_nvs_config_record_t *record) {
+    const size_t payload_offset = offsetof(owo_nvs_config_record_t, amoled_brightness);
+    return owo_crc16_ccitt_false(
+        (const uint8_t *)record + payload_offset,
+        sizeof(*record) - payload_offset);
+}
+
 void owo_storage_encode_nvs_record(
     const owo_device_config_t *config,
     owo_nvs_config_record_t *record_out) {
@@ -31,9 +38,7 @@ void owo_storage_encode_nvs_record(
     record_out->wifi_enabled = config->wifi_enabled ? 1u : 0u;
     record_out->wifi_configured = config->wifi_configured ? 1u : 0u;
     record_out->rgb_cap_ma = config->rgb.cap_ma;
-    record_out->crc16 = owo_crc16_ccitt_false(
-        (const uint8_t *)record_out + offsetof(owo_nvs_config_record_t, amoled_brightness),
-        sizeof(*record_out) - offsetof(owo_nvs_config_record_t, amoled_brightness));
+    record_out->crc16 = compute_nvs_record_crc16(record_out);
 }
 
 bool owo_storage_decode_nvs_record(
@@ -45,10 +50,7 @@ bool owo_storage_decode_nvs_record(
     if (record->magic != OWO_CFG_RECORD_MAGIC || record->version != OWO_CFG_RECORD_VERSION) {
         return false;
     }
-    uint16_t expected_crc = owo_crc16_ccitt_false(
-        (const uint8_t *)record + offsetof(owo_nvs_config_record_t, amoled_brightness),
-        sizeof(*record) - offsetof(owo_nvs_config_record_t, amoled_brightness));
-    if (record->crc16 != expected_crc) {
+    if (record->crc16 != compute_nvs_record_crc16(record)) {
         return false;
     }
 
@@ -78,15 +80,15 @@ bool owo_storage_decode_nvs_record(
 
 /* RM690B0 init sequence (BV6804 SWIRE 0x5A/0x5B intentionally omitted per ADR-0011). */
 static const owo_rm690b0_init_cmd_t k_rm690b0_init_cmds[] = {
-    {OWO_RM690B0_DCS_CMD_PAGE, 0x20u, 1u},
-    {0x26u,                    0x0Au, 1u},
-    {0x24u,                    0x80u, 1u},
-    {OWO_RM690B0_DCS_CMD_PAGE, 0x00u, 1u},
-    {OWO_RM690B0_DCS_MADCTL,   0x30u, 1u},
-    {OWO_RM690B0_DCS_COLMOD,   0x55u, 1u},
-    {OWO_RM690B0_DCS_TEON,     0x00u, 1u},
-    {OWO_RM690B0_DCS_WRDISBV,  0x00u, 1u},
-    {OWO_RM690B0_DCS_SLPOUT,   0x00u, 0u},
+    {OWO_RM690B0_DCS_CMD_PAGE, 0x20u, 1u}, /* Switch to manufacturer page 2 */
+    {0x26u,                    0x0Au, 1u}, /* Panel gamma / bias trim */
+    {0x24u,                    0x80u, 1u}, /* Source drive config */
+    {OWO_RM690B0_DCS_CMD_PAGE, 0x00u, 1u}, /* Return to user DCS page 0 */
+    {OWO_RM690B0_DCS_MADCTL,   0x30u, 1u}, /* Landscape scan orientation */
+    {OWO_RM690B0_DCS_COLMOD,   0x55u, 1u}, /* 16-bit RGB565 interface */
+    {OWO_RM690B0_DCS_TEON,     0x00u, 1u}, /* V-blank tearing-effect output */
+    {OWO_RM690B0_DCS_WRDISBV,  0x00u, 1u}, /* Brightness 0 until GRAM cleared */
+    {OWO_RM690B0_DCS_SLPOUT,   0x00u, 0u}, /* Exit sleep */
 };
 
 const owo_rm690b0_init_cmd_t *owo_rm690b0_init_sequence(size_t *count_out) {
@@ -129,14 +131,15 @@ owo_error_t owo_rm690b0_prepare_window_payload(
         dma_buf == NULL || decoded_bytes_out == NULL) {
         return OWO_ERR_INVALID_ARG;
     }
-    if (header->w == 0u || header->h == 0u) {
+    if (header->w == 0u || header->h == 0u ||
+        header->w > OWO_DISPLAY_WIDTH || header->h > OWO_DISPLAY_HEIGHT) {
         return OWO_ERR_BOUNDS;
     }
     size_t expected_pixels = (size_t)header->w * (size_t)header->h;
-    size_t decoded_bytes = expected_pixels * 2u;
-    if (decoded_bytes > dma_cap) {
+    if (expected_pixels > dma_cap / 2u) {
         return OWO_ERR_PAYLOAD_TOO_LARGE;
     }
+    size_t decoded_bytes = expected_pixels * 2u;
 
     if (header->encoding == OWO_PIXEL_ENC_RGB565_RAW) {
         if (pixel_len != decoded_bytes) {
@@ -155,23 +158,6 @@ owo_error_t owo_rm690b0_prepare_window_payload(
 
     *decoded_bytes_out = decoded_bytes;
     return OWO_OK;
-}
-
-void owo_tca9554_compute_reset_regs(
-    uint8_t cfg_in,
-    uint8_t out_in,
-    uint8_t *cfg_out,
-    uint8_t *out_low_out,
-    uint8_t *out_high_out) {
-    if (cfg_out != NULL) {
-        *cfg_out = (uint8_t)(cfg_in & (uint8_t)~OWO_TCA9554_EXIO0_MASK);
-    }
-    if (out_low_out != NULL) {
-        *out_low_out = (uint8_t)(out_in & (uint8_t)~OWO_TCA9554_EXIO0_MASK);
-    }
-    if (out_high_out != NULL) {
-        *out_high_out = (uint8_t)(out_in | OWO_TCA9554_EXIO0_MASK);
-    }
 }
 
 /* --- SK6812MINI-E RMT helpers (sk6812_rmt_drv) --- */

@@ -16,7 +16,9 @@ extern "C" {
 
 /* --- NVS binary config record (storage_esp_drv) --- */
 
-#define OWO_CFG_RECORD_MAGIC   0x4F574F31u /* "OWO1" */
+/** Fixed 4-byte ASCII magic "OWO1" identifying a valid persisted NVS config record. */
+#define OWO_CFG_RECORD_MAGIC   0x4F574F31u
+/** Schema version for `owo_nvs_config_record_t`. */
 #define OWO_CFG_RECORD_VERSION 1u
 
 /** Fixed-width versioned + CRC16-protected NVS config record (immune to struct ABI drift). */
@@ -52,6 +54,7 @@ bool owo_storage_decode_nvs_record(
 
 /* --- RM690B0 QSPI display helpers (rm690b0_qspi_drv) --- */
 
+/** MIPI DCS register opcodes for the RM690B0 AMOLED controller. */
 #define OWO_RM690B0_DCS_SLPIN    0x10u
 #define OWO_RM690B0_DCS_SLPOUT   0x11u
 #define OWO_RM690B0_DCS_DISPOFF  0x28u
@@ -63,8 +66,6 @@ bool owo_storage_decode_nvs_record(
 #define OWO_RM690B0_DCS_COLMOD   0x3Au
 #define OWO_RM690B0_DCS_WRDISBV  0x51u
 #define OWO_RM690B0_DCS_CMD_PAGE 0xFEu
-
-#define OWO_TCA9554_EXIO0_MASK   0x01u
 
 /** One RM690B0 MIPI DCS initialization command entry. */
 typedef struct {
@@ -94,21 +95,12 @@ owo_error_t owo_rm690b0_prepare_window_payload(
     size_t dma_cap,
     size_t *decoded_bytes_out);
 
-/**
- * Computes read-modify-write TCA9554 register values to pulse EXIO0 LOW->HIGH
- * on Waveshare 2.41 Dev while leaving EXIO1..7 untouched.
- */
-void owo_tca9554_compute_reset_regs(
-    uint8_t cfg_in,
-    uint8_t out_in,
-    uint8_t *cfg_out,
-    uint8_t *out_low_out,
-    uint8_t *out_high_out);
-
 /* --- SK6812MINI-E RMT helpers (sk6812_rmt_drv) --- */
 
-/* 10 MHz RMT resolution => 100 ns/tick matching SK6812MINI-E timings:
- * T0H=0.3us (3), T0L=0.9us (9), T1H=0.6us (6), T1L=0.6us (6), RESET >= 80us (850 ticks). */
+/**
+ * 10 MHz RMT resolution (100 ns/tick) matching SK6812MINI-E wire timings:
+ * T0H=0.3us (3), T0L=0.9us (9), T1H=0.6us (6), T1L=0.6us (6), RESET >= 80us (850 ticks).
+ */
 #define OWO_SK6812_RMT_RESOLUTION_HZ 10000000u
 #define OWO_SK6812_T0H_TICKS         3u
 #define OWO_SK6812_T0L_TICKS         9u
@@ -127,6 +119,7 @@ owo_error_t owo_sk6812_encode_grb_frame(
 
 /* --- USB CDC-ACM write/flush retry helper (usb_cdc_drv) --- */
 
+/** Maximum chunked queue+flush attempts before returning OWO_ERR_OVERFLOW on a stalled FIFO. */
 #define OWO_USB_CDC_WRITE_RETRIES 20u
 
 typedef struct {

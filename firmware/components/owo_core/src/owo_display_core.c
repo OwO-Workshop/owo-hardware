@@ -341,7 +341,10 @@ owo_error_t owo_status_card_set(
 #define OWO_DISP_FONT_W          5u
 #define OWO_DISP_FONT_H          7u
 #define OWO_DISP_FONT_ADVANCE    6u
-#define OWO_DISP_PIXEL_FLUSH_BIT 0x01u
+#define OWO_CARD_PROGRESS_MAX    100
+#define OWO_CARD_CONTENT_RIGHT_X 558
+#define OWO_CARD_MONO_RIGHT_X    552
+#define OWO_ANIM_BADGE_RIGHT_X   304
 
 /* Compact 5x7 uppercase + digits + common punctuation glyphs (5 columns x 7 rows, bit 0 = top). */
 static const uint8_t *lookup_glyph_5x7(char c) {
@@ -447,6 +450,7 @@ static void strip_draw_text(
     uint16_t strip_h,
     int32_t x,
     int32_t y,
+    int32_t max_x,
     int32_t scale,
     const char *text,
     uint16_t rgb565) {
@@ -457,8 +461,12 @@ static void strip_draw_text(
     if (text_bottom <= (int32_t)strip_y || y >= (int32_t)strip_y + (int32_t)strip_h) {
         return;
     }
+    if (max_x > (int32_t)OWO_DISPLAY_WIDTH) {
+        max_x = (int32_t)OWO_DISPLAY_WIDTH;
+    }
+    int32_t glyph_w = (int32_t)OWO_DISP_FONT_W * scale;
     int32_t cursor_x = x;
-    for (const char *p = text; *p != '\0' && cursor_x < (int32_t)OWO_DISPLAY_WIDTH; p++) {
+    for (const char *p = text; *p != '\0' && cursor_x + glyph_w <= max_x; p++) {
         const uint8_t *glyph = lookup_glyph_5x7(*p);
         for (uint32_t col = 0u; col < OWO_DISP_FONT_W; col++) {
             uint8_t bits = glyph[col];
@@ -535,7 +543,7 @@ static void render_avatar_scene_strip(
         case OWO_AVATAR_SLEEPING:
             strip_fill_rect(buf, strip_y, strip_h, 146, 174, 104, 14, c_accent);
             strip_fill_rect(buf, strip_y, strip_h, 350, 174, 104, 14, c_accent);
-            strip_draw_text(buf, strip_y, strip_h, 456, 94, 4, "ZZZ", c_muted);
+            strip_draw_text(buf, strip_y, strip_h, 456, 94, (int32_t)OWO_DISPLAY_WIDTH - 24, 4, "ZZZ", c_muted);
             break;
     }
 
@@ -543,14 +551,14 @@ static void render_avatar_scene_strip(
     if (sm->anim_active && sm->anim_asset_id[0] != '\0') {
         strip_fill_rect(buf, strip_y, strip_h, 28, 26, 280, 34, c_dim);
         strip_fill_rect(buf, strip_y, strip_h, 28, 26, 8, 34, c_accent);
-        strip_draw_text(buf, strip_y, strip_h, 46, 36, 2, sm->anim_asset_id, c_white);
+        strip_draw_text(buf, strip_y, strip_h, 46, 36, OWO_ANIM_BADGE_RIGHT_X, 2, sm->anim_asset_id, c_white);
     }
 
     /* Bottom state label + optional subtitle. */
     strip_fill_rect(buf, strip_y, strip_h, 0, 350, (int32_t)OWO_DISPLAY_WIDTH, 100, c_dim);
-    strip_draw_text(buf, strip_y, strip_h, 32, 368, 3, owo_avatar_state_to_string(sm->current_state), c_accent);
+    strip_draw_text(buf, strip_y, strip_h, 32, 368, (int32_t)OWO_DISPLAY_WIDTH - 24, 3, owo_avatar_state_to_string(sm->current_state), c_accent);
     if (sm->subtitle[0] != '\0') {
-        strip_draw_text(buf, strip_y, strip_h, 32, 408, 2, sm->subtitle, c_white);
+        strip_draw_text(buf, strip_y, strip_h, 32, 408, (int32_t)OWO_DISPLAY_WIDTH - 24, 2, sm->subtitle, c_white);
     }
 }
 
@@ -571,25 +579,25 @@ static void render_status_card_strip(
     strip_fill_rect(buf, strip_y, strip_h, 16, 16, 8, 418, c_accent);
 
     /* Card title. */
-    strip_draw_text(buf, strip_y, strip_h, 42, 44, 3, card->title, c_white);
+    strip_draw_text(buf, strip_y, strip_h, 42, 44, OWO_CARD_CONTENT_RIGHT_X, 3, card->title, c_white);
     strip_fill_rect(buf, strip_y, strip_h, 42, 80, 516, 2, c_track);
 
     /* Up to 6 body lines. */
     for (uint8_t i = 0u; i < card->line_count && i < OWO_CARD_MAX_LINES; i++) {
         int32_t line_y = 98 + (int32_t)i * 34;
-        strip_draw_text(buf, strip_y, strip_h, 42, line_y, 2, card->lines[i], c_white);
+        strip_draw_text(buf, strip_y, strip_h, 42, line_y, OWO_CARD_CONTENT_RIGHT_X, 2, card->lines[i], c_white);
     }
 
     /* Optional mono snippet box. */
     if (card->mono_snippet[0] != '\0') {
         strip_fill_rect(buf, strip_y, strip_h, 42, 314, 516, 38, c_track);
-        strip_draw_text(buf, strip_y, strip_h, 54, 326, 2, card->mono_snippet, c_mono);
+        strip_draw_text(buf, strip_y, strip_h, 54, 326, OWO_CARD_MONO_RIGHT_X, 2, card->mono_snippet, c_mono);
     }
 
     /* Determinate progress bar (0..100). */
-    if (card->progress >= 0 && card->progress <= 100) {
+    if (card->progress >= 0 && card->progress <= OWO_CARD_PROGRESS_MAX) {
         int32_t bar_w = 516;
-        int32_t fill_w = (bar_w * (int32_t)card->progress) / 100;
+        int32_t fill_w = (bar_w * (int32_t)card->progress) / OWO_CARD_PROGRESS_MAX;
         strip_fill_rect(buf, strip_y, strip_h, 42, 374, bar_w, 24, c_track);
         if (fill_w > 0) {
             strip_fill_rect(buf, strip_y, strip_h, 42, 374, fill_w, 24, c_accent);
@@ -660,7 +668,7 @@ owo_error_t owo_display_composite_scene(
             .w = OWO_DISPLAY_WIDTH,
             .h = strip_lines,
             .encoding = OWO_PIXEL_ENC_RGB565_RAW,
-            .flags = is_last ? OWO_DISP_PIXEL_FLUSH_BIT : 0u,
+            .flags = is_last ? OWO_PIXEL_FLAG_FLUSH : 0u,
             .data_len = (uint16_t)strip_bytes,
         };
         owo_rm690b0_window_t win;

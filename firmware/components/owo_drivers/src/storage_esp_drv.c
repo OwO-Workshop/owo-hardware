@@ -19,11 +19,10 @@ static const char *TAG = "storage_esp";
 #define OWO_NVS_KEY_RECORD      "v1_rec"
 #define OWO_NVS_KEY_SSID        "ssid"
 #define OWO_NVS_KEY_PASS        "pass"
-#define OWO_ASSETS_MOUNT        "/assets"
 #define OWO_ASSETS_PART         "assets"
 
 typedef struct {
-    void (*mute_audio_cb)(void);
+    bool (*mute_audio_cb)(void);
 } storage_ctx_t;
 
 static storage_ctx_t s_ctx = {0};
@@ -167,11 +166,12 @@ static uint32_t esp_free_storage_kb(void *ctx) {
     return (uint32_t)((total - used) / 1024u);
 }
 
-static void esp_mute_audio_now(void *ctx) {
+static bool esp_mute_audio_now(void *ctx) {
     storage_ctx_t *c = (storage_ctx_t *)ctx;
     if (c != NULL && c->mute_audio_cb != NULL) {
-        c->mute_audio_cb();
+        return c->mute_audio_cb();
     }
+    return true;
 }
 
 owo_error_t storage_esp_drv_init(owo_device_config_t *config_out) {
@@ -219,7 +219,7 @@ owo_error_t storage_esp_drv_init(owo_device_config_t *config_out) {
     return OWO_OK;
 }
 
-owo_storage_port_t storage_esp_drv_port(void (*mute_audio_cb)(void)) {
+owo_storage_port_t storage_esp_drv_port(bool (*mute_audio_cb)(void)) {
     s_ctx.mute_audio_cb = mute_audio_cb;
     owo_storage_port_t port = {
         .ctx = &s_ctx,

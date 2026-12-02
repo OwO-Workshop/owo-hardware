@@ -18,9 +18,6 @@ extern "C" {
  */
 owo_error_t max98357_i2s_init(owo_audio_sequencer_t *shared_sequencer);
 
-/** Drives hardware GPIO outputs to match the pure sequencer state (call under sequencer lock). */
-void max98357_i2s_sync_power_gpios(const owo_audio_sequencer_t *sequencer);
-
 /** Thread-safe notification that USB enumeration completed, starting TPS2553 soft-start. */
 owo_error_t max98357_i2s_on_usb_enumerated(uint32_t now_ms);
 
@@ -36,8 +33,9 @@ owo_error_t max98357_i2s_play_clip(const char *clip_id, uint8_t volume_percent);
 /**
  * Stops playback, pulls MAX98357A SD_MODE LOW, and waits synchronously until the playback
  * task has closed its SPIFFS FILE* and disabled I2S (safe to follow with esp_spiffs_format).
+ * Returns true if the playback worker reached idle before timeout, false otherwise.
  */
-void max98357_i2s_stop(void);
+bool max98357_i2s_stop(void);
 
 /** Thread-safe query returning true while an audio burst is actively streaming over I2S DMA. */
 bool max98357_i2s_is_active(void);

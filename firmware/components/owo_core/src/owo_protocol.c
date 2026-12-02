@@ -11,7 +11,6 @@
 #define OWO_MS_PER_SECOND 1000u
 #define OWO_PERCENT_MAX 100
 #define OWO_BRIGHTNESS_MAX 255
-#define OWO_PIXEL_FLAG_FLUSH 0x01u
 
 /* --- Minimal strict top-level JSON scanner (zero heap, full-object validated) --- */
 
@@ -470,6 +469,14 @@ static bool engine_is_audio_ready(const owo_protocol_engine_t *engine) {
     return owo_audio_sequencer_is_ready(&engine->audio_seq);
 }
 
+static owo_error_t engine_stop_foley(owo_protocol_engine_t *engine) {
+    if (engine->runtime.stop_foley != NULL) {
+        engine->runtime.stop_foley(engine->runtime.ctx);
+        return OWO_OK;
+    }
+    return owo_audio_sequencer_end_playback(&engine->audio_seq);
+}
+
 static bool parse_asset_kind_str(const char *kind_str, owo_asset_kind_t *kind_out) {
     if (strcmp(kind_str, "avatar") == 0) {
         *kind_out = OWO_ASSET_KIND_AVATAR;
@@ -811,11 +818,7 @@ static owo_error_t cmd_foley_play(const cmd_ctx_t *ctx) {
 }
 
 static owo_error_t cmd_foley_stop(const cmd_ctx_t *ctx) {
-    owo_protocol_engine_t *e = ctx->engine;
-    if (e->runtime.stop_foley != NULL) {
-        e->runtime.stop_foley(e->runtime.ctx);
-    }
-    owo_error_t err = owo_audio_sequencer_end_playback(&e->audio_seq);
+    owo_error_t err = engine_stop_foley(ctx->engine);
     if (err != OWO_OK) {
         return ctx_err(ctx, "foley.stop", err, "audio stop failed");
     }
@@ -841,10 +844,7 @@ static owo_error_t cmd_foley_mute(const cmd_ctx_t *ctx) {
     }
     e->config.audio_muted = muted;
     if (muted) {
-        if (e->runtime.stop_foley != NULL) {
-            e->runtime.stop_foley(e->runtime.ctx);
-        }
-        (void)owo_audio_sequencer_end_playback(&e->audio_seq);
+        (void)engine_stop_foley(e);
     }
     return pack_fmt_response(ctx, "{\"ok\":true,\"cmd\":\"foley.mute\",\"code\":0,\"audio_muted\":%s}", muted ? "true" : "false");
 }
@@ -1052,11 +1052,12 @@ static owo_error_t cmd_asset_upload(const cmd_ctx_t *ctx) {
     if (chunk_len == 0u) {
         return ctx_err(ctx, "asset.upload", OWO_ERR_INVALID_ARG, "empty upload chunk");
     }
-    if ((uint64_t)offset_i64 + (uint64_t)chunk_len > (uint64_t)total_i64) {
+    uint64_t next_offset = (uint64_t)offset_i64 + (uint64_t)chunk_len;
+    if (next_offset > (uint64_t)total_i64) {
         return ctx_err(ctx, "asset.upload", OWO_ERR_OVERFLOW, "chunk exceeds total_size");
     }
-    if (is_final && ((uint64_t)offset_i64 + (uint64_t)chunk_len != (uint64_t)total_i64)) {
-        return ctx_err(ctx, "asset.upload", OWO_ERR_FRAMING, "final chunk does not match total_size");
+    if (is_final != (next_offset == (uint64_t)total_i64)) {
+        return ctx_err(ctx, "asset.upload", OWO_ERR_FRAMING, "final flag must match total_size completion");
     }
     /* Validate WAV header on chunk 0 for BOTH single-chunk and multi-chunk Foley uploads. */
     if (kind == OWO_ASSET_KIND_FOLEY_WAV && offset_i64 == 0) {
@@ -1083,6 +1084,11 @@ static owo_error_t cmd_asset_upload(const cmd_ctx_t *ctx) {
         } else {
             memset(&e->upload_session, 0, sizeof(e->upload_session));
         }
+    }
+
+    if (is_final && kind == OWO_ASSET_KIND_FOLEY_WAV) {
+        /* Stop active WAV playback before renaming over an audio file in SPIFFS. */
+        (void)engine_stop_foley(e);
     }
 
     if (e->storage.write_asset_chunk != NULL) {
@@ -1177,6 +1183,11 @@ static owo_error_t cmd_asset_delete(const cmd_ctx_t *ctx) {
     }
     if (has_kind && !parse_asset_kind_str(kind_str, &kind)) {
         return ctx_err(ctx, "asset.delete", OWO_ERR_UNSUPPORTED_FORMAT, "unsupported asset kind");
+    }
+
+    if (!has_kind || kind == OWO_ASSET_KIND_FOLEY_WAV) {
+        /* Ensure audio task closes any open SPIFFS WAV FILE* before unlinking. */
+        (void)engine_stop_foley(e);
     }
 
     if (e->storage.delete_asset != NULL) {
@@ -1283,10 +1294,7 @@ static owo_error_t cmd_config(const cmd_ctx_t *ctx, const char *cmd, bool is_set
         e->config = next;
         e->avatar_sm.default_state = next.default_avatar;
         if (next.audio_muted) {
-            if (e->runtime.stop_foley != NULL) {
-                e->runtime.stop_foley(e->runtime.ctx);
-            }
-            (void)owo_audio_sequencer_end_playback(&e->audio_seq);
+            (void)engine_stop_foley(e);
         }
         if (e->runtime.apply_amoled_brightness != NULL) {
             e->runtime.apply_amoled_brightness(e->runtime.ctx, next.amoled_brightness);
@@ -1427,6 +1435,16 @@ static owo_error_t handle_binary_pixel_frame(
         return ctx_err(&ctx, "frame.push", err, "display window out of bounds");
     }
 
+    if (engine->display_dirty) {
+        if (hdr.w < OWO_DISPLAY_WIDTH || hdr.h < OWO_DISPLAY_HEIGHT) {
+            /* Flush queued scene before overlaying a partial-rect binary frame.push. */
+            (void)owo_protocol_flush_display(engine);
+        } else {
+            /* Full-screen raw frame replaces the entire panel; suppress redundant scene redraw. */
+            engine->display_dirty = false;
+        }
+    }
+
     if (engine->runtime.push_pixels != NULL) {
         err = engine->runtime.push_pixels(
             engine->runtime.ctx,
@@ -1438,8 +1456,6 @@ static owo_error_t handle_binary_pixel_frame(
             return ctx_err(&ctx, "frame.push", err, "display push failed");
         }
     }
-    /* Host explicitly pushed raw pixels; do not overwrite them on the next scene flush. */
-    engine->display_dirty = false;
 
     return pack_fmt_response(
         &ctx,

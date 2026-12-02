@@ -3,14 +3,13 @@
 #include "driver/rmt_encoder.h"
 #include "driver/rmt_tx.h"
 #include "esp_log.h"
-#include "freertos/FreeRTOS.h"
 
 #include "owo_driver_core.h"
 #include "owo_pins.h"
 
 static const char *TAG = "sk6812_rmt";
 
-#define SK6812_TX_WAIT_MS 50u
+#define SK6812_TX_WAIT_MS 50
 
 static rmt_channel_handle_t s_rmt_chan = NULL;
 static rmt_encoder_handle_t s_bytes_enc = NULL;
@@ -23,6 +22,21 @@ static const rmt_symbol_word_t s_reset_symbol = {
     .level1 = 0,
     .duration1 = OWO_SK6812_RESET_TICKS / 2u,
 };
+
+static void cleanup_rmt_handles(void) {
+    if (s_copy_enc != NULL) {
+        (void)rmt_del_encoder(s_copy_enc);
+        s_copy_enc = NULL;
+    }
+    if (s_bytes_enc != NULL) {
+        (void)rmt_del_encoder(s_bytes_enc);
+        s_bytes_enc = NULL;
+    }
+    if (s_rmt_chan != NULL) {
+        (void)rmt_del_channel(s_rmt_chan);
+        s_rmt_chan = NULL;
+    }
+}
 
 owo_error_t sk6812_rmt_init(void) {
     rmt_tx_channel_config_t tx_cfg = {
@@ -52,15 +66,18 @@ owo_error_t sk6812_rmt_init(void) {
         .flags.msb_first = 1,
     };
     if (rmt_new_bytes_encoder(&enc_cfg, &s_bytes_enc) != ESP_OK) {
+        cleanup_rmt_handles();
         return OWO_ERR_STORAGE;
     }
 
-    rmt_copy_encoder_config_t copy_cfg = {};
+    rmt_copy_encoder_config_t copy_cfg = {0};
     if (rmt_new_copy_encoder(&copy_cfg, &s_copy_enc) != ESP_OK) {
+        cleanup_rmt_handles();
         return OWO_ERR_STORAGE;
     }
 
     if (rmt_enable(s_rmt_chan) != ESP_OK) {
+        cleanup_rmt_handles();
         return OWO_ERR_STORAGE;
     }
     ESP_LOGI(TAG, "SK6812MINI-E RMT initialized on GPIO%d", OWO_PIN_RGB_DATA);
@@ -72,8 +89,8 @@ owo_error_t sk6812_rmt_write_frame(const owo_rgb_frame_t *frame, uint16_t cap_ma
         return OWO_ERR_INVALID_ARG;
     }
 
-    /* Wait for any prior RMT DMA before mutating static s_grb_buf. */
-    if (rmt_tx_wait_all_done(s_rmt_chan, pdMS_TO_TICKS(SK6812_TX_WAIT_MS)) != ESP_OK) {
+    /* Wait for any prior RMT DMA before mutating static s_grb_buf (ESP-IDF v5 takes ms). */
+    if (rmt_tx_wait_all_done(s_rmt_chan, SK6812_TX_WAIT_MS) != ESP_OK) {
         return OWO_ERR_STORAGE;
     }
 
@@ -93,7 +110,7 @@ owo_error_t sk6812_rmt_write_frame(const owo_rgb_frame_t *frame, uint16_t cap_ma
     if (rmt_transmit(s_rmt_chan, s_copy_enc, &s_reset_symbol, sizeof(s_reset_symbol), &tx_cfg) != ESP_OK) {
         return OWO_ERR_STORAGE;
     }
-    if (rmt_tx_wait_all_done(s_rmt_chan, pdMS_TO_TICKS(SK6812_TX_WAIT_MS)) != ESP_OK) {
+    if (rmt_tx_wait_all_done(s_rmt_chan, SK6812_TX_WAIT_MS) != ESP_OK) {
         return OWO_ERR_STORAGE;
     }
     return OWO_OK;

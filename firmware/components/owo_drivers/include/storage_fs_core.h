@@ -12,6 +12,11 @@
 extern "C" {
 #endif
 
+/** Maximum formatted path length for mounted asset files (`<base_dir>/<asset_id>.<ext>`). */
+#define OWO_STORAGE_PATH_CAP 192u
+/** Maximum formatted path length for `.tmp` staging files (`<final_path>.tmp`). */
+#define OWO_STORAGE_TMP_CAP  200u
+
 /** Resolves `<base_dir>/<asset_id>.(wav|ava)` after validating asset_id and buffer bounds. */
 owo_error_t owo_storage_build_asset_path(
     const char *base_dir,
