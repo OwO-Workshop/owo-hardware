@@ -30,7 +30,7 @@ typedef struct {
 
 /**
  * Injected OS synchronization and I2S hardware seams for the MAX98357A controller.
- * File I/O uses standard POSIX `<stdio.h>` against `assets_dir` on both ESP-IDF SPIFFS and host.
+ * File I/O uses standard ISO C11 `<stdio.h>` against `assets_dir` on both ESP-IDF SPIFFS and host.
  */
 typedef struct {
     void *ctx;
