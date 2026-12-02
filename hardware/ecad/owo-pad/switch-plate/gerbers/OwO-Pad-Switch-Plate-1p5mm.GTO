@@ -1,0 +1,15 @@
+G04 OwO Pad 1.5mm FR-4 Switch Plate — Top White Silkscreen Registration Marks*
+G04 Finish: Matte Black LPI Solder Mask + ENIG 2U" Gold + White Silkscreen*
+%FSLAX44Y44*%
+%MOMM*%
+%ADD10C,0.1000*%
+%ADD11C,0.3000*%
+%ADD12C,0.3600*%
+%ADD13C,0.1500*%
+G01*
+D13*
+X100000Y015000D02*
+X140000Y015000D01*
+X576000Y229000D02*
+X616000Y229000D01*
+M02*
