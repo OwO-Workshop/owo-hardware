@@ -5,18 +5,23 @@ SANITIZE_FLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer
 CORE_INC := core
 CORE_SRCS := \
 	core/owo_pad_rgb_budget.c \
-	core/owo_pad_usb_source.c \
-	core/owo_pad_keymap_logic.c
+	core/owo_pad_usb_source.c
 
 TEST_SRCS := \
 	tests/test_pins.c \
 	tests/test_rgb_budget.c \
 	tests/test_usb_source.c \
-	tests/test_keymap_logic.c \
 	tests/test_main.c
+
+QMK_KB_DIR := keyboards/owo_pad
+QMK_INTEGRATION_SRCS := \
+	$(CORE_SRCS) \
+	$(QMK_KB_DIR)/owo_pad.c \
+	tests/test_owo_pad_qmk_integration.c
 
 BUILD_DIR := build_host
 BIN_TESTS := $(BUILD_DIR)/owo_pad_host_tests
+BIN_QMK_TESTS := $(BUILD_DIR)/owo_pad_qmk_integration_tests
 
 .PHONY: all test clean
 
@@ -28,8 +33,12 @@ $(BUILD_DIR):
 $(BIN_TESTS): $(CORE_SRCS) $(TEST_SRCS) | $(BUILD_DIR)
 	$(CC) $(CFLAGS_COMMON) $(SANITIZE_FLAGS) -I$(CORE_INC) -Itests $(CORE_SRCS) $(TEST_SRCS) -o $@
 
-test: $(BIN_TESTS)
+$(BIN_QMK_TESTS): $(QMK_INTEGRATION_SRCS) | $(BUILD_DIR)
+	$(CC) $(CFLAGS_COMMON) $(SANITIZE_FLAGS) -I$(CORE_INC) -I$(QMK_KB_DIR) -Itests -Itests/qmk_stubs $(QMK_INTEGRATION_SRCS) -o $@
+
+test: $(BIN_TESTS) $(BIN_QMK_TESTS)
 	./$(BIN_TESTS)
+	./$(BIN_QMK_TESTS)
 	python3 tests/validate_qmk_vial_json.py
 
 clean:

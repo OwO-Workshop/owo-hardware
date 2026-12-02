@@ -44,6 +44,5 @@ extern owo_pad_test_stats_t g_owo_pad_test_stats;
 void run_pins_tests(void);
 void run_rgb_budget_tests(void);
 void run_usb_source_tests(void);
-void run_keymap_logic_tests(void);
 
 #endif /* OWO_PAD_TEST_FRAMEWORK_H */

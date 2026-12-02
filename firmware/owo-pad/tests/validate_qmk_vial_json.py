@@ -16,10 +16,23 @@ EXPECTED_PER_KEY_COUNT = 3
 LED_FLAG_UNDERGLOW = 2
 LED_FLAG_KEYLIGHT = 4
 MAX_SAFE_QMK_BRIGHTNESS = 85
+EXPECTED_DEBOUNCE_MS = 5
+EXPECTED_LAYER_COUNT = 4
+EXPECTED_MACRO_COUNT = 16
 QMK_RGB_MATRIX_MAX_X = 224
 QMK_RGB_MATRIX_MAX_Y = 64
 VIAL_UID_BYTE_LENGTH = 8
 EXPECTED_USB_DISCONNECT_MS = 50
+EXPECTED_KEYMAP_LAYERS = {
+    "LAYER_BASE": (
+        "LT(LAYER_MEDIA, KC_F13)",
+        "LT(LAYER_UTILITY, KC_ENT)",
+        "LT(LAYER_RGB, KC_ESC)",
+    ),
+    "LAYER_MEDIA": ("KC_TRNS", "KC_MPLY", "KC_MUTE"),
+    "LAYER_RGB": ("RGB_MOD", "RGB_VAI", "KC_TRNS"),
+    "LAYER_UTILITY": ("QK_BOOT", "KC_TRNS", "EE_CLR"),
+}
 
 
 def fail(message: str) -> None:
@@ -196,6 +209,204 @@ def validate_headers_and_single_source_of_truth(
         fail("keymaps/vial/config.h missing VIAL_UNLOCK_COMBO_COLS { 0, 2 }")
 
 
+def strip_c_comments(source: str) -> str:
+    no_block = re.sub(r"/\*.*?\*/", "", source, flags=re.DOTALL)
+    return re.sub(r"//[^\n]*", "", no_block)
+
+
+def parse_make_var_tokens(makefile_text: str, var_name: str) -> list[str]:
+    joined = re.sub(r"\\\r?\n", " ", makefile_text)
+    tokens: list[str] = []
+    pattern = re.compile(rf"^\s*{re.escape(var_name)}\s*(?:\+=|:=|=)\s*(.+)$", re.MULTILINE)
+    for match in pattern.finditer(joined):
+        line = match.group(1).split("#", 1)[0]
+        tokens.extend(line.split())
+    return tokens
+
+
+def extract_exported_c_functions(source: str) -> dict[str, str]:
+    """Return {func_name: func_body} for every non-static top-level C function definition."""
+    clean = strip_c_comments(source)
+    funcs: dict[str, str] = {}
+    sig_re = re.compile(
+        r"(?m)^(?!\s*(?:static|typedef|struct|enum|union|#|_Static_assert)\b)"
+        r"[a-zA-Z_][a-zA-Z0-9_\s\*]*?\b([a-zA-Z_][a-zA-Z0-9_]*)\s*\([^;{}]*\)\s*\{"
+    )
+    for match in sig_re.finditer(clean):
+        name = match.group(1)
+        brace_start = match.end() - 1
+        depth = 0
+        pos = brace_start
+        while pos < len(clean):
+            ch = clean[pos]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    funcs[name] = clean[brace_start + 1 : pos]
+                    break
+            pos += 1
+        if name not in funcs:
+            fail(f"unbalanced braces while parsing C function {name!r}")
+    return funcs
+
+
+def split_top_level_args(text: str) -> list[str]:
+    args: list[str] = []
+    current: list[str] = []
+    depth = 0
+    for ch in text:
+        if ch == "(":
+            depth += 1
+            current.append(ch)
+        elif ch == ")":
+            depth -= 1
+            current.append(ch)
+        elif ch == "," and depth == 0:
+            args.append(" ".join("".join(current).split()))
+            current = []
+        else:
+            current.append(ch)
+    if current:
+        args.append(" ".join("".join(current).split()))
+    return args
+
+
+def validate_build_graph_and_live_qmk_wiring(
+    root: Path, kb_dir: Path, vial_dir: Path
+) -> None:
+    core_dir = root / "core"
+    core_c_files = sorted(p.name for p in core_dir.glob("*.c"))
+    if not core_c_files:
+        fail("firmware/owo-pad/core/ must contain at least one .c module")
+
+    rules_mk_text = (kb_dir / "rules.mk").read_text(encoding="utf-8")
+    rules_mk_srcs = parse_make_var_tokens(rules_mk_text, "SRC")
+    missing_from_qmk = [name for name in core_c_files if name not in rules_mk_srcs]
+    if missing_from_qmk:
+        fail(
+            f"core/*.c files missing from keyboards/owo_pad/rules.mk SRC += : "
+            f"{missing_from_qmk}"
+        )
+
+    for src_name in rules_mk_srcs:
+        if not ((core_dir / src_name).is_file() or (kb_dir / src_name).is_file()):
+            fail(f"keyboards/owo_pad/rules.mk references missing source file: {src_name}")
+
+    makefile_text = (root / "Makefile").read_text(encoding="utf-8")
+    host_core_srcs = sorted(Path(tok).name for tok in parse_make_var_tokens(makefile_text, "CORE_SRCS"))
+    if host_core_srcs != core_c_files:
+        fail(
+            f"Makefile CORE_SRCS {host_core_srcs} does not match core/*.c {core_c_files}"
+        )
+
+    qmk_sources = "\n".join(
+        strip_c_comments(path.read_text(encoding="utf-8"))
+        for path in (kb_dir / "owo_pad.c", vial_dir / "keymap.c")
+    )
+
+    module_exports: dict[str, dict[str, str]] = {}
+    all_exports: dict[str, str] = {}
+    for c_name in core_c_files:
+        exports = extract_exported_c_functions((core_dir / c_name).read_text(encoding="utf-8"))
+        if not exports:
+            fail(f"core/{c_name} exports zero non-static C functions")
+        module_exports[c_name] = exports
+        all_exports.update(exports)
+
+    directly_called: set[str] = set()
+    for c_name, exports in module_exports.items():
+        called_in_module = {
+            fn for fn in exports if re.search(rf"\b{re.escape(fn)}\s*\(", qmk_sources)
+        }
+        if not called_in_module:
+            fail(
+                f"core/{c_name} is never invoked by keyboards/owo_pad/owo_pad.c or keymap.c "
+                f"(exported: {sorted(exports)})"
+            )
+        directly_called.update(called_in_module)
+
+    # Transitive reachability from QMK entrypoints ensures zero dead exported functions in core/.
+    reachable = set(directly_called)
+    queue = list(directly_called)
+    while queue:
+        current_fn = queue.pop()
+        body = all_exports.get(current_fn, "")
+        for candidate in all_exports:
+            if candidate not in reachable and re.search(rf"\b{re.escape(candidate)}\s*\(", body):
+                reachable.add(candidate)
+                queue.append(candidate)
+
+    dead_exports = sorted(set(all_exports) - reachable)
+    if dead_exports:
+        fail(
+            f"dead exported functions in core/*.c unreachable from QMK entrypoints: "
+            f"{dead_exports}"
+        )
+
+
+def extract_macro_call_args(source: str, pattern: str) -> str | None:
+    """Find `pattern` ending with '(' and return the balanced text inside its outer parens."""
+    match = re.search(pattern, source)
+    if not match:
+        return None
+    start = match.end()
+    depth = 1
+    pos = start
+    while pos < len(source):
+        ch = source[pos]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return source[start:pos]
+        pos += 1
+    return None
+
+
+def validate_real_keymap_and_config_sync(
+    root: Path, kb_dir: Path, vial_dir: Path, kb: dict
+) -> None:
+    if kb.get("debounce") != EXPECTED_DEBOUNCE_MS:
+        fail(f"keyboard.json debounce must be {EXPECTED_DEBOUNCE_MS}, got {kb.get('debounce')!r}")
+
+    kb_config = (kb_dir / "config.h").read_text(encoding="utf-8")
+    for macro, expected in (
+        ("DYNAMIC_KEYMAP_LAYER_COUNT", EXPECTED_LAYER_COUNT),
+        ("DYNAMIC_KEYMAP_MACRO_COUNT", EXPECTED_MACRO_COUNT),
+    ):
+        match = re.search(rf"#define\s+{macro}\s+(\d+)", kb_config)
+        if not match or int(match.group(1)) != expected:
+            fail(f"keyboards/owo_pad/config.h must define {macro} {expected}")
+
+    rgb_header = (root / "core" / "owo_pad_rgb_budget.h").read_text(encoding="utf-8")
+    max_val_match = re.search(
+        r"#define\s+OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS\s+(\d+)u", rgb_header
+    )
+    if not max_val_match or int(max_val_match.group(1)) != kb["rgb_matrix"]["max_brightness"]:
+        fail(
+            "core/owo_pad_rgb_budget.h OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS drifted from "
+            "keyboard.json rgb_matrix.max_brightness"
+        )
+
+    keymap_c = strip_c_comments((vial_dir / "keymap.c").read_text(encoding="utf-8"))
+    for layer_name, expected_keys in EXPECTED_KEYMAP_LAYERS.items():
+        raw_args = extract_macro_call_args(
+            keymap_c,
+            rf"\[{re.escape(layer_name)}\]\s*=\s*LAYOUT_1x3\s*\(",
+        )
+        if raw_args is None:
+            fail(f"keymaps/vial/keymap.c missing {layer_name} = LAYOUT_1x3(...)")
+        actual_keys = tuple(split_top_level_args(raw_args))
+        if actual_keys != expected_keys:
+            fail(
+                f"keymaps/vial/keymap.c {layer_name} keys {actual_keys!r} "
+                f"do not match expected {expected_keys!r}"
+            )
+
+
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
     kb_dir = root / "keyboards" / "owo_pad"
@@ -204,8 +415,13 @@ def main() -> None:
     kb = validate_keyboard_json(kb_dir)
     validate_vial_json(vial_dir, kb)
     validate_headers_and_single_source_of_truth(root, kb_dir, vial_dir, kb)
+    validate_build_graph_and_live_qmk_wiring(root, kb_dir, vial_dir)
+    validate_real_keymap_and_config_sync(root, kb_dir, vial_dir, kb)
 
-    print("OwO Pad QMK/Vial JSON & header validation: PASS (3 keys, 7 LEDs, 5 unique pins, valid Vial UID)")
+    print(
+        "OwO Pad QMK/Vial JSON, keymap, header & build-graph validation: PASS "
+        "(3 keys, 7 LEDs, 5 unique pins, 100% live core/*.c QMK wiring, valid Vial UID)"
+    )
 
 
 if __name__ == "__main__":
