@@ -1,5 +1,20 @@
 const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const STRICT_BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
+const BASE64_ASCII_TABLE_SIZE = 128;
+const BASE64_INVALID_SEXTET = 0xff;
+const BASE64_PADDING_CHAR_CODE = 61;
+
+/** O(1) ASCII lookup table mapping Base64 characters to 6-bit sextets (0xff = invalid). */
+const BASE64_DECODE_TABLE = new Uint8Array(BASE64_ASCII_TABLE_SIZE).fill(BASE64_INVALID_SEXTET);
+for (let index = 0; index < BASE64_ALPHABET.length; index += 1) {
+  BASE64_DECODE_TABLE[BASE64_ALPHABET.charCodeAt(index)] = index;
+}
+
+function decodeSextet(charCode: number): number {
+  if (charCode >= BASE64_ASCII_TABLE_SIZE) {
+    return BASE64_INVALID_SEXTET;
+  }
+  return BASE64_DECODE_TABLE[charCode] ?? BASE64_INVALID_SEXTET;
+}
 
 /** Shared runtime-independent Base64 encoder for chunked asset uploads (RULE-027). */
 export function encodeBase64(bytes: Uint8Array): string {
@@ -22,34 +37,55 @@ export function encodeBase64(bytes: Uint8Array): string {
 
 /** Strict Base64 decoder matching firmware/components/owo_core/src/owo_protocol.c. */
 export function decodeBase64Strict(input: string): Uint8Array | null {
-  if (input.length === 0) {
+  const length = input.length;
+  if (length === 0) {
     return new Uint8Array(0);
   }
-  if (input.length % 4 !== 0 || !STRICT_BASE64_PATTERN.test(input)) {
+  if (length % 4 !== 0) {
     return null;
   }
-  const output: number[] = [];
-  for (let i = 0; i < input.length; i += 4) {
-    const c0 = BASE64_ALPHABET.indexOf(input[i] ?? "");
-    const c1 = BASE64_ALPHABET.indexOf(input[i + 1] ?? "");
-    const pad2 = input[i + 2] === "=";
-    const pad3 = input[i + 3] === "=";
-    const c2 = pad2 ? 0 : BASE64_ALPHABET.indexOf(input[i + 2] ?? "");
-    const c3 = pad3 ? 0 : BASE64_ALPHABET.indexOf(input[i + 3] ?? "");
-    if (c0 < 0 || c1 < 0 || c2 < 0 || c3 < 0 || (pad2 && !pad3)) {
+
+  const lastIsPad = input.charCodeAt(length - 1) === BASE64_PADDING_CHAR_CODE;
+  const secondLastIsPad = input.charCodeAt(length - 2) === BASE64_PADDING_CHAR_CODE;
+  if (secondLastIsPad && !lastIsPad) {
+    return null;
+  }
+
+  const paddingCount = (lastIsPad ? 1 : 0) + (secondLastIsPad ? 1 : 0);
+  const output = new Uint8Array((length / 4) * 3 - paddingCount);
+  let writeIndex = 0;
+
+  for (let i = 0; i < length; i += 4) {
+    const isLastBlock = i + 4 === length;
+    const pad2 = isLastBlock && secondLastIsPad;
+    const pad3 = isLastBlock && lastIsPad;
+
+    const c0 = decodeSextet(input.charCodeAt(i));
+    const c1 = decodeSextet(input.charCodeAt(i + 1));
+    const c2 = pad2 ? 0 : decodeSextet(input.charCodeAt(i + 2));
+    const c3 = pad3 ? 0 : decodeSextet(input.charCodeAt(i + 3));
+
+    if (
+      c0 === BASE64_INVALID_SEXTET ||
+      c1 === BASE64_INVALID_SEXTET ||
+      c2 === BASE64_INVALID_SEXTET ||
+      c3 === BASE64_INVALID_SEXTET
+    ) {
       return null;
     }
-    if ((pad2 || pad3) && i + 4 !== input.length) {
-      return null;
-    }
+
     const triple = (c0 << 18) | (c1 << 12) | (c2 << 6) | c3;
-    output.push((triple >>> 16) & 0xff);
+    output[writeIndex] = (triple >>> 16) & 0xff;
+    writeIndex += 1;
     if (!pad2) {
-      output.push((triple >>> 8) & 0xff);
+      output[writeIndex] = (triple >>> 8) & 0xff;
+      writeIndex += 1;
     }
     if (!pad3) {
-      output.push(triple & 0xff);
+      output[writeIndex] = triple & 0xff;
+      writeIndex += 1;
     }
   }
-  return new Uint8Array(output);
+
+  return output;
 }

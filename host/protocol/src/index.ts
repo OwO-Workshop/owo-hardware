@@ -6,4 +6,5 @@ export * from "./pixel-frame.js";
 export * from "./audio-wav.js";
 export * from "./rgb-budget.js";
 export * from "./messages.js";
+export * from "./cobs-client.js";
 export * from "./virtual-terminal.js";

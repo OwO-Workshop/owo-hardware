@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CobsWireClient,
   OWO_BUILTIN_FOLEY_CLIPS,
   OWO_ERROR_CODE,
   OWO_FRAME_TYPE,
@@ -12,6 +13,7 @@ import {
   WireFrameStreamDecoder,
   applyRgbCurrentCap,
   computeCrc16CcittFalse,
+  decodeBase64Strict,
   decodeCanonicalCobs,
   decodeRgb565Rle,
   decodeTelemetryEventFrame,
@@ -27,6 +29,8 @@ import {
   parseBinaryPixelHeader,
   synthesizeMonoPcm16Wav,
   unpackWireFrame,
+  type TelemetryStateEvent,
+  type WireByteLink,
 } from "@owo-terminal/protocol";
 
 const textEncoder = new TextEncoder();
@@ -438,5 +442,345 @@ describe("VirtualOwoTerminal wire-level protocol simulator", () => {
     if (!badTelemetry.ok) {
       expect(badTelemetry.error.code).toBe(OWO_ERROR_CODE.ERR_FRAMING);
     }
+  });
+});
+
+describe("Strict Base64 codec (Finding #18)", () => {
+  it("matches RFC 4648 test vectors and round-trips all 256 byte values and large buffers", () => {
+    const vectors: ReadonlyArray<readonly [string, string]> = [
+      ["", ""],
+      ["f", "Zg=="],
+      ["fo", "Zm8="],
+      ["foo", "Zm9v"],
+      ["foob", "Zm9vYg=="],
+      ["fooba", "Zm9vYmE="],
+      ["foobar", "Zm9vYmFy"],
+    ];
+
+    for (const [plain, expectedB64] of vectors) {
+      const raw = textEncoder.encode(plain);
+      expect(encodeBase64(raw)).toBe(expectedB64);
+      const decoded = decodeBase64Strict(expectedB64);
+      expect(decoded).toEqual(raw);
+    }
+
+    const allBytes = new Uint8Array(256);
+    for (let i = 0; i < 256; i += 1) {
+      allBytes[i] = i;
+    }
+    expect(decodeBase64Strict(encodeBase64(allBytes))).toEqual(allBytes);
+
+    // Test lengths covering 0, 1, and 2 padding bytes across a multi-KiB payload
+    for (const size of [1, 2, 3, 4, 2046, 2047, 2048]) {
+      const buf = new Uint8Array(size);
+      for (let i = 0; i < size; i += 1) {
+        buf[i] = (i * 37 + 13) & 0xff;
+      }
+      expect(decodeBase64Strict(encodeBase64(buf))).toEqual(buf);
+    }
+  });
+
+  it("rejects invalid lengths, non-alphabet ASCII, non-ASCII chars, whitespace, and malformed padding", () => {
+    const invalidInputs = [
+      "A",
+      "AA",
+      "AAA",
+      "AAAAA",
+      "AA=A",
+      "A===",
+      "====",
+      "AA==AAAA",
+      "AAA=AAAA",
+      "Zm-v",
+      "Zm_v",
+      "Zm v",
+      "Zm\nv",
+      "Zm\tv",
+      "Zm!v",
+      "Zm\0v",
+      "Zm*v",
+      "Zm,v",
+      "Zm.v",
+      "Zm:v",
+      "Zm@v",
+      "Zm[v",
+      "Zm`v",
+      "Zm{v",
+      "Zm~v",
+      "Zm\x7fv",
+      "é===",
+      "✓AAA",
+      "😀AA",
+    ];
+    for (const bad of invalidInputs) {
+      expect(decodeBase64Strict(bad)).toBeNull();
+    }
+  });
+});
+
+function createTestWireByteLink(
+  options: {
+    readonly device?: VirtualOwoTerminal;
+    readonly onWrite?: (bytes: Uint8Array, emitData: (chunk: Uint8Array) => void) => Promise<void> | void;
+  } = {},
+): {
+  readonly link: WireByteLink;
+  readonly writes: Uint8Array[];
+  readonly emitData: (chunk: Uint8Array) => void;
+  readonly triggerRemoteDisconnect: () => void;
+  readonly closeCount: () => number;
+} {
+  let open = true;
+  let closes = 0;
+  const writes: Uint8Array[] = [];
+  const dataListeners = new Set<(chunk: Uint8Array) => void>();
+  const disconnectListeners = new Set<() => void>();
+
+  const emitData = (chunk: Uint8Array): void => {
+    for (const listener of dataListeners) {
+      listener(chunk);
+    }
+  };
+
+  const triggerRemoteDisconnect = (): void => {
+    if (!open) return;
+    open = false;
+    for (const listener of disconnectListeners) {
+      listener();
+    }
+  };
+
+  const link: WireByteLink = {
+    isOpen: () => open,
+    onData(listener) {
+      dataListeners.add(listener);
+      return () => {
+        dataListeners.delete(listener);
+      };
+    },
+    onDisconnect(listener) {
+      disconnectListeners.add(listener);
+      return () => {
+        disconnectListeners.delete(listener);
+      };
+    },
+    async write(bytes: Uint8Array): Promise<void> {
+      if (!open) {
+        throw new Error("link closed");
+      }
+      writes.push(new Uint8Array(bytes));
+      if (options.onWrite) {
+        await options.onWrite(bytes, emitData);
+        return;
+      }
+      if (options.device) {
+        const responses = options.device.feedWireBytes(bytes);
+        queueMicrotask(() => {
+          for (const response of responses) {
+            emitData(response);
+          }
+        });
+      }
+    },
+    async close(): Promise<void> {
+      closes += 1;
+      if (!open) return;
+      open = false;
+      for (const listener of disconnectListeners) {
+        listener();
+      }
+    },
+  };
+
+  return {
+    link,
+    writes,
+    emitData,
+    triggerRemoteDisconnect,
+    closeCount: () => closes,
+  };
+}
+
+describe("Shared CobsWireClient (Finding #13)", () => {
+  it("flushes with 0x00 delimiter, executes commands over VirtualOwoTerminal, and passes device NACKs as ok(envelope)", async () => {
+    const device = new VirtualOwoTerminal({ nowMs: () => 12345, audioRailReady: false });
+    const harness = createTestWireByteLink({ device });
+    const client = new CobsWireClient({ defaultTimeoutMs: 500 });
+
+    expect(client.isConnected()).toBe(false);
+    const detachedResult = await client.sendCommand({ cmd: "hello" });
+    expect(detachedResult.ok).toBe(false);
+    if (!detachedResult.ok) {
+      expect(detachedResult.error.code).toBe("NOT_CONNECTED");
+    }
+
+    client.attach(harness.link);
+    expect(client.isConnected()).toBe(true);
+
+    const flushResult = await client.flush();
+    expect(flushResult.ok).toBe(true);
+    expect(Array.from(harness.writes[0] ?? [])).toEqual([OWO_PROTOCOL_FRAME_DELIMITER]);
+
+    const helloResult = await client.sendCommand({ cmd: "hello" });
+    expect(helloResult.ok).toBe(true);
+    if (helloResult.ok) {
+      expect(helloResult.value.ok).toBe(true);
+      expect(helloResult.value.hw_rev).toBe("S1-Audio V3");
+    }
+
+    // Device NACK is returned as ok(WireResponseEnvelope) with ok: false so callers distinguish NACK vs transport failure
+    const nackResult = await client.sendCommand({ cmd: "foley.play", clip_id: "click_confirm" });
+    expect(nackResult.ok).toBe(true);
+    if (nackResult.ok) {
+      expect(nackResult.value.ok).toBe(false);
+      expect(nackResult.value.code).toBe(OWO_ERROR_CODE.ERR_AUDIO_NOT_READY);
+    }
+
+    await client.disconnect();
+    expect(client.isConnected()).toBe(false);
+    expect(harness.closeCount()).toBe(1);
+  });
+
+  it("correlates out-of-order concurrent responses by sequenceId and dispatches EVENT telemetry frames", async () => {
+    const events: TelemetryStateEvent[] = [];
+    const seenSeqs: number[] = [];
+    const heldResponses: Uint8Array[] = [];
+    const decoder = new WireFrameStreamDecoder();
+    const device = new VirtualOwoTerminal({ nowMs: () => 5000 });
+
+    const harness = createTestWireByteLink({
+      onWrite(bytes, emitData) {
+        const frames = decoder.feed(bytes);
+        const wireResponses = device.feedWireBytes(bytes);
+        for (const frameResult of frames) {
+          if (frameResult.ok) {
+            seenSeqs.push(frameResult.value.sequenceId);
+          }
+        }
+        heldResponses.push(...wireResponses);
+        if (heldResponses.length === 2) {
+          // Reply in reverse order (seq 2 before seq 1) to prove sequenceId correlation
+          const second = heldResponses[1];
+          const first = heldResponses[0];
+          queueMicrotask(() => {
+            if (second) emitData(second);
+            if (first) emitData(first);
+          });
+        }
+      },
+    });
+
+    const client = new CobsWireClient({
+      defaultTimeoutMs: 500,
+      onEvent: (event) => {
+        events.push(event);
+      },
+    });
+    client.attach(harness.link);
+
+    const [firstPromise, secondPromise] = [
+      client.sendCommand({ cmd: "hello" }),
+      client.sendCommand({ cmd: "avatar.set", state: "thinking" }),
+    ];
+
+    const [firstRes, secondRes] = await Promise.all([firstPromise, secondPromise]);
+    expect(seenSeqs).toEqual([1, 2]);
+    expect(firstRes.ok).toBe(true);
+    expect(secondRes.ok).toBe(true);
+    if (firstRes.ok && secondRes.ok) {
+      expect(firstRes.value.cmd).toBe("hello");
+      expect(secondRes.value.cmd).toBe("avatar.set");
+      expect(secondRes.value.active_avatar).toBe("thinking");
+    }
+
+    // Emit unsolicited telemetry EVENT frame
+    const subRes = await device.feedWireBytes(
+      (() => {
+        const encoded = encodeJsonCommandFrame(99, { cmd: "telemetry.subscribe", enabled: true, rate_hz: 10 });
+        if (!encoded.ok) throw encoded.error;
+        return encoded.value;
+      })(),
+    );
+    expect(subRes.length).toBe(1);
+    const telemetryFrame = device.maybeEmitTelemetry(6000);
+    expect(telemetryFrame).not.toBeNull();
+    if (telemetryFrame) {
+      harness.emitData(telemetryFrame);
+    }
+    expect(events.length).toBe(1);
+    expect(events[0]?.active_avatar).toBe("thinking");
+
+    await client.disconnect();
+  });
+
+  it("handles timeouts, write IO errors, invalid command PROTOCOL_ERROR, and remote vs explicit disconnect cleanly", async () => {
+    let remoteDisconnectNotifications = 0;
+    let shouldFailWrite = false;
+
+    const harness = createTestWireByteLink({
+      onWrite() {
+        if (shouldFailWrite) {
+          throw new Error("USB pipe broken");
+        }
+        // Intentionally drop response to test timeout / disconnect
+      },
+    });
+
+    const client = new CobsWireClient({
+      defaultTimeoutMs: 50,
+      onDisconnect: () => {
+        remoteDisconnectNotifications += 1;
+      },
+    });
+    client.attach(harness.link);
+
+    // Invalid command fails before any write (PROG-064)
+    const invalidRes = await client.sendCommand({ cmd: "" });
+    expect(invalidRes.ok).toBe(false);
+    if (!invalidRes.ok) {
+      expect(invalidRes.error.code).toBe("PROTOCOL_ERROR");
+      expect(invalidRes.error.protocolError?.code).toBe(OWO_ERROR_CODE.ERR_INVALID_ARG);
+    }
+    expect(harness.writes.length).toBe(0);
+
+    // Timeout returns TIMEOUT
+    const timeoutRes = await client.sendCommand({ cmd: "device.info" }, 35);
+    expect(timeoutRes.ok).toBe(false);
+    if (!timeoutRes.ok) {
+      expect(timeoutRes.error.code).toBe("TIMEOUT");
+    }
+
+    // Write failure returns IO_ERROR
+    shouldFailWrite = true;
+    const ioRes = await client.sendCommand({ cmd: "device.info" }, 200);
+    expect(ioRes.ok).toBe(false);
+    if (!ioRes.ok) {
+      expect(ioRes.error.code).toBe("IO_ERROR");
+    }
+    shouldFailWrite = false;
+
+    // Unsolicited remote disconnect fails pending request and fires onDisconnect once
+    const pendingRemote = client.sendCommand({ cmd: "device.info" }, 500);
+    harness.triggerRemoteDisconnect();
+    const remoteRes = await pendingRemote;
+    expect(remoteRes.ok).toBe(false);
+    if (!remoteRes.ok) {
+      expect(remoteRes.error.code).toBe("NOT_CONNECTED");
+    }
+    expect(remoteDisconnectNotifications).toBe(1);
+    expect(client.isConnected()).toBe(false);
+
+    // Explicit disconnect fails pending request and does NOT fire onDisconnect
+    const secondHarness = createTestWireByteLink({});
+    client.attach(secondHarness.link);
+    const pendingExplicit = client.sendCommand({ cmd: "device.info" }, 500);
+    await client.disconnect("explicit teardown");
+    const explicitRes = await pendingExplicit;
+    expect(explicitRes.ok).toBe(false);
+    if (!explicitRes.ok) {
+      expect(explicitRes.error.code).toBe("NOT_CONNECTED");
+    }
+    expect(remoteDisconnectNotifications).toBe(1);
+    expect(secondHarness.closeCount()).toBe(1);
   });
 });

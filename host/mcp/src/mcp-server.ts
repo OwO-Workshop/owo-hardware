@@ -33,6 +33,7 @@ export class McpStdioServer {
   private readonly logger: StructuredStderrLogger;
   private readonly serverVersion: string;
   private readonly utf8Decoder = new StringDecoder("utf8");
+  private readonly inFlightLines = new Set<Promise<void>>();
   private lineBuffer = "";
   private running = false;
 
@@ -43,7 +44,7 @@ export class McpStdioServer {
       const rawLine = this.lineBuffer.slice(0, newlineIndex).trim();
       this.lineBuffer = this.lineBuffer.slice(newlineIndex + 1);
       if (rawLine.length > 0) {
-        void this.handleRawLine(rawLine);
+        this.trackRawLine(rawLine);
       }
       newlineIndex = this.lineBuffer.indexOf("\n");
     }
@@ -53,12 +54,15 @@ export class McpStdioServer {
     const trailing = `${this.lineBuffer}${this.utf8Decoder.end()}`.trim();
     this.lineBuffer = "";
     if (trailing.length > 0) {
-      void this.handleRawLine(trailing).finally(() => {
-        void this.stop();
-      });
+      this.trackRawLine(trailing);
+    }
+    if (this.inFlightLines.size === 0) {
+      void this.stop();
       return;
     }
-    void this.stop();
+    void Promise.allSettled([...this.inFlightLines]).finally(() => {
+      void this.stop();
+    });
   };
 
   private readonly onInputError = (streamError: Error): void => {
@@ -107,6 +111,19 @@ export class McpStdioServer {
       id,
       error: { code, message },
     });
+  }
+
+  private trackRawLine(rawLine: string): void {
+    const task = this.handleRawLine(rawLine)
+      .catch((unexpectedError: unknown) => {
+        const message =
+          unexpectedError instanceof Error ? unexpectedError.message : String(unexpectedError);
+        this.logger.log("error", "line_handler_unexpected_failure", { message });
+      })
+      .finally(() => {
+        this.inFlightLines.delete(task);
+      });
+    this.inFlightLines.add(task);
   }
 
   private async handleRawLine(rawLine: string): Promise<void> {
