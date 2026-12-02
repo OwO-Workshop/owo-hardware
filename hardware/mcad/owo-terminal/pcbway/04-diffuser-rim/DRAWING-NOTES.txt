@@ -1,0 +1,8 @@
+*** GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms bare AMOLED glass/COF chin, CES-693118, and Ø8×3 mm magnet pull calipers ***
+
+PART NUMBER : OWO-V3-DIF-001 (Rev A — Preliminary Datasheet-Locked)
+PART NAME   : OwO Terminal S1-Audio (V3) Coplanar Smoky PC Diffuser Rim
+MATERIAL    : Smoky-Grey Translucent Polycarbonate (~35-45% T)
+FINISH      : Fine CNC step-over + #220 Matte Bead Frost on exterior walls (DO NOT GLOSS VAPOR-POLISH!)
+CRITICAL    : Height 2.20 +/- 0.04 mm (parallelism 0.03 mm) -> laser-level Z=4.50..6.70 mm coplanar with OwO Pad;
+              Outer 76.80 x 65.80 +/- 0.08 mm (0.60 mm inset); Inner 71.40 x 60.40 +/- 0.08 mm (0.15 mm/side CTE slip).

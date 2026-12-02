@@ -1,0 +1,105 @@
+{
+  "schema_version": "1.0",
+  "issue": "#8",
+  "revision": "RevA-Preliminary-Datasheet-Locked",
+  "gate1_hold": "GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms bare AMOLED glass/COF chin, CES-693118, and \u00d88\u00d73 mm magnet pull calipers",
+  "locked_adrs": [
+    "ADR-0002",
+    "ADR-0006",
+    "ADR-0011",
+    "ADR-0012"
+  ],
+  "parts": [
+    {
+      "part_number": "OWO-V3-SHL-001",
+      "folder": "02-cnc-aluminum-shell",
+      "name": "CNC 6061-T6 Matte-Black Anodized Top Shell",
+      "material": "6061-T6 Aluminum",
+      "process": "3-Axis CNC (3 setups, 0 undercuts)",
+      "envelope_mm": [
+        78.0,
+        67.0,
+        43.3
+      ],
+      "est_mass_g": 85.9,
+      "grille_hole_count": 215,
+      "est_unit_usd_qty_10_25": 25.6,
+      "est_unit_usd_qty_100": 20.4
+    },
+    {
+      "part_number": "OWO-V3-BAS-001",
+      "folder": "03-cnc-weighted-base",
+      "name": "CNC C36000 Satin-Brass Weighted Base",
+      "material": "C36000 Brass",
+      "process": "3-Axis CNC (3 setups, 0 undercuts)",
+      "envelope_mm": [
+        78.0,
+        67.0,
+        13.1
+      ],
+      "est_mass_g": 249.6,
+      "est_unit_usd_qty_10_25": 11.3,
+      "est_unit_usd_qty_100": 9.1
+    },
+    {
+      "part_number": "OWO-V3-DIF-001",
+      "folder": "04-diffuser-rim",
+      "name": "Coplanar Smoky Polycarbonate Diffuser Rim",
+      "material": "Smoky Polycarbonate (#220 Matte Frost)",
+      "process": "3-Axis CNC (2 setups)",
+      "envelope_mm": [
+        76.8,
+        65.8,
+        2.2
+      ],
+      "est_mass_g": 1.9,
+      "est_unit_usd_qty_10_25": 1.5,
+      "est_unit_usd_qty_100": 1.1
+    },
+    {
+      "part_number": "OWO-V3-MAG-001",
+      "folder": "05-steel-keeper",
+      "name": "1018 Steel Bolted L-Flange Flux Keeper",
+      "material": "AISI 1018 Steel + Electroless Ni",
+      "process": "Fiber Laser + 90 deg Press-Brake Bend",
+      "envelope_mm": [
+        46.0,
+        4.5,
+        9.2
+      ],
+      "est_mass_g": 4.4,
+      "est_unit_usd_qty_10_25": 0.75,
+      "est_unit_usd_qty_100": 0.45
+    },
+    {
+      "part_number": "OWO-V3-COUPON-001",
+      "folder": "06-dock-test-coupon",
+      "name": "Gate 1 #22 Front Dock Bench Test Coupon (Proto Only)",
+      "material": "HP PA12 (MJF) / PLA",
+      "process": "MJF 3D Print (Non-Production Gate 1 Fixture)",
+      "envelope_mm": [
+        50.0,
+        20.0,
+        22.0
+      ],
+      "est_mass_g": 12.5,
+      "est_unit_usd_qty_10_25": 0.0,
+      "est_unit_usd_qty_100": 0.0,
+      "one_off_proto_est_usd": 10.0
+    }
+  ],
+  "cots_enclosure_items_usd": {
+    "silicone_foot_pad_qty_10_25": 2.0,
+    "poron_vhb_dp420_fasteners_qty_10_25": 1.5,
+    "silicone_foot_pad_qty_100": 1.45,
+    "poron_vhb_dp420_fasteners_qty_100": 1.1
+  },
+  "cost_summary_usd": {
+    "custom_fab_qty_10_25": 39.15,
+    "qty_10_25_total_per_unit": 42.65,
+    "qty_100_total_per_unit": 33.6,
+    "bom_budget_target_qty_10_25": 42.65,
+    "bom_budget_target_qty_100": 33.6,
+    "notes": "Aligned to hardware/BOM.md ($41.90 enclosure/base/rim/foot/misc + $0.75 steel keeper/magnet set)."
+  }
+}

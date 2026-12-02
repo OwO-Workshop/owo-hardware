@@ -1,0 +1,13 @@
+*** GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms bare AMOLED glass/COF chin, CES-693118, and Ø8×3 mm magnet pull calipers ***
+
+PART NUMBER : OWO-V3-BAS-001 (Rev A — Preliminary Datasheet-Locked)
+PART NAME   : OwO Terminal S1-Audio (V3) Satin-Brass Weighted Base
+MATERIAL    : C36000 Free-Machining Brass
+FINISH      : #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer
+DATUMS      : A = Top Diffuser Seating Ledge Z=4.50 (flatness 0.025) | B = Front Edge Y=0.00
+3-AXIS OPS  : Setup 1 (+Z ballast, RF & pogo relief pockets, 4x standoffs, H1/H2 shoulders, 2x dowels, rear saddle);
+              Setup 2 (-Z underside 70.4x59.4x0.50 silicone foot pocket + 4x concealed M2.5 CSK);
+              Setup 3 (+Y rear 2x 14.20x7.00 mm stadium USB-C cable tunnels through saddle).
+CRITICAL    : Exterior skirt 3.50 +/- 0.03 mm (Z=1.00..4.50); foot pocket 0.50 +/- 0.03 mm;
+              PCB standoff top Z = 7.30 +/- 0.05 mm; H1/H2 stepped Ø2.60 +0.00/-0.03 locating shoulders;
+              -X RF pocket 14.4x28.0 mm floor Z <= 3.50 mm; front pogo tail pocket 18.0x10.0 mm floor Z <= 4.20 mm.

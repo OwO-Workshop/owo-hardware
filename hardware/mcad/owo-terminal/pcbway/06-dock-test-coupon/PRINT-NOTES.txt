@@ -1,0 +1,8 @@
+*** GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms bare AMOLED glass/COF chin, CES-693118, and Ø8×3 mm magnet pull calipers ***
+
+PART NUMBER : OWO-V3-COUPON-001 (Gate 1 #22 Bench Test Coupon)
+PART NAME   : OwO Terminal Front Dock 1:1 Slice (50.0 x 20.0 x 22.0 mm)
+PROCESS     : HP Multi Jet Fusion PA12 (Dyed Black, ~$10) OR 0.12 mm layer FDM PLA/PETG
+BENCH TESTS : (1) Verify 2x Ø8.0x3.0 mm N52 + 1.0 mm 1018 keeper pull force across 0.50 mm skin (target 1.0-1.5 kgf net);
+              (2) Verify 5-pin Mill-Max 829-22-005 <-> 399-10-105 alignment & 0.25-1.25 mm compression stroke;
+              (3) Verify notched 48.0x9.6x1.0 mm recess mates zero-bind with #11 OwO Pad 47.8x9.4x0.95 mm tongue.
