@@ -47,38 +47,19 @@ _Static_assert(
           (OWO_PAD_RGB_CHANNEL_FULL_SCALE - 1u)) /
          OWO_PAD_RGB_CHANNEL_FULL_SCALE) <= OWO_PAD_RGB_HARD_MAX_CAP_TENTHS_MA,
     "OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS must stay strictly <= 148.2 mA including idle draw");
-
-typedef enum {
-    OWO_PAD_RGB_ZONE_PER_KEY = 0,
-    OWO_PAD_RGB_ZONE_UNDERGLOW = 1,
-} owo_pad_rgb_zone_t;
+_Static_assert(
+    (OWO_PAD_RGB_LED_COUNT * OWO_PAD_RGB_LED_IDLE_TENTHS_MA) +
+        ((OWO_PAD_RGB_LED_COUNT * OWO_PAD_RGB_CHANNELS_PER_LED *
+              (OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS + 1u) * OWO_PAD_RGB_CHANNEL_MAX_TENTHS_MA +
+          (OWO_PAD_RGB_CHANNEL_FULL_SCALE - 1u)) /
+         OWO_PAD_RGB_CHANNEL_FULL_SCALE) > OWO_PAD_RGB_HARD_MAX_CAP_TENTHS_MA,
+    "OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS must be the exact tight integer ceiling for 148.2 mA");
 
 typedef struct {
     uint8_t red;
     uint8_t green;
     uint8_t blue;
 } owo_pad_rgb_color_t;
-
-typedef struct {
-    bool enabled;
-    owo_pad_rgb_color_t color;
-    uint8_t brightness; /* 0..255 */
-} owo_pad_rgb_zone_setting_t;
-
-typedef struct {
-    owo_pad_rgb_zone_setting_t per_key;
-    owo_pad_rgb_zone_setting_t underglow;
-    uint16_t requested_cap_tenths_ma; /* Clamped to OWO_PAD_RGB_HARD_MAX_CAP_TENTHS_MA */
-} owo_pad_rgb_zone_config_t;
-
-typedef struct {
-    owo_pad_rgb_color_t leds[OWO_PAD_RGB_LED_COUNT];
-    uint16_t estimated_tenths_ma;
-    bool was_clamped;
-} owo_pad_rgb_frame_t;
-
-/** Returns the hardware zone for `led_index` (0..2 = per-key, 3..6 = underglow). */
-owo_pad_error_t owo_pad_rgb_led_zone(size_t led_index, owo_pad_rgb_zone_t *zone_out);
 
 /**
  * Estimates worst-case total current draw in tenths of a milliamp (100 uA, rounded up)
@@ -102,22 +83,13 @@ owo_pad_error_t owo_pad_rgb_apply_current_cap(
     bool *was_clamped_out);
 
 /**
- * Renders a complete 7-LED OwO Pad frame from separate per-key (indices 0..2) and
- * coplanar underglow (indices 3..6) zone settings, enforcing the hard <= 148.2 mA cap.
+ * Clamps a global QMK RGB Matrix brightness (0..255) against the worst-case 7-LED
+ * full-white current budget (<= 148.2 mA) using `owo_pad_rgb_apply_current_cap()`.
  */
-owo_pad_error_t owo_pad_rgb_render_zones(
-    const owo_pad_rgb_zone_config_t *config,
-    owo_pad_rgb_frame_t *frame_out);
-
-/**
- * Converts standard QMK/Vial 8-bit HSV (hue 0..255, sat 0..255, val 0..255) to RGB
- * for coplanar Terminal <-> Pad RGB sync without floating-point arithmetic.
- */
-owo_pad_error_t owo_pad_rgb_from_hsv(
-    uint8_t hue,
-    uint8_t saturation,
-    uint8_t value,
-    owo_pad_rgb_color_t *color_out);
+owo_pad_error_t owo_pad_rgb_clamp_uniform_brightness(
+    uint8_t requested_brightness,
+    uint8_t *safe_brightness_out,
+    bool *was_clamped_out);
 
 #ifdef __cplusplus
 }

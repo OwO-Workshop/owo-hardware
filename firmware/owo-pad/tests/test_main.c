@@ -6,7 +6,6 @@ int main(void) {
     run_pins_tests();
     run_rgb_budget_tests();
     run_usb_source_tests();
-    run_keymap_logic_tests();
 
     printf("OwO Pad host tests: %d passed, %d failed\n",
            g_owo_pad_test_stats.passed,

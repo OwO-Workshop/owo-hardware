@@ -1,4 +1,5 @@
 #include "owo_pad.h"
+#include "owo_pad_pins.h"
 #include "owo_pad_rgb_budget.h"
 #include "owo_pad_usb_source.h"
 
@@ -16,12 +17,25 @@ static bool g_usb_source_initialized = false;
 
 static void enforce_safe_rgb_brightness(void) {
 #ifdef RGB_MATRIX_ENABLE
-    /* Defense-in-depth <= 148.2 mA safety ceiling against stale EEPROM or out-of-band HID writes. */
-    if (rgb_matrix_get_val() > OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS) {
+    /* Defense-in-depth <= 148.2 mA safety ceiling via core/owo_pad_rgb_budget.c (RULE-027). */
+    uint8_t current_brightness = rgb_matrix_get_val();
+    uint8_t safe_brightness = OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS;
+    bool was_clamped = false;
+
+    owo_pad_error_t cap_err = owo_pad_rgb_clamp_uniform_brightness(
+        current_brightness,
+        &safe_brightness,
+        &was_clamped);
+    if (cap_err != OWO_PAD_OK) {
+        safe_brightness = OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS;
+        was_clamped = (current_brightness > safe_brightness);
+    }
+
+    if (was_clamped) {
         rgb_matrix_sethsv_noeeprom(
             rgb_matrix_get_hue(),
             rgb_matrix_get_sat(),
-            OWO_PAD_RGB_QMK_SAFE_MAX_BRIGHTNESS);
+            safe_brightness);
     }
 #endif
 }

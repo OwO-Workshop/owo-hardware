@@ -9,7 +9,7 @@ extern "C" {
 
 /**
  * Permanent numeric domain error codes for OwO Pad core firmware modules (PROG-069).
- * Explicit values keep host tests and HID status reporting stable across refactors.
+ * Explicit values keep host tests and firmware diagnostics stable across refactors.
  */
 typedef enum {
     OWO_PAD_OK = 0,
@@ -17,8 +17,7 @@ typedef enum {
     OWO_PAD_ERR_OUT_OF_BOUNDS = 2,
     OWO_PAD_ERR_ARITHMETIC_OVERFLOW = 3,
     OWO_PAD_ERR_PIN_CONFLICT = 4,
-    OWO_PAD_ERR_INVALID_PACKET_LENGTH = 5,
-    OWO_PAD_ERR_UNSUPPORTED_COMMAND = 6,
+    /* Codes 5 and 6 retired when unused HID parser code was removed (PROG-069). */
     OWO_PAD_ERR_INVALID_STATE = 7,
 } owo_pad_error_t;
 

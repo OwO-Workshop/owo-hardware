@@ -4,14 +4,13 @@ Open-source `RP2040` QMK + Vial WebHID firmware and host-compiled C11 core test 
 
 ## Architecture
 
-- **`core/`** — Pure C11 modules with zero QMK/ChibiOS dependencies (100% host-compilable under ASan/UBSan; `owo_pad_usb_source.c` and `owo_pad_rgb_budget.h` are shared directly with `keyboards/owo_pad/`):
+- **`core/`** — Pure C11 modules with zero QMK/ChibiOS dependencies (100% compiled directly into `keyboards/owo_pad/rules.mk` and verified under host ASan/UBSan + QMK integration tests):
   - `owo_pad_error.h` — Permanent numeric domain error codes (`PROG-069`).
-  - `owo_pad_pins.h` — Locked `RP2040` pinout (`GP2`/`GP3`/`GP4`, `GP16`, `GP29`) with compile-time `_Static_assert` and runtime validation, cross-checked against `keyboard.json` and `config.h` by `validate_qmk_vial_json.py`.
-  - `owo_pad_rgb_budget.c/.h` — Exact integer tenths-of-mA (`100 µA`) current estimator and hard `≤ 148.2 mA` (`1482` tenths mA) hue-preserving limiter across all `7×` dual-side `SK6812MINI-E` LEDs (separate per-key `0..2` vs coplanar underglow `3..6` zones).
-  - `owo_pad_usb_source.c/.h` — Non-blocking wrap-safe `USB_SRC_DET` state machine (`20 ms` debounce, exact `50 ms` soft USB `D+` pull-up disconnect → re-enumeration, mid-disconnect reversal tracking bounded by `200 ms`, `500 ms` cooldown).
-  - `owo_pad_keymap_logic.c/.h` — 3-key symmetric debounce (`5 ms`), 4-layer keycode resolution (`KC_TRNS` fall-through), Left+Right Vial unlock chord detection, and 32-byte VIA / VialRGB (`0x40..0x44`) raw HID payload validator.
+  - `owo_pad_pins.h` — Locked `RP2040` pinout (`GP2`/`GP3`/`GP4`, `GP16`, `GP29`) with compile-time `_Static_assert` and runtime validation, included by `owo_pad.c` and cross-checked against `keyboard.json` and `config.h` by `validate_qmk_vial_json.py`.
+  - `owo_pad_rgb_budget.c/.h` — Exact integer tenths-of-mA (`100 µA`) current estimator and hard `≤ 148.2 mA` (`1482` tenths mA) limiter invoked directly by `owo_pad.c` (`enforce_safe_rgb_brightness`) across all `7×` dual-side `SK6812MINI-E` LEDs.
+  - `owo_pad_usb_source.c/.h` — Non-blocking wrap-safe `USB_SRC_DET` state machine (`20 ms` debounce, exact `50 ms` soft USB `D+` pull-up disconnect → re-enumeration, mid-disconnect reversal tracking bounded by `200 ms`, `500 ms` cooldown) invoked directly by `owo_pad.c`.
 - **`keyboards/owo_pad/`** — Complete Vial-ready QMK keyboard package (`keyboard.json` as data-driven single source of truth, `config.h`, `rules.mk`, `mcuconf.h`, `halconf.h`, `owo_pad.h`, `owo_pad.c`, `keymaps/vial/`).
-- **`tests/`** — Strict `-std=c11 -Wall -Wextra -Werror -Wpedantic -Wshadow -Wconversion -fsanitize=address,undefined` unit tests + `validate_qmk_vial_json.py` schema/pinout/single-source-of-truth validator.
+- **`tests/`** — Strict `-std=c11 -Wall -Wextra -Werror -Wpedantic -Wshadow -Wconversion -fsanitize=address,undefined` core unit tests + host-compiled `owo_pad.c`/`keymaps/vial/keymap.c` QMK integration tests + `validate_qmk_vial_json.py` schema/pinout/build-graph validator.
 
 ## Locked RP2040 Hardware Pinout (`03-owo-pad-schematic-and-pinout.md`)
 
@@ -53,7 +52,7 @@ Zero RP2040 hardware or ARM toolchain required:
 make -C firmware/owo-pad test
 ```
 
-This compiles all `core/` modules and `tests/` with `clang` (`-std=c11 -Wall -Wextra -Werror -Wpedantic -Wshadow -Wconversion -fsanitize=address,undefined`), runs every C unit test, and executes `python3 tests/validate_qmk_vial_json.py`.
+This compiles all `core/` modules, `keyboards/owo_pad/owo_pad.c`, `keyboards/owo_pad/keymaps/vial/keymap.c`, and `tests/` with `clang` (`-std=c11 -Wall -Wextra -Werror -Wpedantic -Wshadow -Wconversion -fsanitize=address,undefined`), runs the core unit and QMK integration tests, and executes `python3 tests/validate_qmk_vial_json.py`.
 
 ## Building & Flashing `.uf2` with `vial-qmk`
 
