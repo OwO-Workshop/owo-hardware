@@ -2587,9 +2587,9 @@
         <part name="SUP35" library="OwO-Custom-Parts" deviceset="SUPPLY_GROUND_GND" device="" />
         <part name="R9" library="OwO-Custom-Parts" deviceset="RESISTOR_0603_12K" device="" />
         <part name="SUP36" library="OwO-Custom-Parts" deviceset="SUPPLY_GROUND_GND" device="" />
-        <part name="C11" library="OwO-Custom-Parts" deviceset="CAPACITOR_0603_1UF" device="" />
+        <part name="C11" library="OwO-Custom-Parts" deviceset="CAPACITOR_0603_100NF" device="" />
         <part name="SUP37" library="OwO-Custom-Parts" deviceset="SUPPLY_GROUND_GND" device="" />
-        <part name="C12" library="OwO-Custom-Parts" deviceset="CAPACITOR_0603_1UF" device="" />
+        <part name="C12" library="OwO-Custom-Parts" deviceset="CAPACITOR_0603_100NF" device="" />
         <part name="SUP38" library="OwO-Custom-Parts" deviceset="SUPPLY_GROUND_GND" device="" />
         <part name="R10" library="OwO-Custom-Parts" deviceset="RESISTOR_0603_100K" device="" />
         <part name="SUP39" library="OwO-Custom-Parts" deviceset="SUPPLY_GROUND_GND" device="" />
@@ -2698,6 +2698,8 @@
         <part name="FID3" library="OwO-Custom-Parts" deviceset="OPTICAL_FIDUCIAL_MARK_1MM" device="" />
         <part name="FID4" library="OwO-Custom-Parts" deviceset="OPTICAL_FIDUCIAL_MARK_1MM" device="" />
         <part name="FID5" library="OwO-Custom-Parts" deviceset="OPTICAL_FIDUCIAL_MARK_1MM" device="" />
+        <part name="FID6" library="OwO-Custom-Parts" deviceset="OPTICAL_FIDUCIAL_MARK_1MM" device="" />
+        <part name="FID7" library="OwO-Custom-Parts" deviceset="OPTICAL_FIDUCIAL_MARK_1MM" device="" />
         <part name="U1" library="OwO-Custom-Parts" deviceset="ESP32_S3_WROOM_1_N16R8_MCU" device="" />
         <part name="SUP99" library="OwO-Custom-Parts" deviceset="SUPPLY_GROUND_GND" device="" />
         <part name="SUP100" library="OwO-Custom-Parts" deviceset="SUPPLY_SYSTEM_3V3" device="" />
@@ -2723,9 +2725,9 @@
         <part name="SUP111" library="OwO-Custom-Parts" deviceset="SUPPLY_USB_HOST_5V_VBUS" device="" />
         <part name="R31" library="OwO-Custom-Parts" deviceset="RESISTOR_0603_49K9" device="" />
         <part name="SUP112" library="OwO-Custom-Parts" deviceset="SUPPLY_GROUND_GND" device="" />
-        <part name="R32" library="OwO-Custom-Parts" deviceset="RESISTOR_0603_10K" device="" />
+        <part name="R32" library="OwO-Custom-Parts" deviceset="RESISTOR_0603_1K0" device="" />
         <part name="SUP113" library="OwO-Custom-Parts" deviceset="SUPPLY_SYSTEM_3V3" device="" />
-        <part name="C32" library="OwO-Custom-Parts" deviceset="CAPACITOR_0603_1UF" device="" />
+        <part name="C32" library="OwO-Custom-Parts" deviceset="CAPACITOR_0603_4UF7" device="" />
         <part name="SUP114" library="OwO-Custom-Parts" deviceset="SUPPLY_SYSTEM_3V3" device="" />
         <part name="SUP115" library="OwO-Custom-Parts" deviceset="SUPPLY_GROUND_GND" device="" />
         <part name="C33" library="OwO-Custom-Parts" deviceset="CAPACITOR_0603_100NF" device="" />
@@ -2850,6 +2852,7 @@
         <part name="SUP190" library="OwO-Custom-Parts" deviceset="SUPPLY_AUDIO_AMPLIFIER_5V" device="" />
         <part name="SUP191" library="OwO-Custom-Parts" deviceset="SUPPLY_GROUND_GND" device="" />
         <part name="SUP192" library="OwO-Custom-Parts" deviceset="SUPPLY_GROUND_GND" device="" />
+        <part name="R56" library="OwO-Custom-Parts" deviceset="RESISTOR_0603_1K0" device="" />
         <part name="R52" library="OwO-Custom-Parts" deviceset="RESISTOR_0603_10K" device="" />
         <part name="SUP193" library="OwO-Custom-Parts" deviceset="SUPPLY_GROUND_GND" device="" />
         <part name="R53" library="OwO-Custom-Parts" deviceset="RESISTOR_0603_0R" device="" />
@@ -2945,7 +2948,7 @@
             <wire x1="162.56" y1="5.08" x2="162.56" y2="30.48" width="0.1524" layer="97" style="shortdash" />
             <wire x1="162.56" y1="30.48" x2="5.08" y2="30.48" width="0.1524" layer="97" style="shortdash" />
             <wire x1="5.08" y1="30.48" x2="5.08" y2="5.08" width="0.1524" layer="97" style="shortdash" />
-            <text x="7.62" y="26.67" size="2.032" layer="97">1.6 MECHANICAL MOUNTING HOLES &amp; OPTICAL FIDUCIALS</text>
+            <text x="7.62" y="26.67" size="2.032" layer="97">1.6 MECHANICAL MOUNTING HOLES &amp; 7x OPTICAL FIDUCIALS</text>
           </plain>
           <instances>
             <instance part="J1" gate="G$1" x="43.18" y="254" />
@@ -3111,15 +3114,17 @@
             <instance part="R25" gate="G$1" x="304.8" y="48.26" />
             <instance part="C28" gate="G$1" x="342.9" y="48.26" rot="R270" />
             <instance part="SUP98" gate="G$1" x="342.9" y="40.64" />
-            <instance part="H1" gate="G$1" x="20.32" y="15.24" />
-            <instance part="H2" gate="G$1" x="35.56" y="15.24" />
-            <instance part="H3" gate="G$1" x="50.8" y="15.24" />
-            <instance part="H4" gate="G$1" x="66.04" y="15.24" />
-            <instance part="FID1" gate="G$1" x="88.9" y="15.24" />
-            <instance part="FID2" gate="G$1" x="101.6" y="15.24" />
-            <instance part="FID3" gate="G$1" x="114.3" y="15.24" />
-            <instance part="FID4" gate="G$1" x="127" y="15.24" />
-            <instance part="FID5" gate="G$1" x="139.7" y="15.24" />
+            <instance part="H1" gate="G$1" x="17.78" y="15.24" />
+            <instance part="H2" gate="G$1" x="30.48" y="15.24" />
+            <instance part="H3" gate="G$1" x="43.18" y="15.24" />
+            <instance part="H4" gate="G$1" x="55.88" y="15.24" />
+            <instance part="FID1" gate="G$1" x="73.66" y="15.24" />
+            <instance part="FID2" gate="G$1" x="86.36" y="15.24" />
+            <instance part="FID3" gate="G$1" x="99.06" y="15.24" />
+            <instance part="FID4" gate="G$1" x="111.76" y="15.24" />
+            <instance part="FID5" gate="G$1" x="124.46" y="15.24" />
+            <instance part="FID6" gate="G$1" x="137.16" y="15.24" />
+            <instance part="FID7" gate="G$1" x="149.86" y="15.24" />
           </instances>
           <busses />
           <nets>
@@ -3584,7 +3589,7 @@
                 <label x="128.27" y="120.015" size="1.27" layer="95" />
               </segment>
             </net>
-            <net name="SYSTEM_BUCK_BOOTSTRAP_NODE" class="0">
+            <net name="SYSTEM_BUCK_BOOTSTRAP_NODE" class="1">
               <segment>
                 <pinref part="U4" gate="G$1" pin="BOOTSTRAP_GATE_DRIVE_VBST" />
                 <wire x1="91.44" y1="121.92" x2="99.06" y2="121.92" width="0.1524" layer="91" />
@@ -4017,7 +4022,7 @@
               <segment>
                 <pinref part="U2" gate="G$1" pin="PORT4_OVERCURRENT_SENSE_OCS_N4" />
                 <wire x1="269.24" y1="213.36" x2="276.86" y2="213.36" width="0.1524" layer="91" />
-                <label x="270.51" y="213.995" size="1.27" layer="95" />
+                <label x="270.51" y="213.995" size="1.27" layer="95" xref="yes" />
               </segment>
               <segment>
                 <pinref part="R17" gate="G$1" pin="TERMINAL_2" />
@@ -4027,7 +4032,7 @@
               <segment>
                 <pinref part="U6" gate="G$1" pin="OVERCURRENT_FAULT_N" />
                 <wire x1="233.68" y1="76.2" x2="241.3" y2="76.2" width="0.1524" layer="91" />
-                <label x="234.95" y="76.835" size="1.27" layer="95" />
+                <label x="234.95" y="76.835" size="1.27" layer="95" xref="yes" />
               </segment>
             </net>
             <net name="USB_PORT1_5V_VBUS" class="1">
@@ -4286,7 +4291,8 @@
             <wire x1="414.02" y1="116.84" x2="203.2" y2="116.84" width="0.1524" layer="97" style="shortdash" />
             <wire x1="203.2" y1="116.84" x2="203.2" y2="35.56" width="0.1524" layer="97" style="shortdash" />
             <text x="205.74" y="113.03" size="2.032" layer="97">2.3 DUAL-MMBT3904 AUTO-RESET (Q1, Q2) &amp; BENCH RECOVERY PADS (TP1-TP3)</text>
-            <text x="12.7" y="50.8" size="1.524" layer="97">LOCK: GPIO35-37 strictly NC (Octal PSRAM). GPIO3/45/46 strapping pins left floating. GPIO1 drives ADR-0012 POGO_DOCK_POWER_ENABLE.</text>
+            <text x="12.7" y="50.8" size="1.524" layer="97">LOCK: GPIO35-37 strictly NC (Octal PSRAM). GPIO3/45/46 strapping floating. GPIO1=POGO_DOCK_POWER_ENABLE, GPIO2=POGO_DOCK_PORT4_OVERCURRENT_N.</text>
+            <text x="208.28" y="127" size="1.524" layer="97">CP2102N unused modem inputs (CTS, DSR, DCD) have internal weak pull-ups (Table 4.1) and carry Fusion ERC unconnectMarks.</text>
           </plain>
           <instances>
             <instance part="U1" gate="G$1" x="101.6" y="195.58" />
@@ -4663,6 +4669,13 @@
                 <label x="130.81" y="178.435" size="1.27" layer="95" xref="yes" />
               </segment>
             </net>
+            <net name="POGO_DOCK_PORT4_OVERCURRENT_N" class="0">
+              <segment>
+                <pinref part="U1" gate="G$1" pin="GPIO2_SPARE" />
+                <wire x1="129.54" y1="180.34" x2="137.16" y2="180.34" width="0.1524" layer="91" />
+                <label x="130.81" y="180.975" size="1.27" layer="95" xref="yes" />
+              </segment>
+            </net>
             <net name="USB_PORT3_CP2102N_BRIDGE_D_POSITIVE" class="2">
               <segment>
                 <pinref part="U3" gate="G$1" pin="USB_DATA_POSITIVE_DP" />
@@ -4737,14 +4750,14 @@
                 <label x="334.01" y="234.315" size="1.27" layer="95" />
               </segment>
               <segment>
-                <pinref part="R50" gate="G$1" pin="TERMINAL_1" />
-                <wire x1="228.6" y1="91.44" x2="223.52" y2="91.44" width="0.1524" layer="91" />
-                <label x="224.79" y="92.075" size="1.27" layer="95" />
+                <pinref part="Q1" gate="G$1" pin="EMITTER" />
+                <wire x1="297.18" y1="88.9" x2="304.8" y2="88.9" width="0.1524" layer="91" />
+                <label x="298.45" y="89.535" size="1.27" layer="95" />
               </segment>
               <segment>
-                <pinref part="Q2" gate="G$1" pin="EMITTER" />
-                <wire x1="297.18" y1="58.42" x2="304.8" y2="58.42" width="0.1524" layer="91" />
-                <label x="298.45" y="59.055" size="1.27" layer="95" />
+                <pinref part="R51" gate="G$1" pin="TERMINAL_1" />
+                <wire x1="228.6" y1="60.96" x2="223.52" y2="60.96" width="0.1524" layer="91" />
+                <label x="224.79" y="61.595" size="1.27" layer="95" />
               </segment>
             </net>
             <net name="CP2102N_AUTO_RESET_DTR_N" class="0">
@@ -4754,14 +4767,14 @@
                 <label x="334.01" y="231.775" size="1.27" layer="95" />
               </segment>
               <segment>
-                <pinref part="Q1" gate="G$1" pin="EMITTER" />
-                <wire x1="297.18" y1="88.9" x2="304.8" y2="88.9" width="0.1524" layer="91" />
-                <label x="298.45" y="89.535" size="1.27" layer="95" />
+                <pinref part="R50" gate="G$1" pin="TERMINAL_1" />
+                <wire x1="228.6" y1="91.44" x2="223.52" y2="91.44" width="0.1524" layer="91" />
+                <label x="224.79" y="92.075" size="1.27" layer="95" />
               </segment>
               <segment>
-                <pinref part="R51" gate="G$1" pin="TERMINAL_1" />
-                <wire x1="228.6" y1="60.96" x2="223.52" y2="60.96" width="0.1524" layer="91" />
-                <label x="224.79" y="61.595" size="1.27" layer="95" />
+                <pinref part="Q2" gate="G$1" pin="EMITTER" />
+                <wire x1="297.18" y1="58.42" x2="304.8" y2="58.42" width="0.1524" layer="91" />
+                <label x="298.45" y="59.055" size="1.27" layer="95" />
               </segment>
             </net>
             <net name="USB_HOST_5V_VBUS" class="1">
@@ -4962,7 +4975,7 @@
                 <label x="48.895" y="171.45" size="1.27" layer="95" />
               </segment>
             </net>
-            <net name="DISPLAY_PMIC_FLYING_CAP_POS" class="0">
+            <net name="DISPLAY_PMIC_FLYING_CAPACITOR_POSITIVE" class="0">
               <segment>
                 <pinref part="U7" gate="G$1" pin="FLYING_CAPACITOR_POSITIVE_C1P" />
                 <wire x1="68.58" y1="241.3" x2="60.96" y2="241.3" width="0.1524" layer="91" />
@@ -4974,7 +4987,7 @@
                 <label x="67.31" y="186.055" size="1.27" layer="95" />
               </segment>
             </net>
-            <net name="DISPLAY_PMIC_FLYING_CAP_NEG" class="0">
+            <net name="DISPLAY_PMIC_FLYING_CAPACITOR_NEGATIVE" class="0">
               <segment>
                 <pinref part="U7" gate="G$1" pin="FLYING_CAPACITOR_NEGATIVE_C1N" />
                 <wire x1="68.58" y1="238.76" x2="60.96" y2="238.76" width="0.1524" layer="91" />
@@ -5541,6 +5554,7 @@
             <instance part="SUP190" gate="G$1" x="177.8" y="233.68" rot="R90" />
             <instance part="SUP191" gate="G$1" x="177.8" y="226.06" rot="R270" />
             <instance part="SUP192" gate="G$1" x="248.92" y="238.76" rot="R90" />
+            <instance part="R56" gate="G$1" x="142.24" y="215.9" />
             <instance part="R52" gate="G$1" x="142.24" y="187.96" rot="R270" />
             <instance part="SUP193" gate="G$1" x="142.24" y="180.34" />
             <instance part="R53" gate="G$1" x="167.64" y="187.96" rot="R270" />
@@ -5906,11 +5920,16 @@
                 <label x="179.07" y="241.935" size="1.27" layer="95" xref="yes" />
               </segment>
             </net>
-            <net name="AUDIO_AMPLIFIER_SD_MODE" class="0">
+            <net name="AUDIO_AMPLIFIER_SD_MODE_PIN" class="0">
               <segment>
                 <pinref part="U13" gate="G$1" pin="SHUTDOWN_AND_CHANNEL_SD_MODE" />
                 <wire x1="185.42" y1="238.76" x2="177.8" y2="238.76" width="0.1524" layer="91" />
-                <label x="179.07" y="239.395" size="1.27" layer="95" xref="yes" />
+                <label x="179.07" y="239.395" size="1.27" layer="95" />
+              </segment>
+              <segment>
+                <pinref part="R56" gate="G$1" pin="TERMINAL_2" />
+                <wire x1="147.32" y1="215.9" x2="152.4" y2="215.9" width="0.1524" layer="91" />
+                <label x="148.59" y="216.535" size="1.27" layer="95" />
               </segment>
               <segment>
                 <pinref part="R52" gate="G$1" pin="TERMINAL_1" />
@@ -5952,6 +5971,13 @@
                 <pinref part="J5" gate="G$1" pin="SPEAKER_NEGATIVE_PIN2" />
                 <wire x1="322.58" y1="241.3" x2="314.96" y2="241.3" width="0.1524" layer="91" />
                 <label x="316.23" y="241.935" size="1.27" layer="95" />
+              </segment>
+            </net>
+            <net name="AUDIO_AMPLIFIER_SD_MODE" class="0">
+              <segment>
+                <pinref part="R56" gate="G$1" pin="TERMINAL_1" />
+                <wire x1="137.16" y1="215.9" x2="132.08" y2="215.9" width="0.1524" layer="91" />
+                <label x="133.35" y="216.535" size="1.27" layer="95" xref="yes" />
               </segment>
             </net>
             <net name="AMBIENT_RGB_DATA_3V3" class="0">

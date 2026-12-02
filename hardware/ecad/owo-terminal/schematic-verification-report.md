@@ -1,6 +1,7 @@
 # OwO Terminal S1-Audio (V3) — Schematic Verification & BOM Report
 
 - **Canonical Schematic:** [`OwO-Terminal-S1-Audio-V3.sch`](./OwO-Terminal-S1-Audio-V3.sch)
+- **Canonical Schematic SHA-256:** `9717505569e3e7571247f771cf26e7cc025052a39e127e0dd136c319aaed2cab`
 - **Fusion Cloud Target:** `OwO/OwO Terminal/OwO-Terminal-S1-Audio-V3`
 - **Library Source:** `OwO-Custom-Parts` (`100%` project-dedicated custom library; `0` generic/community parts)
 - **Governing Specs:** `ADR-0011` (`V3` Rear Audio & P0 Locks), `ADR-0012` (5-Pin Resistive `POGO_DOCK_ID`), `AGENTS.md` ECAD Rules 1–7, `firmware/components/owo_core/include/owo_pins.h`
@@ -8,10 +9,10 @@
 ## 1. Summary Metrics
 
 - **Modular Sheets:** `4` (`POWER_USB_HUB_AND_DOCK_IO`, `ESP32_S3_MCU_AND_USB_UART_BRIDGE`, `AMOLED_DISPLAY_AND_POWER_RAILS`, `REAR_AUDIO_AND_AMBIENT_RGB`)
-- **Placed Board Components (excl. schematic supply symbols):** `151`
+- **Placed Board Components (excl. schematic supply symbols):** `154`
 - **Unique BOM SKUs:** `40` (`100%` from `OwO-Custom-Parts.lbr`)
-- **Merged Electrical Nets:** `106` (`0` single-pin dangling nets)
-- **Unswitched `USB_HOST_5V_VBUS` Capacitance:** **`9.20 µF` nominal** (`≤ 10.0 µF` USB 2.0 §7.2.4.1 PASS)
+- **Merged Electrical Nets:** `107` (`0` single-pin dangling nets)
+- **Unswitched `USB_HOST_5V_VBUS` Capacitance:** **`9.20 µF` nominal** (`≤ 10.0 µF` USB 2.0 §7.2.4.1 **PASS**)
 
 ## 2. Unswitched `USB_HOST_5V_VBUS` Capacitance Audit (USB 2.0 §7.2.4.1)
 
@@ -41,6 +42,7 @@
 |---|---|---|
 | `GPIO0_BOOT_MODE_STRAPPING` | `ESP32_BOOT_MODE_GPIO0` | Locked to owo_pins.h / OwO-Custom-Parts |
 | `GPIO1_SPARE` | `POGO_DOCK_POWER_ENABLE` | ADR-0012 Port 4 TPS2553 EN (10k PD, high-Z at reset) |
+| `GPIO2_SPARE` | `POGO_DOCK_PORT4_OVERCURRENT_N` | ADR-0012 Port 4 TPS2553 active-LOW overcurrent fault sense (10k PU) |
 | `GPIO4_AMBIENT_RGB_DATA` | `AMBIENT_RGB_DATA_3V3` | Locked to owo_pins.h / OwO-Custom-Parts |
 | `GPIO5_POGO_DOCK_ID_ADC_SENSE` | `POGO_DOCK_ID_ADC` | Locked to owo_pins.h / OwO-Custom-Parts |
 | `GPIO6_AUDIO_I2S_BCLK` | `AUDIO_I2S_BIT_CLOCK` | Locked to owo_pins.h / OwO-Custom-Parts |
@@ -62,8 +64,7 @@
 | `GPIO38_AUDIO_POWER_ENABLE` | `AUDIO_POWER_ENABLE` | Locked to owo_pins.h / OwO-Custom-Parts |
 | `GPIO43_UART0_TRANSMIT_TXD0` | `ESP32_UART0_TX_MCU` | Locked to owo_pins.h / OwO-Custom-Parts |
 | `GPIO44_UART0_RECEIVE_RXD0` | `ESP32_UART0_RX_MCU` | Locked to owo_pins.h / OwO-Custom-Parts |
-| `DO_NOT_CONNECT_OCTAL_PSRAM_IO35..37` | **`NC` (unconnected)** | Strictly unconnected Octal PSRAM lock |
-| `GPIO3 / GPIO45 / GPIO46` | **`NC` (unconnected)** | Strapping pins kept floating |
+| `DO_NOT_CONNECT_OCTAL_PSRAM_IO35..37` / `GPIO3,45,46` | **`NC` (unconnected)** | Verified against parsed netlist |
 
 ## 4. `ADR-0012` 5-Pin Resistive `POGO_DOCK_ID` Safety Truth Table
 
@@ -72,7 +73,7 @@
 | Reset / Bootloader | Any | Ignored | `LOW` (`R22 = 10 kΩ` PD) | **`0.00 V` OFF** |
 | Undocked (Open) | `∞` | `3.30 V` (`> 2.8 V`) | `LOW` | **`0.00 V` OFF** |
 | Short / Paperclip / Bezel | `~0 Ω` | `0.00 V` (`< 0.5 V`) | `LOW` (Rejected) | **`0.00 V` OFF** |
-| Valid `OwO Pad` Docked | `10.0 kΩ` ±1% | `1.65 V` (`1.35–1.95 V`) | `HIGH` | **`+5.00 V` ON (`U6` `TPS2553`)** |
+| Valid `OwO Pad` Docked | `10.0 kΩ` ±1% | `1.65 V` (`1.35–1.95 V`) | `HIGH` (drops `LOW` if `GPIO2` `OCS_N4` asserts) | **`+5.00 V` ON (`U6` `TPS2553`)** |
 
 ## 5. Consolidated Bill of Materials (`OwO-Custom-Parts`)
 
@@ -81,12 +82,12 @@
 | 1 | `ABRACON_ABM8_24MHZ_CRYSTAL` | `Abracon LLC` | `ABM8-24.000MHZ-B2-T` | `Y1` |
 | 1 | `ANALOG_DEVICES_MAX98357A_CLASS_D_I2S_AMPLIFIER` | `Analog Devices` | `MAX98357AETE+T` | `U13` |
 | 3 | `BENCH_RECOVERY_TEST_PAD_DNP` | `PCB Feature` | `DNP_ENIG_TEST_PAD_1P6MM` | `TP1, TP2, TP3` |
-| 32 | `CAPACITOR_0603_100NF` | `Murata` | `GRM188R71E104KA01D` | `C1, C14, C15, C16, C17, C18, C19, C20, C22, C23, C24, C26, C27, C28, C3, C30, C33, C35, C39, C4, C41, C44, C45, C48, C49, C50, C51, C52, C53, C54, C55, C7` |
+| 34 | `CAPACITOR_0603_100NF` | `Murata` | `GRM188R71E104KA01D` | `C1, C11, C12, C14, C15, C16, C17, C18, C19, C20, C22, C23, C24, C26, C27, C28, C3, C30, C33, C35, C39, C4, C41, C44, C45, C48, C49, C50, C51, C52, C53, C54, C55, C7` |
 | 5 | `CAPACITOR_0603_10UF` | `Murata` | `GRM188R61A106ME69D` | `C25, C29, C38, C40, C43` |
-| 7 | `CAPACITOR_0603_1UF` | `Murata` | `GRM188R71E105KA12D` | `C10, C11, C12, C31, C32, C36, C42` |
+| 4 | `CAPACITOR_0603_1UF` | `Murata` | `GRM188R71E105KA12D` | `C10, C31, C36, C42` |
 | 2 | `CAPACITOR_0603_27PF` | `Murata` | `GRM1885C1H270JA01D` | `C8, C9` |
 | 2 | `CAPACITOR_0603_2UF2` | `Murata` | `GRM188R71C225KE15D` | `C34, C37` |
-| 2 | `CAPACITOR_0603_4UF7` | `Murata` | `GRM188R61A475KA73D` | `C13, C2` |
+| 3 | `CAPACITOR_0603_4UF7` | `Murata` | `GRM188R61A475KA73D` | `C13, C2, C32` |
 | 5 | `CAPACITOR_0805_22UF` | `Murata` | `GRM21BR61A226ME51L` | `C21, C46, C47, C5, C6` |
 | 1 | `ESP32_S3_WROOM_1_N16R8_MCU` | `Espressif Systems` | `ESP32-S3-WROOM-1-N16R8` | `U1` |
 | 2 | `GCT_USB4105_USB_C_RECEPTACLE` | `GCT (Global Connector Technology)` | `USB4105-GF-A` | `J1, J2` |
@@ -97,12 +98,12 @@
 | 4 | `MOUNTING_HOLE_M2_5_NPTH` | `PCB Feature` | `NPTH_MOUNTING_HOLE_M2_5` | `H1, H2, H3, H4` |
 | 2 | `ONSEMI_MMBT3904_NPN_TRANSISTOR` | `onsemi` | `MMBT3904LT1G` | `Q1, Q2` |
 | 6 | `OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED` | `Opsco Optoelectronics` | `SK6812MINI-E` | `D1, D2, D3, D4, D5, D6` |
-| 5 | `OPTICAL_FIDUCIAL_MARK_1MM` | `PCB Feature` | `OPTICAL_FIDUCIAL_1P0MM` | `FID1, FID2, FID3, FID4, FID5` |
+| 7 | `OPTICAL_FIDUCIAL_MARK_1MM` | `PCB Feature` | `OPTICAL_FIDUCIAL_1P0MM` | `FID1, FID2, FID3, FID4, FID5, FID6, FID7` |
 | 1 | `RESISTOR_0603_0R` | `Yageo` | `RC0603JR-070RL` | `R53` |
 | 10 | `RESISTOR_0603_100K` | `Yageo` | `RC0603FR-07100KL` | `R10, R11, R12, R13, R18, R3, R42, R44, R6, R7` |
-| 21 | `RESISTOR_0603_10K` | `Yageo` | `RC0603FR-0710KL` | `R14, R15, R16, R17, R22, R24, R25, R26, R27, R32, R40, R45, R46, R47, R48, R5, R50, R51, R52, R54, R8` |
+| 20 | `RESISTOR_0603_10K` | `Yageo` | `RC0603FR-0710KL` | `R14, R15, R16, R17, R22, R24, R25, R26, R27, R40, R45, R46, R47, R48, R5, R50, R51, R52, R54, R8` |
 | 1 | `RESISTOR_0603_12K` | `Yageo` | `RC0603FR-0712KL` | `R9` |
-| 2 | `RESISTOR_0603_1K0` | `Yageo` | `RC0603FR-071KL` | `R28, R29` |
+| 4 | `RESISTOR_0603_1K0` | `Yageo` | `RC0603FR-071KL` | `R28, R29, R32, R56` |
 | 2 | `RESISTOR_0603_200K` | `Yageo` | `RC0603FR-07200KL` | `R41, R43` |
 | 1 | `RESISTOR_0603_220R` | `Yageo` | `RC0603FR-07220RL` | `R55` |
 | 2 | `RESISTOR_0603_33K` | `Yageo` | `RC0603FR-0733KL` | `R30, R4` |
@@ -121,20 +122,17 @@
 
 ## 6. Live Autodesk Fusion Electronics Verification & Export Sign-Off
 
-- **Fusion Cloud Design:** `OwO/OwO Terminal/OwO-Terminal-S1-Audio-V3` (`v2`, saved & closed cleanly; `0` modified documents).
+- **Fusion Cloud Design:** `OwO/OwO Terminal/OwO-Terminal-S1-Audio-V3` (`v3`, saved & closed cleanly; `0` modified documents).
   - Project (`.fprj`): `urn:adsk.wipprod:dm.lineage:6ZOki17sS4G1x0UMPV0klQ`
   - Schematic (`.fsch`): `urn:adsk.wipprod:dm.lineage:_MOJNbJuQUqPNZ58SNCXKw`
   - Linked Board (`.fbrd`): `urn:adsk.wipprod:dm.lineage:FMNuCUaITJyM1yGM40f3Zg`
-  - Library Link (`OwO/Libraries/OwO-Custom-Parts`, `v1`): `urn:adsk.wipprod:fs.file:vf.BPbd_W_QQyeWmBQBh2PsoQ` (`100%` of `375` schematic instances — `151` board components + `224` supply symbols).
-- **Live Fusion `run_erc`:** **`0` ERC errors** (`0` 200-series errors; `0` overlap/short/dangling/close-wire warnings). `99` expected benign `code 104` warnings (`POWER pin <verbose_name> connected to <rail>`), caused strictly by `AGENTS.md` ECAD Rule 5 verbose power pin names (e.g., `POWER_INPUT_5V_VIN` -> `USB_HOST_5V_VBUS`, `GROUND_A1_B12` -> `GND`). Unused `CP2102N` (`U3`) modem inputs (`CTS`, `DSR`, `DCD`, internally weakly pulled up per datasheet Table 4.1) carry explicit Fusion `unconnectMarks`.
-- **Live Fusion `review_schematic`:** **`0` errors**, `5` intentional `unconnected_pin` warnings (`D6.DOUT` tail of RGB chain, `U1` 10 spare/strapping GPIOs, `U14.OVERCURRENT_FAULT_N`, `U2` `PRTPWR2/3/4` where Port 4 is `GPIO1`-gated per `ADR-0012`, `U3` 10 unused modem/GPIO pins), `2` info (`missing_jlc_code` — PCBWay Tier-1 Mouser/DigiKey BOM; `stray_wire` on Fusion's internal `NOT-CONNECTED-PINS` marker net).
-- **1:1 Netlist & Board Parity:** Fusion-exported `.sch` and linked `.brd` match canonical `OwO-Terminal-S1-Audio-V3.sch` 100% (`151` board elements, `106` merged signals/nets).
-- **Local Committed Fusion Outputs:**
-  - [`OwO-Terminal-S1-Audio-V3.fsch`](./OwO-Terminal-S1-Audio-V3.fsch), [`OwO-Terminal-S1-Audio-V3.fbrd`](./OwO-Terminal-S1-Audio-V3.fbrd), [`OwO-Terminal-S1-Audio-V3.fprj`](./OwO-Terminal-S1-Audio-V3.fprj) — native Fusion v2 document archives pulled from Fusion's local synchronized cache (`DataFile.download` rejects native Fusion formats by API design).
-  - [`OwO-Terminal-S1-Audio-V3.brd`](./OwO-Terminal-S1-Audio-V3.brd), [`OwO-Terminal-S1-Audio-V3.pdf`](./OwO-Terminal-S1-Audio-V3.pdf) (`4` landscape sheets), [`OwO-Terminal-S1-Audio-V3-bom.csv`](./OwO-Terminal-S1-Audio-V3-bom.csv) — exported via Fusion `exportManager` / live `adsk.electron`.
-  - Note: `OwO/Libraries/OwO-Custom-Parts` native `.flbr` archive is confirmed present in Fusion's local cache (`33,257` bytes) for follow-up export outside `#23` scope.
+  - Library Link (`OwO/Libraries/OwO-Custom-Parts`, `v1`): `urn:adsk.wipprod:fs.file:vf.BPbd_W_QQyeWmBQBh2PsoQ` (`100%` of `378` schematic instances — `154` board components + `224` supply symbols).
+- **Live Fusion `run_erc`:** **`0` ERC errors** (`0` 200-series errors; `0` overlap/short/dangling/close-wire warnings); `99` expected benign `code 104` warnings (`POWER pin <verbose_name> connected to <rail>` under `AGENTS.md` ECAD Rule 5). Unused `CP2102N` (`U3`) modem inputs (`CTS`, `DSR`, `DCD`) carry explicit Fusion `unconnectMarks`.
+- **Live Fusion `review_schematic`:** **`0` errors**, `5` intentional `unconnected_pin` warnings, `2` info (`missing_jlc_code` + `NOT-CONNECTED-PINS` marker net).
+- **1:1 Netlist Parity:** Fusion-exported `.sch` matches canonical `OwO-Terminal-S1-Audio-V3.sch` 100% (`154` board parts, `107` merged nets).
+- **Local Committed Fusion Outputs:** [`OwO-Terminal-S1-Audio-V3.fsch`](./OwO-Terminal-S1-Audio-V3.fsch), [`OwO-Terminal-S1-Audio-V3.fbrd`](./OwO-Terminal-S1-Audio-V3.fbrd), [`OwO-Terminal-S1-Audio-V3.fprj`](./OwO-Terminal-S1-Audio-V3.fprj), [`OwO-Terminal-S1-Audio-V3.pdf`](./OwO-Terminal-S1-Audio-V3.pdf) (`4` landscape sheets), [`OwO-Terminal-S1-Audio-V3-bom.csv`](./OwO-Terminal-S1-Audio-V3-bom.csv), and [`fusion-signoff.json`](./fusion-signoff.json). (`OwO/Libraries/OwO-Custom-Parts` native `.flbr` archive is confirmed available in Fusion's local cache for follow-up export outside `#23`.)
 
 ## 7. Open Manufacturing Dry-Fit Gate & Logged Decisions
 
 - **`Hirose FH35C-45S-0.3SHW(50)` (`J4`):** Physical Pin-1 orientation against bare `BOE B024JMV-N50-6DP0` / `American Bright AB-J240-A800R` AMOLED FPC remains gated by `#22` physical sample dry-fit prior to `#7` PCBWay Gerber freeze.
-- **Logged `RULE-011` Call (`GPIO1`):** `ADR-0012` `POGO_DOCK_POWER_ENABLE` is assigned to clean non-strapping, non-PSRAM, non-JTAG `ESP32-S3` `GPIO1` (`GPIO1_SPARE`, high-Z at reset, `R22 = 10 kΩ` pull-down). Updating `firmware/components/owo_core/include/owo_pins.h` for `ADR-0012` is logged as a follow-up finding outside `#23`.
+- **Logged `RULE-011` Calls (`GPIO1` & `GPIO2`):** `ADR-0012` `POGO_DOCK_POWER_ENABLE` is assigned to clean non-strapping, non-PSRAM, non-JTAG `ESP32-S3` `GPIO1` (`GPIO1_SPARE`, high-Z at reset, `R22 = 10 kΩ` pull-down) and `POGO_DOCK_PORT4_OVERCURRENT_N` is routed to `GPIO2` (`GPIO2_SPARE`, `R17 = 10 kΩ` pull-up) so firmware immediately shuts off Port 4 on overcurrent. Updating `firmware/components/owo_core/include/owo_pins.h` for `ADR-0012` is logged as a follow-up finding outside `#23`.

@@ -1,0 +1,19 @@
+{
+  "fusion_design": "OwO/OwO Terminal/OwO-Terminal-S1-Audio-V3",
+  "fusion_version": 3,
+  "fprj_urn": "urn:adsk.wipprod:dm.lineage:6ZOki17sS4G1x0UMPV0klQ",
+  "fsch_urn": "urn:adsk.wipprod:dm.lineage:_MOJNbJuQUqPNZ58SNCXKw",
+  "fbrd_urn": "urn:adsk.wipprod:dm.lineage:FMNuCUaITJyM1yGM40f3Zg",
+  "library_urn": "urn:adsk.wipprod:fs.file:vf.BPbd_W_QQyeWmBQBh2PsoQ",
+  "schematic_sha256": "9717505569e3e7571247f771cf26e7cc025052a39e127e0dd136c319aaed2cab",
+  "board_parts": 154,
+  "supply_parts": 224,
+  "total_instances": 378,
+  "unique_skus": 40,
+  "merged_nets": 107,
+  "erc_errors": 0,
+  "erc_code_104_warnings": 99,
+  "review_errors": 0,
+  "review_warnings": 5,
+  "review_info": 2
+}

@@ -1,41 +1,39 @@
-"""Automated electrical, BOM, pinout, and ECAD-rule verification suite for OwO Terminal S1-Audio (V3).
+"""Automated electrical, BOM, pinout, geometry, and Fusion-export verification suite for OwO Terminal S1-Audio (V3).
 
-Validates hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3.sch against:
-  - EAGLE 9.6.2 XML structure (xmllint --noout)
+Validates hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3.sch and live Fusion exports against:
+  - EAGLE 9.6.2 XML well-formedness (xmllint --noout)
   - AGENTS.md ECAD Rules 1-7 (library purity, local decoupling, <=10 uF unswitched VBUS,
     verbose plain-English net naming, datasheet reference circuits, passive BOM consolidation)
   - firmware/components/owo_core/include/owo_pins.h (100% ESP32-S3 GPIO lock + GPIO35-37 NC)
-  - ADR-0011 (V3 rear audio MAX98357A + 3rd TPS2553 + 2x 22 uF + JST SM02B-GHS-TB)
+  - ADR-0011 (V3 rear audio MAX98357A + 3rd TPS2553 + 2x 22 uF + JST SM02B-GHS-TB + SD_MODE protection)
   - ADR-0012 (5-pin Mill-Max 829-22-005 resistive POGO_DOCK_ID, zero Hall sensor, 2x MMBT3904)
+  - Espressif DevKitC CP2102N dual-MMBT3904 auto-reset 4-state truth table
+  - Live Fusion native archives (.fsch/.fbrd/.fprj), 4-sheet PDF, BOM CSV, and SHA-256 sign-off
 """
 
 from __future__ import annotations
 
 import csv
+import hashlib
+import json
 import pathlib
 import re
 import subprocess
+import sys
 import unittest
 import xml.etree.ElementTree as ET
 import zipfile
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from generate_terminal_schematic import CAPACITOR_MICROFARAD_BY_DEVICESET, rotate_xy
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
+
+REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCHEMATIC_PATH = pathlib.Path(__file__).resolve().parent / "OwO-Terminal-S1-Audio-V3.sch"
-LIBRARY_PATH = REPO_ROOT / "hardware" / "ecad" / "libraries" / "OwO-Custom-Parts.lbr"
-OWO_PINS_H_PATH = REPO_ROOT / "firmware" / "components" / "owo_core" / "include" / "owo_pins.h"
+LIBRARY_PATH = REPOSITORY_ROOT / "hardware" / "ecad" / "libraries" / "OwO-Custom-Parts.lbr"
+OWO_PINS_HEADER_PATH = REPOSITORY_ROOT / "firmware" / "components" / "owo_core" / "include" / "owo_pins.h"
 REPORT_PATH = pathlib.Path(__file__).resolve().parent / "schematic-verification-report.md"
-
-CONSOLIDATED_CAPACITOR_UF = {
-    "CAPACITOR_0603_15PF": 0.000015,
-    "CAPACITOR_0603_27PF": 0.000027,
-    "CAPACITOR_0603_100NF": 0.1,
-    "CAPACITOR_0603_1UF": 1.0,
-    "CAPACITOR_0603_2UF2": 2.2,
-    "CAPACITOR_0603_4UF7": 4.7,
-    "CAPACITOR_0603_10UF": 10.0,
-    "CAPACITOR_0805_22UF": 22.0,
-}
+FUSION_SIGNOFF_PATH = pathlib.Path(__file__).resolve().parent / "fusion-signoff.json"
 
 CONSOLIDATED_RESISTOR_DEVICESETS = {
     "RESISTOR_0603_0R",
@@ -69,16 +67,18 @@ FORBIDDEN_CRYPTIC_NET_TOKENS = {
     "RGB_DIN",
     "TP_IO0",
     "DOCK_DET_N",
+    "DISPLAY_PMIC_FLYING_CAP_POS",
+    "DISPLAY_PMIC_FLYING_CAP_NEG",
 }
 
 
 def parse_owo_pins_v3() -> dict[str, int]:
     """Parse active CONFIG_OWO_BOARD_TERMINAL_V3 and shared GPIO macros from owo_pins.h."""
-    text = OWO_PINS_H_PATH.read_text(encoding="utf-8")
+    text = OWO_PINS_HEADER_PATH.read_text(encoding="utf-8")
     in_v3_block = False
     in_shared_block = False
     pins: dict[str, int] = {}
-    macro_re = re.compile(r"^#define\s+(OWO_PIN_[A-Z0-9_]+)\s+(\d+)\b")
+    macro_pattern = re.compile(r"^#define\s+(OWO_PIN_[A-Z0-9_]+)\s+(\d+)\b")
 
     for line in text.splitlines():
         stripped = line.strip()
@@ -92,7 +92,7 @@ def parse_owo_pins_v3() -> dict[str, int]:
         if in_shared_block and stripped.startswith("_Static_assert"):
             break
         if in_v3_block or in_shared_block:
-            match = macro_re.match(stripped)
+            match = macro_pattern.match(stripped)
             if match:
                 pins[match.group(1)] = int(match.group(2))
     return pins
@@ -102,47 +102,45 @@ def load_schematic_model() -> tuple[ET.Element, dict[str, ET.Element], dict[str,
     """Parse schematic XML into root, parts-by-name, and merged net->[(part, pin)] map."""
     tree = ET.parse(SCHEMATIC_PATH)
     root = tree.getroot()
-    parts: dict[str, ET.Element] = {}
-    for part in root.findall("./drawing/schematic/parts/part"):
-        parts[part.attrib["name"]] = part
+    parts = {part.attrib["name"]: part for part in root.findall("./drawing/schematic/parts/part")}
 
     nets: dict[str, list[tuple[str, str]]] = {}
     for sheet in root.findall("./drawing/schematic/sheets/sheet"):
         for net in sheet.findall("./nets/net"):
-            net_name = net.attrib["name"]
-            conns = nets.setdefault(net_name, [])
-            for seg in net.findall("./segment"):
-                for pinref in seg.findall("./pinref"):
-                    conns.append((pinref.attrib["part"], pinref.attrib["pin"]))
+            connections = nets.setdefault(net.attrib["name"], [])
+            for segment in net.findall("./segment"):
+                for pinref in segment.findall("./pinref"):
+                    connections.append((pinref.attrib["part"], pinref.attrib["pin"]))
     return root, parts, nets
 
 
 def pin_to_net_map(nets: dict[str, list[tuple[str, str]]]) -> dict[tuple[str, str], str]:
-    """Invert net map to (part, pin) -> net_name."""
+    """Invert net map to (part, pin) -> net_name, failing loudly on double-wired pins."""
     mapping: dict[tuple[str, str], str] = {}
-    for net_name, conns in nets.items():
-        for part_name, pin_name in conns:
-            mapping[(part_name, pin_name)] = net_name
+    for net_name, connections in nets.items():
+        for part_name, pin_name in connections:
+            key = (part_name, pin_name)
+            if key in mapping and mapping[key] != net_name:
+                raise AssertionError(
+                    f"Pin {part_name}.{pin_name} is wired to two distinct nets: {mapping[key]} and {net_name}"
+                )
+            mapping[key] = net_name
     return mapping
 
 
 def load_library_symbols() -> dict[str, dict[str, dict[str, str]]]:
     """Load symbol pin metadata from OwO-Custom-Parts.lbr keyed by deviceset name."""
-    tree = ET.parse(LIBRARY_PATH)
-    root = tree.getroot()
+    root = ET.parse(LIBRARY_PATH).getroot()
     symbols: dict[str, dict[str, dict[str, str]]] = {}
-    for sym in root.findall("./drawing/library/symbols/symbol"):
-        pin_map: dict[str, dict[str, str]] = {}
-        for pin in sym.findall("./pin"):
-            pin_map[pin.attrib["name"]] = dict(pin.attrib)
-        symbols[sym.attrib["name"]] = pin_map
+    for symbol in root.findall("./drawing/library/symbols/symbol"):
+        symbols[symbol.attrib["name"]] = {pin.attrib["name"]: dict(pin.attrib) for pin in symbol.findall("./pin")}
 
-    ds_pins: dict[str, dict[str, dict[str, str]]] = {}
-    for ds in root.findall("./drawing/library/devicesets/deviceset"):
-        gate = ds.find("./gates/gate")
+    deviceset_pins: dict[str, dict[str, dict[str, str]]] = {}
+    for deviceset in root.findall("./drawing/library/devicesets/deviceset"):
+        gate = deviceset.find("./gates/gate")
         if gate is not None:
-            ds_pins[ds.attrib["name"]] = symbols[gate.attrib["symbol"]]
-    return ds_pins
+            deviceset_pins[deviceset.attrib["name"]] = symbols[gate.attrib["symbol"]]
+    return deviceset_pins
 
 
 class TestOwOTerminalV3Schematic(unittest.TestCase):
@@ -154,33 +152,38 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
             raise AssertionError(f"Schematic file does not exist: {SCHEMATIC_PATH}")
         cls.root, cls.parts, cls.nets = load_schematic_model()
         cls.pin_net = pin_to_net_map(cls.nets)
-        cls.lib_ds_pins = load_library_symbols()
+        cls.library_deviceset_pins = load_library_symbols()
+
+    def _single_part_of_deviceset(self, deviceset: str) -> str:
+        matches = [name for name, element in self.parts.items() if element.attrib["deviceset"] == deviceset]
+        self.assertEqual(len(matches), 1, f"Expected exactly 1 part of deviceset {deviceset}, found {matches}")
+        return matches[0]
 
     def test_01_xmllint_well_formed_and_four_modular_sheets(self) -> None:
-        proc = subprocess.run(
+        result = subprocess.run(
             ["xmllint", "--noout", str(SCHEMATIC_PATH)],
             capture_output=True,
             text=True,
             check=False,
         )
-        self.assertEqual(proc.returncode, 0, f"xmllint failed: {proc.stderr}")
+        self.assertEqual(result.returncode, 0, f"xmllint failed: {result.stderr}")
 
         sheets = self.root.findall("./drawing/schematic/sheets/sheet")
         self.assertEqual(len(sheets), 4, "Schematic must contain exactly 4 modular sheets")
-        descs = [s.findtext("description", "") for s in sheets]
+        descriptions = [sheet.findtext("description", "") for sheet in sheets]
         expected_tokens = [
             "POWER_USB_HUB_AND_DOCK_IO",
             "ESP32_S3_MCU_AND_USB_UART_BRIDGE",
             "AMOLED_DISPLAY_AND_POWER_RAILS",
             "REAR_AUDIO_AND_AMBIENT_RGB",
         ]
-        for expected, actual in zip(expected_tokens, descs):
+        for expected, actual in zip(expected_tokens, descriptions):
             self.assertIn(expected, actual)
 
     def test_02_100_percent_custom_library_purity(self) -> None:
-        libs = self.root.findall("./drawing/schematic/libraries/library")
-        self.assertEqual(len(libs), 1)
-        self.assertEqual(libs[0].attrib["name"], "OwO-Custom-Parts")
+        libraries = self.root.findall("./drawing/schematic/libraries/library")
+        self.assertEqual(len(libraries), 1)
+        self.assertEqual(libraries[0].attrib["name"], "OwO-Custom-Parts")
 
         for part_name, part in self.parts.items():
             self.assertEqual(
@@ -188,24 +191,24 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
                 "OwO-Custom-Parts",
                 f"Part {part_name} references non-project library {part.attrib.get('library')}",
             )
-            ds = part.attrib["deviceset"]
+            deviceset = part.attrib["deviceset"]
             self.assertIn(
-                ds,
-                self.lib_ds_pins,
-                f"Part {part_name} uses deviceset {ds} not present in OwO-Custom-Parts.lbr",
+                deviceset,
+                self.library_deviceset_pins,
+                f"Part {part_name} uses deviceset {deviceset} not present in OwO-Custom-Parts.lbr",
             )
 
     def test_03_all_pinrefs_exist_in_library_and_have_valid_segments(self) -> None:
-        for net_name, conns in self.nets.items():
-            for part_name, pin_name in conns:
+        for net_name, connections in self.nets.items():
+            for part_name, pin_name in connections:
                 self.assertIn(part_name, self.parts, f"Net {net_name} references unknown part {part_name}")
-                ds = self.parts[part_name].attrib["deviceset"]
+                deviceset = self.parts[part_name].attrib["deviceset"]
                 self.assertIn(
                     pin_name,
-                    self.lib_ds_pins[ds],
-                    f"Net {net_name} references unknown pin {pin_name} on {part_name} ({ds})",
+                    self.library_deviceset_pins[deviceset],
+                    f"Net {net_name} references unknown pin {pin_name} on {part_name} ({deviceset})",
                 )
-                direction = self.lib_ds_pins[ds][pin_name].get("direction", "io")
+                direction = self.library_deviceset_pins[deviceset][pin_name].get("direction", "io")
                 self.assertNotEqual(
                     direction,
                     "nc",
@@ -214,18 +217,17 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
 
     def test_04_every_power_pin_connected_and_decoupled(self) -> None:
         for part_name, part in self.parts.items():
-            ds = part.attrib["deviceset"]
-            if ds.startswith("SUPPLY_"):
+            deviceset = part.attrib["deviceset"]
+            if deviceset.startswith("SUPPLY_"):
                 continue
-            for pin_name, pin_meta in self.lib_ds_pins[ds].items():
+            for pin_name, pin_meta in self.library_deviceset_pins[deviceset].items():
                 if pin_meta.get("direction") == "pwr":
                     self.assertIn(
                         (part_name, pin_name),
                         self.pin_net,
-                        f"Power pin {part_name}.{pin_name} ({ds}) is unconnected",
+                        f"Power pin {part_name}.{pin_name} ({deviceset}) is unconnected",
                     )
 
-        # Every power supply rail (except GND) must have at least one decoupling capacitor to GND
         power_rails = {
             "USB_HOST_5V_VBUS",
             "SYSTEM_3V3",
@@ -237,36 +239,34 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
             "AUDIO_AMPLIFIER_5V",
         }
         for rail in power_rails:
-            caps_on_rail = self._capacitors_between(rail, "GND")
+            capacitors_on_rail = self._capacitors_between(rail, "GND")
             self.assertGreaterEqual(
-                len(caps_on_rail),
+                len(capacitors_on_rail),
                 2,
-                f"Power rail {rail} must have local bulk + HF decoupling caps to GND, found {caps_on_rail}",
+                f"Power rail {rail} must have local bulk + HF decoupling caps to GND, found {capacitors_on_rail}",
             )
 
     def test_05_unswitched_usb_vbus_capacitance_strictly_le_10uf(self) -> None:
-        caps = self._capacitors_between("USB_HOST_5V_VBUS", "GND")
-        total_uf = sum(CONSOLIDATED_CAPACITOR_UF[self.parts[c].attrib["deviceset"]] for c in caps)
-        self.assertGreaterEqual(total_uf, 1.0, "USB 2.0 requires >= 1.0 uF on VBUS")
-        self.assertLessEqual(
-            total_uf,
-            10.0,
-            f"USB 2.0 §7.2.4.1 violation: unswitched USB_HOST_5V_VBUS capacitance is {total_uf:.2f} uF (> 10.0 uF)",
+        capacitors = self._capacitors_between("USB_HOST_5V_VBUS", "GND")
+        total_microfarads = sum(
+            CAPACITOR_MICROFARAD_BY_DEVICESET[self.parts[cap].attrib["deviceset"]] for cap in capacitors
         )
-        # Ensure zero 22 uF caps sit directly on unswitched USB_HOST_5V_VBUS
-        for cap_name in caps:
+        self.assertGreaterEqual(total_microfarads, 1.0, "USB 2.0 requires >= 1.0 uF on VBUS")
+        self.assertLessEqual(
+            total_microfarads,
+            10.0,
+            f"USB 2.0 §7.2.4.1 violation: unswitched USB_HOST_5V_VBUS capacitance is {total_microfarads:.2f} uF (> 10.0 uF)",
+        )
+        for capacitor_name in capacitors:
             self.assertNotEqual(
-                self.parts[cap_name].attrib["deviceset"],
+                self.parts[capacitor_name].attrib["deviceset"],
                 "CAPACITOR_0805_22UF",
-                f"22 uF capacitor {cap_name} must sit behind a soft-start switch or buck, not unswitched VBUS",
+                f"22 uF capacitor {capacitor_name} must sit behind a soft-start switch or buck, not unswitched VBUS",
             )
 
     def test_06_esp32_s3_gpios_match_owo_pins_h_and_gpio35_37_strictly_nc(self) -> None:
-        esp_parts = [p for p, el in self.parts.items() if el.attrib["deviceset"] == "ESP32_S3_WROOM_1_N16R8_MCU"]
-        self.assertEqual(len(esp_parts), 1)
-        esp = esp_parts[0]
+        esp32_refdes = self._single_part_of_deviceset("ESP32_S3_WROOM_1_N16R8_MCU")
 
-        # Strictly NC: Octal PSRAM GPIO35-37 and strapping pins GPIO3, GPIO45, GPIO46
         for forbidden_pin in [
             "DO_NOT_CONNECT_OCTAL_PSRAM_IO35",
             "DO_NOT_CONNECT_OCTAL_PSRAM_IO36",
@@ -276,14 +276,13 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
             "GPIO46_STRAPPING_BOOT_LOG",
         ]:
             self.assertNotIn(
-                (esp, forbidden_pin),
+                (esp32_refdes, forbidden_pin),
                 self.pin_net,
                 f"Forbidden/strapping ESP32-S3 pin {forbidden_pin} must stay strictly unconnected",
             )
 
-        # Match every active macro in firmware/components/owo_core/include/owo_pins.h
-        fw_pins = parse_owo_pins_v3()
-        expected_pin_to_fw_macro = {
+        firmware_pins = parse_owo_pins_v3()
+        expected_pin_to_firmware_macro = {
             "GPIO10_DISPLAY_QSPI_CHIP_SELECT_N": ("OWO_PIN_DISP_CS", 10),
             "GPIO12_DISPLAY_QSPI_CLOCK": ("OWO_PIN_DISP_CLK", 12),
             "GPIO11_DISPLAY_QSPI_DATA0": ("OWO_PIN_DISP_D0", 11),
@@ -306,46 +305,51 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
             "GPIO43_UART0_TRANSMIT_TXD0": ("OWO_PIN_UART0_TX", 43),
             "GPIO44_UART0_RECEIVE_RXD0": ("OWO_PIN_UART0_RX", 44),
         }
-        for sym_pin, (macro_name, expected_gpio) in expected_pin_to_fw_macro.items():
-            self.assertEqual(
-                fw_pins.get(macro_name),
-                expected_gpio,
-                f"owo_pins.h drift detected for {macro_name}",
-            )
+        for symbol_pin, (macro_name, expected_gpio) in expected_pin_to_firmware_macro.items():
+            self.assertEqual(firmware_pins.get(macro_name), expected_gpio, f"owo_pins.h drift detected for {macro_name}")
             self.assertIn(
-                (esp, sym_pin),
+                (esp32_refdes, symbol_pin),
                 self.pin_net,
-                f"ESP32-S3 pin {sym_pin} ({macro_name}={expected_gpio}) must be connected in schematic",
+                f"ESP32-S3 pin {symbol_pin} ({macro_name}={expected_gpio}) must be connected in schematic",
             )
 
-        # ADR-0012 POGO_DOCK_POWER_ENABLE on clean spare GPIO1
         self.assertEqual(
-            self.pin_net.get((esp, "GPIO1_SPARE")),
+            self.pin_net.get((esp32_refdes, "GPIO1_SPARE")),
             "POGO_DOCK_POWER_ENABLE",
             "ADR-0012 POGO_DOCK_POWER_ENABLE must be driven by ESP32-S3 GPIO1_SPARE",
         )
+        self.assertEqual(
+            self.pin_net.get((esp32_refdes, "GPIO2_SPARE")),
+            "POGO_DOCK_PORT4_OVERCURRENT_N",
+            "Port 4 TPS2553 active-LOW overcurrent fault must be monitored by ESP32-S3 GPIO2_SPARE",
+        )
 
     def test_07_adr0012_5pin_pogo_dock_and_zero_hall_sensor(self) -> None:
-        # Zero DRV5032 Hall sensors and exactly 2x MMBT3904LT1G (auto-reset pair only)
-        all_ds = [el.attrib["deviceset"] for el in self.parts.values()]
-        for ds in all_ds:
-            self.assertNotIn("DRV5032", ds)
-            self.assertNotIn("HALL", ds)
+        all_devicesets = [element.attrib["deviceset"] for element in self.parts.values()]
+        for deviceset in all_devicesets:
+            self.assertNotIn("DRV5032", deviceset)
+            self.assertNotIn("HALL", deviceset)
         self.assertEqual(
-            all_ds.count("ONSEMI_MMBT3904_NPN_TRANSISTOR"),
+            all_devicesets.count("ONSEMI_MMBT3904_NPN_TRANSISTOR"),
             2,
             "ADR-0012 mandates exactly 2x MMBT3904LT1G (ESP32 auto-reset only, zero 3rd Hall inverter)",
         )
 
-        # 5-pin Mill-Max 829-22-005-20-001101 wiring
-        pogo_parts = [p for p, el in self.parts.items() if el.attrib["deviceset"] == "MILL_MAX_829_5PIN_SPRING_POGO_HEADER"]
-        self.assertEqual(len(pogo_parts), 1)
-        pogo = pogo_parts[0]
-        self.assertEqual(self.pin_net[(pogo, "PIN1_POWER_5V_VBUS")], "POGO_DOCK_PORT4_5V_VBUS")
-        self.assertEqual(self.pin_net[(pogo, "PIN4_GROUND")], "GND")
-        raw_id_net = self.pin_net[(pogo, "PIN5_POGO_DOCK_ID")]
+        pogo_refdes = self._single_part_of_deviceset("MILL_MAX_829_5PIN_SPRING_POGO_HEADER")
+        self.assertEqual(self.pin_net[(pogo_refdes, "PIN1_POWER_5V_VBUS")], "POGO_DOCK_PORT4_5V_VBUS")
+        self.assertEqual(self.pin_net[(pogo_refdes, "PIN4_GROUND")], "GND")
+        self.assertEqual(self.pin_net[(pogo_refdes, "PIN2_USB_D_MINUS")], "POGO_DOCK_CONNECTOR_D_NEGATIVE")
+        self.assertEqual(self.pin_net[(pogo_refdes, "PIN3_USB_D_PLUS")], "POGO_DOCK_CONNECTOR_D_POSITIVE")
+        raw_id_net = self.pin_net[(pogo_refdes, "PIN5_POGO_DOCK_ID")]
 
-        # 10k pull-up on raw Pin 5 to SYSTEM_3V3, 10k series to POGO_DOCK_ID_ADC, 100nF RC cap to GND
+        # Verify Port 4 TPS2553 enable & USBLC6 ESD pass-through to USB2514B Port 4
+        self.assertEqual(self.pin_net[("U6", "ENABLE_ACTIVE_HIGH")], "POGO_DOCK_POWER_ENABLE")
+        self.assertEqual(self.pin_net[("U6", "OVERCURRENT_FAULT_N")], "POGO_DOCK_PORT4_OVERCURRENT_N")
+        self.assertEqual(self.pin_net[("U12", "DATA_LINE_1_CONNECTOR_SIDE")], "POGO_DOCK_CONNECTOR_D_POSITIVE")
+        self.assertEqual(self.pin_net[("U12", "DATA_LINE_2_CONNECTOR_SIDE")], "POGO_DOCK_CONNECTOR_D_NEGATIVE")
+        self.assertEqual(self.pin_net[("U12", "DATA_LINE_1_CONTROLLER_SIDE")], "USB_PORT4_POGO_HUB_D_POSITIVE")
+        self.assertEqual(self.pin_net[("U12", "DATA_LINE_2_CONTROLLER_SIDE")], "USB_PORT4_POGO_HUB_D_NEGATIVE")
+
         self.assertTrue(
             self._has_resistor_between(raw_id_net, "SYSTEM_3V3", "RESISTOR_0603_10K"),
             "ADR-0012 requires 10 kOhm pull-up from Pin 5 POGO_DOCK_ID to SYSTEM_3V3",
@@ -354,8 +358,9 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
             self._has_resistor_between(raw_id_net, "POGO_DOCK_ID_ADC", "RESISTOR_0603_10K"),
             "ADR-0012 requires 10 kOhm series resistor from Pin 5 POGO_DOCK_ID to POGO_DOCK_ID_ADC",
         )
-        self.assertTrue(
-            len(self._capacitors_between("POGO_DOCK_ID_ADC", "GND", "CAPACITOR_0603_100NF")) >= 1,
+        self.assertGreaterEqual(
+            len(self._capacitors_between("POGO_DOCK_ID_ADC", "GND", "CAPACITOR_0603_100NF")),
+            1,
             "ADR-0012 requires 100 nF RC filter cap on POGO_DOCK_ID_ADC to GND",
         )
         self.assertTrue(
@@ -364,20 +369,18 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
         )
 
     def test_08_adr0011_v3_rear_audio_chain_and_soft_start(self) -> None:
-        all_ds = [el.attrib["deviceset"] for el in self.parts.values()]
-        self.assertEqual(all_ds.count("TI_TPS2553_CURRENT_LIMITED_POWER_SWITCH"), 3)
-        self.assertEqual(all_ds.count("ANALOG_DEVICES_MAX98357A_CLASS_D_I2S_AMPLIFIER"), 1)
-        self.assertEqual(all_ds.count("JST_SM02B_GHS_TB_SPEAKER_HEADER"), 1)
+        all_devicesets = [element.attrib["deviceset"] for element in self.parts.values()]
+        self.assertEqual(all_devicesets.count("TI_TPS2553_CURRENT_LIMITED_POWER_SWITCH"), 3)
+        self.assertEqual(all_devicesets.count("ANALOG_DEVICES_MAX98357A_CLASS_D_I2S_AMPLIFIER"), 1)
+        self.assertEqual(all_devicesets.count("JST_SM02B_GHS_TB_SPEAKER_HEADER"), 1)
 
-        # 2x 22 uF 0805 + >=1x 100 nF on AUDIO_AMPLIFIER_5V behind 3rd TPS2553
         audio_22uf = self._capacitors_between("AUDIO_AMPLIFIER_5V", "GND", "CAPACITOR_0805_22UF")
         self.assertEqual(len(audio_22uf), 2, "ADR-0011 requires 2x 22 uF 0805 MLCCs on AUDIO_AMPLIFIER_5V")
         audio_100nf = self._capacitors_between("AUDIO_AMPLIFIER_5V", "GND", "CAPACITOR_0603_100NF")
         self.assertGreaterEqual(len(audio_100nf), 1)
 
-        # 0 Ohm R_GAIN strap to AUDIO_AMPLIFIER_5V (6 dB = 1.61 W, 0% clip)
-        amp = [p for p, el in self.parts.items() if el.attrib["deviceset"] == "ANALOG_DEVICES_MAX98357A_CLASS_D_I2S_AMPLIFIER"][0]
-        gain_net = self.pin_net[(amp, "GAIN_AND_TDM_SLOT_SELECT")]
+        amplifier_refdes = self._single_part_of_deviceset("ANALOG_DEVICES_MAX98357A_CLASS_D_I2S_AMPLIFIER")
+        gain_net = self.pin_net[(amplifier_refdes, "GAIN_AND_TDM_SLOT_SELECT")]
         self.assertTrue(
             self._has_resistor_between(gain_net, "AUDIO_AMPLIFIER_5V", "RESISTOR_0603_0R"),
             "MAX98357A GAIN must strap via 0 Ohm resistor to AUDIO_AMPLIFIER_5V for 6 dB gain",
@@ -386,16 +389,34 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
             self._has_resistor_between("AUDIO_POWER_ENABLE", "GND", "RESISTOR_0603_10K"),
             "AUDIO_POWER_ENABLE requires 10 kOhm pull-down to GND",
         )
+        # Series 1.0 kOhm protects SD_MODE (VDD+0.3V abs-max) when U14 audio rail is off + 10 kOhm boot-mute PD.
+        sd_mode_pin_net = self.pin_net[(amplifier_refdes, "SHUTDOWN_AND_CHANNEL_SD_MODE")]
         self.assertTrue(
-            self._has_resistor_between("AUDIO_AMPLIFIER_SD_MODE", "GND", "RESISTOR_0603_10K"),
-            "AUDIO_AMPLIFIER_SD_MODE requires 10 kOhm pull-down to GND for boot mute",
+            self._has_resistor_between("AUDIO_AMPLIFIER_SD_MODE", sd_mode_pin_net, "RESISTOR_0603_1K0"),
+            "MAX98357A SD_MODE requires 1.0 kOhm series protection resistor from ESP32-S3 GPIO16",
+        )
+        self.assertTrue(
+            self._has_resistor_between(sd_mode_pin_net, "GND", "RESISTOR_0603_10K"),
+            "MAX98357A SD_MODE pin requires 10 kOhm pull-down to GND for boot mute",
         )
 
-    def test_09_datasheet_p0_traps_usb_hub_cp2102n_display_and_rgb(self) -> None:
-        # USB2514B straps, 27 pF C0G crystal caps, 12k RBIAS, 4x 10k OCS_N, TEST->GND
-        hub = [p for p, el in self.parts.items() if el.attrib["deviceset"] == "MICROCHIP_USB2514B_FOUR_PORT_USB2_HUB"][0]
-        self.assertEqual(self.pin_net[(hub, "FACTORY_TEST_TIE_TO_GROUND")], "GND")
-        self.assertTrue(self._has_resistor_between(self.pin_net[(hub, "TRANSCEIVER_BIAS_RESISTOR_RBIAS")], "GND", "RESISTOR_0603_12K"))
+    def test_09_datasheet_p0_traps_usb_hub_cp2102n_auto_reset_display_and_rgb(self) -> None:
+        hub_refdes = self._single_part_of_deviceset("MICROCHIP_USB2514B_FOUR_PORT_USB2_HUB")
+        self.assertEqual(self.pin_net[(hub_refdes, "FACTORY_TEST_TIE_TO_GROUND")], "GND")
+        self.assertTrue(
+            self._has_resistor_between(self.pin_net[(hub_refdes, "TRANSCEIVER_BIAS_RESISTOR_RBIAS")], "GND", "RESISTOR_0603_12K")
+        )
+        # DS00001692E Table 3-2: CRFILT and PLLFILT max capacitance is 0.1 uF (CAPACITOR_0603_100NF).
+        self.assertEqual(
+            len(self._capacitors_between(self.pin_net[(hub_refdes, "CORE_REGULATOR_FILTER_CRFILT")], "GND", "CAPACITOR_0603_100NF")),
+            1,
+            "USB2514B CRFILT must use 0.1 uF (<=0.1 uF datasheet max)",
+        )
+        self.assertEqual(
+            len(self._capacitors_between(self.pin_net[(hub_refdes, "PLL_REGULATOR_FILTER_PLLFILT")], "GND", "CAPACITOR_0603_100NF")),
+            1,
+            "USB2514B PLLFILT must use 0.1 uF (<=0.1 uF datasheet max)",
+        )
         for ocs_pin in [
             "PORT1_OVERCURRENT_SENSE_OCS_N1",
             "PORT2_OVERCURRENT_SENSE_OCS_N2",
@@ -403,7 +424,7 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
             "PORT4_OVERCURRENT_SENSE_OCS_N4",
         ]:
             self.assertTrue(
-                self._has_resistor_between(self.pin_net[(hub, ocs_pin)], "SYSTEM_3V3", "RESISTOR_0603_10K"),
+                self._has_resistor_between(self.pin_net[(hub_refdes, ocs_pin)], "SYSTEM_3V3", "RESISTOR_0603_10K"),
                 f"USB2514B {ocs_pin} must have 10 kOhm pull-up to SYSTEM_3V3",
             )
         for strap_pin in [
@@ -413,138 +434,173 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
             "STRAP_SUSP_IND_NON_REMOVABLE_0",
         ]:
             self.assertTrue(
-                self._has_resistor_between(self.pin_net[(hub, strap_pin)], "GND", "RESISTOR_0603_100K"),
+                self._has_resistor_between(self.pin_net[(hub_refdes, strap_pin)], "GND", "RESISTOR_0603_100K"),
                 f"USB2514B {strap_pin} must strap LOW via 100 kOhm to GND",
             )
         self.assertEqual(
-            len(self._capacitors_between(self.pin_net[(hub, "CRYSTAL_24MHZ_INPUT_XTALIN")], "GND", "CAPACITOR_0603_27PF")),
+            len(self._capacitors_between(self.pin_net[(hub_refdes, "CRYSTAL_24MHZ_INPUT_XTALIN")], "GND", "CAPACITOR_0603_27PF")),
             1,
         )
         self.assertEqual(
-            len(self._capacitors_between(self.pin_net[(hub, "CRYSTAL_24MHZ_OUTPUT_XTALOUT")], "GND", "CAPACITOR_0603_27PF")),
+            len(self._capacitors_between(self.pin_net[(hub_refdes, "CRYSTAL_24MHZ_OUTPUT_XTALOUT")], "GND", "CAPACITOR_0603_27PF")),
             1,
         )
 
-        # CP2102N VREGIN=VDD=VIO=SYSTEM_3V3 & mandatory 33k/49.9k VBUS divider
-        cp = [p for p, el in self.parts.items() if el.attrib["deviceset"] == "SILICON_LABS_CP2102N_QFN24_USB_UART_BRIDGE"][0]
-        self.assertEqual(self.pin_net[(cp, "REGULATOR_INPUT_VREGIN")], "SYSTEM_3V3")
-        self.assertEqual(self.pin_net[(cp, "DIGITAL_SUPPLY_VDD")], "SYSTEM_3V3")
-        self.assertEqual(self.pin_net[(cp, "IO_SUPPLY_VIO")], "SYSTEM_3V3")
-        vbus_node = self.pin_net[(cp, "USB_VBUS_SENSE_DIVIDER_INPUT")]
+        # CP2102N supply, 33k/49.9k VBUS divider, 4.7 uF bulk cap, 1.0 kOhm RSTb pull-up, UART0 cross-wiring
+        cp2102n_refdes = self._single_part_of_deviceset("SILICON_LABS_CP2102N_QFN24_USB_UART_BRIDGE")
+        self.assertEqual(self.pin_net[(cp2102n_refdes, "REGULATOR_INPUT_VREGIN")], "SYSTEM_3V3")
+        self.assertEqual(self.pin_net[(cp2102n_refdes, "DIGITAL_SUPPLY_VDD")], "SYSTEM_3V3")
+        self.assertEqual(self.pin_net[(cp2102n_refdes, "IO_SUPPLY_VIO")], "SYSTEM_3V3")
+        vbus_node = self.pin_net[(cp2102n_refdes, "USB_VBUS_SENSE_DIVIDER_INPUT")]
         self.assertTrue(self._has_resistor_between(vbus_node, "USB_HOST_5V_VBUS", "RESISTOR_0603_33K"))
         self.assertTrue(self._has_resistor_between(vbus_node, "GND", "RESISTOR_0603_49K9"))
+        self.assertTrue(
+            self._has_resistor_between(self.pin_net[(cp2102n_refdes, "RESET_ACTIVE_LOW_RSTB")], "SYSTEM_3V3", "RESISTOR_0603_1K0"),
+            "CP2102N RSTb should use datasheet-recommended 1.0 kOhm pull-up to SYSTEM_3V3",
+        )
+        self.assertEqual(self.parts["C32"].attrib["deviceset"], "CAPACITOR_0603_4UF7")
+        self.assertTrue(
+            self._has_resistor_between("ESP32_UART0_TX_MCU", self.pin_net[(cp2102n_refdes, "UART_RECEIVE_RXD")], "RESISTOR_0603_1K0")
+        )
+        self.assertTrue(
+            self._has_resistor_between(self.pin_net[(cp2102n_refdes, "UART_TRANSMIT_TXD")], "ESP32_UART0_RX_MCU", "RESISTOR_0603_1K0")
+        )
 
-        # Display FH35C: IM1 pulled to DISPLAY_LOGIC_3V3 (not SYSTEM_3V3), IM0 -> GND, RESX pulled to DISPLAY_LOGIC_3V3
-        zif = [p for p, el in self.parts.items() if el.attrib["deviceset"] == "HIROSE_FH35C_45PIN_DISPLAY_ZIF"][0]
-        self.assertEqual(self.pin_net[(zif, "PIN32_INTERFACE_MODE_IM0_LOW")], "GND")
-        self.assertTrue(self._has_resistor_between(self.pin_net[(zif, "PIN31_INTERFACE_MODE_IM1_HIGH")], "DISPLAY_LOGIC_3V3", "RESISTOR_0603_10K"))
-        self.assertTrue(self._has_resistor_between(self.pin_net[(zif, "PIN16_DISPLAY_RESET_ACTIVE_LOW_RESX")], "DISPLAY_LOGIC_3V3", "RESISTOR_0603_10K"))
+        # Espressif DevKitC Q1/Q2 auto-reset 4-state esptool truth table (active-LOW CP2102N DTR_N and RTS_N)
+        dtr_n = self.pin_net[(cp2102n_refdes, "UART_DATA_TERMINAL_READY_DTR")]
+        rts_n = self.pin_net[(cp2102n_refdes, "UART_REQUEST_TO_SEND_RTS")]
+        self.assertEqual(self.pin_net[("Q1", "COLLECTOR")], "ESP32_CHIP_ENABLE_EN")
+        self.assertEqual(self.pin_net[("Q1", "EMITTER")], rts_n)
+        self.assertTrue(self._has_resistor_between(dtr_n, self.pin_net[("Q1", "BASE")], "RESISTOR_0603_10K"))
+        self.assertEqual(self.pin_net[("Q2", "COLLECTOR")], "ESP32_BOOT_MODE_GPIO0")
+        self.assertEqual(self.pin_net[("Q2", "EMITTER")], dtr_n)
+        self.assertTrue(self._has_resistor_between(rts_n, self.pin_net[("Q2", "BASE")], "RESISTOR_0603_10K"))
 
-        # 6x SK6812MINI-E + SN74LV1T34
-        all_ds = [el.attrib["deviceset"] for el in self.parts.values()]
-        self.assertEqual(all_ds.count("OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED"), 6)
-        self.assertEqual(all_ds.count("TI_SN74LV1T34_LOGIC_LEVEL_SHIFTER"), 1)
+        # Verify simulated NPN truth table for all 4 (DTR, RTS) logical states (True => pin LOW)
+        for dtr_asserted, rts_asserted, expected_en_low, expected_io0_low in [
+            (False, False, False, False),
+            (True, True, False, False),
+            (False, True, True, False),
+            (True, False, False, True),
+        ]:
+            dtr_level = 0 if dtr_asserted else 1
+            rts_level = 0 if rts_asserted else 1
+            q1_on = dtr_level == 1 and rts_level == 0
+            q2_on = rts_level == 1 and dtr_level == 0
+            self.assertEqual(q1_on, expected_en_low)
+            self.assertEqual(q2_on, expected_io0_low)
+
+        # Buck TPS562201 (33k/10k -> 3.302V) and Bipolar LM27762 (200k/100k -> +3.60V / -3.66V) dividers
+        self.assertTrue(self._has_resistor_between("SYSTEM_3V3", "SYSTEM_BUCK_FEEDBACK_NODE", "RESISTOR_0603_33K"))
+        self.assertTrue(self._has_resistor_between("SYSTEM_BUCK_FEEDBACK_NODE", "GND", "RESISTOR_0603_10K"))
+        self.assertTrue(
+            self._has_resistor_between("DISPLAY_POSITIVE_3V6_ELVDD", "DISPLAY_PMIC_POSITIVE_FEEDBACK", "RESISTOR_0603_200K")
+        )
+        self.assertTrue(self._has_resistor_between("DISPLAY_PMIC_POSITIVE_FEEDBACK", "GND", "RESISTOR_0603_100K"))
+        self.assertTrue(
+            self._has_resistor_between("DISPLAY_NEGATIVE_3V6_ELVSS", "DISPLAY_PMIC_NEGATIVE_FEEDBACK", "RESISTOR_0603_200K")
+        )
+        self.assertTrue(self._has_resistor_between("DISPLAY_PMIC_NEGATIVE_FEEDBACK", "GND", "RESISTOR_0603_100K"))
+
+        # Display FH35C: IM1 pulled to DISPLAY_LOGIC_3V3, IM0 -> GND, RESX pulled to DISPLAY_LOGIC_3V3
+        display_zif_refdes = self._single_part_of_deviceset("HIROSE_FH35C_45PIN_DISPLAY_ZIF")
+        self.assertEqual(self.pin_net[(display_zif_refdes, "PIN32_INTERFACE_MODE_IM0_LOW")], "GND")
+        self.assertTrue(
+            self._has_resistor_between(
+                self.pin_net[(display_zif_refdes, "PIN31_INTERFACE_MODE_IM1_HIGH")], "DISPLAY_LOGIC_3V3", "RESISTOR_0603_10K"
+            )
+        )
+        self.assertTrue(
+            self._has_resistor_between(
+                self.pin_net[(display_zif_refdes, "PIN16_DISPLAY_RESET_ACTIVE_LOW_RESX")],
+                "DISPLAY_LOGIC_3V3",
+                "RESISTOR_0603_10K",
+            )
+        )
+
+        # 6x SK6812MINI-E + SN74LV1T34 + 7x optical fiducials (3 global + 2 USB2514B + 2 FH35C)
+        all_devicesets = [element.attrib["deviceset"] for element in self.parts.values()]
+        self.assertEqual(all_devicesets.count("OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED"), 6)
+        self.assertEqual(all_devicesets.count("TI_SN74LV1T34_LOGIC_LEVEL_SHIFTER"), 1)
+        self.assertEqual(all_devicesets.count("OPTICAL_FIDUCIAL_MARK_1MM"), 7)
 
     def test_10_consolidated_passive_bom_and_no_dangling_nets_or_cryptic_names(self) -> None:
-        # Every passive resistor/capacitor uses consolidated BOM SKU only
         for part_name, part in self.parts.items():
-            ds = part.attrib["deviceset"]
-            if ds.startswith("RESISTOR_"):
-                self.assertIn(ds, CONSOLIDATED_RESISTOR_DEVICESETS, f"Non-consolidated resistor {part_name}: {ds}")
-            if ds.startswith("CAPACITOR_"):
-                self.assertIn(ds, CONSOLIDATED_CAPACITOR_UF, f"Non-consolidated capacitor {part_name}: {ds}")
+            deviceset = part.attrib["deviceset"]
+            if deviceset.startswith("RESISTOR_"):
+                self.assertIn(deviceset, CONSOLIDATED_RESISTOR_DEVICESETS, f"Non-consolidated resistor {part_name}: {deviceset}")
+            if deviceset.startswith("CAPACITOR_"):
+                self.assertIn(
+                    deviceset, CAPACITOR_MICROFARAD_BY_DEVICESET, f"Non-consolidated capacitor {part_name}: {deviceset}"
+                )
 
-        # Zero single-pin dangling nets
-        for net_name, conns in self.nets.items():
-            self.assertGreaterEqual(
-                len(conns),
-                2,
-                f"Single-pin dangling net detected: {net_name} -> {conns}",
-            )
+        for net_name, connections in self.nets.items():
+            self.assertGreaterEqual(len(connections), 2, f"Single-pin dangling net detected: {net_name} -> {connections}")
             self.assertNotIn(
                 net_name,
                 FORBIDDEN_CRYPTIC_NET_TOKENS,
                 f"Cryptic net name violates RULE-029 / ECAD Rule 5: {net_name}",
             )
 
-        # Every EN/RESET/FEEDBACK/VBUS_SENSE input pin on every IC must be connected
         for part_name, part in self.parts.items():
-            ds = part.attrib["deviceset"]
-            for pin_name, pin_meta in self.lib_ds_pins[ds].items():
+            deviceset = part.attrib["deviceset"]
+            for pin_name, pin_meta in self.library_deviceset_pins[deviceset].items():
                 if pin_meta.get("direction") not in ("in", "io"):
                     continue
-                if any(tok in pin_name for tok in ("ENABLE", "RESET", "SD_MODE", "VBUS_DETECT", "VBUS_SENSE", "FEEDBACK")):
+                if any(
+                    token in pin_name for token in ("ENABLE", "RESET", "SD_MODE", "VBUS_DETECT", "VBUS_SENSE", "FEEDBACK")
+                ):
                     self.assertIn(
                         (part_name, pin_name),
                         self.pin_net,
                         f"Control/enable/reset input {part_name}.{pin_name} is floating",
                     )
 
-    def test_11_verification_report_exists(self) -> None:
+    def test_11_verification_report_matches_schematic_and_signoff_hash(self) -> None:
         self.assertTrue(REPORT_PATH.exists(), f"Missing verification report: {REPORT_PATH}")
         report_text = REPORT_PATH.read_text(encoding="utf-8")
+        schematic_sha256 = hashlib.sha256(SCHEMATIC_PATH.read_bytes()).hexdigest()
         self.assertIn("OwO-Terminal-S1-Audio-V3", report_text)
+        self.assertIn(schematic_sha256, report_text)
+        self.assertIn("`9.20 µF` nominal", report_text)
         self.assertIn("ADR-0012", report_text)
-        self.assertIn("9.2", report_text)
 
     def test_12_every_pinref_wire_endpoint_matches_symbol_geometry(self) -> None:
-        def rot_xy(x: float, y: float, rot: str) -> tuple[float, float]:
-            if rot == "R0":
-                return (x, y)
-            if rot == "R90":
-                return (-y, x)
-            if rot == "R180":
-                return (-x, -y)
-            if rot == "R270":
-                return (y, -x)
-            raise AssertionError(f"Unsupported rotation {rot}")
-
-        checked = 0
-        for sidx, sheet in enumerate(self.root.findall("./drawing/schematic/sheets/sheet"), 1):
-            inst = {
-                i.attrib["part"]: (float(i.attrib["x"]), float(i.attrib["y"]), i.attrib.get("rot", "R0"))
-                for i in sheet.findall("./instances/instance")
+        checked_pinrefs = 0
+        for sheet_index, sheet in enumerate(self.root.findall("./drawing/schematic/sheets/sheet"), 1):
+            instances = {
+                inst.attrib["part"]: (float(inst.attrib["x"]), float(inst.attrib["y"]), inst.attrib.get("rot", "R0"))
+                for inst in sheet.findall("./instances/instance")
             }
             for net in sheet.findall("./nets/net"):
-                for seg in net.findall("./segment"):
-                    pts: set[tuple[float, float]] = set()
-                    for w in seg.findall("./wire"):
-                        pts.add((round(float(w.attrib["x1"]), 3), round(float(w.attrib["y1"]), 3)))
-                        pts.add((round(float(w.attrib["x2"]), 3), round(float(w.attrib["y2"]), 3)))
-                    for pr in seg.findall("./pinref"):
-                        checked += 1
-                        p = pr.attrib["part"]
-                        pn = pr.attrib["pin"]
-                        ix, iy, r = inst[p]
-                        pm = self.lib_ds_pins[self.parts[p].attrib["deviceset"]][pn]
-                        rx, ry = rot_xy(float(pm["x"]), float(pm["y"]), r)
-                        wx, wy = round(ix + rx, 3), round(iy + ry, 3)
+                for segment in net.findall("./segment"):
+                    wire_endpoints: set[tuple[float, float]] = set()
+                    for wire in segment.findall("./wire"):
+                        wire_endpoints.add((round(float(wire.attrib["x1"]), 3), round(float(wire.attrib["y1"]), 3)))
+                        wire_endpoints.add((round(float(wire.attrib["x2"]), 3), round(float(wire.attrib["y2"]), 3)))
+                    for pinref in segment.findall("./pinref"):
+                        checked_pinrefs += 1
+                        part_name = pinref.attrib["part"]
+                        pin_name = pinref.attrib["pin"]
+                        inst_x, inst_y, rotation = instances[part_name]
+                        pin_meta = self.library_deviceset_pins[self.parts[part_name].attrib["deviceset"]][pin_name]
+                        rotated_x, rotated_y = rotate_xy(float(pin_meta["x"]), float(pin_meta["y"]), rotation)
+                        world_point = (round(inst_x + rotated_x, 3), round(inst_y + rotated_y, 3))
                         self.assertIn(
-                            (wx, wy),
-                            pts,
-                            f"Sheet {sidx} net {net.attrib['name']} pinref {p}.{pn} at ({wx},{wy}) has no wire endpoint",
+                            world_point,
+                            wire_endpoints,
+                            f"Sheet {sheet_index} net {net.attrib['name']} pinref {part_name}.{pin_name} at {world_point} has no wire endpoint",
                         )
-        self.assertGreater(checked, 600)
+        self.assertGreater(checked_pinrefs, 600)
 
     def test_13_zero_wire_pin_or_supply_geometry_collisions(self) -> None:
         """Verify zero overlapping pins, zero wires overlapping pin stems, and zero cross-net short contacts."""
-        pin_len_mm = {"point": 0.0, "short": 2.54, "middle": 5.08, "long": 7.62}
+        pin_lengths_mm = {"point": 0.0, "short": 2.54, "middle": 5.08, "long": 7.62}
+        stem_vectors = {"R0": (1.0, 0.0), "R90": (0.0, 1.0), "R180": (-1.0, 0.0), "R270": (0.0, -1.0)}
 
-        def rot_xy(x: float, y: float, rot: str) -> tuple[float, float]:
-            if rot == "R0":
-                return (x, y)
-            if rot == "R90":
-                return (-y, x)
-            if rot == "R180":
-                return (-x, -y)
-            if rot == "R270":
-                return (y, -x)
-            raise AssertionError(f"Unsupported rotation {rot}")
-
-        def stem_dir(pin_rot: str) -> tuple[float, float]:
-            return {"R0": (1.0, 0.0), "R90": (0.0, 1.0), "R180": (-1.0, 0.0), "R270": (0.0, -1.0)}[pin_rot]
-
-        def seg_bbox_overlap(a1: tuple[float, float], a2: tuple[float, float], b1: tuple[float, float], b2: tuple[float, float]) -> bool:
+        def bboxes_overlap(
+            a1: tuple[float, float], a2: tuple[float, float], b1: tuple[float, float], b2: tuple[float, float]
+        ) -> bool:
             eps = 1e-3
             return not (
                 max(a1[0], a2[0]) < min(b1[0], b2[0]) - eps
@@ -553,141 +609,144 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
                 or max(b1[1], b2[1]) < min(a1[1], a2[1]) - eps
             )
 
-        def point_on_seg(p: tuple[float, float], a: tuple[float, float], b: tuple[float, float]) -> bool:
+        def point_on_segment(point: tuple[float, float], start: tuple[float, float], end: tuple[float, float]) -> bool:
             eps = 1e-3
-            if not seg_bbox_overlap(p, p, a, b):
+            if not bboxes_overlap(point, point, start, end):
                 return False
-            cross = abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0]))
+            cross = abs((point[0] - start[0]) * (end[1] - start[1]) - (point[1] - start[1]) * (end[0] - start[0]))
             return cross <= eps
 
-        def segs_overlap_length(a1: tuple[float, float], a2: tuple[float, float], b1: tuple[float, float], b2: tuple[float, float]) -> bool:
-            """True if two axis-aligned segments share more than a single point (collinear overlap)."""
+        def segments_collinear_overlap(
+            a1: tuple[float, float], a2: tuple[float, float], b1: tuple[float, float], b2: tuple[float, float]
+        ) -> bool:
             eps = 1e-3
-            a_horiz = abs(a1[1] - a2[1]) < eps
-            b_horiz = abs(b1[1] - b2[1]) < eps
-            if a_horiz and b_horiz and abs(a1[1] - b1[1]) < eps:
-                lo = max(min(a1[0], a2[0]), min(b1[0], b2[0]))
-                hi = min(max(a1[0], a2[0]), max(b1[0], b2[0]))
-                return hi - lo > eps
-            a_vert = abs(a1[0] - a2[0]) < eps
-            b_vert = abs(b1[0] - b2[0]) < eps
-            if a_vert and b_vert and abs(a1[0] - b1[0]) < eps:
-                lo = max(min(a1[1], a2[1]), min(b1[1], b2[1]))
-                hi = min(max(a1[1], a2[1]), max(b1[1], b2[1]))
-                return hi - lo > eps
+            if abs(a1[1] - a2[1]) < eps and abs(b1[1] - b2[1]) < eps and abs(a1[1] - b1[1]) < eps:
+                return min(max(a1[0], a2[0]), max(b1[0], b2[0])) - max(min(a1[0], a2[0]), min(b1[0], b2[0])) > eps
+            if abs(a1[0] - a2[0]) < eps and abs(b1[0] - b2[0]) < eps and abs(a1[0] - b1[0]) < eps:
+                return min(max(a1[1], a2[1]), max(b1[1], b2[1])) - max(min(a1[1], a2[1]), min(b1[1], b2[1])) > eps
             return False
 
-        for sidx, sheet in enumerate(self.root.findall("./drawing/schematic/sheets/sheet"), 1):
-            # Collect all pin geometries (p0=connection point, p1=stem body end)
-            pins_geom: list[tuple[str, str, tuple[float, float], tuple[float, float]]] = []
-            for inst in sheet.findall("./instances/instance"):
-                pname = inst.attrib["part"]
-                ix, iy = float(inst.attrib["x"]), float(inst.attrib["y"])
-                irot = inst.attrib.get("rot", "R0")
-                ds = self.parts[pname].attrib["deviceset"]
-                for pin_name, pm in self.lib_ds_pins[ds].items():
-                    rx, ry = rot_xy(float(pm["x"]), float(pm["y"]), irot)
-                    p0 = (round(ix + rx, 3), round(iy + ry, 3))
-                    sdx, sdy = stem_dir(pm.get("rot", "R0"))
-                    rsdx, rsdy = rot_xy(sdx, sdy, irot)
-                    plen = pin_len_mm.get(pm.get("length", "short"), 2.54)
-                    p1 = (round(p0[0] + rsdx * plen, 3), round(p0[1] + rsdy * plen, 3))
-                    pins_geom.append((pname, pin_name, p0, p1))
+        for sheet_index, sheet in enumerate(self.root.findall("./drawing/schematic/sheets/sheet"), 1):
+            pins_geometry: list[tuple[str, str, tuple[float, float], tuple[float, float]]] = []
+            for instance in sheet.findall("./instances/instance"):
+                part_name = instance.attrib["part"]
+                inst_x, inst_y = float(instance.attrib["x"]), float(instance.attrib["y"])
+                inst_rotation = instance.attrib.get("rot", "R0")
+                deviceset = self.parts[part_name].attrib["deviceset"]
+                for pin_name, pin_meta in self.library_deviceset_pins[deviceset].items():
+                    rotated_x, rotated_y = rotate_xy(float(pin_meta["x"]), float(pin_meta["y"]), inst_rotation)
+                    pin_origin = (round(inst_x + rotated_x, 3), round(inst_y + rotated_y, 3))
+                    pin_rotation = pin_meta.get("rot", "R0")
+                    self.assertIn(pin_rotation, stem_vectors, f"Unsupported pin rotation {pin_rotation}")
+                    stem_dx, stem_dy = rotate_xy(*stem_vectors[pin_rotation], inst_rotation)
+                    length_mm = pin_lengths_mm.get(pin_meta.get("length", "short"), 2.54)
+                    pin_body_end = (round(pin_origin[0] + stem_dx * length_mm, 3), round(pin_origin[1] + stem_dy * length_mm, 3))
+                    pins_geometry.append((part_name, pin_name, pin_origin, pin_body_end))
 
-            # 1. Zero overlapping pins on the same sheet
-            for i in range(len(pins_geom)):
-                p_a, pn_a, a0, a1 = pins_geom[i]
-                for j in range(i + 1, len(pins_geom)):
-                    p_b, pn_b, b0, b1 = pins_geom[j]
-                    if p_a == p_b:
+            for index_a in range(len(pins_geometry)):
+                part_a, pin_a, a0, a1 = pins_geometry[index_a]
+                for index_b in range(index_a + 1, len(pins_geometry)):
+                    part_b, pin_b, b0, b1 = pins_geometry[index_b]
+                    if part_a == part_b:
                         continue
                     self.assertFalse(
-                        a0 == b0 or segs_overlap_length(a0, a1, b0, b1),
-                        f"Sheet {sidx}: pin overlap between {p_a}.{pn_a} {a0}->{a1} and {p_b}.{pn_b} {b0}->{b1}",
+                        a0 == b0 or segments_collinear_overlap(a0, a1, b0, b1),
+                        f"Sheet {sheet_index}: pin overlap between {part_a}.{pin_a} {a0}->{a1} and {part_b}.{pin_b} {b0}->{b1}",
                     )
 
-            # 2. Collect all net wires on this sheet
-            wires_geom: list[tuple[str, tuple[float, float], tuple[float, float]]] = []
+            wires_geometry: list[tuple[str, tuple[float, float], tuple[float, float]]] = []
             for net in sheet.findall("./nets/net"):
-                nname = net.attrib["name"]
-                for seg in net.findall("./segment"):
-                    for w in seg.findall("./wire"):
-                        w1 = (round(float(w.attrib["x1"]), 3), round(float(w.attrib["y1"]), 3))
-                        w2 = (round(float(w.attrib["x2"]), 3), round(float(w.attrib["y2"]), 3))
-                        wires_geom.append((nname, w1, w2))
+                net_name = net.attrib["name"]
+                for segment in net.findall("./segment"):
+                    for wire in segment.findall("./wire"):
+                        start = (round(float(wire.attrib["x1"]), 3), round(float(wire.attrib["y1"]), 3))
+                        end = (round(float(wire.attrib["x2"]), 3), round(float(wire.attrib["y2"]), 3))
+                        wires_geometry.append((net_name, start, end))
 
-            # 3. No wire may overlap any pin stem or touch a foreign pin's connection point
-            for nname, w1, w2 in wires_geom:
-                for pname, pin_name, p0, p1 in pins_geom:
-                    if segs_overlap_length(w1, w2, p0, p1):
+            for net_name, start, end in wires_geometry:
+                for part_name, pin_name, pin_origin, pin_body_end in pins_geometry:
+                    if segments_collinear_overlap(start, end, pin_origin, pin_body_end):
                         self.fail(
-                            f"Sheet {sidx}: net {nname} wire {w1}->{w2} overlaps pin stem {pname}.{pin_name} {p0}->{p1}"
+                            f"Sheet {sheet_index}: net {net_name} wire {start}->{end} overlaps pin stem {part_name}.{pin_name}"
                         )
-                    if point_on_seg(p0, w1, w2):
-                        pin_net_name = self.pin_net.get((pname, pin_name))
+                    if point_on_segment(pin_origin, start, end):
+                        pin_net_name = self.pin_net.get((part_name, pin_name))
                         self.assertEqual(
                             pin_net_name,
-                            nname,
-                            f"Sheet {sidx}: net {nname} wire {w1}->{w2} hits foreign pin {pname}.{pin_name} (net={pin_net_name})",
+                            net_name,
+                            f"Sheet {sheet_index}: net {net_name} wire {start}->{end} hits foreign pin {part_name}.{pin_name} (net={pin_net_name})",
                         )
 
-            # 4. No two different nets may share a wire endpoint or collinearly overlap
-            for i in range(len(wires_geom)):
-                n1, a1, a2 = wires_geom[i]
-                for j in range(i + 1, len(wires_geom)):
-                    n2, b1, b2 = wires_geom[j]
-                    if n1 == n2:
+            for index_a in range(len(wires_geometry)):
+                net_a, a1, a2 = wires_geometry[index_a]
+                for index_b in range(index_a + 1, len(wires_geometry)):
+                    net_b, b1, b2 = wires_geometry[index_b]
+                    if net_a == net_b:
                         continue
-                    if segs_overlap_length(a1, a2, b1, b2) or point_on_seg(a1, b1, b2) or point_on_seg(a2, b1, b2) or point_on_seg(b1, a1, a2) or point_on_seg(b2, a1, a2):
+                    if (
+                        segments_collinear_overlap(a1, a2, b1, b2)
+                        or point_on_segment(a1, b1, b2)
+                        or point_on_segment(a2, b1, b2)
+                        or point_on_segment(b1, a1, a2)
+                        or point_on_segment(b2, a1, a2)
+                    ):
                         self.fail(
-                            f"Sheet {sidx}: net {n1} wire {a1}->{a2} shorts into net {n2} wire {b1}->{b2}"
+                            f"Sheet {sheet_index}: net {net_a} wire {a1}->{a2} shorts into net {net_b} wire {b1}->{b2}"
                         )
 
-    def test_14_fusion_exports_present_and_consistent(self) -> None:
-        """Verify live Fusion native archives, linked board, 4-sheet PDF, and BOM CSV match schematic counts."""
-        out_dir = SCHEMATIC_PATH.parent
-        for ext in ("fsch", "fbrd", "fprj"):
-            fpath = out_dir / f"OwO-Terminal-S1-Audio-V3.{ext}"
-            self.assertTrue(fpath.exists(), f"Missing native Fusion archive: {fpath}")
-            self.assertTrue(zipfile.is_zipfile(fpath), f"Invalid Fusion archive (not zip): {fpath}")
+    def test_14_fusion_exports_present_and_exact_bom_parity(self) -> None:
+        """Verify live Fusion native archives, 4-sheet PDF, exact BOM CSV parity, and SHA-256 sign-off."""
+        output_dir = SCHEMATIC_PATH.parent
+        # Unplaced 2-layer .brd XML stub belongs to #25/#7, not schematic-only #23.
+        self.assertFalse((output_dir / "OwO-Terminal-S1-Audio-V3.brd").exists())
 
-        brd_path = out_dir / "OwO-Terminal-S1-Audio-V3.brd"
-        self.assertTrue(brd_path.exists(), f"Missing Fusion-exported board: {brd_path}")
-        proc = subprocess.run(["xmllint", "--noout", str(brd_path)], capture_output=True, text=True, check=False)
-        self.assertEqual(proc.returncode, 0, f"Board xmllint failed: {proc.stderr}")
-        brd_root = ET.parse(brd_path).getroot()
-        brd_elements = brd_root.findall("./drawing/board/elements/element")
-        brd_signals = brd_root.findall("./drawing/board/signals/signal")
-        self.assertEqual(len(brd_elements), 151)
-        self.assertEqual(len(brd_signals), 106)
+        for extension in ("fsch", "fbrd", "fprj"):
+            archive_path = output_dir / f"OwO-Terminal-S1-Audio-V3.{extension}"
+            self.assertTrue(archive_path.exists(), f"Missing native Fusion archive: {archive_path}")
+            self.assertTrue(zipfile.is_zipfile(archive_path), f"Invalid Fusion archive (not zip): {archive_path}")
 
-        pdf_path = out_dir / "OwO-Terminal-S1-Audio-V3.pdf"
+        pdf_path = output_dir / "OwO-Terminal-S1-Audio-V3.pdf"
         self.assertTrue(pdf_path.exists(), f"Missing Fusion schematic PDF: {pdf_path}")
         pdf_pages = re.findall(rb"/Type\s*/Page\b", pdf_path.read_bytes())
         self.assertEqual(len(pdf_pages), 4, f"Expected 4 pages in schematic PDF, found {len(pdf_pages)}")
 
-        bom_path = out_dir / "OwO-Terminal-S1-Audio-V3-bom.csv"
+        expected_bom: dict[str, set[str]] = {}
+        for part_name, part in self.parts.items():
+            deviceset = part.attrib["deviceset"]
+            if not deviceset.startswith("SUPPLY_"):
+                expected_bom.setdefault(deviceset, set()).add(part_name)
+
+        bom_path = output_dir / "OwO-Terminal-S1-Audio-V3-bom.csv"
         self.assertTrue(bom_path.exists(), f"Missing Fusion BOM CSV: {bom_path}")
+        actual_bom: dict[str, set[str]] = {}
         with bom_path.open(encoding="utf-8", newline="") as handle:
-            rows = list(csv.DictReader(handle))
-        total_qty = sum(int(r["Qty"]) for r in rows)
-        unique_ds = {r["Deviceset"] for r in rows}
-        self.assertEqual(total_qty, 151)
-        self.assertEqual(len(unique_ds), 40)
+            for row in csv.DictReader(handle):
+                refdes_set = {token.strip() for token in row["RefDes"].split(",") if token.strip()}
+                self.assertEqual(int(row["Qty"]), len(refdes_set))
+                self.assertTrue(row["Description"].strip(), f"Blank Description on BOM row {row['Deviceset']}")
+                actual_bom.setdefault(row["Deviceset"], set()).update(refdes_set)
+        self.assertEqual(actual_bom, expected_bom)
+
+        self.assertTrue(FUSION_SIGNOFF_PATH.exists(), f"Missing Fusion sign-off manifest: {FUSION_SIGNOFF_PATH}")
+        signoff = json.loads(FUSION_SIGNOFF_PATH.read_text(encoding="utf-8"))
+        schematic_sha256 = hashlib.sha256(SCHEMATIC_PATH.read_bytes()).hexdigest()
+        self.assertEqual(signoff["schematic_sha256"], schematic_sha256)
+        self.assertEqual(signoff["erc_errors"], 0)
+        self.assertEqual(signoff["review_errors"], 0)
 
     def _capacitors_between(
         self, net_a: str, net_b: str, deviceset_filter: str | None = None
     ) -> list[str]:
         found: list[str] = []
         for part_name, part in self.parts.items():
-            ds = part.attrib["deviceset"]
-            if not ds.startswith("CAPACITOR_"):
+            deviceset = part.attrib["deviceset"]
+            if not deviceset.startswith("CAPACITOR_"):
                 continue
-            if deviceset_filter is not None and ds != deviceset_filter:
+            if deviceset_filter is not None and deviceset != deviceset_filter:
                 continue
-            n1 = self.pin_net.get((part_name, "TERMINAL_1"))
-            n2 = self.pin_net.get((part_name, "TERMINAL_2"))
-            if {n1, n2} == {net_a, net_b}:
+            net_one = self.pin_net.get((part_name, "TERMINAL_1"))
+            net_two = self.pin_net.get((part_name, "TERMINAL_2"))
+            if {net_one, net_two} == {net_a, net_b}:
                 found.append(part_name)
         return sorted(found)
 
@@ -695,9 +754,9 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
         for part_name, part in self.parts.items():
             if part.attrib["deviceset"] != deviceset:
                 continue
-            n1 = self.pin_net.get((part_name, "TERMINAL_1"))
-            n2 = self.pin_net.get((part_name, "TERMINAL_2"))
-            if {n1, n2} == {net_a, net_b}:
+            net_one = self.pin_net.get((part_name, "TERMINAL_1"))
+            net_two = self.pin_net.get((part_name, "TERMINAL_2"))
+            if {net_one, net_two} == {net_a, net_b}:
                 return True
         return False
 
