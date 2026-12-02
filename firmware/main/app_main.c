@@ -136,19 +136,25 @@ void app_main(void) {
     static uint8_t wire_tx_buf[OWO_PROTOCOL_MAX_COBS_BYTES + 1u];
     bool was_connected = false;
     bool audio_enum_notified = false;
+    bool pogo_poll_error_logged = false;
     uint32_t last_rgb_tick_ms = rt_now_ms(NULL);
 
     while (true) {
         uint32_t now_ms = rt_now_ms(NULL);
 
-        /* Poll ADR-0012 resistive POGO_DOCK_ID ADC & Port 4 TPS2553 overcurrent fault. */
         bool dock_transitioned = false;
         if (pogo_dock_drv_poll(&s_pogo_dock, now_ms, &dock_transitioned) != OWO_OK) {
-            ESP_LOGW(TAG, "Pogo dock poll failed; Port 4 5V held OFF");
+            if (!pogo_poll_error_logged) {
+                /* Edge-log once to avoid saturating 115200-baud UART0 at 200 Hz. */
+                ESP_LOGW(TAG, "Pogo dock poll failed; Port 4 5V held OFF");
+                pogo_poll_error_logged = true;
+            }
+        } else if (pogo_poll_error_logged) {
+            ESP_LOGI(TAG, "Pogo dock poll recovered");
+            pogo_poll_error_logged = false;
         }
-        if (dock_transitioned && s_engine.telemetry_enabled) {
-            /* Emit immediate telemetry.state update on dock/undock transition (ADR-0012). */
-            s_engine.telemetry_has_emitted = false;
+        if (dock_transitioned) {
+            owo_protocol_request_immediate_telemetry(&s_engine);
         }
 
         /* Enable 3rd TPS2553DBVR audio soft-start strictly post-USB enumeration (ADR-0011). */

@@ -1572,6 +1572,13 @@ owo_error_t owo_protocol_maybe_emit_telemetry(
     return OWO_OK;
 }
 
+void owo_protocol_request_immediate_telemetry(owo_protocol_engine_t *engine) {
+    if (engine == NULL || !engine->telemetry_enabled) {
+        return;
+    }
+    engine->telemetry_has_emitted = false;
+}
+
 void owo_protocol_on_disconnect(owo_protocol_engine_t *engine) {
     if (engine == NULL) {
         return;

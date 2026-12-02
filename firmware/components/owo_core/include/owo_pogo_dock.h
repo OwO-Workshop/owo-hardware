@@ -68,16 +68,10 @@ typedef enum {
 typedef struct {
     /** True on boards populated with the 5-pin pogo dock and TPS2553DBVR (Terminal V3). */
     bool hardware_present;
-    /** Active finite state machine state. */
+    /** Active finite state machine state (single source of truth for dock and fault latch). */
     owo_pogo_dock_fsm_state_t state;
-    /** Most recently classified POGO_DOCK_ID_ADC voltage band. */
-    owo_pogo_dock_band_t last_band;
-    /** Most recent calibrated POGO_DOCK_ID_ADC sample in millivolts. */
-    uint32_t last_adc_mv;
     /** Desired output level for POGO_DOCK_POWER_ENABLE (GPIO1, active-HIGH). */
     bool power_enable_gpio_high;
-    /** True while a Port 4 overcurrent fault is latched to prevent hiccup re-enable loops. */
-    bool overcurrent_latched;
     /** True while an engage or fault-clear debounce timer is actively counting. */
     bool debounce_timer_active;
     /** Monotonic timestamp (ms) when the current debounce timer started. */
@@ -99,7 +93,8 @@ owo_error_t owo_pogo_dock_init(owo_pogo_dock_state_t *dock, bool hardware_presen
 /**
  * Advances the ADR-0012 Pogo Dock state machine for one sensor sample at `now_ms`.
  * `overcurrent_n_high` is true when GPIO2 (POGO_DOCK_PORT4_OVERCURRENT_N) is HIGH (normal)
- * and false when Port 4 TPS2553DBVR FAULT# asserts LOW.
+ * and false when Port 4 TPS2553DBVR FAULT# asserts LOW (in which case `adc_mv` is ignored
+ * and power drops LOW immediately).
  * Sets `*dock_transitioned_out` (if non-NULL) to true iff `owo_pogo_dock_is_pad_docked` changed.
  * Fails with OWO_ERR_INVALID_ARG if `dock` is NULL.
  */
@@ -116,12 +111,6 @@ owo_error_t owo_pogo_dock_step(
  * Safe no-op if `dock` is NULL.
  */
 void owo_pogo_dock_on_sensor_error(owo_pogo_dock_state_t *dock);
-
-/**
- * Explicitly clears a latched Port 4 overcurrent fault, keeping Port 4 5V OFF until re-debounced.
- * Fails with OWO_ERR_INVALID_ARG if `dock` is NULL.
- */
-owo_error_t owo_pogo_dock_clear_overcurrent_fault(owo_pogo_dock_state_t *dock);
 
 /** Returns true iff a validated OwO Pad is currently docked with no active or latched fault. */
 bool owo_pogo_dock_is_pad_docked(const owo_pogo_dock_state_t *dock);

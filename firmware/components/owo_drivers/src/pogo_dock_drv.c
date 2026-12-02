@@ -23,14 +23,25 @@
 
 static const char *TAG = "pogo_dock_drv";
 
-/** Uncalibrated fallback full-scale mV and 12-bit ADC ceiling used only if eFuse cali is absent. */
-#define OWO_ADC_FALLBACK_VREF_MV 3300u
-#define OWO_ADC_RAW_MAX          4095u
+/** ESP32-S3 ADC_ATTEN_DB_12 effective full-scale mV and 12-bit saturation ceiling. */
+#define OWO_ADC_DB12_FULL_SCALE_MV 3100u
+#define OWO_ADC_RAW_MAX            4095u
 
 static adc_oneshot_unit_handle_t s_adc_handle = NULL;
 static adc_cali_handle_t s_cali_handle = NULL;
 static adc_channel_t s_adc_channel = ADC_CHANNEL_4;
 static bool s_adc_calibrated = false;
+
+/** Returns the median of three raw ADC samples to reject single-sample SAR/EMI spikes. */
+static int median_of_three(int a, int b, int c) {
+    if ((a >= b && a <= c) || (a <= b && a >= c)) {
+        return a;
+    }
+    if ((b >= a && b <= c) || (b <= a && b >= c)) {
+        return b;
+    }
+    return c;
+}
 
 /** Drives GPIO1 (POGO_DOCK_POWER_ENABLE) to match the pure state machine output. */
 static void sync_power_enable_gpio(const owo_pogo_dock_state_t *state) {
@@ -40,32 +51,50 @@ static void sync_power_enable_gpio(const owo_pogo_dock_state_t *state) {
     }
 }
 
-/** Releases ADC calibration and oneshot handles on init failure. */
+/** Releases ADC calibration and oneshot handles on re-init or init failure. */
 static void release_adc_handles(void) {
 #if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
     if (s_cali_handle != NULL) {
-        (void)adc_cali_delete_scheme_curve_fitting(s_cali_handle);
+        esp_err_t cerr = adc_cali_delete_scheme_curve_fitting(s_cali_handle);
+        if (cerr != ESP_OK) {
+            ESP_LOGW(TAG, "adc_cali_delete warning: %s", esp_err_to_name(cerr));
+        }
         s_cali_handle = NULL;
     }
 #endif
     s_adc_calibrated = false;
     if (s_adc_handle != NULL) {
-        (void)adc_oneshot_del_unit(s_adc_handle);
+        esp_err_t uerr = adc_oneshot_del_unit(s_adc_handle);
+        if (uerr != ESP_OK) {
+            ESP_LOGW(TAG, "adc_oneshot_del_unit warning: %s", esp_err_to_name(uerr));
+        }
         s_adc_handle = NULL;
     }
 }
 
-/** Reads calibrated millivolts from GPIO5 (POGO_DOCK_ID_ADC); fails if ADC hardware errors. */
+/**
+ * Reads 3 back-to-back ADC samples from GPIO5 (POGO_DOCK_ID_ADC), takes their median to
+ * reject single-sample SAR/EMI glitches, and converts to millivolts.
+ * Fails with OWO_ERR_STORAGE if any ADC hardware read or calibration conversion errors.
+ */
 static owo_error_t read_pogo_dock_id_mv(uint32_t *voltage_mv_out) {
     if (s_adc_handle == NULL || voltage_mv_out == NULL) {
         return OWO_ERR_INVALID_ARG;
     }
-    int raw = 0;
-    if (adc_oneshot_read(s_adc_handle, s_adc_channel, &raw) != ESP_OK) {
-        return OWO_ERR_STORAGE;
+    int samples[3] = {0, 0, 0};
+    for (int i = 0; i < 3; i++) {
+        if (adc_oneshot_read(s_adc_handle, s_adc_channel, &samples[i]) != ESP_OK) {
+            return OWO_ERR_STORAGE;
+        }
     }
+    int raw = median_of_three(samples[0], samples[1], samples[2]);
     if (raw < 0) {
         raw = 0;
+    }
+    /* Rail-saturated 12-bit reading on 3.30 V pull-up is unambiguously open-circuit (> 2.80 V). */
+    if ((uint32_t)raw >= OWO_ADC_RAW_MAX) {
+        *voltage_mv_out = OWO_ADC_DB12_FULL_SCALE_MV;
+        return OWO_OK;
     }
     if (s_adc_calibrated && s_cali_handle != NULL) {
         int calibrated_mv = 0;
@@ -75,8 +104,7 @@ static owo_error_t read_pogo_dock_id_mv(uint32_t *voltage_mv_out) {
         *voltage_mv_out = (calibrated_mv > 0) ? (uint32_t)calibrated_mv : 0u;
         return OWO_OK;
     }
-    uint32_t clamped_raw = ((uint32_t)raw > OWO_ADC_RAW_MAX) ? OWO_ADC_RAW_MAX : (uint32_t)raw;
-    *voltage_mv_out = (clamped_raw * OWO_ADC_FALLBACK_VREF_MV) / OWO_ADC_RAW_MAX;
+    *voltage_mv_out = ((uint32_t)raw * OWO_ADC_DB12_FULL_SCALE_MV) / OWO_ADC_RAW_MAX;
     return OWO_OK;
 }
 
@@ -86,7 +114,10 @@ owo_error_t pogo_dock_drv_init(owo_pogo_dock_state_t *state) {
     }
     /* Start safely disabled until every GPIO and ADC init step succeeds (PROG-064). */
     release_adc_handles();
-    (void)owo_pogo_dock_init(state, false);
+    owo_error_t init_err = owo_pogo_dock_init(state, false);
+    if (init_err != OWO_OK) {
+        return init_err;
+    }
 
     if (owo_gpio_init_output_low(OWO_PIN_POGO_DOCK_POWER_ENABLE) != OWO_OK) {
         ESP_LOGE(TAG, "Failed to configure POGO_DOCK_POWER_ENABLE GPIO%d LOW",
@@ -172,7 +203,7 @@ owo_error_t pogo_dock_drv_poll(
         (gpio_get_level((gpio_num_t)OWO_PIN_POGO_DOCK_PORT4_OVERCURRENT_N) != 0);
     if (!overcurrent_n_high) {
         owo_error_t fault_err = owo_pogo_dock_step(
-            state, state->last_adc_mv, false, now_ms, dock_transitioned_out);
+            state, 0u, false, now_ms, dock_transitioned_out);
         sync_power_enable_gpio(state);
         return fault_err;
     }

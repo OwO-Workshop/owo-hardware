@@ -24,9 +24,7 @@ owo_error_t owo_pogo_dock_init(owo_pogo_dock_state_t *dock, bool hardware_presen
     memset(dock, 0, sizeof(*dock));
     dock->hardware_present = hardware_present;
     dock->state = hardware_present ? OWO_POGO_DOCK_STATE_UNDOCKED : OWO_POGO_DOCK_STATE_DISABLED;
-    dock->last_band = OWO_POGO_DOCK_BAND_UNDOCKED_OPEN;
     dock->power_enable_gpio_high = false;
-    dock->overcurrent_latched = false;
     dock->debounce_timer_active = false;
     return OWO_OK;
 }
@@ -37,8 +35,7 @@ bool owo_pogo_dock_is_pad_docked(const owo_pogo_dock_state_t *dock) {
     }
     return dock->hardware_present &&
            dock->state == OWO_POGO_DOCK_STATE_DOCKED &&
-           dock->power_enable_gpio_high &&
-           !dock->overcurrent_latched;
+           dock->power_enable_gpio_high;
 }
 
 bool owo_pogo_dock_should_enable_power(const owo_pogo_dock_state_t *dock) {
@@ -50,7 +47,6 @@ bool owo_pogo_dock_should_enable_power(const owo_pogo_dock_state_t *dock) {
  */
 static void latch_overcurrent_fault(owo_pogo_dock_state_t *dock) {
     dock->power_enable_gpio_high = false;
-    dock->overcurrent_latched = true;
     dock->debounce_timer_active = false;
     dock->state = OWO_POGO_DOCK_STATE_OVERCURRENT_FAULT;
 }
@@ -75,10 +71,9 @@ static void step_overcurrent_recovery(
         dock->debounce_started_ms = now_ms;
         return;
     }
-    /* Unsigned subtraction handles 32-bit millisecond rollover cleanly. */
+    /* Unsigned subtraction wraps cleanly across 32-bit millisecond rollover. */
     uint32_t open_elapsed_ms = (uint32_t)(now_ms - dock->debounce_started_ms);
     if (open_elapsed_ms >= OWO_POGO_DOCK_FAULT_CLEAR_DEBOUNCE_MS) {
-        dock->overcurrent_latched = false;
         dock->debounce_timer_active = false;
         dock->state = OWO_POGO_DOCK_STATE_UNDOCKED;
     }
@@ -104,43 +99,42 @@ owo_error_t owo_pogo_dock_step(
         return OWO_OK;
     }
 
-    const owo_pogo_dock_band_t band = owo_pogo_dock_classify_mv(adc_mv);
-    dock->last_adc_mv = adc_mv;
-    dock->last_band = band;
-
     if (!overcurrent_n_high) {
         latch_overcurrent_fault(dock);
-    } else if (dock->overcurrent_latched) {
-        step_overcurrent_recovery(dock, band, now_ms);
-    } else if (band == OWO_POGO_DOCK_BAND_SHORT_FAULT) {
-        dock->power_enable_gpio_high = false;
-        dock->debounce_timer_active = false;
-        dock->state = OWO_POGO_DOCK_STATE_SHORT_REJECTED;
-    } else if (band == OWO_POGO_DOCK_BAND_INVALID_INTERMEDIATE) {
-        dock->power_enable_gpio_high = false;
-        dock->debounce_timer_active = false;
-        dock->state = OWO_POGO_DOCK_STATE_INVALID_BAND;
-    } else if (band == OWO_POGO_DOCK_BAND_UNDOCKED_OPEN) {
-        dock->power_enable_gpio_high = false;
-        dock->debounce_timer_active = false;
-        dock->state = OWO_POGO_DOCK_STATE_UNDOCKED;
-    } else if (dock->state == OWO_POGO_DOCK_STATE_DOCKED) {
-        dock->power_enable_gpio_high = true;
-    } else if (!dock->debounce_timer_active) {
-        dock->debounce_timer_active = true;
-        dock->debounce_started_ms = now_ms;
-        dock->power_enable_gpio_high = false;
-        dock->state = OWO_POGO_DOCK_STATE_DEBOUNCING_VALID;
     } else {
-        /* Unsigned subtraction handles 32-bit millisecond rollover cleanly. */
-        uint32_t valid_elapsed_ms = (uint32_t)(now_ms - dock->debounce_started_ms);
-        if (valid_elapsed_ms >= OWO_POGO_DOCK_ENGAGE_DEBOUNCE_MS) {
+        const owo_pogo_dock_band_t band = owo_pogo_dock_classify_mv(adc_mv);
+        if (dock->state == OWO_POGO_DOCK_STATE_OVERCURRENT_FAULT) {
+            step_overcurrent_recovery(dock, band, now_ms);
+        } else if (band == OWO_POGO_DOCK_BAND_SHORT_FAULT) {
+            dock->power_enable_gpio_high = false;
             dock->debounce_timer_active = false;
+            dock->state = OWO_POGO_DOCK_STATE_SHORT_REJECTED;
+        } else if (band == OWO_POGO_DOCK_BAND_INVALID_INTERMEDIATE) {
+            dock->power_enable_gpio_high = false;
+            dock->debounce_timer_active = false;
+            dock->state = OWO_POGO_DOCK_STATE_INVALID_BAND;
+        } else if (band == OWO_POGO_DOCK_BAND_UNDOCKED_OPEN) {
+            dock->power_enable_gpio_high = false;
+            dock->debounce_timer_active = false;
+            dock->state = OWO_POGO_DOCK_STATE_UNDOCKED;
+        } else if (dock->state == OWO_POGO_DOCK_STATE_DOCKED) {
             dock->power_enable_gpio_high = true;
-            dock->state = OWO_POGO_DOCK_STATE_DOCKED;
-        } else {
+        } else if (!dock->debounce_timer_active) {
+            dock->debounce_timer_active = true;
+            dock->debounce_started_ms = now_ms;
             dock->power_enable_gpio_high = false;
             dock->state = OWO_POGO_DOCK_STATE_DEBOUNCING_VALID;
+        } else {
+            /* Unsigned subtraction wraps cleanly across 32-bit millisecond rollover. */
+            uint32_t valid_elapsed_ms = (uint32_t)(now_ms - dock->debounce_started_ms);
+            if (valid_elapsed_ms >= OWO_POGO_DOCK_ENGAGE_DEBOUNCE_MS) {
+                dock->debounce_timer_active = false;
+                dock->power_enable_gpio_high = true;
+                dock->state = OWO_POGO_DOCK_STATE_DOCKED;
+            } else {
+                dock->power_enable_gpio_high = false;
+                dock->state = OWO_POGO_DOCK_STATE_DEBOUNCING_VALID;
+            }
         }
     }
 
@@ -160,25 +154,8 @@ void owo_pogo_dock_on_sensor_error(owo_pogo_dock_state_t *dock) {
         dock->state = OWO_POGO_DOCK_STATE_DISABLED;
         return;
     }
-    if (dock->overcurrent_latched) {
-        dock->state = OWO_POGO_DOCK_STATE_OVERCURRENT_FAULT;
+    if (dock->state == OWO_POGO_DOCK_STATE_OVERCURRENT_FAULT) {
         return;
     }
     dock->state = OWO_POGO_DOCK_STATE_INVALID_BAND;
-}
-
-owo_error_t owo_pogo_dock_clear_overcurrent_fault(owo_pogo_dock_state_t *dock) {
-    if (dock == NULL) {
-        return OWO_ERR_INVALID_ARG;
-    }
-    if (!dock->hardware_present) {
-        return OWO_OK;
-    }
-    dock->overcurrent_latched = false;
-    dock->debounce_timer_active = false;
-    dock->power_enable_gpio_high = false;
-    if (dock->state == OWO_POGO_DOCK_STATE_OVERCURRENT_FAULT) {
-        dock->state = OWO_POGO_DOCK_STATE_UNDOCKED;
-    }
-    return OWO_OK;
 }
