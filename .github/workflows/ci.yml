@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: owo-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  firmware-tests:
+    name: Firmware & OwO Pad Host Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Run OwO Terminal firmware C host tests
+        run: make -C firmware CC=clang test
+
+      - name: Run OwO Pad C host tests and QMK/Vial JSON validation
+        run: make -C firmware/owo-pad CC=clang test
+
+  host-tests:
+    name: Host Protocol, MCP & Web CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: host
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.14.0"
+          cache: "npm"
+          cache-dependency-path: "host/package-lock.json"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run typecheck, tests, and static build
+        run: npm run ci
+
+  ecad-and-pcbway-tests:
+    name: ECAD & PCBWay Validator Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Ensure xmllint is available
+        run: |
+          if ! command -v xmllint >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libxml2-utils
+          fi
+
+      - name: Run ECAD library and schematic tests
+        run: |
+          test_files="$(find hardware/ecad -type f -name 'test_*.py' | sort)"
+          test -n "$test_files"
+          while IFS= read -r test_file; do
+            python3 -m unittest discover -s "$(dirname "$test_file")" -p "$(basename "$test_file")" -v
+          done <<< "$test_files"
+
+      - name: Run PCBWay package validator tests
+        run: python3 -m unittest discover -s .claude/skills/pcbway-package/scripts -p "test_*.py" -v
