@@ -979,9 +979,9 @@ def create_studio_materials(amoled_tex_path=None):
             "Cherry_MX2A_Tactile_Stem", (0.42, 0.22, 0.10), roughness=0.28, specular=0.48,
             coat=0.20, coat_rough=0.14,
         ),
-        "pcb_green": _make_principled(
-            "PCB_Emerald_FR4", (0.006, 0.095, 0.029), metallic=0.02, roughness=0.50,
-            specular=0.25, coat=0.06, coat_rough=0.32, bump_scale=2800.0, bump_str=0.012,
+        "pcb_black": _make_principled(
+            "PCB_MatteBlack_ENIG", (0.016, 0.020, 0.026), metallic=0.04, roughness=0.42,
+            specular=0.36, coat=0.12, coat_rough=0.24, bump_scale=2600.0, bump_str=0.010,
         ),
         "pcb_silk": _make_principled(
             "PCB_White_Silkscreen", (0.78, 0.82, 0.80), roughness=0.52,

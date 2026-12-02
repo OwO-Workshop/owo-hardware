@@ -9,6 +9,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from pathlib import Path
 
 REQUIRED_GERBER_EXTS = {
@@ -39,6 +40,84 @@ CNC_DIRS = (
     "03-cnc-weighted-base",
     "04-diffuser-rim",
 )
+POST_NEGATION_CLAUSE_RE = re.compile(
+    r"\b(?:lead[\s-]*free[ \t]+)?(?:hasl|green(?:[ \t]+solder[\s-]*mask)?|matte[\s-]*black|enig[^\n,.;)]*)"
+    r"[ \t]+(?:is[ \t]+)?(?:not[ \t]+(?:allowed|permitted|used|acceptable)|prohibited|disallowed|forbidden)\b",
+    re.IGNORECASE,
+)
+LEADING_NEGATION_CLAUSE_RE = re.compile(
+    r"\b(?:do[ \t]+not|don't|never|no|not|without|omit|avoid)\b[^,.;\n)]*",
+    re.IGNORECASE,
+)
+SOLDER_MASK_LINE_RE = re.compile(r"\b(?:solder[\s-]*mask|soldermask|mask|lpi)\b", re.IGNORECASE)
+MATTE_BLACK_MASK_RE = re.compile(r"\bmatte[\s-]+black\b", re.IGNORECASE)
+ENIG_FINISH_RE = re.compile(r"\benig\b", re.IGNORECASE)
+ENIG_TWO_MICROINCH_RE = re.compile(
+    r"(?<![\d.])2(?:\.0+)?[ \t]*(?:u(?:\"|''|”|″|in\b)|[µμ](?:\"|''|”|″|in\b)|micro[\s-]*inch(?:es)?\b)",
+    re.IGNORECASE,
+)
+DISALLOWED_HASL_RE = re.compile(r"\bhasl\b", re.IGNORECASE)
+DISALLOWED_GREEN_MASK_RE = re.compile(r"\bgreen\b", re.IGNORECASE)
+
+
+def _strip_negated_clauses(line: str) -> str:
+    without_post = POST_NEGATION_CLAUSE_RE.sub(" ", line)
+    return LEADING_NEGATION_CLAUSE_RE.sub(" ", without_post)
+
+
+def validate_fab_notes_finish(fab_notes_text: str, source_name: str) -> list[str]:
+    """Verify FAB-NOTES.txt locks Matte Black solder mask + ENIG 2U\" gold and rejects HASL/green."""
+    has_matte_black_mask = False
+    has_enig_two_microinch = False
+    has_disallowed_green_mask = False
+    has_disallowed_hasl = False
+
+    for raw_line in fab_notes_text.splitlines():
+        positive_line = _strip_negated_clauses(raw_line)
+        is_mask_line = bool(SOLDER_MASK_LINE_RE.search(raw_line))
+
+        if is_mask_line and DISALLOWED_GREEN_MASK_RE.search(positive_line):
+            has_disallowed_green_mask = True
+        if is_mask_line and MATTE_BLACK_MASK_RE.search(positive_line):
+            has_matte_black_mask = True
+        if DISALLOWED_HASL_RE.search(positive_line):
+            has_disallowed_hasl = True
+        if ENIG_FINISH_RE.search(positive_line) and ENIG_TWO_MICROINCH_RE.search(positive_line):
+            has_enig_two_microinch = True
+
+    finish_errors: list[str] = []
+    if has_disallowed_green_mask:
+        finish_errors.append(
+            f"{source_name}: Green solder mask is disallowed; specify Matte Black LPI solder mask"
+        )
+    if not has_matte_black_mask:
+        finish_errors.append(
+            f"{source_name}: missing required 'Matte Black' LPI solder mask specification"
+        )
+    if has_disallowed_hasl:
+        finish_errors.append(
+            f"{source_name}: HASL surface finish is disallowed; specify ENIG 2U\" immersion gold"
+        )
+    if not has_enig_two_microinch:
+        finish_errors.append(
+            f"{source_name}: missing required 'ENIG 2U\"' (2 µin) immersion gold surface finish specification"
+        )
+
+    return finish_errors
+
+
+def _decode_and_validate_fab_notes(raw_bytes: bytes, source_name: str, errors: list[str]) -> str | None:
+    try:
+        text = raw_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        errors.append(f"{source_name}: failed to decode UTF-8 ({exc})")
+        return None
+    errors.extend(validate_fab_notes_finish(text, source_name))
+    return text
+
+
+def _normalize_fab_notes(text: str) -> str:
+    return text.replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
 def norm_header(s: str) -> str:
@@ -121,6 +200,7 @@ def check_pcb_pcba(pcb_dir: Path, errors: list[str], warnings: list[str]) -> Non
         errors.append(f"Missing directory: {pcb_dir}")
         return
 
+    bundled_fab_notes_texts: list[tuple[str, str]] = []
     zips = sorted(pcb_dir.glob("*.zip"))
     if len(zips) != 1:
         errors.append(f"{pcb_dir.name}: expected 1 Gerber .zip, found {len(zips)}")
@@ -153,13 +233,48 @@ def check_pcb_pcba(pcb_dir: Path, errors: list[str], warnings: list[str]) -> Non
                 ]
                 if not drill_files:
                     errors.append(f"{gerber_zip.name}: missing Excellon drill file (.DRL/.TXT/.XLN)")
-                if not any(Path(n).name.lower() == "fab-notes.txt" for n in names):
+                fab_notes_entries = [n for n in names if Path(n).name.lower() == "fab-notes.txt"]
+                if not fab_notes_entries:
                     warnings.append(f"{gerber_zip.name}: FAB-NOTES.txt not bundled inside Gerber ZIP")
-        except zipfile.BadZipFile:
-            errors.append(f"{gerber_zip.name}: invalid ZIP archive")
+                else:
+                    if len(fab_notes_entries) > 1:
+                        errors.append(f"{gerber_zip.name}: duplicate FAB-NOTES.txt entries {fab_notes_entries}")
+                    for entry in fab_notes_entries:
+                        entry_label = f"{gerber_zip.name}:{entry}"
+                        try:
+                            raw_entry = zf.read(entry)
+                        except (zipfile.BadZipFile, OSError, zlib.error, RuntimeError) as exc:
+                            errors.append(f"{entry_label}: failed to extract ({exc})")
+                            continue
+                        decoded = _decode_and_validate_fab_notes(raw_entry, entry_label, errors)
+                        if decoded is not None:
+                            bundled_fab_notes_texts.append((entry_label, decoded))
+        except (zipfile.BadZipFile, OSError, zlib.error, RuntimeError) as exc:
+            errors.append(f"{gerber_zip.name}: invalid ZIP archive ({exc})")
 
-    if not (pcb_dir / "FAB-NOTES.txt").is_file():
+    fab_notes_path = pcb_dir / "FAB-NOTES.txt"
+    standalone_fab_notes_text: str | None = None
+    if not fab_notes_path.is_file():
         errors.append(f"{pcb_dir.name}: missing FAB-NOTES.txt")
+    else:
+        try:
+            raw_standalone = fab_notes_path.read_bytes()
+        except OSError as exc:
+            errors.append(f"{pcb_dir.name}/FAB-NOTES.txt: failed to read ({exc})")
+        else:
+            standalone_fab_notes_text = _decode_and_validate_fab_notes(
+                raw_standalone,
+                f"{pcb_dir.name}/FAB-NOTES.txt",
+                errors,
+            )
+
+    if standalone_fab_notes_text is not None:
+        normalized_standalone = _normalize_fab_notes(standalone_fab_notes_text)
+        for entry_label, bundled_text in bundled_fab_notes_texts:
+            if _normalize_fab_notes(bundled_text) != normalized_standalone:
+                errors.append(
+                    f"FAB-NOTES.txt mismatch: {pcb_dir.name}/FAB-NOTES.txt differs from {entry_label}"
+                )
 
     if not list(pcb_dir.glob("*.pdf")):
         errors.append(f"{pcb_dir.name}: missing Assembly/Polarity .pdf")

@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""Unit tests for validate_pcbway_package.py, including Black & Gold PCB finish enforcement (#41)."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import validate_pcbway_package
+
+
+def _test_tmp_root() -> str | None:
+    env_override = os.environ.get("OWO_TMP_DIR")
+    if env_override:
+        return env_override
+    tabletop_tmp = Path("/Volumes/Tabletop/.tmp")
+    if tabletop_tmp.is_dir():
+        return str(tabletop_tmp)
+    return None
+
+
+# Verbatim template from .claude/skills/pcbway-package/references/pcb-pcba-schemas.md
+FULL_TEMPLATE_FAB_NOTES = """OWO TERMINAL S1-AUDIO (V3) SINGLE MOTHERBOARD — FABRICATION & ASSEMBLY NOTES
+Revision: v1.0 (Locked ADR-0011)
+
+1. BOARD STACKUP & DIMENSIONS
+   - Dimensions: 70.0 x 48.0 mm (OwO Pad: 72.0 x 34.5 mm)
+   - Layers: 4-Layer FR-4 (TG150+)
+   - Finished Thickness: 1.6 mm (+/-10%)
+   - Stackup: L1 (Top Signal/USB) / L2 (Solid GND) / L3 (Power/Signal) / L4 (Bottom Signal/GND)
+   - Copper Weight: 1 oz outer layers, 0.5 oz (or 1 oz) inner layers
+   - RF Keepout: Maintain 9.5 x 23.0 mm 4-layer zero-copper keepout at -X ESP32-S3 antenna edge.
+
+2. CONTROLLED IMPEDANCE
+   - 90 Ohm (+/-10%) differential impedance on L1 USB 2.0 D+/D- pairs referenced to L2 GND.
+   - PCBWay CAM is authorized to adjust USB diff trace width/gap slightly per production prepreg stackup to hit 90 Ohm +/-10%.
+
+3. SURFACE FINISH, MASK & SILKSCREEN
+   - Surface Finish: ENIG (2U" Gold), Lead-Free RoHS — DO NOT SUBSTITUTE HASL (0.3 mm pitch FPC & WSON/QFN coplanarity required).
+   - Solder Mask: Matte Black (top & bottom).
+   - Silkscreen: White (top & bottom).
+   - Order Number: Remove PCBWay order number (or place on Bottom silkscreen outside -X ESP32-S3 antenna keepout).
+
+4. SMT ASSEMBLY, THT & STENCIL
+   - Stencil: 0.10 mm (4 mil) electropolished laser-cut stainless stencil for 0.3 mm pitch Hirose FH35C-45S-0.3SHW(50), 12-WSON, and TQFN-16/QFN parts.
+   - Polarity: Follow Assembly-Top.pdf / Assembly-Bottom.pdf for Pin-1 markers, JST SM02B-GHS-TB orientation, and reverse-mount SK6812MINI-E cutouts.
+   - THT Connectors: Seat Mill-Max 829-22-004-20-001101 (Terminal) / 399-10-104-10-008000 (Pad) dead-flush to PCB top face (Z_pogo = 11.44 mm).
+   - DNP: Do not populate parts marked DNP in BOM (internal GND/EN/GPIO0 Recovery Pads).
+   - Sourcing: Tier-1 silicon MPNs — NO substitutions without written engineering approval (lock MAX98357AETE+T, USB2514B-AEZC/BI-AEZG, TPS2553DBVR, DRV5032FADBZR, GD25Q16ESIGR 208-mil, 399-10-104-10-008000).
+
+5. QUALITY & TESTING
+   - Fabrication: IPC-A-600 Class 2, 100% electrical flying-probe test.
+   - Assembly: IPC-A-610 Class 2, lead-free RoHS reflow.
+"""
+
+
+def _write_minimal_pcb_package(
+    root: Path,
+    fab_notes: str | bytes = FULL_TEMPLATE_FAB_NOTES,
+    zip_fab_notes: str | bytes | None = None,
+) -> Path:
+    pcb_dir = root / "01-pcb-pcba"
+    pcb_dir.mkdir(parents=True, exist_ok=True)
+
+    gerber_zip = pcb_dir / "owo-mobo-v1-gerbers.zip"
+    with zipfile.ZipFile(gerber_zip, "w") as zf:
+        for ext in (".GTL", ".GL2", ".GL3", ".GBL", ".GTS", ".GBS", ".GTO", ".GBO", ".GTP", ".GKO"):
+            zf.writestr(f"owo-mobo{ext}", f"G04 {ext}*\nM02*\n")
+        zf.writestr("owo-mobo-PTH.DRL", "M48\nMETRIC\nM30\n")
+        zip_content = fab_notes if zip_fab_notes is None else zip_fab_notes
+        zf.writestr("FAB-NOTES.txt", zip_content)
+
+    standalone_path = pcb_dir / "FAB-NOTES.txt"
+    if isinstance(fab_notes, bytes):
+        standalone_path.write_bytes(fab_notes)
+    else:
+        standalone_path.write_text(fab_notes, encoding="utf-8")
+
+    (pcb_dir / "owo-mobo-v1-Assembly-Top.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+    (pcb_dir / "owo-mobo-v1-BOM.csv").write_text(
+        "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n"
+        "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,ESP32-S3 Module,SMD Module,SMT,\n",
+        encoding="utf-8",
+    )
+    (pcb_dir / "owo-mobo-v1-CPL.csv").write_text(
+        "Designator,Mid X,Mid Y,Layer,Rotation\n"
+        "U1,15.0,20.0,Top,0\n",
+        encoding="utf-8",
+    )
+    return root
+
+
+class TestFabNotesBlackAndGoldValidation(unittest.TestCase):
+    def test_full_verbatim_template_passes(self) -> None:
+        errors = validate_pcbway_package.validate_fab_notes_finish(FULL_TEMPLATE_FAB_NOTES, "FAB-NOTES.txt")
+        self.assertEqual(errors, [])
+
+    def test_valid_microinch_smart_quotes_and_compound_negations_pass(self) -> None:
+        for notes in (
+            "Surface Finish: ENIG 2 µin immersion gold (RoHS, no HASL)\n"
+            "Solder Mask: Matte-Black LPI (top & bottom, no green)\n",
+            "Surface Finish: ENIG (2U” Gold) — NEVER USE HASL OR GREEN SOLDER MASK\n"
+            "Solder Mask: Matte Black (not standard green)\n",
+            "Surface Finish: ENIG 2 µ\" Gold, HASL not allowed\n"
+            "Solder Mask: Matte Black LPI\n"
+            "LEDs: Red/Green/Blue SK6812MINI-E\n"
+            "Compliance: RoHS / Green lead-free\n",
+            "Surface Finish: ENIG 2uin gold — DO NOT SUBSTITUTE WITH HASL\n"
+            "Solder Mask: matte black LPI\n",
+        ):
+            with self.subTest(notes=notes):
+                errors = validate_pcbway_package.validate_fab_notes_finish(notes, "FAB-NOTES.txt")
+                self.assertEqual(errors, [])
+
+    def test_missing_matte_black_fails(self) -> None:
+        notes = (
+            'Surface Finish: ENIG (2U" Gold), Lead-Free RoHS\n'
+            "Solder Mask: Glossy Black (top & bottom)\n"
+            "Silkscreen: White\n"
+        )
+        errors = validate_pcbway_package.validate_fab_notes_finish(notes, "FAB-NOTES.txt")
+        self.assertEqual(
+            errors,
+            ["FAB-NOTES.txt: missing required 'Matte Black' LPI solder mask specification"],
+        )
+
+    def test_unscoped_matte_black_outside_mask_line_fails(self) -> None:
+        notes = (
+            'Surface Finish: ENIG (2U" Gold)\n'
+            "Enclosure: Matte Black anodized aluminum\n"
+            "Solder Mask: Blue (top & bottom)\n"
+        )
+        errors = validate_pcbway_package.validate_fab_notes_finish(notes, "FAB-NOTES.txt")
+        self.assertEqual(
+            errors,
+            ["FAB-NOTES.txt: missing required 'Matte Black' LPI solder mask specification"],
+        )
+
+    def test_green_solder_mask_rejected(self) -> None:
+        notes = (
+            'Surface Finish: ENIG (2U" Gold), Lead-Free RoHS\n'
+            "Solder Mask: Green (top & bottom)\n"
+            "Silkscreen: White\n"
+        )
+        errors = validate_pcbway_package.validate_fab_notes_finish(notes, "FAB-NOTES.txt")
+        self.assertEqual(
+            errors,
+            [
+                "FAB-NOTES.txt: Green solder mask is disallowed; specify Matte Black LPI solder mask",
+                "FAB-NOTES.txt: missing required 'Matte Black' LPI solder mask specification",
+            ],
+        )
+
+    def test_missing_enig_fails(self) -> None:
+        notes = (
+            "Surface Finish: OSP Lead-Free\n"
+            "Solder Mask: Matte Black (top & bottom)\n"
+        )
+        errors = validate_pcbway_package.validate_fab_notes_finish(notes, "FAB-NOTES.txt")
+        self.assertEqual(
+            errors,
+            ["FAB-NOTES.txt: missing required 'ENIG 2U\"' (2 µin) immersion gold surface finish specification"],
+        )
+
+    def test_wrong_enig_thickness_and_uncoupled_2u_rejected(self) -> None:
+        for notes in (
+            'Surface Finish: ENIG (1U" Gold)\nSolder Mask: Matte Black\n',
+            'Surface Finish: ENIG (0.2U" Gold)\nSolder Mask: Matte Black\n',
+            "Surface Finish: ENIG (1.2 µin Gold)\nSolder Mask: Matte Black\n",
+            'Surface Finish: ENIG (1U" Gold)\nPogo plating: 2 µin gold\nSolder Mask: Matte Black\n',
+            'Surface Finish: ENIG (1U" Gold) — do not use 2U"\nSolder Mask: Matte Black\n',
+        ):
+            with self.subTest(notes=notes):
+                errors = validate_pcbway_package.validate_fab_notes_finish(notes, "FAB-NOTES.txt")
+                self.assertEqual(
+                    errors,
+                    ["FAB-NOTES.txt: missing required 'ENIG 2U\"' (2 µin) immersion gold surface finish specification"],
+                )
+
+    def test_positive_hasl_request_rejected(self) -> None:
+        notes = (
+            "Surface Finish: Lead-Free HASL\n"
+            "Solder Mask: Matte Black (top & bottom)\n"
+        )
+        errors = validate_pcbway_package.validate_fab_notes_finish(notes, "FAB-NOTES.txt")
+        self.assertEqual(
+            errors,
+            [
+                'FAB-NOTES.txt: HASL surface finish is disallowed; specify ENIG 2U" immersion gold',
+                "FAB-NOTES.txt: missing required 'ENIG 2U\"' (2 µin) immersion gold surface finish specification",
+            ],
+        )
+
+    def test_newline_does_not_bleed_negation_onto_hasl_line(self) -> None:
+        notes = (
+            'Surface Finish: ENIG (2U" Gold)\n'
+            "Panelize: No\n"
+            "HASL finish\n"
+            "Solder Mask: Matte Black\n"
+        )
+        errors = validate_pcbway_package.validate_fab_notes_finish(notes, "FAB-NOTES.txt")
+        self.assertEqual(
+            errors,
+            ['FAB-NOTES.txt: HASL surface finish is disallowed; specify ENIG 2U" immersion gold'],
+        )
+
+    def test_hasl_alongside_enig_still_rejected(self) -> None:
+        notes = (
+            'Surface Finish: Lead-Free HASL or ENIG (2U" Gold)\n'
+            "Solder Mask: Matte Black (top & bottom)\n"
+        )
+        errors = validate_pcbway_package.validate_fab_notes_finish(notes, "FAB-NOTES.txt")
+        self.assertEqual(
+            errors,
+            ['FAB-NOTES.txt: HASL surface finish is disallowed; specify ENIG 2U" immersion gold'],
+        )
+
+    def test_negated_matte_black_or_negated_enig_does_not_pass(self) -> None:
+        notes = (
+            'Surface Finish: Do not use HASL or ENIG 2U"\n'
+            "Solder Mask: Do not apply Matte Black\n"
+        )
+        errors = validate_pcbway_package.validate_fab_notes_finish(notes, "FAB-NOTES.txt")
+        self.assertEqual(
+            errors,
+            [
+                "FAB-NOTES.txt: missing required 'Matte Black' LPI solder mask specification",
+                "FAB-NOTES.txt: missing required 'ENIG 2U\"' (2 µin) immersion gold surface finish specification",
+            ],
+        )
+
+    def test_end_to_end_cli_passes_valid_pcb_package(self) -> None:
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-validate-pcbway-") as tmp:
+            package_root = _write_minimal_pcb_package(Path(tmp), fab_notes=FULL_TEMPLATE_FAB_NOTES)
+            completed_process = subprocess.run(
+                [sys.executable, str(SCRIPT_DIR / "validate_pcbway_package.py"), "--pcb-only", str(package_root)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(completed_process.returncode, 0, completed_process.stderr)
+            self.assertIn("GREEN:", completed_process.stdout)
+
+    def test_end_to_end_cli_fails_green_hasl_package(self) -> None:
+        bad_notes = "Surface Finish: HASL\nSolder Mask: Green\n"
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-validate-pcbway-") as tmp:
+            package_root = _write_minimal_pcb_package(Path(tmp), fab_notes=bad_notes)
+            completed_process = subprocess.run(
+                [sys.executable, str(SCRIPT_DIR / "validate_pcbway_package.py"), "--pcb-only", str(package_root)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(completed_process.returncode, 0)
+            self.assertIn("HASL surface finish is disallowed", completed_process.stderr)
+            self.assertIn("Green solder mask is disallowed", completed_process.stderr)
+
+    def test_end_to_end_fails_when_bundled_zip_fab_notes_drifts_or_has_green_mask(self) -> None:
+        bad_zip_notes = 'Surface Finish: ENIG (2U" Gold)\nSolder Mask: Green\n'
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-validate-pcbway-") as tmp:
+            package_root = _write_minimal_pcb_package(
+                Path(tmp),
+                fab_notes=FULL_TEMPLATE_FAB_NOTES,
+                zip_fab_notes=bad_zip_notes,
+            )
+            errors: list[str] = []
+            warnings: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+            self.assertTrue(any("gerbers.zip:FAB-NOTES.txt" in err and "Green" in err for err in errors), errors)
+            self.assertTrue(any("FAB-NOTES.txt mismatch" in err for err in errors), errors)
+
+    def test_invalid_utf8_fab_notes_handled_without_crashing(self) -> None:
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-validate-pcbway-") as tmp:
+            package_root = _write_minimal_pcb_package(Path(tmp), fab_notes=b"\xff\xfe\x00bad")
+            errors: list[str] = []
+            warnings: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+            self.assertTrue(any("failed to decode UTF-8" in err for err in errors), errors)
+
+
+if __name__ == "__main__":
+    unittest.main()

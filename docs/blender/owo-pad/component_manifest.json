@@ -1689,10 +1689,10 @@
     {
       "object_name": "OwO_Pad_FR4_Switch_Plate",
       "designator": "MECH-PAD-PLT",
-      "verbose_name": "OwO Pad 1.5 mm Matte-Black FR-4 Switch Plate",
+      "verbose_name": "OwO Pad 1.5 mm Matte-Black ENIG FR-4 Switch Plate",
       "mpn": "OWO-PAD-PLT-001",
       "bom_mpn": "OWO-PAD-PLT-001",
-      "value_or_spec": "71.6 x 24.4 x 1.50 mm Rear-Cleared FR-4 Plate",
+      "value_or_spec": "71.6 x 24.4 x 1.50 mm Rear-Cleared Matte Black LPI + ENIG 2U\" FR-4 Plate",
       "subsystem": "OwO Pad Enclosure",
       "category": "switch_plate",
       "collection": "Enclosure_And_Plate",
@@ -1722,17 +1722,17 @@
     {
       "object_name": "OwO_Pad_Main_PCB_FR4_ENIG",
       "designator": "PCB1",
-      "verbose_name": "OwO Pad 4-Layer ENIG PCB",
+      "verbose_name": "OwO Pad 4-Layer Matte Black ENIG PCB",
       "mpn": "OWO-PAD-PCB-001",
       "bom_mpn": "OWO-PAD-PCB-001",
-      "value_or_spec": "72.0 x 34.5 x 1.60 mm FR-4 TG150 ENIG 2U\"",
+      "value_or_spec": "72.0 x 34.5 x 1.60 mm FR-4 TG150 Matte Black LPI + ENIG 2U\" + White Silk",
       "subsystem": "OwO Pad PCB",
       "category": "pcb_bare",
       "collection": "Pad_PCB",
       "geometry_source": "procedural_adr0012",
       "vertex_count": 635,
       "material_slots": [
-        "PCB_Emerald_FR4"
+        "PCB_MatteBlack_ENIG"
       ],
       "bbox": {
         "min_mm": [

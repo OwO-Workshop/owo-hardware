@@ -427,6 +427,22 @@ def test_docked_system_envelope_coplanar_and_blowout():
     if h_max[1] < 64.0:
         raise AssertionError(f"Terminal V3 Host USB-C Y_max={h_max[1]:.2f} too far from Y=67.0 rear wall")
 
+    # Verify Matte Black + ENIG materials across Pad PCB, Pad FR-4 switch plate, and Terminal PCB (0 emerald)
+    pad_pcb = docked["pad"]["objects"]["OwO_Pad_Main_PCB_FR4_ENIG"]
+    term_pcbs = [o for o in docked["terminal"]["objects"].values() if o.get("bom_category") == "pcb_bare"]
+    if not term_pcbs:
+        raise AssertionError("Terminal scene missing pcb_bare object")
+    for label, pcb_obj in (("OwO Pad PCB", pad_pcb), ("OwO Terminal V3 PCB", term_pcbs[0])):
+        mat_names = [m.name for m in pcb_obj.data.materials if m is not None]
+        if "PCB_MatteBlack_ENIG" not in mat_names:
+            raise AssertionError(f"{label} expected material 'PCB_MatteBlack_ENIG', got {mat_names}")
+    plate_mats = [m.name for m in docked["pad"]["objects"]["OwO_Pad_FR4_Switch_Plate"].data.materials if m is not None]
+    if "FR4_Switch_Plate_MatteBlack" not in plate_mats:
+        raise AssertionError(f"OwO Pad switch plate expected 'FR4_Switch_Plate_MatteBlack', got {plate_mats}")
+    emerald = [m.name for m in bpy.data.materials if "emerald" in m.name.lower()]
+    if emerald:
+        raise AssertionError(f"Found disallowed emerald PCB material(s) in scene: {emerald}")
+
     apply_docked_system_blowout(docked)
     all_docked_objs = list(docked["pad"]["objects"].values()) + list(docked["terminal"]["objects"].values())
     overlaps = find_overlapping_pairs(all_docked_objs, margin_mm=0.05)
