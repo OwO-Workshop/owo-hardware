@@ -1,6 +1,6 @@
 # OwO Terminal Mini-MCP Server (`@owo-terminal/mcp`)
 
-Lightweight, MIT-licensed Model Context Protocol (MCP) stdio server connecting Claude (and any MCP-compatible AI agent) to **OwO Terminal S1-Audio (`V3`)** over the open USB CDC-ACM **Wire Protocol v1** (`docs/PROTOCOL.md`).
+Lightweight, Apache-2.0-licensed Model Context Protocol (MCP) stdio server connecting Claude (and any MCP-compatible AI agent) to **OwO Terminal S1-Audio (`V3`)** over the open USB CDC-ACM **Wire Protocol v1** (`docs/PROTOCOL.md`).
 
 ## 1-Line Claude Install
 

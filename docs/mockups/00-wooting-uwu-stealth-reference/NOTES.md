@@ -3,7 +3,7 @@
 Photorealistic **1:1 dimensional and visual reference model** of the **Wooting UwU RGB Stealth Edition**, modeled strictly from scratch in **Blender 5.2.1 LTS** (`Cycles METAL GPU`, `64` samples + OpenImageDenoise, `AgX - Medium High Contrast`) to serve as a physical/visual comparison benchmark alongside **OwO Terminal** and **OwO Pad** industrial design mockups.
 
 > **Clean-Room & License Compliance (`CERN-OHL-P-2.0`):**
-> This Blender asset and script are a **100% clean-room visual reference reconstruction** authored from scratch in parametric Python (`bmesh`) using only extracted dimensional measurements (`docs/research/wooting-uwu-dimensions.md`) and public visual/material specifications. **Zero STEP solids** from Wooting's `CERN-OHL-S` v2 CAD repository (`UwU.stp` / `UwU_brass_case.stp`) were imported, converted, or derived. The `owo-terminal` repository remains cleanly `CERN-OHL-P-2.0` / `MIT`.
+> This Blender asset and script are a **100% clean-room visual reference reconstruction** authored from scratch in parametric Python (`bmesh`) using only extracted dimensional measurements (`docs/research/wooting-uwu-dimensions.md`) and public visual/material specifications. **Zero STEP solids** from Wooting's `CERN-OHL-S` v2 CAD repository (`UwU.stp` / `UwU_brass_case.stp`) were imported, converted, or derived. The `owo-terminal` repository remains cleanly `CERN-OHL-P-2.0` / `Apache-2.0`.
 
 ---
 

@@ -270,5 +270,5 @@ Modeled directly after Wooting's no-install browser experience:
   - Verified component datasheets: `hardware/datasheets/`
 - **Repository layout:** `hardware/`, `firmware/`, `host/`, `docs/`.
 - **Licensing:**
-  - Hardware (`hardware/`): **CERN-OHL-P v2** (`LICENSE-HARDWARE`)
-  - Software, firmware, host tooling (`firmware/`, `host/`): **MIT** (`LICENSE-SOFTWARE`)
+  - Hardware (`hardware/`): **CERN-OHL-P-2.0** (`LICENSE-HARDWARE`)
+  - Software, firmware, host tooling (`firmware/`, `host/`): **Apache-2.0** (`LICENSE`); compiled OwO Pad QMK/Vial `.uf2` binaries carry the GPLv2 / `GPL-2.0-or-later` notice in `firmware/owo-pad/NOTICE-GPLv2.md`
