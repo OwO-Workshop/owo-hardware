@@ -3,7 +3,7 @@
 Reference dimensions extracted from Wooting's official STEP assemblies (`WootingKb/wooting-design`, `wooting-uwu/UwU.stp` and `wooting-uwu/UwU_brass_case.stp`, commit `c20cf46`, 2026-01-19). All values are in **millimeters (mm)** relative to the desk surface (`Y = 0` here = bottom of the silicone base pad; note that in the source CAD datum, the desk sits at `Y = -8.000 mm`).
 
 > **Clean-Room Modeling Rule (`CERN-OHL-S` v2):**
-> `WootingKb/wooting-design` is licensed under **CERN Open Hardware Licence Version 2 — Strongly Reciprocal (`CERN-OHL-S` v2)**. Do **not** import, fork, or derive CAD geometry from `UwU.stp` or `UwU_brass_case.stp` into distributed `uwu-terminal` Fusion 360 files, as incorporating `Covered Source` triggers share-alike obligations under §3.2–3.3. Use these extracted dimensions solely as a clean-room mechanical fit specification for an original enclosure and hidden coupling interface.
+> `WootingKb/wooting-design` is licensed under **CERN Open Hardware Licence Version 2 — Strongly Reciprocal (`CERN-OHL-S` v2)**. Do **not** import, fork, or derive CAD geometry from `UwU.stp` or `UwU_brass_case.stp` into distributed `owo-terminal` Fusion 360 files, as incorporating `Covered Source` triggers share-alike obligations under §3.2–3.3. Use these extracted dimensions solely as a clean-room mechanical fit specification for an original enclosure and hidden coupling interface.
 
 ---
 

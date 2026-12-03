@@ -23,6 +23,8 @@ Usage:
 
 import math
 import os
+import tempfile
+from pathlib import Path
 import sys
 
 import bpy
@@ -31,15 +33,17 @@ from mathutils.bvhtree import BVHTree
 
 MM = 0.001
 
-REPO_ROOT = "/Users/constdecimalserrno/Documents/Tabletop/Office/uwu-terminal"
+REPO_ROOT = str(Path(__file__).resolve().parents[2])
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", "").strip() or tempfile.gettempdir(), "owo-terminal")
+_OWO_ASSET_DIR = os.environ.get("OWO_ASSET_DIR", "").strip() or os.path.join(_OWO_TMP_ROOT, "assets")
 OUT_DIR = os.path.join(REPO_ROOT, "docs/mockups/comparison")
-TMP_DIR = "/Volumes/Tabletop/.tmp/uwu-terminal/blender-comparison"
+TMP_DIR = os.path.join(_OWO_TMP_ROOT, "blender-comparison")
 
-UWU_BLEND = "/Volumes/Tabletop/.tmp/uwu-terminal/assets/wooting_uwu_stealth.blend"
-HAND_BLEND = "/Volumes/Tabletop/.tmp/uwu-terminal/assets/medium_hand.blend"
-BLEND_02 = "/Volumes/Tabletop/.tmp/uwu-terminal/blender-02/cyberdeck_wedge.blend"
-BLEND_04 = "/Volumes/Tabletop/.tmp/uwu-terminal/blender-04/slim_pedestal_monitor.blend"
-BLEND_05 = "/Volumes/Tabletop/.tmp/uwu-terminal/blender-05/concept_05_mini_macbook_pro.blend"
+UWU_BLEND = os.path.join(_OWO_ASSET_DIR, "wooting_uwu_stealth.blend")
+HAND_BLEND = os.path.join(_OWO_ASSET_DIR, "medium_hand.blend")
+BLEND_02 = os.path.join(_OWO_TMP_ROOT, "blender-02/cyberdeck_wedge.blend")
+BLEND_04 = os.path.join(_OWO_TMP_ROOT, "blender-04/slim_pedestal_monitor.blend")
+BLEND_05 = os.path.join(_OWO_TMP_ROOT, "blender-05/concept_05_mini_macbook_pro.blend")
 
 os.makedirs(OUT_DIR, exist_ok=True)
 os.makedirs(TMP_DIR, exist_ok=True)

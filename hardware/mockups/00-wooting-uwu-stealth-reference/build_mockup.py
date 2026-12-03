@@ -4,7 +4,7 @@ Blender 5.2.1 LTS Cycles (METAL) parametric 3D reference asset & 4-view studio r
 
 Clean-room reconstruction built strictly from dimensional & visual specs:
   - docs/research/wooting-uwu-dimensions.md
-  - /Volumes/Tabletop/.tmp/uwu-terminal/uwu-stealth-visual-spec.md
+  - $OWO_TMP_DIR/owo-terminal/uwu-stealth-visual-spec.md
 Zero STEP geometry imported or derived (CERN-OHL-P-2.0 clean).
 
 Coordinate convention (matches OwO Terminal / OwO Pad & medium_hand.blend):
@@ -22,13 +22,15 @@ Usage:
 
 Outputs:
   - Reusable asset (.blend, clean WootingUwUStealth collection at origin):
-      /Volumes/Tabletop/.tmp/uwu-terminal/assets/wooting_uwu_stealth.blend
+      $OWO_TMP_DIR/owo-terminal/assets/wooting_uwu_stealth.blend
   - 4 studio renders (1280x720 PNG) in:
       docs/mockups/00-wooting-uwu-stealth-reference/
 """
 
 import math
 import os
+import tempfile
+from pathlib import Path
 
 import bmesh
 import bpy
@@ -37,9 +39,10 @@ from mathutils import Euler, Matrix, Vector
 # ---------------------------------------------------------------------------
 # Paths & Constants
 # ---------------------------------------------------------------------------
-REPO_ROOT = "/Users/constdecimalserrno/Documents/Tabletop/Office/uwu-terminal"
+REPO_ROOT = str(Path(__file__).resolve().parents[3])
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", "").strip() or tempfile.gettempdir(), "owo-terminal")
 RENDER_DIR = os.path.join(REPO_ROOT, "docs/mockups/00-wooting-uwu-stealth-reference")
-ASSET_DIR = "/Volumes/Tabletop/.tmp/uwu-terminal/assets"
+ASSET_DIR = os.environ.get("OWO_ASSET_DIR", "").strip() or os.path.join(_OWO_TMP_ROOT, "assets")
 ASSET_BLEND_PATH = os.path.join(ASSET_DIR, "wooting_uwu_stealth.blend")
 
 os.makedirs(RENDER_DIR, exist_ok=True)

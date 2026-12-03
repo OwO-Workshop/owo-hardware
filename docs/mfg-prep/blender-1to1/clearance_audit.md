@@ -1,7 +1,7 @@
 # OwO 1:1 Datasheet-Exact 3D Collision & Clearance Audit
 
-- **Source Dimensions:** `/Volumes/Tabletop/.tmp/uwu-terminal/exact_part_dimensions.json` (100% dynamically loaded)
-- **Master 3D Assembly:** `/Volumes/Tabletop/.tmp/uwu-terminal/owo_full_assembly_1to1.blend`
+- **Source Dimensions:** `$OWO_TMP_DIR/owo-terminal/exact_part_dimensions.json` (100% dynamically loaded)
+- **Master 3D Assembly:** `$OWO_TMP_DIR/owo-terminal/owo_full_assembly_1to1.blend`
 - **Method:** Evaluated Blender 5.2 `mathutils.bvhtree.BVHTree` mesh-to-mesh overlap + minimum-distance verification alongside exact analytical plane equations.
 
 ## 1. Rear-Firing Speaker Candidates (Variants 1–3) — Exact Clearances

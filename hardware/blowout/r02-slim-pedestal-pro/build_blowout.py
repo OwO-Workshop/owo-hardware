@@ -17,6 +17,8 @@ Cycles METAL GPU, 64 samples + OpenImageDenoise, AgX - Medium High Contrast, 128
 import json
 import math
 import os
+import tempfile
+from pathlib import Path
 import struct
 import sys
 import zlib
@@ -27,9 +29,10 @@ from mathutils import Euler, Matrix, Vector
 
 MM = 0.001
 
-REPO_ROOT = "/Users/constdecimalserrno/Documents/Tabletop/Office/uwu-terminal"
+REPO_ROOT = str(Path(__file__).resolve().parents[3])
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", "").strip() or tempfile.gettempdir(), "owo-terminal")
 RENDER_DIR = os.path.join(REPO_ROOT, "docs/blowout/r02-slim-pedestal-pro")
-TMP_DIR = "/Volumes/Tabletop/.tmp/uwu-terminal/blowout-r02"
+TMP_DIR = os.path.join(_OWO_TMP_ROOT, "blowout-r02")
 AMOLED_TEX_PATH = os.path.join(TMP_DIR, "amoled_owo_r2_blowout_1200x900.png")
 BLEND_PATH = os.path.join(TMP_DIR, "r02_blowout_scene.blend")
 
@@ -2925,7 +2928,7 @@ def main():
     configure_cycles_metal(samples=samples)
     cam = setup_camera()
 
-    # Save reproducible Blender 5.2.1 scene to Tabletop tmp before rendering
+    # Save reproducible Blender 5.2.1 scene to TMP_DIR before rendering
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
     render_all_blowout_views(term_root, term_tiers, pad_root, pad_tiers, mats, lights, cam, only_views=only_views)
     print("R2 Step-by-Step Blowout renders complete:", RENDER_DIR)

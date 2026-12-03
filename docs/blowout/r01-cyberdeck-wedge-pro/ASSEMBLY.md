@@ -197,4 +197,4 @@
   ```bash
   /Applications/Blender.app/Contents/MacOS/Blender --background --python hardware/blowout/r01-cyberdeck-wedge-pro/build_blowout.py -- --samples 64
   ```
-- **Temp Artifacts:** `/Volumes/Tabletop/.tmp/uwu-terminal/blowout-r01/` (`amoled_r1_1200x900.png`, `r01_blowout.blend`).
+- **Temp Artifacts:** `$OWO_TMP_DIR/owo-terminal/blowout-r01/` (`amoled_r1_1200x900.png`, `r01_blowout.blend`).

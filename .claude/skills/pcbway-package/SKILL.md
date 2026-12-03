@@ -1,6 +1,6 @@
 ---
 name: pcbway-package
-description: Package a UWU-terminal hardware revision for PCBWay turnkey fabrication (4-layer PCB/PCBA, CNC 6061 aluminum shell, Weighted Base, Diffuser Rim, or MJF PA12 prototype). Use when exporting Fusion Electronics/Fusion 360 manufacturing outputs, validating a hardware/releases/<rev>/pcbway/ bundle, or quoting PCB/PCBA via the PCBWay Partner API.
+description: Package an OwO Terminal hardware revision for PCBWay turnkey fabrication (4-layer PCB/PCBA, CNC 6061 aluminum shell, Weighted Base, Diffuser Rim, or MJF PA12 prototype). Use when exporting Fusion Electronics/Fusion 360 manufacturing outputs, validating a hardware/releases/<rev>/pcbway/ bundle, or quoting PCB/PCBA via the PCBWay Partner API.
 ---
 
 Produce a deterministic, **zero-EQ** PCBWay release bundle at `hardware/releases/<rev>/pcbway/` from Autodesk Fusion Electronics (EAGLE) and Autodesk Fusion 360.
@@ -79,7 +79,7 @@ The script fails **red** on missing 4-layer Gerber/outline/drill files, nested p
 
 Skip this step if `PCBWAY_API_KEY` is unavailable or only CNC/MJF parts are quoted.
 
-- When `singlebarrellabs/pcbway-mcp-server` is configured with `PCBWAY_API_KEY` (loaded via a scoped script from `/Volumes/Tabletop/.context/creds/` or operator env; keep key values out of logs and output), run parametric PCB/PCBA and freight quotes (`pcbway_quote`, freight lookup) for the validated `01-pcb-pcba/` board specs. See `docs/research/pcbway-submission-and-mcp.md` for full MCP/API limits.
+- When `singlebarrellabs/pcbway-mcp-server` is configured with `PCBWAY_API_KEY` (loaded via a scoped script from the operator credential store or operator env; keep key values out of logs and output), run parametric PCB/PCBA and freight quotes (`pcbway_quote`, freight lookup) for the validated `01-pcb-pcba/` board specs. See `docs/research/pcbway-submission-and-mcp.md` for full MCP/API limits.
 - **Scope limit:** The Partner API handles PCB/PCBA parametric quotes and orders only — upload the Gerber ZIP, BOM, CPL, PDFs, and all CNC/MJF deliverables through PCBWay's web portals.
 - **Order guardrail:** Report the quote breakdown and stop for explicit human sign-off before invoking any order-placement or payment endpoint.
 

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-01
 - **Scope:** 1:1 verified manufacturer mechanical dimensions for every display, electronic, connector, dock, switch, fastener, rear-firing speaker candidate, and optional tactile easter-egg component prior to Blender 1:1 assembly verification (`owo_full_assembly_1to1.blend`) and Fusion 360 freeze.
-- **Machine-Readable Companion:** `/Volumes/Tabletop/.tmp/uwu-terminal/exact_part_dimensions.json`
+- **Machine-Readable Companion:** `$OWO_TMP_DIR/owo-terminal/exact_part_dimensions.json`
 
 ---
 

@@ -80,7 +80,7 @@ Evaluated directly on the Subsurf-deformed **`MediumRightHand`** mesh (`ANSUR II
 ```
 
 - **Generator script:** [`hardware/slim-wedges/s02-subtle-chin-slim/build_render.py`](../../../hardware/slim-wedges/s02-subtle-chin-slim/build_render.py)
-- **Wave 2 append-ready `.blend` (all textures packed):** `/Volumes/Tabletop/.tmp/uwu-terminal/slim-s02/s02_slim.blend`
+- **Wave 2 append-ready `.blend` (all textures packed):** `$OWO_TMP_DIR/owo-terminal/slim-s02/s02_slim.blend`
   - Clean hardware collection: **`OwO_S2_Slim`** (root empty: **`OwO_S2_Assembly_Root`** containing `OwO_Terminal_S2_Root`, `OwO_Pad_S2_Rig`, and `S2_Braided_USBC_Cable`, with `OwO Terminal` front dock at `Y = 0.0`, `Z = 0.0` desk baseline).
   - Separate `1:1` LEGO collection: **`LEGO_3298_3069_Pair`** (so Wave 2 appends `OwO_S2_Slim` with zero studio/LEGO clutter).
-- **Telemetry JSON:** `/Volumes/Tabletop/.tmp/uwu-terminal/slim-s02/audit_telemetry.json`
+- **Telemetry JSON:** `$OWO_TMP_DIR/owo-terminal/slim-s02/audit_telemetry.json`

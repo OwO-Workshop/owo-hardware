@@ -22,7 +22,6 @@ from materials_and_primitives import finalize_cad_shading, join_mesh_objects, re
 
 SUPPORTED_EXTENSIONS = (".glb", ".gltf", ".usdz", ".usd", ".obj", ".stl", ".step", ".stp")
 DEFAULT_FUSION_EXPORT_SUBPATH = Path("hardware/mcad/exports/terminal-v3")
-TABLETOP_TEMP_ROOT = Path("/Volumes/Tabletop/.tmp/owo-terminal/32-blender-terminal-v3")
 STEP_CONVERSION_TIMEOUT_SECONDS = 120
 ORIGIN_XY_TOLERANCE_M = 0.001  # 1.0 mm: distinguishes local-origin part exports from world-placed assemblies
 ORIGIN_Z_TOLERANCE_M = 0.005   # 5.0 mm: allows bottom-anchored Z=0..h CAD parts to relocate cleanly
@@ -33,18 +32,16 @@ class FusionImportError(RuntimeError):
 
 
 def resolve_temp_dir():
-    """Return a writable temporary directory, preferring /Volumes/Tabletop/.tmp on this Mac mini."""
+    """Return a writable temporary directory honoring OWO_BLENDER_TMPDIR, OWO_TMP_DIR, TMPDIR, or system temp."""
     override = os.environ.get("OWO_BLENDER_TMPDIR", "").strip()
     if override:
         target = Path(override)
         target.mkdir(parents=True, exist_ok=True)
         return target
-    if Path("/Volumes/Tabletop").is_dir():
-        TABLETOP_TEMP_ROOT.mkdir(parents=True, exist_ok=True)
-        return TABLETOP_TEMP_ROOT
-    fallback = Path(tempfile.gettempdir()) / "owo-terminal-v3"
-    fallback.mkdir(parents=True, exist_ok=True)
-    return fallback
+    base = os.environ.get("OWO_TMP_DIR", "").strip() or os.environ.get("TMPDIR", "").strip() or tempfile.gettempdir()
+    target = Path(base) / "owo-terminal" / "32-blender-terminal-v3"
+    target.mkdir(parents=True, exist_ok=True)
+    return target
 
 
 class FusionImportBridge:

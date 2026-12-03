@@ -47,6 +47,8 @@ Outputs (1280x720 PNG, 96 samples + OpenImageDenoise, AgX - Punchy, f/5.6 DoF):
 import json
 import math
 import os
+import tempfile
+from pathlib import Path
 import struct
 import sys
 import zlib
@@ -58,10 +60,12 @@ from mathutils.bvhtree import BVHTree
 
 MM = 0.001
 
-REPO_ROOT = "/Users/constdecimalserrno/Documents/Tabletop/Office/uwu-terminal"
+REPO_ROOT = str(Path(__file__).resolve().parents[3])
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", "").strip() or tempfile.gettempdir(), "owo-terminal")
+_OWO_ASSET_DIR = os.environ.get("OWO_ASSET_DIR", "").strip() or os.path.join(_OWO_TMP_ROOT, "assets")
 OUT_DIR = os.path.join(REPO_ROOT, "docs/slim-wedges/s02-subtle-chin-slim")
-TMP_DIR = "/Volumes/Tabletop/.tmp/uwu-terminal/slim-s02"
-HAND_BLEND = "/Volumes/Tabletop/.tmp/uwu-terminal/assets/medium_hand.blend"
+TMP_DIR = os.path.join(_OWO_TMP_ROOT, "slim-s02")
+HAND_BLEND = os.path.join(_OWO_ASSET_DIR, "medium_hand.blend")
 HAND_COLLECTION = "MediumRightHand"
 HAND_ROOT_NAME = "MediumRightHand_Root"
 HAND_MESH_NAME = "MediumRightHand_Mesh"

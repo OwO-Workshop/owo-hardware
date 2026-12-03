@@ -101,4 +101,4 @@ Evaluated directly on the Subsurf-deformed ANSUR II 50th-percentile **`MediumRig
 ```
 
 - Generator script: [`hardware/slim-wedges/s03-ultra-compact-33/build_render.py`](../../../hardware/slim-wedges/s03-ultra-compact-33/build_render.py)
-- Packed `.blend` (clean `S3_UltraCompact33` collection for Wave 2 1:1 lineup append) & telemetry: `/Volumes/Tabletop/.tmp/uwu-terminal/slim-s03/s03_slim.blend`
+- Packed `.blend` (clean `S3_UltraCompact33` collection for Wave 2 1:1 lineup append) & telemetry: `$OWO_TMP_DIR/owo-terminal/slim-s03/s03_slim.blend`

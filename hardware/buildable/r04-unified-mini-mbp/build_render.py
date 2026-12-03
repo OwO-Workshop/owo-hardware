@@ -37,6 +37,8 @@ Outputs (1280x720 PNG):
 
 import math
 import os
+import tempfile
+from pathlib import Path
 import struct
 import zlib
 import bpy
@@ -47,10 +49,12 @@ import numpy as np
 # ---------------------------------------------------------------------------
 # Exclusive Output & Temp Paths
 # ---------------------------------------------------------------------------
-REPO_ROOT = "/Users/constdecimalserrno/Documents/Tabletop/Office/uwu-terminal"
+REPO_ROOT = str(Path(__file__).resolve().parents[3])
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", "").strip() or tempfile.gettempdir(), "owo-terminal")
+_OWO_ASSET_DIR = os.environ.get("OWO_ASSET_DIR", "").strip() or os.path.join(_OWO_TMP_ROOT, "assets")
 OUT_DIR = os.path.join(REPO_ROOT, "docs/buildable/r04-unified-mini-mbp")
-TMP_DIR = "/Volumes/Tabletop/.tmp/uwu-terminal/buildable-r04"
-HAND_BLEND = "/Volumes/Tabletop/.tmp/uwu-terminal/assets/medium_hand.blend"
+TMP_DIR = os.path.join(_OWO_TMP_ROOT, "buildable-r04")
+HAND_BLEND = os.path.join(_OWO_ASSET_DIR, "medium_hand.blend")
 
 os.makedirs(OUT_DIR, exist_ok=True)
 os.makedirs(TMP_DIR, exist_ok=True)

@@ -153,4 +153,4 @@
   ```
   /Applications/Blender.app/Contents/MacOS/Blender --background --python hardware/blowout/s01-final/build_blowout.py -- --samples 64
   ```
-- **Temp Artifacts:** `/Volumes/Tabletop/.tmp/uwu-terminal/blowout-s01-final/` (`amoled_s01_1200x900.png`, `adr0010_s01_final_blowout.blend`).
+- **Temp Artifacts:** `$OWO_TMP_DIR/owo-terminal/blowout-s01-final/` (`amoled_s01_1200x900.png`, `adr0010_s01_final_blowout.blend`).

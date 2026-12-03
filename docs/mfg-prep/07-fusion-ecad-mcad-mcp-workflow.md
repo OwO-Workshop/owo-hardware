@@ -17,7 +17,7 @@ Confirmed on this host before starting Issue `#6`:
 | **Fusion Add-Ins Dir (Alt)** | `~/Library/Application Support/Autodesk/FusionAddins` | Empty, ready; verify after install which path Fusion `2705.1.11` scans |
 | **Python / `uv`** | `python3 3.14.7`, `uv 0.13.7` | Exceeds Python `≥3.12` requirement for `fusion-electronics-mcp` |
 | **Node.js / `npx`** | `node v24.19.0`, `npx 11.17.0` | Ready for `npx mcp-remote` bridge if needed for stdio MCP clients |
-| **External Tools Staging Dir** | `/Volumes/Tabletop/.tmp/fusion-mcp-stage/` *(temp)* or `~/tools/fusion-mcp/` *(persistent)* | Keep cloned third-party MCP repos **outside** `uwu-terminal` Git tree (pin only `.dru`, `.cam`, and `.flbr` assets inside `hardware/ecad/`) |
+| **External Tools Staging Dir** | `$OWO_TMP_DIR/fusion-mcp-stage/` *(temp)* or `~/tools/fusion-mcp/` *(persistent)* | Keep cloned third-party MCP repos **outside** `owo-terminal` Git tree (pin only `.dru`, `.cam`, and `.flbr` assets inside `hardware/ecad/`) |
 
 ---
 
@@ -45,7 +45,7 @@ Because Autodesk Fusion is a macOS desktop GUI application requiring signed-in A
 
 ### 1.2 Phase A — Agent-Stageable CLI Commands
 
-> Keep third-party MCP clones in a persistent local directory outside this repo (e.g., `~/tools/fusion-mcp/`). Never commit upstream MCP server source code into `uwu-terminal`.
+> Keep third-party MCP clones in a persistent local directory outside this repo (e.g., `~/tools/fusion-mcp/`). Never commit upstream MCP server source code into `owo-terminal`.
 
 #### A1 & A2. Install `groundplane-studio/fusion-electronics-mcp` + Companion Add-In (ECAD)
 
@@ -130,7 +130,7 @@ claude mcp add --transport http fusion-mcad http://localhost:9100/
 {
   "mcpServers": {
     "fusion-electronics": {
-      "command": "/Users/constdecimalserrno/.local/bin/fusion-electronics-mcp"
+      "command": "/path/to/fusion-electronics-mcp"
     },
     "fusion-mcad": {
       "command": "npx",

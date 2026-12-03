@@ -1,8 +1,8 @@
 # OwO 1:1 Datasheet-Exact Blender Master Assembly — 4 Rear-Speaker Variants & Tactile Toggle
 
-> **100% millimeter-exact Blender 5.2.1 LTS mechanical verification** dynamically driven from verified manufacturer datasheets (`docs/research/exact-component-dimensions.md` + `/Volumes/Tabletop/.tmp/uwu-terminal/exact_part_dimensions.json`). Every single IC, connector, magnet, steel keeper, switch, keycap, AMOLED panel, curved FPC, rear-firing speaker, rotary encoder, and press-fit light pipe is modeled at 1:1 scale and verified collision-free via evaluated `mathutils.bvhtree.BVHTree` sweeps (`0` overlaps across all 4 variants + tactile toggle).
+> **100% millimeter-exact Blender 5.2.1 LTS mechanical verification** dynamically driven from verified manufacturer datasheets (`docs/research/exact-component-dimensions.md` + `$OWO_TMP_DIR/owo-terminal/exact_part_dimensions.json`). Every single IC, connector, magnet, steel keeper, switch, keycap, AMOLED panel, curved FPC, rear-firing speaker, rotary encoder, and press-fit light pipe is modeled at 1:1 scale and verified collision-free via evaluated `mathutils.bvhtree.BVHTree` sweeps (`0` overlaps across all 4 variants + tactile toggle).
 
-- **Clean Semantic Master `.blend` (World Origin `(0, 0, 0)`, Packed Textures):** `/Volumes/Tabletop/.tmp/uwu-terminal/owo_full_assembly_1to1.blend`
+- **Clean Semantic Master `.blend` (World Origin `(0, 0, 0)`, Packed Textures):** `$OWO_TMP_DIR/owo-terminal/owo_full_assembly_1to1.blend`
 - **Full BVH + Analytical Clearance Report:** [clearance_audit.md](clearance_audit.md)
 - **Exact Datasheet Dimensions Reference:** [exact-component-dimensions.md](../../research/exact-component-dimensions.md)
 

@@ -16,11 +16,13 @@ Run headlessly inside Blender 5.2.1 LTS:
 """
 
 import json
+import os
 import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import bpy
 from mathutils import Vector
@@ -494,15 +496,47 @@ class TerminalV3SceneTests(unittest.TestCase):
         from blowout_layout import apply_scene_mode
         from build_terminal_v3 import build_terminal_v3_scene
 
-        with self.assertRaises(FileNotFoundError):
-            build_terminal_v3_scene(
-                fusion_export_dir="/Volumes/Tabletop/.tmp/definitely-missing-fusion-dir-32",
-                require_export_dir=True,
-            )
+        with tempfile.TemporaryDirectory(dir=str(resolve_temp_dir()), prefix="test-missing-fusion-") as tmp_dir:
+            missing_dir = Path(tmp_dir) / "definitely-missing-fusion-dir-32"
+            with self.assertRaises(FileNotFoundError):
+                build_terminal_v3_scene(
+                    fusion_export_dir=str(missing_dir),
+                    require_export_dir=True,
+                )
 
         result = build_terminal_v3_scene()
         with self.assertRaises(ValueError):
             apply_scene_mode(result["registry"], mode="not_a_real_mode")
+
+    def test_resolve_temp_dir_env_precedence_and_whitespace_fallback(self):
+        with tempfile.TemporaryDirectory(dir=str(resolve_temp_dir()), prefix="test-resolve-tmp-") as tmp_dir:
+            root = Path(tmp_dir)
+            blender_dir = root / "blender-override"
+            owo_dir = root / "owo-override"
+            sys_tmpdir = root / "tmpdir-override"
+            fallback_dir = root / "system-fallback"
+            fallback_dir.mkdir(parents=True, exist_ok=True)
+
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ["OWO_BLENDER_TMPDIR"] = f"  {blender_dir}  "
+                os.environ["OWO_TMP_DIR"] = str(owo_dir)
+                os.environ["TMPDIR"] = str(sys_tmpdir)
+                self.assertEqual(resolve_temp_dir(), blender_dir)
+                self.assertTrue(blender_dir.is_dir())
+
+                os.environ["OWO_BLENDER_TMPDIR"] = "   "
+                self.assertEqual(resolve_temp_dir(), owo_dir / "owo-terminal" / "32-blender-terminal-v3")
+                self.assertTrue((owo_dir / "owo-terminal" / "32-blender-terminal-v3").is_dir())
+
+                os.environ["OWO_TMP_DIR"] = ""
+                self.assertEqual(resolve_temp_dir(), sys_tmpdir / "owo-terminal" / "32-blender-terminal-v3")
+                self.assertTrue((sys_tmpdir / "owo-terminal" / "32-blender-terminal-v3").is_dir())
+
+                os.environ["TMPDIR"] = "   "
+                with mock.patch("fusion_import_bridge.tempfile.gettempdir", return_value=str(fallback_dir)):
+                    expected = fallback_dir / "owo-terminal" / "32-blender-terminal-v3"
+                    self.assertEqual(resolve_temp_dir(), expected)
+                    self.assertTrue(expected.is_dir())
 
 
 def run_suite():

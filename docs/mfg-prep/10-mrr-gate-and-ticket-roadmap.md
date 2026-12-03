@@ -244,7 +244,7 @@ All labels strictly follow [`docs/agents/triage-labels.md`](../agents/triage-lab
 
 ### 3.3 Charter One-Command Filing Blueprint (Run ONLY After User Sign-Off)
 
-Once the user approves this roadmap, Charter can save a short script in `/Volumes/Tabletop/.tmp/file_mrr_tickets.sh` (per `RULE-050`) to update `#7`–`#11`, file `T-01`–`T-15` under `#1` (and respective parent issues `#7`–`#11`), and wire native GitHub `blocked_by` edges per `docs/agents/issue-tracker.md` in a single pass:
+Once the user approves this roadmap, Charter can save a short script in `$OWO_TMP_DIR/file_mrr_tickets.sh` (per `RULE-050`) to update `#7`–`#11`, file `T-01`–`T-15` under `#1` (and respective parent issues `#7`–`#11`), and wire native GitHub `blocked_by` edges per `docs/agents/issue-tracker.md` in a single pass:
 
 ```bash
 # Step 1 (after user sign-off): Update #7-#11 to speakerless ADR-0010 & file T-01..T-15

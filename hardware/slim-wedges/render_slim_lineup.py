@@ -15,7 +15,7 @@ woven charcoal wool-felt desk mat (Y_front = -40.0 mm aligned across all 6 units
 Output:
   docs/slim-wedges/comparison/01-bulk-comparison-lineup.png
 Packed .blend:
-  /Volumes/Tabletop/.tmp/uwu-terminal/slim-lineup/slim_bulk_comparison_lineup.blend
+  $OWO_TMP_DIR/owo-terminal/slim-lineup/slim_bulk_comparison_lineup.blend
 
 Usage:
   /Applications/Blender.app/Contents/MacOS/Blender --background \
@@ -24,6 +24,8 @@ Usage:
 
 import math
 import os
+import tempfile
+from pathlib import Path
 import sys
 
 import bpy
@@ -31,16 +33,17 @@ from mathutils import Euler, Vector
 
 MM = 0.001
 
-REPO_ROOT = "/Users/constdecimalserrno/Documents/Tabletop/Office/uwu-terminal"
+REPO_ROOT = str(Path(__file__).resolve().parents[2])
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", "").strip() or tempfile.gettempdir(), "owo-terminal")
 OUT_DIR = os.path.join(REPO_ROOT, "docs/slim-wedges/comparison")
 OUT_PNG = os.path.join(OUT_DIR, "01-bulk-comparison-lineup.png")
-TMP_DIR = "/Volumes/Tabletop/.tmp/uwu-terminal/slim-lineup"
+TMP_DIR = os.path.join(_OWO_TMP_ROOT, "slim-lineup")
 
-BLEND_ADR0009 = "/Volumes/Tabletop/.tmp/uwu-terminal/buildable-r01-lego/r01_lego_wedge_pro.blend"
-BLEND_S1 = "/Volumes/Tabletop/.tmp/uwu-terminal/slim-s01/s01_slim.blend"
-BLEND_S2 = "/Volumes/Tabletop/.tmp/uwu-terminal/slim-s02/s02_slim.blend"
-BLEND_S3 = "/Volumes/Tabletop/.tmp/uwu-terminal/slim-s03/s03_slim.blend"
-BLEND_S4 = "/Volumes/Tabletop/.tmp/uwu-terminal/slim-s04/s04_slim.blend"
+BLEND_ADR0009 = os.path.join(_OWO_TMP_ROOT, "buildable-r01-lego/r01_lego_wedge_pro.blend")
+BLEND_S1 = os.path.join(_OWO_TMP_ROOT, "slim-s01/s01_slim.blend")
+BLEND_S2 = os.path.join(_OWO_TMP_ROOT, "slim-s02/s02_slim.blend")
+BLEND_S3 = os.path.join(_OWO_TMP_ROOT, "slim-s03/s03_slim.blend")
+BLEND_S4 = os.path.join(_OWO_TMP_ROOT, "slim-s04/s04_slim.blend")
 
 GAP_MM = 24.0
 FRONT_Y_MM = -40.0
