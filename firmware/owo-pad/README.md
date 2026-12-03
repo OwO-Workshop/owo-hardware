@@ -69,7 +69,7 @@ This compiles all `core/` modules, `keyboards/owo_pad/owo_pad.c`, `keyboards/owo
    - **Keymap chord:** Hold **Key 2 (Right)**, then hold **Key 1 (Middle)**, and tap **Key 0 (Left)** (`QK_BOOT`).
    - **Bench recovery:** Remove the brass Weighted Base and tweezers-short internal test pads `TP_GND` + `TP_BOOTSEL` while tapping `TP_RUN`.
 5. Drag and drop the generated `owo_pad_vial.uf2` onto the mounted `RPI-RP2` drive.
-6. Open the GitHub Pages **Web Configurator** (`host/web/`) or `https://vial.rocks` in Chromium to remap keys, macros, layers, and coplanar RGB over WebHID (`VID 0x1209`, `PID 0x0002` — placeholder until `pid.codes` registration).
+6. Open the GitHub Pages **Web Configurator** (`host/web/`) or `https://vial.rocks` in Chromium to remap keys, macros, layers, and coplanar RGB over WebHID (`VID 0x1209`, `PID 0x0002` — official `pid.codes` test PID pending the human-submitted registration PR documented in [`docs/pid-codes-registration.md`](../../docs/pid-codes-registration.md)).
 
 ## Licensing
 

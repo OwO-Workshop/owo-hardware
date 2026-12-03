@@ -5,65 +5,101 @@ import {
 } from "@owo-terminal/protocol";
 import { ESPLoader, Transport, type IEspLoaderTerminal } from "esptool-js";
 
-export interface FirmwareReleaseSummary {
-  readonly tagName: string;
-  readonly publishedAt: string;
-  readonly binaryAssetUrl: string | null;
-  readonly binaryAssetName: string | null;
-  readonly htmlUrl: string;
-}
-
 export interface FlashFirmwareCallbacks {
   readonly onLog: (line: string) => void;
   readonly onProgress: (percent: number) => void;
 }
 
-const GITHUB_LATEST_RELEASE_URL =
-  "https://api.github.com/repos/constdecimalserrno/owo-terminal/releases/latest";
+export const LOCAL_FIRMWARE_ERROR_CODE = {
+  INVALID_EXTENSION: "INVALID_EXTENSION",
+  INVALID_FILENAME: "INVALID_FILENAME",
+  EMPTY_BINARY: "EMPTY_BINARY",
+  TOO_LARGE: "TOO_LARGE",
+  INVALID_FLASH_ADDRESS: "INVALID_FLASH_ADDRESS",
+} as const;
+
+export type LocalFirmwareErrorCode =
+  (typeof LOCAL_FIRMWARE_ERROR_CODE)[keyof typeof LOCAL_FIRMWARE_ERROR_CODE];
+
+export type LocalFirmwareValidationResult =
+  | { readonly ok: true; readonly byteLength: number; readonly fileName: string }
+  | { readonly ok: false; readonly code: LocalFirmwareErrorCode; readonly message: string };
+
+/** Maximum flash image size matching ESP32-S3-WROOM-1-N16R8 16 MiB Flash. */
+export const ESP32_S3_MAX_FIRMWARE_BYTES = 16 * 1024 * 1024;
 const ESP32_S3_FLASH_BAUDRATE = 460800;
 const ESP32_S3_MERGED_IMAGE_ADDRESS = 0x0;
+const CONTROL_OR_PATH_SEPARATOR_PATTERN = /[\u0000-\u001f\u007f/\\]/;
 
-/** Queries GitHub Releases for the latest OwO Terminal firmware .bin asset (no secrets, public API). */
-export async function fetchLatestFirmwareRelease(): Promise<
-  { readonly ok: true; readonly release: FirmwareReleaseSummary } | { readonly ok: false; readonly message: string }
-> {
-  try {
-    const response = await fetch(GITHUB_LATEST_RELEASE_URL, {
-      headers: { Accept: "application/vnd.github+json" },
-    });
-    if (!response.ok) {
-      return {
-        ok: false,
-        message:
-          response.status === 404
-            ? "No GitHub Release published yet — load a local .bin image below to flash."
-            : `GitHub Releases returned HTTP ${response.status}.`,
-      };
-    }
-
-    const payload = (await response.json()) as {
-      tag_name?: string;
-      published_at?: string;
-      html_url?: string;
-      assets?: Array<{ name?: string; browser_download_url?: string }>;
-    };
-    const binAsset = (payload.assets ?? []).find((asset) =>
-      typeof asset.name === "string" && asset.name.endsWith(".bin"),
-    );
+/**
+ * Validates firmware filename and byte length before allocating an ArrayBuffer in RAM (PROG-064).
+ */
+export function validateLocalFirmwareMetadata(
+  fileName: string,
+  byteLength: number,
+): LocalFirmwareValidationResult {
+  const trimmedName = fileName.trim();
+  if (trimmedName.length === 0 || CONTROL_OR_PATH_SEPARATOR_PATTERN.test(trimmedName)) {
     return {
-      ok: true,
-      release: {
-        tagName: payload.tag_name ?? "unknown",
-        publishedAt: payload.published_at ?? "",
-        binaryAssetUrl: binAsset?.browser_download_url ?? null,
-        binaryAssetName: binAsset?.name ?? null,
-        htmlUrl: payload.html_url ?? "https://github.com/constdecimalserrno/owo-terminal/releases",
-      },
+      ok: false,
+      code: LOCAL_FIRMWARE_ERROR_CODE.INVALID_FILENAME,
+      message: "Firmware filename must not be empty or contain control characters or path separators.",
     };
-  } catch (fetchError) {
-    const message = fetchError instanceof Error ? fetchError.message : String(fetchError);
-    return { ok: false, message: `Unable to query GitHub Releases: ${message}` };
   }
+  const lowerName = trimmedName.toLowerCase();
+  if (!lowerName.endsWith(".bin") || trimmedName.length <= ".bin".length) {
+    return {
+      ok: false,
+      code: LOCAL_FIRMWARE_ERROR_CODE.INVALID_EXTENSION,
+      message: `Unsupported firmware file "${trimmedName}". Select a compiled .bin image.`,
+    };
+  }
+  if (!Number.isInteger(byteLength) || byteLength <= 0) {
+    return {
+      ok: false,
+      code: LOCAL_FIRMWARE_ERROR_CODE.EMPTY_BINARY,
+      message: "Firmware binary is empty.",
+    };
+  }
+  if (byteLength > ESP32_S3_MAX_FIRMWARE_BYTES) {
+    return {
+      ok: false,
+      code: LOCAL_FIRMWARE_ERROR_CODE.TOO_LARGE,
+      message: `Firmware binary (${byteLength} bytes) exceeds ESP32-S3 16 MiB flash limit.`,
+    };
+  }
+  return { ok: true, byteLength, fileName: trimmedName };
+}
+
+/**
+ * Validates a user-selected local firmware binary before WebSerial flashing (zero-network air-gap safe).
+ */
+export function validateLocalFirmwareBinary(
+  firmwareBytes: Uint8Array,
+  fileName: string = "firmware.bin",
+): LocalFirmwareValidationResult {
+  return validateLocalFirmwareMetadata(fileName, firmwareBytes.length);
+}
+
+/**
+ * Validates that the target flash offset and payload length stay inside ESP32-S3 16 MiB Flash.
+ */
+export function validateFlashAddressBounds(
+  flashAddress: number,
+  byteLength: number,
+): { readonly ok: true } | { readonly ok: false; readonly code: LocalFirmwareErrorCode; readonly message: string } {
+  if (
+    !Number.isInteger(flashAddress) ||
+    flashAddress < 0 ||
+    flashAddress + byteLength > ESP32_S3_MAX_FIRMWARE_BYTES
+  ) {
+    return {
+      ok: false,
+      code: LOCAL_FIRMWARE_ERROR_CODE.INVALID_FLASH_ADDRESS,
+      message: `Flash range [0x${Math.max(0, flashAddress).toString(16)}..+${byteLength}] exceeds ESP32-S3 16 MiB flash bounds.`,
+    };
+  }
+  return { ok: true };
 }
 
 /**
@@ -75,6 +111,15 @@ export async function flashFirmwareViaWebSerial(
   flashAddress: number = ESP32_S3_MERGED_IMAGE_ADDRESS,
   callbacks: FlashFirmwareCallbacks,
 ): Promise<{ readonly ok: true; readonly chipName: string } | { readonly ok: false; readonly message: string }> {
+  const validation = validateLocalFirmwareBinary(firmwareBytes);
+  if (!validation.ok) {
+    return { ok: false, message: validation.message };
+  }
+  const boundsCheck = validateFlashAddressBounds(flashAddress, firmwareBytes.length);
+  if (!boundsCheck.ok) {
+    return { ok: false, message: boundsCheck.message };
+  }
+
   type EspTransportPort = ConstructorParameters<typeof Transport>[0];
   const nav = navigator as unknown as {
     serial?: {
@@ -86,9 +131,6 @@ export async function flashFirmwareViaWebSerial(
       ok: false,
       message: "WebSerial is unavailable in this browser. Use Chromium to flash over CP2102N Port 3.",
     };
-  }
-  if (firmwareBytes.length === 0) {
-    return { ok: false, message: "Firmware binary is empty." };
   }
 
   let transport: Transport | null = null;
@@ -145,7 +187,11 @@ export async function flashFirmwareViaWebSerial(
     return { ok: true, chipName };
   } catch (flashError) {
     const message = flashError instanceof Error ? flashError.message : String(flashError);
-    callbacks.onLog(`Flash error: ${message}`);
+    try {
+      callbacks.onLog(`Flash error: ${message}`);
+    } catch {
+      // Never mask the returned error if log UI throws.
+    }
     return { ok: false, message };
   } finally {
     if (transport) {

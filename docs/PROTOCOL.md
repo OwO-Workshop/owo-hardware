@@ -508,6 +508,6 @@ For high-rate custom graphics, shaders, or Web Configurator frame previews, the 
 
 | Host Surface | Commands Used |
 |---|---|
-| **1-Line Claude `Mini MCP` (`host/mcp/`)** | `hello` / `device.ping` (auto-discovery), `avatar.set` (`set_avatar_state` + optional `foley`), `foley.play` (`play_foley`), `rgb.set` (`set_ambient_rgb`), `card.show` / `card.clear` (`show_status_card` / `clear_card`), `frame.push` (`push_frame`), `device.info` (`get_terminal_status`) |
+| **Universal MCP (`@owo-workshop/mcp`, `host/mcp/`)** | `hello` / `device.ping` (auto-discovery), `avatar.set` (`set_avatar_state` + optional `foley`), `foley.play` (`play_foley`), `rgb.set` (`set_ambient_rgb`), `card.show` / `card.clear` (`show_status_card` / `clear_card`), `frame.push` (`push_frame`), `device.info` (`get_terminal_status`) |
 | **GitHub Pages `Web Configurator` (`host/web/`)** | All v1 commands including `asset.upload`/`list`/`delete`, `config.get`/`set` (with optional write-only `wifi_ssid`/`wifi_password`), `foley.play`/`stop`/`mute`, `rgb.set` (coplanar sync), `telemetry.subscribe` + `telemetry.state` (60 FPS Three.js 3D Digital Twin), and 1-click `system.factory_wipe` |
 | **EOL Gift Batch QC (`host/qc/owo_qc.py`)** | `device.info`, `frame.push`, `card.show`, `rgb.set`, `foley.play`, `config.get`, `system.factory_wipe` |

@@ -51,7 +51,7 @@ export class AmoledDisplayRenderer {
     ctx.fillStyle = "rgba(255,255,255,0.06)";
     ctx.fillRect(28, 22, width - 56, 1);
     ctx.fillStyle = "rgba(236,234,228,0.45)";
-    ctx.font = "500 13px 'JetBrains Mono', ui-monospace, monospace";
+    ctx.font = "400 13px 'JetBrains Mono', ui-monospace, monospace";
     ctx.textAlign = "left";
     ctx.fillText("OwO S1-Audio V3", 28, 16);
     ctx.textAlign = "right";
@@ -100,7 +100,7 @@ export class AmoledDisplayRenderer {
         ctx.arc(cx + dir * eyeOffsetX, eyeY + 8, 34, Math.PI * 0.15, Math.PI * 0.85, false);
         ctx.stroke();
       }
-      ctx.font = "600 24px 'Space Grotesk', system-ui, sans-serif";
+      ctx.font = "700 24px 'Space Grotesk', ui-sans-serif, system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 1.8);
       ctx.fillText("z  z  Z", cx + 128, eyeY - 58 - ((t * 10) % 18));
@@ -194,7 +194,7 @@ export class AmoledDisplayRenderer {
     // Subtitle / state caption
     const displayCaption = subtitle.trim().length > 0 ? subtitle.trim() : avatar;
     ctx.fillStyle = "#ECEAE4";
-    ctx.font = "500 22px 'Space Grotesk', system-ui, sans-serif";
+    ctx.font = "400 22px ui-sans-serif, system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(displayCaption, cx, height - 48, width - 64);
   }
@@ -231,7 +231,7 @@ export class AmoledDisplayRenderer {
 
     // Body lines
     ctx.fillStyle = "#C9CCD4";
-    ctx.font = "400 22px 'Space Grotesk', system-ui, sans-serif";
+    ctx.font = "400 22px ui-sans-serif, system-ui, sans-serif";
     let cursorY = 152;
     for (const line of card.lines.slice(0, 6)) {
       ctx.fillText(line, 62, cursorY, width - 110);
@@ -250,7 +250,7 @@ export class AmoledDisplayRenderer {
       ctx.stroke();
 
       ctx.fillStyle = accent;
-      ctx.font = "500 18px 'JetBrains Mono', ui-monospace, monospace";
+      ctx.font = "400 18px 'JetBrains Mono', ui-monospace, monospace";
       ctx.fillText(`$ ${card.monoSnippet}`, 78, boxY + 28, width - 148);
     }
 
@@ -269,7 +269,7 @@ export class AmoledDisplayRenderer {
       ctx.fill();
 
       ctx.fillStyle = "#ECEAE4";
-      ctx.font = "600 15px 'JetBrains Mono', ui-monospace, monospace";
+      ctx.font = "400 15px 'JetBrains Mono', ui-monospace, monospace";
       ctx.textAlign = "right";
       ctx.fillText(`${card.progress}%`, 62 + barW, barY - 10);
     }

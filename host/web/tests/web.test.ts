@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   OWO_AVATAR_ACCENT_HEX,
@@ -23,7 +25,13 @@ import {
   resolveQmkKeycode,
   type BrowserHidDeviceLike,
 } from "../src/core.js";
-import { fetchLatestFirmwareRelease } from "../src/flasher.js";
+import {
+  ESP32_S3_MAX_FIRMWARE_BYTES,
+  LOCAL_FIRMWARE_ERROR_CODE,
+  validateFlashAddressBounds,
+  validateLocalFirmwareBinary,
+  validateLocalFirmwareMetadata,
+} from "../src/flasher.js";
 
 describe("OwoTerminalController (WebSerial & Virtual Wire Protocol engine)", () => {
   it("runs real Wire Protocol v1 commands over virtual serial, updates state, and enforces RGB current cap", async () => {
@@ -381,35 +389,158 @@ describe("OwOPadController (Vial WebHID companion & coplanar RGB sync)", () => {
   });
 });
 
-describe("GitHub Releases flasher manifest lookup", () => {
-  it("parses latest GitHub Release .bin asset cleanly and handles 404 gracefully", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          tag_name: "v0.1.0",
-          published_at: "2026-12-01T00:00:00Z",
-          html_url: "https://github.com/constdecimalserrno/owo-terminal/releases/tag/v0.1.0",
-          assets: [
-            {
-              name: "owo-terminal-s1-audio-v3-merged.bin",
-              browser_download_url: "https://github.com/constdecimalserrno/owo-terminal/releases/download/v0.1.0/owo-terminal-s1-audio-v3-merged.bin",
-            },
-          ],
-        }),
-        { status: 200 },
-      ),
-    );
+describe("OwO Studio Zero-Network CSP, self-hosted OFL fonts (<30 kB), and design tokens", () => {
+  const webRoot = path.resolve(import.meta.dirname, "..");
 
-    const okRes = await fetchLatestFirmwareRelease();
-    expect(okRes.ok).toBe(true);
-    if (okRes.ok) {
-      expect(okRes.release.tagName).toBe("v0.1.0");
-      expect(okRes.release.binaryAssetName).toBe("owo-terminal-s1-audio-v3-merged.bin");
+  it("enforces strict zero-network CSP and zero Google Fonts / GitHub API references in index.html", () => {
+    const indexHtml = readFileSync(path.join(webRoot, "index.html"), "utf8");
+
+    expect(indexHtml).not.toMatch(/fonts\.googleapis\.com/i);
+    expect(indexHtml).not.toMatch(/fonts\.gstatic\.com/i);
+    expect(indexHtml).not.toMatch(/api\.github\.com/i);
+    expect(indexHtml).not.toContain('id="check-release-btn"');
+
+    const cspMatch = /<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"\s*\/>/i.exec(
+      indexHtml,
+    );
+    expect(cspMatch).not.toBeNull();
+    const csp = cspMatch?.[1] ?? "";
+    for (const directive of [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self'",
+      "img-src 'self' data:",
+      "font-src 'self'",
+      "connect-src 'none'",
+      "object-src 'none'",
+      "base-uri 'none'",
+      "form-action 'none'",
+    ]) {
+      expect(csp).toContain(directive);
+    }
+  });
+
+  it("contains zero runtime outbound network calls across host/web/src", () => {
+    const srcRoot = path.join(webRoot, "src");
+    const tsFiles = readdirSync(srcRoot, { recursive: true })
+      .map((entry) => String(entry))
+      .filter((entry) => entry.endsWith(".ts"))
+      .map((entry) => path.join(srcRoot, entry));
+    expect(tsFiles.length).toBeGreaterThan(0);
+
+    for (const filePath of tsFiles) {
+      const source = readFileSync(filePath, "utf8");
+      expect(source, `${filePath} must not call fetch()`).not.toMatch(/\bfetch\s*\(/);
+      expect(source, `${filePath} must not reference api.github.com`).not.toMatch(/api\.github\.com/i);
+      expect(source, `${filePath} must not use XMLHttpRequest/WebSocket/EventSource`).not.toMatch(
+        /\b(XMLHttpRequest|WebSocket|EventSource)\b/,
+      );
+    }
+  });
+
+  it("bundles subsetted OFL-1.1 .woff2 fonts under 30 kB and aligns semantic alert/ok tokens", () => {
+    const stylesCss = readFileSync(path.join(webRoot, "src", "styles.css"), "utf8");
+    const fontUrlMatches = [...stylesCss.matchAll(/url\(["']?([^"')]+?\.woff2)["']?\)/g)];
+    expect(fontUrlMatches.length).toBeGreaterThanOrEqual(2);
+
+    const fontsDir = path.join(webRoot, "public", "fonts");
+    let combinedFontBytes = 0;
+    const seenFiles = new Set<string>();
+
+    for (const match of fontUrlMatches) {
+      const rawUrl = match[1] ?? "";
+      expect(rawUrl, "font URL must reference /fonts/ in public/ so Vite rewrites relative to base").toMatch(
+        /^\/fonts\/sub-[A-Za-z0-9-]+\.woff2$/,
+      );
+      const fileName = path.basename(rawUrl);
+      const fontPath = path.join(fontsDir, fileName);
+      const fontBytes = readFileSync(fontPath);
+      expect(fontBytes.subarray(0, 4).toString("ascii")).toBe("wOF2");
+      if (!seenFiles.has(fileName)) {
+        seenFiles.add(fileName);
+        combinedFontBytes += statSync(fontPath).size;
+      }
     }
 
-    fetchSpy.mockResolvedValueOnce(new Response("Not Found", { status: 404 }));
-    const notFoundRes = await fetchLatestFirmwareRelease();
-    expect(notFoundRes.ok).toBe(false);
+    expect(combinedFontBytes).toBeGreaterThan(0);
+    expect(combinedFontBytes).toBeLessThan(30_000);
+
+    for (const licenseFile of ["OFL-SpaceGrotesk.txt", "OFL-JetBrainsMono.txt"]) {
+      const licenseText = readFileSync(path.join(fontsDir, licenseFile), "utf8");
+      expect(licenseText).toContain("SIL OPEN FONT LICENSE");
+    }
+
+    expect(stylesCss).toMatch(/--danger:\s*#ff6a5c\s*;/i);
+    expect(stylesCss).toMatch(/--ok:\s*#56d364\s*;/i);
+  });
+});
+
+describe("Air-gapped local firmware binary validation", () => {
+  it("validates local .bin filename, size, and flash-offset boundaries with exact domain codes (PROG-019/PROG-020)", () => {
+    const empty = validateLocalFirmwareBinary(new Uint8Array(0), "firmware.bin");
+    expect(empty.ok).toBe(false);
+    if (!empty.ok) {
+      expect(empty.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.EMPTY_BINARY);
+    }
+
+    const wrongExt = validateLocalFirmwareBinary(new Uint8Array([0xe9, 0x00]), "firmware.elf");
+    expect(wrongExt.ok).toBe(false);
+    if (!wrongExt.ok) {
+      expect(wrongExt.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.INVALID_EXTENSION);
+    }
+
+    const bareExt = validateLocalFirmwareMetadata(".bin", 16);
+    expect(bareExt.ok).toBe(false);
+    if (!bareExt.ok) {
+      expect(bareExt.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.INVALID_EXTENSION);
+    }
+
+    const controlCharName = validateLocalFirmwareMetadata("fw\nFlashed.bin", 16);
+    expect(controlCharName.ok).toBe(false);
+    if (!controlCharName.ok) {
+      expect(controlCharName.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.INVALID_FILENAME);
+    }
+
+    const pathSepName = validateLocalFirmwareMetadata("../fw.bin", 16);
+    expect(pathSepName.ok).toBe(false);
+    if (!pathSepName.ok) {
+      expect(pathSepName.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.INVALID_FILENAME);
+    }
+
+    const tooLarge = validateLocalFirmwareMetadata("oversized.bin", ESP32_S3_MAX_FIRMWARE_BYTES + 1);
+    expect(tooLarge.ok).toBe(false);
+    if (!tooLarge.ok) {
+      expect(tooLarge.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.TOO_LARGE);
+    }
+
+    const minValid = validateLocalFirmwareBinary(new Uint8Array([0xe9]), "  MIN.BIN  ");
+    expect(minValid).toEqual({
+      ok: true,
+      byteLength: 1,
+      fileName: "MIN.BIN",
+    });
+
+    const maxValid = validateLocalFirmwareBinary(
+      new Uint8Array(ESP32_S3_MAX_FIRMWARE_BYTES),
+      "owo-terminal-s1-audio-v3-merged.bin",
+    );
+    expect(maxValid).toEqual({
+      ok: true,
+      byteLength: ESP32_S3_MAX_FIRMWARE_BYTES,
+      fileName: "owo-terminal-s1-audio-v3-merged.bin",
+    });
+
+    expect(validateFlashAddressBounds(0, ESP32_S3_MAX_FIRMWARE_BYTES)).toEqual({ ok: true });
+    const badOffset = validateFlashAddressBounds(-1, 16);
+    expect(badOffset.ok).toBe(false);
+    if (!badOffset.ok) {
+      expect(badOffset.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.INVALID_FLASH_ADDRESS);
+    }
+    const overflowOffset = validateFlashAddressBounds(0x10000, ESP32_S3_MAX_FIRMWARE_BYTES);
+    expect(overflowOffset.ok).toBe(false);
+    if (!overflowOffset.ok) {
+      expect(overflowOffset.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.INVALID_FLASH_ADDRESS);
+    }
   });
 });
 

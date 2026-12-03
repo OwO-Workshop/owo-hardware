@@ -13,11 +13,9 @@
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101113'/%3E%3Crect x='4' y='21' width='24' height='4' rx='1' fill='%23c8a86b'/%3E%3Crect x='5' y='17' width='22' height='3' rx='1' fill='%237c5cff'/%3E%3C/svg%3E"
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
   </head>
   <body>
@@ -398,27 +396,22 @@
                   <span class="mono muted">esptool-js · CP2102N</span>
                 </div>
                 <div class="action-row">
-                  <button id="check-release-btn" type="button" class="btn btn--surface">
-                    Check GitHub Releases
-                  </button>
-                  <label class="btn btn--ghost file-btn">
+                  <label class="btn btn--surface file-btn">
                     Load local .bin
                     <input id="firmware-bin-input" type="file" accept=".bin" hidden />
                   </label>
+                  <a
+                    class="btn btn--ghost"
+                    href="https://github.com/OwO-Workshop/owo-hardware/releases"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Releases page
+                  </a>
                 </div>
                 <p id="release-summary" class="helper-note">
-                  Flashes over Hub Port 3 (CP2102N DTR/RTS Unbrickable Auto-Reset).
+                  Air-gapped local .bin flasher over Hub Port 3 (CP2102N DTR/RTS Unbrickable Auto-Reset). Zero outbound network requests.
                 </p>
-                <a
-                  id="release-download-link"
-                  class="helper-note mono"
-                  href="#"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  hidden
-                >
-                  Download latest release .bin
-                </a>
                 <div class="action-row">
                   <button id="flash-firmware-btn" type="button" class="btn btn--brass" disabled>
                     Flash firmware
