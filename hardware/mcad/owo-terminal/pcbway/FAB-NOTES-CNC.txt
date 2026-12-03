@@ -1,10 +1,10 @@
 ================================================================================
-OwO Terminal S1-Audio (V3) — PCBWay Turnkey CNC, Laser & Prototype Fab Notes (#8)
+OwO Terminal S1-Audio (V3) — PCBWay Turnkey CNC, Laser & Prototype Fab Notes (#73)
 ================================================================================
 
 >>> GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms bare AMOLED glass/COF chin, CES-693118, and Ø8×3 mm magnet pull calipers <<<
 
-STATUS: Preliminary Datasheet-Locked Build (ADR-0011 + ADR-0012 + #7/#11/#29 Parity)
+STATUS: Preliminary Datasheet-Locked Build (ADR-0011 + ADR-0012 + ADR-0014 FOSS build123d + #7/#11/#29 Parity)
 COORDINATE DATUMS (Shared 1:1 with #11 OwO Pad & #31 System Assembly):
   - Datum A: Z = 6.70 mm (Shell-to-Diffuser Rim mating plane; flatness 0.03 mm)
   - Datum B: Y = 0.00 mm (Flush front dock wall mating plane; perp 0.05 | A)
@@ -14,7 +14,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
 
 1. PART MANIFEST & SURFACE FINISHES
 --------------------------------------------------------------------------------
-  [1] 02-cnc-aluminum-shell/OWO-V3-SHL-001.step
+  [1] 02-cnc-aluminum-shell/OWO-V3-SHL-001.step + OWO-V3-SHL-001.pdf
       Material : 6061-T6 Aluminum Billet (78.0 x 67.0 x 50.0 mm outer envelope)
       Finish   : #120-#150 Glass Bead Blast + Type II Sulphuric Matte Black Anodize
       Batching : MUST anodize in the EXACT same tank lot as #11 OwO Pad (OWO-PAD-SHL-001)
@@ -28,7 +28,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Exclusions: Zero external buttons, zero rotary dial, zero tally LEDs (ADR-0002),
                  zero DIY acoustic chamber, zero shell O-rings, zero Ø4x2 Hall pocket (ADR-0012).
 
-  [2] 03-cnc-weighted-base/OWO-V3-BAS-001.step
+  [2] 03-cnc-weighted-base/OWO-V3-BAS-001.step + OWO-V3-BAS-001.pdf
       Material : C36000 Free-Machining Brass (78.0 x 67.0 mm; 3.50 +/- 0.03 mm exterior skirt)
       Finish   : #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer (or Clear PVD)
       Setups   : Pure 2-Setup 3-Axis CNC (+Z top features, -Z underside foot pocket & CBOREs)
@@ -43,20 +43,20 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
                  2x integral Ø2.00 front locating dowels + 2x front-edge PCB datum stops;
                  Split left/right open-top rear USB-C U-cradles (Y=53.00..62.50, open X=[-5,+5] for D5 LED).
 
-  [3] 04-diffuser-rim/OWO-V3-DIF-001.step
+  [3] 04-diffuser-rim/OWO-V3-DIF-001.step + OWO-V3-DIF-001.pdf
       Material : Smoky-Grey Translucent Polycarbonate (~35-45% T), 76.8 x 65.8 x 2.20 mm
       Finish   : Fine CNC finish + #220 Matte Bead Frost on exterior walls.
                  DO NOT GLOSS VAPOR-POLISH EXTERIOR FACES (prevents 6x SK6812MINI-E hotspots!).
       Critical : Z height 2.20 +/- 0.04 mm (parallelism 0.03 mm) -> coplanar Z=4.50-6.70 mm
                  light bar step +/-0.097 mm RSS across Terminal/Pad seam.
 
-  [4] 05-steel-keeper/OWO-V3-MAG-001.step
+  [4] 05-steel-keeper/OWO-V3-MAG-001.step + OWO-V3-MAG-001.pdf
       Material : 1.00 mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS; NEVER 304/316 SS!)
       Process  : Fiber laser cut + single 90 deg R1.0 bend (6.50 mm bottom L-flange) + 5-10 um Electroless Ni
       Features : 46.00 x 9.20 mm vertical plate, 16.60 x 6.20 mm 5-pin pogo central U-notch,
                  2x Ø2.20 mm vertical M2.0 bolt holes at X = +/-11.00 mm, Y = 8.80 mm.
 
-  [5] 06-dock-test-coupon/OWO-V3-COUPON-001.step & .stl (Gate 1 #22 Bench Fixture)
+  [5] 06-dock-test-coupon/OWO-V3-COUPON-001.step, .stl & .pdf (Gate 1 #22 Bench Fixture)
       Material : HP PA12 (MJF Dyed Black) or FDM PLA/PETG (~$10 bench pull & pogo test slice)
       Features : 54.0 x 22.0 x 22.0 mm 1:1 front dock slice (49.0 mm rear bay fits production 46.0 mm steel keeper).
 

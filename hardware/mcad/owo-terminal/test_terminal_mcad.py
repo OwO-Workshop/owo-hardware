@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""TDD geometry, 3-axis CNC DFM, tolerance stackup & Fusion script tests for OwO Terminal S1-Audio (V3).
+"""TDD geometry, 3-axis CNC DFM, tolerance stackup & build123d B-Rep tests for OwO Terminal S1-Audio (V3).
 
-Verifies GitHub issue #8 deliverables against:
+Verifies GitHub issue #73 (FOSS build123d port of #8) deliverables against:
   - ADR-0011 (78.0 x 67.0 x 50.0 mm V3 envelope, coplanar Z = 4.5-6.7 mm plinth,
     35.0 deg AMOLED ramp, Path B stepped pocket, rear micro-dot grille & CES-693118)
   - ADR-0012 (5-pin Mill-Max 829-22-005 at Z_pogo = 10.17 mm CL / 11.44 mm insulator top,
     zero Hall trigger magnet pocket, widened 16.6 mm steel keeper U-notch)
   - #7 OwO Terminal V3 PCB mounting holes (H1..H4), USB-C (J1/J2), pogo (J3), RF keepout
   - #11 OwO Pad front/rear mating dock interface (48.0x9.6x1.0 mm recess vs 47.8x9.4x0.95 mm tongue)
-  - 3-axis CNC zero-undercut rules, Gate 1 #22 HOLD banners, and mock Fusion API execution.
+  - Frozen Rev A STEP baselines (+/-0.001 mm bbox, +/-0.5% volume/mass), OpenCASCADE B-Rep
+    0-interference checks, true orthographic 2D CNC PDF drawings, SHA-256 digests, and PCBWay validation.
 """
 
 from __future__ import annotations
 
 import ast
+import hashlib
+import importlib.util
 import json
 import math
 import pathlib
@@ -22,11 +25,61 @@ import tempfile
 import unittest
 
 MCAD_DIR = pathlib.Path(__file__).resolve().parent
+REPO_ROOT = MCAD_DIR.parents[2]
 if str(MCAD_DIR) not in sys.path:
     sys.path.insert(0, str(MCAD_DIR))
 
 import build_terminal_mcad  # noqa: E402
 import terminal_mcad_spec as spec  # noqa: E402
+
+# Frozen Rev A STEP baseline measurements (captured via build123d.import_step from #8 baselines).
+REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
+    "OWO-V3-SHL-001": {
+        "bbox_min_mm": (-39.0, 0.0, 6.7),
+        "bbox_max_mm": (39.0, 67.0, 50.0),
+        "size_mm": (78.0, 67.0, 43.3),
+        "volume_cm3": 30.642157,
+        "mass_g": 82.73,
+    },
+    "OWO-V3-BAS-001": {
+        "bbox_min_mm": (-39.0, 0.0, 1.0),
+        "bbox_max_mm": (39.0, 67.0, 14.0),
+        "size_mm": (78.0, 67.0, 13.0),
+        "volume_cm3": 19.317527,
+        "mass_g": 164.01,
+    },
+    "OWO-V3-DIF-001": {
+        "bbox_min_mm": (-38.4, 0.6, 4.5),
+        "bbox_max_mm": (38.4, 66.4, 6.7),
+        "size_mm": (76.8, 65.8, 2.2),
+        "volume_cm3": 2.112184,
+        "mass_g": 2.53,
+    },
+    "OWO-V3-MAG-001": {
+        "bbox_min_mm": (-23.0, 4.62, 10.5),
+        "bbox_max_mm": (23.0, 11.12, 19.7),
+        "size_mm": (46.0, 6.5, 9.2),
+        "volume_cm3": 0.455449,
+        "mass_g": 3.58,
+    },
+    "OWO-V3-COUPON-001": {
+        "bbox_min_mm": (-27.0, 0.0, 6.7),
+        "bbox_max_mm": (27.0, 22.0, 28.7),
+        "size_mm": (54.0, 22.0, 22.0),
+        "volume_cm3": 13.668808,
+        "mass_g": round(13.668808 * spec.MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"], 2),
+    },
+}
+
+
+def _load_pcbway_validator():
+    validator_path = REPO_ROOT / ".claude" / "skills" / "pcbway-package" / "scripts" / "validate_pcbway_package.py"
+    module_spec = importlib.util.spec_from_file_location("validate_pcbway_package", validator_path)
+    if module_spec is None or module_spec.loader is None:
+        raise RuntimeError(f"Unable to load PCBWay validator from {validator_path}")
+    module = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(module)
+    return module
 
 
 class TestLockedEnvelopeAndPlinthDatums(unittest.TestCase):
@@ -67,13 +120,11 @@ class TestLockedEnvelopeAndPlinthDatums(unittest.TestCase):
             self.assertLess(y_back, spec.TERMINAL_DEPTH_MM - 3.0)
 
     def test_brass_base_mandatory_relief_pockets(self) -> None:
-        # 1. -X ESP32-S3 RF relief pocket (14.4 x 28.0 mm, Z <= 3.50 mm)
         self.assertAlmostEqual(spec.BRASS_RF_POCKET_WIDTH_MM, 14.40, places=3)
         self.assertAlmostEqual(spec.BRASS_RF_POCKET_DEPTH_MM, 28.00, places=3)
         self.assertLessEqual(spec.BRASS_RF_POCKET_FLOOR_Z_MM, 3.50)
         rf_air_gap = spec.PCB_Z_BOTTOM_MM - spec.BRASS_RF_POCKET_FLOOR_Z_MM
         self.assertAlmostEqual(rf_air_gap, 3.80, places=3)
-        # Must fully cover #7 PCB -X 9.5 x 23.0 mm antenna keepout in world coordinates
         pcb_rf_x_min = spec.PCB_WORLD_X_MIN_MM + spec.PCB_RF_KEEPOUT_LOCAL_BOUNDS_MM[0]
         pcb_rf_x_max = spec.PCB_WORLD_X_MIN_MM + spec.PCB_RF_KEEPOUT_LOCAL_BOUNDS_MM[2]
         pcb_rf_y_min = spec.PCB_WORLD_Y_ORIGIN_MM + spec.PCB_RF_KEEPOUT_LOCAL_BOUNDS_MM[1]
@@ -83,7 +134,6 @@ class TestLockedEnvelopeAndPlinthDatums(unittest.TestCase):
         self.assertLessEqual(spec.BRASS_RF_POCKET_Y_MIN_MM, pcb_rf_y_min)
         self.assertGreaterEqual(spec.BRASS_RF_POCKET_Y_MAX_MM, pcb_rf_y_max)
 
-        # 2. Front 5-pin Mill-Max 829 tail relief pocket (Z <= 4.20 mm)
         self.assertLessEqual(spec.BRASS_POGO_POCKET_FLOOR_Z_MM, 4.20)
         self.assertGreaterEqual(spec.BRASS_POGO_POCKET_WIDTH_MM, spec.POGO_CONNECTOR_WIDTH_MM + 4.0)
         tail_clearance = spec.POGO_TAIL_TIP_Z_MM - spec.BRASS_POGO_POCKET_FLOOR_Z_MM
@@ -102,7 +152,6 @@ class TestFrontFivePinMagneticDockAndPadInterface(unittest.TestCase):
         self.assertAlmostEqual(spec.POGO_CUTOUT_WIDTH_MM, 13.80, places=3)
         self.assertAlmostEqual(spec.POGO_CUTOUT_Z_MIN_MM, 8.70, places=3)
         self.assertAlmostEqual(spec.POGO_CUTOUT_Z_MAX_MM, 11.70, places=3)
-        # Pogo cutout clears full 12.70 mm wide x [8.90..11.44] mm insulator body
         self.assertGreater(spec.POGO_CUTOUT_WIDTH_MM, spec.POGO_CONNECTOR_WIDTH_MM + 0.80)
         self.assertLess(spec.POGO_CUTOUT_Z_MIN_MM, spec.PCB_Z_TOP_MM)
         self.assertGreater(spec.POGO_CUTOUT_Z_MAX_MM, spec.POGO_INSULATOR_TOP_Z_MM)
@@ -113,11 +162,9 @@ class TestFrontFivePinMagneticDockAndPadInterface(unittest.TestCase):
         self.assertAlmostEqual(spec.DOCK_RECESS_DEPTH_MM, 1.00, places=3)
         self.assertAlmostEqual(spec.DOCK_RECESS_Z_MIN_MM, 9.70, places=3)
         self.assertAlmostEqual(spec.DOCK_RECESS_Z_MAX_MM, 19.30, places=3)
-        # Axial relief vs #11 OwO Pad 47.80 x 9.40 x 0.95 mm tongue
         self.assertAlmostEqual(spec.DOCK_RECESS_WIDTH_MM - spec.PAD_TONGUE_WIDTH_MM, 0.20, places=3)
         self.assertAlmostEqual(spec.DOCK_RECESS_HEIGHT_MM - spec.PAD_TONGUE_HEIGHT_MM, 0.20, places=3)
         self.assertAlmostEqual(spec.DOCK_RECESS_DEPTH_MM - spec.PAD_TONGUE_PROTRUSION_MM, 0.05, places=3)
-        # Explicit central notch around X in [-7.20, +7.20] so recess lip never clips pogo cutout
         self.assertAlmostEqual(spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM, 7.20, places=3)
         self.assertGreater(
             spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM,
@@ -134,13 +181,11 @@ class TestFrontFivePinMagneticDockAndPadInterface(unittest.TestCase):
         self.assertAlmostEqual(spec.MAGNET_CHANNEL_WIDTH_MM, 8.16, places=3)
         self.assertAlmostEqual(spec.MAGNET_CHANNEL_DEPTH_MM, 3.12, places=3)
         self.assertAlmostEqual(spec.MAGNET_CHANNEL_TOP_Z_MM, 18.88, places=3)
-        # Solid aluminum roof above channel & web between magnet channel and pogo notch
         roof = spec.FRONT_DOCK_WALL_HEIGHT_MM - spec.MAGNET_CHANNEL_TOP_Z_MM
         self.assertAlmostEqual(roof, 1.12, places=3)
         inner_mag_channel_x = spec.MAGNET_X_OFFSET_MM - spec.MAGNET_CHANNEL_WIDTH_MM * 0.5
         web_to_pogo_notch = inner_mag_channel_x - spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM
         self.assertGreaterEqual(web_to_pogo_notch, 3.70)
-        # ADR-0012 explicitly forbids any Hall trigger magnet pocket
         self.assertFalse(spec.HAS_HALL_TRIGGER_MAGNET_POCKET)
 
     def test_steel_keeper_geometry_and_slope_clearance(self) -> None:
@@ -159,7 +204,6 @@ class TestFrontFivePinMagneticDockAndPadInterface(unittest.TestCase):
         keeper_bend_end_y = spec.KEEPER_FRONT_Y_MM + spec.KEEPER_THICKNESS_MM + spec.KEEPER_INNER_BEND_RADIUS_MM
         keeper_boss_front_y = spec.KEEPER_SCREW_Y_MM - spec.KEEPER_BOSS_OD_MM * 0.5
         self.assertGreaterEqual(keeper_boss_front_y - keeper_bend_end_y, 0.15)
-        # Verify sloped ramp-trim of H1/H2 & Keeper bosses clears Tier-2 AMOLED & merges into ceiling
         self.assertGreaterEqual(
             spec.BOSS_RAMP_TRIM_NORMAL_DEPTH_MM - spec.DISPLAY_INNER_CRADLE_DEPTH_MM, 0.45
         )
@@ -196,13 +240,12 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         self.assertLessEqual(len(holes), 260)
         min_x, max_x = spec.REAR_GRILLE_X_SPAN_MM
         min_z, max_z = spec.REAR_GRILLE_Z_SPAN_MM
-        r = spec.REAR_GRILLE_HOLE_DIAMETER_MM * 0.5
-        for hx, hz in holes:
-            self.assertGreaterEqual(hx - r, min_x - 1e-6)
-            self.assertLessEqual(hx + r, max_x + 1e-6)
-            self.assertGreaterEqual(hz - r, min_z - 1e-6)
-            self.assertLessEqual(hz + r, max_z + 1e-6)
-        # Minimum center-to-center distance >= 2.20 mm -> ligament >= 0.70 mm
+        radius = spec.REAR_GRILLE_HOLE_DIAMETER_MM * 0.5
+        for hole_x, hole_z in holes:
+            self.assertGreaterEqual(hole_x - radius, min_x - 1e-6)
+            self.assertLessEqual(hole_x + radius, max_x + 1e-6)
+            self.assertGreaterEqual(hole_z - radius, min_z - 1e-6)
+            self.assertLessEqual(hole_z + radius, max_z + 1e-6)
         min_dist = min(
             math.hypot(holes[i][0] - holes[j][0], holes[i][1] - holes[j][1])
             for i in range(len(holes))
@@ -232,23 +275,18 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         for (lx, ly), (wx, wy) in zip(spec.PCB_H1_H4_LOCAL_XY_MM, expected_world_holes):
             self.assertAlmostEqual(lx - spec.PCB_WIDTH_MM * 0.5, wx, places=3)
             self.assertAlmostEqual(ly + spec.PCB_WORLD_Y_ORIGIN_MM, wy, places=3)
-        # Front-cheek Ø2.0 mm locating dowels sit inside solid Y=0..4.62 front dock wall (zero undercut)
         self.assertEqual(len(spec.SHELL_TO_BASE_DOWEL_XY_MM), 2)
         for dx, dy in spec.SHELL_TO_BASE_DOWEL_XY_MM:
             self.assertLess(dy, spec.PCB_WORLD_Y_ORIGIN_MM - 1.0)
             self.assertGreater(abs(dx), spec.PCB_WIDTH_MM * 0.5)
-        # Rear dual USB-C coordinates match true GCT USB4105-GF-A centerline Z = 10.63 mm
         self.assertEqual(spec.REAR_USBC_X_OFFSETS_MM, (-14.00, +14.00))
         self.assertAlmostEqual(spec.REAR_USBC_Z_CENTER_MM, 10.63, places=3)
         self.assertGreaterEqual(spec.REAR_USBC_PORTAL_WIDTH_MM, 13.80)
         self.assertGreaterEqual(spec.REAR_USBC_PORTAL_HEIGHT_MM, 6.80)
-        # Split open-top Brass Base rear USB-C cradles clear PCB rear edge, Diffuser lip, and D5 LED at X=0
         self.assertGreater(spec.BRASS_USBC_CRADLE_Y_MIN_MM, spec.PCB_WORLD_Y_MAX_MM)
         self.assertLess(spec.BRASS_USBC_CRADLE_Y_MAX_MM, spec.BRASS_DIFFUSER_LIP_Y_MAX_MM)
         self.assertGreater(abs(spec.REAR_USBC_X_OFFSETS_MM[0]) - spec.BRASS_USBC_CRADLE_OUTER_HALF_W_MM, 4.50)
-        # Lowered brass ballast Z = 5.20 mm clears USB4105 stakes (Z = 6.35 mm) by >= 1.10 mm
         self.assertLessEqual(spec.BRASS_BALLAST_TOP_Z_MM, 5.25)
-        # Positive 0.50 mm Brass Base centering lip provides exact 0.15 mm/side Diffuser CTE slip
         self.assertAlmostEqual(
             (spec.DIFFUSER_INNER_WIDTH_MM - spec.BRASS_DIFFUSER_LIP_WIDTH_MM) * 0.5,
             spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM,
@@ -296,425 +334,217 @@ class TestDfmToleranceStackupsAndCoupon(unittest.TestCase):
             spec.compute_flank_rib_y_span(2.0)
 
 
-class _FakePoint3D:
-    def __init__(self, x: float, y: float, z: float) -> None:
-        self.x, self.y, self.z = x, y, z
-
-
-class _FakeValueInput:
-    def __init__(self, value: object) -> None:
-        self.value = value
-
-
-class _FakeBoundingBox:
-    def __init__(self) -> None:
-        self.minPoint = _FakePoint3D(-3.9, 0.0, 0.0)
-        self.maxPoint = _FakePoint3D(3.9, 6.7, 5.0)
-
-
-class _FakePhysProps:
-    mass = 0.250
-    volume = 40.0
-    area = 120.0
-
-
-class _FakeBody:
-    def __init__(self, name: str) -> None:
-        self.name = name
-        self.boundingBox = _FakeBoundingBox()
-        self.physicalProperties = _FakePhysProps()
-        self.material = None
-
-
-class _FakeExtrudeFeature:
-    def __init__(self, name: str, body: _FakeBody) -> None:
-        self.name = name
-        self.bodies = _FakeCollection([body])
-
-
-class _FakeCollection:
-    def __init__(self, items: list | None = None) -> None:
-        self._items = list(items) if items else []
-
-    @property
-    def count(self) -> int:
-        return len(self._items)
-
-    def item(self, idx: int) -> object:
-        return self._items[idx]
-
-    def add(self, obj: object) -> None:
-        self._items.append(obj)
-
-    def __iter__(self):
-        return iter(self._items)
-
-    def __len__(self) -> int:
-        return len(self._items)
-
-
-class _FakeSketchCurves:
-    def __init__(self) -> None:
-        self.sketchLines = self
-        self.sketchCircles = self
-        self.sketchArcs = self
-        self.lines: list = []
-
-    def addByTwoPoints(self, p1, p2):
-        line = ("line", p1, p2)
-        self.lines.append(line)
-        return line
-
-    def addTwoPointRectangle(self, p1, p2):
-        rect = [("rect", p1, p2)]
-        self.lines.extend(rect)
-        return rect
-
-    def addByCenterRadius(self, center, radius):
-        circle = ("circle", center, radius)
-        self.lines.append(circle)
-        return circle
-
-    def addByCenterStartSweep(self, center, start, sweep):
-        arc = ("arc", center, start, sweep)
-        self.lines.append(arc)
-        return arc
-
-    def addByThreePoints(self, start, mid, end):
-        arc = ("arc3", start, mid, end)
-        self.lines.append(arc)
-        return arc
-
-
-class _FakeSketch:
-    def __init__(self, name: str) -> None:
-        self.name = name
-        self.sketchCurves = _FakeSketchCurves()
-        self.profiles = _FakeCollection([object()])
-        self.isComputeDeferred = False
-
-    def modelToSketchSpace(self, pt: _FakePoint3D) -> _FakePoint3D:
-        return pt
-
-    def addCenterToCenterSlot(self, p1, p2, width):
-        self.sketchCurves.lines.append(("slot", p1, p2, width))
-        return []
-
-
-class _FakeSketches:
-    def __init__(self) -> None:
-        self.items: list[_FakeSketch] = []
-
-    def add(self, plane) -> _FakeSketch:
-        sk = _FakeSketch(f"Sketch_{len(self.items)}")
-        self.items.append(sk)
-        return sk
-
-
-class _FakePlaneInput:
-    def setByOffset(self, plane, offset):
-        return True
-
-    def setByAngle(self, line, angle, plane):
-        return True
-
-
-class _FakeConstructionPlanes:
-    def createInput(self):
-        return _FakePlaneInput()
-
-    def add(self, inp):
-        return object()
-
-
-class _FakeExtrudeInput:
-    def __init__(self, profile, op) -> None:
-        self.profile = profile
-        self.operation = op
-        self.participantBodies: list = []
-
-    def setOneSideExtent(self, extent, direction):
-        return True
-
-    def setTwoSidesExtent(self, ext1, ext2):
-        return True
-
-    def setSymmetricExtent(self, dist, is_full):
-        return True
-
-
-class _FakeExtrudeFeatures:
-    def __init__(self, bodies: _FakeCollection) -> None:
-        self._bodies = bodies
-        self.calls: list[str] = []
-
-    def createInput(self, profile, op):
-        return _FakeExtrudeInput(profile, op)
-
-    def add(self, inp):
-        if inp.operation == "NEW_BODY":
-            body = _FakeBody(f"Body_{self._bodies.count}")
-            self._bodies.add(body)
-        else:
-            body = self._bodies.item(0) if self._bodies.count else _FakeBody("Body_0")
-        self.calls.append(str(inp.operation))
-        return _FakeExtrudeFeature("Extrude", body)
-
-
-class _FakeCombineInput:
-    def __init__(self, target_body: _FakeBody, tool_bodies: _FakeCollection) -> None:
-        self.targetBody = target_body
-        self.toolBodies = tool_bodies
-        self.operation = None
-        self.isKeepToolBodies = False
-
-
-class _FakeCombineFeatures:
-    def __init__(self, bodies: _FakeCollection) -> None:
-        self._bodies = bodies
-        self.calls: list[tuple[str, int]] = []
-
-    def createInput(self, target_body: _FakeBody, tool_bodies: _FakeCollection) -> _FakeCombineInput:
-        return _FakeCombineInput(target_body, tool_bodies)
-
-    def add(self, combine_input: _FakeCombineInput) -> _FakeCombineInput:
-        self.calls.append((str(combine_input.operation), combine_input.toolBodies.count))
-        if not combine_input.isKeepToolBodies:
-            remaining = [b for b in self._bodies if b not in combine_input.toolBodies]
-            self._bodies._items = remaining
-        return combine_input
-
-
-class _FakeFeatures:
-    def __init__(self, bodies: _FakeCollection) -> None:
-        self.extrudeFeatures = _FakeExtrudeFeatures(bodies)
-        self.combineFeatures = _FakeCombineFeatures(bodies)
-
-
-class _FakeComponent:
-    def __init__(self, name: str) -> None:
-        self.name = name
-        self.xYConstructionPlane = object()
-        self.xZConstructionPlane = object()
-        self.yZConstructionPlane = object()
-        self.constructionPlanes = _FakeConstructionPlanes()
-        self.sketches = _FakeSketches()
-        self.bRepBodies = _FakeCollection()
-        self.features = _FakeFeatures(self.bRepBodies)
-        self.occurrences = _FakeOccurrences()
-
-
-class _FakeOccurrence:
-    def __init__(self, comp: _FakeComponent) -> None:
-        self.component = comp
-
-
-class _FakeOccurrences:
-    def __init__(self) -> None:
-        self._items: list[_FakeOccurrence] = []
-
-    def addNewComponent(self, transform) -> _FakeOccurrence:
-        occ = _FakeOccurrence(_FakeComponent(f"Comp_{len(self._items)}"))
-        self._items.append(occ)
-        return occ
-
-    @property
-    def count(self) -> int:
-        return len(self._items)
-
-    def item(self, idx: int) -> _FakeOccurrence:
-        return self._items[idx]
-
-    def __iter__(self):
-        return iter(self._items)
-
-
-class _FakeUserParameters:
-    def __init__(self) -> None:
-        self.params: dict[str, tuple[str, str]] = {}
-
-    def itemByName(self, name: str):
-        return None
-
-    def add(self, name: str, val: _FakeValueInput, unit: str, comment: str):
-        self.params[name] = (str(val.value), unit)
-        return val
-
-
-class _FakeExportManager:
-    def __init__(self) -> None:
-        self.exported_files: list[str] = []
-
-    def createFusionArchiveExportOptions(self, filename, geometry=None):
-        return ("f3d", filename)
-
-    def createSTEPExportOptions(self, filename, geometry=None):
-        return ("step", filename)
-
-    def createSTLExportOptions(self, geometry, filename=""):
-        return ("stl", filename)
-
-    def createOBJExportOptions(self, geometry, filename=""):
-        return ("obj", filename)
-
-    def execute(self, options) -> bool:
-        _, fname = options
-        path = pathlib.Path(fname)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("FAKE_EXPORT_PAYLOAD\n", encoding="utf-8")
-        self.exported_files.append(str(path))
-        return True
-
-
-class _FakeDesign:
-    def __init__(self) -> None:
-        self.designType = None
-        self.rootComponent = _FakeComponent("OwO_Terminal_S1_Audio_V3")
-        self.userParameters = _FakeUserParameters()
-        self.exportManager = _FakeExportManager()
-
-    def createInterferenceInput(self, entities):
-        class _Inp:
-            areCoincidentFacesIncluded = False
-        return _Inp()
-
-    def analyzeInterference(self, inp):
-        return _FakeCollection([])
-
-
-class _FakeFusionAPI:
-    """Minimal deterministic mock of adsk.core + adsk.fusion for offline CI testing."""
-
-    class core:
-        Point3D = type("Point3D", (), {"create": staticmethod(lambda x, y, z: _FakePoint3D(x, y, z))})
-        Matrix3D = type("Matrix3D", (), {"create": staticmethod(lambda: object())})
-        ObjectCollection = type("ObjectCollection", (), {"create": staticmethod(lambda: _FakeCollection())})
-        ValueInput = type(
-            "ValueInput",
-            (),
-            {
-                "createByReal": staticmethod(lambda v: _FakeValueInput(v)),
-                "createByString": staticmethod(lambda s: _FakeValueInput(s)),
-            },
+class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
+    """Verify build123d B-Rep geometry, Rev A STEP regression, 0-interference, and 2D CNC PDFs."""
+
+    _tmpdir: tempfile.TemporaryDirectory[str]
+    _out_dir: pathlib.Path
+    _parts: dict[str, dict[str, object]]
+    _summary: dict[str, object]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmpdir = tempfile.TemporaryDirectory()
+        cls._out_dir = pathlib.Path(cls._tmpdir.name)
+        cls._parts = build_terminal_mcad.build_all_parts()
+        cls._summary = build_terminal_mcad.build_and_export_assembly(
+            output_dir=cls._out_dir,
+            prebuilt_parts=cls._parts,
         )
 
-    class fusion:
-        class DesignTypes:
-            ParametricDesignType = "PARAMETRIC"
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._tmpdir.cleanup()
 
-        class FeatureOperations:
-            NewBodyFeatureOperation = "NEW_BODY"
-            JoinFeatureOperation = "JOIN"
-            CutFeatureOperation = "CUT"
-            IntersectFeatureOperation = "INTERSECT"
-
-        class ExtentDirections:
-            PositiveExtentDirection = "POS"
-            NegativeExtentDirection = "NEG"
-
-        DistanceExtentDefinition = type(
-            "DistanceExtentDefinition", (), {"create": staticmethod(lambda d: ("dist", d))}
-        )
-
-
-class TestFusionGeneratorAndManufacturingPack(unittest.TestCase):
-    """Verify build_terminal_mcad.py syntax, mock Fusion execution, and CNC manufacturing pack."""
-
-    def test_fusion_script_valid_python_and_defines_run(self) -> None:
+    def test_builder_uses_build123d_with_zero_fusion_imports(self) -> None:
         src = (MCAD_DIR / "build_terminal_mcad.py").read_text(encoding="utf-8")
         tree = ast.parse(src)
-        top_funcs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
-        self.assertIn("run", top_funcs)
-        self.assertIn("build_assembly_in_design", top_funcs)
-        self.assertIn("generate_offline_manufacturing_pack", top_funcs)
+        imported_modules: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported_modules.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported_modules.add(node.module)
+        self.assertFalse(
+            any(mod.startswith("adsk") for mod in imported_modules),
+            msg=f"Unexpected Autodesk Fusion import found: {imported_modules}",
+        )
+        self.assertIn("build123d", imported_modules)
 
-    def test_mock_fusion_build_creates_all_five_components_and_exports(self) -> None:
-        design = _FakeDesign()
-        with tempfile.TemporaryDirectory() as tmpdir:
-            summary = build_terminal_mcad.build_assembly_in_design(
-                design=design,
-                api=_FakeFusionAPI,
-                output_dir=pathlib.Path(tmpdir),
+    def test_all_five_parts_single_valid_solid_and_rev_a_regression_parity(self) -> None:
+        self.assertEqual(set(self._parts.keys()), set(REV_A_STEP_BASELINES.keys()))
+        components_by_part = {comp["part_number"]: comp for comp in self._summary["components"]}
+
+        for part_number, baseline in REV_A_STEP_BASELINES.items():
+            shape = self._parts[part_number]["shape"]
+            self.assertEqual(len(shape.solids()), 1, msg=f"{part_number} must be 1 solid body")
+            self.assertTrue(shape.is_valid, msg=f"{part_number} B-Rep is not valid")
+
+            bbox = shape.bounding_box()
+            actual_vectors = {
+                "bbox_min_mm": (bbox.min.X, bbox.min.Y, bbox.min.Z),
+                "bbox_max_mm": (bbox.max.X, bbox.max.Y, bbox.max.Z),
+                "size_mm": (bbox.size.X, bbox.size.Y, bbox.size.Z),
+            }
+            for field_name, got_vec in actual_vectors.items():
+                for axis, got, expected in zip(("X", "Y", "Z"), got_vec, baseline[field_name]):
+                    self.assertAlmostEqual(
+                        got, expected, delta=0.001, msg=f"{part_number} {field_name}.{axis} drift"
+                    )
+
+            actual_vol_cm3 = shape.volume / 1000.0
+            expected_vol_cm3 = float(baseline["volume_cm3"])
+            vol_rel_err = abs(actual_vol_cm3 - expected_vol_cm3) / expected_vol_cm3
+            self.assertLessEqual(
+                vol_rel_err,
+                0.005,
+                msg=(
+                    f"{part_number} volume drift {vol_rel_err:.4%}: "
+                    f"got {actual_vol_cm3:.6f} cm^3 vs Rev A {expected_vol_cm3:.6f} cm^3"
+                ),
             )
-            self.assertEqual(summary["interference_count"], 0)
-            self.assertEqual(summary["coupon_keeper_interference_count"], 0)
-            self.assertGreaterEqual(len(design.userParameters.params), 30)
-            shell_comp = design.rootComponent.occurrences.item(0).component
-            # Both H1/H2 bosses and Keeper bosses must be sloped-trimmed and combined cleanly into 1 solid shell
-            self.assertEqual(len(shell_comp.features.combineFeatures.calls), 2)
-            self.assertEqual(shell_comp.bRepBodies.count, 1)
-            comp_names = {c["part_number"] for c in summary["components"]}
-            self.assertEqual(
-                comp_names,
-                {
-                    "OWO-V3-SHL-001",
-                    "OWO-V3-BAS-001",
-                    "OWO-V3-DIF-001",
-                    "OWO-V3-MAG-001",
-                    "OWO-V3-COUPON-001",
-                },
+
+            actual_mass_g = float(components_by_part[part_number]["mass_g"])
+            expected_mass_g = float(baseline["mass_g"])
+            mass_rel_err = abs(actual_mass_g - expected_mass_g) / expected_mass_g
+            self.assertLessEqual(
+                mass_rel_err,
+                0.005,
+                msg=(
+                    f"{part_number} mass drift {mass_rel_err:.4%}: "
+                    f"got {actual_mass_g:.2f} g vs baseline {expected_mass_g:.2f} g"
+                ),
             )
-            self.assertTrue(any(f.endswith(".f3d") for f in design.exportManager.exported_files))
-            self.assertTrue(any(f.endswith(".step") for f in design.exportManager.exported_files))
-            self.assertTrue(any(f.endswith(".stl") for f in design.exportManager.exported_files))
-            self.assertTrue(any(f.endswith(".obj") for f in design.exportManager.exported_files))
 
-    def test_build_fails_fast_on_interference_and_empty_step(self) -> None:
-        class _CollisionResult:
-            entityOne = type("E", (), {"name": "Shell"})()
-            entityTwo = type("E", (), {"name": "Keeper"})()
-            interferenceBody = type("B", (), {"volume": 0.12})()
+    def test_orthographic_2d_projection_has_zero_oblique_tilt(self) -> None:
+        from build123d import Compound
 
-        design = _FakeDesign()
-        design.analyzeInterference = lambda inp: _FakeCollection([_CollisionResult()])  # type: ignore[method-assign]
+        keeper_shape = self._parts["OWO-V3-MAG-001"]["shape"]
+        vis_right, _ = keeper_shape.project_to_viewport(
+            (1.0, 0.0, 0.0), viewport_up=(0.0, 0.0, 1.0), look_at=(0.0, 0.0, 0.0)
+        )
+        right_size = Compound(children=list(vis_right)).bounding_box().size
+        self.assertAlmostEqual(right_size.X, spec.KEEPER_FLANGE_DEPTH_MM, delta=0.05)
+        self.assertAlmostEqual(right_size.Y, spec.KEEPER_HEIGHT_MM, delta=0.05)
+
+        shell_shape = self._parts["OWO-V3-SHL-001"]["shape"]
+        vis_front, _ = shell_shape.project_to_viewport(
+            (0.0, -1.0, 0.0), viewport_up=(0.0, 0.0, 1.0), look_at=(0.0, 0.0, 0.0)
+        )
+        front_size = Compound(children=list(vis_front)).bounding_box().size
+        self.assertAlmostEqual(front_size.X, spec.TERMINAL_WIDTH_MM, delta=0.05)
+        self.assertAlmostEqual(front_size.Y, spec.TERMINAL_HEIGHT_MM - spec.DIFFUSER_TOP_Z_MM, delta=0.05)
+
+    def test_zero_brep_interferences_and_fail_fast_on_overlap(self) -> None:
+        from build123d import Box, Pos
+
+        self.assertEqual(self._summary["interference_count"], 0)
+        self.assertEqual(self._summary["coupon_keeper_interference_count"], 0)
+
+        overlapping_parts = [
+            {"part_number": "BOX-A", "name": "BoxA", "shape": Pos(0, 0, 0) * Box(10, 10, 10)},
+            {"part_number": "BOX-B", "name": "BoxB", "shape": Pos(5, 0, 0) * Box(10, 10, 10)},
+        ]
+        with self.assertRaisesRegex(RuntimeError, "collision"):
+            build_terminal_mcad.check_brep_interferences(overlapping_parts, "Synthetic_Overlap")
+
+    def test_step_validation_fails_fast_on_empty_or_wrong_solid_count(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
-            with self.assertRaisesRegex(RuntimeError, "collision"):
-                build_terminal_mcad.build_assembly_in_design(
-                    design=design,
-                    api=_FakeFusionAPI,
-                    output_dir=pathlib.Path(tmpdir),
-                )
-
-        design_empty_step = _FakeDesign()
-        original_execute = design_empty_step.exportManager.execute
-
-        def _write_empty_step(options):
-            kind, fname = options
-            if kind == "step":
-                path = pathlib.Path(fname)
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
-                return True
-            return original_execute(options)
-
-        design_empty_step.exportManager.execute = _write_empty_step  # type: ignore[method-assign]
-        with tempfile.TemporaryDirectory() as tmpdir:
+            bad_step = pathlib.Path(tmpdir) / "empty.step"
+            bad_step.write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "MANIFOLD_SOLID_BREP"):
-                build_terminal_mcad.build_assembly_in_design(
-                    design=design_empty_step,
-                    api=_FakeFusionAPI,
-                    output_dir=pathlib.Path(tmpdir),
-                )
+                build_terminal_mcad.validate_step_file(bad_step)
 
-    def test_offline_manufacturing_pack_contains_gate1_hold_and_specs(self) -> None:
-        with tempfile.TemporaryDirectory() as tmpdir:
-            out_dir = pathlib.Path(tmpdir)
-            result = build_terminal_mcad.generate_offline_manufacturing_pack(out_dir)
-            fab_notes = (out_dir / "pcbway" / "FAB-NOTES-CNC.txt").read_text(encoding="utf-8")
-            report = (out_dir / "mcad-verification-report.md").read_text(encoding="utf-8")
-            manifest = json.loads(
-                (out_dir / "pcbway" / "pcbway-cnc-manifest.json").read_text(encoding="utf-8")
+            one_solid = pathlib.Path(tmpdir) / "one.step"
+            one_solid.write_text("MANIFOLD_SOLID_BREP('only_one');\n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "expected 4"):
+                build_terminal_mcad.validate_step_file(one_solid, expected_solids=4)
+
+    def test_exported_bundle_has_steps_2d_pdfs_sha256_foss_signoff_and_pcbway_validator_green(self) -> None:
+        exported_files = list(self._summary["exported_files"])
+        self.assertFalse(any(f.endswith(".f3d") for f in exported_files))
+        self.assertTrue(any(f.endswith(".stl") for f in exported_files))
+        self.assertTrue(any(f.endswith(".obj") for f in exported_files))
+
+        asm_step = self._out_dir / "OwO-Terminal-S1-Audio-V3-Assembly.step"
+        build_terminal_mcad.validate_step_file(asm_step, expected_solids=4)
+
+        expected_pdfs = (
+            "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf",
+            "pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.pdf",
+            "pcbway/04-diffuser-rim/OWO-V3-DIF-001.pdf",
+            "pcbway/05-steel-keeper/OWO-V3-MAG-001.pdf",
+            "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.pdf",
+        )
+        for rel_pdf in expected_pdfs:
+            pdf_path = self._out_dir / rel_pdf
+            self.assertTrue(pdf_path.is_file(), msg=f"Missing 2D CNC drawing PDF: {rel_pdf}")
+            raw_pdf = pdf_path.read_bytes()
+            self.assertTrue(raw_pdf.startswith(b"%PDF-"), msg=f"{rel_pdf} is not a valid PDF")
+            self.assertGreater(len(raw_pdf), 4096, msg=f"{rel_pdf} is unexpectedly tiny")
+            self.assertIn(rel_pdf, exported_files)
+
+        signoff_path = self._out_dir / "mcad-signoff.json"
+        self.assertTrue(signoff_path.is_file())
+        signoff = json.loads(signoff_path.read_text(encoding="utf-8"))
+        self.assertEqual(signoff["engine"], "build123d")
+        self.assertNotIn("cloud_saved", signoff)
+        for comp in signoff["components"]:
+            self.assertNotIn("fusion_material", comp)
+            self.assertNotIn("fusion_mass_g", comp)
+            self.assertGreater(comp["mass_g"], 0.0)
+
+        # Verify every recorded SHA-256 digest matches the exported file on disk.
+        self.assertEqual(set(signoff["exported_sha256"].keys()), set(exported_files))
+        for rel_path, expected_digest in signoff["exported_sha256"].items():
+            actual_digest = hashlib.sha256((self._out_dir / rel_path).read_bytes()).hexdigest()
+            self.assertEqual(actual_digest, expected_digest, msg=f"SHA-256 mismatch on {rel_path}")
+
+        # Verify PCBWay package validator check_cnc_dir passes with 0 errors across all CNC folders.
+        validator = _load_pcbway_validator()
+        errors: list[str] = []
+        for dirname in (
+            "02-cnc-aluminum-shell",
+            "03-cnc-weighted-base",
+            "04-diffuser-rim",
+            "05-steel-keeper",
+            "06-dock-test-coupon",
+        ):
+            validator.check_cnc_dir(self._out_dir / "pcbway" / dirname, errors)
+        self.assertEqual(errors, [], msg=f"PCBWay CNC validation errors: {errors}")
+
+    def test_offline_manufacturing_pack_and_cli_analytical_fallback(self) -> None:
+        fab_notes = (self._out_dir / "pcbway" / "FAB-NOTES-CNC.txt").read_text(encoding="utf-8")
+        report = (self._out_dir / "mcad-verification-report.md").read_text(encoding="utf-8")
+        manifest = json.loads(
+            (self._out_dir / "pcbway" / "pcbway-cnc-manifest.json").read_text(encoding="utf-8")
+        )
+        for doc in (fab_notes, report):
+            self.assertIn("GATE 1 #22 HOLD", doc)
+            self.assertIn("10.17 mm", doc)
+            self.assertIn("48.00", doc)
+            self.assertIn("CES-693118-34L200", doc)
+            self.assertIn("0.83", doc)
+        self.assertEqual(len(manifest["parts"]), 5)
+        self.assertTrue(all(part["mass_source"] == "build123d_brep" for part in manifest["parts"]))
+        self.assertGreater(manifest["cost_summary_usd"]["qty_10_25_total_per_unit"], 35.0)
+        self.assertLess(manifest["cost_summary_usd"]["qty_10_25_total_per_unit"], 48.0)
+
+        # CLI --generate-pack on an empty directory must cleanly emit analytical estimates.
+        with tempfile.TemporaryDirectory() as fallback_dir:
+            exit_code = build_terminal_mcad.main(["--generate-pack", "--output-dir", fallback_dir])
+            self.assertEqual(exit_code, 0)
+            fallback_manifest = json.loads(
+                (pathlib.Path(fallback_dir) / "pcbway" / "pcbway-cnc-manifest.json").read_text(encoding="utf-8")
             )
-            for doc in (fab_notes, report):
-                self.assertIn("GATE 1 #22 HOLD", doc)
-                self.assertIn("10.17 mm", doc)
-                self.assertIn("48.00", doc)
-                self.assertIn("CES-693118-34L200", doc)
-                self.assertIn("0.83", doc)
-            self.assertEqual(len(manifest["parts"]), 5)
-            self.assertGreater(manifest["cost_summary_usd"]["qty_10_25_total_per_unit"], 35.0)
-            self.assertLess(manifest["cost_summary_usd"]["qty_10_25_total_per_unit"], 48.0)
-            self.assertTrue(result["dfm"]["all_passed"])
+            self.assertTrue(all(part["mass_source"] == "analytical_estimate" for part in fallback_manifest["parts"]))
+
+        # Partial/malformed signoff dict must fail fast instead of mislabeling analytical estimates.
+        with tempfile.TemporaryDirectory() as bad_dir:
+            with self.assertRaises(ValueError):
+                build_terminal_mcad.generate_offline_manufacturing_pack(
+                    pathlib.Path(bad_dir), mcad_signoff={"components": []}
+                )
 
 
 if __name__ == "__main__":
