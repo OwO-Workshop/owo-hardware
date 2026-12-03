@@ -1,8 +1,8 @@
-# OwO Terminal S1-Audio (V3) — CNC Enclosure MCAD Verification Report (`#8`)
+# OwO Terminal S1-Audio (V3) — CNC Enclosure MCAD Verification Report (`#73`)
 
 > **GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms bare AMOLED glass/COF chin, CES-693118, and Ø8×3 mm magnet pull calipers**
 
-- **Hardware Revision:** `Rev A` (Datasheet-Locked Preliminary CNC Build)
+- **Hardware Revision:** `Rev A` (Datasheet-Locked Preliminary CNC Build — FOSS `build123d` / OpenCASCADE)
 - **Locked Specs:** `ADR-0011` (`78.0 × 67.0 × 50.0 mm` V3 Rear Audio + Coplanar Plinth), `ADR-0012` (5-Pin Resistive `POGO_DOCK_ID` at `Z_pogo = 10.17 mm` CL / `11.44 mm` insulator top), `#7` Routed PCB (`H1..H4`, `J1..J5`, `-X` RF keepout), `#11` / `#29` OwO Pad Dock Interface.
 - **Canonical Coordinate Frame:** `X = 0` bilateral centerplane (`Datum C`), `Y = 0` front dock wall (`Datum B`, `+Y` rearward), `Z = 0` desk plane (`Datum A = Z = 6.70 mm` Shell/Diffuser seam).
 
@@ -21,7 +21,7 @@
 | **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Full-height `H1/H2` shell columns + Brass Base tapped `H3/H4` + full-height rear-corner `M2.0` columns + `2× Ø2.0` front dowels | **PASS** |
 | **Dual Rear USB-C Reach** | `X = ±14.00`, `GCT USB4105` true `Z = 10.63 mm` | Bottom-open Al arches (`0` foil sliver) + split open-top Brass U-cradles (`0` foil roof, `0` Setup 3, open `D5` LED path) | **PASS** |
 | **Brass Relief Pockets** | `-X` RF `14.4×28.0` (`Z ≤ 3.50`) + `829` tail (`Z ≤ 4.20`) | `+3.80 mm` RF air gap & `+1.47 mm` `829` tail clearance; ballast lowered to `Z = 5.20 mm` (`+1.15 mm` clear of `USB4105` stakes) | **PASS** |
-| **Gate 1 `#22` Test Coupon** | `54.0 × 22.0 × 22.0 mm` front dock slice | `OWO-V3-COUPON-001` `.step` (`MANIFOLD_SOLID_BREP`) + `.stl`; `49.0 mm` bay fits `46.0 mm` keeper (`0` collisions) | **PASS** |
+| **Gate 1 `#22` Test Coupon** | `54.0 × 22.0 × 22.0 mm` front dock slice | `OWO-V3-COUPON-001` `.step` (`MANIFOLD_SOLID_BREP`) + `.stl` + `.pdf`; `49.0 mm` bay fits `46.0 mm` keeper (`0` collisions) | **PASS** |
 
 ## 2. Rear Speaker (`Same Sky CES-693118-34L200`) Clearances
 
@@ -63,18 +63,17 @@
 | `coupon_clears_production_keeper` | Dock Test Coupon rear bay 49.00 mm clears 46.00 mm steel keeper by +1.50 mm/side | **PASS** |
 | `adr0012_zero_hall_pocket` | Zero Ø4x2 mm Hall trigger magnet pocket (ADR-0012 5-pin resistive POGO_DOCK_ID) | **PASS** |
 
-## 5. Mechanical Mass Budget (Live Fusion B-Rep Measured) & Live Fusion Sign-Off
+## 5. Mechanical Mass Budget (OpenCASCADE build123d B-Rep Measured) & FOSS B-Rep Sign-Off
 
 - **4-Part Assembled Mechanical Mass:** `OWO-V3-SHL-001` `82.73 g` (`6061-T6`) + `OWO-V3-BAS-001` `164.01 g` (`C36000` brass) + `OWO-V3-DIF-001` `2.53 g` (`PC`) + `OWO-V3-MAG-001` `3.58 g` (`1018` steel) = **`252.85 g`** (`~355–375 g` fully populated with PCB, AMOLED, `CES-693118`, magnets, and silicone foot).
-- **Phase A (Offline Parametric Spec, Fusion B-Rep Script, TDD, CNC Fab Pack):** **COMPLETE (100% GREEN)**.
-- **Phase B (Live Autodesk Fusion 360 B-Rep Execution):** **COMPLETE (`0` Interferences)**
-  - Fusion Cloud Archive: `OwO/OwO Terminal/OwO-Terminal-S1-Audio-V3-Enclosure-RevA`
-  - Reference User Parameters registered (script-regenerated via `build_terminal_mcad.py`): `31`
-  - `analyzeInterference` collisions: **`0`** (4-part Terminal) / **`0`** (Coupon + Keeper)
-  - Exported native/interchange artifacts (`MANIFOLD_SOLID_BREP` & SHA-256 verified): `13` files (`.f3d`, `.step`, `.stl`, `.obj`)
-  - **Note for `#31` Blender Bridge:** Fusion `.obj` meshes export in **centimeters** (`+Y` rearward, `+Z` up); pass `assume_mm_for_obj_stl=False` + `0.01` scale or import `.step` in `#31`.
-  - `OWO-V3-SHL-001` (`Aluminum 6061`): bbox `78.00 × 67.00 × 43.30 mm`, vol `30.642 cm³`, mass **`82.73 g`**
-  - `OWO-V3-BAS-001` (`Brass`): bbox `78.00 × 67.00 × 13.00 mm`, vol `19.318 cm³`, mass **`164.01 g`**
-  - `OWO-V3-DIF-001` (`Polycarbonate, Clear`): bbox `76.80 × 65.80 × 2.20 mm`, vol `2.112 cm³`, mass **`2.53 g`**
-  - `OWO-V3-MAG-001` (`Steel, Mild`): bbox `46.00 × 6.50 × 9.20 mm`, vol `0.455 cm³`, mass **`3.58 g`**
-  - `OWO-V3-COUPON-001` (`Nylon 6/6`): bbox `54.00 × 22.00 × 22.00 mm`, vol `13.669 cm³`, mass **`15.45 g`**
+- **Parametric Spec, 3-Axis DFM, TDD & CNC Fab Pack:** **COMPLETE (100% GREEN)**.
+- **OpenCASCADE `build123d` B-Rep Verification (`v0.13.0`):** **COMPLETE (`0` Interferences)**
+  - Locked Design Parameters (`terminal_mcad_spec.py`): `31`
+  - Exact B-Rep `.intersect()` collisions: **`0`** (4-part Terminal) / **`0`** (Coupon + Keeper)
+  - Exported FOSS CAD & CNC artifacts (`MANIFOLD_SOLID_BREP` STEP, 2D CNC PDF drawings, STL, millimeter OBJ, SHA-256 verified): `17` files (zero Autodesk cloud URNs or `.f3d` archives)
+  - **Note for `#31` Blender Bridge:** `build123d` `.obj` meshes export directly in **millimeters** (`+Y` rearward, `+Z` up).
+  - `OWO-V3-SHL-001` (`6061-T6 Aluminum (Bead Blast #120 + Type II Matte Black Anodize)`): bbox `78.00 × 67.00 × 43.30 mm`, vol `30.642 cm³`, mass **`82.73 g`**
+  - `OWO-V3-BAS-001` (`C36000 Free-Machining Brass (Bead Blast #120 + Matte Clear Lacquer)`): bbox `78.00 × 67.00 × 13.00 mm`, vol `19.318 cm³`, mass **`164.01 g`**
+  - `OWO-V3-DIF-001` (`Smoky-Grey Translucent Polycarbonate (#220 Matte Bead Frost, NO gloss polish)`): bbox `76.80 × 65.80 × 2.20 mm`, vol `2.112 cm³`, mass **`2.53 g`**
+  - `OWO-V3-MAG-001` (`AISI 1018 Cold-Rolled Steel (1.00 mm Laser + R1.0 90 deg Bend + 5-10 um Electroless Ni)`): bbox `46.00 × 6.50 × 9.20 mm`, vol `0.455 cm³`, mass **`3.58 g`**
+  - `OWO-V3-COUPON-001` (`HP PA12 (MJF) or PLA/PETG (Gate 1 #22 ~$10 bench pull/pogo coupon)`): bbox `54.00 × 22.00 × 22.00 mm`, vol `13.669 cm³`, mass **`13.81 g`**
