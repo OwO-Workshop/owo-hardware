@@ -30,6 +30,7 @@ ESP32-S3-WROOM-1-N16R8 (16 MB Flash / 8 MB Octal PSRAM; GPIO35–37 NC)
 - **Snap-on or standalone OwO Pad:** Snaps magnetically onto OwO Terminal's front Hub Port 4 (**5-pin** `Mill-Max 829-22-005` / `399-10-105` at `Z_pogo = 10.17 mm` contact centerline, resistive `10 kΩ` `POGO_DOCK_ID` ADC window `1.35–1.95 V` with zero Hall sensor, captive blind `Ø8×3 mm` N52 + bolted `1018` steel keeper, zero pop-out) with a laser-level coplanar `Z = 4.5–6.7 mm` RGB light bar, detaches to run standalone via its rear USB-C port (`X = -27.5 mm`), and uses 5-pin MX hot-swap sockets (`Kailh CPG151101S11`).
 - **Single modular motherboard & Black & Gold PCBs:** One `70.0 × 48.0 mm` OwO Terminal PCB (`Z = 7.30–8.90 mm`) with decoupled schematic/layout sub-blocks and Tier-1, 3+ year longevity parts (`Espressif`, `Microchip`, `TI`, `Silicon Labs`, `Analog Devices`, `Same Sky`, `ST`, `Hirose`, `Mill-Max`, `GCT`, `TDK`, `Cherry`) fabricated via PCBWay — all OwO FR-4 boards (Terminal V3 Single Motherboard, OwO Pad 4-layer PCB, and OwO Pad `1.5 mm` FR-4 switch plate) lock **Matte Black LPI solder mask + ENIG `2U"` immersion gold + White silkscreen** (with optional DRC-safe exposed-ENIG gold branding accents).
 - **No-install Web Configurator:** Wooting-style static web app on GitHub Pages to configure **OwO Terminal** (WebSerial: avatars, status cards, Foley clips, Ambient RGB, optional Wi-Fi, firmware flashing, 1-click Factory Wipe) and **OwO Pad** (Vial WebHID keymaps, macros, RGB sync)—never an on-device web server.
+- **Optional macOS Companion (`OwO Helper`):** Lightweight, zero-network Apple Silicon (`arm64-apple-macos15`) menu-bar app in [`host/helper-macos/`](host/helper-macos/README.md) ([`ADR-0013`](docs/adr/0013-owo-helper-macos-companion.md)) for OS-level global hotkeys (`F13` **OwO Mux**-first Hop with iTerm2/Ghostty fallback, `F16`–`F18` agent-agnostic script macros in `~/.config/owo/actions.json`)—strictly optional, never replacing the Web Configurator.
 - **Mini MCP server:** Open USB serial protocol plus a lightweight MCP server installable via a one-line Claude command with a GitHub URL so AI sessions can drive avatar states, status cards, Foley clips, and Ambient RGB directly.
 
 ## Repository layout
@@ -38,7 +39,7 @@ ESP32-S3-WROOM-1-N16R8 (16 MB Flash / 8 MB Octal PSRAM; GPIO35–37 NC)
 owo-terminal/
 ├── hardware/       # Fusion Electronics (.fsch/.fbrd), Fusion 360 (.f3d/.step), PCBWay Gerber/BOM/CPL, BOM.md, datasheets/
 ├── firmware/       # ESP32-S3 OwO Terminal firmware & RP2040 OwO Pad Vial-QMK firmware
-├── host/           # Mini MCP server, host CLI/libraries, GitHub Pages Web Configurator
+├── host/           # Mini MCP server, Wire Protocol lib, GitHub Pages Web Configurator (OwO Studio), macOS companion (OwO Helper)
 ├── docs/           # SPEC.md (v2.2 Locked), architecture decision records (adr/), mfg-prep/, research notes, agent docs
 ├── GLOSSARY.md     # Canonical domain terminology
 ├── CONTRIBUTING.md # No-CLA (Inbound = Outbound) contribution guide
@@ -53,6 +54,8 @@ owo-terminal/
 - [Locked Hardware Technical Specification (v2.2)](docs/SPEC.md)
 - [ADR-0011: OwO Terminal S1-Audio (V3) & Verified P0 Hardware Locks](docs/adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md)
 - [ADR-0012: 5-Pin Resistive `POGO_DOCK_ID` Magnetic Pogo Dock](docs/adr/0012-5pin-resistive-pogo-dock-id.md)
+- [ADR-0013: Optional macOS Companion App (`OwO Helper`) Reconciled with ADR-0004](docs/adr/0013-owo-helper-macos-companion.md)
+- [OwO Helper (`host/helper-macos/`)](host/helper-macos/README.md)
 - [Bill of Materials](hardware/BOM.md)
 - [Verified Component Datasheets](hardware/datasheets/README.md)
 - [Glossary](GLOSSARY.md)
