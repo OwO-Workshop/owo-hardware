@@ -2,7 +2,7 @@
 
 Modular, 1:1 millimeter-exact Blender `5.2.1 LTS` (Cycles Metal GPU) models for the locked **`ADR-0011` / `ADR-0012`** **`2×1` Smooth-Top OwO Pad** (`78.0 × 40.0 × 20.0 mm`, `28.80 mm` to XDA PBT keycaps, **5-pin Magnetic Pogo Dock** `5V / D- / D+ / GND / POGO_DOCK_ID`, no Hall trigger magnet) and the combined **`78.0 × 107.0 × 50.0 mm`** docked **`OwO Terminal S1-Audio (V3)` + `OwO Pad`** monolith.
 
-Every single mechanical part, switch, hot-swap socket, active IC, crystal, connector, LED, and `0603`/`0805` passive is an independent, verbose plain-English named Blender mesh object (`80` OwO Pad components; `93` docked system components) with **visibly laser-marked schematic reference designators** (`U1`–`U8`, `J1`–`J2`, `Y1`, `SW1`–`SW3`, `LED1`–`LED7`, `R1`–`R14`, `C1`–`C23`) — enabling zero-overlap Pad IC-level blowouts, full docked system blowouts, direct Fusion 360 `.obj`/`.stl`/`.glb`/`.step` mesh overrides, and live 3D Inspector `.glb` + `components_manifest.json` integration.
+Every single mechanical part, switch, hot-swap socket, active IC, crystal, connector, LED, and `0603`/`0805` passive is an independent, verbose plain-English named Blender mesh object (`80` OwO Pad components; `93` docked system components) with **visibly laser-marked schematic reference designators** (`U1`–`U8`, `J1`–`J2`, `Y1`, `SW1`–`SW3`, `LED1`–`LED7`, `R1`–`R14`, `C1`–`C23`) — enabling zero-overlap Pad IC-level blowouts, full docked system blowouts, direct `build123d` / KiCad 10 `.obj`/`.stl`/`.glb`/`.step` mesh overrides, and live 3D Inspector `.glb` + `components_manifest.json` integration.
 
 ---
 
@@ -48,9 +48,9 @@ Machine-readable manifests (`{object_name, designator, verbose_name, mpn, value_
 
 ---
 
-## Reproducing Tests, Renders & Fusion 360 Overrides
+## Reproducing Tests, Renders & CAD (`build123d` / KiCad 10) Overrides
 
-Run automated Blender verification suite (7 tests: component naming & `ADR-0011`/`ADR-0012` datums, unique PCB designators & manifest schema, zero assembled-state internal collisions, zero blowout overlaps, docked coplanar alignment + Matte Black ENIG PCB/plate material lock, multi-body & world-space Fusion `.obj`/`.step` bridge, and `.glb` export):
+Run automated Blender verification suite (7 tests: component naming & `ADR-0011`/`ADR-0012` datums, unique PCB designators & manifest schema, zero assembled-state internal collisions, zero blowout overlaps, docked coplanar alignment + Matte Black ENIG PCB/plate material lock, multi-body & world-space CAD `.obj`/`.step` bridge via `cad_import_bridge.py`, and `.glb` export):
 
 ```bash
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python hardware/blender/owo-pad/test_owo_pad_and_docked_scene.py
@@ -62,8 +62,8 @@ Regenerate all 5 Metal Cycles views, component-level `.glb` exports, and `compon
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python hardware/blender/owo-pad/render_pad_views.py -- --samples 48 --export-assets
 ```
 
-Override any procedural component with a real Fusion 360 `.glb`, `.obj`, `.stl`, or `.step` export dropped into `hardware/mcad/exports/<ComponentName>.<ext>` (supports both verbose names and `mfg-prep/08` §3.1 `PAD_*`/`TERM_*` aliases):
+Override any procedural component with a real `build123d` / KiCad 10 `.glb`, `.obj`, `.stl`, or `.step` export dropped into `hardware/mcad/exports/<ComponentName>.<ext>` (supports both verbose names and `mfg-prep/08` §3.1 `PAD_*`/`TERM_*` aliases):
 
 ```bash
-/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python hardware/blender/owo-pad/render_pad_views.py -- --fusion-dir hardware/mcad/exports --samples 48
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python hardware/blender/owo-pad/render_pad_views.py -- --cad-dir hardware/mcad/exports --samples 48
 ```

@@ -32,7 +32,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from datums import MM
-from fusion_import_bridge import resolve_temp_dir
+from cad_import_bridge import resolve_temp_dir
 
 REQUIRED_COLLECTIONS = (
     "Enclosure",
@@ -403,7 +403,7 @@ class TerminalV3SceneTests(unittest.TestCase):
                 f"Board component {obj.name} did not explode off PCB (Z={cmin[2]:.2f}..{cmax[2]:.2f})",
             )
 
-    def test_fusion_import_bridge_overrides_and_relocates_matching_obj_fixture(self):
+    def test_cad_import_bridge_overrides_and_relocates_matching_obj_fixture(self):
         from build_terminal_v3 import build_terminal_v3_scene
 
         tmp_root = resolve_temp_dir()
@@ -412,7 +412,7 @@ class TerminalV3SceneTests(unittest.TestCase):
             fixture_path = Path(tmp_dir) / "USB2514BI_AEZG_Four_Port_USB_Hub.obj"
             fixture_obj_text = "\n".join(
                 [
-                    "# Synthetic Fusion 360 OBJ override fixture (mm units)",
+                    "# Synthetic CAD OBJ override fixture (mm units)",
                     "v -3.0 -3.0 0.0",
                     "v  3.0 -3.0 0.0",
                     "v  3.0  3.0 0.0",
@@ -427,14 +427,14 @@ class TerminalV3SceneTests(unittest.TestCase):
             )
             fixture_path.write_text(fixture_obj_text, encoding="utf-8")
 
-            result = build_terminal_v3_scene(fusion_export_dir=tmp_dir, require_export_dir=True)
+            result = build_terminal_v3_scene(cad_export_dir=tmp_dir, require_export_dir=True)
             manifest_by_name = {
                 entry["object_name"]: entry for entry in result["manifest"]["components"]
             }
 
             self.assertEqual(
                 manifest_by_name["USB2514BI_AEZG_Four_Port_USB_Hub"]["geometry_source"],
-                "fusion_import",
+                "cad_import",
             )
             self.assertEqual(
                 manifest_by_name["ESP32_S3_WROOM_1_N16R8_Module"]["geometry_source"],
@@ -492,15 +492,15 @@ class TerminalV3SceneTests(unittest.TestCase):
                 f"GLB mesh count {len(imported_meshes)} != manifest component_count {loaded['component_count']}",
             )
 
-    def test_invalid_mode_and_missing_fusion_dir_fail_fast(self):
+    def test_invalid_mode_and_missing_cad_dir_fail_fast(self):
         from blowout_layout import apply_scene_mode
         from build_terminal_v3 import build_terminal_v3_scene
 
-        with tempfile.TemporaryDirectory(dir=str(resolve_temp_dir()), prefix="test-missing-fusion-") as tmp_dir:
-            missing_dir = Path(tmp_dir) / "definitely-missing-fusion-dir-32"
+        with tempfile.TemporaryDirectory(dir=str(resolve_temp_dir()), prefix="test-missing-cad-") as tmp_dir:
+            missing_dir = Path(tmp_dir) / "definitely-missing-cad-dir-32"
             with self.assertRaises(FileNotFoundError):
                 build_terminal_v3_scene(
-                    fusion_export_dir=str(missing_dir),
+                    cad_export_dir=str(missing_dir),
                     require_export_dir=True,
                 )
 
@@ -533,7 +533,7 @@ class TerminalV3SceneTests(unittest.TestCase):
                 self.assertTrue((sys_tmpdir / "owo-terminal" / "32-blender-terminal-v3").is_dir())
 
                 os.environ["TMPDIR"] = "   "
-                with mock.patch("fusion_import_bridge.tempfile.gettempdir", return_value=str(fallback_dir)):
+                with mock.patch("cad_import_bridge.tempfile.gettempdir", return_value=str(fallback_dir)):
                     expected = fallback_dir / "owo-terminal" / "32-blender-terminal-v3"
                     self.assertEqual(resolve_temp_dir(), expected)
                     self.assertTrue(expected.is_dir())

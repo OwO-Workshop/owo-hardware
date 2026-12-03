@@ -1,19 +1,19 @@
-# CNC Machining & MJF Prototype Specs (Fusion 360 → PCBWay)
+# CNC Machining & MJF Prototype Specs (`build123d` → PCBWay)
 
-Reference for `02-cnc-aluminum-shell/`, `03-cnc-weighted-base/`, `04-diffuser-rim/`, and `05-mjf-prototype/` locked to **`ADR-0011` (`OwO Terminal S1-Audio V3` `78.0 × 67.0 × 50.0 mm` + `2×1` `OwO Pad` `78.0 × 40.0 × 20.0 mm`)** — zero DIY sealed acoustic chamber, zero shell O-rings, zero rotary dial, and zero tally LEDs.
+Reference for `02-cnc-aluminum-shell/`, `03-cnc-weighted-base/`, `04-diffuser-rim/`, and `05-mjf-prototype/` authored in **`build123d`** (`ADR-0014`, `OpenCASCADE OCP` + `cairosvg` 2D PDFs) and locked to **`ADR-0011` / `ADR-0012` (`OwO Terminal S1-Audio V3` `78.0 × 67.0 × 50.0 mm` + `2×1` `OwO Pad` `78.0 × 40.0 × 20.0 mm`)** — zero DIY sealed acoustic chamber, zero shell O-rings, zero rotary dial, and zero tally LEDs.
 
 ## 1. 3D CAD Export Rules
 
-| Folder / Process | Part | File Format | Fusion 360 Export Rules |
+| Folder / Process | Part | File Format | `build123d` Export Rules |
 |---|---|---|---|
-| `02-cnc-aluminum-shell/` (CNC) | **OwO Terminal `V3`** (`78.0×67.0×50.0`) & **`OwO Pad`** (`78.0×40.0×20.0`) Upper Shells (`6061-T6` Al) | `.step` (AP214 or AP242) | Export **one solid body per file** (`Right-click component > Export > STEP`). Model tap-drill minor diameter for internal threads; call threads out on 2D PDF. Batch both shells in **one identical anodize lot**. |
-| `03-cnc-weighted-base/` (CNC) | **Weighted Bases** (`C36000` Brass, `3.5 mm` exterior skirt `Z = 1.0–4.5 mm`) | `.step` (AP214 or AP242) | Single solid body per unit. Include `1.0 mm` recessed silicone foot pocket (`Z = 0.0–1.0 mm`), hidden counterbores, AND mandatory Terminal internal relief pockets (**`-X` `14.4 × 28.0 mm` RF relief `Z ≤ 3.50 mm`** + **front `Mill-Max 829` tail pocket `Z ≤ 4.20 mm`**) and Pad `Z = 3.70 mm` pocket floor. |
+| `02-cnc-aluminum-shell/` (CNC) | **OwO Terminal `V3`** (`78.0×67.0×50.0`) & **`OwO Pad`** (`78.0×40.0×20.0`) Upper Shells (`6061-T6` Al) | `.step` (AP214 or AP242) | Export **one solid body per file** (`export_step(part, path)`). Model tap-drill minor diameter for internal threads; call threads out on the automated 2D PDF. Batch both shells in **one identical anodize lot**. |
+| `03-cnc-weighted-base/` (CNC) | **Weighted Bases** (`C36000` Brass, `3.5 mm` exterior skirt `Z = 1.0–4.5 mm`) | `.step` (AP214 or AP242) | Single solid body per unit (`export_step`). Include `1.0 mm` recessed silicone foot pocket (`Z = 0.0–1.0 mm`), hidden counterbores, AND mandatory Terminal internal relief pockets (**`-X` `14.4 × 28.0 mm` RF relief `Z ≤ 3.50 mm`** + **front `Mill-Max 829` tail pocket `Z ≤ 4.20 mm`**) and Pad `Z = 3.70 mm` pocket floor. |
 | `04-diffuser-rim/` (CNC / SLA) | **Coplanar Diffuser Rims** (`PC`, `Z = 4.5–6.7 mm`, `0.60 mm` inset) | `.step` (AP214 or AP242) | Single solid body per unit (`76.8×65.8×2.2 mm` Terminal; `76.8×38.8×2.2 mm` Pad) matching laser-level `0.00 mm` nominal (`±0.079 / ±0.097 mm` RSS) coplanar light-bar stack. |
-| `05-mjf-prototype/` (MJF 3D Print) | Early Proto Shells (`HP PA12`) | `.3mf` (preferred, embeds mm) + `.stl` (binary fallback) | Mesh chord deviation `≤0.01 mm`. Add **`+0.15–0.20 mm`** mating clearance over CNC nominal (MJF accuracy `±0.2%` or `±0.3 mm` floor). Size bosses for `M2`/`M2.5` brass heat-set inserts instead of printed threads. |
+| `05-mjf-prototype/` (MJF 3D Print) | Early Proto Shells (`HP PA12`) | `.3mf` (preferred, embeds mm) + `.stl` (binary fallback) | Export via `export_stl` / `Mesher().write(*.3mf)` with mesh chord deviation `≤0.01 mm`. Add **`+0.15–0.20 mm`** mating clearance over CNC nominal (MJF accuracy `±0.2%` or `±0.3 mm` floor). Size bosses for `M2`/`M2.5` brass heat-set inserts instead of printed threads. |
 
 ## 2. Mandatory 2D Engineering Drawing Checklist (`.pdf`)
 
-Export a 2D `.pdf` from the Fusion 360 Drawing workspace for **every CNC part** (`02`, `03`, `04`) plus the laser-cut `1.00 mm` Ni-plated `1018` steel L-flange magnet keepers. Every drawing must include:
+Generate an automated vector 2D `.pdf` via **`build123d` orthographic SVG projection + `cairosvg`** (optionally inspected in FreeCAD) for **every CNC part** (`02`, `03`, `04`) plus the laser-cut `1.00 mm` Ni-plated `1018` steel L-flange magnet keepers. Every drawing must include:
 
 1. **Title Block:** Part Number, Revision (`<rev>`), Material Grade, Surface Finish, Units (`mm`), Projection (`Third-Angle` / `First-Angle`), General Tolerance (**ISO 2768-m** for metals; **ISO 2768-c** for polycarbonate).
 2. **Boxed Critical Tolerances (Explicit ±):**

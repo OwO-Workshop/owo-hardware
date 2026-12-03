@@ -1,13 +1,13 @@
-"""Fusion-to-Blender CAD import & per-component mesh substitution bridge.
+"""CAD-to-Blender import & per-component mesh substitution bridge.
 
-Follows docs/mfg-prep/08-blender-cad-verification-bridge.md:
-- Looks up an optional exported Fusion 360 mesh matching the exact component name
+Follows docs/mfg-prep/08-blender-cad-verification-bridge.md and ADR-0014:
+- Looks up an optional exported build123d / KiCad 10 CAD mesh matching the exact component name
   inside a configurable export directory (default: hardware/mcad/exports/terminal-v3/).
 - Supports native Blender 5.2 importers (.glb/.gltf, .usd/.usdz, .obj, .stl) plus
   .step/.stp via an optional converter command (e.g., cascadio/trimesh step_to_glb.py).
 - Preserves glTF/USD world transforms, relocates origin-centered CAD parts to their
   expected datum coordinates, cleans up temporary directories & orphan datablocks,
-  and logs "fusion_import" vs "procedural" provenance for every BOM component.
+  and logs "cad_import" vs "procedural" provenance for every BOM component.
 """
 
 import os
@@ -21,14 +21,14 @@ from datums import MM
 from materials_and_primitives import finalize_cad_shading, join_mesh_objects, recenter_object_origin
 
 SUPPORTED_EXTENSIONS = (".glb", ".gltf", ".usdz", ".usd", ".obj", ".stl", ".step", ".stp")
-DEFAULT_FUSION_EXPORT_SUBPATH = Path("hardware/mcad/exports/terminal-v3")
+DEFAULT_CAD_EXPORT_SUBPATH = Path("hardware/mcad/exports/terminal-v3")
 STEP_CONVERSION_TIMEOUT_SECONDS = 120
 ORIGIN_XY_TOLERANCE_M = 0.001  # 1.0 mm: distinguishes local-origin part exports from world-placed assemblies
 ORIGIN_Z_TOLERANCE_M = 0.005   # 5.0 mm: allows bottom-anchored Z=0..h CAD parts to relocate cleanly
 
 
-class FusionImportError(RuntimeError):
-    """Raised when a matching Fusion export file exists but fails to import cleanly."""
+class CadImportError(RuntimeError):
+    """Raised when a matching CAD export file exists but fails to import cleanly."""
 
 
 def resolve_temp_dir():
@@ -44,8 +44,8 @@ def resolve_temp_dir():
     return target
 
 
-class FusionImportBridge:
-    """Resolves optional per-component Fusion 360 mesh overrides before procedural fallback."""
+class CadImportBridge:
+    """Resolves optional per-component build123d / KiCad CAD mesh overrides before procedural fallback."""
 
     def __init__(
         self,
@@ -58,7 +58,7 @@ class FusionImportBridge:
             resolved = Path(export_dir)
             if require_export_dir and not resolved.is_dir():
                 raise FileNotFoundError(
-                    f"Specified Fusion export directory does not exist: {resolved}"
+                    f"Specified CAD export directory does not exist: {resolved}"
                 )
             self.export_dir = resolved
         else:
@@ -93,7 +93,7 @@ class FusionImportBridge:
         value_or_spec="",
         subsystem="",
     ):
-        """Try Fusion override first; otherwise run procedural builder and record manifest entry."""
+        """Try CAD override first; otherwise run procedural builder and record manifest entry."""
         imported_obj, import_meta = self.try_import_component(
             component_name=name,
             target_collection=collection,
@@ -135,14 +135,14 @@ class FusionImportBridge:
         fallback_material=None,
         expected_location_mm=None,
     ):
-        """Import a Fusion mesh override if present; return (obj, metadata) or (None, None)."""
+        """Import a CAD mesh override if present; return (obj, metadata) or (None, None)."""
         override_path = self.find_override_file(component_name)
         if override_path is None:
             return None, None
 
         imported_obj = self._import_mesh_file(override_path, component_name)
         if imported_obj is None:
-            raise FusionImportError(f"No mesh object produced when importing {override_path}")
+            raise CadImportError(f"No mesh object produced when importing {override_path}")
 
         for existing_coll in list(imported_obj.users_collection):
             existing_coll.objects.unlink(imported_obj)
@@ -155,7 +155,7 @@ class FusionImportBridge:
         recenter_object_origin(imported_obj)
 
         # Relocate local-origin CAD exports (centered in XY, bottom- or center-anchored in Z)
-        # to their expected assembly datum while leaving world-positioned Fusion exports untouched.
+        # to their expected assembly datum while leaving world-positioned CAD exports untouched.
         if expected_location_mm is not None and (
             abs(imported_obj.location.x) < ORIGIN_XY_TOLERANCE_M
             and abs(imported_obj.location.y) < ORIGIN_XY_TOLERANCE_M
@@ -168,7 +168,7 @@ class FusionImportBridge:
             )
 
         meta = {
-            "geometry_source": "fusion_import",
+            "geometry_source": "cad_import",
             "source_file": str(override_path),
             "polygon_count": len(imported_obj.data.polygons),
         }
@@ -184,11 +184,11 @@ class FusionImportBridge:
         elif ext in (".glb", ".gltf"):
             result = bpy.ops.import_scene.gltf(filepath=str(filepath))
             if result != {"FINISHED"}:
-                raise FusionImportError(f"glTF import failed for {filepath}: {result}")
+                raise CadImportError(f"glTF import failed for {filepath}: {result}")
         elif ext in (".usd", ".usdz"):
             result = bpy.ops.wm.usd_import(filepath=str(filepath))
             if result != {"FINISHED"}:
-                raise FusionImportError(f"USD import failed for {filepath}: {result}")
+                raise CadImportError(f"USD import failed for {filepath}: {result}")
         elif ext == ".obj":
             result = bpy.ops.wm.obj_import(
                 filepath=str(filepath),
@@ -197,16 +197,16 @@ class FusionImportBridge:
                 global_scale=MM if self.assume_mm_for_obj_stl else 1.0,
             )
             if result != {"FINISHED"}:
-                raise FusionImportError(f"OBJ import failed for {filepath}: {result}")
+                raise CadImportError(f"OBJ import failed for {filepath}: {result}")
         elif ext == ".stl":
             result = bpy.ops.wm.stl_import(
                 filepath=str(filepath),
                 global_scale=MM if self.assume_mm_for_obj_stl else 1.0,
             )
             if result != {"FINISHED"}:
-                raise FusionImportError(f"STL import failed for {filepath}: {result}")
+                raise CadImportError(f"STL import failed for {filepath}: {result}")
         else:
-            raise FusionImportError(f"Unsupported Fusion override extension: {ext}")
+            raise CadImportError(f"Unsupported CAD override extension: {ext}")
 
         bpy.context.view_layer.update()
         new_objects = [
@@ -252,9 +252,9 @@ class FusionImportBridge:
 
     def _import_step_via_converter(self, step_path):
         if not self.step_converter_cmd:
-            raise FusionImportError(
+            raise CadImportError(
                 f"Cannot import {step_path}: no --step-converter command configured "
-                "(pass a cascadio step_to_glb converter or export .glb/.usd/.obj from Fusion)."
+                "(pass a cascadio step_to_glb converter or export .glb/.usd/.obj from build123d/KiCad)."
             )
         tmp_root = resolve_temp_dir()
         with tempfile.TemporaryDirectory(prefix="step_import_", dir=tmp_root) as tmp_dir:
@@ -269,12 +269,12 @@ class FusionImportBridge:
                     timeout=STEP_CONVERSION_TIMEOUT_SECONDS,
                 )
             except (OSError, subprocess.TimeoutExpired) as exc:
-                raise FusionImportError(f"STEP conversion failed for {step_path}: {exc}") from exc
+                raise CadImportError(f"STEP conversion failed for {step_path}: {exc}") from exc
 
             if proc.returncode != 0 or not out_glb.is_file():
-                raise FusionImportError(
+                raise CadImportError(
                     f"STEP conversion failed ({proc.returncode}): {proc.stderr.strip()}"
                 )
             result = bpy.ops.import_scene.gltf(filepath=str(out_glb))
             if result != {"FINISHED"}:
-                raise FusionImportError(f"Converted GLB import failed for {step_path}: {result}")
+                raise CadImportError(f"Converted GLB import failed for {step_path}: {result}")

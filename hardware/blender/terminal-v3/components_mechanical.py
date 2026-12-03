@@ -2,7 +2,7 @@
 
 Every single mechanical BOM part for OwO Terminal S1-Audio (V3) (78.0 x 67.0 x 50.0 mm,
 ADR-0011 + ADR-0012 5-pin pogo dock) is built as its own atomic, selectable, explodable
-Blender mesh object inside its target collection — with automatic FusionImportBridge
+Blender mesh object inside its target collection — with automatic CadImportBridge
 override lookup before procedural fallback.
 """
 

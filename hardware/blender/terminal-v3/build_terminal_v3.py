@@ -8,7 +8,7 @@ OwO_Terminal_V3, with laser-marked schematic reference designators embossed onto
 populated PCB component.
 
 Supports:
-  - Optional Fusion 360 mesh override import (.glb/.usdz/.obj/.stl/.step) via FusionImportBridge
+  - Optional build123d / KiCad CAD mesh override import (.glb/.usdz/.obj/.stl/.step) via CadImportBridge
   - Deterministic layout modes (assembled, cutaway, full_blowout, pcb_ic_blowout)
   - Component BOM & 3D-inspector manifest output (components_manifest.json + component_manifest.md)
   - Clean component-level .glb export for Three.js / Master Artifact inspection
@@ -40,7 +40,7 @@ from datums import (
     TERMINAL_HEIGHT_MM,
     TERMINAL_WIDTH_MM,
 )
-from fusion_import_bridge import DEFAULT_FUSION_EXPORT_SUBPATH, FusionImportBridge
+from cad_import_bridge import DEFAULT_CAD_EXPORT_SUBPATH, CadImportBridge
 from materials_and_primitives import create_material_library
 
 
@@ -56,7 +56,7 @@ def _create_collection_hierarchy():
 
 
 def build_terminal_v3_scene(
-    fusion_export_dir=None,
+    cad_export_dir=None,
     step_converter_cmd=None,
     mode="assembled",
     require_export_dir=False,
@@ -65,8 +65,8 @@ def build_terminal_v3_scene(
     if mode not in VALID_MODES:
         raise ValueError(f"Unsupported mode '{mode}'. Expected one of {VALID_MODES}")
 
-    bridge = FusionImportBridge(
-        export_dir=fusion_export_dir,
+    bridge = CadImportBridge(
+        export_dir=cad_export_dir,
         step_converter_cmd=step_converter_cmd,
         require_export_dir=require_export_dir,
     )
@@ -85,8 +85,8 @@ def build_terminal_v3_scene(
         obj_name = entry["object_name"]
         entry.update(get_component_blowout_offsets_mm(obj_name, registry[obj_name]))
 
-    fusion_count = sum(1 for item in manifest_entries if item["geometry_source"] == "fusion_import")
-    procedural_count = len(manifest_entries) - fusion_count
+    cad_count = sum(1 for item in manifest_entries if item["geometry_source"] == "cad_import")
+    procedural_count = len(manifest_entries) - cad_count
 
     manifest = {
         "schema_version": "2.0.0",
@@ -97,7 +97,7 @@ def build_terminal_v3_scene(
         "root_collection": ROOT_COLLECTION_NAME,
         "collections": list(COLLECTION_NAMES),
         "component_count": len(manifest_entries),
-        "fusion_override_count": fusion_count,
+        "cad_override_count": cad_count,
         "procedural_count": procedural_count,
         "components": manifest_entries,
     }
@@ -132,7 +132,7 @@ def write_manifest_files(manifest, docs_out_dir, exports_out_dir=None):
         "# OwO Terminal S1-Audio (V3) — Component Manifest",
         "",
         f"- **ADR:** `{manifest['adr']}` (`{manifest['envelope_mm'][0]:.1f} × {manifest['envelope_mm'][1]:.1f} × {manifest['envelope_mm'][2]:.1f} mm`)",
-        f"- **Total Individual Named Objects:** `{manifest['component_count']}` (`{manifest['fusion_override_count']}` Fusion imports, `{manifest['procedural_count']}` datasheet-exact procedural)",
+        f"- **Total Individual Named Objects:** `{manifest['component_count']}` (`{manifest['cad_override_count']}` CAD imports, `{manifest['procedural_count']}` datasheet-exact procedural)",
         "",
         "| # | RefDes | Blender Object Name | Verbose Name | BOM MPN | Value / Spec | Subsystem | Category | Source | Polygons |",
         "|---:|---|---|---|---|---|---|---|---|---:|",
@@ -197,9 +197,11 @@ def _parse_cli_args():
     parser = argparse.ArgumentParser(description="Build & render OwO Terminal S1-Audio V3 in Blender")
     parser.add_argument("--mode", choices=VALID_MODES, default="assembled")
     parser.add_argument(
+        "--cad-dir",
         "--fusion-dir",
+        dest="cad_dir",
         default=None,
-        help="Optional Fusion 360 per-component export folder (.glb/.usdz/.obj/.stl/.step)",
+        help="Optional build123d / KiCad per-component export folder (.glb/.usdz/.obj/.stl/.step)",
     )
     parser.add_argument(
         "--step-converter",
@@ -237,13 +239,13 @@ def _parse_cli_args():
         parser.error("--samples, --width, and --height must all be positive integers")
 
     args.require_export_dir = False
-    if args.fusion_dir is not None:
-        if not Path(args.fusion_dir).is_dir():
-            parser.error(f"--fusion-dir does not exist: {args.fusion_dir}")
+    if args.cad_dir is not None:
+        if not Path(args.cad_dir).is_dir():
+            parser.error(f"--cad-dir does not exist: {args.cad_dir}")
         args.require_export_dir = True
     else:
-        default_dir = repo_root / DEFAULT_FUSION_EXPORT_SUBPATH
-        args.fusion_dir = str(default_dir) if default_dir.is_dir() else None
+        default_dir = repo_root / DEFAULT_CAD_EXPORT_SUBPATH
+        args.cad_dir = str(default_dir) if default_dir.is_dir() else None
 
     return args
 
@@ -252,7 +254,7 @@ def main():
     args = _parse_cli_args()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     result = build_terminal_v3_scene(
-        fusion_export_dir=args.fusion_dir,
+        cad_export_dir=args.cad_dir,
         step_converter_cmd=args.step_converter,
         mode=args.mode,
         require_export_dir=args.require_export_dir,
@@ -268,7 +270,7 @@ def main():
     )
     print(
         f"[Terminal V3] Built {result['manifest']['component_count']} individual components "
-        f"(fusion={result['manifest']['fusion_override_count']}, procedural={result['manifest']['procedural_count']})"
+        f"(cad={result['manifest']['cad_override_count']}, procedural={result['manifest']['procedural_count']})"
     )
     print(f"[Terminal V3] Manifests -> {docs_json_path}, {md_path}")
     if exports_json_path is not None:

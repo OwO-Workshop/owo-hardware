@@ -37,7 +37,7 @@ ESP32-S3-WROOM-1-N16R8 (16 MB Flash / 8 MB Octal PSRAM; GPIO35–37 NC)
 
 ```text
 owo-terminal/
-├── hardware/       # Fusion Electronics (.fsch/.fbrd), Fusion 360 (.f3d/.step), PCBWay Gerber/BOM/CPL, BOM.md, datasheets/
+├── hardware/       # 100% FOSS CAD/ECAD: build123d (.py/.step/2D PDFs), KiCad 10 (.kicad_sch/.kicad_pcb), Blender 5.2.1 LTS, PCBWay packs, BOM.md, datasheets/
 ├── firmware/       # ESP32-S3 OwO Terminal firmware & RP2040 OwO Pad Vial-QMK firmware
 ├── host/           # Mini MCP server, Wire Protocol lib, GitHub Pages Web Configurator (OwO Studio), macOS companion (OwO Helper)
 ├── docs/           # SPEC.md (v2.2 Locked), architecture decision records (adr/), mfg-prep/, research notes, agent docs
@@ -55,6 +55,7 @@ owo-terminal/
 - [ADR-0011: OwO Terminal S1-Audio (V3) & Verified P0 Hardware Locks](docs/adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md)
 - [ADR-0012: 5-Pin Resistive `POGO_DOCK_ID` Magnetic Pogo Dock](docs/adr/0012-5pin-resistive-pogo-dock-id.md)
 - [ADR-0013: Optional macOS Companion App (`OwO Helper`) Reconciled with ADR-0004](docs/adr/0013-owo-helper-macos-companion.md)
+- [ADR-0014: 100% FOSS Hardware Toolchain (`build123d` + KiCad 10 + Blender 5.2.1 LTS)](docs/adr/0014-foss-build123d-kicad-blender-hardware-toolchain.md)
 - [OwO Helper (`host/helper-macos/`)](host/helper-macos/README.md)
 - [OwO Studio Web Configurator (`host/web/`)](host/web/README.md)
 - [Universal MCP Server (`@owo-workshop/mcp`)](host/mcp/README.md)
