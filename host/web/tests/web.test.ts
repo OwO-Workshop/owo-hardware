@@ -240,7 +240,11 @@ describe("OwOPadController (Vial WebHID companion & coplanar RGB sync)", () => {
       code: 0x4300,
       normalized: "LT(3, KC_NO)",
     });
-    expect(resolveQmkKeycode("LT(3, RGB_MOD)").ok).toBe(false);
+    const badLtRgb = resolveQmkKeycode("LT(3, RGB_MOD)");
+    expect(badLtRgb.ok).toBe(false);
+    if (!badLtRgb.ok) {
+      expect(badLtRgb.message).toMatch(/LT\(\) only wraps basic keycodes/i);
+    }
 
     for (const requiredCode of [
       "KC_RCTL",
@@ -256,15 +260,17 @@ describe("OwOPadController (Vial WebHID companion & coplanar RGB sync)", () => {
     }
 
     const sentReports: Uint8Array[] = [];
-    let failNextSend = false;
+    let failOnCallNumber: number | null = null;
+    let sendCallCount = 0;
     const fakeDevice: BrowserHidDeviceLike = {
       productName: "OwO Pad Vial",
       opened: true,
       open: vi.fn(async () => undefined),
       close: vi.fn(async () => undefined),
       sendReport: vi.fn(async (_reportId: number, data: BufferSource) => {
-        if (failNextSend) {
-          failNextSend = false;
+        sendCallCount += 1;
+        if (failOnCallNumber !== null && sendCallCount === failOnCallNumber) {
+          failOnCallNumber = null;
           throw new Error("USB HID transfer stalled");
         }
         const bytes =
@@ -333,18 +339,39 @@ describe("OwOPadController (Vial WebHID companion & coplanar RGB sync)", () => {
       expect(pad.getState().keys[1]?.label).toBe("Hop");
       expect(pad.getState().keys[2]?.label).toBe("Confirm");
 
-      // Failure path: HID write error leaves local state intact.
+      // Failure on packet 1: local state stays untouched and exact error is returned (PROG-019).
       await pad.updateKeyBinding(0, 0, { label: "Temp", keycode: "KC_B", macroText: "" });
-      failNextSend = true;
+      pad.setActiveLayer(1);
+      sendCallCount = 0;
+      failOnCallNumber = 1;
       const failedPreset = await pad.applyTalkHopConfirmPreset();
       expect(failedPreset.ok).toBe(false);
+      if (!failedPreset.ok) {
+        expect(failedPreset.message).toBe("USB HID transfer stalled");
+      }
       expect(pad.getState().layers[0]?.[0]?.keycode).toBe("KC_B");
+      expect(pad.getState().activeLayer).toBe(1);
+
+      // Mid-loop partial write (failure on packet 4): slots 0..2 already written to EEPROM sync into state.
+      await pad.updateKeyBinding(0, 0, { label: "Temp0", keycode: "KC_B", macroText: "" });
+      await pad.updateKeyBinding(1, 0, { label: "Temp1", keycode: "KC_C", macroText: "" });
+      sendCallCount = 0;
+      failOnCallNumber = 4;
+      const partialPreset = await pad.applyTalkHopConfirmPreset();
+      expect(partialPreset.ok).toBe(false);
+      if (!partialPreset.ok) {
+        expect(partialPreset.message).toMatch(/Partial write \(3\/12 slots written/i);
+        expect(partialPreset.message).toMatch(/USB HID transfer stalled/);
+      }
+      expect(pad.getState().layers[0]?.[0]?.keycode).toBe("KC_RCTL");
+      expect(pad.getState().layers[1]?.[0]?.keycode).toBe("KC_C");
 
       // Offline virtual mode still updates local Twin state immediately.
       await pad.disconnectWebHid();
       const virtualPreset = await pad.applyTalkHopConfirmPreset();
       expect(virtualPreset.ok).toBe(true);
       expect(pad.getState().layers[0]?.[0]?.keycode).toBe("KC_RCTL");
+      expect(pad.getState().layers[1]?.[0]?.keycode).toBe("KC_F16");
     } finally {
       Object.defineProperty(globalThis, "navigator", {
         configurable: true,

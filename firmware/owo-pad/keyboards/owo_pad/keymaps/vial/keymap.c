@@ -15,7 +15,8 @@ enum owo_pad_layers {
  *                      Right  = LT(LAYER_RGB, KC_ENT)    (Tap = Confirm, Hold = Layer 2)
  *   Layer 1 (Macros):  Macro 1 (F16), [Held], Macro 2 (F17)
  *   Layer 2 (RGB):     Macro 3 (F18), Tap = Next RGB effect / Hold = Layer 3, [Held]
- *   Layer 3 (Utility): QK_BOOT (UF2 Bootloader), [Held], EE_CLR (Factory EEPROM Reset)
+ *   Layer 3 (Utility): QK_BOOT (UF2 Bootloader), [Held], EE_CLR (Factory EEPROM Reset;
+ *                      Hold Right -> Hold Middle -> Release Right -> Tap Right)
  */
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [LAYER_BASE] = LAYOUT_1x3(
@@ -48,10 +49,12 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     if (record == NULL) {
         return true;
     }
-    if (keycode == LT(LAYER_UTILITY, KC_NO) && record->tap.count > 0 && record->event.pressed) {
+    if (keycode == LT(LAYER_UTILITY, KC_NO) && record->tap.count > 0) {
+        if (record->event.pressed) {
 #ifdef RGB_MATRIX_ENABLE
-        rgb_matrix_step();
+            rgb_matrix_step();
 #endif
+        }
         return false;
     }
     return true;

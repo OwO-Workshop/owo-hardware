@@ -326,7 +326,6 @@ enum Tests {
         expect("keypadProfile parses wootingUwu", parseKeypadProfile("wootingUwu"), .wootingUwu)
         expect("keypadProfile parses custom", parseKeypadProfile("custom"), .custom)
         expect("keypadProfile has all 3 cases", KeypadProfile.allCases, [.owoPad, .wootingUwu, .custom])
-        expect("keypadProfile isThreeKey matches owoPad", KeypadProfile.owoPad.isThreeKey && !KeypadProfile.wootingUwu.isThreeKey, true)
 
         // Configurable hotkeys (~/.config/owo/hotkeys.json)
         expect("default hotkeys are F13 + F16-F18", HotkeyConfig.default,
@@ -356,6 +355,9 @@ enum Tests {
                .failure(.unknownKeyName("F21")))
         expect("hotkeys rejects unknown macro key", parseHotkeyConfig(#"{"hop": "F13", "macros": ["F16", "F0", "F18"]}"#),
                .failure(.unknownKeyName("F0")))
+        let longUnknownDesc = HotkeyConfigError.unknownKeyName("LINE1\nLINE2_" + String(repeating: "X", count: 40)).description
+        expect("unknownKeyName error strips newlines and truncates oversized tokens",
+               !longUnknownDesc.contains("\n") && longUnknownDesc.contains("…") && longUnknownDesc.count < 80, true)
         expect("hotkeys rejects hop/macro collision", parseHotkeyConfig(#"{"hop": "F16", "macros": ["F16", "F17", "F18"]}"#),
                .failure(.duplicateBindings(["F16"])))
         expect("hotkeys rejects duplicate macro keys case-insensitively",

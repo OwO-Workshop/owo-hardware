@@ -20,16 +20,11 @@
 #define KC_NO   0x0000u
 #define KC_TRNS 0x0001u
 #define KC_ENT  0x0028u
-#define KC_ESC  0x0029u
 #define KC_F13  0x0068u
 #define KC_F16  0x006Bu
 #define KC_F17  0x006Cu
 #define KC_F18  0x006Du
-#define KC_MUTE 0x00A8u
-#define KC_MPLY 0x00AEu
 #define KC_RCTL 0x00E4u
-#define RGB_MOD 0x7843u
-#define RGB_VAI 0x7849u
 #define QK_BOOT 0x7C00u
 #define EE_CLR  0x7C03u
 

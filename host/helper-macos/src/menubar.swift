@@ -26,32 +26,54 @@ final class MenuBar: NSObject, ObservableObject, NSWindowDelegate {
     var dirty: Bool { saved != nil && rows != saved }
     var canSave: Bool { saved != nil && (dirty || fileState == .missing) }
     var hotkeysDirty: Bool { hotkeyDraft != hotkeys }
+    var macroNames: [String] { hotkeys.macros.count == 3 ? hotkeys.macros : HotkeyConfig.default.macros }
 
     func setKeypadProfile(_ profile: KeypadProfile) {
         keypadProfile = profile
         UserDefaults.standard.set(profile.rawValue, forKey: KeypadProfile.defaultsKey)
-        if Setup.shared.keypadProfile != profile {
-            Setup.shared.keypadProfile = profile
-        }
     }
 
-    func syncHotkeys(_ config: HotkeyConfig) {
+    func syncHotkeys(_ config: HotkeyConfig, note: String = "") {
+        let previous = hotkeys
         hotkeys = config
         hotkeyDraft = config
+        hotkeyNote = note
+        Setup.shared.clearSeenForHotkeysChange(from: previous, to: config)
     }
 
     func saveHotkeys() {
         switch saveAndReloadHotkeys(hotkeyDraft) {
-        case .success(let saved):
-            hotkeyNote = "Saved \(saved.hop) + \(saved.macros.joined(separator: ", ")) (active immediately)"
+        case .success:
+            break
         case .failure(let error):
             hotkeyNote = error.localizedDescription
         }
     }
 
     func resetHotkeys() {
-        hotkeyDraft = .default
-        saveHotkeys()
+        // Checks before effects (PROG-064): if already on defaults, just clear unsaved draft without disk/Carbon churn.
+        if hotkeys == .default {
+            hotkeyDraft = .default
+            hotkeyNote = ""
+            return
+        }
+        switch saveAndReloadHotkeys(.default) {
+        case .success:
+            break
+        case .failure(let error):
+            hotkeyNote = error.localizedDescription
+        }
+    }
+
+    func macroDraftBinding(_ index: Int) -> Binding<String> {
+        Binding(
+            get: { self.hotkeyDraft.macros.indices.contains(index) ? self.hotkeyDraft.macros[index] : HotkeyConfig.default.macros[index] },
+            set: { newValue in
+                if self.hotkeyDraft.macros.indices.contains(index) {
+                    self.hotkeyDraft.macros[index] = newValue
+                }
+            }
+        )
     }
 
     func menuBar() {
@@ -116,6 +138,9 @@ final class MenuBar: NSObject, ObservableObject, NSWindowDelegate {
             saved = nil
             rows = []
             note = reason
+        }
+        if !hotkeysDirty {
+            reloadHotkeysFromDiskIfChanged()
         }
     }
 
@@ -203,6 +228,7 @@ final class MenuBar: NSObject, ObservableObject, NSWindowDelegate {
     func windowDidBecomeKey(_ n: Notification) {
         trusted = AXIsProcessTrusted()
         if !dirty, readBoundedFile() != fileState { load() }
+        if !hotkeysDirty { reloadHotkeysFromDiskIfChanged() }
     }
 
     func windowWillReturnFieldEditor(_ sender: NSWindow, to client: Any?) -> Any? { editor }
@@ -248,9 +274,7 @@ func face() -> NSImage {
 struct MenuBarWindow: View {
     @ObservedObject var bar: MenuBar
 
-    private var macroNames: [String] {
-        bar.hotkeys.macros.count == 3 ? bar.hotkeys.macros : HotkeyConfig.default.macros
-    }
+    private var macroNames: [String] { bar.macroNames }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -452,46 +476,22 @@ struct MenuBarWindow: View {
                 Text("optional \(hotkeysDisplayPath)").foregroundStyle(.secondary)
             }
             HStack(spacing: 12) {
-                hotkeySelect("Hop", selection: Binding(
+                hotkeyPicker("Hop", selection: Binding(
                     get: { bar.hotkeyDraft.hop },
                     set: { bar.hotkeyDraft.hop = $0 }
                 ))
-                hotkeySelect("Macro 1", selection: macroHotkeyBinding(0))
-                hotkeySelect("Macro 2", selection: macroHotkeyBinding(1))
-                hotkeySelect("Macro 3", selection: macroHotkeyBinding(2))
+                hotkeyPicker("Macro 1", selection: bar.macroDraftBinding(0))
+                hotkeyPicker("Macro 2", selection: bar.macroDraftBinding(1))
+                hotkeyPicker("Macro 3", selection: bar.macroDraftBinding(2))
+            }
+            HStack(spacing: 8) {
+                Text(bar.hotkeyNote).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 Button("Reset") { bar.resetHotkeys() }
                     .disabled(bar.hotkeys == .default && bar.hotkeyDraft == .default)
                 Button("Apply hotkeys") { bar.saveHotkeys() }
                     .disabled(!bar.hotkeysDirty)
             }
-            if !bar.hotkeyNote.isEmpty {
-                Text(bar.hotkeyNote).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            }
-        }
-    }
-
-    private func macroHotkeyBinding(_ index: Int) -> Binding<String> {
-        Binding(
-            get: { bar.hotkeyDraft.macros.indices.contains(index) ? bar.hotkeyDraft.macros[index] : HotkeyConfig.default.macros[index] },
-            set: { newValue in
-                if bar.hotkeyDraft.macros.indices.contains(index) {
-                    bar.hotkeyDraft.macros[index] = newValue
-                }
-            }
-        )
-    }
-
-    private func hotkeySelect(_ label: String, selection: Binding<String>) -> some View {
-        HStack(spacing: 4) {
-            Text(label).font(.callout).foregroundStyle(.secondary)
-            Picker(label, selection: selection) {
-                ForEach(selectableHotkeyNames, id: \.self) { name in
-                    Text(name).tag(name)
-                }
-            }
-            .labelsHidden()
-            .frame(width: 74)
         }
     }
 

@@ -15,11 +15,47 @@ func openSettings(_ pane: String) {
 }
 
 func openWebURLInChromiumPreferred(_ urlString: String) {
-    guard let url = URL(string: urlString) else { return }
+    guard let url = URL(string: urlString), url.scheme == "https" else {
+        log("refusing non-https URL: \(urlString)")
+        return
+    }
     if let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") {
-        NSWorkspace.shared.open([url], withApplicationAt: chrome, configuration: NSWorkspace.OpenConfiguration())
+        NSWorkspace.shared.open([url], withApplicationAt: chrome, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            if let error {
+                log("couldn't open \(url.absoluteString) in Chrome (\(error.localizedDescription)); falling back to default browser")
+                DispatchQueue.main.async { NSWorkspace.shared.open(url) }
+            }
+        }
     } else {
         NSWorkspace.shared.open(url)
+    }
+}
+
+/// Shared F1-F20 hotkey picker used by both `SetupView` and `MenuBarWindow` (`RULE-027`).
+@ViewBuilder
+func hotkeyPicker(_ label: String, selection: Binding<String>, stacked: Bool = false, width: CGFloat = 76) -> some View {
+    if stacked {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            Picker(label, selection: selection) {
+                ForEach(selectableHotkeyNames, id: \.self) { name in
+                    Text(name).tag(name)
+                }
+            }
+            .labelsHidden()
+            .frame(width: width)
+        }
+    } else {
+        HStack(spacing: 4) {
+            Text(label).font(.callout).foregroundStyle(.secondary)
+            Picker(label, selection: selection) {
+                ForEach(selectableHotkeyNames, id: \.self) { name in
+                    Text(name).tag(name)
+                }
+            }
+            .labelsHidden()
+            .frame(width: width)
+        }
     }
 }
 
@@ -39,10 +75,6 @@ final class Setup: NSObject, ObservableObject, NSApplicationDelegate, NSWindowDe
     @Published var trusted = AXIsProcessTrusted()
     @Published var swoosh = true
     @Published var asked: [String: String] = [:]
-    @Published var keypadProfile: KeypadProfile = parseKeypadProfile(UserDefaults.standard.string(forKey: KeypadProfile.defaultsKey))
-    @Published var hotkeys: HotkeyConfig = .default
-    @Published var hotkeyDraft: HotkeyConfig = .default
-    @Published var hotkeyNote: String = ""
     var done: Bool { UserDefaults.standard.bool(forKey: "setupDone") }
     var isOpen: Bool { window?.isVisible == true }
     private var window: NSWindow?
@@ -58,36 +90,18 @@ final class Setup: NSObject, ObservableObject, NSApplicationDelegate, NSWindowDe
         return false
     }
 
-    func setKeypadProfile(_ profile: KeypadProfile) {
-        keypadProfile = profile
-        UserDefaults.standard.set(profile.rawValue, forKey: KeypadProfile.defaultsKey)
-        if MenuBar.shared.keypadProfile != profile {
-            MenuBar.shared.keypadProfile = profile
+    func clearSeenForHotkeysChange(from old: HotkeyConfig, to new: HotkeyConfig) {
+        if old.hop != new.hop { seen.remove("Hop key") }
+        for i in 0..<3 {
+            let oldKey = old.macros.indices.contains(i) ? old.macros[i] : nil
+            let newKey = new.macros.indices.contains(i) ? new.macros[i] : nil
+            if oldKey != newKey { seen.remove("Macro key \(i + 1)") }
         }
-    }
-
-    func syncHotkeys(_ config: HotkeyConfig) {
-        hotkeys = config
-        hotkeyDraft = config
-    }
-
-    func saveHotkeyDraft() {
-        switch saveAndReloadHotkeys(hotkeyDraft) {
-        case .success(let saved):
-            hotkeyNote = "Saved \(saved.hop) + \(saved.macros.joined(separator: ", ")) to \(hotkeysDisplayPath)"
-        case .failure(let error):
-            hotkeyNote = error.localizedDescription
-        }
-    }
-
-    func resetHotkeyDraft() {
-        hotkeyDraft = .default
-        saveHotkeyDraft()
     }
 
     func show() {
         if window == nil {
-            window = NSWindow(contentViewController: NSHostingController(rootView: SetupView(setup: self)))
+            window = NSWindow(contentViewController: NSHostingController(rootView: SetupView(setup: self, bar: MenuBar.shared)))
             window?.title = "OwO Helper"
             window?.styleMask = [.titled, .closable]
             window?.isReleasedWhenClosed = false
@@ -95,6 +109,7 @@ final class Setup: NSObject, ObservableObject, NSApplicationDelegate, NSWindowDe
             window?.center()
         }
         if step == .done { step = .welcome }
+        if !MenuBar.shared.hotkeysDirty { reloadHotkeysFromDiskIfChanged() }
         if !isOpen { watch() }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
@@ -177,11 +192,10 @@ final class Setup: NSObject, ObservableObject, NSApplicationDelegate, NSWindowDe
 
 struct SetupView: View {
     @ObservedObject var setup: Setup
+    @ObservedObject var bar: MenuBar
     @State private var copied = false
 
-    private var macro1Name: String { setup.hotkeys.macros.indices.contains(0) ? setup.hotkeys.macros[0] : "F16" }
-    private var macro2Name: String { setup.hotkeys.macros.indices.contains(1) ? setup.hotkeys.macros[1] : "F17" }
-    private var macro3Name: String { setup.hotkeys.macros.indices.contains(2) ? setup.hotkeys.macros[2] : "F18" }
+    private var macroNames: [String] { bar.macroNames }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -212,12 +226,12 @@ struct SetupView: View {
         case .welcome:
             heading("talk. hop. confirm.")
             Text("Welcome to OwO Helper — the lightweight, zero-network Apple Silicon companion for OwO Pad, Wooting UwU, or any macro keypad. Hold Talk to dictate, tap Hop to jump across OwO Mux (or iTerm2/Ghostty), and tap Confirm to approve.")
-            Text("The three Macro keys (\(macro1Name)-\(macro3Name)) run any local script or command for any coding agent. Plug in your keypad and click Next.")
+            Text("The three Macro keys (\(macroNames.joined(separator: ", "))) run any local script or command for any coding agent. Plug in your keypad and click Next.")
         case .keypad:
             heading("Your keypad")
             Picker("Keypad profile", selection: Binding(
-                get: { setup.keypadProfile },
-                set: { setup.setKeypadProfile($0) }
+                get: { bar.keypadProfile },
+                set: { bar.setKeypadProfile($0) }
             )) {
                 ForEach(KeypadProfile.allCases, id: \.self) { profile in
                     Text(profile.title).tag(profile)
@@ -226,18 +240,18 @@ struct SetupView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
 
-            switch setup.keypadProfile {
+            switch bar.keypadProfile {
             case .owoPad:
-                Text("OwO Pad (3-key) ships with Talk (Right Ctrl), Hop (\(setup.hotkeys.hop)), and Confirm (Return) on Layer 0. Need to restore or flash the layout? Use OwO Studio's 1-click Talk / Hop / Confirm preset:")
+                Text("OwO Pad (3-key) ships with Talk (Right Ctrl), Hop (\(bar.hotkeys.hop)), and Confirm (Return) on Layer 0. Need to restore or flash the layout? Use OwO Studio's 1-click Talk / Hop / Confirm preset:")
                 HStack {
                     Button("Open OwO Studio (#pad)") { setup.openOwOStudio() }
                     Text("Chromium WebHID — zero install").font(.callout).foregroundStyle(.secondary)
                 }
-                Text("Hold-layer macros: Hold Hop + Left = \(macro1Name), Hold Hop + Right = \(macro2Name), Hold Confirm + Left = \(macro3Name).")
+                Text("Hold-layer macros: Hold Hop + Left = \(macroNames[0]), Hold Hop + Right = \(macroNames[1]), Hold Confirm + Left = \(macroNames[2]).")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 check("Talk key (Right Ctrl)", setup.seen.contains("Talk key"))
-                check("Hop key (\(setup.hotkeys.hop))", setup.seen.contains("Hop key"))
+                check("Hop key (\(bar.hotkeys.hop))", setup.seen.contains("Hop key"))
                 check("Confirm key (Return) with this window in front", setup.seen.contains("Confirm key"))
             case .wootingUwu:
                 Text("Import the 6-key profile in wootility:")
@@ -253,27 +267,27 @@ struct SetupView: View {
                 Text("On Wooting UwU, drag the imported profile onto onboard slot 1.").bold()
                 check("Press the Confirm key (Return) with this window in front", setup.seen.contains("Confirm key"))
             case .custom:
-                Text("Map any keypad or keyboard to these 6 keycodes: Right Ctrl (Talk), \(setup.hotkeys.hop) (Hop), Return (Confirm), and \(macro1Name) / \(macro2Name) / \(macro3Name) (Macros 1-3).")
+                Text("Map any keypad or keyboard to these 6 keycodes: Right Ctrl (Talk), \(bar.hotkeys.hop) (Hop), Return (Confirm), and \(macroNames.joined(separator: " / ")) (Macros 1-3).")
                 HStack(spacing: 8) {
                     hotkeyPicker("Hop", selection: Binding(
-                        get: { setup.hotkeyDraft.hop },
-                        set: { setup.hotkeyDraft.hop = $0 }
-                    ))
-                    hotkeyPicker("M1", selection: macroDraftBinding(0))
-                    hotkeyPicker("M2", selection: macroDraftBinding(1))
-                    hotkeyPicker("M3", selection: macroDraftBinding(2))
+                        get: { bar.hotkeyDraft.hop },
+                        set: { bar.hotkeyDraft.hop = $0 }
+                    ), stacked: true, width: 82)
+                    hotkeyPicker("M1", selection: bar.macroDraftBinding(0), stacked: true, width: 82)
+                    hotkeyPicker("M2", selection: bar.macroDraftBinding(1), stacked: true, width: 82)
+                    hotkeyPicker("M3", selection: bar.macroDraftBinding(2), stacked: true, width: 82)
                 }
                 HStack(spacing: 8) {
-                    Button("Save hotkeys") { setup.saveHotkeyDraft() }
-                        .disabled(setup.hotkeyDraft == setup.hotkeys)
-                    Button("Reset defaults") { setup.resetHotkeyDraft() }
-                        .disabled(setup.hotkeys == .default && setup.hotkeyDraft == .default)
-                    if !setup.hotkeyNote.isEmpty {
-                        Text(setup.hotkeyNote).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Button("Save hotkeys") { bar.saveHotkeys() }
+                        .disabled(!bar.hotkeysDirty)
+                    Button("Reset defaults") { bar.resetHotkeys() }
+                        .disabled(bar.hotkeys == .default && bar.hotkeyDraft == .default)
+                    if !bar.hotkeyNote.isEmpty {
+                        Text(bar.hotkeyNote).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     }
                 }
                 check("Talk key (Right Ctrl)", setup.seen.contains("Talk key"))
-                check("Hop key (\(setup.hotkeys.hop))", setup.seen.contains("Hop key"))
+                check("Hop key (\(bar.hotkeys.hop))", setup.seen.contains("Hop key"))
                 check("Confirm key (Return) with this window in front", setup.seen.contains("Confirm key"))
             }
         case .accessibility:
@@ -290,7 +304,7 @@ struct SetupView: View {
             check("Talk key (Right Ctrl), press it", setup.seen.contains("Talk key"))
         case .terminals:
             heading("OwO Mux & terminals")
-            Text("Hop (\(setup.hotkeys.hop)) targets OwO Mux first over its local control socket (focusing needs-attention sessions first, then cycling next). When OwO Mux isn't running, Hop falls back to iTerm2 and Ghostty.")
+            Text("Hop (\(bar.hotkeys.hop)) targets OwO Mux first over its local control socket (focusing needs-attention sessions first, then cycling next). When OwO Mux isn't running, Hop falls back to iTerm2 and Ghostty.")
             HStack {
                 Button("Ask iTerm2 and Ghostty") { setup.ask() }
                 Button("Automation settings") { openSettings("com.apple.preference.security?Privacy_Automation") }
@@ -302,19 +316,19 @@ struct SetupView: View {
             }
             check(setup.swoosh ? "Spaces: macOS follows you there" : "Spaces: off, enable \"switch to a Space with open windows\"", setup.swoosh)
             Button("Open Desktop & Dock") { openSettings("com.apple.Desktop-Settings.extension") }
-            check("Hop key (\(setup.hotkeys.hop)), press it", setup.seen.contains("Hop key"))
+            check("Hop key (\(bar.hotkeys.hop)), press it", setup.seen.contains("Hop key"))
             Text("While Setup is open, Hop and Macro keys only tick checkboxes here.").foregroundStyle(.secondary)
         case .actions:
             heading("The Macro keys")
-            Text("\(macro1Name), \(macro2Name), \(macro3Name) default to launching a new agent session (OwO Mux first), typing yes, and typing no. Press each one:")
-            if setup.keypadProfile == .owoPad {
-                check("Macro 1 (\(macro1Name) — Hold Hop + Left)", setup.seen.contains("Macro key 1"))
-                check("Macro 2 (\(macro2Name) — Hold Hop + Right)", setup.seen.contains("Macro key 2"))
-                check("Macro 3 (\(macro3Name) — Hold Confirm + Left)", setup.seen.contains("Macro key 3"))
+            Text("\(macroNames.joined(separator: ", ")) default to launching a new agent session (OwO Mux first), typing yes, and typing no. Press each one:")
+            if bar.keypadProfile == .owoPad {
+                check("Macro 1 (\(macroNames[0]) — Hold Hop + Left)", setup.seen.contains("Macro key 1"))
+                check("Macro 2 (\(macroNames[1]) — Hold Hop + Right)", setup.seen.contains("Macro key 2"))
+                check("Macro 3 (\(macroNames[2]) — Hold Confirm + Left)", setup.seen.contains("Macro key 3"))
             } else {
-                check("Macro 1 (\(macro1Name))", setup.seen.contains("Macro key 1"))
-                check("Macro 2 (\(macro2Name))", setup.seen.contains("Macro key 2"))
-                check("Macro 3 (\(macro3Name))", setup.seen.contains("Macro key 3"))
+                check("Macro 1 (\(macroNames[0]))", setup.seen.contains("Macro key 1"))
+                check("Macro 2 (\(macroNames[1]))", setup.seen.contains("Macro key 2"))
+                check("Macro 3 (\(macroNames[2]))", setup.seen.contains("Macro key 3"))
             }
             Text("Customize them anytime from the menu bar icon or `~/.config/owo/actions.json`. Example scripts live in `~/.config/owo/examples/`.")
             Button("Open actions.json") { setup.openActions() }
@@ -322,30 +336,6 @@ struct SetupView: View {
             heading("All set!")
             Text("Close this window and the keys are yours: talk, hop, confirm. OwO Helper starts at login and stays out of your Dock.")
             Text("Find the monochrome OwO face in your menu bar to edit macros, switch keypad profiles, or remap hotkeys.")
-        }
-    }
-
-    private func macroDraftBinding(_ index: Int) -> Binding<String> {
-        Binding(
-            get: { setup.hotkeyDraft.macros.indices.contains(index) ? setup.hotkeyDraft.macros[index] : HotkeyConfig.default.macros[index] },
-            set: { newValue in
-                if setup.hotkeyDraft.macros.indices.contains(index) {
-                    setup.hotkeyDraft.macros[index] = newValue
-                }
-            }
-        )
-    }
-
-    private func hotkeyPicker(_ label: String, selection: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
-            Picker(label, selection: selection) {
-                ForEach(selectableHotkeyNames, id: \.self) { name in
-                    Text(name).tag(name)
-                }
-            }
-            .labelsHidden()
-            .frame(width: 82)
         }
     }
 

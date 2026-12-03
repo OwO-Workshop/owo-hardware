@@ -32,8 +32,6 @@ enum KeypadProfile: String, CaseIterable, Equatable {
         case .custom: return "Custom"
         }
     }
-
-    var isThreeKey: Bool { self == .owoPad }
 }
 
 /// Parses a persisted keypad profile value, defaulting to `.owoPad` when absent or unknown.
@@ -71,6 +69,14 @@ struct HotkeyConfig: Equatable {
     static let `default` = HotkeyConfig(hop: "F13", macros: ["F16", "F17", "F18"])
 }
 
+/// Strips control characters and bounds untrusted tokens before interpolation into logs or UI diagnostics.
+private func sanitizeDiagnosticToken(_ text: String, maxChars: Int = 24) -> String {
+    let cleaned = String(text.unicodeScalars.map { ($0.value < 0x20 || $0.value == 0x7F) ? " " : Character($0) })
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    if cleaned.count <= maxChars { return cleaned }
+    return String(cleaned.prefix(maxChars)) + "…"
+}
+
 /// Typed validation errors for `~/.config/owo/hotkeys.json` (PROG-069).
 enum HotkeyConfigError: Equatable, Error, CustomStringConvertible {
     case invalidJSON
@@ -88,7 +94,7 @@ enum HotkeyConfigError: Equatable, Error, CustomStringConvertible {
         case .invalidMacrosCount:
             return "hotkeys.json \"macros\" must be an array of 3 key names"
         case .unknownKeyName(let key):
-            return "unsupported hotkey \"\(key)\" (use F1-F20)"
+            return "unsupported hotkey \"\(sanitizeDiagnosticToken(key))\" (use F1-F20)"
         case .duplicateBindings(let keys):
             return "duplicate hotkey binding: \(keys.joined(separator: ", "))"
         }

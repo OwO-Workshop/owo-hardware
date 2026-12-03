@@ -32,6 +32,7 @@ import { BrowserFoleyPreviewer } from "../src/foley-audio-preview.js";
 import type { WebSerialByteLink } from "../src/serial-adapter.js";
 import { OwoTerminalController } from "../src/terminal-controller.js";
 import { mountDisplayPanel } from "../src/ui/display-panel.js";
+import { initializeTabs } from "../src/ui/dom.js";
 import { mountFoleyPanel, sanitizeWavAssetId } from "../src/ui/foley-panel.js";
 import { mountPadPanel } from "../src/ui/pad-panel.js";
 import { RGB_SLIDER_THROTTLE_INTERVAL_MS, mountRgbPanel } from "../src/ui/rgb-panel.js";
@@ -861,6 +862,92 @@ describe("Modularized UI panel controllers (Finding #14 & #15)", () => {
       expect(toasts.some((t) => /Talk \/ Hop \/ Confirm/i.test(t.textContent))).toBe(true);
     } finally {
       restore();
+    }
+  });
+
+  it("initializeTabs honors #pad deep-link, updates hash on tab click, falls back on empty hash, ignores unknown hash, and cleans up", () => {
+    const attrs = new Map<string, Record<string, string>>();
+    const makeTabBtn = (tab: string) => {
+      const btn = createFakeElement("button") as FakeElement & {
+        setAttribute: (name: string, value: string) => void;
+      };
+      btn.dataset = { tab };
+      attrs.set(tab, {});
+      btn.setAttribute = (name: string, value: string) => {
+        const bag = attrs.get(tab);
+        if (bag) bag[name] = value;
+      };
+      return btn;
+    };
+    const displayBtn = makeTabBtn("display");
+    const padBtn = makeTabBtn("pad");
+    const displayPanel = createFakeElement("section");
+    displayPanel.id = "panel-display";
+    displayPanel.hidden = false;
+    const padPanel = createFakeElement("section");
+    padPanel.id = "panel-pad";
+    padPanel.hidden = true;
+
+    const hashListeners = new Set<() => void>();
+    const fakeLocation = { hash: "#pad" };
+    const replaceState = vi.fn((_state: unknown, _title: string, url: string) => {
+      fakeLocation.hash = url;
+    });
+
+    const originalDoc = globalThis.document;
+    const originalWin = globalThis.window;
+    Object.defineProperty(globalThis, "document", {
+      configurable: true,
+      value: {
+        querySelectorAll: (selector: string) => {
+          if (selector === ".tab-btn") return [displayBtn, padBtn];
+          if (selector === ".panel") return [displayPanel, padPanel];
+          return [];
+        },
+      },
+    });
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {
+        location: fakeLocation,
+        history: { replaceState },
+        addEventListener: (_type: string, listener: () => void) => hashListeners.add(listener),
+        removeEventListener: (_type: string, listener: () => void) => hashListeners.delete(listener),
+      },
+    });
+
+    try {
+      const dispose = initializeTabs();
+      // Initial #pad hash activates OwO Pad tab immediately.
+      expect(padPanel.hidden).toBe(false);
+      expect(displayPanel.hidden).toBe(true);
+
+      // Clicking Display updates URL hash via replaceState.
+      displayBtn.dispatch("click");
+      expect(displayPanel.hidden).toBe(false);
+      expect(padPanel.hidden).toBe(true);
+      expect(replaceState).toHaveBeenCalledWith(null, "", "#display");
+
+      // hashchange to #pad activates Pad; unknown hash is ignored; empty hash returns to default tab.
+      fakeLocation.hash = "#pad";
+      hashListeners.forEach((fn) => fn());
+      expect(padPanel.hidden).toBe(false);
+
+      fakeLocation.hash = "#does-not-exist";
+      hashListeners.forEach((fn) => fn());
+      expect(padPanel.hidden).toBe(false);
+
+      fakeLocation.hash = "";
+      hashListeners.forEach((fn) => fn());
+      expect(displayPanel.hidden).toBe(false);
+      expect(padPanel.hidden).toBe(true);
+
+      // Disposer removes hashchange listener cleanly.
+      dispose();
+      expect(hashListeners.size).toBe(0);
+    } finally {
+      Object.defineProperty(globalThis, "document", { configurable: true, value: originalDoc });
+      Object.defineProperty(globalThis, "window", { configurable: true, value: originalWin });
     }
   });
 });

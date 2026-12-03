@@ -287,9 +287,9 @@ static bool test_layer_rgb_middle_tap_steps_rgb_matrix_and_hold_enters_utility(v
     OWO_PAD_ASSERT(!process_record_user(LT(QMK_TEST_LAYER_UTILITY, KC_NO), &tap_press));
     OWO_PAD_ASSERT_EQ_INT(1, g_qmk_stub.rgb_step_calls);
 
-    /* Tap release does not step RGB a second time. */
+    /* Tap release is also consumed and does not step RGB a second time. */
     keyrecord_t tap_release = { .event = { .pressed = false }, .tap = { .count = 1u } };
-    OWO_PAD_ASSERT(process_record_user(LT(QMK_TEST_LAYER_UTILITY, KC_NO), &tap_release));
+    OWO_PAD_ASSERT(!process_record_user(LT(QMK_TEST_LAYER_UTILITY, KC_NO), &tap_release));
     OWO_PAD_ASSERT_EQ_INT(1, g_qmk_stub.rgb_step_calls);
 
     /* Hold (tap.count == 0) passes through to QMK so LAYER_UTILITY activates cleanly. */

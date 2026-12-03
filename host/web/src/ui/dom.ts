@@ -42,11 +42,12 @@ export function reportIfFailed(result: {
   }
 }
 
-export function initializeTabs(): void {
+export function initializeTabs(): () => void {
   const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".tab-btn"));
   const panels = Array.from(document.querySelectorAll<HTMLElement>(".panel"));
+  const defaultTab = tabButtons[0]?.dataset.tab;
 
-  const activateTab = (targetTab: string): void => {
+  const activateTab = (targetTab: string, syncHash: boolean = false): void => {
     const valid = tabButtons.some((btn) => btn.dataset.tab === targetTab);
     if (!valid) {
       return;
@@ -59,24 +60,44 @@ export function initializeTabs(): void {
     for (const panel of panels) {
       panel.hidden = panel.id !== `panel-${targetTab}`;
     }
+    if (syncHash && typeof window !== "undefined") {
+      const nextHash = `#${targetTab}`;
+      if (window.location.hash !== nextHash && typeof window.history?.replaceState === "function") {
+        window.history.replaceState(null, "", nextHash);
+      }
+    }
   };
 
   for (const button of tabButtons) {
     button.addEventListener("click", () => {
       const targetTab = button.dataset.tab;
       if (targetTab) {
-        activateTab(targetTab);
+        activateTab(targetTab, true);
       }
     });
   }
 
   const syncFromHash = (): void => {
-    const hashTab = window.location.hash.replace(/^#/, "").trim().toLowerCase();
-    if (hashTab.length > 0) {
-      activateTab(hashTab);
+    if (typeof window === "undefined") {
+      return;
     }
+    const hashTab = window.location.hash.replace(/^#/, "").trim().toLowerCase();
+    if (hashTab.length === 0) {
+      if (defaultTab) {
+        activateTab(defaultTab);
+      }
+      return;
+    }
+    activateTab(hashTab);
   };
 
   syncFromHash();
-  window.addEventListener("hashchange", syncFromHash);
+  if (typeof window !== "undefined") {
+    window.addEventListener("hashchange", syncFromHash);
+  }
+  return () => {
+    if (typeof window !== "undefined") {
+      window.removeEventListener("hashchange", syncFromHash);
+    }
+  };
 }

@@ -309,8 +309,6 @@ export const TALK_HOP_CONFIRM_PRESET_LAYERS: readonly (readonly [PadKeyBinding, 
   ],
 ];
 
-const DEFAULT_LAYERS = TALK_HOP_CONFIRM_PRESET_LAYERS;
-
 function createEmptyMacroSlots(): readonly string[] {
   return Array.from({ length: OWO_PAD_MACRO_SLOT_COUNT }, () => "");
 }
@@ -733,7 +731,7 @@ export class OwOPadController {
       connectedMode: "virtual",
       deviceName: "Virtual OwO Pad (2×1 XDA)",
       activeLayer: 0,
-      layers: DEFAULT_LAYERS,
+      layers: TALK_HOP_CONFIRM_PRESET_LAYERS,
       keys: DEFAULT_LAYER_ZERO,
       macros: createEmptyMacroSlots(),
       pressedKeys: [false, false, false],
@@ -1005,27 +1003,66 @@ export class OwOPadController {
     { readonly ok: true } | { readonly ok: false; readonly message: string }
   > {
     // Pre-build all 12 VIA packets before any HID I/O or state write (PROG-064).
-    const packets: Uint8Array<ArrayBuffer>[] = [];
+    const plannedWrites: {
+      readonly layerIndex: number;
+      readonly keyIndex: 0 | 1 | 2;
+      readonly binding: PadKeyBinding;
+      readonly packet: Uint8Array<ArrayBuffer>;
+    }[] = [];
     for (let layerIndex = 0; layerIndex < TALK_HOP_CONFIRM_PRESET_LAYERS.length; layerIndex += 1) {
       const layer = TALK_HOP_CONFIRM_PRESET_LAYERS[layerIndex];
       if (!layer) continue;
       for (let keyIndex = 0; keyIndex < OWO_PAD_KEY_COUNT; keyIndex += 1) {
-        const slot = layer[keyIndex as 0 | 1 | 2];
-        packets.push(buildVialSetKeycodePacket(layerIndex, keyIndex as 0 | 1 | 2, slot.keycode));
+        const slotIndex = keyIndex as 0 | 1 | 2;
+        const binding = layer[slotIndex];
+        plannedWrites.push({
+          layerIndex,
+          keyIndex: slotIndex,
+          binding,
+          packet: buildVialSetKeycodePacket(layerIndex, slotIndex, binding.keycode),
+        });
       }
     }
 
     return this.enqueueHidOperation(async () => {
-      const viaLive = Boolean(this.hidDevice?.opened);
-      if (this.hidDevice?.opened) {
+      const device = this.hidDevice;
+      const viaLive = Boolean(device?.opened);
+      let writtenCount = 0;
+
+      if (device?.opened) {
         try {
-          for (const packet of packets) {
-            await this.hidDevice.sendReport(0, packet);
+          for (const write of plannedWrites) {
+            if (this.hidDevice !== device || !device.opened) {
+              throw new Error("OwO Pad WebHID disconnected during preset write");
+            }
+            await device.sendReport(0, write.packet);
+            writtenCount += 1;
           }
         } catch (sendError) {
-          const message = sendError instanceof Error ? sendError.message : String(sendError);
-          this.updateState({ lastEventNote: `Talk / Hop / Confirm preset write failed: ${message}` });
-          return { ok: false, message };
+          const reason = sendError instanceof Error ? sendError.message : String(sendError);
+          if (writtenCount > 0) {
+            // Mirror slots already committed to RP2040 EEPROM so Digital Twin stays truthful.
+            const partialLayers: [PadKeyBinding, PadKeyBinding, PadKeyBinding][] = this.state.layers.map(
+              (layer) => [layer[0], layer[1], layer[2]],
+            );
+            for (let i = 0; i < writtenCount; i += 1) {
+              const applied = plannedWrites[i];
+              const targetLayer = applied ? partialLayers[applied.layerIndex] : undefined;
+              if (applied && targetLayer) {
+                targetLayer[applied.keyIndex] = applied.binding;
+              }
+            }
+            const activeKeys = partialLayers[this.state.activeLayer] ?? this.state.keys;
+            const partialMessage = `Partial write (${writtenCount}/${plannedWrites.length} slots written to hardware before error: ${reason}); retry preset or reset defaults`;
+            this.updateState({
+              layers: partialLayers,
+              keys: activeKeys,
+              lastEventNote: partialMessage,
+            });
+            return { ok: false, message: partialMessage };
+          }
+          this.updateState({ lastEventNote: `Talk / Hop / Confirm preset write failed: ${reason}` });
+          return { ok: false, message: reason };
         }
       }
 
@@ -1059,7 +1096,7 @@ export class OwOPadController {
       const initialRgb = this.computePadRgb("follow_avatar", OWO_AVATAR_ACCENT_HEX.idle, 65, "idle");
       this.updateState({
         activeLayer: 0,
-        layers: DEFAULT_LAYERS,
+        layers: TALK_HOP_CONFIRM_PRESET_LAYERS,
         keys: DEFAULT_LAYER_ZERO,
         macros: createEmptyMacroSlots(),
         pressedKeys: [false, false, false],

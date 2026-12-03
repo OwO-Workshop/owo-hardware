@@ -42,7 +42,7 @@ Every active key on all 4 layers is physically pressable on 3-key hardware, with
 | `0` (`LAYER_BASE`) | Always active | `KC_RCTL` *(unwrapped Talk)* | `LT(LAYER_MACROS, KC_F13)` *(Tap = Hop, Hold = L1)* | `LT(LAYER_RGB, KC_ENT)` *(Tap = Confirm, Hold = L2)* |
 | `1` (`LAYER_MACROS`) | Hold Key 1 (Middle) | `KC_F16` *(Macro 1)* | `KC_TRNS` *(held)* | `KC_F17` *(Macro 2)* |
 | `2` (`LAYER_RGB`) | Hold Key 2 (Right) | `KC_F18` *(Macro 3)* | `LT(LAYER_UTILITY, KC_NO)` *(Tap = Next RGB effect, Hold = L3)* | `KC_TRNS` *(held)* |
-| `3` (`LAYER_UTILITY`) | Hold Key 2 -> Hold Key 1 | `QK_BOOT` *(UF2 Bootloader)* | `KC_TRNS` *(held)* | `EE_CLR` *(Reset EEPROM)* |
+| `3` (`LAYER_UTILITY`) | Hold Key 2 -> Hold Key 1 *(release Key 2 while holding Key 1 to tap `EE_CLR`)* | `QK_BOOT` *(UF2 Bootloader)* | `KC_TRNS` *(held)* | `EE_CLR` *(Reset EEPROM)* |
 
 ## Running the Host TDD Suite
 
