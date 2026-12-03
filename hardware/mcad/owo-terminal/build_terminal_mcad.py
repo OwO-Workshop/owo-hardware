@@ -27,6 +27,7 @@ import html
 import io
 import json
 import math
+import os
 import pathlib
 import sys
 import xml.etree.ElementTree as ET
@@ -60,6 +61,22 @@ from build123d import (
     fillet,
     make_face,
 )
+
+
+def _ensure_macos_cairo_library_path() -> None:
+    """Expose Homebrew's libcairo.2.dylib to uv-managed CPython on Apple Silicon macOS."""
+    if sys.platform != "darwin":
+        return
+    homebrew_lib = pathlib.Path("/opt/homebrew/lib")
+    if not homebrew_lib.is_dir():
+        return
+    existing = os.environ.get("DYLD_FALLBACK_LIBRARY_PATH", "")
+    parts = [part for part in existing.split(":") if part]
+    if str(homebrew_lib) not in parts:
+        os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = ":".join([*parts, str(homebrew_lib)])
+
+
+_ensure_macos_cairo_library_path()
 
 try:
     import cairosvg
