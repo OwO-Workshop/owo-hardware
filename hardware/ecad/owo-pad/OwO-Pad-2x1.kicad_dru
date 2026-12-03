@@ -1,0 +1,38 @@
+(version 1)
+
+# PCBWay Black & Gold Custom DRC Rules (OwO-Pad-2x1)
+# Finish: Matte Black LPI solder mask (>= 0.127 mm / 5 mil dam) + ENIG 2U" + White silkscreen
+
+(rule "PCBWay_Min_Track_Width"
+	(constraint track_width (min 0.10mm))
+)
+
+(rule "PCBWay_Min_Copper_Clearance"
+	(constraint clearance (min 0.10mm))
+)
+
+(rule "PCBWay_Min_Drill_And_Annular_Ring"
+	(constraint hole_size (min 0.20mm))
+	(constraint annular_width (min 0.10mm))
+)
+
+(rule "PCBWay_Matte_Black_Solder_Mask_Dam"
+	(constraint solder_mask_min_width (min 0.127mm))
+)
+
+(rule "PCBWay_Board_Edge_Clearance"
+	(constraint edge_clearance (min 0.20mm))
+)
+
+(rule "USB2_90Ohm_Diff_Pair_Target"
+	(condition "A.NetClass == 'USB2_90OHM_DIFF'")
+	(constraint track_width (min 0.15mm) (opt 0.24mm) (max 0.30mm))
+	(constraint diff_pair_gap (min 0.10mm) (opt 0.15mm) (max 0.30mm))
+)
+
+# Intentional Matte Black LPI gang-mask relief on 0.40 mm pitch RP2040 (U1) & TS3USB221A (U4)
+(rule "PCBWay_Fine_Pitch_0p40mm_Gang_Mask_Allowance"
+	(condition "A.memberOfFootprint('U1') || A.memberOfFootprint('U4') || B.memberOfFootprint('U1') || B.memberOfFootprint('U4')")
+	(constraint disallow_solder_mask_bridge (opt false))
+	(severity ignore)
+)

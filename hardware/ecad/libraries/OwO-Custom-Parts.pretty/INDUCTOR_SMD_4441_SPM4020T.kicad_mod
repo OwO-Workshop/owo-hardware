@@ -1,0 +1,164 @@
+(footprint "INDUCTOR_SMD_4441_SPM4020T"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "TDK SPM4020T-3R3M-LR (4.4x4.1x2.0 mm, p.3) & 2nd-source Bourns SRP4020TA-3R3M (2.2 mm max H, p.1) unified dual-source land pattern: 1.775x2.40 mm pads @ X=±1.7125 mm (exact 1.65 mm TDK inner gap, exact 5.20 mm Bourns outer span).")
+	(property "Reference" "REF**"
+		(at 0 -3.1 0)
+		(layer "F.SilkS")
+		(uuid "19d72beb-58ba-45f7-8e64-5353709d1562")
+		(effects
+			(font
+				(size 0.736 0.736)
+				(thickness 0.064)
+			)
+			(justify bottom)
+		)
+	)
+	(property "Value" "INDUCTOR_SMD_4441_SPM4020T"
+		(at 0 3.1 0)
+		(layer "F.Fab")
+		(uuid "27cb7590-a8ea-4754-a2ad-34e268384b33")
+		(effects
+			(font
+				(size 0.736 0.736)
+				(thickness 0.064)
+			)
+			(justify top)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "631e1853-17c2-4608-9715-eec32aea2fab")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "52032cfe-299d-4de2-b1f9-402a1bfc3935")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -2.95 -2.55)
+		(end -2.95 2.55)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "0f302c2a-d0a7-4cbb-a30f-46cf35ec5134")
+	)
+	(fp_line
+		(start -2.95 2.55)
+		(end 2.95 2.55)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "45456f70-5646-4ca5-9c22-f5e3a2f9992e")
+	)
+	(fp_line
+		(start 2.95 -2.55)
+		(end -2.95 -2.55)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "61b821ab-51d8-4352-be5f-a1849d91b8f0")
+	)
+	(fp_line
+		(start 2.95 2.55)
+		(end 2.95 -2.55)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "a25a5055-c174-4a28-a0be-fde4c1bd3270")
+	)
+	(fp_line
+		(start -2.2 -2.05)
+		(end -2.2 2.05)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "2025fb2a-4ea3-4cd9-8030-20adc5384e09")
+	)
+	(fp_line
+		(start -2.2 2.05)
+		(end 2.2 2.05)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "3a9eee59-689e-4ae7-a329-77f584bf528c")
+	)
+	(fp_line
+		(start 2.2 -2.05)
+		(end -2.2 -2.05)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "f520aae1-a51a-4d20-87e3-0bcfc4aa67a8")
+	)
+	(fp_line
+		(start 2.2 2.05)
+		(end 2.2 -2.05)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "37123967-54e7-4cf0-b5ed-80ad1018a3ec")
+	)
+	(pad "1" smd rect
+		(at -1.7125 0)
+		(size 1.775 2.4)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(solder_mask_margin 0.05)
+		(solder_paste_margin 0)
+		(thermal_bridge_angle 0)
+		(uuid "99938345-c3bb-4769-8eca-5113c8b22087")
+	)
+	(pad "2" smd rect
+		(at 1.7125 0)
+		(size 1.775 2.4)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(solder_mask_margin 0.05)
+		(solder_paste_margin 0)
+		(thermal_bridge_angle 0)
+		(uuid "0064edc7-7fdf-4d05-85fc-7e942d3f661e")
+	)
+	(embedded_fonts no)
+	(model "${KIPRJMOD}/../libraries/OwO-Custom-Parts.3dshapes/INDUCTOR_SMD_4441_SPM4020T.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)
