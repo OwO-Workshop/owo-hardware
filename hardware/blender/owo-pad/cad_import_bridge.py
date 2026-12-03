@@ -1,9 +1,9 @@
-"""Fusion 360 -> Blender (.obj / .stl / .glb / .step) CAD verification import bridge.
+"""CAD (`build123d` / KiCad 10) -> Blender (.obj / .stl / .glb / .step) verification import bridge.
 
 Implements the read-only override hook specified in:
-    docs/mfg-prep/08-blender-cad-verification-bridge.md
+    docs/mfg-prep/08-blender-cad-verification-bridge.md (ADR-0014)
 
-When Fusion 360 exports exist under `hardware/mcad/exports/` (or a custom directory),
+When build123d or KiCad 10 exports exist under `hardware/mcad/exports/` (or a custom directory),
 any file named `<ComponentName>.glb`, `<ComponentName>.obj`, `<ComponentName>.stl`,
 or `<ComponentName>.step` (plus `PAD_*`/`TERM_*` aliases from mfg-prep/08 §3.1)
 replaces the procedural mesh of `<ComponentName>` in-place while preserving:
@@ -23,9 +23,10 @@ from pad_datums import finalize_cad_shading, get_owo_temp_dir
 
 DEFAULT_EXPORTS_DIR = Path(__file__).resolve().parents[2] / "mcad" / "exports"
 SUPPORTED_EXTENSIONS = (".glb", ".gltf", ".obj", ".stl")
+STEP_CONVERSION_TIMEOUT_SECONDS = 120
 
-# Optional Fusion 360 naming aliases from docs/mfg-prep/08-blender-cad-verification-bridge.md §3.1
-FUSION_COMPONENT_ALIASES = {
+# Optional CAD naming aliases from docs/mfg-prep/08-blender-cad-verification-bridge.md §3.1
+CAD_COMPONENT_ALIASES = {
     "OwO_Pad_Aluminum_Top_Shell": ("PAD_Shell_6061",),
     "OwO_Pad_Weighted_Base_Brass": ("PAD_BrassBase_C360",),
     "OwO_Pad_Diffuser_Rim_Polycarbonate": ("PAD_Diffuser_PC",),
@@ -60,7 +61,7 @@ def _import_mesh_objects(filepath):
         else:
             raise RuntimeError("Blender native wm.stl_import operator unavailable")
     else:
-        raise ValueError(f"Unsupported Fusion CAD import format: {ext}")
+        raise ValueError(f"Unsupported CAD import format: {ext}")
 
     return [o for o in bpy.data.objects if o not in before]
 
@@ -80,20 +81,24 @@ def _convert_step_to_glb(step_path, scratch_dir):
         "scene.apply_scale(0.001); "
         "scene.export(sys.argv[2])"
     )
-    proc = subprocess.run(
-        [uv_bin, "run", "--with", "cascadio", "--with", "trimesh", "python", "-c", inline_script, str(step_path), str(glb_out)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(
+            [uv_bin, "run", "--with", "cascadio", "--with", "trimesh", "python", "-c", inline_script, str(step_path), str(glb_out)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=STEP_CONVERSION_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(f"STEP -> GLB conversion failed for {step_path.name}: {exc}") from exc
     if proc.returncode != 0 or not glb_out.exists():
         raise RuntimeError(f"STEP -> GLB conversion failed for {step_path.name}: {proc.stderr.strip()}")
     return glb_out
 
 
 def _find_override_file(component_name, exports_dir, scratch_dir):
-    """Locate the highest-priority Fusion export matching `component_name` or its §3.1 alias."""
-    stems = (component_name,) + FUSION_COMPONENT_ALIASES.get(component_name, ())
+    """Locate the highest-priority CAD export matching `component_name` or its §3.1 alias."""
+    stems = (component_name,) + CAD_COMPONENT_ALIASES.get(component_name, ())
     for stem in stems:
         for ext in SUPPORTED_EXTENSIONS:
             candidate = exports_dir / f"{stem}{ext}"
@@ -118,7 +123,7 @@ def replace_object_mesh_from_file(
         target_obj: Existing Blender MESH object to update.
         filepath: Path to `.glb`, `.gltf`, `.obj`, or `.stl` file.
         source_unit_scale: Scale applied to unitless `.obj`/`.stl` files (default `0.001` for mm -> m).
-        world_space_export: Set True if the Fusion export vertices are already in world-assembly
+        world_space_export: Set True if the CAD export vertices are already in world-assembly
             coordinates (zeros `target_obj.location` / `rotation_euler` to avoid double-transform).
     """
     existing_materials = list(target_obj.data.materials)
@@ -129,7 +134,7 @@ def replace_object_mesh_from_file(
 
     try:
         if not imported_meshes:
-            raise RuntimeError(f"Fusion export {filepath} contained zero mesh bodies")
+            raise RuntimeError(f"CAD export {filepath} contained zero mesh bodies")
 
         primary = imported_meshes[0]
         if len(imported_meshes) > 1:
@@ -141,7 +146,7 @@ def replace_object_mesh_from_file(
 
         bpy.context.view_layer.update()
         new_mesh = primary.data.copy()
-        new_mesh.name = f"{target_obj.name}_FusionMesh"
+        new_mesh.name = f"{target_obj.name}_CadMesh"
 
         scale_needed = source_unit_scale if filepath.suffix.lower() in (".obj", ".stl") else 1.0
         bake_mat = Matrix.Scale(scale_needed, 4) @ primary.matrix_world
@@ -165,8 +170,8 @@ def replace_object_mesh_from_file(
             target_obj["nominal_location_mm"] = [0.0, 0.0, 0.0]
 
         finalize_cad_shading(target_obj, 26.0)
-        target_obj["geometry_source"] = "fusion_override"
-        target_obj["fusion_override_file"] = str(filepath)
+        target_obj["geometry_source"] = "cad_override"
+        target_obj["cad_override_file"] = str(filepath)
 
         if old_mesh is not None and old_mesh.users == 0:
             bpy.data.meshes.remove(old_mesh)
@@ -184,14 +189,14 @@ def replace_object_mesh_from_file(
                 bpy.data.meshes.remove(stale_mesh)
 
 
-def apply_fusion_overrides(
+def apply_cad_overrides(
     component_registry,
     exports_dir=None,
     source_unit_scale=0.001,
     scratch_dir=None,
     world_space_export=False,
 ):
-    """Scan `exports_dir` and apply any matching Fusion CAD mesh overrides in-place."""
+    """Scan `exports_dir` and apply any matching CAD mesh overrides in-place."""
     target_dir = Path(exports_dir) if exports_dir is not None else DEFAULT_EXPORTS_DIR
     if not target_dir.is_dir():
         return []

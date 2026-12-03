@@ -39,7 +39,7 @@ from build_owo_pad import (
     export_components_manifest,
     export_scene_glb,
 )
-from fusion_import_bridge import apply_fusion_overrides
+from cad_import_bridge import apply_cad_overrides
 from pad_datums import (
     BODY_WIDTH_MM,
     CNC_CHAMFER_MM,
@@ -504,7 +504,7 @@ def _build_standalone_terminal_v3(mats, parent_collection):
     }
 
 
-def build_docked_system_scene(mats=None, fusion_exports_dir=None):
+def build_docked_system_scene(mats=None, cad_exports_dir=None):
     """Build the complete docked OwO Terminal S1-Audio (V3) + 2x1 OwO Pad scene (78 x 107 x 50 mm)."""
     if mats is None:
         mats = create_studio_materials()
@@ -513,14 +513,14 @@ def build_docked_system_scene(mats=None, fusion_exports_dir=None):
     pad_scene = build_owo_pad_scene(
         mats=mats,
         parent_collection=system_coll,
-        fusion_exports_dir=fusion_exports_dir,
+        cad_exports_dir=cad_exports_dir,
     )
     terminal_scene = _try_import_external_terminal_v3(mats, system_coll)
     if terminal_scene is None:
         terminal_scene = _build_standalone_terminal_v3(mats, system_coll)
 
-    if fusion_exports_dir is not None:
-        apply_fusion_overrides(terminal_scene["objects"], exports_dir=fusion_exports_dir)
+    if cad_exports_dir is not None:
+        apply_cad_overrides(terminal_scene["objects"], exports_dir=cad_exports_dir)
 
     bpy.context.view_layer.update()
     return {
@@ -581,14 +581,20 @@ def _parse_cli_args():
     parser = argparse.ArgumentParser(description="Build combined docked OwO Terminal V3 + OwO Pad scene.")
     parser.add_argument("--export-glb", default=None, help="Output path for docked system .glb")
     parser.add_argument("--manifest", default=None, help="Output path for docked components_manifest.json")
-    parser.add_argument("--fusion-dir", default=None, help="Optional Fusion 360 export directory")
+    parser.add_argument(
+        "--cad-dir",
+        "--fusion-dir",
+        dest="cad_dir",
+        default=None,
+        help="Optional build123d / KiCad export directory",
+    )
     return parser.parse_args(argv)
 
 
 def main():
     args = _parse_cli_args()
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    docked = build_docked_system_scene(fusion_exports_dir=args.fusion_dir)
+    docked = build_docked_system_scene(cad_exports_dir=args.cad_dir)
     apply_docked_assembled(docked)
     all_objects = {**docked["pad"]["objects"], **docked["terminal"]["objects"]}
     if args.manifest:

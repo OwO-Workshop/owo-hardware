@@ -1,6 +1,6 @@
 # OwO Terminal S1-Audio (`V3`) — Component-Level Blender Verification & PCB IC Blowout
 
-Headless Blender `5.2.1 LTS` (Cycles Metal GPU) 1:1 millimeter build system for **`OwO Terminal S1-Audio (V3)`** (`78.0 × 67.0 × 50.0 mm`, [`ADR-0011`](../../adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md) + [`ADR-0012`](../../adr/0012-5pin-resistive-pogo-dock-id.md)) with **78 individual, verbose plain-English named Blender mesh objects** (`RULE-029`), laser-marked schematic reference designators (`U1`–`U14`, `Q1`–`Q2`, `L1`, `Y1`, `J1`–`J5`, `LED1`–`LED6`, `C1`–`C19`, `R1`–`R8`) visibly embossed onto the top face of all 56 populated PCB parts, zero merged monolith blobs, full chassis + PCB IC-level blowout modes, a Fusion-to-Blender CAD override hook (`docs/mfg-prep/08-blender-cad-verification-bridge.md`), and a clean component-level `.glb` + `components_manifest.json` export for interactive 3D inspection.
+Headless Blender `5.2.1 LTS` (Cycles Metal GPU) 1:1 millimeter build system for **`OwO Terminal S1-Audio (V3)`** (`78.0 × 67.0 × 50.0 mm`, [`ADR-0011`](../../adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md) + [`ADR-0012`](../../adr/0012-5pin-resistive-pogo-dock-id.md)) with **78 individual, verbose plain-English named Blender mesh objects** (`RULE-029`), laser-marked schematic reference designators (`U1`–`U14`, `Q1`–`Q2`, `L1`, `Y1`, `J1`–`J5`, `LED1`–`LED6`, `C1`–`C19`, `R1`–`R8`) visibly embossed onto the top face of all 56 populated PCB parts, zero merged monolith blobs, full chassis + PCB IC-level blowout modes, a CAD-to-Blender override hook (`docs/mfg-prep/08-blender-cad-verification-bridge.md`), and a clean component-level `.glb` + `components_manifest.json` export for interactive 3D inspection.
 
 ## Showcase Renders
 
@@ -37,9 +37,9 @@ All 78 individual named mesh objects live under root collection `OwO_Terminal_V3
 - `Motherboard_Connectors` (5): `2× GCT USB4105-GF-A` (`J1`–`J2`), 5-pin `Mill-Max 829-22-005-20-001101` (`J3`, `ADR-0012`), `Hirose FH35C-45S-0.3SHW(50)` (`J4`), right-angle `JST SM02B-GHS-TB` (`J5`)
 - `Motherboard_LEDs_And_Passives` (33): `6× SK6812MINI-E` (`LED1`–`LED6`), `2× 22 µF 0805` audio bulk MLCCs (`C1`–`C2`), `17×` local IC bulk/bypass capacitors (`C3`–`C19`), and `8×` `0603` bias/CC/`POGO_DOCK_ID` resistors (`R1`–`R8`)
 
-## Fusion-to-Blender Import Hook
+## CAD-to-Blender Import Hook (`ADR-0014`)
 
-Drop exported Fusion 360 `.glb`, `.gltf`, `.usdz`, `.usd`, `.obj`, `.stl`, or `.step` component meshes named `<Exact_Blender_Object_Name>.<ext>` into `hardware/mcad/exports/terminal-v3/` (or pass `--fusion-dir <path>` and optional `--step-converter <cmd>`). `fusion_import_bridge.py` substitutes matching components automatically into their exact collections, relocates origin-centered CAD exports onto their assembly datums, and logs `fusion_import` vs `procedural` per part in `components_manifest.json`.
+Drop exported `build123d` or KiCad 10 `.glb`, `.gltf`, `.usdz`, `.usd`, `.obj`, `.stl`, or `.step` component meshes named `<Exact_Blender_Object_Name>.<ext>` into `hardware/mcad/exports/terminal-v3/` (or pass `--cad-dir <path>` and optional `--step-converter <cmd>`). `cad_import_bridge.py` substitutes matching components automatically into their exact collections, relocates origin-centered CAD exports onto their assembly datums, and logs `cad_import` vs `procedural` per part in `components_manifest.json`.
 
 ## Reproduce Locally (Blender 5.2.1 LTS)
 

@@ -452,9 +452,9 @@ def test_docked_system_envelope_coplanar_and_blowout():
     print(f"[PASS] test_docked_system_envelope_coplanar_and_blowout (78x107x50 mm, 0.00 mm step, {len(all_docked_objs)} parts, 0 overlaps)")
 
 
-def test_fusion_obj_override_bridge():
+def test_cad_obj_override_bridge():
     from build_owo_pad import build_owo_pad_scene
-    from fusion_import_bridge import apply_fusion_overrides
+    from cad_import_bridge import apply_cad_overrides
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     pad_scene = build_owo_pad_scene()
@@ -462,13 +462,13 @@ def test_fusion_obj_override_bridge():
     target_obj = bpy.data.objects[target_name]
     orig_loc = target_obj.location.copy()
 
-    with tempfile.TemporaryDirectory(dir=str(get_owo_temp_dir("test_runs")), prefix="fusion_bridge_") as tmp_dir:
+    with tempfile.TemporaryDirectory(dir=str(get_owo_temp_dir("test_runs")), prefix="cad_bridge_") as tmp_dir:
         tmp = Path(tmp_dir)
         # 1. Multi-body .obj test (proves multi-body join() does not crash with ReferenceError!)
         multi_obj = tmp / f"{target_name}.obj"
         multi_obj.write_text(
             "\n".join([
-                "# Multi-body Fusion 360 export (mm, Z-up)",
+                "# Multi-body CAD export (mm, Z-up)",
                 "o Body_Base",
                 "v -3.5 -3.5 0.0", "v 3.5 -3.5 0.0", "v 3.5 3.5 0.0", "v -3.5 3.5 0.0",
                 "v -3.5 -3.5 0.5", "v 3.5 -3.5 0.5", "v 3.5 3.5 0.5", "v -3.5 3.5 0.5",
@@ -480,7 +480,7 @@ def test_fusion_obj_override_bridge():
             ]) + "\n",
             encoding="utf-8",
         )
-        replaced = apply_fusion_overrides(pad_scene["objects"], exports_dir=tmp, source_unit_scale=0.001)
+        replaced = apply_cad_overrides(pad_scene["objects"], exports_dir=tmp, source_unit_scale=0.001)
         if target_name not in replaced:
             raise AssertionError(f"Expected {target_name} in replaced list, got {replaced}")
 
@@ -488,11 +488,11 @@ def test_fusion_obj_override_bridge():
         if len(updated.data.vertices) != 16:
             raise AssertionError(f"Expected 16 joined verts from 2-body .obj, got {len(updated.data.vertices)}")
         if (updated.location - orig_loc).length > 1e-6:
-            raise AssertionError("Local-origin Fusion override unexpectedly altered object location")
-        if len(updated.data.materials) == 0 or updated.get("geometry_source") != "fusion_override":
-            raise AssertionError("Fusion override lost material or geometry_source metadata")
+            raise AssertionError("Local-origin CAD override unexpectedly altered object location")
+        if len(updated.data.materials) == 0 or updated.get("geometry_source") != "cad_override":
+            raise AssertionError("CAD override lost material or geometry_source metadata")
 
-        # 2. World-space export mode zeros object location so world-space Fusion exports never double-translate
+        # 2. World-space export mode zeros object location so world-space CAD exports never double-translate
         multi_obj.unlink()
         ws_obj = tmp / "PAD_Shell_6061.obj"  # Also verifies mfg-prep/08 §3.1 alias resolution!
         ws_obj.write_text(
@@ -501,7 +501,7 @@ def test_fusion_obj_override_bridge():
             "f 1 4 3 2\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n",
             encoding="utf-8",
         )
-        replaced_ws = apply_fusion_overrides(
+        replaced_ws = apply_cad_overrides(
             pad_scene["objects"], exports_dir=tmp, source_unit_scale=0.001, world_space_export=True,
         )
         if "OwO_Pad_Aluminum_Top_Shell" not in replaced_ws:
@@ -509,22 +509,22 @@ def test_fusion_obj_override_bridge():
         shell = bpy.data.objects["OwO_Pad_Aluminum_Top_Shell"]
         bpy.context.view_layer.update()
         s_min, s_max = world_bbox_mm(shell)
-        assert_close(s_max[0] - s_min[0], 78.0, 0.05, "World-space Fusion shell width")
-        assert_close(s_min[1], -40.0, 0.05, "World-space Fusion shell Y min (no double-translation)")
+        assert_close(s_max[0] - s_min[0], 78.0, 0.05, "World-space CAD shell width")
+        assert_close(s_min[1], -40.0, 0.05, "World-space CAD shell Y min (no double-translation)")
 
         # 3. Negative test: .step override without `uv` must raise RuntimeError loudly (RULE-025)
         ws_obj.unlink()
         (tmp / f"{target_name}.step").write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
-        with mock.patch("fusion_import_bridge.shutil.which", return_value=None):
+        with mock.patch("cad_import_bridge.shutil.which", return_value=None):
             try:
-                apply_fusion_overrides(pad_scene["objects"], exports_dir=tmp)
+                apply_cad_overrides(pad_scene["objects"], exports_dir=tmp)
             except RuntimeError as exc:
                 if "uv" not in str(exc):
                     raise AssertionError(f"Expected helpful 'uv' error message, got: {exc}")
             else:
                 raise AssertionError("Expected RuntimeError when .step override present without uv")
 
-    print("[PASS] test_fusion_obj_override_bridge (multi-body .obj, §3.1 alias world-space, missing-uv error)")
+    print("[PASS] test_cad_obj_override_bridge (multi-body .obj, §3.1 alias world-space, missing-uv error)")
 
 
 def test_glb_and_manifest_exports():
@@ -563,7 +563,7 @@ def main():
         test_pad_assembled_zero_collisions,
         test_pad_blowouts_zero_overlap,
         test_docked_system_envelope_coplanar_and_blowout,
-        test_fusion_obj_override_bridge,
+        test_cad_obj_override_bridge,
         test_glb_and_manifest_exports,
     ]
     for fn in tests:

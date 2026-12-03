@@ -1,38 +1,43 @@
-# PCB & PCBA Submission Schemas (Fusion Electronics → PCBWay)
+# PCB & PCBA Submission Schemas (KiCad 10 `kicad-cli` → PCBWay)
 
-Reference for `01-pcb-pcba/` packaging of the **OwO Terminal `S1-Audio (V3)` Single Motherboard** (`70.0 × 48.0 × 1.6 mm`, `Z = 7.30–8.90 mm`) and **`OwO Pad` PCB** (`72.0 × 34.5 × 1.6 mm`, `Z = 7.30–8.90 mm`) — both 4-layer FR-4 `TG150+`, `1.6 mm`, `90 Ω` USB 2.0 diff pairs — plus the matching **`OwO Pad` `1.5 mm` 2-layer FR-4 switch plate**, all locked per **`ADR-0011`** to **Black & Gold PCB finish**: **Matte Black LPI solder mask + ENIG `2U"` immersion gold + White silkscreen** (with optional DRC-safe exposed-ENIG gold branding accents).
+Reference for `01-pcb-pcba/` packaging of the **OwO Terminal `S1-Audio (V3)` Single Motherboard** (`70.0 × 48.0 × 1.6 mm`, `Z = 7.30–8.90 mm`) and **`OwO Pad` PCB** (`72.0 × 34.5 × 1.6 mm`, `Z = 7.30–8.90 mm`) — both 4-layer FR-4 `TG150+`, `1.6 mm`, `90 Ω` USB 2.0 diff pairs — plus the matching **`OwO Pad` `1.5 mm` 2-layer FR-4 switch plate**, all authored in **KiCad 10** (`ADR-0014`) and locked per **`ADR-0011`** to **Black & Gold PCB finish**: **Matte Black LPI solder mask + ENIG `2U"` immersion gold + White silkscreen** (with optional DRC-safe exposed-ENIG gold branding accents).
 
 ## 1. Gerber (RS-274X) & Excellon Drill Layer Map
 
-Export **Gerber RS-274X** (embedded apertures, positive image on all layers — keep "Negative image" unchecked in Fusion Electronics CAM Processor). Set board origin `(0,0)` at the **bottom-left corner** of the outline so Gerbers, drills, and CPL share identical coordinates.
+Export **Gerber RS-274X** via `kicad-cli pcb export gerbers --use-drill-file-origin` (or a committed `.kicad_jobset` using Protel filename extensions, positive polarity on all layers, and board origin `(0,0)` at the **bottom-left corner** of `Edge.Cuts` so Gerbers, drills, and CPL share identical coordinates).
 
 Zip all layer files plus `FAB-NOTES.txt` into a single **flat** archive `owo-mobo-<rev>-gerbers.zip` (or `owo-pad-<rev>-gerbers.zip` — zero nested directories).
 
-| Layer | Required | PCBWay Extension | Fusion Electronics Source Layers |
+| Layer | Required | PCBWay Extension | KiCad 10 Source Layers |
 |---|:---:|---|---|
-| Top Copper (L1 — Signal/USB) | Yes | `.GTL` | `1 Top`, `17 Pads`, `18 Vias` |
-| Inner Layer 2 (L2 — Solid GND) | Yes | `.GL2` | `2 Route2`, `17 Pads`, `18 Vias` |
-| Inner Layer 3 (L3 — Power/Signal) | Yes | `.GL3` | `15 Route15`, `17 Pads`, `18 Vias` |
-| Bottom Copper (L4 — Signal/GND) | Yes | `.GBL` | `16 Bottom`, `17 Pads`, `18 Vias` |
-| Top Solder Mask | Yes | `.GTS` | `29 tStop` |
-| Bottom Solder Mask | Yes | `.GBS` | `30 bStop` |
-| Top Silkscreen | Yes | `.GTO` | `21 tPlace`, `25 tNames` |
-| Bottom Silkscreen | Yes | `.GBO` | `22 bPlace`, `26 bNames` |
-| Top Solder Paste (SMT Stencil) | Yes | `.GTP` | `31 tCream` |
-| Bottom Solder Paste | If bottom SMT | `.GBP` | `32 bCream` *(required on `OwO Pad` for dual-side `SK6812MINI-E` & bottom `CPG151101S11`)* |
-| Board Outline & Cutouts | Yes | `.GKO` (or `.GM1`) | `20 Dimension` **+** `46 Milling` *(USB-C shield slots + `3.5 × 2.9 mm` reverse-mount `SK6812MINI-E` cutouts)* |
-| Plated Drill (PTH) | Yes | `.DRL` or `.TXT` / `.XLN` | `44 Drills` (Excellon 2:4 / 2:5 or metric 3:3, leading zero suppression) |
-| Non-Plated Drill (NPTH) | If present | `*-NPTH.DRL` / `.TXT` | `45 Holes` *(keep copper-free to avoid PTH/NPTH EQs)* |
+| Top Copper (L1 — Signal/USB) | Yes | `.GTL` | `F.Cu` |
+| Inner Layer 2 (L2 — Solid GND) | Yes | `.GL2` | `In1.Cu` |
+| Inner Layer 3 (L3 — Power/Signal) | Yes | `.GL3` | `In2.Cu` |
+| Bottom Copper (L4 — Signal/GND) | Yes | `.GBL` | `B.Cu` |
+| Top Solder Mask | Yes | `.GTS` | `F.Mask` |
+| Bottom Solder Mask | Yes | `.GBS` | `B.Mask` |
+| Top Silkscreen | Yes | `.GTO` | `F.Silkscreen` |
+| Bottom Silkscreen | Yes | `.GBO` | `B.Silkscreen` |
+| Top Solder Paste (SMT Stencil) | Yes | `.GTP` | `F.Paste` |
+| Bottom Solder Paste | If bottom SMT | `.GBP` | `B.Paste` *(required on `OwO Pad` for dual-side `SK6812MINI-E` & bottom `CPG151101S11`)* |
+| Board Outline & Cutouts | Yes | `.GKO` (or `.GM1`) | `Edge.Cuts` *(outer outline + USB-C shield slots + `3.5 × 2.9 mm` reverse-mount `SK6812MINI-E` cutouts)* |
+| Plated Drill (PTH) | Yes | `.DRL` or `.TXT` / `.XLN` | `kicad-cli pcb export drill` (`*-PTH.drl`, Excellon mm, drill origin) |
+| Non-Plated Drill (NPTH) | If present | `*-NPTH.DRL` / `.TXT` | `kicad-cli pcb export drill` (`*-NPTH.drl`, keep copper-free to avoid PTH/NPTH EQs) |
 
-### Fusion Electronics CAM Export Sequence
+### KiCad 10 (`kicad-cli`) Headless Export Sequence
 
-1. Load official PCBWay DRC rules (`pcbway/PCBWay-Design-Rules` `.dru`) and resolve all errors.
-2. Verify all **`ADR-0011` P0 PCB rules** before CAM export:
+1. Run headless ERC & DRC against the locked PCBWay 4-layer `.kicad_dru` rules and confirm zero violations:
+   - `kicad-cli sch erc --exit-code-violations --severity-error <board>.kicad_sch`
+   - `kicad-cli pcb drc --exit-code-violations --severity-error <board>.kicad_pcb`
+2. Verify all **`ADR-0011` / `ADR-0012` P0 PCB rules** before CAM export:
    - **Terminal (`70.0 × 48.0 mm`):** `-X` **`9.5 × 23.0 mm`** 4-layer copper/GND keepout under `ESP32-S3-WROOM-1-N16R8` antenna; **`GPIO35–37` strictly `NC`**; `USB2514B-AEZC` strapped **`CFG_SEL[1:0] = 00`**, **`NON_REM[1:0] = 00`**, `10 kΩ` pull-ups on all 4 `OCS_N`; `CP2102N-A02-GQFN24R` with `33.0 kΩ / 49.9 kΩ` (or `22.1 kΩ / 47.5 kΩ`) `VBUS` divider and `VREGIN = VDD = 3V3_SYS` (`9.1 µF` nom unswitched VBUS `≤ 10 µF`); 3rd `TPS2553DBVR` soft-start feeding `2× 22 µF 10 V 0805` X5R MLCCs on `MAX98357AETE+T` (`0 Ω` `R_GAIN` → `6 dB`); right-angle `JST SM02B-GHS-TB` (`4.25 mm` mated H); `ADR-0012` 5-pin resistive `POGO_DOCK_ID` (`10 kΩ` pull-up + `10 kΩ / 100 nF` RC filter into `ESP32-S3` `GPIO5` ADC enabling Port 4 `TPS2553DBVR` via `POGO_DOCK_POWER_ENABLE` with `10 kΩ` pull-down); co-lowered 5-pin `Mill-Max 829-22-005-20-001101` (`Z_pogo = 10.17 mm` contact centerline / `11.44 mm` insulator top).
    - **OwO Pad (`72.0 × 34.5 mm`):** `GD25Q16ESIGR` **208-mil SOP-8** footprint (matching `Winbond W25Q128JVSIQ` — NOT 150-mil `ETIGR`); **`7×` dual-side `SK6812MINI-E`** (`3` bottom `+Z` per-key + `4` top `-Z` underglow); `GCT USB4105-GF-A` shifted to **`X = -27.5 mm`**; co-lowered 5-pin **`Mill-Max 399-10-105-10-008000`** flat gold target strip (`Z_pogo = 10.17 mm` contact centerline / `11.44 mm` insulator top, Pin 5 `POGO_DOCK_ID` tied to `GND` via `10 kΩ 0603` — NEVER `-009000`!).
-3. Open `Manufacturing` → **CAM Processor** → load `example_4_layer.cam`.
-4. Confirm RS-274X output, positive polarity on mask layers, `.GL2`/`.GL3` inner layers, `20 Dimension` + `46 Milling` combined into Profile (`.GKO`), and separate Excellon PTH/NPTH drill files.
-5. Upload the finished flat ZIP to PCBWay's Online Gerber Viewer to visually confirm outline, slots, drill alignment, `-X` antenna keepout, and silkscreen clearances.
+3. Run the committed PCBWay **KiCad Jobset** (`kicad-cli jobset run -f pcbway.kicad_jobset <board>.kicad_pro`) or direct CLI commands:
+   - `kicad-cli pcb export gerbers --layers "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Mask,B.Mask,F.Silkscreen,B.Silkscreen,F.Paste,B.Paste,Edge.Cuts" --use-drill-file-origin --no-x2 <board>.kicad_pcb` (rename to `.GTL`/`.GL2`/`.GL3`/`.GBL`/`.GTS`/`.GBS`/`.GTO`/`.GBO`/`.GTP`/`.GBP`/`.GKO` if Protel flag not set)
+   - `kicad-cli pcb export drill --format excellon --drill-origin plot --excellon-units mm --generate-map <board>.kicad_pcb`
+   - `kicad-cli pcb export pos --format csv --units mm --use-drill-file-origin --smd-only <board>.kicad_pcb`
+   - `kicad-cli pcb export step --subst-models --drill-origin <board>.kicad_pcb` (for closed-loop `build123d` / Blender BVH clash audit)
+4. Bundle Gerber/drill files + `FAB-NOTES.txt` flat into `*-gerbers.zip` and verify in KiCad `gerbview` and PCBWay's Online Gerber Viewer to confirm outline, slots, drill alignment, `-X` antenna keepout, and silkscreen clearances.
 
 ## 2. Fine-Pitch `FH35C-45S-0.3SHW(50)` & QFN/WSON Pre-Flight Checks
 
@@ -40,7 +45,7 @@ The `0.3 mm` pitch 45-pin `Hirose FH35C-45S-0.3SHW(50)` display FPC connector, `
 
 - **Surface finish:** Specify **ENIG (`2U"` gold)**; omit Lead-Free HASL to preserve pad coplanarity across the `0.3 mm` staggered pads and QFN/WSON thermal slugs.
 - **Solder mask web:** Verify solder mask sliver clearance meets PCBWay's minimum for matte-black LPI (`≥0.127 mm` / `5 mil` matte-black mask dam per `docs/mfg-prep/04-pcb-stackup-and-pcba-dfm.md` & `docs/research/pcb-routing-best-practices.md`) or use gang-opened mask window per Hirose datasheet recommended land pattern (`FH35C-45S-0.3SHW(50)`) and `0.40 mm`-pitch ICs (`RP2040`, `TS3USB221ARSER`) to avoid mask-bridge EQs.
-- **Stencil paste aperture (`.GTP`):** Confirm `tCream` stencil aperture matches Hirose's recommended reduction (80–90% area on staggered `0.3 mm` leads) and request a **`0.10 mm` (`4 mil`) electropolished laser-cut stencil** in `FAB-NOTES.txt`.
+- **Stencil paste aperture (`.GTP`):** Confirm `F.Paste` stencil aperture matches Hirose's recommended reduction (80–90% area on staggered `0.3 mm` leads) and request a **`0.10 mm` (`4 mil`) electropolished laser-cut stencil** in `FAB-NOTES.txt`.
 - **Thermal pad paste:** Window-pane (`50–70%` paste coverage) thermal center pads on `USB2514B-AEZC` (QFN-36), `CP2102N-A02-GQFN24R` (QFN-24), `MAX98357AETE+T` (TQFN-16), `LM27762DSSR` (12-WSON), and `RP2040` (QFN-56) to prevent solder voiding and part float.
 
 ## 3. Bill of Materials (BOM) Schema
@@ -63,7 +68,7 @@ Export `.xlsx` (preferred) or `.csv` directly into `01-pcb-pcba/` (`owo-mobo-<re
 
 ## 4. Pick-and-Place / Centroid (CPL) Schema
 
-Export from `Manufacturing` → **CAM Processor** → `Assembly` → **Pick and Place** with **Output Type = `CSV`** and **Include Headers** checked. Merge Top/Bottom into one `owo-mobo-<rev>-CPL.csv` (or `owo-pad-<rev>-CPL.csv`) with explicit `Layer` values. Omit THT-only (`Mill-Max 829`/`399`) and `DNP` rows.
+Export via `kicad-cli pcb export pos --format csv --units mm --use-drill-file-origin --smd-only --side both <board>.kicad_pcb` (normalized to the column headers below) into one `owo-mobo-<rev>-CPL.csv` (or `owo-pad-<rev>-CPL.csv`) with explicit `Layer` values (`Top` / `Bottom`). Omit THT-only (`Mill-Max 829`/`399`) and `DNP` rows.
 
 | Column Header | Format |
 |---|---|

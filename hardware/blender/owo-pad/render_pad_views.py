@@ -246,7 +246,13 @@ def _parse_cli_args():
     parser.add_argument("--height", type=int, default=720, help="Render height in pixels")
     parser.add_argument("--out-dir", default=str(REPO_ROOT / "docs" / "blender" / "owo-pad"), help="Output directory for PNG renders")
     parser.add_argument("--only", default=None, help="Comma-separated shot numbers to render (e.g. 1,3,5)")
-    parser.add_argument("--fusion-dir", default=None, help="Optional Fusion 360 export override directory")
+    parser.add_argument(
+        "--cad-dir",
+        "--fusion-dir",
+        dest="cad_dir",
+        default=None,
+        help="Optional build123d / KiCad export override directory",
+    )
     parser.add_argument("--export-assets", action="store_true", help="Export GLB files & components_manifest.json alongside renders")
     return parser.parse_args(argv)
 
@@ -259,7 +265,7 @@ def main():
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    docked = build_docked_system_scene(fusion_exports_dir=args.fusion_dir)
+    docked = build_docked_system_scene(cad_exports_dir=args.cad_dir)
     mats = docked["materials"]
 
     apply_docked_assembled(docked)

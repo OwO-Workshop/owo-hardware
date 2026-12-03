@@ -1,19 +1,20 @@
-# Fusion 360 Parametric Mechanical CAD & Tolerance Stackup Blueprint (`ADR-0010`)
+# Parametric Mechanical CAD (`build123d`) & Tolerance Stackup Blueprint (`ADR-0014` / `ADR-0011`)
 
-- **Document:** `06-fusion360-cad-and-tolerances.md` (Manufacturing Prep Track `06/10`)
-- **Hardware Baseline:** Locked [`ADR-0010`](../adr/0010-speakerless-s1-pure-02-slim-wedge.md) — Speakerless **`OwO Terminal S1`** (`78.0 × 58.0 × 47.0 mm`) + **`2×1` Smooth-Top `OwO Pad`** (`78.0 × 40.0 × 20.0 mm`) → **`78.0 × 98.0 × 47.0 mm`** docked monolith with coplanar **`Z = 4.5–6.7 mm`** RGB Light Bar
-- **Target Fabricator:** PCBWay Turnkey 3-Axis CNC (`6061-T6` Aluminum, `C36000` Brass, Smoky `PC`) + MJF `HP PA12` Early Fit Prototypes + Sheet Laser (`SPCC` Steel) + FR-4 PCB Fab
-- **Audience:** Mechanical Engineering (ME) peer review & Fusion 360 build execution for Issues **`#8`** (Terminal Enclosure CAD) and **`#11`** (`OwO Pad` CAD)
+- **Document:** `06-fusion360-cad-and-tolerances.md` (Manufacturing Prep Track `06/10` — filename retained for link stability; migrated to `build123d` per [`ADR-0014`](../adr/0014-foss-build123d-kicad-blender-hardware-toolchain.md))
+- **Toolchain (`ADR-0014`):** 100% FOSS **`build123d`** (`Apache-2.0`, OpenCASCADE `OCP` via `uv` in `hardware/pyproject.toml`) + automated **`cairosvg`** 2D CNC engineering `.pdf`s + optional **FreeCAD** viewer (zero Autodesk Fusion 360 / cloud lock-in).
+- **Hardware Baseline:** Mechanical tolerance methodology originally established under [`ADR-0010`](../adr/0010-speakerless-s1-pure-02-slim-wedge.md) and superseded on envelope/audio/5-pin dock by [`ADR-0011`](../adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md) (`OwO Terminal S1-Audio V3` `78.0 × 67.0 × 50.0 mm` + `2×1` `OwO Pad` `78.0 × 40.0 × 20.0 mm` → `78.0 × 107.0 × 50.0 mm`) and [`ADR-0012`](../adr/0012-5pin-resistive-pogo-dock-id.md) (5-pin direct-solder pogo dock `Z_pogo = 10.17 mm` contact centerline / `11.44 mm` insulator top).
+- **Target Fabricator:** PCBWay Turnkey 3-Axis CNC (`6061-T6` Aluminum, `C36000` Brass, Smoky `PC`) + MJF `HP PA12` Early Fit Prototypes + Sheet Laser (`1018` Steel) + FR-4 PCB Fab
+- **Audience:** Mechanical Engineering (ME) peer review & `build123d` execution for Issues **`#8`** (Terminal Enclosure CAD) and **`#11`** (`OwO Pad` CAD)
 
-> **Scope Delta vs. Legacy `cnc-mjf-specs.md`:** Per `ADR-0010`, all v1 speaker, passive radiator, sealed acoustic bulkhead, EPDM O-ring gland, and rear acoustic grille features are **eliminated**. Both CNC housings are open single-cavity 3-axis parts (`9.5 / 10` PCBWay CNC score, `~6–8 min/unit` zero-solder build).
+> **Historical Derivation Note (`ADR-0010` → `ADR-0011` / `ADR-0012` / `ADR-0014`):** Sections 1.4–3.3 preserve the original `ADR-0010` tolerance-stackup derivation math verbatim as engineering reference. Active v1 production dimensions (`78.0 × 67.0 × 50.0 mm` Terminal V3 with rear micro-dot speaker grille + factory-sealed `Same Sky CES-693118-34L200`, zero DIY acoustic chamber, zero O-rings, `Ø8.0 × 3.0 mm` captive N52 magnets behind `0.50 mm` Al skin + bolted `1018` steel keeper, `X = -27.5 mm` Pad USB-C, co-leveled `Z = 7.30–8.90 mm` Black & Gold PCBs, and 5-pin resistive `POGO_DOCK_ID` at `Z_pogo = 10.17 mm` contact centerline / `11.44 mm` insulator top with zero Hall sensor) are governed by [`ADR-0011`](../adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md), [`ADR-0012`](../adr/0012-5pin-resistive-pogo-dock-id.md), and [`ADR-0014`](../adr/0014-foss-build123d-kicad-blender-hardware-toolchain.md).
 
 ---
 
-## 1. Master Parametric Assembly Architecture (`.f3d` Tree & Global Parameters)
+## 1. Master Parametric Assembly Architecture (`build123d` Module Tree & Global Parameters)
 
 ### 1.1 Shared World Coordinate System (Single Source of Truth)
 
-Every `.f3d` part, derived sketch, PCB board outline, and 2D drawing datum inherits one locked right-handed Cartesian origin:
+Every `build123d` part module, KiCad 10 board outline (`Edge.Cuts`), 3D `.step` export, and 2D drawing datum inherits one locked right-handed Cartesian origin:
 
 | Axis | Origin (`0.00 mm`) | Positive Direction (`+`) | Mechanical Role |
 |---|---|---|---|
@@ -21,31 +22,29 @@ Every `.f3d` part, derived sketch, PCB board outline, and 2D drawing datum inher
 | **`Y`** | Flush Terminal-to-Pad dock seam (`Datum B`) | Rearward into `OwO Terminal S1` | Terminal `Y ∈ [0.0, +58.0 mm]`; Pad `Y ∈ [-40.0, 0.0 mm]` |
 | **`Z`** | Desk surface (`Z = 0.00 mm`) | Upward | Coplanar plinth `Z ∈ [0.0, 6.7 mm]`; Pad top `Z = 20.0 mm`; Terminal crown `Z = 47.0 mm` |
 
-### 1.2 Fusion 360 Assembly Hierarchy (`.f3d` Browser Tree)
+### 1.2 `build123d` Parametric Module & Assembly Hierarchy (`ADR-0014`)
 
-Use a **Top-Down Master Skeleton** (`OWO-V1-MASTER-SKEL.f3d`) inserted via `Insert Derive` (associative links) into each manufacturing part file so changing any global user parameter propagates cleanly across all 6 CNC parts, 2 laser-cut steel plates, 1 FR-4 switch plate, and both Fusion Electronics 3D PCBs without circular references.
+Use a **shared Python parameter/datum module** imported by every part builder so changing any global dimension propagates deterministically across all 6 CNC parts, 2 laser-cut steel keepers, 1 FR-4 switch plate, MJF prototype variants, and both KiCad 10 exported 3D PCBs (`kicad-cli pcb export step`) with zero circular references and clean Git diffs.
 
 ```text
-OWO-V1-TOP-ASM.f3d                          [Top-Level Docked Assembly — Inspection & Interference Check]
-├── 00_MASTER_SKELETON (Grounded, Derived)  [OWO-V1-MASTER-SKEL.f3d: Global Parameters + 6 Master Planes + YZ Profile]
-├── 01_OWO_TERMINAL_S1_ASM (Sub-Assembly)
-│   ├── OWO-S1-SHL-001                      [(1) S1 6061-T6 Alu Upper Shell — CNC]
-│   ├── OWO-S1-BAS-001                      [(2) S1 C36000 Brass Weighted Base w/ Internal Ballast — CNC]
-│   ├── OWO-S1-DIF-001                      [(3) S1 Smoky PC Diffuser Rim — CNC]
-│   ├── OWO-S1-MAG-001                      [(7a) Terminal Steel Magnet Backing Plate — 1.0 mm SPCC Laser]
-│   ├── OWO-S1-PCB-001 (Linked 3D PCB)      [Fusion Electronics ECAD Push/Pull: 70.0 × 48.0 × 1.6 mm Motherboard]
-│   └── 01_COTS_TERMINAL                    [BOE B024JMV-N50-6DP0, Cover Glass, VHB, 2× Ø6×3 N52, Silicone Foot, 8× M2.5 Torx]
-├── 02_OWO_PAD_2X1_ASM (Sub-Assembly, Jointed to Datum B at Y = 0.00 mm)
-│   ├── OWO-PAD-SHL-001                     [(4) OwO Pad 6061-T6 Alu Upper Shell — CNC]
-│   ├── OWO-PAD-BAS-001                     [(5) OwO Pad C36000 Brass Base — CNC]
-│   ├── OWO-PAD-DIF-001                     [(6) OwO Pad Smoky PC Diffuser Rim — CNC]
-│   ├── OWO-PAD-MAG-001                     [(7b) Pad Steel Magnet Backing Plate — 1.0 mm SPCC Laser]
-│   ├── OWO-PAD-PLT-001                     [(8) 1.5 mm Matte-Black FR-4 Switch Plate — PCB Fab]
-│   ├── OWO-PAD-PCB-001 (Linked 3D PCB)     [Fusion Electronics ECAD Push/Pull: 72.0 × 34.5 × 1.6 mm Hot-Swap PCB]
-│   └── 02_COTS_PAD                         [Poron Foam, 3× TTC Silent Bluish White V2, 3× XDA PBT, 2× Ø6×3 N52, Foot, 4× M2.0 Torx]
-└── 03_PROTOTYPE_MJF_CONFIGS                [Derived Bodies w/ +0.18 mm Mating Clearances & Brass Heat-Set Bosses]
-    ├── OWO-S1-SHL-MJF                      [HP PA12 Terminal Proto Shell (.3mf)]
-    └── OWO-PAD-SHL-MJF                     [HP PA12 Pad Proto Shell (.3mf)]
+hardware/mcad/
+├── owo-terminal/                           [Terminal V3 build123d Parametric Builder + Exports]
+│   ├── terminal_mcad_spec.py               [Canonical Global Parameters + Datums (Single Source of Truth)]
+│   ├── build_terminal_mcad.py              [Exports single-body .step + MJF .3mf/.stl + cairosvg 2D .pdf]
+│   ├── OWO-V3-SHL-001.step                 [(1) V3 6061-T6 Alu Upper Shell — CNC]
+│   ├── OWO-V3-BAS-001.step                 [(2) V3 C36000 Brass Weighted Base w/ Internal Ballast — CNC]
+│   ├── OWO-V3-DIF-001.step                 [(3) V3 Smoky PC Diffuser Rim — CNC]
+│   ├── OWO-V3-MAG-001.step                 [(7a) Terminal Steel Magnet Keeper — 1.0 mm 1018 Laser+Bend]
+│   └── linked KiCad 3D PCB (.step)         [kicad-cli pcb export step: 70.0 × 48.0 × 1.6 mm Motherboard]
+└── owo-pad/                                [OwO Pad 2×1 build123d Parametric Builder + Exports]
+    ├── pad_mcad_spec.py                    [Canonical Pad Parameters + Shared Coplanar Plinth Datums]
+    ├── build_pad_mcad.py                   [Exports single-body .step + MJF .3mf/.stl + cairosvg 2D .pdf]
+    ├── OWO-PAD-SHL-001.step                [(4) OwO Pad 6061-T6 Alu Upper Shell — CNC]
+    ├── OWO-PAD-BAS-001.step                [(5) OwO Pad C36000 Brass Base — CNC]
+    ├── OWO-PAD-DIF-001.step                [(6) OwO Pad Smoky PC Diffuser Rim — CNC]
+    ├── OWO-PAD-MAG-001.step                [(7b) Pad Steel Magnet Keeper — 1.0 mm 1018 Laser+Bend]
+    ├── OWO-PAD-PLT-001.step                [(8) 1.5 mm Matte-Black FR-4 Switch Plate — PCB Fab]
+    └── linked KiCad 3D PCB (.step)         [kicad-cli pcb export step: 72.0 × 34.5 × 1.6 mm Hot-Swap PCB]
 ```
 
 ### 1.3 Complete Custom & Linked Component Manifest
@@ -60,12 +59,12 @@ OWO-V1-TOP-ASM.f3d                          [Top-Level Docked Assembly — Inspe
 | **(6)** | `OWO-PAD-DIF-001` | `OwO Pad` Coplanar Diffuser Rim | Smoky-Grey `PC`, Fine-Frosted Matte (`#220`) | 3-Axis CNC | `76.8 × 38.8 × 2.2` (`Z=4.5–6.7`) |
 | **(7a/b)** | `OWO-S1/PAD-MAG-001` | `2×` Steel Magnet Backing Plates (U-Shunt) | `1.0 mm` `SPCC` / `AISI 1018` Steel, Bright Nickel/Zinc | Fiber Laser | `41.0 × 7.5 × 1.0` (center pogo relief) |
 | **(8)** | `OWO-PAD-PLT-001` | `OwO Pad` Switch Plate (Rear-Cleared) | `1.5 mm` Matte-Black FR-4, ENIG Perimeter Accents | PCB Fab | `71.6 × 24.4 × 1.5` (`Z=11.9–13.4`) |
-| **(9a)** | `OWO-S1-PCB-001` | Terminal Single Motherboard (Linked ECAD) | `1.6 mm` 4-Layer FR-4, Emerald Matte + ENIG | PCBWay SMT | `70.0 × 48.0 × 1.6` (`Z=7.3–8.9`) |
-| **(9b)** | `OWO-PAD-PCB-001` | `OwO Pad` Hot-Swap PCB (Linked ECAD) | `1.6 mm` 4-Layer FR-4, Emerald Matte + ENIG | PCBWay SMT | `72.0 × 34.5 × 1.6` (`Z=6.8–8.4`) |
+| **(9a)** | `OWO-S1-PCB-001` | Terminal Single Motherboard (Linked ECAD) | `1.6 mm` 4-Layer FR-4, Matte Black LPI + ENIG `2U"` | PCBWay SMT | `70.0 × 48.0 × 1.6` (`Z=7.3–8.9`) |
+| **(9b)** | `OWO-PAD-PCB-001` | `OwO Pad` Hot-Swap PCB (Linked ECAD) | `1.6 mm` 4-Layer FR-4, Matte Black LPI + ENIG `2U"` | PCBWay SMT | `72.0 × 34.5 × 1.6` (`Z=7.3–8.9`) |
 
-### 1.4 Master Parametric Table (`Modify → Change Parameters`)
+### 1.4 Master Parametric Table (`build123d` Spec Constants)
 
-All dimensions below live in `OWO-V1-MASTER-SKEL.f3d` and are marked **Favorite** (`★`) for one-click design updates.
+All baseline dimensions below live as typed Python constants in the `build123d` spec modules (updated to `ADR-0011` `78×67×50 mm` + `ADR-0012` 5-pin `Z_pogo = 10.17 mm` contact centerline / `11.44 mm` insulator top in active v1 builders).
 
 #### A. Primary User Parameters (Locked `ADR-0010` Inputs)
 
@@ -107,9 +106,9 @@ All dimensions below live in `OWO-V1-MASTER-SKEL.f3d` and are marked **Favorite*
 | `T_ANODIZE` | `0.015` | `mm` | Bilateral Type II anodize buildup allowance per face |
 | `CLR_MJF_DELTA` | `0.18` | `mm` | Extra mating clearance applied ONLY in `03_PROTOTYPE_MJF_CONFIGS` |
 
-#### B. Driven / Expression Parameters (Auto-Computed by Fusion 360)
+#### B. Driven / Expression Parameters (Auto-Computed in Python / `build123d`)
 
-| Parameter | Fusion 360 Expression | Nominal (`mm`) | Purpose |
+| Parameter | Python Expression | Nominal (`mm`) | Purpose |
 |---|---|---:|---|
 | `Z_BRASS_TOP` | `Z_FOOT + Z_BRASS` | `4.50` | Exact coplanar Brass-to-Diffuser seam plane |
 | `Z_DIFF_TOP` | `Z_BRASS_TOP + Z_DIFF` | `6.70` | Exact coplanar Diffuser-to-Shell mating plane (`Datum A`) |
@@ -127,11 +126,11 @@ All dimensions below live in `OWO-V1-MASTER-SKEL.f3d` and are marked **Favorite*
 | `GAP_MAG_TOTAL` | `Y_MAG_TERM_FRONT - Y_MAG_PAD_FRONT` | `1.10` | Exact pole-to-pole magnetic air gap when flush-docked (`0.45+0.20+0.45`) |
 | `D_POCKET_TIER1` | `T_GLASS + T_VHB + 0.03` | `0.83` | Outer glass ledge depth (`−0.03 mm` intentional micro-recess) |
 
-### 1.5 ECAD-MCAD Synchronization Rules (`Fusion Electronics ↔ Fusion 360`)
+### 1.5 ECAD-MCAD Synchronization Rules (`KiCad 10 ↔ build123d`)
 
-1. **Mechanical Owns Board Outlines & Keepouts:** Export PCB outline sketches (`70.0 × 48.0 mm`, `R1.4` corners, `4× Ø2.7 mm` mounting holes at `X = ±30.5, Y = 10.0 / 50.0 mm` for Terminal; `72.0 × 34.5 mm`, `R1.2` corners, `4× Ø2.3 mm` mounting holes at `X = ±33.0, Y = -33.2 / -13.0 mm` for Pad) **from `00_MASTER_SKELETON`** via `Create PCB → Derive from Sketch` → `Push to 2D PCB`.
+1. **Mechanical Owns Board Outlines & Keepouts:** Export PCB outline `.dxf` / coordinates (`70.0 × 48.0 mm`, `R1.4` corners, `4× Ø2.7 mm` mounting holes for Terminal; `72.0 × 34.5 mm`, `R1.2` corners, `4× Ø2.3 mm` mounting holes for Pad) **from `build123d` spec modules** into KiCad 10 `Edge.Cuts` and verify via unit tests (`pytest`).
 2. **Pinning Datums (Zero-Float Assembly):** On each PCB, specify **1 tight locating hole** (`Ø2.55 +0.05/−0.00 mm` on Terminal at `(-30.5, 10.0)`, `Ø2.05 +0.05/−0.00 mm` on Pad at `(-33.0, -13.0)`) mating to a stepped brass boss shoulder, plus `3×` standard clearance holes (`Ø2.70 mm` / `Ø2.30 mm`). This cuts PCB XY positional scatter from `±0.20 mm` down to **`±0.08 mm`** for exact USB-C and pogo alignment.
-3. **3D Interference Gate:** Run `Inspect → Interference` after every ECAD push. Mandatory clearance floors:
+3. **3D Interference Gate:** Export populated 3D PCB `.step` via `kicad-cli pcb export step --subst-models` and run automated OpenCASCADE `build123d` boolean intersection checks + Blender 5.2.1 LTS BVH collision sweeps (`cad_import_bridge.py`). Mandatory clearance floors:
    - Terminal SMT max height (`Z = 12.1 mm` @ `ESP32-S3` shield `8.9 + 3.2`) vs. lowest AMOLED backing wall (`Z = 20.56 mm` @ `3.2 mm` ramp wall): **`≥ +8.4 mm`** vertical clearance.
    - Terminal `ESP32-S3-WROOM-1` gold meander antenna (`X ≈ -30.8 mm`) faces the `-X` smoky PC Diffuser Rim (`Z = 4.5–6.7 mm`) with **zero aluminum wall crossing the antenna keepout plane** below `Z = 6.7 mm` and `≥ 3.5 mm` internal air clearance to the `-X` cavity wall.
    - `OwO Pad` `GCT USB4105` (`X = -26.0, Z = 10.0 mm`) clears left inner wall (`X = -37.0 mm`) by **`+6.53 mm`** and clears the `Y = -11.0 mm` rear-cleared FR-4 switch plate edge by **`+3.0 mm`**.
@@ -316,7 +315,7 @@ All RSS calculations assume standard CNC `3σ` Gaussian process capability (`Cpk
 
 ### 3.4 2D Engineering Drawing (`.pdf`) Callout Checklist for PCBWay
 
-Export one 2D PDF per CNC part from Fusion 360's Drawing workspace into its corresponding `hardware/releases/<rev>/pcbway/` folder. Every drawing must carry: **Part Number, Rev, Material Grade, Surface Finish, Third-Angle Projection, Units (`mm`), General Tolerance (`ISO 2768-m` metals / `ISO 2768-c` PC), and explicit boxed critical callouts below.**
+Generate one automated vector 2D PDF per CNC part using **`build123d` orthographic SVG projections + `cairosvg`** (optionally inspected in FreeCAD) into its corresponding `hardware/releases/<rev>/pcbway/` folder. Every drawing must carry: **Part Number, Rev, Material Grade, Surface Finish, Third-Angle Projection, Units (`mm`), General Tolerance (`ISO 2768-m` metals / `ISO 2768-c` PC), and explicit boxed critical callouts below.**
 
 #### Folder `02-cnc-aluminum-shell/` (`OWO-S1-SHL-001.pdf` & `OWO-PAD-SHL-001.pdf`)
 - [ ] **Datums:** `Datum A` = Bottom mating plane (`Z = 6.70 mm`, flatness **`0.03 mm`**); `Datum B` = Dock wall (`Y = 0.00 mm`, perpendicularity `0.05 mm | A`); `Datum C` = `X = 0.00 mm` symmetry centerplane.
@@ -335,7 +334,7 @@ Export one 2D PDF per CNC part from Fusion 360's Drawing workspace into its corr
   - `Pad`: `4× M2.0×0.4-6H ↧5.0 / Ø1.60 ↧7.0`.
   - Explicit note: **"Mask/plug all tapped holes prior to anodizing OR chase post-anodize to pass metric 6H Go/No-Go gauge."**
 - [ ] **Cosmetic & Anodize Rack Note:** Cross-hatch all exterior faces `CLASS-A COSMETIC: #120 GLASS BEAD BLAST + TYPE II MATTE BLACK ANODIZE. ZERO TOOL MARKS.` Call out **`RACK EXCLUSIVELY INSIDE INTERNAL BLIND THREADED BOSSES`**.
-- [ ] **Explicit Exclusion Note:** *"Per `ADR-0010`: NO acoustic chamber, NO O-ring groove, NO rear speaker grille."*
+- [ ] **Explicit Exclusion Note:** *"Per `ADR-0011`: NO DIY sealed acoustic chamber, NO shell O-ring groove (factory-sealed rear `Same Sky CES-693118-34L200` seats via `1.0 mm` Poron/EPDM gasket behind the rear micro-dot grille)."*
 
 #### Folder `03-cnc-weighted-base/` (`OWO-S1-BAS-001.pdf` & `OWO-PAD-BAS-001.pdf`)
 - [ ] **Datums:** `Datum A` = Top diffuser-seating ledge (`Z = 4.50 mm`, flatness **`0.025 mm`**); `Datum B` = Dock edge (`Y = 0.00 mm`).
@@ -360,15 +359,15 @@ Export one 2D PDF per CNC part from Fusion 360's Drawing workspace into its corr
 
 ---
 
-## 4. Fusion 360 Sub-Ticket Execution Sequence (`#8` & `#11`)
+## 4. `build123d` MCAD Sub-Ticket Execution Sequence (`#8` & `#11`)
 
-Broken into **6 reviewable milestones** so your ME friend can inspect native `.f3d` models and 2D PDFs at crisp sign-off gates before any metal is cut.
+Broken into **6 reviewable milestones** so your ME friend can inspect open `.step` models (in FreeCAD, SolidWorks, or any CAD viewer) and automated 2D PDFs at crisp sign-off gates before any metal is cut.
 
 | Milestone | Linked Issue(s) | Owner / Deliverable | Concrete Exit Gate & ME Friend Review Checklist |
 |---|---|---|---|
-| **M0 — Master Skeleton & ECAD Outlines** | `#8`, `#11`, `#7` | `OWO-V1-MASTER-SKEL.f3d` + pushed PCB outlines (`70×48` & `72×34.5 mm`) | Verify all Section 1.4 parameters regenerate cleanly when perturbing `W_BODY ±2 mm` and `SLOPE_DEG ±3°`. Lock EE/ME call on **`Z_POGO` (`14.80 mm` w/ riser vs. `11.44 mm` direct-solder)** and **AMOLED Path B two-tier pocket**. |
-| **M1 — `S1` Terminal 3-Part CNC Solid Models** | `#8` | `OWO-S1-SHL-001.f3d`, `OWO-S1-BAS-001.f3d`, `OWO-S1-DIF-001.f3d`, `OWO-S1-MAG-001.f3d` | Draft/undercut analysis in Fusion 360 proves **zero internal undercuts** along `-Z`, `35°`, `±Y`, `±X`. Verify `≥ 1.35 mm` solid wall behind `6×` flank ribs, `0.45 mm` captive magnet skin, and `R ≥ 2.0 mm` cavity fillets. |
-| **M2 — `OwO Pad` 4-Part Solid Models & Switch Stack** | `#11` | `OWO-PAD-SHL-001.f3d`, `OWO-PAD-BAS-001.f3d`, `OWO-PAD-DIF-001.f3d`, `OWO-PAD-MAG-001.f3d`, `OWO-PAD-PLT-001.f3d` | Verify `58.5 × 19.0 mm` key well clears XDA PBT keycaps through full `3.5 mm` `TTC Silent Bluish White V2` travel (`≥ 0.70 mm` clearance), rear-cleared FR-4 plate clears `USB4105`/`RP2040`/`Mill-Max 399`, and coplanar `Z = 4.5–6.7 mm` step = `0.00 mm`. |
-| **M3 — Full Top-Level Assembly & ECAD Clash Audit** | `#8`, `#11`, `#7` | `OWO-V1-TOP-ASM.f3d` (w/ linked 3D PCBAs + COTS) | `Inspect → Interference` returns **0 solid collisions** across Terminal + Pad docked pair. Confirm `+8.4 mm` motherboard-to-AMOLED clearance, `0.70 mm` nominal pogo compression, `FPC` bend radius `≥ 1.5 mm`, and `ESP32` RF window keepout. |
-| **M4 — MJF PA12 Fit-Check Prototype Build** | `#8`, `#11` | `05-mjf-prototype/` (`.3mf` shells + laser steel plates + SLA smoky PC rims) | Order `2×` MJF PA12 shells (`~$18` pair) + off-the-shelf `BOE` panel + `N52` magnets + `Mill-Max 829/399`. Bench-validate: (1) magnetic snap feel (`~1.5 kgf`), (2) `DRV5032` trigger threshold w/ steel shunt, (3) `FH35C` FPC fold length, (4) coplanar light-bar diffusion with `6× SK6812MINI-E`. |
-| **M5 — Production CNC Release Pack & 2D PDFs** | `#8`, `#11` | `hardware/releases/v1.0/pcbway/` (`02`, `03`, `04` `.step` + `.pdf` + quote manifest) | ME friend redlines & signs off all **6 CNC 2D PDFs** against Section 3.4 checklist (boxed critical dims, `M2.5`/`M2.0` thread chase notes, internal boss rack points, matte-frosted PC callout). Run PCBWay DFM quote and release qty 5–10 aluminum/brass pilot batch! |
+| **M0 — Parametric Spec & ECAD Outlines** | `#8`, `#11`, `#7` | `terminal_mcad_spec.py` / `pad_mcad_spec.py` + KiCad `Edge.Cuts` (`70×48` & `72×34.5 mm`) | Verify all Section 1.4 parameters regenerate cleanly under `uv run --directory hardware pytest` with `ADR-0011` + `ADR-0012` locks (`Z_pogo = 10.17 mm` contact centerline / `11.44 mm` insulator top, AMOLED Path B two-tier pocket). |
+| **M1 — Terminal `V3` 3-Part CNC Solid Models** | `#8` | `OWO-V3-SHL-001.step`, `OWO-V3-BAS-001.step`, `OWO-V3-DIF-001.step`, `OWO-V3-MAG-001.step` | Automated `build123d` unit tests + FreeCAD section cuts prove **zero internal undercuts** along `-Z`, `35°`, `±Y`, `±X`. Verify `≥ 1.35 mm` solid wall behind `6×` flank ribs, `0.50 mm` captive magnet skin, and `R ≥ 2.0 mm` cavity fillets. |
+| **M2 — `OwO Pad` 4-Part Solid Models & Switch Stack** | `#11` | `OWO-PAD-SHL-001.step`, `OWO-PAD-BAS-001.step`, `OWO-PAD-DIF-001.step`, `OWO-PAD-MAG-001.step`, `OWO-PAD-PLT-001.step` | Verify `59.0 × 19.6 mm` key well clears XDA PBT keycaps through full switch travel (`≥ 0.70 mm` clearance), rear-cleared FR-4 plate clears `USB4105`/`RP2040`/`Mill-Max 399`, and coplanar `Z = 4.5–6.7 mm` step = `0.00 mm`. |
+| **M3 — Full Top-Level Assembly & ECAD Clash Audit** | `#8`, `#11`, `#7` | Docked `.step` assembly (w/ `kicad-cli` exported 3D PCBAs + COTS) | OpenCASCADE `build123d` solid-volume intersection + Blender 5.2.1 LTS BVH sweep (`cad_import_bridge.py`) return **0 solid collisions** across Terminal + Pad docked pair. Confirm PCB clearance, `0.70 mm` nominal pogo compression, `FPC` bend radius `≥ 1.5 mm`, and `ESP32` RF window keepout. |
+| **M4 — MJF PA12 Fit-Check Prototype Build** | `#8`, `#11` | `05-mjf-prototype/` (`.3mf` shells + laser steel keepers + SLA smoky PC rims) | Order `2×` MJF PA12 shells (`~$18` pair) + off-the-shelf `BOE` panel + `N52` magnets + 5-pin `Mill-Max 829/399`. Bench-validate: (1) magnetic snap feel (`~1.5 kgf`), (2) `POGO_DOCK_ID` resistive ADC detection (`1.35–1.95 V`), (3) `FH35C` FPC fold length, (4) coplanar light-bar diffusion with `SK6812MINI-E`. |
+| **M5 — Production CNC Release Pack & 2D PDFs** | `#8`, `#11` | `hardware/releases/v1.0/pcbway/` (`02`, `03`, `04` `.step` + `cairosvg` `.pdf` + quote manifest) | ME friend redlines & signs off all **6 CNC 2D PDFs** against Section 3.4 checklist (boxed critical dims, `M2.5`/`M2.0` thread chase notes, internal boss rack points, matte-frosted PC callout). Run `validate_pcbway_package.py` (`GREEN`), PCBWay DFM quote, and release qty 5–10 aluminum/brass pilot batch! |

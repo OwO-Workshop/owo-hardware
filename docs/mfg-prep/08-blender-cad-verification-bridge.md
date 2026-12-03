@@ -1,28 +1,28 @@
-# 08 — Blender ↔ Fusion 360 Golden-Master Verification Bridge & Pre-Mfg Gate
+# 08 — Blender ↔ `build123d` / KiCad 10 Golden-Master Verification Bridge & Pre-Mfg Gate
 
-Practical handoff contract and pre-manufacturing visual/collision gate bridging our locked `ADR-0010` **OwO Terminal S1** (`78.0 × 58.0 × 47.0 mm`) + **`2×1` OwO Pad** (`78.0 × 40.0 × 20.0 mm`) Blender prototypes (`hardware/slim-wedges/s01-pure-02-slim/build_render.py`, `hardware/blowout/s01-final/build_blowout.py`) to parametric **Autodesk Fusion 360 + Fusion Electronics** CAD/ECAD and back through a headless **Blender 5.2.1 LTS (Cycles Metal GPU)** QC gate before paying PCBWay.
+Practical handoff contract and pre-manufacturing visual/collision gate bridging our locked `ADR-0011` / `ADR-0012` **OwO Terminal S1-Audio (`V3`)** (`78.0 × 67.0 × 50.0 mm`) + **`2×1` OwO Pad** (`78.0 × 40.0 × 20.0 mm`) Blender prototypes to programmatic **`build123d` (OpenCASCADE `OCP`) + KiCad 10 (`kicad-cli`)** CAD/ECAD per [`ADR-0014`](../adr/0014-foss-build123d-kicad-blender-hardware-toolchain.md) and back through a headless **Blender 5.2.1 LTS (Cycles Metal GPU)** QC gate (`cad_import_bridge.py`) before paying PCBWay.
 
 ---
 
 ## 1. Clear Boundary Rule — Authority Handover
 
 ```text
-PHASE A (COMPLETE)                  PHASE B (NEW MASTER)                 PHASE C (READ-ONLY GATE)
-Blender Python Mockups  ──datums──► Fusion 360 (.f3d / .fsch / .fbrd) ──.step──► Blender 5.2.1 LTS QC Rig
-(build_render.py,                   • Single geometric & ECAD truth              • ZERO geometry edits
- build_blowout.py)                  • Drives PCBWay CNC/PCBA quotes              • BVH collision + macro QC
- • Frozen as visual ref             • Owns all tolerances & DFM                  • 4K hero & 360° renders
+PHASE A (COMPLETE)                  PHASE B (NEW MASTER — ADR-0014)      PHASE C (READ-ONLY GATE)
+Blender Python Mockups  ──datums──► build123d (.py) + KiCad 10 (.kicad_*) ──.step──► Blender 5.2.1 LTS QC Rig
+(build_render.py,                   • Single geometric & ECAD truth                   • ZERO geometry edits
+ build_blowout.py)                  • Drives PCBWay CNC/PCBA quotes                   • BVH collision + macro QC
+ • Frozen as visual ref             • Owns all tolerances & DFM                       • 4K hero & 360° renders
 ```
 
 **Hard Rule (Non-Negotiable):**
-1. **Handover Instant:** The moment `hardware/cad/owo-s1-master.f3d` is created from the Section 2 datum contract, **Fusion 360 becomes the sole geometric master**. Blender permanently stops authoring geometry.
-2. **Read-Only QC Consumer:** From that point onward, Blender `5.2.1 LTS` ONLY ingests frozen Fusion exports (`.step` → `.glb`) to run automated BVH collision checks, datum-drift assertions, macro clearance inspections, and 4K launch renders.
-3. **Never Patch in Blender:** If the Blender QC gate catches a seam step, USB-C plug clash, pogo misalignment, or PCB interference, **never adjust vertices/transforms in Blender**. Fix the parametric feature in Fusion `.f3d` → re-export `.step` → re-run the headless gate until `PASS`.
-4. **Coordinate Frame Lock:** Configure Autodesk Fusion 360 to **`Z-up`** (`Preferences > General > Default modeling orientation = Z up`) so Fusion, Blender, and PCBWay 3-axis CNC share the exact right-handed frame (`1.000 mm` in Fusion = `0.001 m` in Blender; zero `90°` X-axis flip on round-trip).
+1. **Handover Instant:** The moment `build123d` parametric MCAD (`hardware/mcad/`) and KiCad 10 ECAD (`hardware/ecad/`) are generated from the canonical datum contract, **`build123d` + KiCad 10 become the sole geometric and electrical masters**. Blender permanently stops authoring manufacturing geometry.
+2. **Read-Only QC Consumer:** From that point onward, Blender `5.2.1 LTS` ONLY ingests frozen `build123d` and `kicad-cli` exports (`.step` → `.glb`, `.obj`, `.usd`, `.stl`) via `cad_import_bridge.py` to run automated BVH collision checks, datum-drift assertions, macro clearance inspections, and 4K launch renders.
+3. **Never Patch in Blender:** If the Blender QC gate catches a seam step, USB-C plug clash, pogo misalignment, or PCB interference, **never adjust vertices/transforms in Blender**. Fix the parametric feature in `build123d` (or footprint/placement in KiCad 10) → re-export `.step` → re-run the headless gate until `PASS`.
+4. **Coordinate Frame Lock:** `build123d`, `KiCad 10`, Blender `5.2.1 LTS`, and PCBWay 3-axis CNC all share the exact right-handed **`Z-up`** frame (`1.000 mm` in `build123d`/`KiCad` = `0.001 m` in Blender; zero `90°` X-axis flip on round-trip).
 
 ---
 
-## 2. Single-Source-of-Truth Datum Handoff (Blender `S1` → Fusion 360)
+## 2. Single-Source-of-Truth Datum Handoff (Blender Reference → `build123d` / KiCad 10)
 
 Extracted directly from `hardware/slim-wedges/s01-pure-02-slim/build_render.py` and `hardware/blowout/s01-final/build_blowout.py` and reconciled against `docs/adr/0010-speakerless-s1-pure-02-slim-wedge.md`.
 
@@ -54,7 +54,7 @@ Extracted directly from `hardware/slim-wedges/s01-pure-02-slim/build_render.py` 
 
 ### 2.3 Machine-Readable Parameter Contract (`s1_canonical_datums.json`)
 
-Store this JSON in `hardware/cad/s1_canonical_datums.json` when CAD starts. A single Fusion Python script (`FusionMCPSample` `execute_api_script`) seeds Fusion User Parameters from it, and the Blender QC script reads the exact same file to assert `≤ 0.10 mm` silhouette/datum drift.
+Store canonical parameters in Python (`hardware/mcad/*/spec.py`) and/or JSON (`s1_canonical_datums.json`). Both `build123d` solid generators and the Blender `cad_import_bridge.py` QC script read the exact same datums to assert `≤ 0.10 mm` silhouette/datum drift.
 
 ```json
 {
@@ -155,23 +155,22 @@ Store this JSON in `hardware/cad/s1_canonical_datums.json` when CAD starts. A si
 
 ---
 
-## 3. Pre-Manufacturing Reverse Loop (Fusion `.step` → Headless Blender QC Gate)
+## 3. Pre-Manufacturing Reverse Loop (`build123d` / KiCad `.step` → Headless Blender QC Gate)
 
 ### 3.1 Cleanest Zero-Friction Mac Mini Headless Import Path
 
-Verified against this Mac mini's installed environment:
-- **Installed:** `/Applications/Blender.app/Contents/MacOS/Blender` (**Blender `5.2.1 LTS`**, arm64 Metal GPU), `/opt/homebrew/bin/uv`, `/opt/homebrew/bin/python3`.
+Verified against this Mac mini's installed `ADR-0014` environment:
+- **Installed:** `/Applications/Blender.app/Contents/MacOS/Blender` (**Blender `5.2.1 LTS`**, arm64 Metal GPU), `/opt/homebrew/bin/uv` with `hardware/pyproject.toml` (**`build123d` + `cadquery-ocp-novtk` + `cairosvg` + `pytest`**), **KiCad 10** (`kicad-cli`), and optional **FreeCAD** (`/Applications/FreeCAD.app`).
 - **Built-in Blender `5.2.1 LTS` importers:** `io_scene_gltf2` (`.glb`/`.gltf`), native C++ `wm.usd_import` (`.usd`/`.usdz`), native C++ `wm.obj_import` (`.obj`), `io_scene_fbx` (`.fbx`), `wm.stl_import` (`.stl`).
-- **Not installed:** Native `.step` importer, FreeCAD, `OCP`/`cadquery`.
 
 | Path | How It Runs Headlessly on Mac Mini | Verdict |
 |---|---|---|
-| **Primary (Pre-Mfg Gate — `.step` → `.glb` via `cascadio`)** | Export **exact PCBWay `.step`** from Fusion 360 (with Fusion Electronics 3D PCB bodies pushed inside!) → run ephemeral `uv run --with cascadio --with trimesh step_to_glb.py revA.step "${OWO_TMP_DIR:-${TMPDIR:-/tmp}}/owo-terminal/qc/revA.glb"` (`tol_linear=0.01 mm`, `tol_angular=0.1 rad`, preserves XCAF part names & colors, scales `mm → m`) → `bpy.ops.import_scene.gltf(...)` in Blender `5.2.1 LTS`. | **RECOMMENDED GATE.** Audits the **exact `.step` bytes** uploaded to PCBWay (catches STEP face drops, unit bugs, and missing bodies), requires **zero FreeCAD install** (`cascadio` is a `~15 MB` arm64 OpenCASCADE wheel cached by `uv`), preserves 1-object-per-body hierarchy for BVH + PBR auto-binding. |
-| **WIP Fast Path (Direct Fusion `.usd` / `.obj`)** | In the same Fusion `ExportManager` script that writes `.step`, call `createUSDExportOptions()` (`.usdz`) or `createOBJExportOptions()` (`MeshRefinementHigh`) → native C++ `bpy.ops.wm.usd_import` / `bpy.ops.wm.obj_import` in Blender `5.2.1 LTS`. | **Zero extra installs** for rapid mid-CAD checks; still require the `.step → .glb` pass before releasing funds to PCBWay. |
-| **Avoid** | Commercial Blender STEPper addon (GUI/ABI fragile on Blender 5.2), full FreeCAD app (`~1.5 GB`), or merged `.stl` (loses body hierarchy & vertex normals). | **REJECT.** |
+| **Primary (Pre-Mfg Gate — `.step` → `.glb` via `cascadio` or `build123d`)** | Export **exact PCBWay `.step`** from `build123d` (`export_step`) and `kicad-cli pcb export step` → convert headlessly via `uv run --with cascadio --with trimesh` (`tol_linear=0.01 mm`, `tol_angular=0.1 rad`, preserves XCAF part names & colors, scales `mm → m`) → `cad_import_bridge.py` (`bpy.ops.import_scene.gltf(...)`) in Blender `5.2.1 LTS`. | **RECOMMENDED GATE.** Audits the **exact `.step` bytes** uploaded to PCBWay (catches STEP face drops, unit bugs, and missing bodies), requires zero GUI clicks, and preserves 1-object-per-body hierarchy for BVH + PBR auto-binding. |
+| **WIP Fast Path (Direct `build123d` `.glb` / `.obj` / `.stl`)** | Export `.glb` / `.obj` / `.stl` directly from the same `build123d` script that writes `.step` → native Blender `cad_import_bridge.py` import. | **Zero conversion step** for rapid mid-CAD checks; still require the `.step → .glb` pass before releasing funds to PCBWay. |
+| **Avoid** | Commercial Blender STEPper addon (GUI/ABI fragile on Blender 5.2), Autodesk Fusion cloud exports, or merged `.stl` (loses body hierarchy & vertex normals). | **REJECT.** |
 
-**Required Fusion Component Naming Convention** (enables 100% automatic PBR shader binding + BVH allow-listing without manual Blender clicking):
-- `TERM_Shell_6061`, `TERM_BrassBase_C360`, `TERM_Diffuser_PC`, `TERM_Foot_Silicone`, `TERM_PCB_Main`, `TERM_PCB_*` (3D ECAD components pushed via Fusion Electronics), `TERM_AMOLED_Bare`, `TERM_AMOLED_VHB`, `TERM_AMOLED_Glass`, `TERM_Pogo_829`, `TERM_Magnet_L/R`, `TERM_Screw_M25_*`
+**Required CAD Component Naming Convention** (enables 100% automatic PBR shader binding + BVH allow-listing in `cad_import_bridge.py` without manual Blender clicking):
+- `TERM_Shell_6061`, `TERM_BrassBase_C360`, `TERM_Diffuser_PC`, `TERM_Foot_Silicone`, `TERM_PCB_Main`, `TERM_PCB_*` (3D ECAD components exported via `kicad-cli pcb export step`), `TERM_AMOLED_Bare`, `TERM_AMOLED_VHB`, `TERM_AMOLED_Glass`, `TERM_Pogo_829`, `TERM_Magnet_L/R`, `TERM_Screw_M25_*`
 - `PAD_Shell_6061`, `PAD_BrassBase_C360`, `PAD_Diffuser_PC`, `PAD_Foot_Silicone`, `PAD_PCB_Main`, `PAD_PCB_*`, `PAD_Plate_FR4`, `PAD_Foam_Poron`, `PAD_Switch_*`, `PAD_Keycap_*`, `PAD_Target_399`, `PAD_Magnet_L/R`, `PAD_Screw_M2_*`
 
 ### 3.2 Automated Pre-Mfg Visual & BVH Audit Script (`scripts/qc/verify_step_gate.py`)
@@ -188,7 +187,7 @@ Reuses the exact `BVHTree.FromPolygons(...)` pattern already proven in `build_re
    - Overall Terminal bbox = `78.00 × 58.00 × 47.00 mm` (`|Δ| ≤ 0.10 mm`); Pad bbox = `78.00 × 40.00 × 20.00 mm` (`|Δ| ≤ 0.10 mm`).
    - Coplanar light bar check: `|Z_min(TERM_Diffuser) - Z_min(PAD_Diffuser)| ≤ 0.02 mm` (target `4.50`), `|Z_max(TERM_Diffuser) - Z_max(PAD_Diffuser)| ≤ 0.02 mm` (target `6.70`), and identical `1.00–4.50 mm` check on brass skirts.
 2. **All-Pairs Mechanical + 3D ECAD BVH Sweep:** Build a `BVHTree` per imported CAD/ECAD mesh body and test all pairs `(A, B)` **excluding only an explicit allow-list** of intentional contacts (screws-in-tapped-holes, compressed pogo-tip-to-target, switch-snapped-in-plate, glass-on-VHB, FPC-in-ZIF). Hard-fail (`exit 1`) on:
-   - Any 3D Fusion Electronics PCB component (`ESP32-S3`, `USB4105`, `FH35C`, `Kailh` hot-swap sockets, tall passives) intersecting `*_Shell_6061`, `*_BrassBase_C360`, `*_Diffuser_PC`, or `TERM_AMOLED_Bare`.
+   - Any 3D KiCad 10 PCB component (`ESP32-S3`, `USB4105`, `FH35C`, `Kailh` hot-swap sockets, tall passives) intersecting `*_Shell_6061`, `*_BrassBase_C360`, `*_Diffuser_PC`, or `TERM_AMOLED_Bare`.
    - Any clearance violation `< 0.50 mm` between Terminal PCB bottom (`Z = 7.30`) and stepped brass ballast (`Z = 6.20`), or Pad Kailh socket bottom (`Z = 4.95`) and brass pocket floor (`Z = 3.70`).
 3. **Ergonomic `MediumRightHand` Check:** Append `MediumRightHand` from `$OWO_TMP_DIR/owo-terminal/assets/medium_hand.blend` at `(0.0, -22.5, 0.0) mm` (exact `build_render.py` L2260–2410 routine) and assert `0` overlaps against `PAD_Shell_6061`, `TERM_Shell_6061`, and all `3×` `PAD_Keycap_*`, logging upright/slouched sightline JSON telemetry (`qc_report.json`).
 4. **Synthetic USB-C Plug Overmold Gauge Sweep:** Spawn worst-case `12.5 × 7.0 × 18.0 mm` (rounded stadium) USB-C plug hoods at `(-14.0, +58.0, 10.5)`, `(+14.0, +58.0, 10.5)`, and `(-26.0, 0.0, 10.0)` (detached Pad) and assert **`0` BVH overlaps** against aluminum shell chamfers, brass skirt, and diffuser rim.
@@ -209,7 +208,7 @@ Once Gates 1 & 2 return `PASS`, run the same script with `--mode hero` (auto-bin
   1. `hero_01_docked_34_4k.png` — Docked pair + 1:1 LEGO `3039`/`3069` scale reference (README / Wooting pitch hero)
   2. `hero_02_dark_desk_rgb_4k.png` — Low-key desk showcase highlighting coplanar teal→amber RGB light bar
   3. `hero_03_detached_rear_4k.png` — Unbroken CNC rear wall (`2×` USB-C only) + standalone OwO Pad
-  4. `hero_04_exploded_cad_4k.png` — True Fusion CAD + 3D ECAD PCB exploded view for gift-box insert & docs
+  4. `hero_04_exploded_cad_4k.png` — True `build123d` CAD + KiCad 10 3D ECAD PCB exploded view for gift-box insert & docs
 - **360° Turntable MP4 (`1920×1080`, `120` frames @ `30 fps`, `96` samples):** Orbit camera at `r = 260 mm, Z = 120 mm` looking at `(0, +9, +20) mm`, stitched headlessly via `ffmpeg -framerate 30 -i frame_%04d.png -c:v libx264 -pix_fmt yuv420p -crf 16 owo_s1_turntable_360.mp4`.
 
 ---
@@ -218,7 +217,7 @@ Once Gates 1 & 2 return `PASS`, run the same script with `--mode hero` (auto-bin
 
 Before submitting any CNC / PCBA order to PCBWay (`hardware/releases/<rev>/pcbway/`):
 
-- [ ] Fusion 360 `.f3d` built strictly from `s1_canonical_datums.json` (`Z-up` frame) with Fusion Electronics 3D PCBs pushed into the assembly.
-- [ ] Frozen `.step` converted headlessly via `cascadio` → `.glb` and audited by `verify_step_gate.py` (`exit 0`, zero unintended BVH overlaps, `≤ 0.10 mm` silhouette drift, `≤ 0.02 mm` coplanar plinth step).
+- [ ] `build123d` MCAD solids built strictly from canonical datums (`Z-up` frame) with KiCad 10 3D PCB `.step` exports (`kicad-cli pcb export step`) verified in the assembly.
+- [ ] Frozen `.step` converted headlessly via `cascadio` → `.glb` and audited by `cad_import_bridge.py` / `verify_step_gate.py` (`exit 0`, zero unintended BVH overlaps, `≤ 0.10 mm` silhouette drift, `≤ 0.02 mm` coplanar plinth step).
 - [ ] All 4 macro QC plates (`qc_01`–`qc_04`) visually verified by human reviewer.
 - [ ] 4K hero stills & 360° turntable generated directly from the **same frozen `.step`** archived in `hardware/releases/<rev>/`.

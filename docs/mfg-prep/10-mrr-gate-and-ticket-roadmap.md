@@ -1,10 +1,10 @@
 # OwO v1 — Manufacturing Readiness Review (MRR) Gate, Risk Register & Phased GitHub Ticket Roadmap
 
 - **Document:** `docs/mfg-prep/10-mrr-gate-and-ticket-roadmap.md`
-- **Status:** Draft Master Execution Plan — Ready for User Sign-Off
-- **Locked Baseline:** [`ADR-0010`](../adr/0010-speakerless-s1-pure-02-slim-wedge.md) (Speakerless `S1` Pure `02` Slim Cyberdeck Wedge `78.0 × 58.0 × 47.0 mm` + `2×1` Smooth-Top `OwO Pad` `78.0 × 40.0 × 20.0 mm` + Mandatory Coplanar `Z = 4.5–6.7 mm` RGB Light Bar), [`docs/SPEC.md`](../SPEC.md) (v2.0), [`hardware/BOM.md`](../../hardware/BOM.md)
+- **Status:** Active MRR Gate & Roadmap (Toolchain updated to 100% FOSS `build123d` + KiCad 10 + Blender 5.2.1 LTS per [`ADR-0014`](../adr/0014-foss-build123d-kicad-blender-hardware-toolchain.md))
+- **Locked Baseline:** [`ADR-0011`](../adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md) (`OwO Terminal S1-Audio V3` `78.0 × 67.0 × 50.0 mm` + `2×1` `OwO Pad` `78.0 × 40.0 × 20.0 mm` + Coplanar `Z = 4.5–6.7 mm` RGB Light Bar), [`ADR-0012`](../adr/0012-5pin-resistive-pogo-dock-id.md) (5-pin resistive `POGO_DOCK_ID`), [`ADR-0014`](../adr/0014-foss-build123d-kicad-blender-hardware-toolchain.md) (100% FOSS hardware toolchain), [`docs/SPEC.md`](../SPEC.md) (v2.2), [`hardware/BOM.md`](../../hardware/BOM.md)
 - **Parent Map:** GitHub Issue `#1` (`Wayfinder Map: OwO v1 (OwO Terminal + OwO Pad)`)
-- **Existing Active Issues Aligned:** `#6` (Fusion MCP Setup), `#7` (Terminal PCB), `#8` (Terminal CNC Enclosure), `#9` (Terminal Firmware), `#10` (Mini MCP & Web Configurator), `#11` (`OwO Pad` Full Stack)
+- **Existing Active Issues Aligned:** `#71` (FOSS Toolchain Bootstrap — supersedes `#6` Fusion MCP), `#7` (Terminal PCB), `#8` (Terminal CNC Enclosure), `#9` (Terminal Firmware), `#10` (Universal MCP & `OwO Studio`), `#11` (`OwO Pad` Full Stack)
 
 ---
 
@@ -12,7 +12,7 @@
 
 ```mermaid
 flowchart LR
-    G1["Gate 1: Toolchain & Bench Pre-Work\n(#6 Fusion MCP + Physical Sample Kit\n+ ADR-0010 Issue/Skill Sync)"]
+    G1["Gate 1: FOSS Toolchain & Bench Pre-Work\n(#71 build123d + KiCad 10 + Blender\n+ Physical Sample Kit)"]
     G2A["Gate 2A: ECAD\n(#7 Terminal 70x48 PCB\n#11 Pad 72x34.5 PCB)"]
     G2B["Gate 2B: MCAD\n(#8 Terminal S1 CNC\n#11 Pad 2x1 CNC + 2D PDFs)"]
     G2C["Gate 2C: Firmware & Host\n(#9 Waveshare Bring-Up\n#10 Web Config + Mini MCP)"]
@@ -30,19 +30,17 @@ flowchart LR
     G4 --> G5
 ```
 
-> **Critical Path Rule:** Gate 2C (`#9` Firmware + `#10` Web Configurator / Mini MCP) starts **immediately** once the Waveshare 2.41" dev board arrives in Gate 1—zero dependency on Fusion CAD/ECAD or PCB fabrication. Gate 4 EVT **never** buys CNC 6061 aluminum shells until Rev A PCBA + MJF PA12 nylon dry-fit + bench bring-up pass 100%, protecting ~$1,500+ of CNC tooling/machining budget.
+> **Critical Path Rule:** Gate 2C (`#9` Firmware + `#10` Web Configurator / Universal MCP) starts **immediately** once the Waveshare 2.41" dev board arrives in Gate 1—zero dependency on CAD/ECAD or PCB fabrication. Gate 4 EVT **never** buys CNC 6061 aluminum shells until Rev A PCBA + MJF PA12 nylon dry-fit + bench bring-up pass 100%, protecting ~$1,500+ of CNC tooling/machining budget.
 
 ---
 
 ### Gate 1 — Toolchain & Bench Pre-Work (Target: Days 1–7)
 
-**Objective:** Unlock automated Fusion 360 / Fusion Electronics workflows (`#6`), scrub stale pre-`ADR-0010` audio text from active tickets/packaging docs, and put **real physical critical-tolerance parts in hand** before freezing a single CNC pocket or FPC footprint.
+**Objective:** Bootstrap the 100% FOSS hardware toolchain (`#71` / `ADR-0014`: `build123d` + `cairosvg` via `uv`, KiCad 10 + `kicad-cli`, Blender 5.2.1 LTS, optional FreeCAD), retire Autodesk Fusion 360 / EAGLE completely, and put **real physical critical-tolerance parts in hand** before freezing a single CNC pocket or FPC footprint.
 
 #### 1.1 Toolchain & Repo Alignment
-1. **Complete `#6` (Human):** Install and verify Autodesk Fusion 360, Fusion Electronics workspace, `groundplane-studio/fusion-electronics-mcp`, `AutodeskFusion360/FusionMCPSample`, and load official `pcbway/PCBWay-Design-Rules` (`.dru`) into Fusion Electronics.
-2. **Pre-Gate Issue & Packaging Skill Hygiene (Agent / Charter):**
-   - Update open issues `#7`, `#8`, `#9`, `#11` to strip superseded pre-`ADR-0010` scope (`MAX98357A`, sealed acoustic chamber, O-ring, Foley audio) and lock `S1` (`78×58×47 mm`) + `2×1` Pad (`78×40×20 mm`) + coplanar `Z = 4.5–6.7 mm` Diffuser Rim + Port 4 `DRV5032` Magnetic Pogo Dock.
-   - Update `.claude/skills/pcbway-package/references/pcb-pcba-schemas.md` and `cnc-mjf-specs.md` (currently still citing `MAX98357A`, `470 µF`, and `150 cm³` acoustic chamber O-rings) so `FAB-NOTES.txt` and CNC drawing checklists reflect speakerless `ADR-0010`.
+1. **Complete `#71` (`ADR-0014`):** Bootstrap `hardware/pyproject.toml` + `hardware/uv.lock` (`build123d`, `cairosvg`, `pytest`), install KiCad 10 (`brew install --cask kicad`) and optional FreeCAD (`brew install --cask freecad`), verify `kicad-cli --version` and `build123d` on `arm64`, and update repo docs/skills/`cad_import_bridge.py` with zero Fusion/EAGLE MCP dependencies.
+2. **Pre-Gate Packaging Skill Hygiene:** Keep `.claude/skills/pcbway-package/` synced to `ADR-0011` / `ADR-0012` / `ADR-0014` (`KiCad 10` `kicad-cli` + `build123d` + Black & Gold ENIG `2U"` PCB finish + `Same Sky CES-693118` rear audio + 5-pin resistive `POGO_DOCK_ID`).
 
 #### 1.2 Mandatory Gate 1 Physical Bench Pre-Order Kit (~$165–$215)
 **Never freeze CNC bezel pockets, magnet wall thicknesses, or 0.3 mm FPC footprints from web tables alone.** Order these immediately:
@@ -58,9 +56,9 @@ flowchart LR
 | Hall Sensor Eval Sample | `TI DRV5032` (`DRV5032FA` / `FB` / `DU`, SOT-23-3) | 3 | 3 | Verify exact output polarity (active-LOW vs active-HIGH) and release hysteresis through aluminum + steel shim |
 
 **Gate 1 Exit Criteria:**
-- `#6` closed with confirmed Fusion 360 + Fusion Electronics MCP round-trip tool calls.
-- Caliper audit recorded for every Gate 1 sample part (glass chin offset, FPC exit/orientation, pogo stroke, magnet pull + `DRV5032` threshold).
-- Open tickets `#7`–`#11` and `pcbway-package` references synced to `ADR-0010`.
+- `#71` closed with verified `build123d` (`uv`), `KiCad 10` (`kicad-cli`), `Blender 5.2.1 LTS`, and `ADR-0014` landed on `main`.
+- Caliper audit recorded for every Gate 1 sample part (glass chin offset, FPC exit/orientation, pogo stroke, magnet pull).
+- `pcbway-package` references synced to `ADR-0011` / `ADR-0012` / `ADR-0014`.
 
 ---
 
@@ -70,14 +68,14 @@ Three independent tracks execute concurrently with clean interface contracts:
 
 | Track | Scope & Mapped Issues | Key Technical Deliverables |
 |---|---|---|
-| **2A — ECAD** | `#7` (`OwO Terminal` `70.0 × 48.0 mm` Single Motherboard)<br>`#11` (`OwO Pad` `72.0 × 34.5 mm` PCB + `1.5 mm` FR4 switch plate) | 4-layer FR-4 ENIG `.fsch`/`.fbrd`, modular sub-block sheets (USB Hub/IO, MCU, Display+Rails, RGB; Pad Dual-Source Mux, RP2040, Hot-Swap+RGB), 3D `.step` with accurate max-Z envelope (`≤11.5 mm` Terminal), Gerbers/BOM/CPL/Assembly PDFs/`FAB-NOTES.txt`. |
-| **2B — MCAD** | `#8` (`OwO Terminal S1` `78.0 × 58.0 × 47.0 mm`)<br>`#11` (`OwO Pad` `78.0 × 40.0 × 20.0 mm`) | Parametric Fusion 360 `.f3d` assemblies, `0.45–0.50 mm` captive blind magnet pockets + ferromagnetic steel backing plates, coplanar `Z = 4.5–6.7 mm` Diffuser Rims, `3.5 mm` exterior brass skirt + Terminal internal ballast, 6× CNC 2D PDF drawings, MJF `+0.15–0.20 mm` clearance `.3mf`/`.stl` meshes. |
-| **2C — Firmware & Host** | `#9` (`OwO Terminal` ESP-IDF firmware + `OwO Pad` QMK/Vial firmware)<br>`#10` (1-line Claude Mini-MCP + GitHub Pages Web Configurator) | `docs/PROTOCOL.md` (framed COBS Wire Protocol + optional `telemetry.state`), `RM690B0` 40 MHz dirty-rect 60 FPS TE-synced driver, RMT RGB (`≤200 mA` cap), Factory Wipe, `vial-qmk` Pad build w/ `50 ms` `USB_SRC_DET` soft re-enum, GitHub Pages WebSerial + `esptool-js` + self-hosted `vial-web` + embedded Three.js Real-Time 3D Digital Twin, and 1-line `claude mcp add` Mini MCP. |
+| **2A — ECAD** | `#7` (`OwO Terminal` `70.0 × 48.0 mm` Single Motherboard)<br>`#11` (`OwO Pad` `72.0 × 34.5 mm` PCB + `1.5 mm` FR4 switch plate) | 4-layer Black & Gold FR-4 ENIG KiCad 10 (`.kicad_pro`/`.kicad_sch`/`.kicad_pcb`), modular sub-block sheets, `kicad-cli` 3D `.step` with accurate max-Z envelope, Gerbers/BOM/CPL/Assembly PDFs/`FAB-NOTES.txt`. |
+| **2B — MCAD** | `#8` (`OwO Terminal V3` `78.0 × 67.0 × 50.0 mm`)<br>`#11` (`OwO Pad` `78.0 × 40.0 × 20.0 mm`) | Parametric `build123d` Python builders exporting single-body `.step` solids, `0.50 mm` captive blind magnet pockets + bolted `1018` steel L-flange keepers, coplanar `Z = 4.5–6.7 mm` Diffuser Rims, `3.5 mm` exterior brass skirt + Terminal internal ballast, 6× automated `cairosvg` CNC 2D PDF drawings, MJF `+0.15–0.20 mm` clearance `.3mf`/`.stl` meshes. |
+| **2C — Firmware & Host** | `#9` (`OwO Terminal` ESP-IDF firmware + `OwO Pad` QMK/Vial firmware)<br>`#10` (Universal MCP + `OwO Studio` Web Configurator) | `docs/PROTOCOL.md` (framed COBS Wire Protocol + optional `telemetry.state`), `RM690B0` 40 MHz dirty-rect 60 FPS TE-synced driver, RMT RGB (`≤200 mA` cap), Factory Wipe, `vial-qmk` Pad build w/ `50 ms` `USB_SRC_DET` soft re-enum, GitHub Pages WebSerial + `esptool-js` + self-hosted `vial-web` + embedded Three.js Real-Time 3D Digital Twin, and universal stdio MCP. |
 
 **Gate 2 Exit Criteria:**
-- Both `.fbrd` layouts pass ERC/DRC `0` errors and export clean 3D `.step` models into Fusion 360 MCAD.
-- Both CNC `.f3d` assemblies pass Interference Analysis (`0` collisions) with complete 2D drawings.
-- `#9` + `#10` demo runs end-to-end on the Waveshare 2.41" dev board (avatar states, status cards, RGB cap, Factory Wipe, Claude Mini-MCP live tool calls).
+- Both `.kicad_pcb` layouts pass headless `kicad-cli` ERC/DRC (`0` errors) and export clean 3D `.step` models into `build123d` / Blender verification.
+- Both `build123d` CNC assemblies pass OpenCASCADE + Blender BVH interference checks (`0` collisions) with complete automated 2D drawings.
+- `#9` + `#10` demo runs end-to-end on the Waveshare 2.41" dev board (avatar states, status cards, RGB cap, Factory Wipe, MCP live tool calls).
 
 ---
 
@@ -86,8 +84,8 @@ Three independent tracks execute concurrently with clean interface contracts:
 **Hard Rule:** Zero PCBWay orders are placed until **every box below is marked PASS** (or an explicit engineering waiver is logged in `FAB-NOTES.txt` / drawing notes).
 
 #### 3A. ECAD Sign-Off Checklist (Both Boards: Terminal `#7` & Pad `#11`)
-- [ ] **ERC Clean:** `0` errors in Fusion Electronics ERC; all `NC` pins on `FH35C` (`TE1`, `SWIRE`, `D2–D7`, MIPI `D0P/N`, `CLKP/N`, `MTP`) explicitly flagged; zero floating `EN`/`RESET` inputs.
-- [ ] **PCBWay 4-Layer DRC Clean:** `0` errors against `pcbway/PCBWay-Design-Rules` (`.dru`); `1.6 mm` FR-4 TG150+, `ENIG (2U" gold)`, matte-black soldermask, white silkscreen, L1 (Signal/USB) / L2 (Solid unbroken GND) / L3 (Power) / L4 (Signal/GND).
+- [ ] **ERC Clean:** `0` errors in headless `kicad-cli sch erc --exit-code-violations`; all `NC` pins on `FH35C` (`TE1`, `SWIRE`, `D2–D7`, MIPI `D0P/N`, `CLKP/N`, `MTP`) explicitly flagged; zero floating `EN`/`RESET` inputs.
+- [ ] **PCBWay 4-Layer DRC Clean:** `0` errors in headless `kicad-cli pcb drc --exit-code-violations` against locked PCBWay 4-layer `.kicad_dru`; `1.6 mm` FR-4 TG150+, `ENIG (2U" gold)`, matte-black soldermask, white silkscreen, `F.Cu` (Signal/USB) / `In1.Cu` (Solid unbroken GND) / `In2.Cu` (Power) / `B.Cu` (Signal/GND).
 - [ ] **`90 Ω ±10%` USB 2.0 Differential Pairs:** Length-matched (`< 0.5 mm` intra-pair skew) on L1 over unbroken L2 GND with zero plane splits underneath:
   - Terminal: Upstream USB-C → `USB2514B` → Port 1 rear USB-C, Port 2 `ESP32-S3` (`GPIO19/20`), Port 3 `CP2102N`, Port 4 `Mill-Max 829` (`D-/D+`).
   - Pad: Rear USB-C & `Mill-Max 399` → `TS3USB221ARSER` → `RP2040` (`27 Ω` series resistors).
@@ -115,9 +113,9 @@ Three independent tracks execute concurrently with clean interface contracts:
   - Active QSPI flash `GD25Q16ETIGR` (NOT EOL `W25Q16JV`); `RP2040` `12.000 MHz` crystal + `1 kΩ` series damping; internal `BOOTSEL` + `GND` bench pads marked `DNP`.
 - [ ] **Gerber & Assembly Hygiene:** Visually inspected flat Gerber ZIPs in **PCBWay Online Gerber Viewer** (`SK6812MINI-E` reverse-mount cutouts + USB-C shield slots on `.GKO`; zero silkscreen over pads; Pin-1 markers + `DNP` cross-hatching on `Assembly-Top/Bottom.pdf`).
 
-#### 3B. MCAD Sign-Off Checklist (You + ME Friend `.f3d` Review)
-- [ ] **Zero Collisions:** Fusion 360 **Interference Analysis = `0` hits** on full docked assembly (`Terminal S1` + `OwO Pad` + PCBs + 3D ICs + `FH35C` + `B024JMV` + `Mill-Max 829/399` + magnets + fasteners + switches + XDA keycaps).
-- [ ] **ME Friend `.f3d` DFM Audit:**
+#### 3B. MCAD Sign-Off Checklist (You + ME Friend `.step` / FreeCAD Review)
+- [ ] **Zero Collisions:** OpenCASCADE (`build123d`) + Blender 5.2.1 LTS BVH (`cad_import_bridge.py`) **Interference Analysis = `0` hits** on full docked assembly (`Terminal V3` + `OwO Pad` + `kicad-cli` 3D PCBs + `FH35C` + `B024JMV` + 5-pin `Mill-Max 829/399` + magnets + fasteners + switches + XDA keycaps).
+- [ ] **ME Friend `.step` DFM Audit (FreeCAD / Any STEP Viewer):**
   - Wall thickness `≥ 2.5 mm` nominal (`≥ 1.5 mm` local reliefs), standard 3-axis endmill corner radii (`R ≥ 1.5–2.0 mm`, `L/D ≤ 4`), zero blind undercuts, clean `35.0°` sine-plate setup for AMOLED pocket (`52.16 × 39.32 × 0.65 mm`), `6×` flank ribs (`1.15 × 1.65 mm`, `L/D < 1.2`).
   - Terminal PCB SMT max height `Z ≤ 11.5 mm` vs. lowest AMOLED backing wall `Z = 20.56 mm` → confirmed **`+9.06 mm`** clearance + gentle `≥ 1.0–1.5 mm` static FPC bend radius.
 - [ ] **Captive Magnet Pockets & Steel Backing Plates:**
@@ -128,7 +126,7 @@ Three independent tracks execute concurrently with clean interface contracts:
   - Confirm Terminal internal brass ballast stays strictly inside the base cavity (`> Z = 4.5 mm`) with `≥ 1.5 mm` clearance under PCB bottom features.
 - [ ] **USB-C Recess & Overmold Boot Clearance:** Rear USB-C pockets (`X = ±14.0 mm, Z = 10.5 mm` Terminal; `X = -26.0 mm, Z = 10.0 mm` Pad) provide `≥ 13.0 × 7.5 mm` outer boot counterbore, `≤ 1.2 mm` wall setback to receptacle tongue face, and `+2.0 mm` solid aluminum bridge above `Z = 6.7 mm` Diffuser Rim.
 - [ ] **6× 2D Engineering Drawings (`.pdf`) Complete:** Terminal Shell, Terminal Weighted Base, Terminal Diffuser Rim, Pad Shell, Pad Weighted Base, Pad Diffuser Rim — each with ISO 2768-m (metal) / ISO 2768-c (PC), boxed `±0.05 mm` critical dimensions, explicit `M2`/`M2.5`/`M3` tapped thread callouts (`"Mask/plug prior to anodize OR chase post-anodize"`), `#120–#150` glass-bead blast + Type II matte-black anodize, `C36000` brass matte clear lacquer, internal anodize rack points, and `CLASS-A COSMETIC` callouts.
-- [ ] **Phase C Blender `.step` Visual Check:** Frozen Fusion `.step` solids imported into Blender Cycles confirm visual parity with locked `#21` renders before cutting metal.
+- [ ] **Phase C Blender `.step` Visual Check:** Frozen `build123d` + `kicad-cli` `.step` solids imported into Blender Cycles via `cad_import_bridge.py` confirm visual parity with locked renders before cutting metal.
 
 #### 3C. Packaging Sign-Off (`validate_pcbway_package.py`)
 - [ ] Both `hardware/releases/v1-revA-terminal/pcbway/` and `hardware/releases/v1-revA-pad/pcbway/` pass:
@@ -175,7 +173,7 @@ Three independent tracks execute concurrently with clean interface contracts:
 
 ### Gate 5 — DVT / Gift Production Order & Assembly (Target: Weeks 8–11)
 
-1. **Rev A → Rev B ECO Freeze:** Apply EVT errata to `.fsch`/`.fbrd`/`.f3d`/2D drawings; re-run DRC, Interference Analysis, and `validate_pcbway_package.py` (`GREEN`).
+1. **Rev A → Rev B ECO Freeze:** Apply EVT errata to KiCad 10 (`.kicad_sch`/`.kicad_pcb`), `build123d` `.py` scripts, and 2D `.pdf` drawings; re-run `kicad-cli` ERC/DRC, BVH Interference Analysis, and `validate_pcbway_package.py` (`GREEN`).
 2. **Production Order Sizing (10–15 Unit Gift Batch):**
    - **PCBA Rev B:** Order `15×` Terminal + `15×` Pad PCBA (includes 2–3 spares for yield/bench units).
    - **Bare AMOLED Panels:** Order **`+20%` spares** (`18–20×` `B024JMV-N50-6DP0`) from **one single fab lot** to guarantee uniform color temperature and brightness across all gifts.
@@ -209,7 +207,7 @@ Existing Wayfinder Map `#1` has 6 open parent/execution tickets (`#6`–`#11`). 
 
 | Existing Issue | Current Status & Labels | Required Pre-Execution Update |
 |---|---|---|
-| `#6` Fusion 360 & Fusion Electronics MCP Setup | `OPEN` (`ready-for-human`, `wayfinder:task`) | **Keep as-is** (Gate 1 human blocker for ECAD/MCAD automation). |
+| `#6` Fusion 360 & Fusion Electronics MCP Setup | `CLOSED / SUPERSEDED` | **Superseded by `#71` (`ADR-0014`)** — 100% FOSS `build123d` + KiCad 10 + Blender 5.2.1 LTS toolchain; Autodesk Fusion 360 / EAGLE permanently retired. |
 | `#7` Terminal Single Motherboard Schematic & PCB | `OPEN` (`needs-triage`, `wayfinder:task`) | Strip `MAX98357A`/speaker header; lock `ADR-0010` `70.0 × 48.0 mm`, Port 4 `Mill-Max 829` + `DRV5032`, `6× SK6812MINI-E`. Promote to parent tracking issue for `T-03`, `T-04`. |
 | `#8` Terminal CNC Enclosure + Weighted Base | `OPEN` (`needs-triage`, `wayfinder:task`) | Strip acoustic chamber/O-ring/grille; lock `S1` `78.0 × 58.0 × 47.0 mm`, `6×` flank ribs, coplanar `Z = 4.5–6.7 mm` Diffuser Rim, captive magnet pockets. Promote to parent tracking issue for `T-05`. |
 | `#9` Terminal Firmware & Wire Protocol | `OPEN` (`needs-triage`, `wayfinder:task`) | Strip `MAX98357A`/Foley audio from title & body; lock speakerless `RM690B0` 60 FPS dirty-rect QSPI + RMT RGB (`≤200 mA`) + Wire Protocol + Factory Wipe. Promote to parent for `T-07`, `T-08`. |
@@ -226,18 +224,18 @@ All labels strictly follow [`docs/agents/triage-labels.md`](../agents/triage-lab
 |---|---|---|---|---|---|---|---|
 | **T-01** | G1 | `[Task] Sync #7-#11 & pcbway-package references to locked speakerless ADR-0010` | `#1` | `ready-for-agent`, `wayfinder:task` | — | **Agent** | `#7`–`#11` bodies and `.claude/skills/pcbway-package/references/*.md` have zero legacy audio/O-ring text. |
 | **T-02** | G1 | `[Task] Order Gate 1 physical bench sample kit & record caliper/FPC/magnet audit` | `#1` | `ready-for-human`, `wayfinder:task` | — | **Human** | Waveshare dev board, 2× bare `B024JMV`, `FH35C`, `Mill-Max 829/399`, N52+shims, `DRV5032`, TTC switches measured & logged; `FH35C` Pin-1 orientation physically confirmed. |
-| **T-03** | G2A | `[Task] Design OwO Terminal S1 schematic in Fusion Electronics (70x48mm, speakerless ADR-0010)` | `#7` | `ready-for-agent`, `wayfinder:task` | `#6`, `T-01`, `T-02` | **Agent** | 4-sheet modular `.fsch` (`USB2514B`, `ESP32-S3`, `CP2102N` w/ `VBUS` divider, `LM27762`+`TPS7A2033`+`FH35C`, `DRV5032` polarity verified, `SN74LV1T34`+6× `SK6812MINI-E`) passes `0` ERC errors. |
-| **T-04** | G2A | `[Task] Route OwO Terminal S1 4-layer ENIG PCB (70x48mm) & export Rev A PCBWay pack` | `#7` | `ready-for-agent`, `wayfinder:task` | `T-03` | **Agent** | `.fbrd` passes PCBWay `.dru` `0` DRC errors, `90 Ω` diff pairs on L1/L2, `GPIO26–37` clear, `-X` antenna keepout, `01-pcb-pcba/` passes `validate_pcbway_package.py --pcb-only`. |
-| **T-05** | G2B | `[Task] Model OwO Terminal S1 CNC shell, Weighted Base & Diffuser Rim in Fusion 360 + 2D PDFs` | `#8` | `ready-for-agent`, `wayfinder:task` | `#6`, `T-01`, `T-02`, `T-04` | **Agent** | Parametric `78×58×47 mm` `.f3d` (`+9.06 mm` PCB clearance, `0.50 mm` captive magnet pockets + steel shims, `Z = 4.5–6.7 mm` Diffuser Rim, USB-C boot reliefs), `0` interference, 3× `.step` + 3× 2D `.pdf` + MJF `.3mf`. |
-| **T-06** | G2A/B | `[Task] Design OwO Pad 2x1 4-layer PCB (72x34.5mm), FR4 switch plate & CNC enclosure + 2D PDFs` | `#11` | `ready-for-agent`, `wayfinder:task` | `#6`, `T-01`, `T-02`, `T-05` | **Agent** | `RP2040`+`GD25Q16ETIGR`+`TPS2116`+`TS3USB221A` `.fsch`/`.fbrd` (`0` ERC/DRC), `1.5 mm` FR4 plate, `78×40×20 mm` CNC `.f3d` mated flush to Terminal `S1` (`0` interference, coplanar `Z = 4.5–6.7 mm`), full `01`–`05` pack. |
+| **T-03** | G2A | `[Task] Design OwO Terminal V3 schematic in KiCad 10 (70x48mm, ADR-0011 + ADR-0012)` | `#7` | `ready-for-agent`, `wayfinder:task` | `#71`, `T-01`, `T-02` | **Agent** | Modular `.kicad_sch` (`USB2514B`, `ESP32-S3`, `CP2102N` w/ `VBUS` divider, `LM27762`+`TPS7A2033`+`FH35C`, `MAX98357A` rear audio, 5-pin resistive `POGO_DOCK_ID`, `SN74LV1T34`+6× `SK6812MINI-E`) passes `0` `kicad-cli` ERC errors. |
+| **T-04** | G2A | `[Task] Route OwO Terminal V3 4-layer Black & Gold ENIG PCB (70x48mm) in KiCad 10 & export Rev A pack` | `#7` | `ready-for-agent`, `wayfinder:task` | `T-03` | **Agent** | `.kicad_pcb` passes PCBWay `.kicad_dru` `0` `kicad-cli` DRC errors, `90 Ω` diff pairs on `F.Cu`/`In1.Cu`, `GPIO35–37` clear, `-X` antenna keepout, `01-pcb-pcba/` passes `validate_pcbway_package.py --pcb-only`. |
+| **T-05** | G2B | `[Task] Model OwO Terminal V3 CNC shell, Weighted Base & Diffuser Rim in build123d + 2D PDFs` | `#8` | `ready-for-agent`, `wayfinder:task` | `#71`, `T-01`, `T-02`, `T-04` | **Agent** | Parametric `78×67×50 mm` `build123d` `.py` (`0.50 mm` captive magnet pockets + bolted `1018` steel keeper, rear micro-dot speaker grille, `Z = 4.5–6.7 mm` Diffuser Rim, USB-C boot reliefs), `0` interference, 3× `.step` + 3× `cairosvg` 2D `.pdf` + MJF `.3mf`. |
+| **T-06** | G2A/B | `[Task] Design OwO Pad 2x1 4-layer KiCad 10 PCB (72x34.5mm), FR4 switch plate & build123d CNC enclosure + 2D PDFs` | `#11` | `ready-for-agent`, `wayfinder:task` | `#71`, `T-01`, `T-02`, `T-05` | **Agent** | `RP2040`+`GD25Q16ESIGR`+`TPS2116`+`TS3USB221A` `.kicad_sch`/`.kicad_pcb` (`0` `kicad-cli` ERC/DRC), `1.5 mm` Black & Gold FR4 plate, `78×40×20 mm` `build123d` CNC mated flush to Terminal `V3` (`0` interference, coplanar `Z = 4.5–6.7 mm`), full `01`–`05` pack. |
 | **T-07** | G2C | `[Task] Finalize docs/PROTOCOL.md & bring up ESP32-S3 RM690B0 60 FPS QSPI + RGB firmware on Waveshare` | `#9` | `ready-for-agent`, `wayfinder:task` | `T-01`, `T-02` | **Agent** | `docs/PROTOCOL.md` locked (COBS framing); ESP-IDF firmware hits 60 FPS dirty-rect TE-synced avatars on Waveshare `2.41"`, clamps RMT RGB `≤200 mA`, passes unit tests. |
 | **T-08** | G2C | `[Task] Implement Wire Protocol CDC handler, LittleFS asset store & 1-click Factory Wipe` | `#9` | `ready-for-agent`, `wayfinder:task` | `T-07` | **Agent** | All v1 commands (`device.info`, `avatar.set`, `anim.play`, `card.show/clear`, `frame.push`, `rgb.set`, `asset.*`, `config.*`, `system.factory_wipe`) verified on Waveshare board. |
 | **T-09** | G2C | `[Task] Build OwO Pad QMK + Vial WebHID firmware with 50ms USB_SRC_DET hot-handoff & RGB cap` | `#11` | `ready-for-agent`, `wayfinder:task` | `T-06` | **Agent** | `vial-qmk` keyboard definition compiles cleanly (`RP2040`, 3-key matrix, 6× `SK6812MINI-E` capped `≤120–150 mA`, `USB_SRC_DET` `50 ms` soft re-enum hook, `QK_BOOT` entry). |
 | **T-10** | G2C | `[Task] Build 1-line installable Claude Mini-MCP server for OwO Terminal` | `#10` | `ready-for-agent`, `wayfinder:task` | `T-08` | **Agent** | `claude mcp add` one-liner installs cleanly from GitHub URL; auto-discovers USB CDC; exposes all 5 v1 tools (`set_avatar_state`, `set_ambient_rgb`, `show_status_card`, `clear_card`, `get_terminal_status`) w/ graceful unplugged fallback. |
 | **T-11** | G2C | `[Task] Build GitHub Pages Web Configurator (3D Digital Twin + WebSerial Terminal + esptool-js + Vial WebHID)` | `#10` | `ready-for-agent`, `wayfinder:task` | `T-08`, `T-09` | **Agent** | Static app in `host/web/` deployed to GitHub Pages with embedded **Three.js Real-Time 3D Digital Twin** (60 FPS bidirectional mimic of `OwO Terminal S1` + `OwO Pad`, extensible to modular OwO Hub bodies: Config → Twin & Hardware for live RGB Diffuser Rim, AMOLED avatar/status-card face, brightness, and keymap tests; Hardware → Twin via `telemetry.state` @ `20–30 Hz` / Vial WebHID depressing 3D XDA keycaps `3.6 mm`, animating `DRV5032` magnetic dock/undock, rotary dial spin, and Hub body joint/touch/IMU/ToF telemetry; plus Offline Preview Mode without USB-C); `esptool-js` release flashing over `CP2102N`, Factory Wipe, and self-hosted Vial WebHID keymap tab verified. |
-| **T-12** | G3 | `[Task] Execute Gate 3 MRR Audit (ECAD + ME Friend .f3d Review + Blender STEP Check + Validator GREEN)` | `#1` | `ready-for-human`, `wayfinder:task` | `T-04`, `T-05`, `T-06` | **Human + ME Friend** | Every Gate 3A/3B/3C checkbox signed off; Blender `.step` visual check passes; `validate_pcbway_package.py` exits `0` (`GREEN`) on both Terminal and Pad Rev A bundles. |
+| **T-12** | G3 | `[Task] Execute Gate 3 MRR Audit (KiCad 10 ECAD + ME Friend .step/FreeCAD Review + Blender BVH + Validator GREEN)` | `#1` | `ready-for-human`, `wayfinder:task` | `T-04`, `T-05`, `T-06` | **Human + ME Friend** | Every Gate 3A/3B/3C checkbox signed off; Blender `cad_import_bridge.py` `.step` visual check passes; `validate_pcbway_package.py` exits `0` (`GREEN`) on both Terminal and Pad Rev A bundles. |
 | **T-13** | G4 | `[Task] Order & execute Gate 4 EVT Prototype Spin (5x Rev A PCBA + MJF PA12 + SLA Rim + 1x Brass Base)` | `#1` | `ready-for-human`, `wayfinder:task` | `T-12`, `T-08`, `T-09` | **Human** | EVT hardware received (`~$250–$350`); all 12 EVT bench/RF/handoff/fit tests completed and logged with Rev A errata list. |
-| **T-14** | G5 | `[Task] Apply Rev A EVT Errata to Rev B ECAD/MCAD & pass final DVT PCBWay validation` | `#1` | `ready-for-agent`, `wayfinder:task` | `T-13` | **Agent** | All EVT findings resolved in `.fsch`/`.fbrd`/`.f3d`/2D PDFs; `hardware/releases/v1-revB-{terminal,pad}/pcbway/` pass `validate_pcbway_package.py` `GREEN`; same-bath anodize + `+20%` single-lot AMOLED PO ready. |
+| **T-14** | G5 | `[Task] Apply Rev A EVT Errata to Rev B KiCad 10 / build123d Sources & pass final DVT PCBWay validation` | `#1` | `ready-for-agent`, `wayfinder:task` | `T-13` | **Agent** | All EVT findings resolved in `.kicad_sch`/`.kicad_pcb`/`build123d` `.py`/2D PDFs; `hardware/releases/v1-revB-{terminal,pad}/pcbway/` pass `validate_pcbway_package.py` `GREEN`; same-bath anodize + `+20%` single-lot AMOLED PO ready. |
 | **T-15** | G5 | `[Task] Place Gate 5 DVT Gift Batch Order (10-15 units) & run ~2h final assembly + burn-in QC` | `#1` | `ready-for-human`, `wayfinder:task` | `T-14`, `T-10`, `T-11` | **Human** | Rev B PCBA, CNC 6061 same-bath shells, satin-brass bases, smoked PC rims, and single-lot AMOLEDs delivered; 10–15 units assembled w/ polarity jig, factory-wiped, and QA-verified. |
 
 ---

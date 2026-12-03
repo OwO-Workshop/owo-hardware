@@ -1,9 +1,9 @@
 ---
 name: pcbway-package
-description: Package an OwO Terminal hardware revision for PCBWay turnkey fabrication (4-layer PCB/PCBA, CNC 6061 aluminum shell, Weighted Base, Diffuser Rim, or MJF PA12 prototype). Use when exporting Fusion Electronics/Fusion 360 manufacturing outputs, validating a hardware/releases/<rev>/pcbway/ bundle, or quoting PCB/PCBA via the PCBWay Partner API.
+description: Package an OwO Terminal or OwO Pad hardware revision for PCBWay turnkey fabrication (4-layer Black & Gold PCB/PCBA, CNC 6061 aluminum shell, Weighted Base, Diffuser Rim, or MJF PA12 prototype). Use when exporting KiCad 10 (kicad-cli) / build123d manufacturing outputs per ADR-0014, validating a hardware/releases/<rev>/pcbway/ bundle, or quoting PCB/PCBA via the PCBWay Partner API.
 ---
 
-Produce a deterministic, **zero-EQ** PCBWay release bundle at `hardware/releases/<rev>/pcbway/` from Autodesk Fusion Electronics (EAGLE) and Autodesk Fusion 360.
+Produce a deterministic, **zero-EQ** PCBWay release bundle at `hardware/releases/<rev>/pcbway/` from **KiCad 10** (`kicad-cli`) and **`build123d`** (`OpenCASCADE OCP` + `cairosvg` 2D CNC PDFs) per `ADR-0014`.
 
 ## Release layout
 
@@ -36,18 +36,18 @@ hardware/releases/<rev>/pcbway/
 
 ### 1. Clear pre-flight gates
 
-Verify every in-scope gate in Fusion Electronics and Fusion 360 before exporting:
+Verify every in-scope gate in **KiCad 10 (`kicad-cli`)** and **`build123d`** before exporting:
 
-- **DRC & stackup:** Zero DRC errors against `pcbway/PCBWay-Design-Rules` (`.dru`); 4-layer FR-4, `1.6 mm` thickness, `90 Ω ±10%` USB 2.0 diff pairs on L1 over continuous L2 GND.
+- **ERC, DRC & stackup:** Zero ERC errors (`kicad-cli sch erc --exit-code-violations`) and zero DRC errors (`kicad-cli pcb drc --exit-code-violations`) against the locked PCBWay 4-layer `.kicad_dru` rules; 4-layer FR-4, `1.6 mm` thickness, `90 Ω ±10%` USB 2.0 diff pairs on L1 over continuous L2 GND.
 - **Black & Gold PCB finish & fine-pitch FPC:** Lock **Matte Black LPI solder mask (`≥0.127 mm` / `5 mil` minimum dam) + ENIG `2U"` immersion gold + White silkscreen** (lead-free RoHS, with optional DRC-safe exposed-ENIG gold branding accents) across **OwO Terminal V3 PCB**, **OwO Pad 4-layer PCB**, and **OwO Pad `1.5 mm` FR-4 switch plate** (never HASL, never green solder mask); verify `0.3 mm` pitch `Hirose FH35C-45S-0.3SHW(50)` solder-mask web/gang-open clearance and reduced `.GTP` stencil paste apertures, plus window-pane paste on QFN/WSON thermal pads.
 - **BOM hygiene:** Cross-check every MPN against `hardware/BOM.md` Tier-1 vendors and live DigiKey/LCSC stock; mark bench-only `Recovery Pads` (`GND`/`EN`/`GPIO0`) and unpopulated parts **`DNP`**; confirm Pin-1 dots and reverse-mount `SK6812MINI-E` polarity for the Assembly PDF.
-- **CNC & MJF drawings (when mechanical parts are in scope):** Confirm one solid body per `.step`; verify `2D .pdf` callouts for O-ring/EPDM gasket and EMI masking, `M2`/`M2.5`/`M3` tapped threads (depth + mask/chase), `#120`–`#150` bead-blast + Type II matte-black anodize with internal racking points, and `HP PA12` dyed-black (plus optional vapor smoothing) on `05-mjf-prototype/`.
+- **CNC & MJF drawings (when mechanical parts are in scope):** Confirm one solid body per `.step`; verify `2D .pdf` callouts for Poron/EPDM rear speaker perimeter gasket and EMI masking (zero O-rings per `ADR-0011`), `M2`/`M2.5` tapped threads (depth + mask/chase), `#120`–`#150` bead-blast + Type II matte-black anodize with internal racking points, and `HP PA12` dyed-black on `05-mjf-prototype/`.
 
 *Done when:* Every in-scope gate above passes with zero open blockers, and any deliberate exception is logged in `FAB-NOTES.txt` or the part's 2D drawing.
 
 ### 2. Export PCB & PCBA (`01-pcb-pcba/`)
 
-Read [`references/pcb-pcba-schemas.md`](references/pcb-pcba-schemas.md) for the RS-274X/Excellon layer table, Fusion Electronics CAM settings, BOM/CPL schemas, `FH35C` stencil rules, Pin-1 Assembly PDF checklist, and `FAB-NOTES.txt` template.
+Read [`references/pcb-pcba-schemas.md`](references/pcb-pcba-schemas.md) for the RS-274X/Excellon layer table, KiCad 10 (`kicad-cli`) export commands & Jobset settings, BOM/CPL schemas, `FH35C` stencil rules, Pin-1 Assembly PDF checklist, and `FAB-NOTES.txt` template.
 
 - Export positive-polarity RS-274X Gerbers + Excellon PTH/NPTH drills (`.drl` or `.txt`) with origin `(0,0)` at bottom-left, bundle them **flat** (no subfolders) with `FAB-NOTES.txt` (explicitly specifying Matte Black LPI solder mask, ENIG `2U"` immersion gold, and White silkscreen) into `uwu-mobo-<rev>-gerbers.zip`, and verify outline, USB-C shield slots, `SK6812MINI-E` cutouts, drills, and silkscreen in PCBWay's Online Gerber Viewer.
 - Export normalized BOM (`.xlsx`/`.csv`), CPL (`.csv`, mm, matching bottom-left origin, omitting THT-only and `DNP` rows), vector Assembly/Polarity PDF(s), and standalone `FAB-NOTES.txt`.
@@ -56,10 +56,10 @@ Read [`references/pcb-pcba-schemas.md`](references/pcb-pcba-schemas.md) for the 
 
 ### 3. Export CNC & MJF deliverables (`02`–`05`)
 
-Read [`references/cnc-mjf-specs.md`](references/cnc-mjf-specs.md) for single-body STEP AP214/AP242 rules, mandatory 2D PDF tolerance/thread/masking/racking callouts, and PCBWay material/finish vocabulary.
+Read [`references/cnc-mjf-specs.md`](references/cnc-mjf-specs.md) for `build123d` single-body STEP AP214/AP242 rules, automated `cairosvg` 2D PDF tolerance/thread/masking/racking callouts, and PCBWay material/finish vocabulary.
 
 - Populate each in-scope folder (`02-cnc-aluminum-shell/`, `03-cnc-weighted-base/`, `04-diffuser-rim/`) with one solid `.step` and its paired 2D `.pdf` drawing.
-- For pre-CNC fit or `150 cm³` **Sealed Acoustic Chamber** tests, populate `05-mjf-prototype/` with `.3mf` (and binary `.stl` fallback) sized with `+0.15–0.20 mm` MJF clearance and heat-set insert bosses.
+- For pre-CNC EVT fit checks (`ADR-0011` rear-firing factory-sealed audio — zero DIY acoustic chamber), populate `05-mjf-prototype/` with `.3mf` (and binary `.stl` fallback) sized with `+0.15–0.20 mm` MJF clearance and heat-set insert bosses.
 
 *Done when:* Every in-scope mechanical folder contains a valid 3D model and (for CNC parts) a matching 2D `.pdf` with material, finish, threads, masking, and critical tolerances boxed.
 

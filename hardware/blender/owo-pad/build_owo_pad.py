@@ -21,7 +21,7 @@ if str(THIS_DIR) not in sys.path:
 
 from components_pad_mechanical import build_pad_mechanical_components
 from components_pad_pcb_ics import build_pad_pcb_components
-from fusion_import_bridge import apply_fusion_overrides
+from cad_import_bridge import apply_cad_overrides
 from pad_datums import (
     BODY_WIDTH_MM,
     MM,
@@ -45,7 +45,7 @@ from pad_datums import (
 def build_owo_pad_scene(
     mats=None,
     parent_collection=None,
-    fusion_exports_dir=None,
+    cad_exports_dir=None,
 ):
     """Build the complete 2x1 OwO Pad with 100% individual named components."""
     if mats is None:
@@ -57,16 +57,16 @@ def build_owo_pad_scene(
     build_pad_mechanical_components(pad_root_coll, mats, registry)
     build_pad_pcb_components(pad_root_coll, mats, registry)
 
-    fusion_replaced = []
-    if fusion_exports_dir is not None:
-        fusion_replaced = apply_fusion_overrides(registry, exports_dir=fusion_exports_dir)
+    cad_replaced = []
+    if cad_exports_dir is not None:
+        cad_replaced = apply_cad_overrides(registry, exports_dir=cad_exports_dir)
 
     bpy.context.view_layer.update()
     return {
         "root_collection": pad_root_coll,
         "materials": mats,
         "objects": registry,
-        "fusion_replaced": fusion_replaced,
+        "cad_replaced": cad_replaced,
     }
 
 
@@ -175,14 +175,20 @@ def _parse_cli_args():
     parser = argparse.ArgumentParser(description="Build 2x1 OwO Pad Blender scene & export manifest/GLB.")
     parser.add_argument("--manifest", default=None, help="Output path for components_manifest.json")
     parser.add_argument("--export-glb", default=None, help="Output path for binary glTF (.glb)")
-    parser.add_argument("--fusion-dir", default=None, help="Optional Fusion 360 export directory")
+    parser.add_argument(
+        "--cad-dir",
+        "--fusion-dir",
+        dest="cad_dir",
+        default=None,
+        help="Optional build123d / KiCad export directory",
+    )
     return parser.parse_args(argv)
 
 
 def main():
     args = _parse_cli_args()
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    pad_scene = build_owo_pad_scene(fusion_exports_dir=args.fusion_dir)
+    pad_scene = build_owo_pad_scene(cad_exports_dir=args.cad_dir)
     if args.manifest:
         manifest = export_component_manifest(pad_scene, args.manifest)
         print(f"[Manifest] Wrote {manifest['total_component_count']} components -> {args.manifest}")
