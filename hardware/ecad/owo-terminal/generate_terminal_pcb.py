@@ -50,6 +50,57 @@ GRID_MM = 0.15
 GX_MAX = int(round(BOARD_W / GRID_MM))
 GY_MAX = int(round(BOARD_H / GRID_MM))
 
+HIGH_CURRENT_POWER_NETS = {
+    "USB_HOST_5V_VBUS",
+    "SYSTEM_3V3",
+    "AUDIO_AMPLIFIER_5V",
+    "USB_PORT1_5V_VBUS",
+    "POGO_DOCK_PORT4_5V_VBUS",
+}
+
+Y1_KEEPOUT_HALF_X = 1.65
+Y1_KEEPOUT_HALF_Y = 1.30
+J1_L3_SLOT_CUTOUT = (15.60, 40.00, 26.40, 47.60)
+J2_L3_SLOT_CUTOUT = (43.60, 40.00, 54.40, 47.60)
+ZONE_3V3_L3 = (10.2, 12.2, 45.6, 39.0)
+
+
+def _point_clear_of_rounded_board(x: float, y: float, margin: float) -> bool:
+    """Return True if point (x, y) stays at least margin mm inside the R1.40mm rounded board outline."""
+    if x < margin or x > BOARD_W - margin or y < margin or y > BOARD_H - margin:
+        return False
+    r_eff = max(0.0, CORNER_R - margin)
+    for cx, cy in (
+        (CORNER_R, CORNER_R),
+        (BOARD_W - CORNER_R, CORNER_R),
+        (BOARD_W - CORNER_R, BOARD_H - CORNER_R),
+        (CORNER_R, BOARD_H - CORNER_R),
+    ):
+        in_corner_x = (x < CORNER_R) if cx < BOARD_W * 0.5 else (x > BOARD_W - CORNER_R)
+        in_corner_y = (y < CORNER_R) if cy < BOARD_H * 0.5 else (y > BOARD_H - CORNER_R)
+        if in_corner_x and in_corner_y:
+            if (x - cx) ** 2 + (y - cy) ** 2 > r_eff * r_eff:
+                return False
+    return True
+
+
+def _seg_intersects_aabb(
+    ax: float, ay: float, bx: float, by: float,
+    x1: float, y1: float, x2: float, y2: float,
+) -> bool:
+    """Return True if closed segment AB intersects axis-aligned box [x1..x2, y1..y2]."""
+    if (x1 <= ax <= x2 and y1 <= ay <= y2) or (x1 <= bx <= x2 and y1 <= by <= y2):
+        return True
+    if max(ax, bx) < x1 or min(ax, bx) > x2 or max(ay, by) < y1 or min(ay, by) > y2:
+        return False
+    for ex1, ey1, ex2, ey2 in (
+        (x1, y1, x2, y1), (x2, y1, x2, y2), (x2, y2, x1, y2), (x1, y2, x1, y1),
+    ):
+        if seg_dist_sq(ax, ay, bx, by, ex1, ey1, ex2, ey2) < 1e-9:
+            return True
+    return False
+
+
 FINE_PITCH_ELEMENTS = {"U1", "U2", "U3", "U7", "U13", "J1", "J2", "J4"}
 
 
@@ -229,7 +280,6 @@ def build_pkg_info(pkgs_xml: dict[str, ET.Element]) -> dict[str, dict]:
 
 def compute_placements(
     parts: dict[str, dict],
-    signals: dict[str, list[tuple[str, str]]],
     pkg_info: dict[str, dict],
 ) -> dict[str, tuple[float, float, str]]:
     """Place all 154 board components at locked mechanical & functional-zone positions."""
@@ -244,17 +294,19 @@ def compute_placements(
         "J2": (49.00, 45.40, "R180"),
         # Front 5-pin Mill-Max 829 spring pogo header (ADR-0012, X_w=0, NPTH 0.54mm clear of Y=0)
         "J3": (35.00, 5.05, "R0"),
-        # Display ZIF (Hirose FH35C-45S-0.3SHW(50), >=4mm front/rear clearance; GATE 1 #22 HOLD)
+        # Display ZIF (Hirose FH35C-45S-0.3SHW(50); GATE 1 #22 HOLD)
         "J4": (43.50, 17.50, "R0"),
-        # Rear-Audio right-angle JST-GH speaker header (mouth faces +Y rear speaker)
-        "J5": (64.20, 36.20, "R180"),
+        # Rear-Audio right-angle JST-GH speaker header (mouth faces +Y, west of H4 standoff)
+        "J5": (59.60, 35.80, "R180"),
         # ESP32-S3-WROOM-1-N16R8 (-X antenna into [0..9.5, 10.5..33.5])
         "U1": (16.25, 22.00, "R90"),
-        # 4-Port USB 2.0 Hub + 24 MHz Crystal (Y1 at 42.30 -> short <=7.4mm loop; D5 at 46.15 -> 0.15mm L39 gap!)
-        "U2": (36.00, 35.40, "R0"),
-        "Y1": (33.40, 42.30, "R0"),
-        # CP2102N USB-UART Bridge + Dual MMBT3904 Auto-Reset (Q2 clears J1 L39!)
-        "U3": (25.60, 35.40, "R180"),
+        # 4-Port USB 2.0 Hub + 24 MHz Crystal (U2/U3 @ Y=35.25, Y1 @ (35.75, 41.15) -> matched <=6.6mm XTAL loop)
+        "U2": (36.00, 35.25, "R0"),
+        "Y1": (35.75, 41.15, "R0"),
+        "C8": (32.00, 40.50, "R270"),
+        "C9": (38.80, 41.60, "R270"),
+        # CP2102N USB-UART Bridge + Dual MMBT3904 Auto-Reset (aligned with U2 for L1 Port 3)
+        "U3": (25.60, 35.25, "R180"),
         "Q1": (14.50, 35.80, "R0"),
         "Q2": (13.90, 39.60, "R0"),
         # USB2 ESD Arrays (flow-through straight-line alignment)
@@ -264,32 +316,32 @@ def compute_placements(
         # 5V -> 3.3V Synchronous Buck + Shielded Inductor (>=26mm from front N52 magnets)
         "U4": (55.50, 20.50, "R180"),
         "L1": (60.60, 20.50, "R0"),
-        # 3x Shared TPS2553DBVR Switches (Port 1, Port 4 Pogo, Audio Soft-Start)
-        "U5": (56.50, 37.50, "R0"),
+        # 3x Shared TPS2553DBVR Switches (Port 1 near J2, Port 4 Pogo, Audio Soft-Start)
+        "U5": (53.40, 36.60, "R0"),
         "U6": (27.20, 9.50, "R0"),
-        "U14": (53.20, 30.80, "R0"),
+        "U14": (53.20, 30.20, "R0"),
         # Display Bipolar PMIC & Low-Noise 3.3V LDO (directly behind J4)
         "U7": (38.50, 26.50, "R0"),
         "U8": (47.20, 26.50, "R0"),
-        # Rear Audio Class-D Amplifier (clears J5 L39!)
-        "U13": (59.20, 30.70, "R0"),
+        # Rear Audio Class-D Amplifier (directly south of J5 for short L1 0.50mm speaker pair)
+        "U13": (59.20, 29.80, "R0"),
         # Ambient RGB 3.3V -> 5V Level Shifter (directly between U1.GPIO4 & D1)
         "U9": (14.80, 8.20, "R270"),
-        # 6x Reverse-Mount SK6812MINI-E Perimeter Underglow (uncrossed sequential chain D1..D6)
+        # 6x Reverse-Mount SK6812MINI-E Perimeter Underglow (all rear LEDs at Y=45.20 -> 1.20mm FR-4 web)
         "D1": (14.80, 2.80, "R0"),
         "D2": (55.20, 2.80, "R0"),
         "D3": (67.20, 24.00, "R270"),
         "D4": (58.50, 45.20, "R180"),
-        "D5": (35.00, 46.15, "R180"),
+        "D5": (35.00, 45.20, "R180"),
         "D6": (11.50, 45.20, "R180"),
-        # 7x Optical Fiducials (3 global asymmetric L-pattern + 4 zero-traffic local alignment; R=1.5mm L39/L41 clear!)
+        # 7x Optical Fiducials (3 global asymmetric L-pattern + 4 perimeter local alignment)
         "FID1": (9.10, 4.00, "R0"),
         "FID2": (60.90, 4.00, "R0"),
         "FID3": (9.20, 40.50, "R0"),
         "FID4": (46.50, 3.20, "R0"),
         "FID5": (25.00, 3.20, "R0"),
         "FID6": (65.80, 11.20, "R0"),
-        "FID7": (41.40, 45.80, "R0"),
+        "FID7": (41.40, 45.40, "R0"),
         # 3x Bottom DNP ENIG Bench Recovery Pads (L4 Bottom, single-sided Top SMT)
         "TP1": (48.00, 8.50, "MR0"),
         "TP2": (51.50, 8.50, "MR0"),
@@ -309,22 +361,20 @@ def compute_placements(
         "C7": (58.80, 16.50, "R0"),
         "R4": (55.50, 17.50, "R0"),
         "R5": (55.50, 15.60, "R0"),
-        "C8": (30.40, 42.20, "R90"),
-        "C9": (36.40, 42.90, "R90"),
-        "R6": (42.80, 44.40, "R0"),
-        "R7": (42.80, 42.60, "R0"),
+        "R6": (42.80, 42.80, "R0"),
+        "R7": (42.80, 41.00, "R0"),
         "R8": (41.80, 36.80, "R0"),
-        "C10": (41.40, 33.80, "R0"),
+        "C10": (41.80, 39.00, "R0"),
         # Clear USB highway between U3 (25.6,35.4) & U2 (36.0,35.4): place U2 caps/RBIAS south/east, U3 R30/31/32 north of U3!
         "R9": (39.50, 39.20, "R0"),
         "C11": (36.00, 30.00, "R0"),
-        "C12": (38.00, 41.20, "R0"),
+        "C12": (39.80, 41.50, "R0"),
         "C13": (39.00, 30.80, "R0"),
         "C14": (42.00, 30.80, "R0"),
-        "C15": (41.40, 32.80, "R0"),
+        "C15": (41.00, 36.20, "R90"),
         "C16": (44.40, 32.80, "R0"),
         "C17": (44.40, 35.60, "R90"),
-        "C18": (44.40, 38.60, "R90"),
+        "C18": (45.20, 41.80, "R0"),
         "C19": (44.40, 41.60, "R90"),
         "R10": (43.20, 38.60, "R0"),
         "R11": (43.20, 36.60, "R0"),
@@ -334,14 +384,14 @@ def compute_placements(
         "R15": (46.80, 32.50, "R0"),
         "R16": (46.80, 30.60, "R0"),
         "R17": (43.20, 32.60, "R0"),
-        "R18": (64.00, 28.20, "R0"),
-        "R19": (59.50, 37.50, "R90"),
-        "C20": (53.20, 34.40, "R0"),
-        "C21": (56.50, 41.00, "R0"),
-        "C22": (53.00, 41.00, "R0"),
-        "C23": (46.50, 41.00, "R0"),
-        "R20": (51.50, 38.80, "R0"),
-        "R21": (46.50, 38.80, "R0"),
+        "R18": (65.00, 30.80, "R0"),
+        "R19": (54.80, 34.40, "R0"),
+        "C20": (51.20, 34.20, "R0"),
+        "C21": (54.60, 40.60, "R90"),
+        "C22": (52.40, 39.40, "R90"),
+        "C23": (45.00, 38.80, "R90"),
+        "R20": (50.80, 39.20, "R90"),
+        "R21": (45.00, 36.20, "R90"),
         "C24": (24.00, 9.50, "R90"),
         "R22": (24.00, 6.60, "R0"),
         "R23": (27.20, 12.20, "R0"),
@@ -390,26 +440,26 @@ def compute_placements(
         "R45": (50.20, 29.60, "R0"),
         "C43": (48.00, 23.40, "R0"),
         "C44": (51.00, 23.40, "R0"),
-        "R46": (45.20, 13.60, "R0"),
-        "R47": (48.40, 13.60, "R0"),
-        # Rear Audio U14 (53.2, 30.8) + U13 (59.2, 31.0) + J5 (64.2, 36.2)
-        "C45": (50.20, 32.00, "R0"),
+        "R46": (45.20, 12.20, "R0"),
+        "R47": (48.40, 12.20, "R0"),
+        # Rear Audio U14 (53.2, 30.2) + U13 (59.2, 29.8) + J5 (59.6, 35.8)
+        "C45": (53.20, 24.60, "R0"),
         "R48": (50.20, 34.00, "R0"),
-        "R49": (53.20, 27.60, "R0"),
-        "C46": (56.80, 27.20, "R0"),
-        "C47": (60.60, 27.20, "R0"),
-        "C48": (59.20, 24.60, "R0"),
-        "R52": (66.50, 28.20, "R0"),
-        "R53": (59.20, 34.60, "R0"),
-        "R56": (66.50, 30.80, "R90"),
+        "R49": (53.20, 27.00, "R0"),
+        "C46": (56.80, 26.40, "R0"),
+        "C47": (60.60, 26.40, "R0"),
+        "C48": (59.20, 24.20, "R0"),
+        "R52": (65.60, 32.80, "R0"),
+        "R53": (64.60, 29.40, "R0"),
+        "R56": (65.80, 35.80, "R90"),
         "C49": (18.20, 8.20, "R90"),
         "R54": (11.50, 8.20, "R90"),
         "R55": (14.80, 5.40, "R0"),
         "C50": (20.20, 3.00, "R0"),
         "C51": (49.80, 3.00, "R0"),
         "C52": (64.20, 24.00, "R90"),
-        "C53": (61.20, 41.80, "R0"),
-        "C54": (39.80, 45.20, "R0"),
+        "C53": (55.00, 44.20, "R0"),
+        "C54": (38.80, 44.20, "R0"),
         "C55": (11.50, 41.80, "R0"),
     }
 
@@ -465,6 +515,10 @@ def compute_placements(
         # Keep the R33..R39 -> J4 Display QSPI L1 corridor [33.8..36.6, 17.5..22.2] clear of unrelated passives!
         if ref not in ("J4", "U7", "R33", "R34", "R35", "R36", "R37", "R38", "R39") and side != "B":
             if x1 < 36.60 and x2 > 33.80 and y1 < 22.20 and y2 > 17.50:
+                return False
+        # Keep J5 JST-GH plug mating & wire corridor (+Y in front of mouth at Y=38.50) clear of passives!
+        if ref not in ("J5", "D4", "H4") and side != "B":
+            if x1 < 62.80 and x2 > 56.40 and y1 < 43.20 and y2 > 38.20:
                 return False
         if ref not in ("H1", "H2", "H3", "H4"):
             for pinfo in pkg_info[pkg_name]["pads"].values():
@@ -618,9 +672,7 @@ class BoardRouter:
         pkg_info: dict[str, dict],
         placements: dict[str, tuple[float, float, str]],
     ) -> None:
-        self.parts = parts
         self.signals = signals
-        self.pkg_info = pkg_info
         self.placements = placements
 
         self.pad_net: dict[tuple[str, str], str] = {}
@@ -736,12 +788,13 @@ class BoardRouter:
 
     def _init_static_obstacles(self) -> None:
         y1x, y1y, _ = self.placements["Y1"]
+        self.y1_xy = (y1x, y1y)
         for ix in range(GX_MAX):
             x = ix * GRID_MM
             for iy in range(GY_MAX):
                 y = iy * GRID_MM
                 idx = self._gidx(ix, iy)
-                edge_bad = (x < 0.45 or x > BOARD_W - 0.45 or y < 0.45 or y > BOARD_H - 0.45)
+                edge_bad = not _point_clear_of_rounded_board(x, y, 0.45)
                 rf_bad = (RF_KEEPOUT[0] - 0.20 <= x <= RF_KEEPOUT[2] + 0.20 and
                           RF_KEEPOUT[1] - 0.20 <= y <= RF_KEEPOUT[3] + 0.20)
                 if edge_bad or rf_bad:
@@ -758,7 +811,7 @@ class BoardRouter:
                 if self.static_block[1][idx]:
                     continue
                 for mx1, my1, mx2, my2 in self.milling_boxes:
-                    if mx1 - 0.30 <= x <= mx2 + 0.30 and my1 - 0.30 <= y <= my2 + 0.30:
+                    if mx1 - 0.46 <= x <= mx2 + 0.46 and my1 - 0.46 <= y <= my2 + 0.46:
                         self.static_block[1][idx] = 1
                         self.static_block[15][idx] = 1
                         self.static_block[16][idx] = 1
@@ -773,11 +826,12 @@ class BoardRouter:
                             self.static_block[1][idx] = 1
                             self.static_block[15][idx] = 1
                             self.static_block[16][idx] = 1
-                if abs(x - y1x) <= 2.10 and abs(y - y1y) <= 1.70:
+                if abs(x - y1x) <= Y1_KEEPOUT_HALF_X and abs(y - y1y) <= Y1_KEEPOUT_HALF_Y:
                     self.static_block[15][idx] = 1
                     self.static_block[16][idx] = 1
                 # Keep L3 clear of J1/J2 plated USB4105 shield slots
-                if ((15.4 <= x <= 26.6) or (43.4 <= x <= 54.6)) and 39.8 <= y <= 47.8:
+                if ((J1_L3_SLOT_CUTOUT[0] - 0.20 <= x <= J1_L3_SLOT_CUTOUT[2] + 0.20) or
+                        (J2_L3_SLOT_CUTOUT[0] - 0.20 <= x <= J2_L3_SLOT_CUTOUT[2] + 0.20)) and 39.8 <= y <= 47.8:
                     self.static_block[15][idx] = 1
 
         self.pad_buckets: dict[tuple[int, int, int], list[dict]] = defaultdict(list)
@@ -885,11 +939,28 @@ class BoardRouter:
         return False
 
     def _segment_clear(self, net: str, lyr: int, x1: float, y1: float, x2: float, y2: float, width: float, clr: float = 0.104) -> bool:
+        edge_margin = width * 0.5 + 0.32
         for x, y in ((x1, y1), (x2, y2)):
-            if x < 0.35 or x > BOARD_W - 0.35 or y < 0.35 or y > BOARD_H - 0.35:
+            if not _point_clear_of_rounded_board(x, y, edge_margin):
                 return False
-            if RF_KEEPOUT[0] <= x <= RF_KEEPOUT[2] and RF_KEEPOUT[1] <= y <= RF_KEEPOUT[3]:
+        if _seg_intersects_aabb(x1, y1, x2, y2, RF_KEEPOUT[0], RF_KEEPOUT[1], RF_KEEPOUT[2], RF_KEEPOUT[3]):
+            return False
+        m_pad = width * 0.5 + 0.32
+        for mx1, my1, mx2, my2 in self.milling_boxes:
+            if _seg_intersects_aabb(x1, y1, x2, y2, mx1 - m_pad, my1 - m_pad, mx2 + m_pad, my2 + m_pad):
                 return False
+        if lyr in (15, 16):
+            y1x, y1y = self.y1_xy
+            if _seg_intersects_aabb(
+                x1, y1, x2, y2,
+                y1x - Y1_KEEPOUT_HALF_X, y1y - Y1_KEEPOUT_HALF_Y,
+                y1x + Y1_KEEPOUT_HALF_X, y1y + Y1_KEEPOUT_HALF_Y,
+            ):
+                return False
+        if lyr == 15:
+            for cx1, cy1, cx2, cy2 in (J1_L3_SLOT_CUTOUT, J2_L3_SLOT_CUTOUT):
+                if _seg_intersects_aabb(x1, y1, x2, y2, cx1 - 0.15, cy1 - 0.15, cx2 + 0.15, cy2 + 0.15):
+                    return False
         for rcx, rcy, rcr, rclyr in self.restrict_circles:
             if (rclyr == 41 and lyr == 1) or (rclyr == 42 and lyr == 16):
                 req_r = rcr + width * 0.5 + 0.12
@@ -943,9 +1014,12 @@ class BoardRouter:
         return True
 
     def _via_clear(self, net: str, vx: float, vy: float, diam: float = 0.55, clr: float = 0.108) -> bool:
-        if vx < 0.65 or vx > BOARD_W - 0.65 or vy < 0.65 or vy > BOARD_H - 0.65:
+        if not _point_clear_of_rounded_board(vx, vy, diam * 0.5 + 0.35):
             return False
         if RF_KEEPOUT[0] - 0.30 <= vx <= RF_KEEPOUT[2] + 0.31 and RF_KEEPOUT[1] - 0.30 <= vy <= RF_KEEPOUT[3] + 0.30:
+            return False
+        y1x, y1y = self.y1_xy
+        if abs(vx - y1x) <= Y1_KEEPOUT_HALF_X + diam * 0.5 and abs(vy - y1y) <= (Y1_KEEPOUT_HALF_Y - 0.10) + diam * 0.5:
             return False
         for hx, hy, hd in self.holes:
             if (vx - hx) ** 2 + (vy - hy) ** 2 < ((hd + diam) * 0.5 + 0.32) ** 2:
@@ -953,8 +1027,9 @@ class BoardRouter:
         for rcx, rcy, rcr, _ in self.restrict_circles:
             if (vx - rcx) ** 2 + (vy - rcy) ** 2 < (rcr + diam * 0.5 + 0.12) ** 2:
                 return False
+        m_via = diam * 0.5 + 0.32
         for mx1, my1, mx2, my2 in self.milling_boxes:
-            if mx1 - 0.40 <= vx <= mx2 + 0.40 and my1 - 0.40 <= vy <= my2 + 0.40:
+            if mx1 - m_via <= vx <= mx2 + m_via and my1 - m_via <= vy <= my2 + m_via:
                 return False
         bx, by = int(vx // 2.0), int(vy // 2.0)
         for oxb in (bx - 1, bx, bx + 1):
@@ -982,27 +1057,75 @@ class BoardRouter:
                             return False
         return True
 
-    def _segments_angle_valid(self, net: str, segs: list[tuple[int, float, float, float, float]]) -> bool:
-        """Check that committing segs creates ZERO <130 deg angles with itself or existing net wires."""
+    def _first_angle_violation(
+        self, net: str, segs: list[tuple[int, float, float, float, float]],
+    ) -> tuple[int, int, int] | None:
+        """Return offending grid cell (gx, gy, lyr) if committing segs creates a <131 deg bend or interior X/T hit."""
         local_vecs: dict[tuple[int, int, int], list[tuple[float, float]]] = defaultdict(list)
+        norm_segs: list[tuple[int, float, float, float, float, float, float]] = []
         for lyr, x1, y1, x2, y2 in segs:
             dx, dy = x2 - x1, y2 - y1
-            L = math.hypot(dx, dy)
-            if L < 1e-4:
+            length = math.hypot(dx, dy)
+            if length < 1e-4:
                 continue
-            ux, uy = dx / L, dy / L
+            ux, uy = dx / length, dy / length
             k1 = (lyr, round(x1 * 1000), round(y1 * 1000))
             k2 = (lyr, round(x2 * 1000), round(y2 * 1000))
             local_vecs[k1].append((ux, uy))
             local_vecs[k2].append((-ux, -uy))
+            norm_segs.append((lyr, x1, y1, x2, y2, ux, uy))
 
         for (lyr, ix, iy), new_vs in local_vecs.items():
             combined = list(self.node_vecs.get((net, lyr, ix, iy), ())) + new_vs
             for i in range(len(combined)):
                 for j in range(i + 1, len(combined)):
                     if _angle_deg(combined[i], combined[j]) < 131.0:
+                        return (int(round((ix / 1000.0) / GRID_MM)), int(round((iy / 1000.0) / GRID_MM)), lyr)
+
+        def _non_collinear_interior_hit(
+            x1: float, y1: float, x2: float, y2: float, ux: float, uy: float,
+            ax1: float, ay1: float, ax2: float, ay2: float,
+        ) -> bool:
+            if max(x1, x2) + 0.01 < min(ax1, ax2) or min(x1, x2) - 0.01 > max(ax1, ax2):
+                return False
+            if max(y1, y2) + 0.01 < min(ay1, ay2) or min(y1, y2) - 0.01 > max(ay1, ay2):
+                return False
+            for px, py in ((x1, y1), (x2, y2)):
+                for qx, qy in ((ax1, ay1), (ax2, ay2)):
+                    if (px - qx) ** 2 + (py - qy) ** 2 < 0.004 * 0.004:
                         return False
-        return True
+            if seg_dist_sq(x1, y1, x2, y2, ax1, ay1, ax2, ay2) >= 0.008 * 0.008:
+                return False
+            al = math.hypot(ax2 - ax1, ay2 - ay1)
+            if al < 1e-4:
+                return False
+            aux, auy = (ax2 - ax1) / al, (ay2 - ay1) / al
+            return abs(ux * auy - uy * aux) > 0.05
+
+        for idx_a, (lyr, x1, y1, x2, y2, ux, uy) in enumerate(norm_segs):
+            for lyr_b, ax1, ay1, ax2, ay2, _, _ in norm_segs[idx_a + 1:]:
+                if lyr_b == lyr and _non_collinear_interior_hit(x1, y1, x2, y2, ux, uy, ax1, ay1, ax2, ay2):
+                    return (int(round(0.5 * (x1 + x2) / GRID_MM)), int(round(0.5 * (y1 + y2) / GRID_MM)), lyr)
+            bx1, bx2 = int((min(x1, x2) - 0.5) // 2.0), int((max(x1, x2) + 0.5) // 2.0)
+            by1, by2 = int((min(y1, y2) - 0.5) // 2.0), int((max(y1, y2) + 0.5) // 2.0)
+            seen_s: set[int] = set()
+            for bx in range(bx1, bx2 + 1):
+                for by in range(by1, by2 + 1):
+                    for seg in self.seg_buckets.get((lyr, bx, by), ()):
+                        sid = id(seg)
+                        if sid in seen_s:
+                            continue
+                        seen_s.add(sid)
+                        onet, ax1, ay1, ax2, ay2, _ = seg
+                        if onet != net:
+                            continue
+                        if _non_collinear_interior_hit(x1, y1, x2, y2, ux, uy, ax1, ay1, ax2, ay2):
+                            return (int(round(0.5 * (x1 + x2) / GRID_MM)), int(round(0.5 * (y1 + y2) / GRID_MM)), lyr)
+        return None
+
+    def _segments_angle_valid(self, net: str, segs: list[tuple[int, float, float, float, float]]) -> bool:
+        """Check that committing segs creates ZERO <130 deg angles, X-crossings, or mid-segment T-junctions."""
+        return self._first_angle_violation(net, segs) is None
 
     def add_wire(self, net: str, lyr: int, x1: float, y1: float, x2: float, y2: float, width: float) -> None:
         if math.hypot(x2 - x1, y2 - y1) < 1e-4:
@@ -1130,14 +1253,20 @@ class BoardRouter:
                 self.add_wire(n, lyr, x1, y1, x2, y2, w)
 
     def _pad_escape_stub(self, pad: dict, width: float) -> tuple[float, float, list[tuple[int, float, float, float, float, float]]] | None:
-        """For fine-pitch pads, extend a straight perpendicular neck (0.13mm) clear of neighbor pads & parallel wires."""
+        """Extend a straight perpendicular escape neck clear of neighbor pads (wide for power pads)."""
         ename = pad["element"]
         if ename not in FINE_PITCH_ELEMENTS or pad["type"] == "pth":
             return None
         px, py = pad["x"], pad["y"]
         ox, oy = pad["out_dir"]
         lyr = 1 if 1 in pad["layers"] else 16
-        neck_w = min(width, 0.13)
+        pad_minor = min(pad["dx"], pad["dy"])
+        if pad["net"] in HIGH_CURRENT_POWER_NETS and pad_minor >= 0.55:
+            neck_w = min(width, max(0.35, round(pad_minor - 0.10, 2)))
+        elif pad["net"] in HIGH_CURRENT_POWER_NETS:
+            neck_w = min(width, 0.22)
+        else:
+            neck_w = min(width, 0.13)
         nid = self.net_ids[pad["net"]]
         occ_l = self.dyn_occ_wide[lyr] if width >= 0.20 else self.dyn_occ_std[lyr]
         pocc_l = self.pad_occ_wide[lyr] if width >= 0.20 else self.pad_occ_std[lyr]
@@ -1256,7 +1385,7 @@ class BoardRouter:
                         if parity == 0:
                             d_cands = (0.58, 0.70, 0.85, 0.50, 1.48)
                         else:
-                            d_cands = (1.48, 1.36, 1.62, 1.82, 1.22, 0.58)
+                            d_cands = (1.48, 1.36, 1.62, 1.82, 1.22, 1.05, 0.58)
                         placed_via = False
                         neck_d = pad_half + 0.25
                         nx0, ny0 = round(px + ox * neck_d, 4), round(py + oy * neck_d, 4)
@@ -1422,6 +1551,8 @@ class BoardRouter:
         relaxed: bool = False,
         start_pad: dict | None = None,
         end_pad: dict | None = None,
+        prefer_l1: bool = False,
+        max_exp: int = 0,
     ) -> list[tuple[int, float, float, float, float]] | None:
         """Weighted octilinear (45-deg only) A* router on L1/L4 (+ optional L3 overflow) with fine-pitch escape."""
         allowed_layers = {1} if l1_only else ({1, 15, 16} if allow_l3 else {1, 16})
@@ -1458,7 +1589,10 @@ class BoardRouter:
                 ex, ey, pre_e = esc
 
         # 1. Fast path: try direct 1- or 2-segment octilinear connection on a shared layer
+        #    (skip L1 direct shortcut for long L4-preferred USB trunks so both diff legs stay co-layered!)
         shared = sorted((start_lyrs & end_lyrs) & allowed_layers)
+        if not prefer_l1 and not l1_only and net.startswith("USB_PORT4_POGO_HUB"):
+            shared = [l_ for l_ in shared if l_ != 1]
         for lyr in shared:
             for df in (True, False):
                 pts = octilinear_connect(sx, sy, ex, ey, diag_first=df)
@@ -1470,7 +1604,7 @@ class BoardRouter:
                             self.add_wire(net, l_, x1, y1, x2, y2, w_)
                         return [(l_, x1, y1, x2, y2) for l_, x1, y1, x2, y2, _ in all_s]
 
-        # 2. Build start & goal escape nodes on 0.20mm grid
+        # 2. Build start & goal escape nodes on 0.15mm grid
         nid = self.net_ids[net]
         dyn_occ_map = self.dyn_occ_wide if width >= 0.20 else self.dyn_occ_std
         pocc_map = self.pad_occ_wide if width >= 0.20 else self.pad_occ_std
@@ -1480,7 +1614,10 @@ class BoardRouter:
         ) -> list[tuple[int, int, int, int, list[tuple[float, float]]]]:
             res = []
             clyrs = sorted(lyrs & allowed_layers)
-            w_stub = min(width, 0.14) if pre else min(width, 0.16)
+            if net in HIGH_CURRENT_POWER_NETS:
+                w_stub = min(width, 0.35) if not pre else min(width, pre[-1][5])
+            else:
+                w_stub = min(width, 0.14) if pre else min(width, 0.16)
             for lyr in clyrs:
                 lyr_res = []
                 g0x, g0y = int(round(px / GRID_MM)), int(round(py / GRID_MM))
@@ -1547,15 +1684,22 @@ class BoardRouter:
         for gx, gy, lyr, h_from_end, pts in goals:
             h_in_exact = (h_from_end + 4) % 8
             goal_lookup[(gx, gy, lyr)].append((h_in_exact, pts))
+        mean_sx = sum(s[0] for s in starts) / len(starts)
+        mean_sy = sum(s[1] for s in starts) / len(starts)
         mean_gx = sum(g[0] for g in goals) / len(goals)
         mean_gy = sum(g[1] for g in goals) / len(goals)
 
         dist_total = math.hypot(ex - sx, ey - sy)
-        prefer_l4 = (not l1_only) and (dist_total > 10.0)
-        l1_mul = 1.15 if prefer_l4 else 1.00
-        l4_mul = 0.85 if prefer_l4 else 1.05
+        prefer_l4 = (not l1_only) and (not prefer_l1) and (dist_total > 10.0)
+        if prefer_l1 and not l1_only:
+            l1_mul = 0.75
+            l4_mul = 1.55
+            via_pen = 2.2
+        else:
+            l1_mul = 1.45 if net.startswith("USB_PORT4_POGO_HUB") else (1.15 if prefer_l4 else 1.00)
+            l4_mul = 0.85 if prefer_l4 else 1.05
+            via_pen = 1.6 if prefer_l4 else 2.8
         l3_mul = 1.18
-        via_pen = 1.6 if prefer_l4 else 2.8
         other_layer_map = {
             l_: tuple(o for o in sorted(allowed_layers) if o != l_)
             for l_ in allowed_layers
@@ -1597,7 +1741,7 @@ class BoardRouter:
             found_goal = None
             found_end_pts: list[tuple[float, float]] = []
             expansions = 0
-            max_expansions = 70000 if relaxed_used else (20000 if allow_l3 else 14000)
+            max_expansions = max_exp if (max_exp > 0 and relaxed_used) else (55000 if relaxed_used else (18000 if allow_l3 else 13000))
 
             while pq and expansions < max_expansions:
                 f, g, gx, gy, lyr, h = heapq.heappop(pq)
@@ -1648,7 +1792,12 @@ class BoardRouter:
                     else:
                         dir_bias = 1.00 if nh in (2, 6) else (1.45 if nh in (0, 4) else 1.08)
                     lmul = l1_mul if lyr == 1 else (l4_mul if lyr == 16 else l3_mul)
-                    step_cost = DIR_COSTS[nh] * dir_bias * lmul + (0.20 if turn != 0 else 0.0)
+                    # Discourage stepping across existing same-net wires mid-route (prevents rejected X/T-junctions!)
+                    same_net_pen = 0.0
+                    if occ[nidx] == nid and (ngx, ngy, lyr) not in goal_lookup:
+                        if abs(ngx - mean_gx) + abs(ngy - mean_gy) > 5 and abs(ngx - mean_sx) + abs(ngy - mean_sy) > 5:
+                            same_net_pen = 18.0
+                    step_cost = DIR_COSTS[nh] * dir_bias * lmul + (0.20 if turn != 0 else 0.0) + same_net_pen
                     ng = g + step_cost
                     nst = (ngx, ngy, lyr, nh)
                     if ng < g_score.get(nst, 1e9) and ng <= best_cell.get((ngx, ngy, lyr), 1e9) + cell_slack:
@@ -1696,7 +1845,10 @@ class BoardRouter:
             emitted: list[tuple[int, float, float, float, float, float]] = list(pre_s)
             emitted_vias: list[tuple[float, float]] = []
 
-            w_s = min(width, 0.14) if pre_s else min(width, 0.16)
+            if net in HIGH_CURRENT_POWER_NETS:
+                w_s = min(width, 0.35) if not pre_s else min(width, pre_s[-1][5])
+            else:
+                w_s = min(width, 0.14) if pre_s else min(width, 0.16)
             if len(s_pts) >= 2:
                 for a, b in zip(s_pts, s_pts[1:]):
                     emitted.append((first_st[2], a[0], a[1], b[0], b[1], w_s))
@@ -1715,7 +1867,10 @@ class BoardRouter:
             for l_, x1, y1, x2, y2 in _compress_polyline(run_lyr, run_pts):
                 emitted.append((l_, x1, y1, x2, y2, width))
 
-            w_e = min(width, 0.14) if pre_e else min(width, 0.16)
+            if net in HIGH_CURRENT_POWER_NETS:
+                w_e = min(width, 0.35) if not pre_e else min(width, pre_e[-1][5])
+            else:
+                w_e = min(width, 0.14) if pre_e else min(width, 0.16)
             if len(found_end_pts) >= 2:
                 rev = list(reversed(found_end_pts))
                 for a, b in zip(rev, rev[1:]):
@@ -1743,8 +1898,13 @@ class BoardRouter:
                     bad_found = True
             if bad_found:
                 continue
-            if not self._segments_angle_valid(net, [(l_, x1, y1, x2, y2) for l_, x1, y1, x2, y2, _ in emitted]):
-                banned_cells.add((first_st[0], first_st[1], first_st[2]))
+            viol_cell = self._first_angle_violation(net, [(l_, x1, y1, x2, y2) for l_, x1, y1, x2, y2, _ in emitted])
+            if viol_cell is not None:
+                banned_cells.add(viol_cell)
+                if abs(viol_cell[0] - found_goal[0]) + abs(viol_cell[1] - found_goal[1]) <= 3 and viol_cell[2] == found_goal[2]:
+                    banned_cells.add((found_goal[0], found_goal[1], found_goal[2]))
+                elif abs(viol_cell[0] - first_st[0]) + abs(viol_cell[1] - first_st[1]) <= 3 and viol_cell[2] == first_st[2]:
+                    banned_cells.add((first_st[0], first_st[1], first_st[2]))
                 continue
 
             for vx, vy in emitted_vias:
@@ -1762,11 +1922,222 @@ class BoardRouter:
                 (ex, ey) if e_used_fv else end_xy,
                 end_lyrs if e_used_fv else orig_end_lyrs,
                 width=width, l1_only=l1_only, allow_via=allow_via, allow_l3=allow_l3,
-                relaxed=relaxed, start_pad=None, end_pad=None,
+                relaxed=relaxed, start_pad=None, end_pad=None, prefer_l1=prefer_l1,
             )
         return None
 
-    def add_length_match_bump(self, net: str, delta_mm: float, width: float = 0.24) -> bool:
+    def route_cell_astar(
+        self,
+        net: str,
+        start_xy: tuple[float, float],
+        start_lyrs: set[int],
+        end_xy: tuple[float, float],
+        end_lyrs: set[int],
+        width: float = 0.13,
+        allow_l3: bool = True,
+    ) -> list[tuple[int, float, float, float, float]] | None:
+        """Broad cell-indexed 3-layer octilinear A* fallback (1 pop per (gx,gy,lyr), ~8x wider reach)."""
+        nid = self.net_ids[net]
+        allowed = (1, 15, 16) if allow_l3 else (1, 16)
+        dyn_occ_map = self.dyn_occ_wide if width >= 0.20 else self.dyn_occ_std
+        pocc_map = self.pad_occ_wide if width >= 0.20 else self.pad_occ_std
+
+        def esc(px: float, py: float, lyrs: set[int]) -> list[tuple[int, int, int, int, list[tuple[float, float]]]]:
+            out = []
+            g0x, g0y = int(round(px / GRID_MM)), int(round(py / GRID_MM))
+            for lyr in sorted(lyrs & set(allowed)):
+                lres = []
+                occ_l = dyn_occ_map[lyr]
+                pocc_l = pocc_map[lyr]
+                for rad in range(0, 14):
+                    if rad == 4 and lres:
+                        break
+                    for ox in range(-rad, rad + 1):
+                        for oy in range(-rad, rad + 1):
+                            if max(abs(ox), abs(oy)) != rad:
+                                continue
+                            gx, gy = g0x + ox, g0y + oy
+                            if not (2 <= gx < GX_MAX - 2 and 2 <= gy < GY_MAX - 2):
+                                continue
+                            idx = gx * GY_MAX + gy
+                            if self.static_block[lyr][idx] or occ_l[idx] not in (0, nid) or pocc_l[idx] not in (0, nid):
+                                continue
+                            wx, wy = gx * GRID_MM, gy * GRID_MM
+                            if self._pad_conflict(net, lyr, wx, wy, width * 0.5 + 0.105):
+                                continue
+                            for df in (True, False):
+                                pts = octilinear_connect(px, py, wx, wy, diag_first=df)
+                                if len(pts) < 2:
+                                    for h in range(8):
+                                        if self._segments_angle_valid(net, [(lyr, px, py, px + DIRS[h][0] * 0.1, py + DIRS[h][1] * 0.1)]):
+                                            lres.append((gx, gy, lyr, h, []))
+                                    break
+                                sc = [(lyr, a[0], a[1], b[0], b[1], width) for a, b in zip(pts, pts[1:])]
+                                if all(self._segment_clear(net, l_, x1, y1, x2, y2, w_, clr=0.105) for l_, x1, y1, x2, y2, w_ in sc):
+                                    if self._segments_angle_valid(net, [(l_, x1, y1, x2, y2) for l_, x1, y1, x2, y2, _ in sc]):
+                                        h_out = _heading_idx(pts[-1][0] - pts[-2][0], pts[-1][1] - pts[-2][1])
+                                        lres.append((gx, gy, lyr, h_out, pts))
+                                        break
+                    if len(lres) >= 16:
+                        break
+                out.extend(lres)
+            return out
+
+        starts = esc(start_xy[0], start_xy[1], start_lyrs)
+        goals = esc(end_xy[0], end_xy[1], end_lyrs)
+        if not starts or not goals:
+            return None
+        glook: dict[tuple[int, int, int], list[tuple[int, list[tuple[float, float]]]]] = defaultdict(list)
+        for gx, gy, lyr, hf, pts in goals:
+            glook[(gx, gy, lyr)].append(((hf + 4) % 8, pts))
+        mgx = sum(x[0] for x in goals) / len(goals)
+        mgy = sum(x[1] for x in goals) / len(goals)
+        msx = sum(x[0] for x in starts) / len(starts)
+        msy = sum(x[1] for x in starts) / len(starts)
+        banned: set[tuple[int, int, int]] = set()
+        banned_v: set[tuple[int, int]] = set()
+        vocc = self.via_occ
+        pvocc = self.pad_via_occ
+
+        for _att in range(3):
+            pq: list[tuple[float, float, int, int, int]] = []
+            best: dict[tuple[int, int, int], float] = {}
+            parent: dict[tuple[int, int, int], tuple[int, int, int] | None] = {}
+            heading: dict[tuple[int, int, int], int] = {}
+            sstub: dict[tuple[int, int, int], list[tuple[float, float]]] = {}
+            for gx, gy, lyr, h, pts in starts:
+                k = (gx, gy, lyr)
+                if k in banned:
+                    continue
+                c = len(pts) * 0.4
+                if c < best.get(k, 1e9):
+                    best[k] = c
+                    parent[k] = None
+                    heading[k] = h
+                    sstub[k] = pts
+                    dx, dy = abs(gx - mgx), abs(gy - mgy)
+                    heapq.heappush(pq, (c + 1.15 * (max(dx, dy) + 0.41421356 * min(dx, dy)), c, gx, gy, lyr))
+            found: tuple[int, int, int] | None = None
+            fpts: list[tuple[float, float]] = []
+            exp = 0
+            while pq and exp < 90000:
+                _, gc, gx, gy, lyr = heapq.heappop(pq)
+                k = (gx, gy, lyr)
+                if gc > best.get(k, 1e9) + 1e-6:
+                    continue
+                exp += 1
+                h = heading[k]
+                if k in glook:
+                    for h_req, epts in glook[k]:
+                        if (h - h_req) % 8 in (0, 1, 7):
+                            found = k
+                            fpts = epts
+                            break
+                    if found is not None:
+                        break
+                occ = dyn_occ_map[lyr]
+                sblk = self.static_block[lyr]
+                pocc = pocc_map[lyr]
+                for turn in (0, 1, -1):
+                    nh = (h + turn) % 8
+                    dx, dy = DIRS[nh]
+                    ngx, ngy = gx + dx, gy + dy
+                    if not (2 <= ngx < GX_MAX - 2 and 2 <= ngy < GY_MAX - 2):
+                        continue
+                    nk = (ngx, ngy, lyr)
+                    if nk in banned:
+                        continue
+                    nidx = ngx * GY_MAX + ngy
+                    if sblk[nidx] or occ[nidx] not in (0, nid) or pocc[nidx] not in (0, nid):
+                        continue
+                    if dx != 0 and dy != 0 and occ[(gx + dx) * GY_MAX + gy] not in (0, nid) and occ[gx * GY_MAX + (gy + dy)] not in (0, nid):
+                        continue
+                    snp = 18.0 if (occ[nidx] == nid and nk not in glook and abs(ngx - mgx) + abs(ngy - mgy) > 5 and abs(ngx - msx) + abs(ngy - msy) > 5) else 0.0
+                    ng = gc + DIR_COSTS[nh] + (0.20 if turn else 0.0) + snp
+                    if ng < best.get(nk, 1e9):
+                        best[nk] = ng
+                        parent[nk] = k
+                        heading[nk] = nh
+                        ddx, ddy = abs(ngx - mgx), abs(ngy - mgy)
+                        heapq.heappush(pq, (ng + 1.15 * (max(ddx, ddy) + 0.41421356 * min(ddx, ddy)), ng, ngx, ngy, lyr))
+                idx = gx * GY_MAX + gy
+                if (gx, gy) not in banned_v and vocc[idx] in (0, nid) and pvocc[idx] in (0, nid):
+                    for ol in allowed:
+                        if ol == lyr or (gx, gy, ol) in banned:
+                            continue
+                        if self.static_block[ol][idx] or dyn_occ_map[ol][idx] not in (0, nid) or pocc_map[ol][idx] not in (0, nid):
+                            continue
+                        nk = (gx, gy, ol)
+                        ng = gc + 2.5
+                        if ng < best.get(nk, 1e9):
+                            best[nk] = ng
+                            parent[nk] = k
+                            heading[nk] = _heading_idx(mgx - gx, mgy - gy) if (abs(mgx - gx) + abs(mgy - gy) > 0) else h
+                            ddx, ddy = abs(gx - mgx), abs(gy - mgy)
+                            heapq.heappush(pq, (ng + 1.15 * (max(ddx, ddy) + 0.41421356 * min(ddx, ddy)), ng, gx, gy, ol))
+            if found is None:
+                return None
+            chain: list[tuple[int, int, int]] = []
+            cur: tuple[int, int, int] | None = found
+            while cur is not None:
+                chain.append(cur)
+                cur = parent[cur]
+            chain.reverse()
+            emitted: list[tuple[int, float, float, float, float, float]] = []
+            evias: list[tuple[float, float]] = []
+            sp = sstub[chain[0]]
+            for a, b in zip(sp, sp[1:]):
+                emitted.append((chain[0][2], a[0], a[1], b[0], b[1], width))
+            rl = chain[0][2]
+            rpts: list[tuple[float, float]] = [(chain[0][0] * GRID_MM, chain[0][1] * GRID_MM)]
+            for prv, crr in zip(chain, chain[1:]):
+                if crr[2] != prv[2]:
+                    for l_, x1, y1, x2, y2 in _compress_polyline(rl, rpts):
+                        emitted.append((l_, x1, y1, x2, y2, width))
+                    evias.append((crr[0] * GRID_MM, crr[1] * GRID_MM))
+                    rl = crr[2]
+                    rpts = [(crr[0] * GRID_MM, crr[1] * GRID_MM)]
+                else:
+                    rpts.append((crr[0] * GRID_MM, crr[1] * GRID_MM))
+            for l_, x1, y1, x2, y2 in _compress_polyline(rl, rpts):
+                emitted.append((l_, x1, y1, x2, y2, width))
+            rev_f = list(reversed(fpts))
+            for a, b in zip(rev_f, rev_f[1:]):
+                emitted.append((found[2], a[0], a[1], b[0], b[1], width))
+            bad = False
+            for iv, (vx, vy) in enumerate(evias):
+                if not self._via_clear(net, vx, vy, clr=0.11):
+                    banned_v.add((int(round(vx / GRID_MM)), int(round(vy / GRID_MM))))
+                    bad = True
+                for ox, oy in evias[iv + 1:]:
+                    if 1e-4 <= (vx - ox) ** 2 + (vy - oy) ** 2 < 0.575 ** 2:
+                        banned_v.add((int(round(ox / GRID_MM)), int(round(oy / GRID_MM))))
+                        bad = True
+            if bad:
+                continue
+            for l_, x1, y1, x2, y2, w_ in emitted:
+                if not self._segment_clear(net, l_, x1, y1, x2, y2, w_, clr=0.105):
+                    for mx, my in ((x1, y1), (0.5 * (x1 + x2), 0.5 * (y1 + y2)), (x2, y2)):
+                        banned.add((int(round(mx / GRID_MM)), int(round(my / GRID_MM)), l_))
+                    bad = True
+            if bad:
+                continue
+            vc = self._first_angle_violation(net, [(l_, x1, y1, x2, y2) for l_, x1, y1, x2, y2, _ in emitted])
+            if vc is not None:
+                banned.add(vc)
+                if abs(vc[0] - found[0]) + abs(vc[1] - found[1]) <= 3 and vc[2] == found[2]:
+                    banned.add(found)
+                elif abs(vc[0] - chain[0][0]) + abs(vc[1] - chain[0][1]) <= 3 and vc[2] == chain[0][2]:
+                    banned.add(chain[0])
+                continue
+            for vx, vy in evias:
+                self.add_via(net, vx, vy)
+            for l_, x1, y1, x2, y2, w_ in emitted:
+                self.add_wire(net, l_, x1, y1, x2, y2, w_)
+            return [(l_, x1, y1, x2, y2) for l_, x1, y1, x2, y2, _ in emitted]
+        return None
+
+    def add_length_match_bump(self, net: str, delta_mm: float) -> bool:
         """Insert a 45-degree mitered U-trombone (+2.0*h) or trapezoid (+0.828*h) on any clear L1/L4 segment."""
         if delta_mm <= 0.15:
             return True
@@ -1779,7 +2150,14 @@ class BoardRouter:
         def _commit(idx: int, lyr: int, new_segs: list[tuple[tuple[float, float], tuple[float, float]]], w: float) -> bool:
             if not all(self._segment_clear(net, lyr, a[0], a[1], b[0], b[1], w, clr=0.115) for a, b in new_segs):
                 return False
-            # Also check self-clearance between non-adjacent segments of the bump
+            # Enforce self-clearance between opposing non-adjacent legs (skip miter pairs i_s+1, i_s+2)
+            min_self2 = (w + 0.11) ** 2
+            for i_s in range(len(new_segs)):
+                a1, a2 = new_segs[i_s]
+                for j_s in range(i_s + 3, len(new_segs)):
+                    b1, b2 = new_segs[j_s]
+                    if seg_dist_sq(a1[0], a1[1], a2[0], a2[1], b1[0], b1[1], b2[0], b2[1]) < min_self2:
+                        return False
             old = wires.pop(idx)
             old_seg = (net, old[1], old[2], old[3], old[4], old[5])
             if old_seg in self.segs_by_layer[lyr]:
@@ -1801,6 +2179,10 @@ class BoardRouter:
                 self.node_vecs[k1].remove((oux, ouy))
             if (-oux, -ouy) in self.node_vecs[k2]:
                 self.node_vecs[k2].remove((-oux, -ouy))
+            angle_segs = [(lyr, a[0], a[1], b[0], b[1]) for a, b in new_segs]
+            if not self._segments_angle_valid(net, angle_segs):
+                self.add_wire(net, lyr, ox1, oy1, ox2, oy2, old[5])
+                return False
             for a, b in new_segs:
                 self.add_wire(net, lyr, a[0], a[1], b[0], b[1], w)
             return True
@@ -1916,12 +2298,49 @@ def route_all_nets(router: BoardRouter) -> dict:
     # Lock early plane vias for congested decoupling/pull-up pads (Stage 1A power return before signal highways)
     for early_ref, early_pad, early_zone in (
         ("C11", "2", None),
+        ("C33", "2", None),
         ("C34", "2", None),
-        ("R17", "1", (10.2, 12.2, 45.6, 39.0)),
+        ("C15", "2", None),
+        ("R17", "1", ZONE_3V3_L3),
+        ("C13", "1", ZONE_3V3_L3),
+        ("C14", "1", ZONE_3V3_L3),
     ):
         ep = router.pad_lookup.get((early_ref, early_pad))
         if ep is not None:
-            router.connect_pad_to_plane(ep, width=0.20, allowed_zone=early_zone)
+            router.connect_pad_to_plane(ep, width=0.22, allowed_zone=early_zone)
+
+    # High-current wide power escapes BEFORE signal routing (eliminates 0.13-0.14mm power bottlenecks):
+    # - U1.2 (ESP32-S3 3V3, 500mA Wi-Fi TX bursts) -> L3 SYSTEM_3V3 plane via 0.40mm trunk
+    # - L1.2 (Buck 3.3V output) -> L3 SYSTEM_3V3 plane via 0.45mm trunk
+    # - J1.A4_B9 / J1.B4_A9 (Host 5V VBUS, 2.0-2.5A peak) -> L3 USB_HOST_5V_VBUS via 0.45mm trunks
+    u1_3v3 = router.pad_lookup.get(("U1", "2"))
+    if u1_3v3 is not None:
+        router.connect_pad_to_plane(u1_3v3, width=0.40, allowed_zone=ZONE_3V3_L3)
+    l1_3v3 = router.pad_lookup.get(("L1", "2"))
+    if l1_3v3 is not None:
+        # Anchor an L3 SYSTEM_3V3 plane via at the east edge of ZONE_3V3_L3 and connect L1.2 with a 0.45mm trunk
+        for vx_3v3, vy_3v3 in ((44.80, 20.50), (44.80, 22.00), (44.80, 19.00), (43.50, 22.00)):
+            if router._via_clear("SYSTEM_3V3", vx_3v3, vy_3v3, 0.55):
+                router.add_via("SYSTEM_3V3", vx_3v3, vy_3v3)
+                if router.route_point_to_point(
+                    "SYSTEM_3V3", (l1_3v3["x"], l1_3v3["y"]), l1_3v3["layers"],
+                    (vx_3v3, vy_3v3), {1, 16}, width=0.45, allow_l3=False, start_pad=l1_3v3,
+                ) is not None:
+                    break
+    for j1_vbus_pad, vbus_via_cands in (
+        ("A4_B9", ((27.00, 42.00), (27.40, 42.40), (27.20, 41.20))),
+        ("B4_A9", ((15.10, 42.00), (14.60, 42.40), (14.80, 41.20))),
+    ):
+        jp = router.pad_lookup.get(("J1", j1_vbus_pad))
+        if jp is not None:
+            for vx_5v, vy_5v in vbus_via_cands:
+                if router._via_clear("USB_HOST_5V_VBUS", vx_5v, vy_5v, 0.55):
+                    router.add_via("USB_HOST_5V_VBUS", vx_5v, vy_5v)
+                    if router.route_point_to_point(
+                        "USB_HOST_5V_VBUS", (jp["x"], jp["y"]), jp["layers"],
+                        (vx_5v, vy_5v), {1, 16}, width=0.45, allow_l3=False, start_pad=jp,
+                    ) is not None:
+                        break
 
     # Local 5V input decoupling bridge C34.1 <-> C35.1 (Rule 1: route through decoupling cap pads)
     c34_1 = router.pad_lookup.get(("C34", "1"))
@@ -1931,11 +2350,19 @@ def route_all_nets(router: BoardRouter) -> dict:
             "USB_HOST_5V_VBUS",
             (c34_1["x"], c34_1["y"]), c34_1["layers"],
             (c35_1["x"], c35_1["y"]), c35_1["layers"],
-            width=0.24, l1_only=True, allow_l3=False, start_pad=c34_1, end_pad=c35_1,
+            width=0.35, l1_only=True, allow_l3=False, start_pad=c34_1, end_pad=c35_1,
         )
 
     # Helper to route any multi-pin net via Prim MST + clean fallback widths/layers
-    def route_mst_net(net: str, width: float = 0.16, l1_only: bool = False, allow_l3: bool = False, relaxed: bool = False) -> None:
+    def route_mst_net(
+        net: str,
+        width: float = 0.16,
+        l1_only: bool = False,
+        allow_l3: bool = False,
+        relaxed: bool = False,
+        min_width: float = 0.14,
+        prefer_l1: bool = False,
+    ) -> None:
         pads = router.pads_by_net.get(net, [])
         if len(pads) <= 1:
             return
@@ -1955,22 +2382,23 @@ def route_all_nets(router: BoardRouter) -> dict:
             pi, pj = pads[i], pads[j]
             res = router.route_point_to_point(
                 net, (pi["x"], pi["y"]), pi["layers"], (pj["x"], pj["y"]), pj["layers"],
-                width=width, l1_only=l1_only, allow_l3=False, relaxed=relaxed, start_pad=pi, end_pad=pj,
+                width=width, l1_only=l1_only, allow_l3=(allow_l3 if relaxed else False),
+                relaxed=relaxed, start_pad=pi, end_pad=pj, prefer_l1=prefer_l1,
             )
             if res is None and l1_only:
                 res = router.route_point_to_point(
                     net, (pi["x"], pi["y"]), pi["layers"], (pj["x"], pj["y"]), pj["layers"],
-                    width=width, l1_only=False, allow_l3=False, relaxed=relaxed, start_pad=pi, end_pad=pj,
+                    width=width, l1_only=False, allow_l3=False, relaxed=relaxed, start_pad=pi, end_pad=pj, prefer_l1=prefer_l1,
                 )
-            if res is None and width > 0.14:
+            if res is None and width > min_width:
                 res = router.route_point_to_point(
                     net, (pi["x"], pi["y"]), pi["layers"], (pj["x"], pj["y"]), pj["layers"],
-                    width=0.14, l1_only=False, allow_l3=allow_l3, relaxed=relaxed, start_pad=pi, end_pad=pj,
+                    width=min_width, l1_only=False, allow_l3=allow_l3, relaxed=relaxed, start_pad=pi, end_pad=pj, prefer_l1=prefer_l1,
                 )
-            if res is None and allow_l3:
+            if res is None and allow_l3 and width <= min_width and not relaxed:
                 res = router.route_point_to_point(
                     net, (pi["x"], pi["y"]), pi["layers"], (pj["x"], pj["y"]), pj["layers"],
-                    width=min(width, 0.14), l1_only=False, allow_l3=True, relaxed=relaxed, start_pad=pi, end_pad=pj,
+                    width=min(width, min_width), l1_only=False, allow_l3=True, relaxed=relaxed, start_pad=pi, end_pad=pj, prefer_l1=prefer_l1,
                 )
             if res is None:
                 # Try connecting pj to ANY already-in-tree pad in case pi was congested
@@ -1980,7 +2408,7 @@ def route_all_nets(router: BoardRouter) -> dict:
                     pk = pads[k]
                     res = router.route_point_to_point(
                         net, (pk["x"], pk["y"]), pk["layers"], (pj["x"], pj["y"]), pj["layers"],
-                        width=0.14, l1_only=False, allow_l3=allow_l3, relaxed=relaxed, start_pad=pk, end_pad=pj,
+                        width=min_width, l1_only=False, allow_l3=allow_l3, relaxed=relaxed, start_pad=pk, end_pad=pj, prefer_l1=prefer_l1,
                     )
                     if res is not None:
                         break
@@ -2072,38 +2500,49 @@ def route_all_nets(router: BoardRouter) -> dict:
     router.add_via("POGO_DOCK_CONNECTOR_D_NEGATIVE", u12_dn["x"], 7.60)
     router.add_wire("POGO_DOCK_CONNECTOR_D_NEGATIVE", 1, u12_dn["x"], 7.60, u12_dn["x"], u12_dn["y"], 0.24)
 
-    # 2a3. Deterministic 0.50mm parallel 45-deg L1 Class-D Speaker Differential Output (U13.9/10 -> J5.1/2, >=0.38mm gap!)
+    # 2a3. Deterministic 0.50mm parallel 45-deg L1 Class-D Speaker Differential Output (U13.9/10 -> J5.1/2, >=0.35mm gap!)
     u13_n = router.pad_lookup[("U13", "10")]
     u13_p = router.pad_lookup[("U13", "9")]
     j5_n = router.pad_lookup[("J5", "2")]
     j5_p = router.pad_lookup[("J5", "1")]
     for spk_net, spk_segs in (
         ("AUDIO_SPEAKER_OUTPUT_NEGATIVE", [
-            (u13_n["x"], u13_n["y"], 61.40, u13_n["y"], 0.22),
-            (61.40, u13_n["y"], 61.65, round(u13_n["y"] + 0.25, 4), 0.22),
-            (61.65, round(u13_n["y"] + 0.25, 4), j5_n["x"], round(u13_n["y"] + (j5_n["x"] - 61.40), 4), 0.50),
-            (j5_n["x"], round(u13_n["y"] + (j5_n["x"] - 61.40), 4), j5_n["x"], j5_n["y"], 0.50),
+            (u13_n["x"], u13_n["y"], 61.50, u13_n["y"], 0.22),
+            (61.50, u13_n["y"], 61.80, round(u13_n["y"] + 0.30, 4), 0.22),
+            (61.80, round(u13_n["y"] + 0.30, 4), 61.80, round(j5_n["y"] - (61.80 - j5_n["x"]), 4), 0.50),
+            (61.80, round(j5_n["y"] - (61.80 - j5_n["x"]), 4), j5_n["x"], j5_n["y"], 0.50),
         ]),
         ("AUDIO_SPEAKER_OUTPUT_POSITIVE", [
-            (u13_p["x"], u13_p["y"], 62.15, u13_p["y"], 0.22),
-            (62.15, u13_p["y"], j5_p["x"], round(u13_p["y"] + (j5_p["x"] - 62.15), 4), 0.50),
-            (j5_p["x"], round(u13_p["y"] + (j5_p["x"] - 62.15), 4), j5_p["x"], j5_p["y"], 0.50),
+            (u13_p["x"], u13_p["y"], 62.20, u13_p["y"], 0.22),
+            (62.20, u13_p["y"], 62.65, round(u13_p["y"] + 0.45, 4), 0.50),
+            (62.65, round(u13_p["y"] + 0.45, 4), 62.65, round(j5_p["y"] - (62.65 - j5_p["x"]), 4), 0.50),
+            (62.65, round(j5_p["y"] - (62.65 - j5_p["x"]), 4), j5_p["x"], j5_p["y"], 0.50),
         ]),
     ):
         for sx1, sy1, sx2, sy2, sw in spk_segs:
             router.add_wire(spk_net, 1, sx1, sy1, sx2, sy2, sw)
 
-    # Pre-fanout ALL 4 cross-hub USB pairs on U2 (Upstream U2.31/30, Port 1 U2.1/2, Port 2 U2.3/4, Port 4 U2.8/9)
-    # with clean staggered 0.55mm vias (1.00mm intra-row, +0.16mm stub-to-via DRC margin) so siblings NEVER block!
+    # Pre-fanout all 4 cross-hub U2 USB 2.0 pairs with symmetric staggered 0.55mm vias so BOTH D+ and D-
+    # of every pair stay on matched reference layers (zero L1/L4 split pairs) while leaving L1 open for U3/J4!
     u2_usb_stagger = [
-        ("U2", "31", 0.0, +1.05),   # USB_UPSTREAM_HUB_D_POSITIVE (36.50, 39.20)
-        ("U2", "30", 0.0, +1.90),   # USB_UPSTREAM_HUB_D_NEGATIVE (37.00, 40.05)
-        ("U2", "1", -1.05, 0.0),    # USB_DOWNSTREAM_PORT1_HUB_D_NEGATIVE (32.20, 37.40)
-        ("U2", "2", -1.90, 0.0),    # USB_DOWNSTREAM_PORT1_HUB_D_POSITIVE (31.35, 36.90)
-        ("U2", "3", -1.05, 0.0),    # USB_PORT2_ESP32_NATIVE_D_NEGATIVE (32.20, 36.40)
-        ("U2", "4", -1.90, 0.0),    # USB_PORT2_ESP32_NATIVE_D_POSITIVE (31.35, 35.90)
-        ("U2", "8", -1.05, 0.0),    # USB_PORT4_POGO_HUB_D_NEGATIVE (32.20, 33.90)
-        ("U2", "9", -1.90, 0.0),    # USB_PORT4_POGO_HUB_D_POSITIVE (31.35, 33.40)
+        ("U2", "31", 0.0, +1.05),   # USB_UPSTREAM_HUB_D_POSITIVE
+        ("U2", "30", 0.0, +1.90),   # USB_UPSTREAM_HUB_D_NEGATIVE
+        ("U2", "1", -1.05, 0.0),    # USB_DOWNSTREAM_PORT1_HUB_D_NEGATIVE
+        ("U2", "2", -1.90, 0.0),    # USB_DOWNSTREAM_PORT1_HUB_D_POSITIVE
+        ("U2", "3", -1.05, 0.0),    # USB_PORT2_ESP32_NATIVE_D_NEGATIVE
+        ("U2", "4", -1.90, 0.0),    # USB_PORT2_ESP32_NATIVE_D_POSITIVE
+        ("U2", "8", -1.05, 0.0),    # USB_PORT4_POGO_HUB_D_NEGATIVE
+        ("U2", "9", -1.90, 0.0),    # USB_PORT4_POGO_HUB_D_POSITIVE
+        ("U2", "12", 0.0, -1.03),   # USB_DOWNSTREAM_PORT1_POWER_ENABLE (Row-1 escape clear of C11!)
+        ("U2", "35", 0.0, +0.98),   # USB_HUB_RBIAS_NODE (Row-1 escape clear of Y1.1!)
+        ("U3", "20", 0.0, -0.95),   # CP2102N_UART0_RECEIVE_RXD (clean Row-1 escape clear of U1!)
+        ("U1", "7", 0.0, -1.25),    # AUDIO_I2S_WORD_SELECT_LRCLK
+        ("U1", "9", 0.0, -1.25),    # AUDIO_AMPLIFIER_SD_MODE
+        ("U1", "10", 0.0, -1.25),   # DISPLAY_VDD_POWER_ENABLE
+        ("U8", "3", -1.10, 0.0),    # DISPLAY_VDD_POWER_ENABLE (clean via west of U8.3 for L3/L4 arrival!)
+        ("J4", "16", 0.0, -1.02),   # DISPLAY_RESET_FPC_DAMPED_N (escape before QSPI_CLK!)
+        ("J4", "18", 0.0, -1.87),   # DISPLAY_QSPI_DATA0_FPC (Row-2 escape before QSPI_CLK!)
+        ("J4", "17", 0.0, +1.02),   # GND on J4 north row
     ]
     for uref, upin, dx_v, dy_v in u2_usb_stagger:
         upad = router.pad_lookup[(uref, upin)]
@@ -2126,13 +2565,14 @@ def route_all_nets(router: BoardRouter) -> dict:
     ]
 
     # =========================================================================
-    # STAGE 1B: Deterministic Staggered 2-Row QFN Fanout (U2/U3/U7/U13)
-    # Run BEFORE crystal & hub trunks so U2.34/35/28/26/21/5 & U7.9 NEVER trap!
+    # STAGE 1B: Deterministic Staggered 2-Row QFN + ZIF Fanout (U2/U3/U7/U13/J4)
+    # Run BEFORE crystal & hub trunks so U2.34/35/36/28/26/21/5 & J4 NEVER trap!
     # =========================================================================
     pre_routed_hs = {
         "USB_HUB_CRYSTAL_24MHZ_IN", "USB_HUB_CRYSTAL_24MHZ_OUT",
         "AUDIO_SPEAKER_OUTPUT_POSITIVE", "AUDIO_SPEAKER_OUTPUT_NEGATIVE",
         "DISPLAY_QSPI_CLOCK", "DISPLAY_QSPI_CLOCK_FPC",
+        "AUDIO_AMPLIFIER_5V",
         *{n for p in usb_pairs_all for n in p},
     }
     router.fanout_qfn_and_zif(skip_nets=pre_routed_hs)
@@ -2141,98 +2581,108 @@ def route_all_nets(router: BoardRouter) -> dict:
     for xnet in ("USB_HUB_CRYSTAL_24MHZ_IN", "USB_HUB_CRYSTAL_24MHZ_OUT"):
         route_mst_net(xnet, width=0.20, l1_only=True)
 
-    # Remaining 4 USB 2.0 90-ohm diff pairs (PORT3 & POGO_CONNECTOR already routed cleanly above!)
-    for dp, dn in usb_pairs_all[3:]:
-        if dp == "POGO_DOCK_CONNECTOR_D_POSITIVE":
-            continue
-        # Route inner Row-1 staggered via (dn) BEFORE outer Row-2 via (dp) on west-edge U2 pairs!
-        order = (dn, dp) if dp in (
-            "USB_DOWNSTREAM_PORT1_HUB_D_POSITIVE",
-            "USB_PORT2_ESP32_NATIVE_D_POSITIVE",
-            "USB_PORT4_POGO_HUB_D_POSITIVE",
-        ) else (dp, dn)
-        for unet in order:
-            route_mst_net(unet, width=0.24, l1_only=False, relaxed=True)
+    # 2b1. Route all 4 cross-hub USB 2.0 pairs with symmetric matched-layer trunks (zero L1/L4 splits!)
+    for dp, dn in (
+        ("USB_DOWNSTREAM_PORT1_HUB_D_POSITIVE", "USB_DOWNSTREAM_PORT1_HUB_D_NEGATIVE"),
+        ("USB_UPSTREAM_HUB_D_POSITIVE", "USB_UPSTREAM_HUB_D_NEGATIVE"),
+        ("USB_PORT2_ESP32_NATIVE_D_POSITIVE", "USB_PORT2_ESP32_NATIVE_D_NEGATIVE"),
+        ("USB_PORT4_POGO_HUB_D_POSITIVE", "USB_PORT4_POGO_HUB_D_NEGATIVE"),
+    ):
+        for unet in (dn, dp):
+            route_mst_net(unet, width=0.24, l1_only=False, allow_l3=False, relaxed=True, min_width=0.24, prefer_l1=False)
+
+    def _match_pair(net_a: str, net_b: str, max_skew: float, max_iters: int = 30) -> None:
+        for _ in range(max_iters):
+            la = sum(math.hypot(x2 - x1, y2 - y1) for _, x1, y1, x2, y2, _ in router.wires[net_a])
+            lb = sum(math.hypot(x2 - x1, y2 - y1) for _, x1, y1, x2, y2, _ in router.wires[net_b])
+            diff = abs(la - lb)
+            if diff <= max_skew or la < 0.2 or lb < 0.2:
+                break
+            shorter = net_a if la < lb else net_b
+            if not router.add_length_match_bump(shorter, diff):
+                break
 
     # Length-match ALL 8 USB 2.0 differential pair legs within <= 0.35mm via 45-deg U-trombones/trapezoids
     for dp, dn in usb_pairs_all:
-        for _ in range(20):
-            lp = sum(math.hypot(x2 - x1, y2 - y1) for _, x1, y1, x2, y2, _ in router.wires[dp])
-            ln = sum(math.hypot(x2 - x1, y2 - y1) for _, x1, y1, x2, y2, _ in router.wires[dn])
-            diff = abs(lp - ln)
-            if diff <= 0.35:
-                break
-            shorter = dp if lp < ln else dn
-            if not router.add_length_match_bump(shorter, diff, width=0.24):
-                break
+        _match_pair(dp, dn, 0.35, 30)
 
-    # Length-match 24 MHz crystal loop within <= 0.50mm AFTER USB pairs have exited U2!
-    for _ in range(6):
-        lxi = sum(math.hypot(x2 - x1, y2 - y1) for _, x1, y1, x2, y2, _ in router.wires["USB_HUB_CRYSTAL_24MHZ_IN"])
-        lxo = sum(math.hypot(x2 - x1, y2 - y1) for _, x1, y1, x2, y2, _ in router.wires["USB_HUB_CRYSTAL_24MHZ_OUT"])
-        xdiff = abs(lxi - lxo)
-        if xdiff <= 0.50:
-            break
-        shorter_x = "USB_HUB_CRYSTAL_24MHZ_IN" if lxi < lxo else "USB_HUB_CRYSTAL_24MHZ_OUT"
-        if not router.add_length_match_bump(shorter_x, xdiff, width=0.20):
-            break
+    # Length-match 24 MHz crystal loop within <= 0.50mm
+    _match_pair("USB_HUB_CRYSTAL_24MHZ_IN", "USB_HUB_CRYSTAL_24MHZ_OUT", 0.50, 15)
 
-    # 2b2. Display QSPI Clock (L1/L4 only per test_10!) + Display PMIC bipolar rails BEFORE remaining QSPI/I2S!
+    # 2b2. Display QSPI Clock (L1/L4 only per test_10!) + Buck SW on L1 + Power/PMIC rails BEFORE remaining QSPI/I2S!
     for qclk in ("DISPLAY_QSPI_CLOCK", "DISPLAY_QSPI_CLOCK_FPC"):
         route_mst_net(qclk, width=0.16, l1_only=False, allow_l3=False)
 
-    hot_nets = [
-        ("DISPLAY_PMIC_FLYING_CAPACITOR_NEGATIVE", 0.25),
-        ("DISPLAY_PMIC_FLYING_CAPACITOR_POSITIVE", 0.25),
-        ("DISPLAY_PMIC_CHARGE_PUMP_CP", 0.25),
-        ("DISPLAY_POSITIVE_3V6_ELVDD", 0.30),
-        ("DISPLAY_NEGATIVE_3V6_ELVSS", 0.30),
-        ("DISPLAY_LOGIC_3V3", 0.30),
-        ("DISPLAY_PMIC_POSITIVE_FEEDBACK", 0.15),
-        ("DISPLAY_PMIC_NEGATIVE_FEEDBACK", 0.15),
-        ("SYSTEM_BUCK_SWITCH_NODE", 0.50),
-        ("SYSTEM_BUCK_BOOTSTRAP_NODE", 0.25),
-        ("SYSTEM_BUCK_FEEDBACK_NODE", 0.16),
-        ("AUDIO_AMPLIFIER_5V", 0.35),
-        ("USB_PORT1_5V_VBUS", 0.35),
-        ("POGO_DOCK_PORT4_5V_VBUS", 0.35),
-    ]
-    for hnet, hw in hot_nets:
-        route_mst_net(hnet, width=hw, l1_only=False, allow_l3=True)
+    # Keep TPS562201 switching node (U4.2 -> L1.1 & C4.2) strictly on L1 (0 vias, minimum radiating loop)
+    route_mst_net("SYSTEM_BUCK_SWITCH_NODE", width=0.50, l1_only=True, allow_l3=False, min_width=0.30)
 
-    # 2c. Remaining 50-ohm RM690B0 Display QSPI Bus
+    hot_nets = [
+        ("DISPLAY_PMIC_FLYING_CAPACITOR_NEGATIVE", 0.25, 0.16),
+        ("DISPLAY_PMIC_FLYING_CAPACITOR_POSITIVE", 0.25, 0.16),
+        ("DISPLAY_PMIC_CHARGE_PUMP_CP", 0.25, 0.16),
+        ("DISPLAY_POSITIVE_3V6_ELVDD", 0.30, 0.20),
+        ("DISPLAY_NEGATIVE_3V6_ELVSS", 0.30, 0.20),
+        ("DISPLAY_LOGIC_3V3", 0.30, 0.20),
+        ("DISPLAY_PMIC_POSITIVE_FEEDBACK", 0.15, 0.14),
+        ("DISPLAY_PMIC_NEGATIVE_FEEDBACK", 0.15, 0.14),
+        ("SYSTEM_BUCK_BOOTSTRAP_NODE", 0.25, 0.16),
+        ("SYSTEM_BUCK_FEEDBACK_NODE", 0.16, 0.14),
+        ("AUDIO_AMPLIFIER_5V", 0.40, 0.22),
+        ("USB_PORT1_5V_VBUS", 0.40, 0.25),
+        ("POGO_DOCK_PORT4_5V_VBUS", 0.40, 0.25),
+    ]
+    for hnet, hw, hmin in hot_nets:
+        route_mst_net(hnet, width=hw, l1_only=False, allow_l3=True, min_width=hmin)
+
+    # 2c. Remaining 50-ohm RM690B0 Display QSPI Bus (short straight U1 -> R33..R39 -> J4 corridor first!)
     qspi_nets = [
         "DISPLAY_TEARING_EFFECT_VSYNC",
         "DISPLAY_RESET_ACTIVE_LOW_N", "DISPLAY_RESET_FPC_DAMPED_N",
         "DISPLAY_QSPI_DATA0", "DISPLAY_QSPI_DATA0_FPC",
         "DISPLAY_QSPI_DATA1", "DISPLAY_QSPI_DATA1_FPC",
-        "DISPLAY_QSPI_CLOCK", "DISPLAY_QSPI_CLOCK_FPC",
         "DISPLAY_QSPI_CHIP_SELECT_N", "DISPLAY_QSPI_CHIP_SELECT_FPC_N",
         "DISPLAY_QSPI_DATA2", "DISPLAY_QSPI_DATA2_FPC",
         "DISPLAY_QSPI_DATA3", "DISPLAY_QSPI_DATA3_FPC",
     ]
     for qnet in qspi_nets:
-        if qnet in pre_routed_hs:
-            continue
-        route_mst_net(qnet, width=0.16, l1_only=False, allow_l3=True)
+        route_mst_net(qnet, width=0.16, l1_only=False, allow_l3=True, relaxed=True)
 
-    # 2d. I2S Clock/Data + Power-Rail Enable/OC Lines + U2 local straps/reset + UART RXD + GPIO0 TP3 (before Stage 1B!)
+    # 2d. I2S Clock/Data + Power-Rail Enable/OC Lines + U2 local straps/reset + UART/Auto-Reset + Pogo ID
     for i2s in (
-        "DISPLAY_VDD_POWER_ENABLE", "DISPLAY_EL_BIPOLAR_ENABLE", "AUDIO_POWER_ENABLE",
-        "AUDIO_AMPLIFIER_SD_MODE", "AUDIO_I2S_SERIAL_DATA_IN", "AUDIO_I2S_WORD_SELECT_LRCLK", "AUDIO_I2S_BIT_CLOCK",
-        "POGO_DOCK_PORT4_OVERCURRENT_N", "USB_DOWNSTREAM_PORT1_OVERCURRENT_N",
-        "USB_DOWNSTREAM_PORT1_POWER_ENABLE",
-        "USB_HUB_STRAP_NON_REMOVABLE_1", "USB_HUB_STRAP_CONFIG_SELECT_0",
-        "USB_HUB_STRAP_CONFIG_SELECT_1", "USB_HUB_STRAP_NON_REMOVABLE_0",
+        "USB_HUB_STRAP_CONFIG_SELECT_1", "USB_DOWNSTREAM_PORT1_POWER_ENABLE",
+        "AUDIO_POWER_ENABLE", "AUDIO_I2S_BIT_CLOCK", "AUDIO_I2S_WORD_SELECT_LRCLK",
+        "AUDIO_I2S_SERIAL_DATA_IN", "AUDIO_AMPLIFIER_SD_MODE", "DISPLAY_VDD_POWER_ENABLE",
+        "POGO_DOCK_PORT4_OVERCURRENT_N",
+        "USB_DOWNSTREAM_PORT1_OVERCURRENT_N", "USB_PORT2_ESP32_OVERCURRENT_N",
+        "USB_HUB_PLL_REGULATOR_FILTER", "USB_HUB_CORE_REGULATOR_FILTER",
+        "POGO_DOCK_ID_PIN5_RAW",
+        "USB_HUB_RBIAS_NODE",
+        "USB_HUB_STRAP_NON_REMOVABLE_0", "USB_HUB_STRAP_NON_REMOVABLE_1",
+        "USB_HUB_STRAP_CONFIG_SELECT_0",
+        "USB_PORT3_CP2102N_OVERCURRENT_N",
+        "DISPLAY_EL_BIPOLAR_ENABLE",
+        "CP2102N_AUTO_RESET_RTS_N", "CP2102N_AUTO_RESET_DTR_N",
         "USB_HUB_RESET_ACTIVE_LOW_N", "CP2102N_UART0_RECEIVE_RXD", "ESP32_BOOT_MODE_GPIO0",
     ):
-        route_mst_net(i2s, width=0.16 if ("ENABLE" in i2s or "OVERCURRENT" in i2s or "STRAP" in i2s or "RESET" in i2s or "UART0" in i2s or "GPIO0" in i2s) else 0.18, l1_only=False, allow_l3=True, relaxed=True)
+        route_mst_net(i2s, width=0.16 if ("ENABLE" in i2s or "OVERCURRENT" in i2s or "STRAP" in i2s or "RESET" in i2s or "UART0" in i2s or "GPIO0" in i2s or "POGO_DOCK_ID" in i2s or "FILTER" in i2s) else 0.18, l1_only=False, allow_l3=True, relaxed=True, min_width=0.13)
 
     # =========================================================================
     # STAGE 1B: Lock GND, SYSTEM_3V3, and USB_HOST_5V_VBUS Plane Vias BEFORE
     # Stage 3 low-speed IOs (Rule 4: Power planes & return vias before GPIOs!)
     # =========================================================================
     # 1. GND SMD pads -> L2 GND plane (skip pads already connected via Stage 1B fanout vias!)
+    # Connect C45.1 (U14 5V input cap) & U7.3 (PMIC 5V input -> C34.1) early here AFTER Stage 2 is locked!
+    c45_p = router.pad_lookup.get(("C45", "1"))
+    if c45_p is not None:
+        router.connect_pad_to_plane(c45_p, width=0.22, allowed_zone=(46.8, 12.2, 68.8, 39.0))
+    u7_5v = router.pad_lookup.get(("U7", "3"))
+    if u7_5v is not None and c34_1 is not None:
+        router.route_point_to_point(
+            "USB_HOST_5V_VBUS",
+            (u7_5v["x"], u7_5v["y"]), u7_5v["layers"],
+            (c34_1["x"], c34_1["y"]), c34_1["layers"],
+            width=0.25, l1_only=False, allow_l3=True, relaxed=True, start_pad=u7_5v, end_pad=c34_1,
+        )
     for pad in router.pads_by_net["GND"]:
         if pad["type"] == "pth":
             continue
@@ -2246,15 +2696,15 @@ def route_all_nets(router: BoardRouter) -> dict:
                 if router.route_point_to_point("GND", (pad["x"], pad["y"]), pad["layers"], (vx, vy), {1, 15, 16}, width=0.18, allow_l3=True, start_pad=pad):
                     break
 
-    # 2. SYSTEM_3V3 -> L3 3.3V Zone [10.2..45.6, 12.2..39.0]
-    z3v3 = (10.2, 12.2, 45.6, 39.0)
+    # 2. SYSTEM_3V3 -> L3 3.3V Zone
+    z3v3 = ZONE_3V3_L3
     ext_3v3 = []
     for pad in router.pads_by_net["SYSTEM_3V3"]:
         fv = router.pad_fanout_via.get((pad["element"], pad["pad"]))
         if fv is not None and z3v3[0] <= fv[0] <= z3v3[2] and z3v3[1] <= fv[1] <= z3v3[3]:
             continue
         if z3v3[0] <= pad["x"] <= z3v3[2] and z3v3[1] <= pad["y"] <= z3v3[3]:
-            if not router.connect_pad_to_plane(pad, width=0.22, allowed_zone=z3v3):
+            if not router.connect_pad_to_plane(pad, width=0.28, allowed_zone=z3v3):
                 ext_3v3.append(pad)
         else:
             ext_3v3.append(pad)
@@ -2275,7 +2725,7 @@ def route_all_nets(router: BoardRouter) -> dict:
         ok = False
         for zb in zvbus_boxes:
             if zb[0] - 2.5 <= pad["x"] <= zb[2] + 2.5 and zb[1] - 2.5 <= pad["y"] <= zb[3] + 2.5:
-                if router.connect_pad_to_plane(pad, width=0.24, allowed_zone=zb):
+                if router.connect_pad_to_plane(pad, width=0.35, allowed_zone=zb):
                     ok = True
                     break
         if not ok:
@@ -2286,7 +2736,7 @@ def route_all_nets(router: BoardRouter) -> dict:
         for pad in ext_list:
             v_sorted = sorted(router.vias[net], key=lambda v: math.hypot(v[0] - pad["x"], v[1] - pad["y"]))
             routed = False
-            for w_try in (0.30, 0.20, 0.15):
+            for w_try in (0.35, 0.25, 0.20):
                 for vx, vy, _, _ in v_sorted[:8]:
                     if router.route_point_to_point(net, (pad["x"], pad["y"]), pad["layers"], (vx, vy), {1, 15, 16}, width=w_try, allow_l3=True, start_pad=pad):
                         routed = True
@@ -2299,18 +2749,21 @@ def route_all_nets(router: BoardRouter) -> dict:
     # (L1/L4 preferred; L3 low-speed overflow permitted per 04-pcb-stackup §1.1)
     # =========================================================================
     already = {
-        "GND", "SYSTEM_3V3", "USB_HOST_5V_VBUS",
+        "GND", "SYSTEM_3V3", "USB_HOST_5V_VBUS", "SYSTEM_BUCK_SWITCH_NODE",
         "USB_HUB_CRYSTAL_24MHZ_IN", "USB_HUB_CRYSTAL_24MHZ_OUT",
         "AUDIO_SPEAKER_OUTPUT_POSITIVE", "AUDIO_SPEAKER_OUTPUT_NEGATIVE",
         "AUDIO_AMPLIFIER_SD_MODE", "AUDIO_I2S_BIT_CLOCK", "AUDIO_I2S_WORD_SELECT_LRCLK", "AUDIO_I2S_SERIAL_DATA_IN",
         "AUDIO_POWER_ENABLE", "DISPLAY_EL_BIPOLAR_ENABLE", "DISPLAY_VDD_POWER_ENABLE",
-        "POGO_DOCK_PORT4_OVERCURRENT_N", "USB_DOWNSTREAM_PORT1_OVERCURRENT_N",
+        "POGO_DOCK_ID_PIN5_RAW",
+        "POGO_DOCK_PORT4_OVERCURRENT_N", "USB_DOWNSTREAM_PORT1_OVERCURRENT_N", "USB_PORT2_ESP32_OVERCURRENT_N",
         "USB_DOWNSTREAM_PORT1_POWER_ENABLE",
         "USB_HUB_STRAP_CONFIG_SELECT_0", "USB_HUB_STRAP_CONFIG_SELECT_1",
         "USB_HUB_STRAP_NON_REMOVABLE_0", "USB_HUB_STRAP_NON_REMOVABLE_1",
+        "USB_HUB_CORE_REGULATOR_FILTER", "USB_HUB_PLL_REGULATOR_FILTER", "USB_PORT3_CP2102N_OVERCURRENT_N", "USB_HUB_RBIAS_NODE",
         "USB_HUB_RESET_ACTIVE_LOW_N", "CP2102N_UART0_RECEIVE_RXD", "ESP32_BOOT_MODE_GPIO0",
+        "CP2102N_AUTO_RESET_RTS_N", "CP2102N_AUTO_RESET_DTR_N",
         *{n for p in usb_pairs_all for n in p},
-        *{n for n, _ in hot_nets},
+        *{n for n, _, _ in hot_nets},
         *qspi_nets,
     }
     def _net_span(n: str) -> float:
@@ -2323,19 +2776,11 @@ def route_all_nets(router: BoardRouter) -> dict:
 
     # Route U2 east-edge hub straps/reset/OC first, then longest cross-board Stage-3 nets while L3/L4 highways are open!
     u2_east_first = [
-        "ESP32_BOOT_MODE_GPIO0",
-        "CP2102N_UART0_RECEIVE_RXD",
         "CP2102N_UART0_TRANSMIT_TXD",
         "USB_DOWNSTREAM_PORT1_CC1",
         "USB_DOWNSTREAM_PORT1_CC2",
-        "USB_HUB_RESET_ACTIVE_LOW_N",
         "USB_HUB_VBUS_DETECT_NODE",
-        "USB_HUB_STRAP_CONFIG_SELECT_0",
-        "USB_HUB_STRAP_CONFIG_SELECT_1",
-        "USB_HUB_STRAP_NON_REMOVABLE_0",
-        "USB_HUB_STRAP_NON_REMOVABLE_1",
         "USB_PORT2_ESP32_OVERCURRENT_N",
-        "USB_DOWNSTREAM_PORT1_POWER_ENABLE",
         "USB_PORT3_CP2102N_OVERCURRENT_N",
     ]
     stage3_rest = sorted(
@@ -2355,29 +2800,22 @@ def route_all_nets(router: BoardRouter) -> dict:
 
     # For any net still having disconnected pads/islands, connect each disconnected
     # pad directly to the nearest connected pad or via on L1/L3/L4 (strict DRC & 45-deg).
-    def _net_islands(net: str) -> list[list[dict]]:
+    def _net_islands_with_vias(net: str) -> list[tuple[list[dict], list[tuple[float, float]]]]:
+        """Return [(island_pads, island_vias), ...] for `net` using a single union-find pass."""
         pads = router.pads_by_net.get(net, [])
         if len(pads) <= 1:
-            return [pads] if pads else []
-        parent = list(range(len(pads)))
-        def find(a: int) -> int:
-            while parent[a] != a:
-                parent[a] = parent[parent[a]]
-                a = parent[a]
-            return a
-        def union(a: int, b: int) -> None:
-            ra, rb = find(a), find(b)
-            if ra != rb:
-                parent[ra] = rb
+            vias_all = [(vx, vy) for vx, vy, _, _ in router.vias.get(net, ())]
+            return [(pads, vias_all)] if pads else []
 
-        # Build node graph of wires + vias + pads + plane hubs
         nodes: list[tuple[float, float, set[int]]] = [(p["x"], p["y"], p["layers"]) for p in pads]
         nparent = list(range(len(nodes)))
+
         def nfind(a: int) -> int:
             while nparent[a] != a:
                 nparent[a] = nparent[nparent[a]]
                 a = nparent[a]
             return a
+
         def nunion(a: int, b: int) -> None:
             ra, rb = nfind(a), nfind(b)
             if ra != rb:
@@ -2389,25 +2827,21 @@ def route_all_nets(router: BoardRouter) -> dict:
             nparent.append(idx)
             return idx
 
-        plane_hubs: dict[int, int] = {}
-        if net == "GND":
-            plane_hubs[2] = add_node(-1.0, -1.0, {2})
-
+        plane_hub = add_node(-1.0, -1.0, {2}) if net == "GND" else -1
+        via_nodes: list[tuple[int, float, float]] = []
         for vx, vy, _, _ in router.vias.get(net, ()):
             vi = add_node(vx, vy, {1, 2, 15, 16})
-            if net == "GND":
-                nunion(vi, plane_hubs[2])
+            via_nodes.append((vi, vx, vy))
+            if plane_hub >= 0:
+                nunion(vi, plane_hub)
 
-        for i, p in enumerate(pads):
-            if p["type"] == "pth" and net == "GND":
-                nunion(i, plane_hubs[2])
+        if plane_hub >= 0:
+            for i, p in enumerate(pads):
+                if p["type"] == "pth":
+                    nunion(i, plane_hub)
 
-        wlist = []
-        for lyr, x1, y1, x2, y2, w in router.wires.get(net, ()):
-            i1 = add_node(x1, y1, {lyr})
-            i2 = add_node(x2, y2, {lyr})
-            nunion(i1, i2)
-            wlist.append((i1, lyr, x1, y1, x2, y2, w))
+        for lyr, x1, y1, x2, y2, _ in router.wires.get(net, ()):
+            nunion(add_node(x1, y1, {lyr}), add_node(x2, y2, {lyr}))
 
         pt_map: dict[tuple[int, int, int], int] = {}
         for i, (x, y, lyrs) in enumerate(nodes):
@@ -2429,61 +2863,28 @@ def route_all_nets(router: BoardRouter) -> dict:
                 if abs(x - p["x"]) <= rad and abs(y - p["y"]) <= rad:
                     nunion(pi, j)
 
-        groups: dict[int, list[dict]] = defaultdict(list)
+        pad_groups: dict[int, list[dict]] = defaultdict(list)
         for pi, p in enumerate(pads):
-            groups[nfind(pi)].append(p)
-        return list(groups.values())
+            pad_groups[nfind(pi)].append(p)
+        via_groups: dict[int, list[tuple[float, float]]] = defaultdict(list)
+        for vi, vx, vy in via_nodes:
+            r = nfind(vi)
+            if r in pad_groups:
+                via_groups[r].append((vx, vy))
+        return [(pad_groups[r], via_groups.get(r, [])) for r in pad_groups]
+
+    def _net_islands(net: str) -> list[list[dict]]:
+        return [isl_pads for isl_pads, _ in _net_islands_with_vias(net)]
 
     def _island_vias(net: str, isl_pads: list[dict]) -> list[tuple[float, float]]:
-        """Return existing vias of `net` that are actually connected to `isl_pads` (not to other islands!)."""
-        if not router.vias.get(net):
-            return []
-        # Reuse quick union-find on pads + wires + vias to filter vias sharing a root with isl_pads
         isl_keys = {(p["element"], p["pad"]) for p in isl_pads}
-        pads = router.pads_by_net.get(net, [])
-        nodes: list[tuple[float, float, set[int]]] = [(p["x"], p["y"], p["layers"]) for p in pads]
-        nparent = list(range(len(nodes)))
-        def nfind(a: int) -> int:
-            while nparent[a] != a:
-                nparent[a] = nparent[nparent[a]]
-                a = nparent[a]
-            return a
-        def nunion(a: int, b: int) -> None:
-            ra, rb = nfind(a), nfind(b)
-            if ra != rb:
-                nparent[ra] = rb
-        def add_node(x: float, y: float, lyrs: set[int]) -> int:
-            idx = len(nodes); nodes.append((x, y, lyrs)); nparent.append(idx); return idx
-        via_nodes: list[tuple[int, float, float]] = []
-        for vx, vy, _, _ in router.vias.get(net, ()):
-            via_nodes.append((add_node(vx, vy, {1, 2, 15, 16}), vx, vy))
-        for lyr, x1, y1, x2, y2, _ in router.wires.get(net, ()):
-            nunion(add_node(x1, y1, {lyr}), add_node(x2, y2, {lyr}))
-        pm: dict[tuple[int, int, int], int] = {}
-        for i, (x, y, lyrs) in enumerate(nodes):
-            for lyr in lyrs:
-                if lyr in (1, 15, 16):
-                    k = (lyr, round(x * 50), round(y * 50))
-                    if k in pm:
-                        nunion(i, pm[k])
-                    else:
-                        pm[k] = i
-        for pi, p in enumerate(pads):
-            rad = max(p["dx"], p["dy"]) * 0.5 + 0.08
-            for j, (x, y, lyrs) in enumerate(nodes):
-                if j == pi or not (p["layers"] & lyrs):
-                    continue
-                if abs(x - p["x"]) <= rad and abs(y - p["y"]) <= rad:
-                    nunion(pi, j)
-        isl_roots = {nfind(pi) for pi, p in enumerate(pads) if (p["element"], p["pad"]) in isl_keys}
-        return [(vx, vy) for vi, vx, vy in via_nodes if nfind(vi) in isl_roots]
+        out: list[tuple[float, float]] = []
+        for g_pads, g_vias in _net_islands_with_vias(net):
+            if any((p["element"], p["pad"]) in isl_keys for p in g_pads):
+                out.extend(g_vias)
+        return out
 
-    no_l3_nets = {
-        "USB_HUB_CRYSTAL_24MHZ_IN", "USB_HUB_CRYSTAL_24MHZ_OUT",
-        "AUDIO_SPEAKER_OUTPUT_POSITIVE", "AUDIO_SPEAKER_OUTPUT_NEGATIVE",
-        "DISPLAY_QSPI_CLOCK", "DISPLAY_QSPI_CLOCK_FPC",
-        *{n for p in usb_pairs_all for n in p},
-    }
+    no_l3_nets = pre_routed_hs - {"AUDIO_AMPLIFIER_5V"}
     deferred_l3_pwr = {"SYSTEM_3V3", "USB_HOST_5V_VBUS"}
     for net in sorted(router.signals.keys()):
         if net in deferred_l3_pwr:
@@ -2537,58 +2938,65 @@ def route_all_nets(router: BoardRouter) -> dict:
     # =========================================================================
     # STAGE 5: Targeted PathFinder Rip-Up & Reroute (Drives Unrouted Nets -> 0!)
     # =========================================================================
-    protected_nets = {
-        "GND", "SYSTEM_3V3", "USB_HOST_5V_VBUS",
-        "USB_HUB_CRYSTAL_24MHZ_IN", "USB_HUB_CRYSTAL_24MHZ_OUT",
-        "AUDIO_SPEAKER_OUTPUT_POSITIVE", "AUDIO_SPEAKER_OUTPUT_NEGATIVE",
-        "DISPLAY_QSPI_CLOCK", "DISPLAY_QSPI_CLOCK_FPC",
-        *{n for p in usb_pairs_all for n in p},
-    }
+    protected_nets = no_l3_nets | {"GND", "SYSTEM_3V3", "USB_HOST_5V_VBUS"}
     net_widths = {
         **{n: 0.24 for p in usb_pairs_all for n in p},
         "USB_HUB_CRYSTAL_24MHZ_IN": 0.20,
         "USB_HUB_CRYSTAL_24MHZ_OUT": 0.20,
         "AUDIO_SPEAKER_OUTPUT_POSITIVE": 0.50,
         "AUDIO_SPEAKER_OUTPUT_NEGATIVE": 0.50,
-        **{n: w for n, w in hot_nets},
+        "SYSTEM_BUCK_SWITCH_NODE": 0.50,
+        **{n: w for n, w, _ in hot_nets},
     }
+
+    def _restore_fanouts(fv_map: dict[tuple[str, str], tuple[float, float]]) -> None:
+        for (eref, epad), (vx, vy) in fv_map.items():
+            pad = router.pad_lookup.get((eref, epad))
+            if pad is None or (eref, epad) in router.pad_fanout_via:
+                continue
+            net = pad["net"]
+            if router._via_clear(net, vx, vy, clr=0.105) and router._segment_clear(net, 1, pad["x"], pad["y"], vx, vy, 0.13, clr=0.105):
+                router.add_wire(net, 1, pad["x"], pad["y"], vx, vy, 0.13)
+                router.add_via(net, vx, vy)
+                router.pad_fanout_via[(eref, epad)] = (vx, vy)
 
     for _rip_round in range(5):
         stuck_nets = [n for n in sorted(router.signals.keys()) if n not in deferred_l3_pwr and len(_net_islands(n)) > 1]
         if not stuck_nets:
             break
         progress = False
-        # First try plain no-rip-up 0.14mm connection between islands before ripping anything up
-        for snet in list(stuck_nets):
-            islands = _net_islands(snet)
-            if len(islands) <= 1:
-                continue
-            islands.sort(key=len, reverse=True)
-            main_pads = list(islands[0])
-            main_vias = _island_vias(snet, main_pads)
-            use_l3 = snet not in no_l3_nets
-            for isl in islands[1:]:
-                done = False
-                isl_vias = _island_vias(snet, isl)
-                src_entries = [
-                    (vx, vy, {1, 15, 16} if use_l3 else {1, 16}, None) for vx, vy in isl_vias
-                ] + [(sp["x"], sp["y"], sp["layers"], sp) for sp in isl]
-                for sx_i, sy_i, slyrs_i, sp in src_entries:
-                    vt = [(vx, vy, {1, 15, 16} if use_l3 else {1, 16}, None) for vx, vy in main_vias]
-                    pt = [(mp["x"], mp["y"], mp["layers"], mp) for mp in main_pads]
-                    vt.sort(key=lambda t: math.hypot(t[0] - sx_i, t[1] - sy_i))
-                    pt.sort(key=lambda t: math.hypot(t[0] - sx_i, t[1] - sy_i))
-                    w_try = 0.24 if snet in {n for p in usb_pairs_all for n in p} else (0.50 if "SPEAKER_OUTPUT" in snet else 0.13)
-                    for tx, ty, tlyrs, tpad in (vt[:3] + pt[:3]):
-                        if router.route_point_to_point(snet, (sx_i, sy_i), slyrs_i, (tx, ty), tlyrs, width=w_try, l1_only=False, allow_l3=use_l3, relaxed=True, start_pad=sp, end_pad=tpad):
-                            done = True
-                            progress = True
+        # On rounds > 0, try plain no-rip-up connection between islands before ripping anything up
+        if _rip_round > 0:
+            for snet in list(stuck_nets):
+                islands = _net_islands(snet)
+                if len(islands) <= 1:
+                    continue
+                islands.sort(key=len, reverse=True)
+                main_pads = list(islands[0])
+                main_vias = _island_vias(snet, main_pads)
+                use_l3 = snet not in no_l3_nets
+                for isl in islands[1:]:
+                    done = False
+                    isl_vias = _island_vias(snet, isl)
+                    src_entries = [
+                        (vx, vy, {1, 15, 16} if use_l3 else {1, 16}, None) for vx, vy in isl_vias
+                    ] + [(sp["x"], sp["y"], sp["layers"], sp) for sp in isl]
+                    for sx_i, sy_i, slyrs_i, sp in src_entries:
+                        vt = [(vx, vy, {1, 15, 16} if use_l3 else {1, 16}, None) for vx, vy in main_vias]
+                        pt = [(mp["x"], mp["y"], mp["layers"], mp) for mp in main_pads]
+                        vt.sort(key=lambda t: math.hypot(t[0] - sx_i, t[1] - sy_i))
+                        pt.sort(key=lambda t: math.hypot(t[0] - sx_i, t[1] - sy_i))
+                        w_try = 0.24 if snet in {n for p in usb_pairs_all for n in p} else (0.50 if "SPEAKER_OUTPUT" in snet else 0.13)
+                        for tx, ty, tlyrs, tpad in (vt[:3] + pt[:3]):
+                            if router.route_point_to_point(snet, (sx_i, sy_i), slyrs_i, (tx, ty), tlyrs, width=w_try, l1_only=False, allow_l3=use_l3, relaxed=True, start_pad=sp, end_pad=tpad):
+                                done = True
+                                progress = True
+                                break
+                        if done:
                             break
                     if done:
-                        break
-                if done:
-                    main_pads.extend(isl)
-                    main_vias = _island_vias(snet, main_pads)
+                        main_pads.extend(isl)
+                        main_vias = _island_vias(snet, main_pads)
 
         stuck_nets = [n for n in sorted(router.signals.keys()) if n not in deferred_l3_pwr and len(_net_islands(n)) > 1]
         if not stuck_nets:
@@ -2659,6 +3067,7 @@ def route_all_nets(router: BoardRouter) -> dict:
                 old_snet_bad = len(islands) - 1
 
                 router.rip_up_nets(blockers | ({snet} if snet not in protected_nets else set()))
+                _restore_fanouts(snap_fv)
                 if snet not in protected_nets:
                     route_mst_net(snet, width=net_widths.get(snet, 0.14), l1_only=False, allow_l3=use_l3, relaxed=True)
                 else:
@@ -2719,31 +3128,28 @@ def route_all_nets(router: BoardRouter) -> dict:
                 tgts = [(vx, vy, {1, 15, 16} if use_l3 else {1, 16}, None) for vx, vy in main_vias] + [
                     (mp["x"], mp["y"], mp["layers"], mp) for mp in main_pads
                 ]
-                for sx_i, sy_i, slyrs_i, sp in srcs[:4]:
+                for sx_i, sy_i, slyrs_i, sp in srcs[:2]:
                     tgts.sort(key=lambda t: math.hypot(t[0] - sx_i, t[1] - sy_i))
-                    for tx, ty, tlyrs, tpad in tgts[:5]:
-                        if router.route_point_to_point(snet, (sx_i, sy_i), slyrs_i, (tx, ty), tlyrs, width=0.13, allow_l3=use_l3, relaxed=True, start_pad=sp, end_pad=tpad):
+                    for tx, ty, tlyrs, tpad in tgts[:2]:
+                        if (
+                            router.route_point_to_point(snet, (sx_i, sy_i), slyrs_i, (tx, ty), tlyrs, width=0.13, allow_l3=use_l3, relaxed=True, start_pad=sp, end_pad=tpad)
+                            or router.route_point_to_point(snet, (tx, ty), tlyrs, (sx_i, sy_i), slyrs_i, width=0.13, allow_l3=use_l3, relaxed=True, start_pad=tpad, end_pad=sp)
+                        ):
                             connected_direct = True
                             improved_any = True
                             break
-                        if router.route_point_to_point(snet, (tx, ty), tlyrs, (sx_i, sy_i), slyrs_i, width=0.13, allow_l3=use_l3, relaxed=True, start_pad=tpad, end_pad=sp):
-                            connected_direct = True
-                            improved_any = True
-                            break
-                        if sp is not None or tpad is not None:
-                            # Also try direct raw pad centers bypassing any congested fanout via
-                            ax, ay, alyrs = (sp["x"], sp["y"], sp["layers"]) if sp is not None else (sx_i, sy_i, slyrs_i)
-                            bx, by, blyrs = (tpad["x"], tpad["y"], tpad["layers"]) if tpad is not None else (tx, ty, tlyrs)
-                            if router.route_point_to_point(snet, (ax, ay), alyrs, (bx, by), blyrs, width=0.13, allow_l3=use_l3, relaxed=True, start_pad=None, end_pad=None):
-                                connected_direct = True
-                                improved_any = True
-                                break
-                            if router.route_point_to_point(snet, (bx, by), blyrs, (ax, ay), alyrs, width=0.13, allow_l3=use_l3, relaxed=True, start_pad=None, end_pad=None):
-                                connected_direct = True
-                                improved_any = True
-                                break
                     if connected_direct:
                         break
+                if not connected_direct and srcs and tgts:
+                    sx_i, sy_i, slyrs_i, _ = srcs[0]
+                    tgts.sort(key=lambda t: math.hypot(t[0] - sx_i, t[1] - sy_i))
+                    tx, ty, tlyrs, _ = tgts[0]
+                    if (
+                        router.route_cell_astar(snet, (sx_i, sy_i), slyrs_i, (tx, ty), tlyrs, width=0.13, allow_l3=use_l3)
+                        or router.route_cell_astar(snet, (tx, ty), tlyrs, (sx_i, sy_i), slyrs_i, width=0.13, allow_l3=use_l3)
+                    ):
+                        connected_direct = True
+                        improved_any = True
             if len(_net_islands(snet)) <= 1:
                 continue
             # Collect exact cut blockers + nearest non-protected nets within 4.5mm across L1/L3/L4
@@ -2775,8 +3181,21 @@ def route_all_nets(router: BoardRouter) -> dict:
             snap_fv = {k: v for k, v in router.pad_fanout_via.items() if router.pad_net.get(k) in affected}
             old_total = sum(len(_net_islands(n)) - 1 for n in affected)
             router.rip_up_nets(blockers | ({snet} if snet not in protected_nets else set()))
+            _restore_fanouts(snap_fv)
             if snet not in protected_nets:
                 route_mst_net(snet, width=0.13, l1_only=False, allow_l3=use_l3, relaxed=True)
+                rem_isls = _net_islands(snet)
+                if len(rem_isls) > 1:
+                    rem_isls.sort(key=len, reverse=True)
+                    mp_r, mv_r = list(rem_isls[0]), _island_vias(snet, rem_isls[0])
+                    for r_isl in rem_isls[1:]:
+                        rv = _island_vias(snet, r_isl)
+                        s0 = (rv[0][0], rv[0][1], {1, 15, 16} if use_l3 else {1, 16}) if rv else (r_isl[0]["x"], r_isl[0]["y"], r_isl[0]["layers"])
+                        t_cands = [(vx, vy, {1, 15, 16} if use_l3 else {1, 16}) for vx, vy in mv_r] + [(m["x"], m["y"], m["layers"]) for m in mp_r]
+                        t_cands.sort(key=lambda t: math.hypot(t[0] - s0[0], t[1] - s0[1]))
+                        for tx, ty, tl in t_cands[:1]:
+                            if router.route_cell_astar(snet, (s0[0], s0[1]), s0[2], (tx, ty), tl, width=0.13, allow_l3=use_l3) or router.route_cell_astar(snet, (tx, ty), tl, (s0[0], s0[1]), s0[2], width=0.13, allow_l3=use_l3):
+                                break
             else:
                 for isl in islands[1:]:
                     for sp in isl:
@@ -2818,18 +3237,28 @@ def route_all_nets(router: BoardRouter) -> dict:
             main_vias = _island_vias(pwr_net, main_pads)
             progressed = False
             for isl in islands[1:]:
+                hit_plane = False
                 if pwr_net == "SYSTEM_3V3":
-                    hit_plane = False
                     for sp in isl:
                         if z3v3[0] <= sp["x"] <= z3v3[2] and z3v3[1] <= sp["y"] <= z3v3[3]:
                             if router.connect_pad_to_plane(sp, width=0.14, allowed_zone=z3v3):
                                 hit_plane = True
                                 progressed = True
                                 break
-                    if hit_plane:
-                        main_pads.extend(isl)
-                        main_vias = _island_vias(pwr_net, main_pads)
-                        continue
+                elif pwr_net == "USB_HOST_5V_VBUS":
+                    for sp in isl:
+                        for zb in zvbus_boxes:
+                            if zb[0] - 1.5 <= sp["x"] <= zb[2] + 1.5 and zb[1] - 1.5 <= sp["y"] <= zb[3] + 1.5:
+                                if router.connect_pad_to_plane(sp, width=0.16, allowed_zone=zb):
+                                    hit_plane = True
+                                    progressed = True
+                                    break
+                        if hit_plane:
+                            break
+                if hit_plane:
+                    main_pads.extend(isl)
+                    main_vias = _island_vias(pwr_net, main_pads)
+                    continue
                 isl_vias = _island_vias(pwr_net, isl)
                 srcs = [(vx, vy, {1, 15, 16}, None) for vx, vy in isl_vias] + [
                     (sp["x"], sp["y"], sp["layers"], sp) for sp in isl
@@ -2845,11 +3274,18 @@ def route_all_nets(router: BoardRouter) -> dict:
                 pairs.sort(key=lambda x: x[0])
                 bridged = False
                 for _, (sx_i, sy_i, slyrs_i, sp), (tx, ty, tlyrs, tpad) in pairs[:6]:
-                    for w_try in (0.14, 0.13):
-                        if router.route_point_to_point(
-                            pwr_net, (sx_i, sy_i), slyrs_i, (tx, ty), tlyrs,
-                            width=w_try, l1_only=False, allow_l3=True, relaxed=True,
-                            start_pad=sp, end_pad=tpad,
+                    for w_try in (0.25, 0.16):
+                        if (
+                            router.route_point_to_point(
+                                pwr_net, (sx_i, sy_i), slyrs_i, (tx, ty), tlyrs,
+                                width=w_try, l1_only=False, allow_l3=True, relaxed=True,
+                                start_pad=sp, end_pad=tpad,
+                            )
+                            or router.route_point_to_point(
+                                pwr_net, (tx, ty), tlyrs, (sx_i, sy_i), slyrs_i,
+                                width=w_try, l1_only=False, allow_l3=True, relaxed=True,
+                                start_pad=tpad, end_pad=sp,
+                            )
                         ):
                             bridged = True
                             progressed = True
@@ -2862,17 +3298,109 @@ def route_all_nets(router: BoardRouter) -> dict:
             if not progressed:
                 break
 
+    # Final Stage 5D: Targeted rip-up fallback for ANY remaining disconnected island (including 3V3/5V/GND/signals)
+    for _final_round in range(5):
+        still_stuck = [n for n in sorted(router.signals.keys()) if len(_net_islands(n)) > 1]
+        if not still_stuck:
+            break
+        improved_final = False
+        for snet in still_stuck:
+            islands = _net_islands(snet)
+            if len(islands) <= 1:
+                continue
+            islands.sort(key=len, reverse=True)
+            use_l3 = snet not in no_l3_nets
+            main_pads = list(islands[0])
+            main_vias = _island_vias(snet, main_pads)
+            cut_d: set[str] = set()
+            for isl in islands[1:]:
+                sp = isl[0]
+                iv = _island_vias(snet, isl)
+                s_xy, s_lyrs = (iv[0], {1, 15, 16}) if iv else ((sp["x"], sp["y"]), sp["layers"])
+                tgts_d = [(vx, vy, {1, 15, 16}) for vx, vy in main_vias] + [(mp["x"], mp["y"], mp["layers"]) for mp in main_pads]
+                tgts_d.sort(key=lambda t: math.hypot(t[0] - s_xy[0], t[1] - s_xy[1]))
+                if tgts_d:
+                    cut_d |= router.find_cut_blockers(snet, s_xy, s_lyrs, (tgts_d[0][0], tgts_d[0][1]), tgts_d[0][2], protected_nids, allow_l3=use_l3)
+            bdist: dict[str, float] = {}
+            for isl in islands[1:]:
+                for sp in isl:
+                    for lyr_b in (1, 15, 16):
+                        for onet, x1, y1, x2, y2, _ in router.segs_by_layer[lyr_b]:
+                            if onet == snet or onet in protected_nets:
+                                continue
+                            d2 = seg_dist_sq(sp["x"], sp["y"], sp["x"], sp["y"], x1, y1, x2, y2)
+                            if d2 <= 4.5 * 4.5 and d2 < bdist.get(onet, 1e9):
+                                bdist[onet] = d2
+            ranked_d = [b for b, _ in sorted(bdist.items(), key=lambda kv: kv[1])]
+            trial_d: list[set[str]] = []
+            if 1 <= len(cut_d - protected_nets - {snet}) <= 6:
+                trial_d.append(cut_d - protected_nets - {snet})
+            for k_b in (2, 4, 6):
+                cand_b = set(ranked_d[:k_b]) - protected_nets - {snet}
+                if cand_b and cand_b not in trial_d:
+                    trial_d.append(cand_b)
+            for blockers in trial_d:
+                affected = blockers | {snet}
+                snap_w = {n: list(router.wires.get(n, ())) for n in affected}
+                snap_v = {n: list(router.vias.get(n, ())) for n in affected}
+                snap_fv = {k: v for k, v in router.pad_fanout_via.items() if router.pad_net.get(k) in affected}
+                old_total = sum(len(_net_islands(n)) - 1 for n in affected)
+                router.rip_up_nets(blockers | ({snet} if snet not in protected_nets else set()))
+                _restore_fanouts(snap_fv)
+                if snet not in protected_nets:
+                    route_mst_net(snet, width=0.13, l1_only=False, allow_l3=use_l3, relaxed=True)
+                else:
+                    for isl in islands[1:]:
+                        for sp in isl:
+                            if snet == "GND" and router.connect_pad_to_plane(sp, width=0.14):
+                                break
+                            if snet == "SYSTEM_3V3" and z3v3[0] <= sp["x"] <= z3v3[2] and z3v3[1] <= sp["y"] <= z3v3[3]:
+                                if router.connect_pad_to_plane(sp, width=0.14, allowed_zone=z3v3):
+                                    break
+                            if snet == "USB_HOST_5V_VBUS":
+                                hit = False
+                                for zb in zvbus_boxes:
+                                    if zb[0] - 1.5 <= sp["x"] <= zb[2] + 1.5 and zb[1] - 1.5 <= sp["y"] <= zb[3] + 1.5:
+                                        if router.connect_pad_to_plane(sp, width=0.16, allowed_zone=zb):
+                                            hit = True
+                                            break
+                                if hit:
+                                    break
+                            targets_d = [(vx, vy, {1, 15, 16}, None) for vx, vy in main_vias] + [
+                                (mp["x"], mp["y"], mp["layers"], mp) for mp in main_pads
+                            ]
+                            targets_d.sort(key=lambda t: math.hypot(t[0] - sp["x"], t[1] - sp["y"]))
+                            for tx, ty, tlyrs, tpad in targets_d[:3]:
+                                if (
+                                    router.route_point_to_point(snet, (sp["x"], sp["y"]), sp["layers"], (tx, ty), tlyrs, width=0.14, allow_l3=use_l3, relaxed=True, start_pad=sp, end_pad=tpad)
+                                    or router.route_point_to_point(snet, (tx, ty), tlyrs, (sp["x"], sp["y"]), sp["layers"], width=0.14, allow_l3=use_l3, relaxed=True, start_pad=tpad, end_pad=sp)
+                                ):
+                                    break
+                            else:
+                                if targets_d:
+                                    tx, ty, tlyrs, _ = targets_d[0]
+                                    router.route_cell_astar(snet, (sp["x"], sp["y"]), sp["layers"], (tx, ty), tlyrs, width=0.14, allow_l3=use_l3) or router.route_cell_astar(snet, (tx, ty), tlyrs, (sp["x"], sp["y"]), sp["layers"], width=0.14, allow_l3=use_l3)
+                for bnet in sorted(blockers, key=lambda n: -_net_span(n)):
+                    route_mst_net(bnet, width=min(net_widths.get(bnet, 0.13), 0.14), l1_only=False, allow_l3=(bnet not in no_l3_nets), relaxed=True)
+                new_total = sum(len(_net_islands(n)) - 1 for n in affected)
+                if new_total < old_total:
+                    improved_final = True
+                    break
+                else:
+                    router.rip_up_nets(affected)
+                    for n, vs in snap_v.items():
+                        for vx, vy, dr, dm in vs:
+                            router.add_via(n, vx, vy, dr, dm)
+                    for n, ws in snap_w.items():
+                        for lyr, x1, y1, x2, y2, w in ws:
+                            router.add_wire(n, lyr, x1, y1, x2, y2, w)
+                    router.pad_fanout_via.update(snap_fv)
+        if not improved_final:
+            break
+
     # Final USB diff-pair length-matching pass after Stage 5 rip-up
     for dp, dn in usb_pairs_all:
-        for _ in range(20):
-            lp = sum(math.hypot(x2 - x1, y2 - y1) for _, x1, y1, x2, y2, _ in router.wires[dp])
-            ln = sum(math.hypot(x2 - x1, y2 - y1) for _, x1, y1, x2, y2, _ in router.wires[dn])
-            diff = abs(lp - ln)
-            if diff <= 0.35 or lp < 0.2 or ln < 0.2:
-                break
-            shorter = dp if lp < ln else dn
-            if not router.add_length_match_bump(shorter, diff, width=0.24):
-                break
+        _match_pair(dp, dn, 0.35, 30)
 
     def nlen(n: str) -> float:
         return sum(math.hypot(x2 - x1, y2 - y1) for _, x1, y1, x2, y2, _ in router.wires[n])
@@ -2999,7 +3527,16 @@ def serialize_board_xml(
     _add_poly_rect(plain, 43.60, 40.00, 54.40, 47.60, layer="15", pour="cutout", rank="1", isolate="0.0", width="0.10")
 
     ET.SubElement(plain, "text", {"x": "44.0", "y": "4.0", "size": "1.0", "layer": "21", "font": "vector", "ratio": "15"}).text = "OwO TERMINAL S1-AUDIO V3"
-    ET.SubElement(plain, "text", {"x": "47.0", "y": "6.5", "size": "0.85", "layer": "22", "rot": "MR0", "font": "vector", "ratio": "15"}).text = "GND   EN   GPIO0 (DNP)"
+    # Individual centered bottom silkscreen labels directly beneath TP1(48.0)=GND, TP2(51.5)=EN, TP3(55.0)=GPIO0
+    for lbl_x, lbl_txt, lbl_sz in ((48.0, "GND", "0.75"), (51.5, "EN", "0.75"), (55.0, "GPIO0", "0.65")):
+        ET.SubElement(plain, "text", {
+            "x": f"{lbl_x:.2f}", "y": "6.30", "size": lbl_sz, "layer": "22",
+            "rot": "MR0", "align": "center", "font": "vector", "ratio": "15",
+        }).text = lbl_txt
+    ET.SubElement(plain, "text", {
+        "x": "51.50", "y": "4.90", "size": "0.65", "layer": "22",
+        "rot": "MR0", "align": "center", "font": "vector", "ratio": "15",
+    }).text = "ESP32 RECOVERY (DNP)"
 
     libs_el = ET.SubElement(board, "libraries")
     lib_el = ET.SubElement(libs_el, "library", {"name": "OwO-Custom-Parts"})
@@ -3015,6 +3552,7 @@ def serialize_board_xml(
     ET.SubElement(classes_el, "class", {"number": "1", "name": "USB2_DIFF_90", "width": "0.24", "drill": "0.30"})
     ET.SubElement(classes_el, "class", {"number": "2", "name": "QSPI_DISP_50", "width": "0.16", "drill": "0.30"})
     ET.SubElement(classes_el, "class", {"number": "3", "name": "PWR_5V_3V3", "width": "0.35", "drill": "0.30"})
+    ET.SubElement(classes_el, "class", {"number": "4", "name": "AUDIO_SPK_DIFF", "width": "0.50", "drill": "0.30"})
 
     dr_el = ET.SubElement(board, "designrules", {"name": "pcbway-4layer-1.6mm-enig"})
     for k, v in parse_dru(DRU_PATH):
@@ -3048,6 +3586,8 @@ def serialize_board_xml(
             sig_attrib["class"] = "2"
         elif nname in ("GND", "SYSTEM_3V3", "USB_HOST_5V_VBUS", "AUDIO_AMPLIFIER_5V", "USB_PORT1_5V_VBUS", "POGO_DOCK_PORT4_5V_VBUS"):
             sig_attrib["class"] = "3"
+        elif nname in ("AUDIO_SPEAKER_OUTPUT_POSITIVE", "AUDIO_SPEAKER_OUTPUT_NEGATIVE"):
+            sig_attrib["class"] = "4"
         sig_el = ET.SubElement(sigs_el, "signal", sig_attrib)
         for ename, pad in sorted(signals[nname]):
             ET.SubElement(sig_el, "contactref", {"element": ename, "pad": pad})
@@ -3055,6 +3595,7 @@ def serialize_board_xml(
         if nname == "GND":
             _add_poly_rect(sig_el, 0.40, 0.40, BOARD_W - 0.40, BOARD_H - 0.40, layer="2", rank="1", isolate="0.25")
             _add_poly_rect(sig_el, 0.40, 0.40, BOARD_W - 0.40, BOARD_H - 0.40, layer="15", rank="6", isolate="0.30")
+            _add_poly_rect(sig_el, 0.40, 0.40, BOARD_W - 0.40, BOARD_H - 0.40, layer="16", rank="6", isolate="0.25")
         elif nname == "SYSTEM_3V3":
             _add_poly_rect(sig_el, 10.00, 12.00, 45.80, 39.20, layer="15", rank="2", isolate="0.30")
         elif nname == "USB_HOST_5V_VBUS":
@@ -3085,7 +3626,7 @@ def serialize_board_xml(
 def main() -> int:
     parts, signals, pkgs_xml, _ = load_schematic_and_library()
     pkg_info = build_pkg_info(pkgs_xml)
-    placements = compute_placements(parts, signals, pkg_info)
+    placements = compute_placements(parts, pkg_info)
     router = BoardRouter(parts, signals, pkg_info, placements)
     stats = route_all_nets(router)
 

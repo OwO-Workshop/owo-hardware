@@ -12,12 +12,15 @@ Validates hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3.brd and PCBWay PCB
 
 from __future__ import annotations
 
+import csv
+import hashlib
 import math
 import pathlib
 import subprocess
 import sys
 import unittest
 import xml.etree.ElementTree as ET
+import zipfile
 from collections import defaultdict
 
 
@@ -188,7 +191,8 @@ class TestTerminalV3PCB(unittest.TestCase):
             raise AssertionError(f"Missing routed board file: {BRD_PATH}")
         cls.brd_root, cls.sch_root, cls.lbr_root = load_board_and_schematic()
         cls.board = cls.brd_root.find("./drawing/board")
-        assert cls.board is not None
+        if cls.board is None:
+            raise AssertionError(f"Missing <board> element in {BRD_PATH}")
         cls.pkgs = build_package_geometry(cls.brd_root)
         cls.elements = {
             el.attrib["name"]: el for el in cls.board.findall("./elements/element")
@@ -320,7 +324,7 @@ class TestTerminalV3PCB(unittest.TestCase):
         for mx, my in ((18.5, -4.0), (51.5, -4.0)):
             self.assertGreaterEqual(math.hypot(lx - mx, ly - my), 15.0, "L1 too close to N52 dock magnet")
 
-        # 6x SK6812MINI-E LEDs clear of -X RF keepout by >=4.5mm and inside board bounds
+        # 6x SK6812MINI-E LEDs clear of -X RF keepout by >=4.0mm and milled cutouts have >=1.0mm FR-4 web
         for d in ("D1", "D2", "D3", "D4", "D5", "D6"):
             el = self.elements[d]
             ex, ey = float(el.attrib["x"]), float(el.attrib["y"])
@@ -331,6 +335,14 @@ class TestTerminalV3PCB(unittest.TestCase):
                 dx = max(RF_KEEPOUT[0] - px, 0.0, px - RF_KEEPOUT[2])
                 dy = max(RF_KEEPOUT[1] - py, 0.0, py - RF_KEEPOUT[3])
                 self.assertGreaterEqual(math.hypot(dx, dy), 4.0, f"{d} pad too close to -X RF keepout")
+            mxs, mys = [], []
+            for x1, y1, x2, y2 in self.pkgs[el.attrib["package"]]["milling"]:
+                for lx, ly in ((x1, y1), (x2, y2)):
+                    wx, wy = transform_xy(ex, ey, rot, lx, ly)
+                    mxs.append(wx)
+                    mys.append(wy)
+            web = min(min(mxs), BOARD_W - max(mxs), min(mys), BOARD_H - max(mys))
+            self.assertGreaterEqual(web, 1.0, f"{d} L46 cutout FR-4 edge web too thin: {web:.2f}mm")
 
     def test_05_rf_antenna_keepout_strictly_copper_free_all_4_layers(self) -> None:
         # 1. Zero copper wires inside RF keepout on L1/L2/L3/L4
@@ -480,6 +492,42 @@ class TestTerminalV3PCB(unittest.TestCase):
                             )
         self.assertEqual(bad_angles, [], f"Forbidden 90-deg or acute (<130 deg) trace bends: {bad_angles[:15]}")
 
+        # Check for non-collinear same-net interior X-crossings or mid-segment T-junctions
+        interior_hits = []
+        for nname, sig in self.signals.items():
+            by_l: dict[str, list[tuple[float, float, float, float]]] = defaultdict(list)
+            for w in sig.findall("wire"):
+                lyr = w.attrib["layer"]
+                if lyr not in ("1", "2", "15", "16"):
+                    continue
+                by_l[lyr].append((
+                    float(w.attrib["x1"]), float(w.attrib["y1"]),
+                    float(w.attrib["x2"]), float(w.attrib["y2"]),
+                ))
+            for lyr, segs in by_l.items():
+                for i in range(len(segs)):
+                    ax1, ay1, ax2, ay2 = segs[i]
+                    al = math.hypot(ax2 - ax1, ay2 - ay1)
+                    if al < 1e-4:
+                        continue
+                    ux, uy = (ax2 - ax1) / al, (ay2 - ay1) / al
+                    for j in range(i + 1, len(segs)):
+                        bx1, by1, bx2, by2 = segs[j]
+                        bl = math.hypot(bx2 - bx1, by2 - by1)
+                        if bl < 1e-4:
+                            continue
+                        vx, vy = (bx2 - bx1) / bl, (by2 - by1) / bl
+                        if abs(ux * vy - uy * vx) < 0.05:
+                            continue
+                        shared = any(
+                            math.hypot(px - qx, py - qy) < 0.01
+                            for px, py in ((ax1, ay1), (ax2, ay2))
+                            for qx, qy in ((bx1, by1), (bx2, by2))
+                        )
+                        if not shared and seg_dist_sq(ax1, ay1, ax2, ay2, bx1, by1, bx2, by2) < 1e-4:
+                            interior_hits.append(f"{nname} L{lyr}")
+        self.assertEqual(interior_hits, [], f"Forbidden same-net interior X/T junctions: {interior_hits[:15]}")
+
     def test_08_100_percent_connectivity_zero_unrouted_nets(self) -> None:
         # Build polygons per (net, layer) excluding cutouts
         solid_polys: dict[tuple[str, int], list[list[tuple[float, float]]]] = defaultdict(list)
@@ -614,7 +662,7 @@ class TestTerminalV3PCB(unittest.TestCase):
         self.assertEqual(unrouted, [], f"Unrouted nets detected ({len(unrouted)}): {unrouted[:15]}")
 
     def test_09_copper_clearances_and_via_drc(self) -> None:
-        # Check trace widths >= 0.127mm, via drill >= 0.30mm, via outer diameter >= 0.60mm
+        # Check trace widths >= 0.125mm, via drill >= 0.30mm, via outer diameter >= 0.55mm, L46 milling >= 0.30mm
         segs_by_layer: dict[int, list[tuple[str, float, float, float, float, float]]] = defaultdict(list)
         vias: list[tuple[str, float, float, float, float]] = []
         for nname, sig in self.signals.items():
@@ -691,6 +739,39 @@ class TestTerminalV3PCB(unittest.TestCase):
                         if len(violations) >= 20:
                             break
 
+        # Layer-46 SK6812MINI-E milled cutout clearance >= 0.30mm for all copper wires and vias
+        mboxes = []
+        for d in ("D1", "D2", "D3", "D4", "D5", "D6"):
+            el = self.elements[d]
+            ex, ey, rot = float(el.attrib["x"]), float(el.attrib["y"]), el.attrib.get("rot", "R0")
+            mxs, mys = [], []
+            for x1, y1, x2, y2 in self.pkgs[el.attrib["package"]]["milling"]:
+                for lx, ly in ((x1, y1), (x2, y2)):
+                    wx, wy = transform_xy(ex, ey, rot, lx, ly)
+                    mxs.append(wx)
+                    mys.append(wy)
+            mboxes.append((d, min(mxs), min(mys), max(mxs), max(mys)))
+        for lyr, segs in segs_by_layer.items():
+            for sn, x1, y1, x2, y2, sw in segs:
+                for d, mx1, my1, mx2, my2 in mboxes:
+                    pad_m = 0.30 + sw * 0.5 - 1e-4
+                    if seg_intersects_rect(x1, y1, x2, y2, (mx1 - pad_m, my1 - pad_m, mx2 + pad_m, my2 + pad_m)):
+                        violations.append(f"L{lyr} WIRE {sn} vs {d} milled cutout")
+        for vn, vx, vy, vd, _ in vias:
+            for d, mx1, my1, mx2, my2 in mboxes:
+                pad_m = 0.30 + vd * 0.5 - 1e-4
+                if point_in_rect(vx, vy, (mx1 - pad_m, my1 - pad_m, mx2 + pad_m, my2 + pad_m)):
+                    violations.append(f"VIA {vn} @({vx:.2f},{vy:.2f}) vs {d} milled cutout")
+
+        # 24MHz crystal Y1 L3/L4 keepout: zero L3/L4 traces directly beneath Y1
+        y1 = self.elements["Y1"]
+        y1x, y1y = float(y1.attrib["x"]), float(y1.attrib["y"])
+        y1_rect = (y1x - 1.50, y1y - 1.20, y1x + 1.50, y1y + 1.20)
+        for lyr in (15, 16):
+            for sn, x1, y1_w, x2, y2_w, _ in segs_by_layer.get(lyr, ()):
+                if seg_intersects_rect(x1, y1_w, x2, y2_w, y1_rect):
+                    violations.append(f"L{lyr} WIRE {sn} beneath Y1 crystal keepout")
+
         self.assertEqual(violations, [], f"DRC clearance violations: {violations[:15]}")
 
     def test_10_high_speed_usb_xtal_qspi_and_audio_craft(self) -> None:
@@ -698,10 +779,10 @@ class TestTerminalV3PCB(unittest.TestCase):
             return sum(
                 math.hypot(float(w.attrib["x2"]) - float(w.attrib["x1"]), float(w.attrib["y2"]) - float(w.attrib["y1"]))
                 for w in self.signals[nname].findall("wire")
-                if w.attrib["layer"] in ("1", "16")
+                if w.attrib["layer"] in ("1", "15", "16")
             )
 
-        # 1. USB2 90-ohm differential pairs: width 0.24mm on L1, intra-pair skew <= 0.50mm
+        # 1. USB2 90-ohm differential pairs: width 0.24mm, intra-pair skew <= 0.55mm
         usb_pairs = [
             ("USB_UPSTREAM_HOST_CONNECTOR_D_POSITIVE", "USB_UPSTREAM_HOST_CONNECTOR_D_NEGATIVE"),
             ("USB_UPSTREAM_HUB_D_POSITIVE", "USB_UPSTREAM_HUB_D_NEGATIVE"),
@@ -761,8 +842,35 @@ class TestTerminalV3PCB(unittest.TestCase):
 
         self.assertTrue(REPORT_PATH.is_file(), f"Missing {REPORT_PATH}")
         rep = REPORT_PATH.read_text(encoding="utf-8")
+        brd_sha = hashlib.sha256(BRD_PATH.read_bytes()).hexdigest()
         self.assertIn("#22", rep)
         self.assertIn("Matte Black", rep)
+        self.assertIn(brd_sha, rep, "Verification report board SHA-256 is stale")
+        self.assertIn("ADR-0014", rep, "Verification report must document ADR-0014 KiCad 10 handoff")
+
+        # BOM CSV description sanity (no decimal truncation like '1' or '33')
+        bom_path = PCBWAY_DIR / "01-pcb-pcba" / "owo-terminal-v3-prelim-BOM.csv"
+        with bom_path.open(encoding="utf-8", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertGreaterEqual(len(rows), 38)
+        bad_desc = [r["MPN"] for r in rows if len(r["Description"].strip()) < 6]
+        self.assertEqual(bad_desc, [], f"Truncated BOM descriptions detected: {bad_desc}")
+
+        # Gerber ZIP integrity: inner-plane %LPC*% anti-pads, FID1..FID7 mask openings, non-empty GTO/GBO
+        zip_path = PCBWAY_DIR / "01-pcb-pcba" / "owo-terminal-v3-prelim-gerbers.zip"
+        with zipfile.ZipFile(zip_path) as zf:
+            gl2 = zf.read("owo-terminal-v3-prelim.GL2").decode("utf-8")
+            gl3 = zf.read("owo-terminal-v3-prelim.GL3").decode("utf-8")
+            gts = zf.read("owo-terminal-v3-prelim.GTS").decode("utf-8")
+            gto = zf.read("owo-terminal-v3-prelim.GTO").decode("utf-8")
+            gbo = zf.read("owo-terminal-v3-prelim.GBO").decode("utf-8")
+        self.assertIn("%LPC*%", gl2, "GL2 missing clear-polarity anti-pads/cutouts")
+        self.assertIn("%LPC*%", gl3, "GL3 missing clear-polarity zone isolation & anti-pads")
+        self.assertGreater(gl2.count("D03*"), 100)
+        self.assertIn("X91000Y40000D03*", gts, "FID1 missing GTS optical fiducial mask opening")
+        self.assertIn("X609000Y40000D03*", gts, "FID2 missing GTS optical fiducial mask opening")
+        self.assertGreater(gto.count("D01*"), 20, "GTO top silkscreen is unexpectedly sparse")
+        self.assertGreater(gbo.count("D01*"), 20, "GBO bottom silkscreen is empty or missing recovery text")
 
 
 if __name__ == "__main__":
