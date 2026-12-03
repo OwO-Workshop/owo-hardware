@@ -4,7 +4,7 @@
 - **Target Hardware:** `OwO Terminal S1-Audio (V3)` (`ADR-0011`, `docs/SPEC.md` v2.1 §8–§9)
 - **Transport:** USB CDC-ACM over Hub Port 2 (`ESP32-S3-WROOM-1-N16R8` native USB — WebSerial in Chromium & standard serial for `Mini MCP` / CLI tools)
 - **Flashing & Hard Recovery Port:** Hub Port 3 (`CP2102N-A02-GQFN24R` UART0 + `DTR`/`RTS` Unbrickable Auto-Reset — separate from Wire Protocol runtime)
-- **License:** MIT (`LICENSE-SOFTWARE`)
+- **License:** Apache-2.0 (`LICENSE`)
 
 ---
 

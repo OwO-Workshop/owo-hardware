@@ -70,3 +70,8 @@ This compiles all `core/` modules, `keyboards/owo_pad/owo_pad.c`, `keyboards/owo
    - **Bench recovery:** Remove the brass Weighted Base and tweezers-short internal test pads `TP_GND` + `TP_BOOTSEL` while tapping `TP_RUN`.
 5. Drag and drop the generated `owo_pad_vial.uf2` onto the mounted `RPI-RP2` drive.
 6. Open the GitHub Pages **Web Configurator** (`host/web/`) or `https://vial.rocks` in Chromium to remap keys, macros, layers, and coplanar RGB over WebHID (`VID 0x1209`, `PID 0x0002` — placeholder until `pid.codes` registration).
+
+## Licensing
+
+- Repository sources in `firmware/owo-pad/` (`core/`, `keyboards/owo_pad/`, `tests/`) are licensed under **Apache-2.0** (see root [`LICENSE`](../../LICENSE)).
+- Compiled QMK/Vial `.uf2` binaries link against upstream `GPL-2.0-or-later` QMK/Vial firmware; see [`NOTICE-GPLv2.md`](NOTICE-GPLv2.md) for distribution and Corresponding Source terms.

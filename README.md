@@ -41,8 +41,11 @@ owo-terminal/
 ├── host/           # Mini MCP server, host CLI/libraries, GitHub Pages Web Configurator
 ├── docs/           # SPEC.md (v2.2 Locked), architecture decision records (adr/), mfg-prep/, research notes, agent docs
 ├── GLOSSARY.md     # Canonical domain terminology
-├── LICENSE-HARDWARE
-└── LICENSE-SOFTWARE
+├── CONTRIBUTING.md # No-CLA (Inbound = Outbound) contribution guide
+├── SECURITY.md     # Vulnerability reporting & threat scope
+├── TRADEMARK.md    # Model Trademark Guidelines & non-affiliation policy
+├── LICENSE         # Apache-2.0 (software, firmware, host tooling, docs)
+└── LICENSE-HARDWARE # Full CERN-OHL-P-2.0 (hardware schematics, PCBs, CAD, BOMs)
 ```
 
 ## Documentation
@@ -55,7 +58,9 @@ owo-terminal/
 - [Glossary](GLOSSARY.md)
 - [Architecture Decision Records](docs/adr/)
 
-## Licenses
+## Licenses & Governance
 
+- **Software & Firmware** (`firmware/`, `host/`, scripts, docs): [Apache License 2.0 (`Apache-2.0`)](LICENSE)
 - **Hardware** (`hardware/`): [CERN Open Hardware Licence Version 2 - Permissive (`CERN-OHL-P-2.0`)](LICENSE-HARDWARE)
-- **Software & Firmware** (`firmware/`, `host/`, scripts, docs): [MIT License](LICENSE-SOFTWARE)
+- **OwO Pad QMK/Vial `.uf2` Binaries**: Compiled binaries link against upstream `GPL-2.0-or-later` QMK/Vial firmware; see [`firmware/owo-pad/NOTICE-GPLv2.md`](firmware/owo-pad/NOTICE-GPLv2.md) for GPL compliance and Corresponding Source instructions.
+- **Governance:** [Contributing (No CLA — Inbound = Outbound)](CONTRIBUTING.md) · [Security Policy](SECURITY.md) · [Trademark Policy](TRADEMARK.md)

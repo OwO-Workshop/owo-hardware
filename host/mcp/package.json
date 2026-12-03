@@ -2,7 +2,7 @@
   "name": "@owo-terminal/mcp",
   "version": "0.1.0",
   "description": "One-line Claude Mini MCP server bridging AI sessions to OwO Terminal S1-Audio (V3) over the open USB Wire Protocol v1",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "bin": {
     "owo-terminal-mcp": "./dist/cli.js"

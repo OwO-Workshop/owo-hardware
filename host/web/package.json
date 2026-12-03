@@ -2,7 +2,7 @@
   "name": "@owo-terminal/web",
   "version": "0.1.0",
   "description": "Zero-install GitHub Pages WebSerial & Vial WebHID Configurator with 60 FPS Real-Time 3D Digital Twin for OwO Terminal S1-Audio (V3) and OwO Pad",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "scripts": {
