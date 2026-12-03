@@ -145,23 +145,33 @@ class TestFrontFivePinMagneticDockAndPadInterface(unittest.TestCase):
 
     def test_steel_keeper_geometry_and_slope_clearance(self) -> None:
         self.assertAlmostEqual(spec.KEEPER_THICKNESS_MM, 1.00, places=3)
+        self.assertAlmostEqual(spec.KEEPER_INNER_BEND_RADIUS_MM, 1.00, places=3)
         self.assertAlmostEqual(spec.KEEPER_WIDTH_MM, 46.00, places=3)
         self.assertAlmostEqual(spec.KEEPER_HEIGHT_MM, 9.20, places=3)
-        self.assertAlmostEqual(spec.KEEPER_FLANGE_DEPTH_MM, 4.50, places=3)
+        self.assertAlmostEqual(spec.KEEPER_FLANGE_DEPTH_MM, 6.50, places=3)
         self.assertGreaterEqual(spec.KEEPER_POGO_NOTCH_WIDTH_MM, 16.60)
-        self.assertEqual(len(spec.KEEPER_SCREW_X_COORDS_MM), 2)
-        # Keeper top edge must clear inner 35 deg ramp ceiling at keeper front Y
+        self.assertEqual(spec.KEEPER_SCREW_X_COORDS_MM, (-11.00, +11.00))
+        self.assertAlmostEqual(spec.KEEPER_SCREW_Y_MM, 8.80, places=3)
         inner_slope_z = spec.inner_ramp_z_at_y(spec.KEEPER_FRONT_Y_MM)
         self.assertGreater(inner_slope_z - spec.KEEPER_TOP_Z_MM, 0.40)
-        # Keeper vertical face must cover both Ø8.0 mm magnets top and bottom
         self.assertLess(spec.KEEPER_BOTTOM_Z_MM, spec.MAGNET_Z_CENTER_MM - spec.MAGNET_DIAMETER_MM * 0.5)
         self.assertGreater(spec.KEEPER_TOP_Z_MM, spec.MAGNET_Z_CENTER_MM + spec.MAGNET_DIAMETER_MM * 0.5)
-        # Keeper M2.0 boss must clear the vertical keeper plate rear face (Y = 5.62 mm)
-        keeper_plate_rear_y = spec.KEEPER_FRONT_Y_MM + spec.KEEPER_THICKNESS_MM
+        keeper_bend_end_y = spec.KEEPER_FRONT_Y_MM + spec.KEEPER_THICKNESS_MM + spec.KEEPER_INNER_BEND_RADIUS_MM
         keeper_boss_front_y = spec.KEEPER_SCREW_Y_MM - spec.KEEPER_BOSS_OD_MM * 0.5
-        self.assertGreater(keeper_boss_front_y, keeper_plate_rear_y)
-        # Rear H3/H4 M2.5 bosses must stop cleanly below Same Sky CES-693118 speaker bottom (Z=14.50 mm)
-        self.assertLess(spec.SHELL_M25_REAR_BOSS_TOP_Z_MM, spec.SPEAKER_Z_BOTTOM_MM - 0.20)
+        self.assertGreaterEqual(keeper_boss_front_y - keeper_bend_end_y, 0.15)
+        # Verify sloped ramp-trim of H1/H2 & Keeper bosses clears Tier-2 AMOLED & merges into ceiling
+        self.assertGreaterEqual(
+            spec.BOSS_RAMP_TRIM_NORMAL_DEPTH_MM - spec.DISPLAY_INNER_CRADLE_DEPTH_MM, 0.45
+        )
+        for center_y, radius in (
+            (spec.PCB_MOUNTING_HOLES_WORLD_XY_MM[0][1], spec.SHELL_M25_BOSS_OD_MM * 0.5),
+            (spec.KEEPER_SCREW_Y_MM, spec.KEEPER_BOSS_OD_MM * 0.5),
+        ):
+            for edge_y in (center_y - radius, center_y + radius):
+                self.assertGreaterEqual(
+                    spec.boss_ramp_trim_z_at_y(edge_y) - spec.inner_ramp_z_at_y(edge_y), 0.70
+                )
+                self.assertLess(spec.boss_ramp_trim_z_at_y(edge_y), spec.outer_ramp_z_at_y(edge_y) - 2.50)
 
 
 class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
@@ -210,30 +220,40 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         self.assertGreaterEqual(clearances["above_mated_jst_gh_mm"], 1.25)
 
     def test_pcb_h1_h4_and_rear_usbc_parity_with_issue_7(self) -> None:
+        self.assertAlmostEqual(spec.PCB_WORLD_Y_ORIGIN_MM, 4.68, places=3)
+        self.assertAlmostEqual(spec.POGO_PTH_WORLD_Y_MM, 9.730, places=3)
         expected_world_holes = (
-            (-30.50, 10.00),
-            (+30.50, 10.00),
-            (-30.50, 50.00),
-            (+30.50, 50.00),
+            (-30.50, 8.68),
+            (+30.50, 8.68),
+            (-30.50, 48.68),
+            (+30.50, 48.68),
         )
         self.assertEqual(spec.PCB_MOUNTING_HOLES_WORLD_XY_MM, expected_world_holes)
-        # Verify exact transform from #7 local PCB coords (4.5/65.5, 4.0/44.0)
         for (lx, ly), (wx, wy) in zip(spec.PCB_H1_H4_LOCAL_XY_MM, expected_world_holes):
             self.assertAlmostEqual(lx - spec.PCB_WIDTH_MM * 0.5, wx, places=3)
             self.assertAlmostEqual(ly + spec.PCB_WORLD_Y_ORIGIN_MM, wy, places=3)
-        # 2x Ø2.0 mm Shell-to-Base locating dowels must sit cleanly behind PCB rear edge Y=54.0 mm
+        # Front-cheek Ø2.0 mm locating dowels sit inside solid Y=0..4.62 front dock wall (zero undercut)
         self.assertEqual(len(spec.SHELL_TO_BASE_DOWEL_XY_MM), 2)
         for dx, dy in spec.SHELL_TO_BASE_DOWEL_XY_MM:
-            self.assertGreater(dy, spec.PCB_WORLD_Y_MAX_MM + 2.0)
-            self.assertLess(abs(dx), spec.TERMINAL_WIDTH_MM * 0.5 - 6.0)
-        # Rear dual USB-C coordinates and recessed overmold cable tunnel reach
+            self.assertLess(dy, spec.PCB_WORLD_Y_ORIGIN_MM - 1.0)
+            self.assertGreater(abs(dx), spec.PCB_WIDTH_MM * 0.5)
+        # Rear dual USB-C coordinates match true GCT USB4105-GF-A centerline Z = 10.63 mm
         self.assertEqual(spec.REAR_USBC_X_OFFSETS_MM, (-14.00, +14.00))
-        self.assertAlmostEqual(spec.REAR_USBC_Z_CENTER_MM, 10.50, places=3)
+        self.assertAlmostEqual(spec.REAR_USBC_Z_CENTER_MM, 10.63, places=3)
         self.assertGreaterEqual(spec.REAR_USBC_PORTAL_WIDTH_MM, 13.80)
         self.assertGreaterEqual(spec.REAR_USBC_PORTAL_HEIGHT_MM, 6.80)
-        # Brass Base rear tunnel clears PCB rear edge (54.00) and Diffuser inner wall (63.70)
-        self.assertGreater(spec.BRASS_USBC_SADDLE_Y_MIN_MM, spec.PCB_WORLD_Y_MAX_MM)
-        self.assertLess(spec.BRASS_USBC_SADDLE_Y_MAX_MM, spec.DIFFUSER_INNER_Y_MAX_MM)
+        # Split open-top Brass Base rear USB-C cradles clear PCB rear edge, Diffuser lip, and D5 LED at X=0
+        self.assertGreater(spec.BRASS_USBC_CRADLE_Y_MIN_MM, spec.PCB_WORLD_Y_MAX_MM)
+        self.assertLess(spec.BRASS_USBC_CRADLE_Y_MAX_MM, spec.BRASS_DIFFUSER_LIP_Y_MAX_MM)
+        self.assertGreater(abs(spec.REAR_USBC_X_OFFSETS_MM[0]) - spec.BRASS_USBC_CRADLE_OUTER_HALF_W_MM, 4.50)
+        # Lowered brass ballast Z = 5.20 mm clears USB4105 stakes (Z = 6.35 mm) by >= 1.10 mm
+        self.assertLessEqual(spec.BRASS_BALLAST_TOP_Z_MM, 5.25)
+        # Positive 0.50 mm Brass Base centering lip provides exact 0.15 mm/side Diffuser CTE slip
+        self.assertAlmostEqual(
+            (spec.DIFFUSER_INNER_WIDTH_MM - spec.BRASS_DIFFUSER_LIP_WIDTH_MM) * 0.5,
+            spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM,
+            places=3,
+        )
 
 
 class TestDfmToleranceStackupsAndCoupon(unittest.TestCase):
@@ -258,13 +278,14 @@ class TestDfmToleranceStackupsAndCoupon(unittest.TestCase):
 
     def test_dock_test_coupon_matches_production_datums(self) -> None:
         coupon = spec.DOCK_TEST_COUPON_SPEC
-        self.assertAlmostEqual(coupon["width_mm"], 50.00, places=3)
-        self.assertAlmostEqual(coupon["depth_mm"], 20.00, places=3)
+        self.assertAlmostEqual(coupon["width_mm"], 54.00, places=3)
+        self.assertAlmostEqual(coupon["depth_mm"], 22.00, places=3)
         self.assertAlmostEqual(coupon["height_mm"], 22.00, places=3)
-        self.assertAlmostEqual(coupon["recess_width_mm"], spec.DOCK_RECESS_WIDTH_MM, places=3)
-        self.assertAlmostEqual(coupon["pogo_cutout_width_mm"], spec.POGO_CUTOUT_WIDTH_MM, places=3)
-        self.assertAlmostEqual(coupon["pogo_centerline_z_mm"], spec.POGO_CONTACT_CENTERLINE_Z_MM, places=3)
-        self.assertAlmostEqual(coupon["magnet_skin_mm"], spec.MAGNET_FRONT_SKIN_MM, places=3)
+        self.assertAlmostEqual(coupon["z_min_mm"], spec.DIFFUSER_TOP_Z_MM, places=3)
+        coupon_bay_width = coupon["width_mm"] - 2.0 * coupon["wall_thickness_mm"]
+        self.assertGreaterEqual(coupon_bay_width - spec.KEEPER_WIDTH_MM, 2.00)
+        stackups = spec.compute_tolerance_stackups()
+        self.assertAlmostEqual(stackups["pogo_axial_compression"]["nominal_compression_mm"], 0.699, places=3)
 
     def test_invalid_inputs_raise_value_error(self) -> None:
         with self.assertRaises(ValueError):
@@ -440,9 +461,34 @@ class _FakeExtrudeFeatures:
         return _FakeExtrudeFeature("Extrude", body)
 
 
+class _FakeCombineInput:
+    def __init__(self, target_body: _FakeBody, tool_bodies: _FakeCollection) -> None:
+        self.targetBody = target_body
+        self.toolBodies = tool_bodies
+        self.operation = None
+        self.isKeepToolBodies = False
+
+
+class _FakeCombineFeatures:
+    def __init__(self, bodies: _FakeCollection) -> None:
+        self._bodies = bodies
+        self.calls: list[tuple[str, int]] = []
+
+    def createInput(self, target_body: _FakeBody, tool_bodies: _FakeCollection) -> _FakeCombineInput:
+        return _FakeCombineInput(target_body, tool_bodies)
+
+    def add(self, combine_input: _FakeCombineInput) -> _FakeCombineInput:
+        self.calls.append((str(combine_input.operation), combine_input.toolBodies.count))
+        if not combine_input.isKeepToolBodies:
+            remaining = [b for b in self._bodies if b not in combine_input.toolBodies]
+            self._bodies._items = remaining
+        return combine_input
+
+
 class _FakeFeatures:
     def __init__(self, bodies: _FakeCollection) -> None:
         self.extrudeFeatures = _FakeExtrudeFeatures(bodies)
+        self.combineFeatures = _FakeCombineFeatures(bodies)
 
 
 class _FakeComponent:
@@ -591,7 +637,12 @@ class TestFusionGeneratorAndManufacturingPack(unittest.TestCase):
                 output_dir=pathlib.Path(tmpdir),
             )
             self.assertEqual(summary["interference_count"], 0)
-            self.assertGreaterEqual(len(design.userParameters.params), 25)
+            self.assertEqual(summary["coupon_keeper_interference_count"], 0)
+            self.assertGreaterEqual(len(design.userParameters.params), 30)
+            shell_comp = design.rootComponent.occurrences.item(0).component
+            # Both H1/H2 bosses and Keeper bosses must be sloped-trimmed and combined cleanly into 1 solid shell
+            self.assertEqual(len(shell_comp.features.combineFeatures.calls), 2)
+            self.assertEqual(shell_comp.bRepBodies.count, 1)
             comp_names = {c["part_number"] for c in summary["components"]}
             self.assertEqual(
                 comp_names,
@@ -607,6 +658,43 @@ class TestFusionGeneratorAndManufacturingPack(unittest.TestCase):
             self.assertTrue(any(f.endswith(".step") for f in design.exportManager.exported_files))
             self.assertTrue(any(f.endswith(".stl") for f in design.exportManager.exported_files))
             self.assertTrue(any(f.endswith(".obj") for f in design.exportManager.exported_files))
+
+    def test_build_fails_fast_on_interference_and_empty_step(self) -> None:
+        class _CollisionResult:
+            entityOne = type("E", (), {"name": "Shell"})()
+            entityTwo = type("E", (), {"name": "Keeper"})()
+            interferenceBody = type("B", (), {"volume": 0.12})()
+
+        design = _FakeDesign()
+        design.analyzeInterference = lambda inp: _FakeCollection([_CollisionResult()])  # type: ignore[method-assign]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with self.assertRaisesRegex(RuntimeError, "collision"):
+                build_terminal_mcad.build_assembly_in_design(
+                    design=design,
+                    api=_FakeFusionAPI,
+                    output_dir=pathlib.Path(tmpdir),
+                )
+
+        design_empty_step = _FakeDesign()
+        original_execute = design_empty_step.exportManager.execute
+
+        def _write_empty_step(options):
+            kind, fname = options
+            if kind == "step":
+                path = pathlib.Path(fname)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
+                return True
+            return original_execute(options)
+
+        design_empty_step.exportManager.execute = _write_empty_step  # type: ignore[method-assign]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with self.assertRaisesRegex(RuntimeError, "MANIFOLD_SOLID_BREP"):
+                build_terminal_mcad.build_assembly_in_design(
+                    design=design_empty_step,
+                    api=_FakeFusionAPI,
+                    output_dir=pathlib.Path(tmpdir),
+                )
 
     def test_offline_manufacturing_pack_contains_gate1_hold_and_specs(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

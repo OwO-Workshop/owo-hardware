@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "issue": "#8",
   "revision": "RevA-Preliminary-Datasheet-Locked",
   "gate1_hold": "GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms bare AMOLED glass/COF chin, CES-693118, and \u00d88\u00d73 mm magnet pull calipers",
@@ -21,7 +21,8 @@
         67.0,
         43.3
       ],
-      "est_mass_g": 85.9,
+      "mass_g": 82.73,
+      "mass_source": "fusion_brep",
       "grille_hole_count": 215,
       "est_unit_usd_qty_10_25": 25.6,
       "est_unit_usd_qty_100": 20.4
@@ -31,13 +32,14 @@
       "folder": "03-cnc-weighted-base",
       "name": "CNC C36000 Satin-Brass Weighted Base",
       "material": "C36000 Brass",
-      "process": "3-Axis CNC (3 setups, 0 undercuts)",
+      "process": "3-Axis CNC (Pure 2 setups, 0 undercuts)",
       "envelope_mm": [
         78.0,
         67.0,
-        13.1
+        13.0
       ],
-      "est_mass_g": 249.6,
+      "mass_g": 164.01,
+      "mass_source": "fusion_brep",
       "est_unit_usd_qty_10_25": 11.3,
       "est_unit_usd_qty_100": 9.1
     },
@@ -52,7 +54,8 @@
         65.8,
         2.2
       ],
-      "est_mass_g": 1.9,
+      "mass_g": 2.53,
+      "mass_source": "fusion_brep",
       "est_unit_usd_qty_10_25": 1.5,
       "est_unit_usd_qty_100": 1.1
     },
@@ -61,13 +64,14 @@
       "folder": "05-steel-keeper",
       "name": "1018 Steel Bolted L-Flange Flux Keeper",
       "material": "AISI 1018 Steel + Electroless Ni",
-      "process": "Fiber Laser + 90 deg Press-Brake Bend",
+      "process": "Fiber Laser + 90 deg R1.0 Press-Brake Bend",
       "envelope_mm": [
         46.0,
-        4.5,
+        6.5,
         9.2
       ],
-      "est_mass_g": 4.4,
+      "mass_g": 3.58,
+      "mass_source": "fusion_brep",
       "est_unit_usd_qty_10_25": 0.75,
       "est_unit_usd_qty_100": 0.45
     },
@@ -78,11 +82,12 @@
       "material": "HP PA12 (MJF) / PLA",
       "process": "MJF 3D Print (Non-Production Gate 1 Fixture)",
       "envelope_mm": [
-        50.0,
-        20.0,
+        54.0,
+        22.0,
         22.0
       ],
-      "est_mass_g": 12.5,
+      "mass_g": 15.45,
+      "mass_source": "fusion_brep",
       "est_unit_usd_qty_10_25": 0.0,
       "est_unit_usd_qty_100": 0.0,
       "one_off_proto_est_usd": 10.0
@@ -100,6 +105,6 @@
     "qty_100_total_per_unit": 33.6,
     "bom_budget_target_qty_10_25": 42.65,
     "bom_budget_target_qty_100": 33.6,
-    "notes": "Aligned to hardware/BOM.md ($41.90 enclosure/base/rim/foot/misc + $0.75 steel keeper/magnet set)."
+    "notes": "Computed directly from parts + COTS; aligned to hardware/BOM.md ($41.90 enclosure/base/rim/foot/misc + $0.75 keeper/magnet set)."
   }
 }

@@ -4,7 +4,7 @@ OwO Terminal S1-Audio (V3) — PCBWay Turnkey CNC, Laser & Prototype Fab Notes (
 
 >>> GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms bare AMOLED glass/COF chin, CES-693118, and Ø8×3 mm magnet pull calipers <<<
 
-STATUS: Preliminary Datasheet-Locked Build (ADR-0011 + ADR-0012 + #7 PCB Parity)
+STATUS: Preliminary Datasheet-Locked Build (ADR-0011 + ADR-0012 + #7/#11/#29 Parity)
 COORDINATE DATUMS (Shared 1:1 with #11 OwO Pad & #31 System Assembly):
   - Datum A: Z = 6.70 mm (Shell-to-Diffuser Rim mating plane; flatness 0.03 mm)
   - Datum B: Y = 0.00 mm (Flush front dock wall mating plane; perp 0.05 | A)
@@ -18,25 +18,30 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Material : 6061-T6 Aluminum Billet (78.0 x 67.0 x 50.0 mm outer envelope)
       Finish   : #120-#150 Glass Bead Blast + Type II Sulphuric Matte Black Anodize
       Batching : MUST anodize in the EXACT same tank lot as #11 OwO Pad (OWO-PAD-SHL-001)
-      Racking  : RACK EXCLUSIVELY inside internal blind M2.5 (H1-H4) or M2.0 keeper bosses.
+      Racking  : RACK EXCLUSIVELY inside internal blind M2.5 or M2.0 tapped holes.
                  ZERO rack marks on flanks, 35.0 deg ramp, flat crown, or front/rear walls.
-      Threads  : 2x Front M2.5x0.45-6H (depth 4.0 min / Ø2.05 x 4.8+ drill, boss Z=8.90..17.40) at (+/-30.50, 10.00)
-                 2x Rear  M2.5x0.45-6H (depth 4.0 min / Ø2.05 x 4.8 drill, boss Z=8.90..14.20 clearing CES-693118!) at (+/-30.50, 50.00)
-                 2x Keeper M2.0x0.4-6H (depth 4.5 / Ø1.60 x 6.0 drill) at (+/-21.00, 7.45)
+      Threads  : 2x Front H1/H2 M2.5x0.45-6H (depth 6.5 / Ø2.05 x 8.5 drill) at (+/-30.50, 8.68) [full-height to 35 deg ramp]
+                 2x Rear Corner M2.0x0.4-6H (depth 5.5 / Ø1.60 x 7.5 drill) at (+/-36.60, 64.60) [full-height corner columns]
+                 2x Keeper M2.0x0.4-6H (depth 4.5 / Ø1.60 x 6.0 drill) at (+/-11.00, 8.80) [full-height to ramp]
                  Mask/plug all tapped holes prior to anodizing OR chase post-anodize w/ 6H gauge.
+      Dowels   : 2x Ø2.00 H7 locating bores (depth 5.5) at (+/-36.60, 2.40) in solid front dock cheeks.
       Exclusions: Zero external buttons, zero rotary dial, zero tally LEDs (ADR-0002),
                  zero DIY acoustic chamber, zero shell O-rings, zero Ø4x2 Hall pocket (ADR-0012).
 
   [2] 03-cnc-weighted-base/OWO-V3-BAS-001.step
       Material : C36000 Free-Machining Brass (78.0 x 67.0 mm; 3.50 +/- 0.03 mm exterior skirt)
       Finish   : #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer (or Clear PVD)
-      Features : Underside silicone foot pocket (70.4 x 59.4 x 0.50 +/- 0.03 mm); concealed
-                 4x M2.5 90 deg CSK; internal ballast Z=6.20 mm; mandatory -X 14.4x28.0 mm
-                 ESP32-S3 RF pocket (Z = 3.50 mm, +3.80 mm air gap); front 5-pin Mill-Max 829
-                 tail pocket (18.0x10.0 mm, Z = 4.20 mm, +1.47 mm clearance to Z=5.67 mm tails);
-                 4x PCB standoffs Z = 7.30 +/- 0.05 mm (stepped Ø2.60 locating shoulders on H1/H2);
-                 2x Ø2.00 mm Shell-to-Base locating dowels at (+/-28.00, 58.00 mm); integral
-                 rear USB-C cable tunnel saddle (Y=54.30..63.40 mm, 2x 14.20x7.00 mm tunnels).
+      Setups   : Pure 2-Setup 3-Axis CNC (+Z top features, -Z underside foot pocket & CBOREs)
+      Features : Underside silicone foot pocket (70.4 x 59.4 x 0.50 +/- 0.03 mm);
+                 2x concealed H1/H2 M2.5 flat CBOREs (Ø5.00 x 1.70 mm for low-head M2.5 SHCS);
+                 2x rear-corner M2.0 underside flat CBOREs (Ø4.00 x 1.40 mm) at (+/-36.60, 64.60);
+                 2x H3/H4 top-down M2.5x0.45-6H tapped PCB standoffs at (+/-30.50, 48.68);
+                 0.50 mm Diffuser centering lip (69.30 x 58.30 mm -> 0.15 mm/side CTE slip);
+                 Internal ballast Z=5.20 mm (+1.15 mm clear of USB4105 stakes + bright RGB trough);
+                 Mandatory -X 14.4x28.0 mm ESP32-S3 RF pocket (Z=3.50 mm, +3.80 mm air gap);
+                 Front 5-pin Mill-Max 829 tail pocket (18.0x10.0 mm, Z=4.20 mm, +1.47 mm clearance);
+                 2x integral Ø2.00 front locating dowels + 2x front-edge PCB datum stops;
+                 Split left/right open-top rear USB-C U-cradles (Y=53.00..62.50, open X=[-5,+5] for D5 LED).
 
   [3] 04-diffuser-rim/OWO-V3-DIF-001.step
       Material : Smoky-Grey Translucent Polycarbonate (~35-45% T), 76.8 x 65.8 x 2.20 mm
@@ -47,28 +52,27 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
 
   [4] 05-steel-keeper/OWO-V3-MAG-001.step
       Material : 1.00 mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS; NEVER 304/316 SS!)
-      Process  : Fiber laser cut + single 90 deg bend (4.50 mm bottom L-flange) + 5-10 um Electroless Ni
+      Process  : Fiber laser cut + single 90 deg R1.0 bend (6.50 mm bottom L-flange) + 5-10 um Electroless Ni
       Features : 46.00 x 9.20 mm vertical plate, 16.60 x 6.20 mm 5-pin pogo central U-notch,
-                 2x Ø2.20 mm vertical M2.0 bolt holes at X = +/-21.00 mm, Y = 7.45 mm.
+                 2x Ø2.20 mm vertical M2.0 bolt holes at X = +/-11.00 mm, Y = 8.80 mm.
 
   [5] 06-dock-test-coupon/OWO-V3-COUPON-001.step & .stl (Gate 1 #22 Bench Fixture)
       Material : HP PA12 (MJF Dyed Black) or FDM PLA/PETG (~$10 bench pull & pogo test slice)
-      Features : 50.0 x 20.0 x 22.0 mm 1:1 front dock slice (notched 48.0x9.6x1.0 mm recess,
-                 13.8x3.0 mm pogo cutout at Z_pogo = 10.17 mm, 0.50 mm skin blind magnet U-channels).
+      Features : 54.0 x 22.0 x 22.0 mm 1:1 front dock slice (49.0 mm rear bay fits production 46.0 mm steel keeper).
 
 2. BOXED CRITICAL TOLERANCES (2D ENGINEERING DRAWINGS)
 --------------------------------------------------------------------------------
   - Path B Stepped AMOLED Pocket (35.0 +/- 0.1 deg ramp):
-      Tier-1 cover-glass ledge: 54.16 +/- 0.05 x 41.32 +/- 0.05 x 0.83 +/- 0.03 mm (R0.80 reliefs)
+      Tier-1 cover-glass ledge: 54.16 +/- 0.05 x 41.32 +/- 0.05 x 0.83 +/- 0.03 mm (R0.80 corners)
       Tier-2 AMOLED cradle    : 51.96 +/- 0.05 x 39.12 +/- 0.05 x 2.10 +/- 0.05 mm (0.45 mm Poron)
       Flushness RSS           : +/-0.051 mm (-0.030 mm nominal micro-recess)
   - Front 5-Pin Magnetic Pogo Dock (ADR-0012, Locked 1:1 w/ #11 OwO Pad):
-      Alignment recess        : 48.00 +0.05/-0.00 x 9.60 +0.05/-0.00 x 1.00 +0.05/-0.00 mm (Z=9.70..19.30)
+      Alignment recess        : 48.00 +0.05/-0.00 x 9.60 +0.05/-0.00 x 1.00 +0.05/-0.00 mm (Z=9.70..19.30, R2.00 top corners)
                                 Explicitly notched across X in [-7.20, +7.20] down to Z=8.70 mm!
       5-Pin Pogo Cutout       : 13.80 +/- 0.05 mm W (X in [-6.90, +6.90]) x Z in [8.70, 11.70]
-                                Centered on Mill-Max 829-22-005 contact CL Z_pogo = 10.17 mm
-                                (insulator top Z = 11.44 mm).
-      Captive Magnet Channels : 2x at X = +/-16.50 +/- 0.05 mm, Z_center = 14.80 mm (milled from -Z)
+                                Centered on Mill-Max 829-22-005 contact CL Z_pogo = 10.17 mm (insulator top 11.44 mm).
+      Axial Mated Stroke      : Terminal PTH Y=9.730 <-> Pad 399 target Y=-0.112 -> 0.699 mm nom (RSS [0.554, 0.844] mm).
+      Captive Magnet Channels : 2x at X = +/-16.50 +/- 0.05 mm, Z_center = 14.80 mm (milled from -Z, R1.50 corners)
                                 Width 8.16 +0.05/-0.00 mm, Depth 3.12 +/- 0.05 mm, Ceiling Z = 18.88 +/- 0.05 mm
                                 Front solid 6061-T6 skin: 0.50 +/- 0.05 mm (climb-mill finish pass!).
       Radial Pogo Alignment   : +/-0.310 mm WC / +/-0.139 mm RSS (allowable +/-0.381 mm).
@@ -77,9 +81,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
                                 staggered hex pitch 2.20 mm (min ligament 0.70 mm).
       Local rear web          : 1.50 +/- 0.10 mm (Y_inner = 65.50 mm open to Z=6.70 mm -> 0 undercuts).
       Speaker clearances      : +2.44 mm normal to 35 deg ramp, +2.00 mm ceiling,
-                                +1.70 mm/side X, +0.50 mm above USB-C portals,
+                                +1.70 mm/side X, +0.50 mm above USB-C arches,
                                 +1.35 mm above mated JST SM02B-GHS-TB.
-  - Dual Rear USB-C Ports (X = +/-14.00 +/- 0.05 mm, Z = 10.50 +/- 0.05 mm):
-      Overmold portals        : 2x 14.20 x 7.00 mm stadium (R3.50 ends) aligned to Brass Base rear
-                                cable tunnel saddle (Y=54.30..63.40 mm) -> full 6.65 mm plug seating
-                                into #7 GCT USB4105-GF-A at Y=54.00 mm with zero overmold clash.
+  - Dual Rear USB-C Ports (X = +/-14.00 +/- 0.05 mm, GCT USB4105 true Z = 10.63 +/- 0.05 mm):
+      Overmold arches         : 2x 14.20 mm W bottom-open arches (Z=6.70..14.00 mm, R3.50 top corners) aligned to split open-top Brass Base U-cradles.

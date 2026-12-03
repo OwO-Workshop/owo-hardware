@@ -3,6 +3,6 @@
 PART NUMBER : OWO-V3-MAG-001 (Rev A — Preliminary Datasheet-Locked)
 PART NAME   : 1018 Steel Bolted L-Flange Magnetic Flux Keeper (5-Pin Pogo Notch)
 MATERIAL    : 1.00 mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS — NEVER 304/316 SS!)
-PROCESS     : Fiber Laser Cut + 1x 90 deg Bend (4.50 mm bottom L-flange, R1.0 inside) + 5-10 um Electroless Ni
+PROCESS     : Fiber Laser Cut + 1x 90 deg Bend (6.50 mm bottom L-flange, R1.0 inside) + 5-10 um Electroless Ni
 CRITICAL    : 46.00 x 9.20 mm vertical face; 16.60 x 6.20 mm central 5-pin pogo U-notch;
-              2x Ø2.20 +/- 0.05 mm bolt holes at X = +/-21.00 mm, Y = 7.45 mm (mates to 2x M2.0x4 mm low-head SS Torx).
+              2x Ø2.20 +/- 0.05 mm bolt holes at X = +/-11.00 mm, Y = 8.80 mm (mates to 2x M2.0x4 mm low-head SS Torx).
