@@ -1043,7 +1043,59 @@ def build_owo_pad_schematic() -> SchematicBuilder:
     return sb
 
 
+DEFAULT_PCBWAY_4LAYER_DRU_PARAMS: tuple[tuple[str, str], ...] = (
+    ("layerSetup", "(1+2*15+16)"),
+    ("mtCopper", "0.035mm 0.035mm 0.07mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm"),
+    ("mtIsolate", "0.11mm 1.2mm 0.36mm 0.2mm 0.2mm 0.2mm 0.2mm 0.15mm 0.2mm 0.15mm 0.2mm 0.15mm 0.2mm 0.15mm 0.11mm"),
+    ("mdWireWire", "0.1mm"),
+    ("mdWirePad", "0.1mm"),
+    ("mdWireVia", "0.1mm"),
+    ("mdPadPad", "0.1mm"),
+    ("mdPadVia", "0.1mm"),
+    ("mdViaVia", "0.1mm"),
+    ("mdSmdPad", "0mil"),
+    ("mdSmdVia", "0mil"),
+    ("mdSmdSmd", "0mil"),
+    ("mdViaViaSameLayer", "0.2mm"),
+    ("mnLayersViaInSmd", "2"),
+    ("mdCopperDimension", "0.3mm"),
+    ("mdDrill", "10mil"),
+    ("mdSmdStop", "0mil"),
+    ("msWidth", "0.1mm"),
+    ("msDrill", "0.3mm"),
+    ("msMicroVia", "0.2mm"),
+    ("msBlindViaRatio", "0.500000"),
+    ("rvPadTop", "0.250000"),
+    ("rvPadInner", "0.250000"),
+    ("rvPadBottom", "0.250000"),
+    ("rvViaOuter", "0.250000"),
+    ("rvViaInner", "0.250000"),
+    ("rlMinPadTop", "6mil"),
+    ("rlMaxPadTop", "0.5mm"),
+    ("rlMinPadInner", "6mil"),
+    ("rlMaxPadInner", "0.5mm"),
+    ("rlMinPadBottom", "6mil"),
+    ("rlMaxPadBottom", "0.5mm"),
+    ("rlMinViaOuter", "0.1mm"),
+    ("rlMaxViaOuter", "0.5mm"),
+    ("rlMinViaInner", "0.1mm"),
+    ("rlMaxViaInner", "0.5mm"),
+    ("mvStopFrame", "1.000000"),
+    ("mvCreamFrame", "0.000000"),
+    ("mlMinStopFrame", "2mil"),
+    ("mlMaxStopFrame", "2mil"),
+    ("mlMinCreamFrame", "0mil"),
+    ("mlMaxCreamFrame", "0mil"),
+    ("mlViaStopLimit", "0.45mm"),
+    ("slThermalIsolate", "0.2mm"),
+    ("slThermalsForVias", "0"),
+    ("dpMaxLengthDifference", "10mm"),
+)
+
+
 def parse_dru_params(dru_path: pathlib.Path) -> list[tuple[str, str]]:
+    if not dru_path.exists():
+        return list(DEFAULT_PCBWAY_4LAYER_DRU_PARAMS)
     try:
         raw_text = dru_path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -1601,7 +1653,7 @@ def write_manufacturing_outputs(
                 "                       BOTTOM = SW1-SW3 (Kailh CPG151101S11), D1-D3 (per-key +Z), C1-C8/C10-C22/C25-C31/C36-C39, TP1-TP5 (DNP)",
                 "Milling Cutouts      : 7x 3.60 x 3.20 mm (R0.40) NPTH SK6812MINI-E cutouts + 4x plated J1 USB4105 slots",
                 "Companion Plate      : Order switch-plate/gerbers/ as 2-layer 1.50 mm FR-4 Matte Black + ENIG 2U\"",
-                f"Live Fusion Signoff  : {signoff_summary}",
+                f"KiCad 10 Signoff     : {signoff_summary}",
                 "Manufacturing Freeze : Final Gerber/CPL production release gated on physical caliper checks in #22.",
             ]
         )
@@ -1616,13 +1668,12 @@ def write_manufacturing_outputs(
     if signoff is not None:
         signoff_lines = [
             "",
-            "## 3. Live Autodesk Fusion Sign-Off",
+            "## 3. Native KiCad 10 Headless Sign-Off (`ADR-0014`)",
             "",
-            f"- **Cloud Design:** `{signoff['fusion_design']}` (Board `v{signoff['fusion_version']}`)",
-            f"- **Project / Schematic / Board URNs:** `{signoff['fprj_urn']}` / `{signoff['fsch_urn']}` / `{signoff['fbrd_urn']}`",
-            f"- **Live `run_erc`:** `{signoff['erc_errors']}` errors (`{signoff['erc_code_104_warnings']}` benign `code 104` verbose supply-pin warnings across `{signoff['schematic_sheets']}` sheets, `{signoff['schematic_parts']}` parts)",
-            f"- **Live `run_drc` (`pcbway-4layer-1.6mm-enig.dru`):** `{signoff['drc_board_errors']}` board errors, `{signoff['drc_airwires']}` airwires (`{signoff['routed_wires']}` wires, `{signoff['routed_vias']}` vias; `{signoff['drc_footprint_internal_j1_boss_hole_notes']}` footprint-internal official GCT `J1` datasheet boss-hole notes)",
-            f"- **3D PCB Push (`push_3d`):** `{signoff['push_3d_status']}`",
+            f"- **Sign-Off Manifest:** [`kicad-signoff.json`](./kicad-signoff.json) (`KiCad {signoff.get('kicad_cli_version', '10')}`, zero Autodesk cloud URNs or proprietary archives)",
+            f"- **Headless `kicad-cli sch erc`:** **`{signoff['erc_errors']}` errors** (`{signoff['schematic_sheets']}` hierarchical sheets, `{signoff['footprints']}` placed board footprints)",
+            f"- **Headless `kicad-cli pcb drc` (`OwO-Pad-2x1.kicad_dru`):** **`{signoff['drc_errors']}` errors**, **`{signoff['drc_unconnected_items']}` unconnected items** (`Switch Plate`: `{signoff['switch_plate_drc_errors']}` DRC errors, `{signoff['switch_plate_drc_unconnected_items']}` unconnected items)",
+            "- **3D PCB STEP Export:** [`OwO-Pad-2x1-PCB.step`](./OwO-Pad-2x1-PCB.step) + [`switch-plate/OwO-Pad-Switch-Plate-1p5mm.step`](./switch-plate/OwO-Pad-Switch-Plate-1p5mm.step)",
         ]
     REPORT_OUT.write_text(
         "\n".join(
@@ -1630,8 +1681,8 @@ def write_manufacturing_outputs(
                 "# OwO Pad `2×1` Rev A — ECAD Verification Report (`#29`)",
                 "",
                 "- **Design Target:** `2×1` Smooth-Top **OwO Pad** (`72.00 × 34.50 × 1.60 mm`, `Z = 7.30–8.90 mm`, `ADR-0011` + `ADR-0012` + `PR #39`)",
-                "- **Fusion Cloud Location:** `OwO/OwO Pad/OwO-Pad-2x1`",
-                "- **Library Source:** 100% `OwO/Libraries/OwO-Custom-Parts.flbr` (`hardware/ecad/libraries/OwO-Custom-Parts.lbr`)",
+                "- **Native ECAD Project (`ADR-0014`):** KiCad 10 (`OwO-Pad-2x1.kicad_pro` / `.kicad_sch` / `.kicad_pcb`)",
+                "- **Library Source:** 100% `hardware/ecad/libraries/OwO-Custom-Parts.kicad_sym` + `OwO-Custom-Parts.pretty/` (`0` generic/community parts)",
                 "- **Board Finish (Black & Gold):** **Matte Black** LPI solder mask + **ENIG 2U\"** immersion gold + **White** silkscreen (`1×7628` 4-layer `1.6 mm` FR-4 TG150+)",
                 "- **Companion Switch Plate:** `71.60 × 24.40 × 1.50 mm` 2-layer FR-4 (**Matte Black** + **ENIG 2U\"**) under `switch-plate/`",
                 "",

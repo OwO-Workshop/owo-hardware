@@ -1,11 +1,10 @@
-"""Automated verification suite for OwO-Custom-Parts Fusion Electronics library.
+"""Automated verification suite for OwO-Custom-Parts project-dedicated library (ADR-0014 KiCad 10).
 
-Validates XML structure, native Fusion .flbr archive integrity and parity,
-ADR-0011 MPN coverage across OwO Terminal S1-Audio (V3) and 2x1 OwO Pad,
-datasheet pin/pad counts, zero generic library prefixes, PCBWay turnkey BOM
-attributes, passive R/C/L consolidation bounds, geometric pad non-overlap,
-window-pane thermal paste ratios, milling cutouts, and critical datasheet
-package locks.
+Validates XML reference structure, native KiCad 10 library parity (.kicad_sym / .pretty / .3dshapes)
+and legacy .flbr decommission, ADR-0011 MPN coverage across OwO Terminal S1-Audio (V3) and 2x1 OwO Pad,
+datasheet pin/pad counts, zero generic library prefixes, PCBWay turnkey BOM attributes, passive R/C/L
+consolidation bounds, geometric pad non-overlap, window-pane thermal paste ratios, milling cutouts,
+and critical datasheet package locks.
 """
 
 from __future__ import annotations
@@ -14,8 +13,6 @@ import math
 import pathlib
 import unittest
 import xml.etree.ElementTree as ET
-import zipfile
-import zlib
 
 
 LIBRARIES_DIR = pathlib.Path(__file__).resolve().parent
@@ -23,14 +20,6 @@ LIBRARY_XML_PATH = LIBRARIES_DIR / "OwO-Custom-Parts.lbr"
 LIBRARY_ARCHIVE_PATH = LIBRARIES_DIR / "OwO-Custom-Parts.flbr"
 PASSIVE_DOC_PATH = LIBRARIES_DIR / "passive-bom-consolidation.md"
 VERIFICATION_DOC_PATH = LIBRARIES_DIR / "library-verification-table.md"
-
-REQUIRED_FUSION_ARCHIVE_ENTRIES = (
-    "Manifest.dat",
-    "Properties.dat",
-    "Library Document Asset[Active]/Manifest.dat",
-)
-EMBEDDED_LIBRARY_BLOB_PREFIX = "Library Document Asset[Active]/electron.BlobParts/"
-EMBEDDED_LIBRARY_SUFFIX = ".lbr"
 
 FORBIDDEN_GENERIC_PREFIXES = (
     "GPLIB_",

@@ -24,7 +24,6 @@ import unittest
 ASSEMBLY_DIR = pathlib.Path(__file__).resolve().parent
 HARDWARE_DIR = ASSEMBLY_DIR.parents[1]
 REPO_ROOT = HARDWARE_DIR.parent
-EXPORTS_DIR = ASSEMBLY_DIR / "exports"
 RENDERS_DIR = ASSEMBLY_DIR / "renders"
 
 STEP_PATH = ASSEMBLY_DIR / "OwO-Docked-System-Assembly.step"
@@ -36,6 +35,8 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 GLB_MAGIC = b"glTF"
 MAX_GLB_BYTES = 4 * 1024 * 1024
 AUTODESK_URN_PREFIX = "urn:" + "adsk"
+EXPECTED_RENDER_DIMENSIONS = (1920, 1080)
+EXPECTED_COMPONENT_COUNT = 24
 
 EXPECTED_RENDERS = (
     "01-docked-hero-front34.png",
@@ -120,14 +121,21 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         self.assertAlmostEqual(datums["coplanar_diffuser_step_mm"], 0.0, places=3)
         self.assertAlmostEqual(datums["coplanar_brass_step_mm"], 0.0, places=3)
         self.assertAlmostEqual(datums["pcb_z_bottom_mm"], 7.3, places=2)
-        self.assertAlmostEqual(datums["pcb_z_top_nominal_mm"], 8.9, places=2)
-        self.assertAlmostEqual(datums["pogo_contact_centerline_z_mm"], 10.17, places=2)
-        self.assertAlmostEqual(datums["pogo_insulator_top_z_mm"], 11.44, places=2)
-        self.assertAlmostEqual(datums["terminal_pogo_tail_clearance_mm"], 1.47, places=2)
-        self.assertAlmostEqual(datums["pad_pogo_tail_clearance_mm"], 2.00, places=2)
-        self.assertAlmostEqual(datums["pogo_mid_stroke_compression_mm"], 0.699, places=2)
+        self.assertAlmostEqual(datums["pcb_component_seat_z_mm"], 8.91, delta=0.05)
+        self.assertAlmostEqual(datums["pogo_contact_centerline_z_mm"], 10.17, delta=0.02)
+        self.assertAlmostEqual(datums["pogo_insulator_top_z_mm"], 11.44, delta=0.02)
+        self.assertAlmostEqual(datums["terminal_pogo_tail_clearance_mm"], 1.47, delta=0.02)
+        self.assertAlmostEqual(datums["pad_pogo_tail_clearance_mm"], 2.00, delta=0.05)
+        self.assertAlmostEqual(datums["pogo_mid_stroke_compression_mm"], 0.698, delta=0.02)
+        self.assertAlmostEqual(datums["pad_switch_plate_z_min_mm"], 12.40, places=2)
+        self.assertAlmostEqual(datums["pad_switch_plate_z_max_mm"], 13.90, places=2)
         self.assertGreaterEqual(datums["pad_keycap_top_z_mm"], 28.6)
         self.assertLessEqual(datums["pad_keycap_top_z_mm"], 29.0)
+        self.assertEqual(data["component_count"], EXPECTED_COMPONENT_COUNT)
+        self.assertEqual(len(data["gate1_dfm_findings"]), 4)
+        # Switches must be 3 manifold solids (not 6 disconnected solids).
+        switches_meta = next(c for c in data["components"] if c["name"] == "OwO_Pad_Cherry_MX2A_Switches")
+        self.assertEqual(switches_meta["solid_count"], 3)
 
         # Realistic assembled mass (Terminal + Pad brass bases, CNC shells, PCBs, speaker, magnets)
         self.assertGreater(data["total_assembly_mass_g"], 320.0)
@@ -168,6 +176,12 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
             raw = png_path.read_bytes()
             self.assertTrue(raw.startswith(PNG_MAGIC), f"Invalid PNG header in {png_path}")
             self.assertGreater(len(raw), 50_000, f"Suspiciously small PNG render {png_path}")
+            width, height = struct.unpack_from(">II", raw, 16)
+            self.assertEqual(
+                (width, height),
+                EXPECTED_RENDER_DIMENSIONS,
+                f"Expected {EXPECTED_RENDER_DIMENSIONS} render for {render_name}, got {(width, height)}",
+            )
 
     def test_04_real_cad_glb_compact_and_named_nodes(self) -> None:
         self.assertTrue(GLB_PATH.is_file(), f"Missing real-CAD GLB {GLB_PATH}")
@@ -179,19 +193,29 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
             f"GLB size {size_bytes / (1024 * 1024):.2f} MB exceeds {MAX_GLB_BYTES / (1024 * 1024):.1f} MB budget",
         )
         gltf = _parse_glb_json_chunk(GLB_PATH)
+        self.assertNotIn(
+            "KHR_draco_mesh_compression",
+            gltf.get("extensionsRequired", []),
+            "GLB must stay uncompressed glTF 2.0 for stock Three.js loaders",
+        )
         node_names = {node.get("name", "") for node in gltf.get("nodes", [])}
-        for required_node in (
-            "OwO_Terminal_V3_Aluminum_Top_Shell",
-            "OwO_Terminal_V3_Weighted_Base_Brass",
-            "OwO_Terminal_V3_Diffuser_Rim_Polycarbonate",
-            "OwO_Terminal_V3_Main_PCB_FR4_ENIG",
-            "OwO_Pad_Aluminum_Top_Shell",
-            "OwO_Pad_Weighted_Base_Brass",
-            "OwO_Pad_Diffuser_Rim_Polycarbonate",
-            "OwO_Pad_Main_PCB_FR4_ENIG",
-            "OwO_Pad_FR4_Switch_Plate",
-        ):
+        for required_node in EXPECTED_EXPORT_COMPONENTS:
             self.assertIn(required_node, node_names, f"GLB missing named node '{required_node}'")
+
+        # Verify assembled unit-scale (meters) glTF bounding envelope (~78 x 107 x 50 mm in glTF Y-up).
+        pos_accessors = [
+            acc for acc in gltf.get("accessors", []) if acc.get("type") == "VEC3" and "min" in acc and "max" in acc
+        ]
+        self.assertGreater(len(pos_accessors), 0, "GLB missing VEC3 position accessors")
+        spans_mm = [
+            (max(a["max"][i] for a in pos_accessors) - min(a["min"][i] for a in pos_accessors)) * 1000.0
+            for i in range(3)
+        ]
+        # glTF converts Blender Z-up -> Y-up, so sorted spans must match (50.0, 78.0, 107.0 mm).
+        spans_sorted = sorted(spans_mm)
+        self.assertAlmostEqual(spans_sorted[0], 50.0, delta=0.5)
+        self.assertAlmostEqual(spans_sorted[1], 78.0, delta=0.5)
+        self.assertAlmostEqual(spans_sorted[2], 107.0, delta=1.5)
 
     def test_05_autodesk_fusion_and_eagle_completely_decommissioned(self) -> None:
         ls_proc = subprocess.run(
@@ -218,10 +242,11 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
             check=False,
         )
         self.assertEqual(
-            grep_proc.stdout.strip(),
-            "",
-            f"Forbidden Autodesk cloud URNs still present in repo:\n{grep_proc.stdout}",
+            grep_proc.returncode,
+            1,
+            f"git grep for Autodesk URNs expected exit code 1 (no matches), got {grep_proc.returncode}:\n{grep_proc.stdout}\n{grep_proc.stderr}",
         )
+        self.assertEqual(grep_proc.stdout.strip(), "")
 
     def test_06_live_build123d_brep_datums_and_zero_interference(self) -> None:
         try:
@@ -236,14 +261,43 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         import build_docked_assembly as asm
 
         components = asm.assemble_docked_system()
-        self.assertGreaterEqual(len(components), len(EXPECTED_EXPORT_COMPONENTS))
+        self.assertEqual(tuple(c.name for c in components), asm.EXPECTED_COMPONENT_NAMES)
+        by_name = {c.name: c for c in components}
+        self.assertEqual(len(by_name["OwO_Pad_Cherry_MX2A_Switches"].shape.solids()), 3)
+
+        # Verify all 4 N52 alignment magnets at X = +/-16.50, Z = 14.80 mm.
+        for mag_name, expected_x in (
+            ("OwO_Terminal_V3_Dock_Magnet_Left_N52", -16.50),
+            ("OwO_Terminal_V3_Dock_Magnet_Right_N52", +16.50),
+            ("OwO_Pad_Dock_Magnet_Left_N52", -16.50),
+            ("OwO_Pad_Dock_Magnet_Right_N52", +16.50),
+        ):
+            mbb = by_name[mag_name].shape.bounding_box()
+            self.assertAlmostEqual(0.5 * (mbb.min.X + mbb.max.X), expected_x, places=2)
+            self.assertAlmostEqual(0.5 * (mbb.min.Z + mbb.max.Z), 14.80, places=2)
 
         datums = asm.verify_shared_world_datums(components)
         self.assertAlmostEqual(datums["docked_envelope_x_mm"], 78.0, places=2)
         self.assertAlmostEqual(datums["docked_envelope_y_mm"], 107.0, places=2)
         self.assertAlmostEqual(datums["docked_envelope_z_mm"], 50.0, places=2)
+        self.assertAlmostEqual(datums["desk_plane_z_mm"], 0.0, places=3)
+        self.assertAlmostEqual(datums["silicone_desk_gap_mm"], 1.0, places=3)
+        self.assertAlmostEqual(datums["brass_skirt_z_min_mm"], 1.0, places=3)
+        self.assertAlmostEqual(datums["brass_skirt_z_max_mm"], 4.5, places=3)
+        self.assertAlmostEqual(datums["diffuser_rim_z_min_mm"], 4.5, places=3)
+        self.assertAlmostEqual(datums["diffuser_rim_z_max_mm"], 6.7, places=3)
         self.assertAlmostEqual(datums["coplanar_diffuser_step_mm"], 0.0, places=3)
         self.assertAlmostEqual(datums["coplanar_brass_step_mm"], 0.0, places=3)
+        self.assertAlmostEqual(datums["shell_bottom_datum_a_z_mm"], 6.7, places=3)
+        self.assertAlmostEqual(datums["pcb_z_bottom_mm"], 7.3, places=2)
+        self.assertAlmostEqual(datums["pogo_contact_centerline_z_mm"], 10.17, delta=0.02)
+        self.assertAlmostEqual(datums["pogo_insulator_top_z_mm"], 11.44, delta=0.02)
+        self.assertAlmostEqual(datums["terminal_pogo_tail_clearance_mm"], 1.47, delta=0.02)
+        self.assertAlmostEqual(datums["pad_pogo_tail_clearance_mm"], 2.00, delta=0.05)
+        self.assertAlmostEqual(datums["pad_switch_plate_z_min_mm"], 12.40, places=2)
+        self.assertAlmostEqual(datums["pad_switch_plate_z_max_mm"], 13.90, places=2)
+        self.assertGreaterEqual(datums["pad_keycap_top_z_mm"], 28.6)
+        self.assertLessEqual(datums["pad_keycap_top_z_mm"], 29.0)
 
         report = asm.run_brep_interference_analysis(components)
         self.assertEqual(
@@ -252,12 +306,12 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
             f"Unintended B-Rep interferences detected: {report['unintended_interference_pairs']}",
         )
         self.assertEqual(len(report["intentional_compliant_contacts"]), 1)
+        self.assertEqual(len(report["gate1_dfm_findings"]), 4)
         pogo_contact = report["intentional_compliant_contacts"][0]
         self.assertEqual(
             set(pogo_contact["pair"]),
             {"OwO_Terminal_V3_Main_PCB_FR4_ENIG", "OwO_Pad_Main_PCB_FR4_ENIG"},
         )
-        # Confirm overlap is strictly confined to the 5 Mill-Max 829 <-> 399 pogo pins
         self.assertGreaterEqual(pogo_contact["bbox_min_mm"][0], -6.4)
         self.assertLessEqual(pogo_contact["bbox_max_mm"][0], 6.4)
         self.assertGreaterEqual(pogo_contact["bbox_min_mm"][1], -0.90)

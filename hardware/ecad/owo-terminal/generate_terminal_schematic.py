@@ -1966,7 +1966,10 @@ def build_owo_terminal_v3_schematic() -> SchematicBuilder:
 def _load_kicad_signoff() -> dict[str, object] | None:
     if not KICAD_SIGNOFF_PATH.exists():
         return None
-    return json.loads(KICAD_SIGNOFF_PATH.read_text(encoding="utf-8"))
+    try:
+        return json.loads(KICAD_SIGNOFF_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Failed to load KiCad 10 sign-off JSON {KICAD_SIGNOFF_PATH}: {exc}") from exc
 
 
 def generate_verification_report(tree: ET.ElementTree, schematic_sha256: str) -> str:
@@ -2027,9 +2030,9 @@ def generate_verification_report(tree: ET.ElementTree, schematic_sha256: str) ->
     lines: list[str] = [
         "# OwO Terminal S1-Audio (V3) — Schematic Verification & BOM Report",
         "",
-        "- **Canonical Schematic:** [`OwO-Terminal-S1-Audio-V3.sch`](./OwO-Terminal-S1-Audio-V3.sch)",
+        "- **Canonical Schematic (`ADR-0014`):** [`OwO-Terminal-S1-Audio-V3.kicad_sch`](./OwO-Terminal-S1-Audio-V3.kicad_sch) (4 hierarchical KiCad 10 sheets; XML reference [`OwO-Terminal-S1-Audio-V3.sch`](./OwO-Terminal-S1-Audio-V3.sch))",
         f"- **Canonical Schematic SHA-256:** `{schematic_sha256}`",
-        "- **Fusion Cloud Target:** `OwO/OwO Terminal/OwO-Terminal-S1-Audio-V3`",
+        "- **Toolchain Target:** Native **KiCad 10** (`OwO-Terminal-S1-Audio-V3.kicad_pro`, zero cloud / zero Autodesk URNs per `ADR-0014`)",
         "- **Library Source:** `OwO-Custom-Parts` (`100%` project-dedicated custom library; `0` generic/community parts)",
         "- **Governing Specs:** `ADR-0011` (`V3` Rear Audio & P0 Locks), `ADR-0012` (5-Pin Resistive `POGO_DOCK_ID`), `AGENTS.md` ECAD Rules 1–7, `firmware/components/owo_core/include/owo_pins.h`",
         "",

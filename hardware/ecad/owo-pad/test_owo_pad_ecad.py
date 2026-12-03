@@ -28,7 +28,6 @@ import subprocess
 import sys
 import unittest
 import xml.etree.ElementTree as ET
-import zipfile
 
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]

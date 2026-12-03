@@ -12,6 +12,8 @@
     "silicone_desk_gap_mm": 1.0,
     "brass_skirt_z_min_mm": 1.0,
     "brass_skirt_z_max_mm": 4.5,
+    "pad_brass_skirt_z_min_mm": 1.0,
+    "pad_brass_skirt_z_max_mm": 4.5,
     "diffuser_rim_z_min_mm": 4.5,
     "diffuser_rim_z_max_mm": 6.7,
     "pad_diffuser_rim_z_min_mm": 4.5,
@@ -22,21 +24,28 @@
     "pad_shell_bottom_datum_a_z_mm": 6.7,
     "pcb_z_bottom_mm": 7.3,
     "pad_pcb_z_bottom_mm": 7.3,
-    "pcb_z_top_nominal_mm": 8.9,
-    "pogo_contact_centerline_z_mm": 10.17,
-    "pogo_insulator_top_z_mm": 11.44,
+    "pcb_core_z_top_mm": 8.821,
+    "pcb_component_seat_z_mm": 8.906,
+    "pogo_contact_centerline_z_mm": 10.176,
+    "pogo_insulator_top_z_mm": 11.446,
     "pogo_free_tip_world_y_mm": -0.81,
     "pad_399_target_world_y_mm": -0.112,
+    "pad_399_step_tip_world_y_mm": 0.288,
     "pogo_mid_stroke_compression_mm": 0.698,
-    "terminal_pogo_tail_z_mm": 5.67,
-    "terminal_pogo_tail_clearance_mm": 1.47,
-    "pad_pogo_tail_z_mm": 5.7,
-    "pad_pogo_tail_clearance_mm": 2.0,
+    "pogo_step_overlap_y_mm": 1.098,
+    "terminal_pogo_tail_z_mm": 5.676,
+    "terminal_brass_pogo_floor_z_mm": 4.2,
+    "terminal_pogo_tail_clearance_mm": 1.476,
+    "pad_pogo_tail_z_mm": 5.676,
+    "pad_brass_pogo_floor_z_mm": 3.7,
+    "pad_pogo_tail_clearance_mm": 1.976,
+    "pad_switch_plate_z_min_mm": 12.4,
+    "pad_switch_plate_z_max_mm": 13.9,
     "pad_keycap_top_z_mm": 28.8
   },
-  "total_assembly_mass_g": 448.44,
+  "total_assembly_mass_g": 448.46,
   "component_count": 24,
-  "total_solid_count": 658,
+  "total_solid_count": 655,
   "pairs_checked": 276,
   "unintended_interference_count": 0,
   "unintended_interference_pairs": [],
@@ -724,7 +733,7 @@
       "source_kind": "cots_parametric",
       "source_relpath": null,
       "material": "3x Cherry MX2A-G1NA RGB Clear-Housing Tactile Brown Switches",
-      "solid_count": 6,
+      "solid_count": 3,
       "bbox_min_mm": [
         -26.75,
         -30.2,
@@ -740,8 +749,8 @@
         15.4,
         13.6
       ],
-      "volume_cm3": 5.448,
-      "mass_g": 6.27
+      "volume_cm3": 5.459,
+      "mass_g": 6.28
     },
     {
       "name": "OwO_Pad_XDA_PBT_Keycaps",
@@ -771,7 +780,7 @@
     }
   ],
   "exported_sha256": {
-    "OwO-Docked-System-Assembly.step": "0f4d4ffa0013a33c4810c3e20177aa37fd945b57d6a0cbec1b107d92c90a0bfb",
+    "OwO-Docked-System-Assembly.step": "366150bdbc1b12672aa88f628e6b2574d7a76fe4885b1e5e594c8eaf7cce4155",
     "exports/OwO_Terminal_V3_Aluminum_Top_Shell.obj": "2260542ed378c140fdd63ecdd6fb5eadfee0b97691479701908a5c2afcaed222",
     "exports/OwO_Terminal_V3_Weighted_Base_Brass.obj": "736eb556e021ce95d923bb1c38923212db1bf5fcdd1b75ed466f004aa3300a42",
     "exports/OwO_Terminal_V3_Diffuser_Rim_Polycarbonate.obj": "5fb4187837e941f0c2e39d821ec39da63aaba71d8df471d12b29d1a64817b552",
@@ -794,7 +803,7 @@
     "exports/OwO_Pad_FR4_Switch_Plate.obj": "b1df637ca39b9645eb65d7c5835e8c012b0e2ddfed550acec17b6355e77bed4d",
     "exports/OwO_Pad_Dock_Magnet_Left_N52.obj": "f92e71775ab494fa3a87ef20c48c82708e519692d903dfe6a400b5449f06a2e8",
     "exports/OwO_Pad_Dock_Magnet_Right_N52.obj": "e91fa73351307c2a2f72f3b4790ec915221cd998e3faf42f782d23d09c38e5b2",
-    "exports/OwO_Pad_Cherry_MX2A_Switches.obj": "0bb4f05fd37609d5eededa032b682532770059b76eeb00a439d21c07bfd67f82",
+    "exports/OwO_Pad_Cherry_MX2A_Switches.obj": "4b96feacf7162c0dbac11f6698af27d8dc163bc6667a743a908f527726ad87bf",
     "exports/OwO_Pad_XDA_PBT_Keycaps.obj": "071228ceff40e70748140cbbc0c4031e4eaab67f4c2c3071a5c2f3f05eb0e752"
   }
 }

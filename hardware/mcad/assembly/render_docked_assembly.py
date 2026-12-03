@@ -19,10 +19,13 @@ Run headlessly:
 
 from __future__ import annotations
 
+import json
 import math
+import os
 import pathlib
 import struct
 import sys
+import tempfile
 import zlib
 
 import bpy
@@ -31,37 +34,30 @@ from mathutils import Matrix, Vector
 ASSEMBLY_DIR = pathlib.Path(__file__).resolve().parent
 EXPORTS_DIR = ASSEMBLY_DIR / "exports"
 RENDERS_DIR = ASSEMBLY_DIR / "renders"
+SIGNOFF_PATH = ASSEMBLY_DIR / "assembly-signoff.json"
 GLB_OUT_PATH = ASSEMBLY_DIR / "OwO-Docked-System-Assembly.glb"
 
 MM = 0.001
 MAX_GLB_BYTES = 4 * 1024 * 1024
 
-COMPONENT_ORDER = (
-    "OwO_Terminal_V3_Aluminum_Top_Shell",
-    "OwO_Terminal_V3_Weighted_Base_Brass",
-    "OwO_Terminal_V3_Diffuser_Rim_Polycarbonate",
-    "OwO_Terminal_V3_Steel_Magnet_Keeper",
-    "OwO_Terminal_V3_Silicone_Desk_Foot",
-    "OwO_Terminal_V3_Main_PCB_FR4_ENIG",
-    "OwO_Terminal_V3_Speaker_CES693118",
-    "OwO_Terminal_V3_Speaker_Poron_Gasket",
-    "OwO_Terminal_V3_AMOLED_Cover_Glass",
-    "OwO_Terminal_V3_AMOLED_Panel_Module",
-    "OwO_Terminal_V3_AMOLED_Poron_Cushion",
-    "OwO_Terminal_V3_Dock_Magnet_Left_N52",
-    "OwO_Terminal_V3_Dock_Magnet_Right_N52",
-    "OwO_Pad_Aluminum_Top_Shell",
-    "OwO_Pad_Weighted_Base_Brass",
-    "OwO_Pad_Diffuser_Rim_Polycarbonate",
-    "OwO_Pad_Steel_Magnet_Keeper",
-    "OwO_Pad_Silicone_Desk_Foot",
-    "OwO_Pad_Main_PCB_FR4_ENIG",
-    "OwO_Pad_FR4_Switch_Plate",
-    "OwO_Pad_Dock_Magnet_Left_N52",
-    "OwO_Pad_Dock_Magnet_Right_N52",
-    "OwO_Pad_Cherry_MX2A_Switches",
-    "OwO_Pad_XDA_PBT_Keycaps",
-)
+
+def _load_component_order() -> tuple[str, ...]:
+    """Load canonical component ordering from assembly-signoff.json (RULE-027 single source)."""
+    if not SIGNOFF_PATH.is_file():
+        raise FileNotFoundError(f"Run build_docked_assembly.py first; missing {SIGNOFF_PATH}")
+    data = json.loads(SIGNOFF_PATH.read_text(encoding="utf-8"))
+    return tuple(comp["name"] for comp in data["components"])
+
+
+def _resolve_temp_root() -> pathlib.Path:
+    """Resolve writable temp root honoring OWO_TMP_DIR / TMPDIR / system temp (zero hardcoded host paths)."""
+    for var in ("OWO_BLENDER_TMPDIR", "OWO_TMP_DIR", "TMPDIR"):
+        raw = os.environ.get(var, "").strip()
+        if raw:
+            root = pathlib.Path(raw)
+            root.mkdir(parents=True, exist_ok=True)
+            return root
+    return pathlib.Path(tempfile.gettempdir())
 
 # Clean non-overlapping exploded blowout offsets (dx, dy, dz) in mm.
 BLOWOUT_OFFSETS_MM: dict[str, tuple[float, float, float]] = {
@@ -115,7 +111,8 @@ def _configure_cycles_metal(samples: int = 64, width: int = 1920, height: int = 
                 dev.use = True
                 any_metal = True
         scene.cycles.device = "GPU" if any_metal else "CPU"
-    except Exception:
+    except (AttributeError, KeyError, RuntimeError, TypeError) as exc:
+        print(f"[WARN] Cycles Metal GPU unavailable ({exc}); falling back to CPU.", file=sys.stderr)
         scene.cycles.device = "CPU"
 
     scene.render.resolution_x = width
@@ -126,8 +123,8 @@ def _configure_cycles_metal(samples: int = 64, width: int = 1920, height: int = 
     scene.view_settings.view_transform = "AgX"
     try:
         scene.view_settings.look = "AgX - Medium High Contrast"
-    except Exception:
-        pass
+    except (TypeError, ValueError) as exc:
+        print(f"[WARN] AgX look preset unavailable ({exc}); using default AgX look.", file=sys.stderr)
     scene.view_settings.exposure = -0.35
 
 
@@ -143,9 +140,11 @@ def _make_pbr_material(
     coat_weight: float = 0.0,
 ) -> bpy.types.Material:
     mat = bpy.data.materials.new(name=name)
-    mat.use_nodes = True
-    nodes = mat.node_tree.nodes
-    bsdf = nodes.get("Principled BSDF")
+    if mat.node_tree is None:
+        mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    if bsdf is None:
+        raise RuntimeError(f"Material '{name}' missing Principled BSDF node")
     bsdf.inputs["Base Color"].default_value = base_color
     bsdf.inputs["Metallic"].default_value = metallic
     bsdf.inputs["Roughness"].default_value = roughness
@@ -308,15 +307,6 @@ def _create_materials(face_png_path: pathlib.Path) -> dict[str, bpy.types.Materi
         "poron": _make_pbr_material(
             "Mat_Poron_Gasket", (0.075, 0.082, 0.095, 1.0), metallic=0.0, roughness=0.90
         ),
-        "cover_glass": _make_pbr_material(
-            "Mat_AMOLED_Cover_Glass",
-            (0.96, 0.98, 1.0, 1.0),
-            metallic=0.0,
-            roughness=0.02,
-            transmission=0.95,
-            alpha=0.12,
-            coat_weight=1.0,
-        ),
         "mx_switch": _make_pbr_material(
             "Mat_Cherry_MX2A_Clear",
             (0.68, 0.52, 0.38, 1.0),
@@ -332,9 +322,12 @@ def _create_materials(face_png_path: pathlib.Path) -> dict[str, bpy.types.Materi
 
     # Emissive textured AMOLED display material (OCA-bonded glossy AR cover glass finish).
     amoled_mat = bpy.data.materials.new(name="Mat_AMOLED_OwO_Face")
-    amoled_mat.use_nodes = True
+    if amoled_mat.node_tree is None:
+        amoled_mat.use_nodes = True
     nt = amoled_mat.node_tree
     bsdf = nt.nodes.get("Principled BSDF")
+    if bsdf is None:
+        raise RuntimeError("Mat_AMOLED_OwO_Face missing Principled BSDF node")
     tex_node = nt.nodes.new("ShaderNodeTexImage")
     img = bpy.data.images.load(str(face_png_path))
     img.pack()
@@ -441,7 +434,7 @@ def _import_all_real_cad_objs(mats: dict[str, bpy.types.Material]) -> dict[str, 
         "OwO_Terminal_V3_Silicone_Desk_Foot": "silicone",
         "OwO_Terminal_V3_Speaker_CES693118": "speaker_abs",
         "OwO_Terminal_V3_Speaker_Poron_Gasket": "poron",
-        "OwO_Terminal_V3_AMOLED_Cover_Glass": "cover_glass",
+        "OwO_Terminal_V3_AMOLED_Cover_Glass": "pcb_black",
         "OwO_Terminal_V3_AMOLED_Panel_Module": "amoled_face",
         "OwO_Terminal_V3_AMOLED_Poron_Cushion": "poron",
         "OwO_Terminal_V3_Dock_Magnet_Left_N52": "magnet_n52",
@@ -459,7 +452,7 @@ def _import_all_real_cad_objs(mats: dict[str, bpy.types.Material]) -> dict[str, 
     }
 
     objects: dict[str, bpy.types.Object] = {}
-    for name in COMPONENT_ORDER:
+    for name in _load_component_order():
         obj_path = EXPORTS_DIR / f"{name}.obj"
         if not obj_path.is_file():
             raise FileNotFoundError(f"Missing real-CAD OBJ export: {obj_path}")
@@ -536,8 +529,11 @@ def _setup_studio_stage_and_lights() -> bpy.types.Object:
     # Soft neutral studio world background.
     world = bpy.data.worlds.new("OwO_Studio_World")
     bpy.context.scene.world = world
-    world.use_nodes = True
+    if world.node_tree is None:
+        world.use_nodes = True
     bg = world.node_tree.nodes.get("Background")
+    if bg is None:
+        raise RuntimeError("OwO_Studio_World missing Background node")
     bg.inputs["Color"].default_value = (0.035, 0.040, 0.050, 1.0)
     bg.inputs["Strength"].default_value = 0.45
 
@@ -604,7 +600,7 @@ def _export_compact_real_cad_glb(objects: dict[str, bpy.types.Object], out_path:
         bpy.ops.object.select_all(action="DESELECT")
         for obj in objects.values():
             obj.select_set(True)
-        bpy.ops.export_scene.gltf(
+        res = bpy.ops.export_scene.gltf(
             filepath=str(out_path),
             export_format="GLB",
             use_selection=True,
@@ -612,6 +608,8 @@ def _export_compact_real_cad_glb(objects: dict[str, bpy.types.Object], out_path:
             export_materials="EXPORT",
             export_draco_mesh_compression_enable=False,
         )
+        if res != {"FINISHED"}:
+            raise RuntimeError(f"GLB export failed for {out_path}: {res}")
         return out_path.stat().st_size
 
     size = _do_export()
@@ -620,7 +618,7 @@ def _export_compact_real_cad_glb(objects: dict[str, bpy.types.Object], out_path:
     if size > MAX_GLB_BYTES:
         # Progressively apply clean planar/collapse decimation on highest-poly parts first.
         for ratio in (0.45, 0.30, 0.20, 0.14):
-            for name, obj in objects.items():
+            for obj in objects.values():
                 poly_count = len(obj.data.polygons)
                 if poly_count < 1500:
                     continue
@@ -640,36 +638,40 @@ def _export_compact_real_cad_glb(objects: dict[str, bpy.types.Object], out_path:
     return size
 
 
+def _render_to_file(out_path: pathlib.Path) -> None:
+    bpy.context.scene.render.filepath = str(out_path)
+    res = bpy.ops.render.render(write_still=True)
+    if res != {"FINISHED"} or not out_path.is_file():
+        raise RuntimeError(f"Blender render failed for {out_path}: {res}")
+
+
 def main() -> int:
     RENDERS_DIR.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     _configure_cycles_metal(samples=64, width=1920, height=1080)
 
-    tmp_face_png = pathlib.Path("/Volumes/Tabletop/.tmp/owo-terminal/31-unified-assembly/owo_face_600x450.png")
-    tmp_face_png.parent.mkdir(parents=True, exist_ok=True)
-    _generate_owo_amoled_face_png(tmp_face_png)
+    with tempfile.TemporaryDirectory(prefix="owo_amoled_face_", dir=_resolve_temp_root()) as tmp_dir:
+        tmp_face_png = pathlib.Path(tmp_dir) / "owo_face_600x450.png"
+        _generate_owo_amoled_face_png(tmp_face_png)
+        mats = _create_materials(tmp_face_png)
 
-    mats = _create_materials(tmp_face_png)
     objects = _import_all_real_cad_objs(mats)
     cam_obj = _setup_studio_stage_and_lights()
 
     # 1. Hero Front 3/4 Docked Monolith (78 x 107 x 50 mm).
     _set_offsets(objects, None)
     _aim_camera(cam_obj, (-182.0, -196.0, 132.0), (0.0, 12.0, 22.0), lens_mm=62.0)
-    bpy.context.scene.render.filepath = str(RENDERS_DIR / "01-docked-hero-front34.png")
-    bpy.ops.render.render(write_still=True)
+    _render_to_file(RENDERS_DIR / "01-docked-hero-front34.png")
 
     # 2. Rear 3/4 CNC Micro-Dot Speaker Grille + Dual Terminal USB-C + Pad Rear USB-C.
     _aim_camera(cam_obj, (-176.0, 224.0, 114.0), (0.0, 16.0, 22.0), lens_mm=62.0)
-    bpy.context.scene.render.filepath = str(RENDERS_DIR / "02-docked-rear-grille-io.png")
-    bpy.ops.render.render(write_still=True)
+    _render_to_file(RENDERS_DIR / "02-docked-rear-grille-io.png")
 
     # 3. X-Ray Cutaway revealing BOTH real KiCad 10 Black & Gold PCBs, 5-pin pogo mate, magnets, speaker, AMOLED.
     objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_xray"]
     objects["OwO_Pad_Aluminum_Top_Shell"].data.materials[0] = mats["al_xray"]
     _aim_camera(cam_obj, (-186.0, -148.0, 118.0), (0.0, 12.0, 22.0), lens_mm=60.0)
-    bpy.context.scene.render.filepath = str(RENDERS_DIR / "03-docked-xray-cutaway.png")
-    bpy.ops.render.render(write_still=True)
+    _render_to_file(RENDERS_DIR / "03-docked-xray-cutaway.png")
 
     # Restore opaque bead-blasted matte-black shells.
     objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
@@ -678,14 +680,12 @@ def main() -> int:
     # 4. Exploded Full-System Blowout (all 24 real-CAD sub-assemblies floating cleanly).
     _set_offsets(objects, BLOWOUT_OFFSETS_MM)
     _aim_camera(cam_obj, (-365.0, -350.0, 290.0), (0.0, -6.0, 74.0), lens_mm=54.0)
-    bpy.context.scene.render.filepath = str(RENDERS_DIR / "04-docked-exploded-blowout.png")
-    bpy.ops.render.render(write_still=True)
+    _render_to_file(RENDERS_DIR / "04-docked-exploded-blowout.png")
 
     # 5. Side Orthographic Profile Datum Proof (0.00 mm coplanar Diffuser Rim Z=4.5-6.7 & Brass Z=1.0-4.5).
     _set_offsets(objects, None)
     _aim_camera(cam_obj, (-260.0, 13.5, 24.0), (0.0, 13.5, 24.0), ortho_scale_mm=138.0)
-    bpy.context.scene.render.filepath = str(RENDERS_DIR / "05-docked-side-profile-datum.png")
-    bpy.ops.render.render(write_still=True)
+    _render_to_file(RENDERS_DIR / "05-docked-side-profile-datum.png")
 
     # Export optimized real-CAD Three.js GLB (opaque assembled state).
     glb_bytes = _export_compact_real_cad_glb(objects, GLB_OUT_PATH)

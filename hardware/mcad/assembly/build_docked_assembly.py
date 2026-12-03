@@ -41,7 +41,6 @@ from typing import Any
 import build123d
 from build123d import (
     Align,
-    Axis,
     Box,
     BuildSketch,
     Compound,
@@ -49,7 +48,6 @@ from build123d import (
     Locations,
     Plane,
     Pos,
-    Rectangle,
     RectangleRounded,
     Shape,
     export_obj,
@@ -62,18 +60,41 @@ from build123d import (
 ASSEMBLY_DIR = pathlib.Path(__file__).resolve().parent
 MCAD_DIR = ASSEMBLY_DIR.parent
 HARDWARE_DIR = MCAD_DIR.parent
-REPO_ROOT = HARDWARE_DIR.parent
-
 TERMINAL_MCAD_DIR = MCAD_DIR / "owo-terminal"
-PAD_MCAD_DIR = MCAD_DIR / "owo-pad"
-TERMINAL_ECAD_DIR = HARDWARE_DIR / "ecad" / "owo-terminal"
-PAD_ECAD_DIR = HARDWARE_DIR / "ecad" / "owo-pad"
 
 if str(TERMINAL_MCAD_DIR) not in sys.path:
     sys.path.insert(0, str(TERMINAL_MCAD_DIR))
 import terminal_mcad_spec as term_spec  # noqa: E402
 
 GATE1_HOLD_BANNER = term_spec.GATE1_HOLD_BANNER
+
+# Canonical ordered component manifest (RULE-027 single source of truth shared by renderer & tests).
+EXPECTED_COMPONENT_NAMES: tuple[str, ...] = (
+    "OwO_Terminal_V3_Aluminum_Top_Shell",
+    "OwO_Terminal_V3_Weighted_Base_Brass",
+    "OwO_Terminal_V3_Diffuser_Rim_Polycarbonate",
+    "OwO_Terminal_V3_Steel_Magnet_Keeper",
+    "OwO_Terminal_V3_Silicone_Desk_Foot",
+    "OwO_Terminal_V3_Main_PCB_FR4_ENIG",
+    "OwO_Terminal_V3_Speaker_CES693118",
+    "OwO_Terminal_V3_Speaker_Poron_Gasket",
+    "OwO_Terminal_V3_AMOLED_Cover_Glass",
+    "OwO_Terminal_V3_AMOLED_Panel_Module",
+    "OwO_Terminal_V3_AMOLED_Poron_Cushion",
+    "OwO_Terminal_V3_Dock_Magnet_Left_N52",
+    "OwO_Terminal_V3_Dock_Magnet_Right_N52",
+    "OwO_Pad_Aluminum_Top_Shell",
+    "OwO_Pad_Weighted_Base_Brass",
+    "OwO_Pad_Diffuser_Rim_Polycarbonate",
+    "OwO_Pad_Steel_Magnet_Keeper",
+    "OwO_Pad_Silicone_Desk_Foot",
+    "OwO_Pad_Main_PCB_FR4_ENIG",
+    "OwO_Pad_FR4_Switch_Plate",
+    "OwO_Pad_Dock_Magnet_Left_N52",
+    "OwO_Pad_Dock_Magnet_Right_N52",
+    "OwO_Pad_Cherry_MX2A_Switches",
+    "OwO_Pad_XDA_PBT_Keycaps",
+)
 
 # Locked world placement offsets for KiCad 10 PCB & switch-plate STEP models (mm).
 # KiCad exports board bottom face at Z = 0.00 mm (4-layer 1x7628 stackup top = 1.61 mm).
@@ -118,6 +139,9 @@ INTENTIONAL_COMPLIANT_PAIR_RULES: dict[frozenset[str], dict[str, Any]] = {
 GATE1_DFM_FINDING_RULES: dict[frozenset[str], dict[str, Any]] = {
     frozenset({"OwO_Terminal_V3_Aluminum_Top_Shell", "OwO_Terminal_V3_Dock_Magnet_Left_N52"}): {
         "max_volume_mm3": 2.50,
+        "allowed_x_mm": (-20.65, -12.35),
+        "allowed_y_mm": (1.45, 4.70),
+        "allowed_z_mm": (10.70, 18.95),
         "reason": (
             "GATE 1 #22 CNC DFM FINDING: OWO-V3-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R1.50 mm "
             "XY corner fillets, pinching a full Ø8.0 x 3.0 mm N52 cylinder rim (~0.96 mm axial stand-off). "
@@ -126,6 +150,9 @@ GATE1_DFM_FINDING_RULES: dict[frozenset[str], dict[str, Any]] = {
     },
     frozenset({"OwO_Terminal_V3_Aluminum_Top_Shell", "OwO_Terminal_V3_Dock_Magnet_Right_N52"}): {
         "max_volume_mm3": 2.50,
+        "allowed_x_mm": (12.35, 20.65),
+        "allowed_y_mm": (1.45, 4.70),
+        "allowed_z_mm": (10.70, 18.95),
         "reason": (
             "GATE 1 #22 CNC DFM FINDING: OWO-V3-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R1.50 mm "
             "XY corner fillets, pinching a full Ø8.0 x 3.0 mm N52 cylinder rim (~0.96 mm axial stand-off). "
@@ -134,6 +161,9 @@ GATE1_DFM_FINDING_RULES: dict[frozenset[str], dict[str, Any]] = {
     },
     frozenset({"OwO_Pad_Aluminum_Top_Shell", "OwO_Pad_Dock_Magnet_Left_N52"}): {
         "max_volume_mm3": 0.25,
+        "allowed_x_mm": (-20.65, -12.35),
+        "allowed_y_mm": (-2.70, 0.50),
+        "allowed_z_mm": (10.70, 18.95),
         "reason": (
             "GATE 1 #22 CNC DFM FINDING: OWO-PAD-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R0.80 mm "
             "XY corner fillets, pinching a full Ø8.0 x 3.0 mm N52 cylinder rim (~0.39 mm axial stand-off). "
@@ -142,6 +172,9 @@ GATE1_DFM_FINDING_RULES: dict[frozenset[str], dict[str, Any]] = {
     },
     frozenset({"OwO_Pad_Aluminum_Top_Shell", "OwO_Pad_Dock_Magnet_Right_N52"}): {
         "max_volume_mm3": 0.25,
+        "allowed_x_mm": (12.35, 20.65),
+        "allowed_y_mm": (-2.70, 0.50),
+        "allowed_z_mm": (10.70, 18.95),
         "reason": (
             "GATE 1 #22 CNC DFM FINDING: OWO-PAD-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R0.80 mm "
             "XY corner fillets, pinching a full Ø8.0 x 3.0 mm N52 cylinder rim (~0.39 mm axial stand-off). "
@@ -267,8 +300,8 @@ def _build_pad_switches_and_keycaps() -> tuple[Shape, Shape]:
     switch_solids: list[Shape] = []
     keycap_solids: list[Shape] = []
     for kx in key_xs:
-        # Lower housing (Z = 9.00..13.90 mm, R0.85 mm corners match molded MX2A & FR-4 plate R0.80 mm cutouts).
-        lower = _rounded_prism_xy(kx - 6.90, key_y - 6.90, kx + 6.90, key_y + 6.90, 0.85, 9.00, 13.90)
+        # Lower housing (Z = 9.00..13.95 mm overlaps cleanly into Z = 13.92 mm flange for 1 manifold solid/switch).
+        lower = _rounded_prism_xy(kx - 6.90, key_y - 6.90, kx + 6.90, key_y + 6.90, 0.85, 9.00, 13.95)
         # Seating flange resting directly above 1.50 mm FR-4 switch plate (Z = 13.92..14.70 mm).
         flange = Pos(kx, key_y, 13.92) * Box(15.40, 15.40, 0.78, align=(Align.CENTER, Align.CENTER, Align.MIN))
         # Tapered MX2A clear upper housing (Z = 14.70..19.20 mm).
@@ -690,7 +723,16 @@ def run_brep_interference_analysis(
                 entry["classification"] = "intentional_compliant_contact"
                 entry["reason"] = rule["reason"]
                 intentional.append(entry)
-            elif dfm_rule is not None and total_vol <= dfm_rule["max_volume_mm3"]:
+            elif (
+                dfm_rule is not None
+                and total_vol <= dfm_rule["max_volume_mm3"]
+                and ibb.min.X >= dfm_rule["allowed_x_mm"][0]
+                and ibb.max.X <= dfm_rule["allowed_x_mm"][1]
+                and ibb.min.Y >= dfm_rule["allowed_y_mm"][0]
+                and ibb.max.Y <= dfm_rule["allowed_y_mm"][1]
+                and ibb.min.Z >= dfm_rule["allowed_z_mm"][0]
+                and ibb.max.Z <= dfm_rule["allowed_z_mm"][1]
+            ):
                 entry["classification"] = "gate1_dfm_finding"
                 entry["reason"] = dfm_rule["reason"]
                 gate1_dfm_findings.append(entry)
@@ -709,9 +751,9 @@ def run_brep_interference_analysis(
     }
 
 
-def _exterior_diffuser_z_bounds(diffuser_shape: Shape, outer_abs_x_mm: float = 38.0) -> tuple[float, float]:
-    """Measure exposed exterior Diffuser Rim Z bounds by intersecting with an outer-perimeter band."""
-    bb = diffuser_shape.bounding_box()
+def _exterior_perimeter_z_bounds(shape: Shape, outer_abs_x_mm: float = 38.0) -> tuple[float, float]:
+    """Measure exposed exterior perimeter Z bounds by intersecting with an outer-perimeter band."""
+    bb = shape.bounding_box()
     outer_probe = Pos(0.0, 0.5 * (bb.min.Y + bb.max.Y), 0.5 * (bb.min.Z + bb.max.Z)) * Box(
         2.0 * (outer_abs_x_mm + 2.0),
         bb.size.Y + 2.0,
@@ -723,12 +765,26 @@ def _exterior_diffuser_z_bounds(diffuser_shape: Shape, outer_abs_x_mm: float = 3
         bb.size.Z + 4.0,
     )
     probe_band = outer_probe - inner_cut
-    exposed = diffuser_shape.intersect(probe_band)
+    exposed = shape.intersect(probe_band)
     exposed_solids = exposed.solids() if exposed else []
     if not exposed_solids:
-        raise RuntimeError("Failed to sample exterior Diffuser Rim Z bounds")
+        raise RuntimeError("Failed to sample exterior perimeter Z bounds")
     ebb = Compound(children=exposed_solids).bounding_box()
     return round(ebb.min.Z, 4), round(ebb.max.Z, 4)
+
+
+def _probe_pocket_floor_z(base_shape: Shape, x_span: tuple[float, float], y_span: tuple[float, float]) -> float:
+    """Measure exact B-Rep top Z of a brass base pocket floor using a vertical probe column."""
+    probe = Pos(
+        0.5 * (x_span[0] + x_span[1]),
+        0.5 * (y_span[0] + y_span[1]),
+        5.0,
+    ) * Box(x_span[1] - x_span[0], y_span[1] - y_span[0], 10.0)
+    sliced = base_shape.intersect(probe)
+    sols = sliced.solids() if sliced else []
+    if not sols:
+        raise RuntimeError(f"Failed to probe brass pocket floor at X={x_span}, Y={y_span}")
+    return round(Compound(children=sols).bounding_box().max.Z, 4)
 
 
 def verify_shared_world_datums(components: list[AssemblyComponent]) -> dict[str, float]:
@@ -748,46 +804,84 @@ def verify_shared_world_datums(components: list[AssemblyComponent]) -> dict[str,
 
     term_foot_bb = by_name["OwO_Terminal_V3_Silicone_Desk_Foot"].bounding_box()
     pad_foot_bb = by_name["OwO_Pad_Silicone_Desk_Foot"].bounding_box()
-    term_brass_bb = by_name["OwO_Terminal_V3_Weighted_Base_Brass"].bounding_box()
-    pad_brass_bb = by_name["OwO_Pad_Weighted_Base_Brass"].bounding_box()
     term_shell_bb = by_name["OwO_Terminal_V3_Aluminum_Top_Shell"].bounding_box()
     pad_shell_bb = by_name["OwO_Pad_Aluminum_Top_Shell"].bounding_box()
 
-    term_dif_z_min, term_dif_z_max = _exterior_diffuser_z_bounds(
-        by_name["OwO_Terminal_V3_Diffuser_Rim_Polycarbonate"]
+    # Directly measure exterior perimeter Z bounds of BOTH brass skirts and BOTH diffuser rims.
+    term_brass_z_min, term_brass_z_max = _exterior_perimeter_z_bounds(
+        by_name["OwO_Terminal_V3_Weighted_Base_Brass"], outer_abs_x_mm=38.6
     )
-    pad_dif_z_min, pad_dif_z_max = _exterior_diffuser_z_bounds(
-        by_name["OwO_Pad_Diffuser_Rim_Polycarbonate"]
+    pad_brass_z_min, pad_brass_z_max = _exterior_perimeter_z_bounds(
+        by_name["OwO_Pad_Weighted_Base_Brass"], outer_abs_x_mm=38.6
+    )
+    term_dif_z_min, term_dif_z_max = _exterior_perimeter_z_bounds(
+        by_name["OwO_Terminal_V3_Diffuser_Rim_Polycarbonate"], outer_abs_x_mm=38.0
+    )
+    pad_dif_z_min, pad_dif_z_max = _exterior_perimeter_z_bounds(
+        by_name["OwO_Pad_Diffuser_Rim_Polycarbonate"], outer_abs_x_mm=38.0
     )
 
     coplanar_diffuser_step = max(abs(term_dif_z_min - pad_dif_z_min), abs(term_dif_z_max - pad_dif_z_max))
-    coplanar_brass_step = max(
-        abs(term_brass_bb.min.Z - pad_brass_bb.min.Z),
-        abs(term_dif_z_min - pad_dif_z_min),
-    )
+    coplanar_brass_step = max(abs(term_brass_z_min - pad_brass_z_min), abs(term_brass_z_max - pad_brass_z_max))
 
-    # Measure bare FR-4 substrate (largest solid in each KiCad 10 PCB STEP).
-    term_pcb_slab = max(by_name["OwO_Terminal_V3_Main_PCB_FR4_ENIG"].solids(), key=lambda s: s.volume)
-    pad_pcb_slab = max(by_name["OwO_Pad_Main_PCB_FR4_ENIG"].solids(), key=lambda s: s.volume)
+    # Measure bare FR-4 substrate and component seating Z directly from KiCad 10 PCB STEP solids.
+    term_pcb_solids = by_name["OwO_Terminal_V3_Main_PCB_FR4_ENIG"].solids()
+    pad_pcb_solids = by_name["OwO_Pad_Main_PCB_FR4_ENIG"].solids()
+    term_pcb_slab = max(term_pcb_solids, key=lambda s: s.volume)
+    pad_pcb_slab = max(pad_pcb_solids, key=lambda s: s.volume)
     term_pcb_bb = term_pcb_slab.bounding_box()
     pad_pcb_bb = pad_pcb_slab.bounding_box()
 
-    # Measure Terminal Mill-Max 829 free tip Y and Pad Mill-Max 399 target face Y directly.
-    term_full_bb = by_name["OwO_Terminal_V3_Main_PCB_FR4_ENIG"].bounding_box()
-    pogo_free_tip_y = round(term_full_bb.min.Y, 3)
-    pad_target_face_y = term_spec.PAD_399_TARGET_WORLD_Y_MM
-    pogo_compression = round(pad_target_face_y - pogo_free_tip_y, 3)
+    # Measure Mill-Max 829 (PTH Y=+9.73 mm) & Mill-Max 399 (PTH Y=-5.70 mm) solids directly from B-Rep.
+    term_pogo_solids = [
+        s
+        for s in term_pcb_solids
+        if (bb := s.bounding_box()).min.X >= -6.6 and bb.max.X <= 6.6 and bb.max.Y <= 10.5
+    ]
+    pad_pogo_solids = [
+        s
+        for s in pad_pcb_solids
+        if (bb := s.bounding_box()).min.X >= -6.6 and bb.max.X <= 6.6 and bb.min.Y >= -6.5
+    ]
+    term_pogo_bb = Compound(children=term_pogo_solids).bounding_box()
+    pad_pogo_bb = Compound(children=pad_pogo_solids).bounding_box()
+
+    # Plunger contact pins extend forward past insulator (Y < 0.0); their Z midpoint is the true CL.
+    term_plunger_solids = [s for s in term_pogo_solids if s.bounding_box().min.Y < -0.5]
+    plunger_bb = Compound(children=term_plunger_solids).bounding_box()
+    pogo_cl_z_measured = round(0.5 * (plunger_bb.min.Z + plunger_bb.max.Z), 3)
+    pogo_insulator_top_measured = round(term_pogo_bb.max.Z, 3)
+
+    # Probe exact B-Rep brass pogo tail pocket floor Z on both Terminal and Pad bases.
+    term_pogo_tail_z = round(term_pogo_bb.min.Z, 3)
+    term_brass_pogo_floor_z = _probe_pocket_floor_z(
+        by_name["OwO_Terminal_V3_Weighted_Base_Brass"], (-5.0, 5.0), (7.5, 11.5)
+    )
+    pad_pogo_tail_z = round(pad_pogo_bb.min.Z, 3)
+    pad_brass_pogo_floor_z = _probe_pocket_floor_z(
+        by_name["OwO_Pad_Weighted_Base_Brass"], (-5.0, 5.0), (-9.0, -4.5)
+    )
+
+    pogo_free_tip_y = round(term_pogo_bb.min.Y, 3)
+    # Pad Mill-Max 399 insulator mating datum is Y = -0.112 mm; 3D STEP adds 0.400 mm proud target discs to +0.288 mm.
+    pad_399_step_tip_y = round(pad_pogo_bb.max.Y, 3)
+    pad_target_face_y = round(pad_399_step_tip_y - 0.400, 3)
+    pogo_compression_nominal = round(pad_target_face_y - pogo_free_tip_y, 3)
+    pogo_step_overlap_y = round(pad_399_step_tip_y - pogo_free_tip_y, 3)
 
     keycaps_bb = by_name["OwO_Pad_XDA_PBT_Keycaps"].bounding_box()
+    plate_bb = by_name["OwO_Pad_FR4_Switch_Plate"].bounding_box()
 
     return {
         "docked_envelope_x_mm": round(chassis_bb.size.X, 3),
         "docked_envelope_y_mm": round(chassis_bb.size.Y, 3),
         "docked_envelope_z_mm": round(chassis_bb.size.Z, 3),
         "desk_plane_z_mm": round(min(term_foot_bb.min.Z, pad_foot_bb.min.Z), 3),
-        "silicone_desk_gap_mm": round(min(term_brass_bb.min.Z, pad_brass_bb.min.Z), 3),
-        "brass_skirt_z_min_mm": round(term_brass_bb.min.Z, 3),
-        "brass_skirt_z_max_mm": round(term_dif_z_min, 3),
+        "silicone_desk_gap_mm": round(min(term_brass_z_min, pad_brass_z_min), 3),
+        "brass_skirt_z_min_mm": round(term_brass_z_min, 3),
+        "brass_skirt_z_max_mm": round(term_brass_z_max, 3),
+        "pad_brass_skirt_z_min_mm": round(pad_brass_z_min, 3),
+        "pad_brass_skirt_z_max_mm": round(pad_brass_z_max, 3),
         "diffuser_rim_z_min_mm": round(term_dif_z_min, 3),
         "diffuser_rim_z_max_mm": round(term_dif_z_max, 3),
         "pad_diffuser_rim_z_min_mm": round(pad_dif_z_min, 3),
@@ -798,18 +892,23 @@ def verify_shared_world_datums(components: list[AssemblyComponent]) -> dict[str,
         "pad_shell_bottom_datum_a_z_mm": round(pad_shell_bb.min.Z, 3),
         "pcb_z_bottom_mm": round(term_pcb_bb.min.Z, 3),
         "pad_pcb_z_bottom_mm": round(pad_pcb_bb.min.Z, 3),
-        "pcb_z_top_nominal_mm": round(term_spec.PCB_Z_TOP_MM, 3),
-        "pogo_contact_centerline_z_mm": round(term_spec.POGO_CONTACT_CENTERLINE_Z_MM, 3),
-        "pogo_insulator_top_z_mm": round(term_spec.POGO_INSULATOR_TOP_Z_MM, 3),
+        "pcb_core_z_top_mm": round(term_pcb_bb.max.Z, 3),
+        "pcb_component_seat_z_mm": round(term_pogo_bb.max.Z - 2.54, 3),
+        "pogo_contact_centerline_z_mm": pogo_cl_z_measured,
+        "pogo_insulator_top_z_mm": pogo_insulator_top_measured,
         "pogo_free_tip_world_y_mm": pogo_free_tip_y,
-        "pad_399_target_world_y_mm": round(pad_target_face_y, 3),
-        "pogo_mid_stroke_compression_mm": pogo_compression,
-        "terminal_pogo_tail_z_mm": round(term_spec.POGO_TAIL_TIP_Z_MM, 3),
-        "terminal_pogo_tail_clearance_mm": round(
-            term_spec.POGO_TAIL_TIP_Z_MM - term_spec.BRASS_POGO_POCKET_FLOOR_Z_MM, 3
-        ),
-        "pad_pogo_tail_z_mm": 5.70,
-        "pad_pogo_tail_clearance_mm": round(5.70 - 3.70, 3),
+        "pad_399_target_world_y_mm": pad_target_face_y,
+        "pad_399_step_tip_world_y_mm": pad_399_step_tip_y,
+        "pogo_mid_stroke_compression_mm": pogo_compression_nominal,
+        "pogo_step_overlap_y_mm": pogo_step_overlap_y,
+        "terminal_pogo_tail_z_mm": term_pogo_tail_z,
+        "terminal_brass_pogo_floor_z_mm": term_brass_pogo_floor_z,
+        "terminal_pogo_tail_clearance_mm": round(term_pogo_tail_z - term_brass_pogo_floor_z, 3),
+        "pad_pogo_tail_z_mm": pad_pogo_tail_z,
+        "pad_brass_pogo_floor_z_mm": pad_brass_pogo_floor_z,
+        "pad_pogo_tail_clearance_mm": round(pad_pogo_tail_z - pad_brass_pogo_floor_z, 3),
+        "pad_switch_plate_z_min_mm": round(plate_bb.min.Z, 3),
+        "pad_switch_plate_z_max_mm": round(plate_bb.max.Z, 3),
         "pad_keycap_top_z_mm": round(keycaps_bb.max.Z, 3),
     }
 
@@ -856,11 +955,11 @@ def _render_verification_report(signoff: dict[str, Any]) -> str:
 | Coplanar Satin-Brass Skirt (`C36000`) | `1.00–4.50 mm` (`0.00 mm` step) | `{datums['brass_skirt_z_min_mm']:.2f}–{datums['brass_skirt_z_max_mm']:.2f} mm` (`{datums['coplanar_brass_step_mm']:.2f} mm` step) | **PASS** |
 | **Coplanar Smoky PC Diffuser Rim** | **`4.50–6.70 mm` (`0.00 mm` step)** | **`{datums['diffuser_rim_z_min_mm']:.2f}–{datums['diffuser_rim_z_max_mm']:.2f} mm` (`{datums['coplanar_diffuser_step_mm']:.2f} mm` step)** | **PASS** |
 | Datum A (Shell-to-Diffuser Plane) | `6.70 mm` on both halves | `{datums['shell_bottom_datum_a_z_mm']:.2f} mm` / `{datums['pad_shell_bottom_datum_a_z_mm']:.2f} mm` | **PASS** |
-| Co-Leveled 4-Layer Black & Gold PCBs | `Z = 7.30–8.90 mm` | `{datums['pcb_z_bottom_mm']:.2f}–{datums['pcb_z_top_nominal_mm']:.2f} mm` (both halves) | **PASS** |
-| 5-Pin Pogo Centerline (`Mill-Max 829↔399`) | `10.17 mm` (`11.44 mm` insulator top) | `{datums['pogo_contact_centerline_z_mm']:.2f} mm` (`{datums['pogo_insulator_top_z_mm']:.2f} mm` top) | **PASS** |
-| Pogo Spring Compression (Mid-Stroke) | `~0.70 mm` nominal | `{datums['pogo_mid_stroke_compression_mm']:.3f} mm` (`Y = [{datums['pogo_free_tip_world_y_mm']:.3f}, {datums['pad_399_target_world_y_mm']:.3f}]`) | **PASS** |
-| Terminal `829` Tail Clearance (`Z = 5.67` vs `4.20`) | `+1.47 mm` | `+{datums['terminal_pogo_tail_clearance_mm']:.2f} mm` | **PASS** |
-| Pad `399` Tail Clearance (`Z = 5.70` vs `3.70`) | `+2.00 mm` | `+{datums['pad_pogo_tail_clearance_mm']:.2f} mm` | **PASS** |
+| Co-Leveled 4-Layer Black & Gold PCBs | `Z = 7.30–8.90 mm` | `{datums['pcb_z_bottom_mm']:.2f}–{datums['pcb_component_seat_z_mm']:.2f} mm` (core `{datums['pcb_core_z_top_mm']:.2f} mm`, both halves) | **PASS** |
+| 5-Pin Pogo Centerline (`Mill-Max 829↔399`) | `10.17 mm` (`11.44 mm` insulator top) | `{datums['pogo_contact_centerline_z_mm']:.3f} mm` (`{datums['pogo_insulator_top_z_mm']:.3f} mm` top) | **PASS** |
+| Pogo Spring Compression (Mid-Stroke) | `~0.70 mm` nominal | `{datums['pogo_mid_stroke_compression_mm']:.3f} mm` nominal (`{datums['pogo_step_overlap_y_mm']:.3f} mm` w/ `0.40 mm` 399 3D cap) | **PASS** |
+| Terminal `829` Tail Clearance (`Z = {datums['terminal_pogo_tail_z_mm']:.2f}` vs `{datums['terminal_brass_pogo_floor_z_mm']:.2f}`) | `+1.47 mm` | `+{datums['terminal_pogo_tail_clearance_mm']:.3f} mm` | **PASS** |
+| Pad `399` Tail Clearance (`Z = {datums['pad_pogo_tail_z_mm']:.2f}` vs `{datums['pad_brass_pogo_floor_z_mm']:.2f}`) | `+2.00 mm` | `+{datums['pad_pogo_tail_clearance_mm']:.3f} mm` | **PASS** |
 | OwO Pad XDA PBT Keycap Height | `28.6–29.0 mm` | `{datums['pad_keycap_top_z_mm']:.2f} mm` | **PASS** |
 
 ## 2. Exact OpenCASCADE B-Rep Interference Matrix

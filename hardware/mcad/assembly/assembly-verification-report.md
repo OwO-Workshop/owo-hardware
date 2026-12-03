@@ -4,8 +4,8 @@
 
 - **Toolchain:** `100% FOSS` (`build123d 0.13.0` / OpenCASCADE `OCP` + `KiCad 10.0.8` + `Blender 5.2.1 LTS` — **zero** Autodesk Fusion 360 / EAGLE files or cloud URNs)
 - **Assembled Monolith Envelope:** **`78.00 × 107.00 × 50.00 mm`** (`X ∈ [-39.00, +39.00]`, `Y ∈ [-40.00, +67.00]`, `Z ∈ [0.00, 50.00]`)
-- **Total B-Rep Components / Solids:** `24` components / `658` solids (`276` component pairs verified)
-- **Total Assembled Mass:** **`448.44 g`**
+- **Total B-Rep Components / Solids:** `24` components / `655` solids (`276` component pairs verified)
+- **Total Assembled Mass:** **`448.46 g`**
 - **Unintended B-Rep Interferences:** **`0`** (`PASS`)
 
 ## 1. Shared World Datum Verification (`ADR-0011` + `ADR-0012`)
@@ -18,11 +18,11 @@
 | Coplanar Satin-Brass Skirt (`C36000`) | `1.00–4.50 mm` (`0.00 mm` step) | `1.00–4.50 mm` (`0.00 mm` step) | **PASS** |
 | **Coplanar Smoky PC Diffuser Rim** | **`4.50–6.70 mm` (`0.00 mm` step)** | **`4.50–6.70 mm` (`0.00 mm` step)** | **PASS** |
 | Datum A (Shell-to-Diffuser Plane) | `6.70 mm` on both halves | `6.70 mm` / `6.70 mm` | **PASS** |
-| Co-Leveled 4-Layer Black & Gold PCBs | `Z = 7.30–8.90 mm` | `7.30–8.90 mm` (both halves) | **PASS** |
-| 5-Pin Pogo Centerline (`Mill-Max 829↔399`) | `10.17 mm` (`11.44 mm` insulator top) | `10.17 mm` (`11.44 mm` top) | **PASS** |
-| Pogo Spring Compression (Mid-Stroke) | `~0.70 mm` nominal | `0.698 mm` (`Y = [-0.810, -0.112]`) | **PASS** |
-| Terminal `829` Tail Clearance (`Z = 5.67` vs `4.20`) | `+1.47 mm` | `+1.47 mm` | **PASS** |
-| Pad `399` Tail Clearance (`Z = 5.70` vs `3.70`) | `+2.00 mm` | `+2.00 mm` | **PASS** |
+| Co-Leveled 4-Layer Black & Gold PCBs | `Z = 7.30–8.90 mm` | `7.30–8.91 mm` (core `8.82 mm`, both halves) | **PASS** |
+| 5-Pin Pogo Centerline (`Mill-Max 829↔399`) | `10.17 mm` (`11.44 mm` insulator top) | `10.176 mm` (`11.446 mm` top) | **PASS** |
+| Pogo Spring Compression (Mid-Stroke) | `~0.70 mm` nominal | `0.698 mm` nominal (`1.098 mm` w/ `0.40 mm` 399 3D cap) | **PASS** |
+| Terminal `829` Tail Clearance (`Z = 5.68` vs `4.20`) | `+1.47 mm` | `+1.476 mm` | **PASS** |
+| Pad `399` Tail Clearance (`Z = 5.68` vs `3.70`) | `+2.00 mm` | `+1.976 mm` | **PASS** |
 | OwO Pad XDA PBT Keycap Height | `28.6–29.0 mm` | `28.80 mm` | **PASS** |
 
 ## 2. Exact OpenCASCADE B-Rep Interference Matrix
@@ -69,7 +69,7 @@
 | `OwO_Pad_FR4_Switch_Plate` | `OWO-PAD-PLT-001` | `kicad10_step` | `1` | `71.60 × 24.40 × 1.50` | `3.17 g` |
 | `OwO_Pad_Dock_Magnet_Left_N52` | `METRIC-N52-D8X3` | `cots_parametric` | `1` | `8.00 × 3.00 × 8.00` | `1.13 g` |
 | `OwO_Pad_Dock_Magnet_Right_N52` | `METRIC-N52-D8X3` | `cots_parametric` | `1` | `8.00 × 3.00 × 8.00` | `1.13 g` |
-| `OwO_Pad_Cherry_MX2A_Switches` | `CHERRY-MX2A-G1NA` | `cots_parametric` | `6` | `53.50 × 15.40 × 13.60` | `6.27 g` |
+| `OwO_Pad_Cherry_MX2A_Switches` | `CHERRY-MX2A-G1NA` | `cots_parametric` | `3` | `53.50 × 15.40 × 13.60` | `6.28 g` |
 | `OwO_Pad_XDA_PBT_Keycaps` | `OWO-PAD-KEYCAP-XDA` | `cots_parametric` | `3` | `56.10 × 18.00 × 8.75` | `5.58 g` |
 
 ## 4. Exported Artifacts

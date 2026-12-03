@@ -8,7 +8,7 @@ Validates hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3.sch and live Fusio
   - ADR-0011 (V3 rear audio MAX98357A + 3rd TPS2553 + 2x 22 uF + JST SM02B-GHS-TB + SD_MODE protection)
   - ADR-0012 (5-pin Mill-Max 829-22-005 resistive POGO_DOCK_ID, zero Hall sensor, 2x MMBT3904)
   - Espressif DevKitC CP2102N dual-MMBT3904 auto-reset 4-state truth table
-  - Live Fusion native archives (.fsch/.fbrd/.fprj), 4-sheet PDF, BOM CSV, and SHA-256 sign-off
+  - Native KiCad 10 projects (.kicad_sch/.kicad_pcb/.kicad_pro), 4-sheet PDF, BOM CSV, and SHA-256 sign-off (ADR-0014)
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ import subprocess
 import sys
 import unittest
 import xml.etree.ElementTree as ET
-import zipfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from generate_terminal_schematic import CAPACITOR_MICROFARAD_BY_DEVICESET, rotate_xy
