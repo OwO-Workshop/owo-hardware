@@ -38,7 +38,7 @@
 
 ## 3. Programmatic 3D BVH Collision & Clearance Matrix
 
-Verified via Blender 5.2.1 `mathutils.bvhtree.BVHTree` (`47` evaluated component meshes → **`0` unexpected overlaps** after trimming Lid Interposer `44→38 mm` and shifting `ST-4A` pivot; JSON log at `/Volumes/Tabletop/.tmp/uwu-terminal/feasibility-v01/bvh_audit.json`).
+Verified via Blender 5.2.1 `mathutils.bvhtree.BVHTree` (`47` evaluated component meshes → **`0` unexpected overlaps** after trimming Lid Interposer `44→38 mm` and shifting `ST-4A` pivot; JSON log at `$OWO_TMP_DIR/owo-terminal/feasibility-v01/bvh_audit.json`).
 
 | Subsystem | Datasheet Requirement | Available inside `v01` | Exact Margin (`mm` / `%`) | Status | Brutal Finding & Required Fix |
 |---|---|---|---:|---|---|

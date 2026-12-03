@@ -20,18 +20,15 @@ import validate_pcbway_package
 
 
 def _test_tmp_root() -> str | None:
-    env_override = os.environ.get("OWO_TMP_DIR")
+    env_override = os.environ.get("OWO_TMP_DIR") or os.environ.get("TMPDIR")
     if env_override:
         return env_override
-    tabletop_tmp = Path("/Volumes/Tabletop/.tmp")
-    if tabletop_tmp.is_dir():
-        return str(tabletop_tmp)
     return None
 
 
 # Verbatim template from .claude/skills/pcbway-package/references/pcb-pcba-schemas.md
 FULL_TEMPLATE_FAB_NOTES = """OWO TERMINAL S1-AUDIO (V3) SINGLE MOTHERBOARD — FABRICATION & ASSEMBLY NOTES
-Revision: v1.0 (Locked ADR-0011)
+Revision: v1.0 (Locked ADR-0011 / ADR-0012)
 
 1. BOARD STACKUP & DIMENSIONS
    - Dimensions: 70.0 x 48.0 mm (OwO Pad: 72.0 x 34.5 mm)
@@ -54,9 +51,9 @@ Revision: v1.0 (Locked ADR-0011)
 4. SMT ASSEMBLY, THT & STENCIL
    - Stencil: 0.10 mm (4 mil) electropolished laser-cut stainless stencil for 0.3 mm pitch Hirose FH35C-45S-0.3SHW(50), 12-WSON, and TQFN-16/QFN parts.
    - Polarity: Follow Assembly-Top.pdf / Assembly-Bottom.pdf for Pin-1 markers, JST SM02B-GHS-TB orientation, and reverse-mount SK6812MINI-E cutouts.
-   - THT Connectors: Seat Mill-Max 829-22-004-20-001101 (Terminal) / 399-10-104-10-008000 (Pad) dead-flush to PCB top face (Z_pogo = 11.44 mm).
+   - THT Connectors: Seat 5-pin Mill-Max 829-22-005-20-001101 (Terminal) / 399-10-105-10-008000 (Pad) dead-flush to PCB top face (Z_pogo = 10.17 mm contact centerline / 11.44 mm insulator top).
    - DNP: Do not populate parts marked DNP in BOM (internal GND/EN/GPIO0 Recovery Pads).
-   - Sourcing: Tier-1 silicon MPNs — NO substitutions without written engineering approval (lock MAX98357AETE+T, USB2514B-AEZC/BI-AEZG, TPS2553DBVR, DRV5032FADBZR, GD25Q16ESIGR 208-mil, 399-10-104-10-008000).
+   - Sourcing: Tier-1 silicon MPNs — NO substitutions without written engineering approval (lock MAX98357AETE+T, USB2514B-AEZC/BI-AEZG, TPS2553DBVR, GD25Q16ESIGR 208-mil, 829-22-005-20-001101, 399-10-105-10-008000).
 
 5. QUALITY & TESTING
    - Fabrication: IPC-A-600 Class 2, 100% electrical flying-probe test.

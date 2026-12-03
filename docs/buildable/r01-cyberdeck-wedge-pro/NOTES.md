@@ -101,4 +101,4 @@ Stepping the upper shell `+16.0 mm` at `Y = 14.0 mm` and rising to a `70.0 mm` r
   ```bash
   /Applications/Blender.app/Contents/MacOS/Blender --background --python hardware/buildable/r01-cyberdeck-wedge-pro/build_render.py -- --samples 96
   ```
-- **Temp artifacts:** `/Volumes/Tabletop/.tmp/uwu-terminal/buildable-r01/` (`amoled_r1_1200x900.png`, `audit_telemetry.json`, `r01_cyberdeck_wedge_pro.blend`).
+- **Temp artifacts:** `$OWO_TMP_DIR/owo-terminal/buildable-r01/` (`amoled_r1_1200x900.png`, `audit_telemetry.json`, `r01_cyberdeck_wedge_pro.blend`).

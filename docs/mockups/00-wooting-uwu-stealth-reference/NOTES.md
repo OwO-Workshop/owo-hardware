@@ -9,7 +9,7 @@ Photorealistic **1:1 dimensional and visual reference model** of the **Wooting U
 
 ## Reusable Blender Asset & Coordinate Contract
 
-- **Asset file:** `/Volumes/Tabletop/.tmp/uwu-terminal/assets/wooting_uwu_stealth.blend`
+- **Asset file:** `$OWO_TMP_DIR/owo-terminal/assets/wooting_uwu_stealth.blend`
 - **Reproducible build script:** `hardware/mockups/00-wooting-uwu-stealth-reference/build_mockup.py`
 - **Collection to append:** `WootingUwUStealth` (39 objects parented to `UwU_Root` at `(0, 0, 0)`; studio stage/lights/camera are isolated in `Studio_Stage` so appending `WootingUwUStealth` pulls zero stage clutter).
 - **100% procedural shaders:** All materials use `Object`-space texture coordinates and zero external image dependencies, so `WootingUwUStealth` can be freely translated or rotated in downstream mockup scenes.

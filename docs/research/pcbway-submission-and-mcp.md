@@ -1,4 +1,4 @@
-# PCBWay MCP, API & Manufacturing Submission Spec Research (`uwu-terminal`)
+# PCBWay MCP, API & Manufacturing Submission Spec Research (`owo-terminal`)
 
 Research baseline for exporting turnkey manufacturing packages from **Autodesk Fusion 360 + Fusion Electronics** to **PCBWay** covering: 4-layer **Single Motherboard** (PCB + PCBA), CNC `6061-T6` aluminum shell, CNC **Weighted Base** (`C36000` brass / `304` SS), **Diffuser Rim** (smoky translucent PC), and MJF `PA12` early prototypes.
 
@@ -31,7 +31,7 @@ For the executable packaging workflow derived from this research, see [`.claude/
 | **Autodesk Fusion 360 / Fusion Electronics** | **No** | No official PCBWay add-in. Use native Fusion Electronics **CAM Processor** + **Quick Export** and Fusion 360 **STEP / PDF Drawing** exports. Community helpers: `https://github.com/opiopan/PCBModelHelper` (ECAD-MCAD 3D modeling) and `https://github.com/RoodsBurger/eagle-pcb-studio`. |
 | **Autodesk EAGLE** | **No** (Design rules + ULPs only) | Official PCBWay DRC rules: `https://github.com/pcbway/PCBWay-Design-Rules` (`.dru` files). Official PCBWay guides use EAGLE's CAM Processor (`example_4_layer.cam`, `excellon.cam`) plus `eagle_bom.ulp` and `eagle_smt.ulp`. |
 
-**Takeaway for `uwu-terminal`:** Do **not** depend on a PCBWay MCP or Fusion plugin for production release packaging. Automate clean, deterministic local export validation and ZIP bundling (via `.claude/skills/pcbway-package/`) for zero-EQ manual upload to PCBWay's web portals, and treat `singlebarrellabs/pcbway-mcp-server` as optional if/when a PCBWay Partner API key is approved.
+**Takeaway for `owo-terminal`:** Do **not** depend on a PCBWay MCP or Fusion plugin for production release packaging. Automate clean, deterministic local export validation and ZIP bundling (via `.claude/skills/pcbway-package/`) for zero-EQ manual upload to PCBWay's web portals, and treat `singlebarrellabs/pcbway-mcp-server` as optional if/when a PCBWay Partner API key is approved.
 
 ---
 
@@ -46,7 +46,7 @@ Applies to the **UWU-terminal Single Motherboard** (4-layer FR-4, 1.6 mm, ENIG, 
 - **Origin:** Set board origin `(0,0)` cleanly at the **bottom-left corner** of the board outline so Gerbers, Drills, and Pick-and-Place share identical coordinates.
 - **Required Layer Files (single flat `.zip` archive):**
 
-| Layer | 2-Layer | 4-Layer (`uwu-terminal`) | PCBWay Standard Extension | Fusion Electronics Source Layers |
+| Layer | 2-Layer | 4-Layer (`owo-terminal`) | PCBWay Standard Extension | Fusion Electronics Source Layers |
 |---|:---:|:---:|---|---|
 | Top Copper (L1 — Signal/USB) | Yes | Yes | `.GTL` | `1 Top`, `17 Pads`, `18 Vias` |
 | Inner Layer 2 (L2 — Solid GND) | — | Yes | `.GL2` | `2 Route2`, `17 Pads`, `18 Vias` |
@@ -73,7 +73,7 @@ Applies to the **UWU-terminal Single Motherboard** (4-layer FR-4, 1.6 mm, ENIG, 
 - **Accepted Formats:** `.xlsx` (preferred) or `.csv`. **Never submit `.pdf` BOMs.**
 - **Required & Recommended Columns (Turnkey PCBA):**
 
-| Column Header | Required | Rules / `uwu-terminal` Notes |
+| Column Header | Required | Rules / `owo-terminal` Notes |
 |---|:---:|---|
 | `Line #` | Yes | Sequential integer (`1, 2, 3...`). |
 | `Designator` | Yes | Comma-separated (`R1, R2, R5`). Must match silkscreen and Centroid CSV character-for-character. |
@@ -132,14 +132,14 @@ Include both inside the PCBA submission package to eliminate PCBWay Engineering 
 
 ### 3.1 3D CAD File Formats
 
-| Process | `uwu-terminal` Parts | Preferred 3D Format | Fusion 360 Export Notes |
+| Process | `owo-terminal` Parts | Preferred 3D Format | Fusion 360 Export Notes |
 |---|---|---|---|
 | **CNC Machining** | Main Shell (`6061-T6` Al), **Weighted Base** (`C36000` Brass or `304` SS), **Diffuser Rim** (`PC`) | **`.step` / `.stp` (AP214 or AP242)** *(PCBWay also accepts `.x_t`, `.iges`, `.sldprt`)* | Export **one solid body per `.step` file** (`Right-click component > Export > STEP`). Never upload a multi-body assembly into a single CNC line item. Model cosmetic chamfers/fillets; model **tap-drill minor diameter** for internal threads (do NOT rely solely on modeled 3D helical threads — call threads out on the 2D PDF). |
 | **MJF 3D Printing** | Early structural/acoustic prototypes (`HP PA12`) | **`.3mf`** (preferred — embeds mm units) or **`.stl`** (binary, high refinement) *(PCBWay also accepts `.step`)* | Set mesh deviation ≤0.01 mm. Design mating clearances **+0.15–0.20 mm** over CNC nominal to account for MJF accuracy (**±0.2% or ±0.3 mm floor**). Size bosses for brass heat-set inserts (`M2.5`/`M3`) instead of printed threads. |
 
 ### 3.2 2D Engineering Drawings (`.pdf` from Fusion 360 Drawing Workspace)
 
-PCBWay does not require a 2D PDF for loose ISO 2768-m parts, **but a 2D PDF is MANDATORY for every `uwu-terminal` CNC part** because our enclosure relies on tapped holes, tight acoustic/display fits, anodize masking, and cosmetic surfaces.
+PCBWay does not require a 2D PDF for loose ISO 2768-m parts, **but a 2D PDF is MANDATORY for every `owo-terminal` CNC part** because our enclosure relies on tapped holes, tight acoustic/display fits, anodize masking, and cosmetic surfaces.
 
 **Every CNC 2D PDF must include:**
 1. **Title Block:** Part Number, Revision (`v1.0`), Material Grade, Surface Finish, Units (`mm`), Projection (`Third-Angle` / `First-Angle`), General Tolerance (**ISO 2768-m** for metals; **ISO 2768-c** for plastics; PCBWay precision capability down to **±0.01 mm** where explicitly boxed).
@@ -166,7 +166,7 @@ PCBWay does not require a 2D PDF for loose ISO 2768-m parts, **but a 2D PDF is M
 
 ---
 
-## 4. Turnkey Folder & ZIP Layout (`uwu-terminal`)
+## 4. Turnkey Folder & ZIP Layout (`owo-terminal`)
 
 PCBWay quotes **PCB + PCBA**, **CNC Machining**, and **3D Printing** in separate upload portals (which then combine into one cart/order). Structure every release tag (`hardware/releases/<rev>/pcbway/`) identically so uploading a full turnkey kit is drag-and-drop and zero-error:
 

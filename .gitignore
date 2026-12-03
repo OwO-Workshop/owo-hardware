@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+node_modules/
+firmware/build_host/
+firmware/owo-pad/build_host/
+host/helper-macos/.build/
+*.blend1

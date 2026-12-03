@@ -69,4 +69,4 @@ Evaluated directly on the Subsurf-deformed **`MediumRightHand`** mesh (`ANSUR II
 ```
 
 - Generator script: [`hardware/buildable/r01-lego-wedge-pro/build_render.py`](../../../hardware/buildable/r01-lego-wedge-pro/build_render.py)
-- Working `.blend`, generated textures & audit telemetry: `/Volumes/Tabletop/.tmp/uwu-terminal/buildable-r01-lego/`
+- Working `.blend`, generated textures & audit telemetry: `$OWO_TMP_DIR/owo-terminal/buildable-r01-lego/`

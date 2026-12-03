@@ -496,7 +496,7 @@ class TerminalV3SceneTests(unittest.TestCase):
 
         with self.assertRaises(FileNotFoundError):
             build_terminal_v3_scene(
-                fusion_export_dir="/Volumes/Tabletop/.tmp/definitely-missing-fusion-dir-32",
+                fusion_export_dir=str(resolve_temp_dir() / "definitely-missing-fusion-dir-32"),
                 require_export_dir=True,
             )
 

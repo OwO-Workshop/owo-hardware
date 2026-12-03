@@ -31,6 +31,8 @@ Scale: 1 mm = 0.001 m (SI meters in Blender).
 
 import math
 import os
+import tempfile
+from pathlib import Path
 import struct
 import zlib
 import bpy
@@ -41,10 +43,12 @@ import numpy as np
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
-REPO_ROOT = "/Users/constdecimalserrno/Documents/Tabletop/Office/uwu-terminal"
+REPO_ROOT = str(Path(__file__).resolve().parents[4])
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", tempfile.gettempdir()), "owo-terminal")
+_OWO_ASSET_DIR = os.environ.get("OWO_ASSET_DIR", os.path.join(_OWO_TMP_ROOT, "assets"))
 OUT_DIR = os.path.join(REPO_ROOT, "docs/mockups/mbp-variants/v02-edge-to-edge-30-widescreen")
-TMP_DIR = "/Volumes/Tabletop/.tmp/uwu-terminal/blender-mbp-v02"
-HAND_BLEND = "/Volumes/Tabletop/.tmp/uwu-terminal/assets/medium_hand.blend"
+TMP_DIR = os.path.join(_OWO_TMP_ROOT, "blender-mbp-v02")
+HAND_BLEND = os.path.join(_OWO_ASSET_DIR, "medium_hand.blend")
 
 os.makedirs(OUT_DIR, exist_ok=True)
 os.makedirs(TMP_DIR, exist_ok=True)

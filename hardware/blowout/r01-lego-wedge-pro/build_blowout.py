@@ -58,6 +58,8 @@ Outputs (docs/blowout/r01-lego-wedge-pro/):
 
 import math
 import os
+import tempfile
+from pathlib import Path
 import struct
 import sys
 import zlib
@@ -68,9 +70,10 @@ from mathutils import Euler, Matrix, Vector
 
 MM = 0.001
 
-REPO_ROOT = "/Users/constdecimalserrno/Documents/Tabletop/Office/uwu-terminal"
+REPO_ROOT = str(Path(__file__).resolve().parents[3])
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", tempfile.gettempdir()), "owo-terminal")
 OUT_DIR = os.path.join(REPO_ROOT, "docs/blowout/r01-lego-wedge-pro")
-TMP_DIR = "/Volumes/Tabletop/.tmp/uwu-terminal/blowout-r01-lego"
+TMP_DIR = os.path.join(_OWO_TMP_ROOT, "blowout-r01-lego")
 
 # ---------------------------------------------------------------------------
 # Locked ADR-0009 Dimensional Parameters (mm)

@@ -35,6 +35,8 @@ Coordinate system:
 import json
 import math
 import os
+import tempfile
+from pathlib import Path
 import struct
 import sys
 import zlib
@@ -46,10 +48,12 @@ from mathutils.bvhtree import BVHTree
 
 MM = 0.001
 
-REPO_ROOT = "/Users/constdecimalserrno/Documents/Tabletop/Office/uwu-terminal"
+REPO_ROOT = str(Path(__file__).resolve().parents[3])
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", tempfile.gettempdir()), "owo-terminal")
+_OWO_ASSET_DIR = os.environ.get("OWO_ASSET_DIR", os.path.join(_OWO_TMP_ROOT, "assets"))
 RENDER_DIR = os.path.join(REPO_ROOT, "docs/buildable/r02-slim-pedestal-pro")
-TMP_DIR = "/Volumes/Tabletop/.tmp/uwu-terminal/buildable-r02"
-HAND_BLEND = "/Volumes/Tabletop/.tmp/uwu-terminal/assets/medium_hand.blend"
+TMP_DIR = os.path.join(_OWO_TMP_ROOT, "buildable-r02")
+HAND_BLEND = os.path.join(_OWO_ASSET_DIR, "medium_hand.blend")
 AMOLED_TEX_PATH = os.path.join(TMP_DIR, "amoled_owo_r2_studio_pro_1200x900.png")
 TELEMETRY_PATH = os.path.join(TMP_DIR, "telemetry_r02.json")
 

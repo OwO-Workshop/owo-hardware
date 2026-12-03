@@ -3,7 +3,7 @@ OwO Terminal + OwO Pad — Hand-on-Keys Ergonomic Scale Renderer
 Blender 5.2.1 LTS Cycles (Apple Silicon METAL)
 
 Appends the verified 50th-percentile medium adult right hand
-(/Volumes/Tabletop/.tmp/uwu-terminal/assets/medium_hand.blend, collection
+($OWO_TMP_DIR/owo-terminal/assets/medium_hand.blend, collection
 MediumRightHand) into the 3 contender mockups:
   - 02-cyberdeck-wedge
   - 04-slim-pedestal-monitor
@@ -24,6 +24,8 @@ Usage:
 import importlib.util
 import math
 import os
+import tempfile
+from pathlib import Path
 import sys
 
 import bpy
@@ -32,13 +34,15 @@ from mathutils.bvhtree import BVHTree
 
 MM = 0.001
 
-REPO_ROOT = "/Users/constdecimalserrno/Documents/Tabletop/Office/uwu-terminal"
-HAND_BLEND = "/Volumes/Tabletop/.tmp/uwu-terminal/assets/medium_hand.blend"
+REPO_ROOT = str(Path(__file__).resolve().parents[2])
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", tempfile.gettempdir()), "owo-terminal")
+_OWO_ASSET_DIR = os.environ.get("OWO_ASSET_DIR", os.path.join(_OWO_TMP_ROOT, "assets"))
+HAND_BLEND = os.path.join(_OWO_ASSET_DIR, "medium_hand.blend")
 HAND_COLLECTION = "MediumRightHand"
 HAND_ROOT_NAME = "MediumRightHand_Root"
 HAND_MESH_NAME = "MediumRightHand_Mesh"
 
-TMP_DIR = "/Volumes/Tabletop/.tmp/uwu-terminal/blender-hand-scale"
+TMP_DIR = os.path.join(_OWO_TMP_ROOT, "blender-hand-scale")
 os.makedirs(TMP_DIR, exist_ok=True)
 
 
@@ -425,7 +429,7 @@ def render_contender_02():
     print("\n" + "=" * 72)
     print("[02-cyberdeck-wedge] Loading scene & placing MediumRightHand...")
     print("=" * 72)
-    src_blend = "/Volumes/Tabletop/.tmp/uwu-terminal/blender-02/cyberdeck_wedge.blend"
+    src_blend = os.path.join(_OWO_TMP_ROOT, "blender-02/cyberdeck_wedge.blend")
     out_dir = os.path.join(REPO_ROOT, "docs/mockups/02-cyberdeck-wedge")
     os.makedirs(out_dir, exist_ok=True)
 
@@ -502,7 +506,7 @@ def render_contender_02():
 
 
 def load_or_build_04():
-    cached_blend = "/Volumes/Tabletop/.tmp/uwu-terminal/blender-04/slim_pedestal_monitor.blend"
+    cached_blend = os.path.join(_OWO_TMP_ROOT, "blender-04/slim_pedestal_monitor.blend")
     if os.path.exists(cached_blend):
         bpy.ops.wm.open_mainfile(filepath=cached_blend)
         return
@@ -629,7 +633,7 @@ def render_contender_05():
     print("\n" + "=" * 72)
     print("[05-mini-macbook-pro] Loading scene & placing MediumRightHand...")
     print("=" * 72)
-    src_blend = "/Volumes/Tabletop/.tmp/uwu-terminal/blender-05/concept_05_mini_macbook_pro.blend"
+    src_blend = os.path.join(_OWO_TMP_ROOT, "blender-05/concept_05_mini_macbook_pro.blend")
     out_dir = os.path.join(REPO_ROOT, "docs/mockups/05-mini-macbook-pro")
     os.makedirs(out_dir, exist_ok=True)
 

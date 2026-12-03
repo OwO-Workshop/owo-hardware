@@ -25,6 +25,8 @@ Outputs:
 
 import math
 import os
+import tempfile
+from pathlib import Path
 import struct
 import zlib
 import bpy
@@ -35,11 +37,12 @@ import numpy as np
 # ---------------------------------------------------------------------------
 # Exclusive Output & Temp Paths
 # ---------------------------------------------------------------------------
-REPO_ROOT = "/Users/constdecimalserrno/Documents/Tabletop/Office/uwu-terminal"
+REPO_ROOT = str(Path(__file__).resolve().parents[3])
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", tempfile.gettempdir()), "owo-terminal")
 OUT_DIR = os.path.join(
     REPO_ROOT, "docs/feasibility/v07-low-profile-choc-slimbook"
 )
-TMP_DIR = "/Volumes/Tabletop/.tmp/uwu-terminal/feasibility-v07"
+TMP_DIR = os.path.join(_OWO_TMP_ROOT, "feasibility-v07")
 
 os.makedirs(OUT_DIR, exist_ok=True)
 os.makedirs(TMP_DIR, exist_ok=True)

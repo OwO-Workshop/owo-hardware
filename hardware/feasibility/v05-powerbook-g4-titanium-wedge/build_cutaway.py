@@ -14,6 +14,8 @@ Scale: 1 mm = 0.001 m (SI meters in Blender).
 
 import math
 import os
+import tempfile
+from pathlib import Path
 import struct
 import zlib
 import bpy
@@ -25,11 +27,12 @@ import numpy as np
 # ---------------------------------------------------------------------------
 # Exclusive Output & Temp Paths (Issue #14)
 # ---------------------------------------------------------------------------
-REPO_ROOT = "/Users/constdecimalserrno/Documents/Tabletop/Office/uwu-terminal"
+REPO_ROOT = str(Path(__file__).resolve().parents[3])
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", tempfile.gettempdir()), "owo-terminal")
 OUT_DIR = os.path.join(
     REPO_ROOT, "docs/feasibility/v05-powerbook-g4-titanium-wedge"
 )
-TMP_DIR = "/Volumes/Tabletop/.tmp/uwu-terminal/feasibility-v05"
+TMP_DIR = os.path.join(_OWO_TMP_ROOT, "feasibility-v05")
 
 os.makedirs(OUT_DIR, exist_ok=True)
 os.makedirs(TMP_DIR, exist_ok=True)

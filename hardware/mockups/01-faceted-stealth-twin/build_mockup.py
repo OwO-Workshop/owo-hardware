@@ -7,11 +7,13 @@ Usage:
 
 Outputs:
   - 4 studio renders (1280x720 PNG) in docs/mockups/01-faceted-stealth-twin/
-  - Programmatic 600x450 OLED texture + working .blend in /Volumes/Tabletop/.tmp/uwu-terminal/blender-01/
+  - Programmatic 600x450 OLED texture + working .blend in $OWO_TMP_DIR/owo-terminal/blender-01/
 """
 
 import math
 import os
+import tempfile
+from pathlib import Path
 import struct
 import zlib
 
@@ -22,9 +24,10 @@ from mathutils import Euler, Matrix, Vector
 # ---------------------------------------------------------------------------
 # Paths & Constants
 # ---------------------------------------------------------------------------
-REPO_ROOT = "/Users/constdecimalserrno/Documents/Tabletop/Office/uwu-terminal"
+REPO_ROOT = str(Path(__file__).resolve().parents[3])
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", tempfile.gettempdir()), "owo-terminal")
 RENDER_DIR = os.path.join(REPO_ROOT, "docs/mockups/01-faceted-stealth-twin")
-TMP_DIR = "/Volumes/Tabletop/.tmp/uwu-terminal/blender-01"
+TMP_DIR = os.path.join(_OWO_TMP_ROOT, "blender-01")
 
 os.makedirs(RENDER_DIR, exist_ok=True)
 os.makedirs(TMP_DIR, exist_ok=True)

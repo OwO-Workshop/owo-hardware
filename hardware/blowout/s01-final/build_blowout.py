@@ -62,6 +62,8 @@ Outputs (docs/blowout/s01-final/):
 
 import math
 import os
+import tempfile
+from pathlib import Path
 import struct
 import sys
 import zlib
@@ -72,9 +74,10 @@ from mathutils import Euler, Matrix, Vector
 
 MM = 0.001
 
-REPO_ROOT = "/Users/constdecimalserrno/Documents/Tabletop/Office/uwu-terminal"
+REPO_ROOT = str(Path(__file__).resolve().parents[3])
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", tempfile.gettempdir()), "owo-terminal")
 OUT_DIR = os.path.join(REPO_ROOT, "docs/blowout/s01-final")
-TMP_DIR = "/Volumes/Tabletop/.tmp/uwu-terminal/blowout-s01-final"
+TMP_DIR = os.path.join(_OWO_TMP_ROOT, "blowout-s01-final")
 
 # ---------------------------------------------------------------------------
 # Locked ADR-0010 Speakerless S1 + 2x1 OwO Pad Dimensional Datums (mm)

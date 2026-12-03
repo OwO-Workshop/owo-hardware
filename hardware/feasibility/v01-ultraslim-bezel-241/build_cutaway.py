@@ -25,7 +25,7 @@ Models EVERY real datasheet component at 1:1 millimeter accuracy inside v01's ex
 Also runs an exhaustive programmatic 3D BVHTree collision & clearance audit across:
   1. Unified Unibody (v01 exact 29.0 mm envelope vs. remediated pivot & +2.5 mm Z)
   2. Detachable OwO Pad (40 mm Pad + 48 mm Terminal w/ Mill-Max 829/399, 4x N52, RP2040, TPS2116, TS3USB221A, 3rd USB-C)
-and writes structured JSON results to /Volumes/Tabletop/.tmp/uwu-terminal/feasibility-v01/bvh_audit.json.
+and writes structured JSON results to $OWO_TMP_DIR/owo-terminal/feasibility-v01/bvh_audit.json.
 
 Outputs (1280x720 PNG):
   1. docs/feasibility/v01-ultraslim-bezel-241/01-xray-internals.png
@@ -37,6 +37,8 @@ Scale: 1 mm = 0.001 m (SI meters).
 import json
 import math
 import os
+import tempfile
+from pathlib import Path
 import struct
 import zlib
 import bpy
@@ -48,9 +50,10 @@ import numpy as np
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
-REPO_ROOT = "/Users/constdecimalserrno/Documents/Tabletop/Office/uwu-terminal"
+REPO_ROOT = str(Path(__file__).resolve().parents[3])
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", tempfile.gettempdir()), "owo-terminal")
 OUT_DIR = os.path.join(REPO_ROOT, "docs/feasibility/v01-ultraslim-bezel-241")
-TMP_DIR = "/Volumes/Tabletop/.tmp/uwu-terminal/feasibility-v01"
+TMP_DIR = os.path.join(_OWO_TMP_ROOT, "feasibility-v01")
 
 os.makedirs(OUT_DIR, exist_ok=True)
 os.makedirs(TMP_DIR, exist_ok=True)
