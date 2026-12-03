@@ -1,7 +1,7 @@
 # OwO Terminal S1-Audio (V3) — Component Manifest
 
 - **ADR:** `ADR-0011 + ADR-0012` (`78.0 × 67.0 × 50.0 mm`)
-- **Total Individual Named Objects:** `78` (`0` Fusion imports, `78` datasheet-exact procedural)
+- **Total Individual Named Objects:** `78` (`0` CAD imports, `78` datasheet-exact procedural)
 
 | # | RefDes | Blender Object Name | Verbose Name | BOM MPN | Value / Spec | Subsystem | Category | Source | Polygons |
 |---:|---|---|---|---|---|---|---|---|---:|

@@ -7,7 +7,7 @@ Diffuser Rim), ADR-0012 5-pin Magnetic Pogo Dock (Hall sensor & inverter removed
 laser-marked canonical schematic reference designators on every populated PCB part,
 zero bounding-box overlaps in both full_blowout and pcb_ic_blowout modes,
 components_manifest.json inspector schema, 1:1 .glb export parity,
-Fusion-to-Blender .obj override relocation, and error-path fail-fast handling.
+CAD-to-Blender .obj override relocation, and error-path fail-fast handling.
 
 Run headlessly inside Blender 5.2.1 LTS:
   /Applications/Blender.app/Contents/MacOS/Blender \

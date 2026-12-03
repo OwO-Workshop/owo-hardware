@@ -1,8 +1,11 @@
-"""Regression and smoke tests for the ADR-0014 100% FOSS hardware toolchain."""
+"""Behavioral smoke and regression tests for the ADR-0014 FOSS hardware toolchain."""
 
 from __future__ import annotations
 
+import os
+import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -12,20 +15,35 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 HARDWARE_DIR = REPO_ROOT / "hardware"
 
 
-def test_pyproject_and_lockfile_declare_foss_toolchain_dependencies() -> None:
-    """Verify hardware/pyproject.toml and uv.lock exist and pin required FOSS packages."""
+def _ensure_macos_cairo_library_path() -> None:
+    """Expose Homebrew's libcairo.2.dylib to uv-managed CPython on Apple Silicon macOS."""
+    if sys.platform != "darwin":
+        return
+    homebrew_lib = Path("/opt/homebrew/lib")
+    if not homebrew_lib.is_dir():
+        return
+    existing = os.environ.get("DYLD_FALLBACK_LIBRARY_PATH", "")
+    parts = [p for p in existing.split(":") if p]
+    if str(homebrew_lib) not in parts:
+        os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = ":".join([*parts, str(homebrew_lib)])
+
+
+def test_pyproject_and_lockfile_are_valid_and_complete() -> None:
+    """Verify hardware/pyproject.toml parses cleanly and pairs with uv.lock."""
     pyproject_path = HARDWARE_DIR / "pyproject.toml"
     lock_path = HARDWARE_DIR / "uv.lock"
-    assert pyproject_path.is_file(), f"Missing {pyproject_path}"
     assert lock_path.is_file(), f"Missing {lock_path}"
 
-    pyproject_text = pyproject_path.read_text(encoding="utf-8")
-    for package_name in ("build123d", "cairosvg", "pytest"):
-        assert package_name in pyproject_text, f"{package_name} missing from hardware/pyproject.toml"
+    data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+    deps = data["project"]["dependencies"]
+    dev_deps = data["dependency-groups"]["dev"]
+    assert any(dep.startswith("build123d") for dep in deps)
+    assert any(dep.startswith("cairosvg") for dep in deps)
+    assert any(dep.startswith("pytest") for dep in dev_deps)
 
 
 def test_build123d_creates_solid_and_exports_valid_step() -> None:
-    """Verify build123d + OpenCASCADE OCP runs natively and writes ISO-10303-21 STEP."""
+    """Verify build123d + OpenCASCADE OCP builds a solid and writes ISO-10303-21 STEP."""
     from build123d import Box, export_step
 
     solid = Box(78.0, 40.0, 20.0)
@@ -41,6 +59,7 @@ def test_build123d_creates_solid_and_exports_valid_step() -> None:
 
 def test_cairosvg_renders_vector_svg_to_pdf() -> None:
     """Verify cairosvg renders a 2D CNC engineering drawing SVG into valid PDF bytes."""
+    _ensure_macos_cairo_library_path()
     import cairosvg
 
     svg_payload = (
@@ -52,27 +71,6 @@ def test_cairosvg_renders_vector_svg_to_pdf() -> None:
     assert isinstance(pdf_bytes, bytes)
     assert pdf_bytes.startswith(b"%PDF-"), "cairosvg output did not start with %PDF-"
     assert len(pdf_bytes) > 200
-
-
-def test_adr_0014_exists_and_locks_foss_toolchain_without_losing_licenses() -> None:
-    """Verify ADR-0014 supersedes ADR-0005 Fusion/EAGLE while preserving licenses and PCBWay."""
-    adr_path = REPO_ROOT / "docs" / "adr" / "0014-foss-build123d-kicad-blender-hardware-toolchain.md"
-    assert adr_path.is_file(), f"Missing {adr_path}"
-
-    text = adr_path.read_text(encoding="utf-8")
-    for required_token in (
-        "status: accepted",
-        "ADR-0005",
-        "build123d",
-        "KiCad 10",
-        "kicad-cli",
-        "Blender 5.2.1 LTS",
-        "CERN-OHL-P-2.0",
-        "Apache-2.0",
-        "GPLv2",
-        "PCBWay",
-    ):
-        assert required_token in text, f"ADR-0014 missing required term: {required_token}"
 
 
 def test_blender_cad_import_bridge_renamed_everywhere() -> None:

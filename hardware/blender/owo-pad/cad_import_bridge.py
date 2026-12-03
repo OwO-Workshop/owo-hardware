@@ -23,6 +23,7 @@ from pad_datums import finalize_cad_shading, get_owo_temp_dir
 
 DEFAULT_EXPORTS_DIR = Path(__file__).resolve().parents[2] / "mcad" / "exports"
 SUPPORTED_EXTENSIONS = (".glb", ".gltf", ".obj", ".stl")
+STEP_CONVERSION_TIMEOUT_SECONDS = 120
 
 # Optional CAD naming aliases from docs/mfg-prep/08-blender-cad-verification-bridge.md §3.1
 CAD_COMPONENT_ALIASES = {
@@ -80,12 +81,16 @@ def _convert_step_to_glb(step_path, scratch_dir):
         "scene.apply_scale(0.001); "
         "scene.export(sys.argv[2])"
     )
-    proc = subprocess.run(
-        [uv_bin, "run", "--with", "cascadio", "--with", "trimesh", "python", "-c", inline_script, str(step_path), str(glb_out)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(
+            [uv_bin, "run", "--with", "cascadio", "--with", "trimesh", "python", "-c", inline_script, str(step_path), str(glb_out)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=STEP_CONVERSION_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(f"STEP -> GLB conversion failed for {step_path.name}: {exc}") from exc
     if proc.returncode != 0 or not glb_out.exists():
         raise RuntimeError(f"STEP -> GLB conversion failed for {step_path.name}: {proc.stderr.strip()}")
     return glb_out

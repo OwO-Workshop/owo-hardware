@@ -6,7 +6,7 @@
 - **Target Fabricator:** PCBWay Turnkey 3-Axis CNC (`6061-T6` Aluminum, `C36000` Brass, Smoky `PC`) + MJF `HP PA12` Early Fit Prototypes + Sheet Laser (`1018` Steel) + FR-4 PCB Fab
 - **Audience:** Mechanical Engineering (ME) peer review & `build123d` execution for Issues **`#8`** (Terminal Enclosure CAD) and **`#11`** (`OwO Pad` CAD)
 
-> **Scope Delta vs. Legacy `cnc-mjf-specs.md`:** Per `ADR-0010`, all v1 speaker, passive radiator, sealed acoustic bulkhead, EPDM O-ring gland, and rear acoustic grille features are **eliminated**. Both CNC housings are open single-cavity 3-axis parts (`9.5 / 10` PCBWay CNC score, `~6–8 min/unit` zero-solder build).
+> **Historical Derivation Note (`ADR-0010` → `ADR-0011` / `ADR-0012` / `ADR-0014`):** Sections 1.4–3.3 preserve the original `ADR-0010` tolerance-stackup derivation math verbatim as engineering reference. Active v1 production dimensions (`78.0 × 67.0 × 50.0 mm` Terminal V3 with rear micro-dot speaker grille + factory-sealed `Same Sky CES-693118-34L200`, zero DIY acoustic chamber, zero O-rings, `Ø8.0 × 3.0 mm` captive N52 magnets behind `0.50 mm` Al skin + bolted `1018` steel keeper, `X = -27.5 mm` Pad USB-C, co-leveled `Z = 7.30–8.90 mm` Black & Gold PCBs, and 5-pin resistive `POGO_DOCK_ID` at `Z_pogo = 10.17 mm` contact centerline / `11.44 mm` insulator top with zero Hall sensor) are governed by [`ADR-0011`](../adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md), [`ADR-0012`](../adr/0012-5pin-resistive-pogo-dock-id.md), and [`ADR-0014`](../adr/0014-foss-build123d-kicad-blender-hardware-toolchain.md).
 
 ---
 
@@ -59,8 +59,8 @@ hardware/mcad/
 | **(6)** | `OWO-PAD-DIF-001` | `OwO Pad` Coplanar Diffuser Rim | Smoky-Grey `PC`, Fine-Frosted Matte (`#220`) | 3-Axis CNC | `76.8 × 38.8 × 2.2` (`Z=4.5–6.7`) |
 | **(7a/b)** | `OWO-S1/PAD-MAG-001` | `2×` Steel Magnet Backing Plates (U-Shunt) | `1.0 mm` `SPCC` / `AISI 1018` Steel, Bright Nickel/Zinc | Fiber Laser | `41.0 × 7.5 × 1.0` (center pogo relief) |
 | **(8)** | `OWO-PAD-PLT-001` | `OwO Pad` Switch Plate (Rear-Cleared) | `1.5 mm` Matte-Black FR-4, ENIG Perimeter Accents | PCB Fab | `71.6 × 24.4 × 1.5` (`Z=11.9–13.4`) |
-| **(9a)** | `OWO-S1-PCB-001` | Terminal Single Motherboard (Linked ECAD) | `1.6 mm` 4-Layer FR-4, Emerald Matte + ENIG | PCBWay SMT | `70.0 × 48.0 × 1.6` (`Z=7.3–8.9`) |
-| **(9b)** | `OWO-PAD-PCB-001` | `OwO Pad` Hot-Swap PCB (Linked ECAD) | `1.6 mm` 4-Layer FR-4, Emerald Matte + ENIG | PCBWay SMT | `72.0 × 34.5 × 1.6` (`Z=6.8–8.4`) |
+| **(9a)** | `OWO-S1-PCB-001` | Terminal Single Motherboard (Linked ECAD) | `1.6 mm` 4-Layer FR-4, Matte Black LPI + ENIG `2U"` | PCBWay SMT | `70.0 × 48.0 × 1.6` (`Z=7.3–8.9`) |
+| **(9b)** | `OWO-PAD-PCB-001` | `OwO Pad` Hot-Swap PCB (Linked ECAD) | `1.6 mm` 4-Layer FR-4, Matte Black LPI + ENIG `2U"` | PCBWay SMT | `72.0 × 34.5 × 1.6` (`Z=7.3–8.9`) |
 
 ### 1.4 Master Parametric Table (`build123d` Spec Constants)
 
@@ -334,7 +334,7 @@ Generate one automated vector 2D PDF per CNC part using **`build123d` orthograph
   - `Pad`: `4× M2.0×0.4-6H ↧5.0 / Ø1.60 ↧7.0`.
   - Explicit note: **"Mask/plug all tapped holes prior to anodizing OR chase post-anodize to pass metric 6H Go/No-Go gauge."**
 - [ ] **Cosmetic & Anodize Rack Note:** Cross-hatch all exterior faces `CLASS-A COSMETIC: #120 GLASS BEAD BLAST + TYPE II MATTE BLACK ANODIZE. ZERO TOOL MARKS.` Call out **`RACK EXCLUSIVELY INSIDE INTERNAL BLIND THREADED BOSSES`**.
-- [ ] **Explicit Exclusion Note:** *"Per `ADR-0010`: NO acoustic chamber, NO O-ring groove, NO rear speaker grille."*
+- [ ] **Explicit Exclusion Note:** *"Per `ADR-0011`: NO DIY sealed acoustic chamber, NO shell O-ring groove (factory-sealed rear `Same Sky CES-693118-34L200` seats via `1.0 mm` Poron/EPDM gasket behind the rear micro-dot grille)."*
 
 #### Folder `03-cnc-weighted-base/` (`OWO-S1-BAS-001.pdf` & `OWO-PAD-BAS-001.pdf`)
 - [ ] **Datums:** `Datum A` = Top diffuser-seating ledge (`Z = 4.50 mm`, flatness **`0.025 mm`**); `Datum B` = Dock edge (`Y = 0.00 mm`).
