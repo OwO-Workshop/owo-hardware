@@ -699,8 +699,10 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
     def test_14_fusion_exports_present_and_exact_bom_parity(self) -> None:
         """Verify live Fusion native archives, 4-sheet PDF, exact BOM CSV parity, and SHA-256 sign-off."""
         output_dir = SCHEMATIC_PATH.parent
-        # Unplaced 2-layer .brd XML stub belongs to #25/#7, not schematic-only #23.
-        self.assertFalse((output_dir / "OwO-Terminal-S1-Audio-V3.brd").exists())
+        # Issue #7 delivers the placed & routed 4-layer board (not an unplaced 2-layer stub).
+        brd_path = output_dir / "OwO-Terminal-S1-Audio-V3.brd"
+        self.assertTrue(brd_path.exists(), f"Missing routed 4-layer board: {brd_path}")
+        self.assertIn('(1+2*15+16)', brd_path.read_text(encoding="utf-8"))
 
         for extension in ("fsch", "fbrd", "fprj"):
             archive_path = output_dir / f"OwO-Terminal-S1-Audio-V3.{extension}"

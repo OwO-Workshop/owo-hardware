@@ -15,5 +15,19 @@
   "erc_code_104_warnings": 99,
   "review_errors": 0,
   "review_warnings": 5,
-  "review_info": 2
+  "review_info": 2,
+  "pcb_issue": 7,
+  "board_sha256": "2c07740b969b30930c26ba175de467c8395ceac905d81cf1c152ffd8054f3830",
+  "fbrd_sha256": "880667e3c53219fa3e598439893c8bbea2174f97619ac7def00ad7a38f80b0c2",
+  "fprj_sha256": "b43737b0134082bb9ef84caef912de6ffab1d65cf2f4e7708e9f1b285f77442f",
+  "fsch_sha256": "9d0ac938399c6dbd871b9c0a11208c32f0898ffb16d7b7993e6769a6982476a6",
+  "pcb_pdf_sha256": "8f67e2cec41e377dec9408601c25a2e9ab27d943f3052e7e5f2da6064e13fcd7",
+  "pcb_drc_real_errors": 0,
+  "pcb_drc_usb4105_outline_notes": 8,
+  "pcb_airwires": 0,
+  "pcb_segments": 3401,
+  "pcb_vias": 530,
+  "pcb_routed_length_mm": 2797.8,
+  "pcb_layer_setup": "(1+2*15+16)",
+  "gate1_issue_22_hold": true
 }
