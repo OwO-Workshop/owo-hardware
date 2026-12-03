@@ -212,6 +212,10 @@ enum Tests {
         expect("owo-mux focus result true", parseOwoMuxFocusResult(Data(#"{"jsonrpc":"2.0","id":1,"result":{"focused":true}}"#.utf8)), true)
         expect("owo-mux focus result false", parseOwoMuxFocusResult(Data(#"{"jsonrpc":"2.0","id":1,"result":{"focused":false}}"#.utf8)), false)
         expect("owo-mux focus result malformed", parseOwoMuxFocusResult(Data("bad".utf8)), false)
+        expect("owo-mux generic result accepts valid cycle_session reply",
+               parseOwoMuxResult(Data(#"{"jsonrpc":"2.0","id":1,"result":{"focused":true,"direction":"next"}}"#.utf8)) != nil, true)
+        expect("owo-mux generic result rejects JSON-RPC error reply",
+               parseOwoMuxResult(Data(#"{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"no sessions open to cycle"}}"#.utf8)) == nil, true)
 
         // Hop: OwO Mux-first routing and fallback to iTerm2 / Ghostty
         let iterm = "com.googlecode.iterm2", ghostty = "com.mitchellh.ghostty", safari = "com.apple.Safari"

@@ -106,6 +106,6 @@ jobs:
 
       - name: Verify legacy reference, zero-network, and privacy gates
         run: |
-          ! grep -rnE "3-key Claude|3KeyClaude|dev\.constdecimalserrno\.uwu|new-claude-session" host/helper-macos/src/ host/helper-macos/Info.plist host/helper-macos/actions.json | grep -v -E "migrate|legacy|retire"
+          ! grep -rnE "3-key Claude|3KeyClaude|dev\.constdecimalserrno\.uwu|new-claude-session" host/helper-macos/src/ host/helper-macos/Info.plist host/helper-macos/actions.json host/helper-macos/examples/ | grep -v -E "migrate|legacy|retire"
           ! grep -rnE "URLSession|NSURLConnection|CFNetwork|import Network|AF_INET|AF_INET6|curl |wget " host/helper-macos/src/ host/helper-macos/install.sh host/helper-macos/examples/
-          ! grep -rnE "/Users/[^/]+|100\.(6[4-9]|[7-9][0-9]|1[0-1][0-9]|12[0-7])\." host/helper-macos/ docs/adr/0013-owo-helper-macos-companion.md
+          ! grep -rnE "/Users/[^/]+|100\.(6[4-9]|[7-9][0-9]|1[0-1][0-9]|12[0-7])\." host/helper-macos/ docs/adr/0013-owo-helper-macos-companion.md README.md

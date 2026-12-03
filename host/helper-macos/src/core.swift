@@ -137,15 +137,23 @@ func migrateLegacyActionsText(_ text: String) -> String {
     return changed ? json(updated) : text
 }
 
-/// Parses a JSON-RPC 2.0 `list_sessions` reply from OwO Mux `control.sock`.
-/// Returns `live: true` only when OwO Mux responded validly and has at least one open session to hop across.
-func parseOwoMuxSessionsResponse(_ data: Data, expectedId: Int = 1) -> (live: Bool, hasAttention: Bool) {
-    guard !data.isEmpty, data.count <= maxOwoMuxResponseBytes else { return (false, false) }
+/// Extracts a validated JSON-RPC 2.0 `result` object from an OwO Mux `control.sock` response.
+func parseOwoMuxResult(_ data: Data, expectedId: Int = 1) -> [String: Any]? {
+    guard !data.isEmpty, data.count <= maxOwoMuxResponseBytes else { return nil }
     guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
           root["jsonrpc"] as? String == "2.0",
           root["error"] == nil,
           let id = root["id"] as? Int, id == expectedId,
-          let result = root["result"] as? [String: Any],
+          let result = root["result"] as? [String: Any] else {
+        return nil
+    }
+    return result
+}
+
+/// Parses a JSON-RPC 2.0 `list_sessions` reply from OwO Mux `control.sock`.
+/// Returns `live: true` only when OwO Mux responded validly and has at least one open session to hop across.
+func parseOwoMuxSessionsResponse(_ data: Data, expectedId: Int = 1) -> (live: Bool, hasAttention: Bool) {
+    guard let result = parseOwoMuxResult(data, expectedId: expectedId),
           let sessions = result["sessions"] as? [[String: Any]],
           !sessions.isEmpty else {
         return (false, false)
@@ -156,12 +164,7 @@ func parseOwoMuxSessionsResponse(_ data: Data, expectedId: Int = 1) -> (live: Bo
 
 /// Parses a JSON-RPC 2.0 `focus_next_attention` reply from OwO Mux `control.sock`.
 func parseOwoMuxFocusResult(_ data: Data, expectedId: Int = 1) -> Bool {
-    guard !data.isEmpty, data.count <= maxOwoMuxResponseBytes else { return false }
-    guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-          root["jsonrpc"] as? String == "2.0",
-          root["error"] == nil,
-          let id = root["id"] as? Int, id == expectedId,
-          let result = root["result"] as? [String: Any],
+    guard let result = parseOwoMuxResult(data, expectedId: expectedId),
           let focused = result["focused"] as? Bool else {
         return false
     }

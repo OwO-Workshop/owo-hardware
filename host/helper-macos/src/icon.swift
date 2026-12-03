@@ -1,12 +1,14 @@
 // Generates OwO Helper's vector .icns iconset and .dmg background using OwO Line design tokens.
-// Usage: swift src/icon.swift <out-dir> [logo.png]
+// Usage: swift src/icon.swift <out-dir>
 import AppKit
 
-// Brand Kit tokens (tokens/tokens.json)
+// Brand Kit palette
 let anodizedBlack = CGColor(srgbRed: 16.0 / 255.0, green: 17.0 / 255.0, blue: 19.0 / 255.0, alpha: 1) // #101113
 let satinBrass = CGColor(srgbRed: 200.0 / 255.0, green: 168.0 / 255.0, blue: 107.0 / 255.0, alpha: 1) // #C8A86B
 let keycapGray = CGColor(srgbRed: 148.0 / 255.0, green: 148.0 / 255.0, blue: 148.0 / 255.0, alpha: 1) // #949494
 let keycapSkirt = CGColor(srgbRed: 94.0 / 255.0, green: 94.0 / 255.0, blue: 94.0 / 255.0, alpha: 1) // #5E5E5E
+let warmInk = CGColor(srgbRed: 236.0 / 255.0, green: 234.0 / 255.0, blue: 228.0 / 255.0, alpha: 1) // #ECEAE4
+let mutedInk = CGColor(srgbRed: 140.0 / 255.0, green: 143.0 / 255.0, blue: 150.0 / 255.0, alpha: 1) // #8C8F96
 
 enum IconError: Error, CustomStringConvertible {
     case colorSpaceUnavailable
@@ -231,8 +233,8 @@ func background(_ scale: CGFloat) throws -> Data {
         line.draw(at: CGPoint(x: 320 - line.size().width / 2, y: y))
     }
     say("talk. hop. confirm.", 44, 13, .semibold, satinBrass)
-    say("drag OwO Helper into Applications - then open it from there", 300, 15, .medium, keycapGray)
-    say("blocked the first time? System Settings > Privacy & Security > Open Anyway", 330, 11, .regular, keycapSkirt)
+    say("drag OwO Helper into Applications - then open it from there", 300, 15, .medium, warmInk)
+    say("blocked the first time? System Settings > Privacy & Security > Open Anyway", 330, 11, .regular, mutedInk)
 
     guard let cgImage = ctx.makeImage() else {
         throw IconError.imageEncodingFailed
@@ -248,7 +250,7 @@ func background(_ scale: CGFloat) throws -> Data {
 do {
     let args = CommandLine.arguments
     guard args.count > 1 else {
-        fputs("usage: swift src/icon.swift <out-dir> [logo.png]\n", stderr)
+        fputs("usage: swift src/icon.swift <out-dir>\n", stderr)
         exit(1)
     }
     let outDir = URL(fileURLWithPath: args[1])
@@ -257,9 +259,6 @@ do {
     for pt in [16, 32, 128, 256, 512] {
         try render(pt).write(to: iconset.appendingPathComponent("icon_\(pt)x\(pt).png"))
         try render(pt * 2).write(to: iconset.appendingPathComponent("icon_\(pt)x\(pt)@2x.png"))
-    }
-    if args.count > 2 {
-        try render(512).write(to: URL(fileURLWithPath: args[2]))
     }
     try background(1).write(to: outDir.appendingPathComponent("background.png"))
     try background(2).write(to: outDir.appendingPathComponent("background@2x.png"))

@@ -8,17 +8,27 @@ import ServiceManagement
 let owoFolder = NSString(string: "~/.config/owo").expandingTildeInPath
 let legacyUwuFolder = NSString(string: "~/.config/uwu").expandingTildeInPath
 let actionsFile = owoFolder + "/actions.json"
-let legacyBundleID = "dev.constdecimalserrno.uwu" // legacy bundle id retired on startup
+let legacyBundleID = "dev.constdecimalserrno.uwu"
 let owoMuxSocketPath = NSString(string: "~/Library/Application Support/owo-mux/control.sock").expandingTildeInPath
 let owoHotKeySignature: OSType = 0x6F77_6F21 // "owo!"
 let owoMuxTimeoutMs: Int32 = 500
 let maxActionsFileBytes = 1_048_576
-let maxUnixSocketPathBytes = 103
+
+// Prevent broken local Unix sockets from terminating the process with SIGPIPE.
+_ = signal(SIGPIPE, SIG_IGN)
 
 func log(_ line: String) { NSLog("owo-helper: %@", line) }
 
+/// Typed result for reading a bounded user config file so missing files and unreadable/rejected files stay distinct.
+enum ActionsFileRead: Equatable {
+    case missing
+    case loaded(String)
+    case unusable(String)
+}
+
 enum LocalFileError: Error, LocalizedError {
     case symlinkNotAllowed(String)
+    case permissionFailed(String)
     case tempFileCreationFailed(String)
     case writeFailed(String)
     case renameFailed(String)
@@ -26,6 +36,7 @@ enum LocalFileError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .symlinkNotAllowed(let path): return "refusing symlink at \(path)"
+        case .permissionFailed(let path): return "failed to set 0700 permissions on \(path)"
         case .tempFileCreationFailed(let path): return "failed to create temp file in \(path)"
         case .writeFailed(let path): return "failed to write \(path)"
         case .renameFailed(let path): return "failed to atomically replace \(path)"
@@ -40,6 +51,31 @@ func isSymlink(_ path: String) -> Bool {
     return (st.st_mode & S_IFMT) == S_IFLNK
 }
 
+/// Reads a bounded regular non-symlink UTF-8 file using a single `lstat` check.
+func readBoundedFile(at path: String = actionsFile, displayPath: String = actionsDisplayPath) -> ActionsFileRead {
+    var st = stat()
+    if lstat(path, &st) != 0 {
+        if errno == ENOENT { return .missing }
+        return .unusable("couldn't inspect \(displayPath)")
+    }
+    let fileType = st.st_mode & S_IFMT
+    if fileType == S_IFLNK {
+        log("refusing symlink at \(displayPath)")
+        return .unusable("refusing symlink at \(displayPath)")
+    }
+    guard fileType == S_IFREG else {
+        return .unusable("\(displayPath) is not a regular file")
+    }
+    guard st.st_size >= 0, Int(st.st_size) <= maxActionsFileBytes else {
+        return .unusable("\(displayPath) exceeds the 1 MiB safety limit")
+    }
+    do {
+        return .loaded(try String(contentsOfFile: path, encoding: .utf8))
+    } catch {
+        return .unusable("couldn't read \(displayPath): \(error.localizedDescription)")
+    }
+}
+
 /// Ensures `path` exists as a real non-symlink directory with strict `0700` permissions.
 func ensurePrivateDirectory(_ path: String) throws {
     if isSymlink(path) { throw LocalFileError.symlinkNotAllowed(path) }
@@ -48,7 +84,7 @@ func ensurePrivateDirectory(_ path: String) throws {
         withIntermediateDirectories: true,
         attributes: [.posixPermissions: 0o700]
     )
-    _ = chmod(path, 0o700)
+    guard chmod(path, 0o700) == 0 else { throw LocalFileError.permissionFailed(path) }
 }
 
 /// Atomically writes `content` to `path` at mode `0600` inside `owoFolder`, refusing symlinks.
@@ -69,9 +105,10 @@ func writePrivateFile(_ content: String, to path: String) throws {
         return String(cString: base)
     }
     var closed = false
+    var renamed = false
     defer {
         if !closed { _ = close(fd) }
-        if !tempPath.isEmpty { _ = unlink(tempPath) }
+        if !renamed, !tempPath.isEmpty { _ = unlink(tempPath) }
     }
 
     guard fchmod(fd, 0o600) == 0 else { throw LocalFileError.writeFailed(path) }
@@ -82,8 +119,8 @@ func writePrivateFile(_ content: String, to path: String) throws {
             guard let ptr = raw.baseAddress else { return -1 }
             return Darwin.write(fd, ptr.advanced(by: written), bytes.count - written)
         }
-        if rc < 0 {
-            if errno == EINTR { continue }
+        if rc <= 0 {
+            if rc < 0 && errno == EINTR { continue }
             throw LocalFileError.writeFailed(path)
         }
         written += rc
@@ -93,26 +130,27 @@ func writePrivateFile(_ content: String, to path: String) throws {
     closed = true
 
     guard rename(tempPath, path) == 0 else { throw LocalFileError.renameFailed(path) }
+    renamed = true
 }
 
 /// Non-destructively migrates `~/.config/uwu/actions.json` (and custom `scripts/`) to `~/.config/owo/` on first launch.
 func migrateLegacyConfigIfNeeded() {
     let fm = FileManager.default
-    guard !fm.fileExists(atPath: actionsFile) else { return }
+    guard !fm.fileExists(atPath: actionsFile), !isSymlink(actionsFile), !isSymlink(legacyUwuFolder) else { return }
     let legacyActions = legacyUwuFolder + "/actions.json"
-    guard !isSymlink(legacyUwuFolder), !isSymlink(legacyActions), fm.fileExists(atPath: legacyActions) else { return }
 
-    var st = stat()
-    guard lstat(legacyActions, &st) == 0,
-          (st.st_mode & S_IFMT) == S_IFREG,
-          st.st_size >= 0,
-          Int(st.st_size) <= maxActionsFileBytes else {
-        log("skipped migrating legacy actions.json (not a bounded regular file)")
+    let raw: String
+    switch readBoundedFile(at: legacyActions, displayPath: "~/.config/uwu/actions.json") {
+    case .missing:
         return
+    case .unusable(let reason):
+        log("skipped migrating legacy config: \(reason)")
+        return
+    case .loaded(let content):
+        raw = content
     }
 
     do {
-        let raw = try String(contentsOfFile: legacyActions, encoding: .utf8)
         let migrated = migrateLegacyActionsText(raw)
         try writePrivateFile(migrated, to: actionsFile)
         log("migrated ~/.config/uwu/actions.json to ~/.config/owo/actions.json (0600)")
@@ -121,10 +159,12 @@ func migrateLegacyConfigIfNeeded() {
         let newScripts = owoFolder + "/scripts"
         var isDir: ObjCBool = false
         if !fm.fileExists(atPath: newScripts),
+           !isSymlink(newScripts),
            !isSymlink(legacyScripts),
            fm.fileExists(atPath: legacyScripts, isDirectory: &isDir),
            isDir.boolValue {
             try fm.copyItem(atPath: legacyScripts, toPath: newScripts)
+            _ = chmod(newScripts, 0o700)
             log("copied legacy custom scripts to ~/.config/owo/scripts")
         }
     } catch {
@@ -143,6 +183,10 @@ func retireLegacyHelperInstances() {
     let deadline = Date().addingTimeInterval(0.3)
     while Date() < deadline && legacyApps.contains(where: { !$0.isTerminated }) {
         Thread.sleep(forTimeInterval: 0.02)
+    }
+    for app in legacyApps where !app.isTerminated {
+        log("force-terminating unresponsive legacy \(legacyBundleID) instance (pid \(app.processIdentifier))")
+        app.forceTerminate()
     }
 }
 
@@ -204,7 +248,8 @@ let keys: [(code: Int, key: Key)] = [
 
 /// Verifies `path` is a non-symlink Unix domain socket owned by the current UID in a non-group/world-writable owned directory.
 func isSafeLocalSocket(_ path: String) -> Bool {
-    guard path.utf8.count <= maxUnixSocketPathBytes else { return false }
+    let sunPathCapacity = MemoryLayout.size(ofValue: sockaddr_un().sun_path)
+    guard path.utf8.count < sunPathCapacity else { return false }
     let parent = (path as NSString).deletingLastPathComponent
     var parentStat = stat()
     guard lstat(parent, &parentStat) == 0,
@@ -232,11 +277,11 @@ func remainingMs(until deadline: DispatchTime) -> Int32 {
 }
 
 func waitSocket(_ fd: Int32, events: Int16, until deadline: DispatchTime) -> Bool {
-    let timeout = remainingMs(until: deadline)
-    guard timeout > 0 else { return false }
     var pfd = pollfd(fd: fd, events: events, revents: 0)
     while true {
-        let rc = Darwin.poll(&pfd, 1, remainingMs(until: deadline))
+        let timeout = remainingMs(until: deadline)
+        guard timeout > 0 else { return false }
+        let rc = Darwin.poll(&pfd, 1, timeout)
         if rc > 0 { return (pfd.revents & (events | Int16(POLLHUP))) != 0 && (pfd.revents & Int16(POLLERR | POLLNVAL)) == 0 }
         if rc < 0 && errno == EINTR { continue }
         return false
@@ -244,11 +289,14 @@ func waitSocket(_ fd: Int32, events: Int16, until deadline: DispatchTime) -> Boo
 }
 
 /// Sends one newline-delimited JSON-RPC 2.0 request to OwO Mux's local `control.sock` within a strict total timeout.
-func owoMuxRequest(_ jsonLine: String, timeoutMs: Int32 = owoMuxTimeoutMs) -> Data? {
+func owoMuxRequest(_ jsonLine: String) -> Data? {
     guard isSafeLocalSocket(owoMuxSocketPath) else { return nil }
     let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
     guard fd >= 0 else { return nil }
     defer { _ = Darwin.close(fd) }
+
+    var noSigPipe: Int32 = 1
+    _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
 
     let flags = fcntl(fd, F_GETFL, 0)
     guard flags >= 0, fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0 else { return nil }
@@ -264,7 +312,7 @@ func owoMuxRequest(_ jsonLine: String, timeoutMs: Int32 = owoMuxTimeoutMs) -> Da
         }
     }
 
-    let deadline = DispatchTime.now() + .milliseconds(Int(timeoutMs))
+    let deadline = DispatchTime.now() + .milliseconds(Int(owoMuxTimeoutMs))
     let connectRC = withUnsafePointer(to: &addr) { ptr in
         ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
             Darwin.connect(fd, sockPtr, socklen_t(MemoryLayout<sockaddr_un>.size))
@@ -331,17 +379,25 @@ func probeOwoMux() -> (live: Bool, hasAttention: Bool) {
 
 func dispatchOwoMuxNextAttention() {
     let req = #"{"jsonrpc":"2.0","id":1,"method":"ctl/call","params":{"name":"focus_next_attention","arguments":{}}}"#
-    if let reply = owoMuxRequest(req), parseOwoMuxFocusResult(reply, expectedId: 1) {
+    guard let reply = owoMuxRequest(req) else {
+        log("owo-mux focus_next_attention request did not complete")
         return
     }
-    // If attention cleared between probe and dispatch, cycle to the next OwO Mux session cleanly.
+    if parseOwoMuxFocusResult(reply, expectedId: 1) {
+        return
+    }
+    // Attention cleared between probe and dispatch; cycle to the next OwO Mux session.
     dispatchOwoMuxCycleNext()
 }
 
 func dispatchOwoMuxCycleNext() {
     let req = #"{"jsonrpc":"2.0","id":1,"method":"ctl/call","params":{"name":"cycle_session","arguments":{"direction":"next"}}}"#
-    if owoMuxRequest(req) == nil {
+    guard let reply = owoMuxRequest(req) else {
         log("owo-mux cycle_session request did not complete")
+        return
+    }
+    if parseOwoMuxResult(reply, expectedId: 1) == nil {
+        log("owo-mux cycle_session returned an error response")
     }
 }
 
@@ -426,8 +482,14 @@ NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActiva
 func pressed(_ key: Key) {
     if Setup.shared.isOpen { return Setup.shared.saw(key.description) }
     if key != .cycle {
-        let text = readBoundedActionsFile()
-        return act(decide(key, actionWorld(text)), key)
+        switch readBoundedFile() {
+        case .loaded(let text):
+            return act(decide(key, actionWorld(text)), key)
+        case .missing:
+            return act(decide(key, actionWorld(nil)), key)
+        case .unusable(let reason):
+            return act(.nothing(reason), key)
+        }
     }
 
     var world = World()
@@ -445,21 +507,6 @@ func pressed(_ key: Key) {
         }
     }
     act(decide(key, world), key)
-}
-
-func readBoundedActionsFile() -> String? {
-    guard !isSymlink(actionsFile) else {
-        log("refusing symlink at \(actionsDisplayPath)")
-        return nil
-    }
-    var st = stat()
-    guard lstat(actionsFile, &st) == 0,
-          (st.st_mode & S_IFMT) == S_IFREG,
-          st.st_size >= 0,
-          Int(st.st_size) <= maxActionsFileBytes else {
-        return nil
-    }
-    return try? String(contentsOfFile: actionsFile, encoding: .utf8)
 }
 
 func actionWorld(_ actions: String?) -> World {

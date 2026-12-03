@@ -15,12 +15,12 @@ final class MenuBar: NSObject, ObservableObject, NSWindowDelegate {
     @Published var note = ""
     @Published var trusted = AXIsProcessTrusted()
     @Published var counting: (row: Int, left: Int)?
-    private var text: String?
+    private var fileState: ActionsFileRead = .missing
     private var item: NSStatusItem?
     private var window: NSWindow?
 
     var dirty: Bool { saved != nil && rows != saved }
-    var canSave: Bool { saved != nil && (dirty || text == nil) }
+    var canSave: Bool { saved != nil && (dirty || fileState == .missing) }
 
     func menuBar() {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -69,22 +69,34 @@ final class MenuBar: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func load() {
-        text = readBoundedActionsFile()
-        saved = entries(text)
-        rows = saved ?? []
-        note = text == nil ? "no actions.json yet, Save creates one at ~/.config/owo/actions.json" : ""
+        let state = readBoundedFile()
+        fileState = state
+        switch state {
+        case .missing:
+            saved = entries(nil)
+            rows = saved ?? []
+            note = "no actions.json yet, Save creates one at ~/.config/owo/actions.json"
+        case .loaded(let content):
+            saved = entries(content)
+            rows = saved ?? []
+            note = saved == nil ? "actions.json isn't a JSON list" : ""
+        case .unusable(let reason):
+            saved = nil
+            rows = []
+            note = reason
+        }
     }
 
     func save() {
         guard saved != nil else { return }
-        guard readBoundedActionsFile() == text else {
+        guard readBoundedFile() == fileState else {
             note = "actions.json changed since I read it; Revert loads the file on disk"
             return
         }
         let newText = json(rows)
         do {
             try writePrivateFile(newText, to: actionsFile)
-            text = newText
+            fileState = .loaded(newText)
             saved = rows
             note = "saved, hotkeys use it immediately"
             log("saved actions.json from the OwO Helper window")
@@ -158,7 +170,7 @@ final class MenuBar: NSObject, ObservableObject, NSWindowDelegate {
 
     func windowDidBecomeKey(_ n: Notification) {
         trusted = AXIsProcessTrusted()
-        if !dirty, readBoundedActionsFile() != text { load() }
+        if !dirty, readBoundedFile() != fileState { load() }
     }
 
     func windowWillReturnFieldEditor(_ sender: NSWindow, to client: Any?) -> Any? { editor }
@@ -238,7 +250,7 @@ struct MenuBarWindow: View {
                         .fill(anodizedSurface)
                         .overlay(
                             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .strokeBorder(brassAccent.opacity(0.45), lineWidth: 1)
+                                .strokeBorder(brassAccent.opacity(0.34), lineWidth: 1)
                         )
                 )
                 HStack(alignment: .top, spacing: 10) {
@@ -287,7 +299,9 @@ struct MenuBarWindow: View {
                 Text("F16, F17, F18 — left to right").foregroundStyle(.secondary)
             }
             if bar.saved == nil {
-                Text("Your ~/.config/owo/actions.json isn't a JSON list, so OwO Helper won't overwrite it. Fix the typo by hand, then come back.")
+                Text(bar.note.isEmpty
+                    ? "Your ~/.config/owo/actions.json isn't a JSON list, so OwO Helper won't overwrite it. Fix it by hand, then come back."
+                    : "\(bar.note). OwO Helper won't overwrite it — fix it by hand, then come back.")
                 Button("Open actions.json") { bar.openActions() }
             } else {
                 ForEach(0..<3, id: \.self) { row($0) }

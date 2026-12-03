@@ -15,7 +15,6 @@ cd -- "$SCRIPT_DIR"
 ID="dev.constdecimalserrno.owo-helper"
 LEGACY_ID="dev.constdecimalserrno.uwu"
 NAME="OwO Helper"
-SHORT="OwO Helper"
 EXE="OwOHelper"
 
 # Build outside the git checkout so iCloud/sync extended attributes never break codesign.
@@ -27,6 +26,12 @@ DMG="$BUILD/$EXE.dmg"
 APP="$HOME/Applications/$NAME.app"
 DMG_APP="/Applications/$NAME.app"
 ACTIONS="$HOME/.config/owo/actions.json"
+
+# Script-global cleanup targets (bash 3.2 EXIT traps cannot read function-local variables under set -u).
+CLEANUP_TEST_DIR=""
+CLEANUP_DMG_STAGE=""
+CLEANUP_DMG_RW=""
+CLEANUP_DMG_VOL=""
 
 say() { printf 'owo-helper: %s\n' "$*"; }
 
@@ -61,7 +66,7 @@ build() {
     require_apple_silicon
     need_tools
     ensure_build_dir
-    say "building $SHORT for Apple Silicon (arm64-apple-macos15.0)"
+    say "building $NAME for Apple Silicon (arm64-apple-macos15.0)"
     rm -rf -- "$BUILT" "$BUILD/AppIcon.iconset"
     mkdir -p -- "$BUILT/Contents/MacOS" "$BUILT/Contents/Resources"
     cp -- Info.plist "$BUILT/Contents/Info.plist"
@@ -79,6 +84,28 @@ build() {
     codesign --force --sign - -- "$BUILT"
 }
 
+cleanup_dmg() {
+    if [ -n "$CLEANUP_DMG_VOL" ] && [ -e "$CLEANUP_DMG_VOL" ]; then
+        hdiutil detach -quiet "$CLEANUP_DMG_VOL" >/dev/null 2>&1 || hdiutil detach -quiet -force "$CLEANUP_DMG_VOL" >/dev/null 2>&1 || true
+    fi
+    if [ -n "$CLEANUP_DMG_STAGE" ]; then
+        rm -rf -- "$CLEANUP_DMG_STAGE"
+    fi
+    if [ -n "$CLEANUP_DMG_RW" ]; then
+        rm -f -- "$CLEANUP_DMG_RW"
+    fi
+    CLEANUP_DMG_VOL=""
+    CLEANUP_DMG_STAGE=""
+    CLEANUP_DMG_RW=""
+}
+
+cleanup_tests() {
+    if [ -n "$CLEANUP_TEST_DIR" ]; then
+        rm -rf -- "$CLEANUP_TEST_DIR"
+        CLEANUP_TEST_DIR=""
+    fi
+}
+
 dmg() {
     build
     local volume="/Volumes/$NAME"
@@ -87,26 +114,20 @@ dmg() {
         exit 1
     fi
 
-    local stage rw
-    stage="$(mktemp -d "$BUILD/dmg-stage.XXXXXX")"
-    rw="$BUILD/rw-$$.dmg"
-    cleanup_dmg() {
-        if [ -e "$volume" ]; then
-            hdiutil detach -quiet "$volume" >/dev/null 2>&1 || hdiutil detach -quiet -force "$volume" >/dev/null 2>&1 || true
-        fi
-        rm -rf -- "$stage" "$rw"
-    }
+    CLEANUP_DMG_VOL="$volume"
+    CLEANUP_DMG_STAGE="$(mktemp -d "$BUILD/dmg-stage.XXXXXX")"
+    CLEANUP_DMG_RW="$BUILD/rw-$$.dmg"
     trap cleanup_dmg EXIT INT TERM
 
     rm -f -- "$DMG"
-    mkdir -p -- "$stage/.background"
-    ditto -- "$BUILT" "$stage/$NAME.app"
-    ln -s /Applications "$stage/Applications"
+    mkdir -p -- "$CLEANUP_DMG_STAGE/.background"
+    ditto -- "$BUILT" "$CLEANUP_DMG_STAGE/$NAME.app"
+    ln -s /Applications "$CLEANUP_DMG_STAGE/Applications"
     tiffutil -cathidpicheck "$BUILD/background.png" "$BUILD/background@2x.png" \
-        -out "$stage/.background/background.tiff" >/dev/null 2>&1
+        -out "$CLEANUP_DMG_STAGE/.background/background.tiff" >/dev/null 2>&1
 
-    hdiutil create -quiet -volname "$NAME" -srcfolder "$stage" -fs HFS+ -format UDRW "$rw"
-    hdiutil attach -quiet -readwrite -noverify -noautoopen "$rw"
+    hdiutil create -quiet -volname "$NAME" -srcfolder "$CLEANUP_DMG_STAGE" -fs HFS+ -format UDRW "$CLEANUP_DMG_RW"
+    hdiutil attach -quiet -readwrite -noverify -noautoopen "$CLEANUP_DMG_RW"
 
     osascript - "$NAME" >/dev/null <<'EOF'
 on run {volName}
@@ -146,8 +167,8 @@ EOF
     fi
     sync
     hdiutil detach -quiet "$volume" || { sleep 2; hdiutil detach -quiet -force "$volume"; }
-    hdiutil convert -quiet "$rw" -format UDZO -imagekey zlib-level=9 -o "$DMG"
-    rm -rf -- "$stage" "$rw"
+    hdiutil convert -quiet "$CLEANUP_DMG_RW" -format UDZO -imagekey zlib-level=9 -o "$DMG"
+    cleanup_dmg
     trap - EXIT INT TERM
 }
 
@@ -175,10 +196,16 @@ migrate() {
 
     if [ -e "$old_agent" ]; then
         found=1
+        launchctl bootout "gui/$(id -u)" "$old_agent" >/dev/null 2>&1 || true
+        rm -f -- "$old_agent"
     fi
+
     for legacy_app in "${legacy_apps[@]}"; do
         if [ -e "$legacy_app" ]; then
             found=1
+            if [ -x "$legacy_app/Contents/MacOS/3KeyClaude" ]; then
+                "$legacy_app/Contents/MacOS/3KeyClaude" --uninstall >/dev/null 2>&1 || true
+            fi
         fi
     done
 
@@ -186,16 +213,6 @@ migrate() {
         say "retiring legacy UwU Helper / 3-key Claude installs ($LEGACY_ID)"
     fi
 
-    if [ -e "$old_agent" ]; then
-        launchctl bootout "gui/$(id -u)" "$old_agent" >/dev/null 2>&1 || true
-        rm -f -- "$old_agent"
-    fi
-
-    for legacy_app in "${legacy_apps[@]}"; do
-        if [ -x "$legacy_app/Contents/MacOS/3KeyClaude" ]; then
-            "$legacy_app/Contents/MacOS/3KeyClaude" --uninstall >/dev/null 2>&1 || true
-        fi
-    done
     pkill -x 3KeyClaude >/dev/null 2>&1 || true
 
     for legacy_app in "${legacy_apps[@]}"; do
@@ -204,10 +221,8 @@ migrate() {
         fi
     done
 
-    if [ "$found" -eq 1 ]; then
-        tccutil reset Accessibility "$LEGACY_ID" >/dev/null 2>&1 || true
-        tccutil reset AppleEvents "$LEGACY_ID" >/dev/null 2>&1 || true
-    fi
+    tccutil reset Accessibility "$LEGACY_ID" >/dev/null 2>&1 || true
+    tccutil reset AppleEvents "$LEGACY_ID" >/dev/null 2>&1 || true
 }
 
 reset_grants() {
@@ -218,13 +233,12 @@ run_tests() {
     require_apple_silicon
     need_tools
     ensure_build_dir
-    local test_dir
-    test_dir="$(mktemp -d "$BUILD/tests.XXXXXX")"
-    trap 'rm -rf -- "$test_dir"' EXIT INT TERM
+    CLEANUP_TEST_DIR="$(mktemp -d "$BUILD/tests.XXXXXX")"
+    trap cleanup_tests EXIT INT TERM
     swiftc -swift-version 5 -target arm64-apple-macos15.0 \
-        src/core.swift tests/tests.swift -o "$test_dir/tests"
-    "$test_dir/tests" actions.json
-    rm -rf -- "$test_dir"
+        src/core.swift tests/tests.swift -o "$CLEANUP_TEST_DIR/tests"
+    "$CLEANUP_TEST_DIR/tests" actions.json
+    cleanup_tests
     trap - EXIT INT TERM
 }
 
@@ -240,7 +254,7 @@ install)
     reset_grants || say "couldn't reset old permission grants (fine on a first install); if $NAME is already listed under Accessibility, remove it with - first"
     [ -e "$ACTIONS" ] || say "first launch populates ~/.config/owo/ (migrating ~/.config/uwu/ automatically if present)"
     open -- "$APP"
-    say "$SHORT is running and starts at login"
+    say "$NAME is running and starts at login"
     if [ -e "$DMG_APP" ]; then
         say "heads up: another copy exists at $DMG_APP; remove one of the two copies"
     fi
@@ -260,7 +274,7 @@ uninstall)
     fi
     reset_grants || true
     defaults delete "$ID" >/dev/null 2>&1 || true
-    say "$SHORT removed; your macros remain in ~/.config/owo/"
+    say "$NAME removed; your macros remain in ~/.config/owo/"
     ;;
 build)
     build
@@ -277,7 +291,7 @@ release)
         exit 1
     fi
     case "$TAG" in
-        *[!A-Za-z0-9._-]*)
+        -*|*[!A-Za-z0-9._-]*)
             say "invalid release tag: $TAG"
             exit 1
             ;;

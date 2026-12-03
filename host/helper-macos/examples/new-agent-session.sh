@@ -28,10 +28,11 @@ resolve_agent_cmd() {
         printf '%s' "$AGENT_CMD"
         return 0
     fi
-    local candidate
+    local candidate resolved
     for candidate in claude codex agy opencode goose aider; do
-        if [ -n "$(find_bin "$candidate")" ]; then
-            printf '%s' "$candidate"
+        resolved="$(find_bin "$candidate")"
+        if [ -n "$resolved" ]; then
+            printf '%s' "$resolved"
             return 0
         fi
     done
@@ -73,11 +74,35 @@ case "$AGENT" in
         ;;
 esac
 
+# Split multi-token AGENT_CMD (e.g. "claude --model opus") safely unless AGENT is itself an executable path with spaces.
+AGENT_TOKENS=()
+if [ -x "$AGENT" ]; then
+    AGENT_TOKENS=("$AGENT")
+else
+    IFS=' ' read -r -a AGENT_TOKENS <<< "$AGENT"
+fi
+if [ "${#AGENT_TOKENS[@]}" -eq 0 ]; then
+    printf 'owo-helper: AGENT_CMD resolved to empty command\n' >&2
+    exit 1
+fi
+AGENT_PROGRAM="${AGENT_TOKENS[0]}"
+AGENT_ARGS=()
+if [ "${#AGENT_TOKENS[@]}" -gt 1 ]; then
+    AGENT_ARGS=("${AGENT_TOKENS[@]:1}")
+fi
+
 if [ -z "$TERMINAL" ] || [ "$TERMINAL" = "owo-mux" ]; then
     if is_live_owo_mux_socket; then
         OWO_MUX_BIN="$(find_owo_mux_bin || true)"
         if [ -n "$OWO_MUX_BIN" ]; then
-            if "$OWO_MUX_BIN" ctl sessions create --cwd "$FOLDER" --program "$AGENT" >/dev/null 2>&1; then
+            MUX_CMD=("$OWO_MUX_BIN" ctl sessions create --cwd "$FOLDER" --program "$AGENT_PROGRAM")
+            for extra_arg in ${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"}; do
+                MUX_CMD+=(--arg "$extra_arg")
+            done
+            if [ "$TERMINAL" = "owo-mux" ]; then
+                "${MUX_CMD[@]}" >/dev/null
+                exit 0
+            elif "${MUX_CMD[@]}" >/dev/null 2>&1; then
                 exit 0
             fi
         fi
@@ -98,12 +123,17 @@ if [ -z "$TERMINAL" ]; then
     fi
 fi
 
-# Pass folder and agent as AppleScript argv parameters so spaces or quotes never cause injection.
+# Pass folder and each command token as AppleScript argv parameters so spaces or quotes never cause injection.
 case "$TERMINAL" in
 iterm2)
-    osascript - "$FOLDER" "$AGENT" <<'EOF'
-on run {dir, agentCmd}
-    set cmd to "cd " & quoted form of dir & " && " & quoted form of agentCmd
+    osascript - "$FOLDER" "${AGENT_TOKENS[@]}" <<'EOF'
+on run argv
+    set dir to item 1 of argv
+    set cmd to "cd " & quoted form of dir & " && "
+    repeat with i from 2 to count of argv
+        if i > 2 then set cmd to cmd & " "
+        set cmd to cmd & quoted form of (item i of argv)
+    end repeat
     tell application id "com.googlecode.iterm2"
         tell current session of (create window with default profile) to write text cmd
         activate
@@ -112,12 +142,18 @@ end run
 EOF
     ;;
 ghostty)
-    osascript - "$FOLDER" "$AGENT" <<'EOF'
-on run {dir, agentCmd}
+    osascript - "$FOLDER" "${AGENT_TOKENS[@]}" <<'EOF'
+on run argv
+    set dir to item 1 of argv
+    set cmd to ""
+    repeat with i from 2 to count of argv
+        if i > 2 then set cmd to cmd & " "
+        set cmd to cmd & quoted form of (item i of argv)
+    end repeat
     tell application id "com.mitchellh.ghostty"
         set cfg to new surface configuration
         set initial working directory of cfg to dir
-        set initial input of cfg to (quoted form of agentCmd) & linefeed
+        set initial input of cfg to cmd & linefeed
         new window with configuration cfg
         activate
     end tell
@@ -125,10 +161,16 @@ end run
 EOF
     ;;
 *)
-    osascript - "$FOLDER" "$AGENT" <<'EOF'
-on run {dir, agentCmd}
+    osascript - "$FOLDER" "${AGENT_TOKENS[@]}" <<'EOF'
+on run argv
+    set dir to item 1 of argv
+    set cmd to "cd " & quoted form of dir & " && "
+    repeat with i from 2 to count of argv
+        if i > 2 then set cmd to cmd & " "
+        set cmd to cmd & quoted form of (item i of argv)
+    end repeat
     tell application id "com.apple.Terminal"
-        do script "cd " & quoted form of dir & " && " & quoted form of agentCmd
+        do script cmd
         activate
     end tell
 end run
