@@ -259,7 +259,14 @@ function buildQmkKeycodeTable(): Readonly<Record<string, number>> {
 const QMK_KEYCODE_TABLE = buildQmkKeycodeTable();
 
 export const PAD_COMMON_KEYCODES = [
+  "KC_RCTL",
   "KC_F13",
+  "KC_F16",
+  "KC_F17",
+  "KC_F18",
+  "LT(1, KC_F13)",
+  "LT(2, KC_ENT)",
+  "LT(3, KC_NO)",
   "KC_ENT",
   "KC_ESC",
   "KC_SPC",
@@ -276,23 +283,23 @@ export const PAD_COMMON_KEYCODES = [
   "MACRO_2",
 ] as const;
 
-/** Default 4-layer AI companion keymap matching firmware/owo-pad/keyboards/owo_pad/keymaps/vial/keymap.c. */
+/** Default 4-layer "Talk / Hop / Confirm" keymap matching firmware/owo-pad/keyboards/owo_pad/keymaps/vial/keymap.c. */
 const DEFAULT_LAYER_ZERO: readonly [PadKeyBinding, PadKeyBinding, PadKeyBinding] = [
-  { label: "Voice", keycode: "KC_F13", macroText: "" },
-  { label: "Accept", keycode: "KC_ENT", macroText: "" },
-  { label: "Cancel", keycode: "KC_ESC", macroText: "" },
+  { label: "Talk", keycode: "KC_RCTL", macroText: "" },
+  { label: "Hop", keycode: "LT(1, KC_F13)", macroText: "" },
+  { label: "Confirm", keycode: "LT(2, KC_ENT)", macroText: "" },
 ];
 
-const DEFAULT_LAYERS: readonly (readonly [PadKeyBinding, PadKeyBinding, PadKeyBinding])[] = [
+export const TALK_HOP_CONFIRM_PRESET_LAYERS: readonly (readonly [PadKeyBinding, PadKeyBinding, PadKeyBinding])[] = [
   DEFAULT_LAYER_ZERO,
   [
+    { label: "Macro 1", keycode: "KC_F16", macroText: "" },
     { label: "Hold L1", keycode: "KC_TRNS", macroText: "" },
-    { label: "Play", keycode: "KC_MPLY", macroText: "" },
-    { label: "Mute", keycode: "KC_MUTE", macroText: "" },
+    { label: "Macro 2", keycode: "KC_F17", macroText: "" },
   ],
   [
-    { label: "RGB Next", keycode: "RM_NEXT", macroText: "" },
-    { label: "Bright+", keycode: "RM_VALU", macroText: "" },
+    { label: "Macro 3", keycode: "KC_F18", macroText: "" },
+    { label: "RGB Next", keycode: "LT(3, KC_NO)", macroText: "" },
     { label: "Hold L2", keycode: "KC_TRNS", macroText: "" },
   ],
   [
@@ -301,6 +308,8 @@ const DEFAULT_LAYERS: readonly (readonly [PadKeyBinding, PadKeyBinding, PadKeyBi
     { label: "EE Clear", keycode: "EE_CLR", macroText: "" },
   ],
 ];
+
+const DEFAULT_LAYERS = TALK_HOP_CONFIRM_PRESET_LAYERS;
 
 function createEmptyMacroSlots(): readonly string[] {
   return Array.from({ length: OWO_PAD_MACRO_SLOT_COUNT }, () => "");
@@ -983,6 +992,50 @@ export class OwOPadController {
           macroSlot !== null
             ? `Key ${keyIndex + 1} (L${layerIndex}) → ${normalizedBinding.label} (${normalizedBinding.keycode}, macro slot ${macroSlot} updated)`
             : `Key ${keyIndex + 1} (L${layerIndex}) → ${normalizedBinding.label} (${normalizedBinding.keycode})`,
+      });
+      return { ok: true };
+    });
+  }
+
+  /**
+   * Writes the locked 4-layer "Talk / Hop / Confirm" preset (12 VIA slots) over Vial WebHID
+   * when connected and updates virtual Digital Twin state immediately.
+   */
+  public async applyTalkHopConfirmPreset(): Promise<
+    { readonly ok: true } | { readonly ok: false; readonly message: string }
+  > {
+    // Pre-build all 12 VIA packets before any HID I/O or state write (PROG-064).
+    const packets: Uint8Array<ArrayBuffer>[] = [];
+    for (let layerIndex = 0; layerIndex < TALK_HOP_CONFIRM_PRESET_LAYERS.length; layerIndex += 1) {
+      const layer = TALK_HOP_CONFIRM_PRESET_LAYERS[layerIndex];
+      if (!layer) continue;
+      for (let keyIndex = 0; keyIndex < OWO_PAD_KEY_COUNT; keyIndex += 1) {
+        const slot = layer[keyIndex as 0 | 1 | 2];
+        packets.push(buildVialSetKeycodePacket(layerIndex, keyIndex as 0 | 1 | 2, slot.keycode));
+      }
+    }
+
+    return this.enqueueHidOperation(async () => {
+      const viaLive = Boolean(this.hidDevice?.opened);
+      if (this.hidDevice?.opened) {
+        try {
+          for (const packet of packets) {
+            await this.hidDevice.sendReport(0, packet);
+          }
+        } catch (sendError) {
+          const message = sendError instanceof Error ? sendError.message : String(sendError);
+          this.updateState({ lastEventNote: `Talk / Hop / Confirm preset write failed: ${message}` });
+          return { ok: false, message };
+        }
+      }
+
+      this.updateState({
+        activeLayer: 0,
+        layers: TALK_HOP_CONFIRM_PRESET_LAYERS,
+        keys: DEFAULT_LAYER_ZERO,
+        lastEventNote: viaLive
+          ? "Applied Talk / Hop / Confirm preset across all 4 layers (12 VIA slots written)"
+          : "Applied Talk / Hop / Confirm preset to Virtual OwO Pad (connect Vial WebHID to flash)",
       });
       return { ok: true };
     });

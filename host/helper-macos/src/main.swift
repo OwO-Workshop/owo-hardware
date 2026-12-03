@@ -8,6 +8,7 @@ import ServiceManagement
 let owoFolder = NSString(string: "~/.config/owo").expandingTildeInPath
 let legacyUwuFolder = NSString(string: "~/.config/uwu").expandingTildeInPath
 let actionsFile = owoFolder + "/actions.json"
+let hotkeysFile = owoFolder + "/hotkeys.json"
 let legacyBundleID = "dev.constdecimalserrno.uwu"
 let owoMuxSocketPath = NSString(string: "~/Library/Application Support/owo-mux/control.sock").expandingTildeInPath
 let owoHotKeySignature: OSType = 0x6F77_6F21 // "owo!"
@@ -93,7 +94,7 @@ func writePrivateFile(_ content: String, to path: String) throws {
     try ensurePrivateDirectory(parent)
     if isSymlink(path) { throw LocalFileError.symlinkNotAllowed(path) }
 
-    var template = Array((parent + "/.actions.XXXXXX").utf8CString)
+    var template = Array((parent + "/.owo-tmp.XXXXXX").utf8CString)
     let fd = template.withUnsafeMutableBufferPointer { buf -> Int32 in
         guard let base = buf.baseAddress else { return -1 }
         return mkstemp(base)
@@ -238,13 +239,98 @@ do {
     log("couldn't initialize ~/.config/owo: \(error.localizedDescription)")
 }
 
-// Global hotkey mapping: F13 = Hop, F16-F18 = Macro 1-3.
-let keys: [(code: Int, key: Key)] = [
-    (kVK_F13, .cycle),
-    (kVK_F16, .action(1)),
-    (kVK_F17, .action(2)),
-    (kVK_F18, .action(3)),
-]
+// Active global hotkey registrations (loaded from optional ~/.config/owo/hotkeys.json; defaults to F13 + F16-F18).
+var activeHotkeyConfig: HotkeyConfig = .default
+var registeredKeys: [(code: UInt32, name: String, key: Key)] = []
+private var registeredHotKeyRefs: [EventHotKeyRef] = []
+
+/// Reads and validates optional `~/.config/owo/hotkeys.json`, falling back safely to defaults when missing or invalid.
+func loadHotkeyConfigFromDisk() -> (config: HotkeyConfig, warning: String?) {
+    switch readBoundedFile(at: hotkeysFile, displayPath: hotkeysDisplayPath) {
+    case .missing:
+        return (.default, nil)
+    case .unusable(let reason):
+        return (.default, reason)
+    case .loaded(let content):
+        switch parseHotkeyConfig(content) {
+        case .success(let config):
+            return (config, nil)
+        case .failure(let error):
+            return (.default, error.description)
+        }
+    }
+}
+
+/// Atomically replaces all active Carbon global hotkey registrations for `config`.
+@discardableResult
+func registerHotkeys(using config: HotkeyConfig) -> Bool {
+    guard case .success(let normalized) = validateHotkeyConfig(config),
+          let bindings = resolveCarbonHotkeys(normalized) else {
+        log("refusing invalid hotkey config")
+        return false
+    }
+
+    for ref in registeredHotKeyRefs {
+        UnregisterEventHotKey(ref)
+    }
+    registeredHotKeyRefs.removeAll()
+    registeredKeys = bindings
+    activeHotkeyConfig = normalized
+
+    var allRegistered = true
+    for (index, entry) in registeredKeys.enumerated() {
+        for modifiers in [0, controlKey, optionKey, shiftKey, cmdKey] {
+            var ref: EventHotKeyRef?
+            let id = EventHotKeyID(signature: owoHotKeySignature, id: UInt32(index))
+            let status = RegisterEventHotKey(entry.code, UInt32(modifiers), id, GetApplicationEventTarget(), 0, &ref)
+            if status == noErr, let ref {
+                registeredHotKeyRefs.append(ref)
+            } else {
+                allRegistered = false
+                log("couldn't register \(entry.key) on \(entry.name) (error \(status); another app may hold this hotkey)")
+            }
+        }
+    }
+    return allRegistered
+}
+
+enum HotkeySaveError: Error, LocalizedError {
+    case invalid(HotkeyConfigError)
+    case writeFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalid(let error): return error.description
+        case .writeFailed(let message): return message
+        }
+    }
+}
+
+/// Validates, writes `~/.config/owo/hotkeys.json` (0600), and re-registers Carbon hotkeys immediately.
+func saveAndReloadHotkeys(_ config: HotkeyConfig) -> Result<HotkeyConfig, HotkeySaveError> {
+    let normalized: HotkeyConfig
+    switch validateHotkeyConfig(config) {
+    case .success(let valid):
+        normalized = valid
+    case .failure(let error):
+        return .failure(.invalid(error))
+    }
+
+    do {
+        try writePrivateFile(formatHotkeyConfig(normalized), to: hotkeysFile)
+    } catch {
+        return .failure(.writeFailed("couldn't save \(hotkeysDisplayPath): \(error.localizedDescription)"))
+    }
+
+    let clean = registerHotkeys(using: normalized)
+    Setup.shared.syncHotkeys(normalized)
+    MenuBar.shared.syncHotkeys(normalized)
+    log("saved \(hotkeysDisplayPath) (hop=\(normalized.hop), macros=\(normalized.macros.joined(separator: ",")))")
+    if !clean {
+        log("one or more hotkeys conflicted with another app during reload")
+    }
+    return .success(normalized)
+}
 
 /// Verifies `path` is a non-symlink Unix domain socket owned by the current UID in a non-group/world-writable owned directory.
 func isSafeLocalSocket(_ path: String) -> Bool {
@@ -598,21 +684,18 @@ InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
         &id
     )
     let index = Int(id.id)
-    guard status == noErr, keys.indices.contains(index) else { return noErr }
-    pressed(keys[index].key)
+    guard status == noErr, registeredKeys.indices.contains(index) else { return noErr }
+    pressed(registeredKeys[index].key)
     return noErr
 }, 1, &pressedSpec, nil, nil)
 
-for (index, entry) in keys.enumerated() {
-    for modifiers in [0, controlKey, optionKey, shiftKey, cmdKey] {
-        var ref: EventHotKeyRef?
-        let id = EventHotKeyID(signature: owoHotKeySignature, id: UInt32(index))
-        let status = RegisterEventHotKey(UInt32(entry.code), UInt32(modifiers), id, GetApplicationEventTarget(), 0, &ref)
-        if status != noErr {
-            log("couldn't register \(entry.key) (error \(status); another app may hold this hotkey)")
-        }
-    }
+let initialHotkeys = loadHotkeyConfigFromDisk()
+if let warning = initialHotkeys.warning {
+    log("ignoring \(hotkeysDisplayPath): \(warning); using defaults (\(HotkeyConfig.default.hop) / \(HotkeyConfig.default.macros.joined(separator: ",")))")
 }
+_ = registerHotkeys(using: initialHotkeys.config)
+Setup.shared.syncHotkeys(activeHotkeyConfig)
+MenuBar.shared.syncHotkeys(activeHotkeyConfig)
 
 if !AXIsProcessTrusted() {
     log("no Accessibility permission yet; enable OwO Helper in System Settings so Macro keys can type")

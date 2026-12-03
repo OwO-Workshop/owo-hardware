@@ -808,6 +808,7 @@ describe("Modularized UI panel controllers (Finding #14 & #15)", () => {
       "connect-pad-btn": createFakeElement("button"),
       "disconnect-pad-btn": createFakeElement("button"),
       "save-pad-key-btn": createFakeElement("button"),
+      "apply-talk-hop-confirm-preset-btn": createFakeElement("button"),
       "pad-sync-now-btn": createFakeElement("button"),
       "pad-reset-defaults-btn": createFakeElement("button"),
       "pad-connection-label": createFakeElement("span"),
@@ -827,8 +828,8 @@ describe("Modularized UI panel controllers (Finding #14 & #15)", () => {
       const codeInput = getElement(elements, "pad-key-code");
       fakeDoc.activeElement = codeInput;
       panel.selectKey(1);
-      expect(codeInput.value).toBe("KC_ENT");
-      expect(getElement(elements, "pad-key-label").value).toBe("Accept");
+      expect(codeInput.value).toBe("LT(1, KC_F13)");
+      expect(getElement(elements, "pad-key-label").value).toBe("Hop");
 
       // Switch back to key 0 and test invalid keycode rejection
       panel.selectKey(0);
@@ -838,7 +839,7 @@ describe("Modularized UI panel controllers (Finding #14 & #15)", () => {
 
       const toasts = getElement(elements, "toast-region").children;
       expect(toasts.some((t) => t.className.includes("toast--error"))).toBe(true);
-      expect(padController.getState().keys[0]?.keycode).toBe("KC_F13");
+      expect(padController.getState().keys[0]?.keycode).toBe("KC_RCTL");
 
       // Valid MACRO_0 save updates macro slot 0
       getElement(elements, "pad-key-label").value = "CI";
@@ -850,6 +851,14 @@ describe("Modularized UI panel controllers (Finding #14 & #15)", () => {
       expect(padController.getState().keys[0]?.keycode).toBe("MACRO_0");
       expect(padController.getState().macros[0]).toBe("npm run ci");
       expect(toasts.some((t) => t.textContent === "Saved CI (MACRO_0)")).toBe(true);
+
+      // 1-click Talk / Hop / Confirm preset restores Layer 0..3 and shows confirmation toast
+      getElement(elements, "apply-talk-hop-confirm-preset-btn").dispatch("click");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(padController.getState().keys[0]?.keycode).toBe("KC_RCTL");
+      expect(padController.getState().keys[1]?.keycode).toBe("LT(1, KC_F13)");
+      expect(padController.getState().keys[2]?.keycode).toBe("LT(2, KC_ENT)");
+      expect(toasts.some((t) => /Talk \/ Hop \/ Confirm/i.test(t.textContent))).toBe(true);
     } finally {
       restore();
     }
