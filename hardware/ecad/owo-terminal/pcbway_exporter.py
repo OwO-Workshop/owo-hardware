@@ -1048,9 +1048,7 @@ def export_pcbway_package(
 - **Local Automated Verification (Post-Review Final Board `{brd_sha[:12]}`):**
   - `test_terminal_pcb.py` (`11/11` PASS): XML well-formedness, Black & Gold finish lock, `154`-element / `107`-net 1:1 parity, locked mechanical coordinates, `0` RF keepout violations, `0` courtyard/pad collisions, `0` L2 wires, `0` `90°`/acute bends or mid-segment X/T crossings, `0` unrouted nets, `0` copper/via/L46 milling clearance violations, `0` `Y1` L3/L4 keepout violations, high-speed USB/XTAL/QSPI/audio craft, BOM description & Gerber integrity checks.
   - `test_terminal_schematic.py` (`14/14` PASS), `xmllint --noout` PASS, and `validate_pcbway_package.py --pcb-only` **`GREEN`**.
-- **Autodesk Fusion 360 Superseded by `ADR-0014` (`#71`):**
-  - An initial Step 3 live Autodesk Fusion Electronics DRC pass was recorded in [`fusion-signoff.json`](./fusion-signoff.json) on the pre-review board (`2c07740b...`, `0` real DRC errors, `0` airwires).
-  - Following Step 4 independent review fixes (which regenerated `OwO-Terminal-S1-Audio-V3.brd` to SHA `{brd_sha}`, eliminating L46 milling clearance defects, `D5` edge web, `J5`/`H4` interference, X/T crossings, `Y1` L4 routing, bottom silkscreen alignment, and Gerber/BOM/PDF export defects), **live Autodesk Fusion 360 / EAGLE MCP push was intentionally retired per `ADR-0014` (`#71` FOSS Toolchain Pivot)**.
-  - **Next step (`#72`):** Import this finalized `OwO-Terminal-S1-Audio-V3.brd` + `OwO-Terminal-S1-Audio-V3.sch` directly into **KiCad 10** for headless `kicad-cli` `0 ERC` / `0 DRC` sign-off, production Gerber/Excellon regeneration, and populated 3D PCB `.step` export.
+- **Autodesk Fusion 360 Decommissioned (`ADR-0014`):**
+  - Native **KiCad 10** (`OwO-Terminal-S1-Audio-V3.kicad_pro` / `.kicad_sch` / `.kicad_pcb` / [`kicad-signoff.json`](./kicad-signoff.json)) is the sole electrical master (`0` ERC, `0` DRC, `0` unconnected items, `OwO-Terminal-S1-Audio-V3-PCB.step` 3D export). All legacy Fusion/EAGLE binaries and cloud URNs were removed in `#31`.
 """
     report_path.write_text(report_text, encoding="utf-8")

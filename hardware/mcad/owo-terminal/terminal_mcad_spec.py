@@ -662,12 +662,12 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
     }
 
 
-def estimate_component_masses_g(fusion_signoff: dict[str, Any] | None = None) -> dict[str, float]:
-    """Return measured Fusion B-Rep masses when available, else calibrated analytical estimates."""
-    if fusion_signoff and fusion_signoff.get("components"):
+def estimate_component_masses_g(mcad_signoff: dict[str, Any] | None = None) -> dict[str, float]:
+    """Return measured OpenCASCADE B-Rep masses when available, else calibrated analytical estimates."""
+    if mcad_signoff and mcad_signoff.get("components"):
         return {
-            comp["part_number"]: round(float(comp["fusion_mass_g"]), 2)
-            for comp in fusion_signoff["components"]
+            comp["part_number"]: round(float(comp["mass_g"]), 2)
+            for comp in mcad_signoff["components"]
         }
     return {
         "OWO-V3-SHL-001": round(31.5 * MATERIAL_DENSITY_G_CM3["6061-T6_ALUMINUM"], 1),

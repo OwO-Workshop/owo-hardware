@@ -121,7 +121,59 @@ def transform_xy(ex: float, ey: float, rot_str: str, lx: float, ly: float) -> tu
     return (ex + lx * c - ly * s, ey + lx * s + ly * c)
 
 
+DEFAULT_PCBWAY_4LAYER_DRU_PARAMS: tuple[tuple[str, str], ...] = (
+    ("layerSetup", "(1+2*15+16)"),
+    ("mtCopper", "0.035mm 0.035mm 0.07mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm 0.035mm"),
+    ("mtIsolate", "0.11mm 1.2mm 0.36mm 0.2mm 0.2mm 0.2mm 0.2mm 0.15mm 0.2mm 0.15mm 0.2mm 0.15mm 0.2mm 0.15mm 0.11mm"),
+    ("mdWireWire", "0.1mm"),
+    ("mdWirePad", "0.1mm"),
+    ("mdWireVia", "0.1mm"),
+    ("mdPadPad", "0.1mm"),
+    ("mdPadVia", "0.1mm"),
+    ("mdViaVia", "0.1mm"),
+    ("mdSmdPad", "0mil"),
+    ("mdSmdVia", "0mil"),
+    ("mdSmdSmd", "0mil"),
+    ("mdViaViaSameLayer", "0.2mm"),
+    ("mnLayersViaInSmd", "2"),
+    ("mdCopperDimension", "0.3mm"),
+    ("mdDrill", "10mil"),
+    ("mdSmdStop", "0mil"),
+    ("msWidth", "0.1mm"),
+    ("msDrill", "0.3mm"),
+    ("msMicroVia", "0.2mm"),
+    ("msBlindViaRatio", "0.500000"),
+    ("rvPadTop", "0.250000"),
+    ("rvPadInner", "0.250000"),
+    ("rvPadBottom", "0.250000"),
+    ("rvViaOuter", "0.250000"),
+    ("rvViaInner", "0.250000"),
+    ("rlMinPadTop", "6mil"),
+    ("rlMaxPadTop", "0.5mm"),
+    ("rlMinPadInner", "6mil"),
+    ("rlMaxPadInner", "0.5mm"),
+    ("rlMinPadBottom", "6mil"),
+    ("rlMaxPadBottom", "0.5mm"),
+    ("rlMinViaOuter", "0.1mm"),
+    ("rlMaxViaOuter", "0.5mm"),
+    ("rlMinViaInner", "0.1mm"),
+    ("rlMaxViaInner", "0.5mm"),
+    ("mvStopFrame", "1.000000"),
+    ("mvCreamFrame", "0.000000"),
+    ("mlMinStopFrame", "2mil"),
+    ("mlMaxStopFrame", "2mil"),
+    ("mlMinCreamFrame", "0mil"),
+    ("mlMaxCreamFrame", "0mil"),
+    ("mlViaStopLimit", "0.45mm"),
+    ("slThermalIsolate", "0.2mm"),
+    ("slThermalsForVias", "0"),
+    ("dpMaxLengthDifference", "10mm"),
+)
+
+
 def parse_dru(path: pathlib.Path) -> list[tuple[str, str]]:
+    if not path.exists():
+        return list(DEFAULT_PCBWAY_4LAYER_DRU_PARAMS)
     params: list[tuple[str, str]] = []
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()

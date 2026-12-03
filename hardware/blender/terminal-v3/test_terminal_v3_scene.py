@@ -452,6 +452,44 @@ class TerminalV3SceneTests(unittest.TestCase):
             self.assertAlmostEqual(hub_obj.location.y * MM_PER_M, 43.2, delta=0.2)
             self.assertAlmostEqual(hub_obj.location.z * MM_PER_M, 9.4, delta=0.25)
 
+    def test_cad_import_bridge_preserves_world_y_orientation_without_z_flip(self):
+        """Regression (#73/#31): world-placed build123d OBJs (+Y rearward, +Z up) must not flip 180 deg."""
+        from cad_import_bridge import CadImportBridge
+
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        tmp_root = resolve_temp_dir()
+        with tempfile.TemporaryDirectory(dir=tmp_root) as tmp_dir:
+            # Asymmetric wedge in world mm: X in [10, 20], Y in [40, 60], Z in [15, 25]
+            fixture_path = Path(tmp_dir) / "Asymmetric_World_Fixture.obj"
+            fixture_path.write_text(
+                "\n".join(
+                    [
+                        "v 10.0 40.0 15.0",
+                        "v 20.0 40.0 15.0",
+                        "v 20.0 60.0 15.0",
+                        "v 10.0 40.0 25.0",
+                        "f 1 2 3",
+                        "f 1 2 4",
+                        "f 2 3 4",
+                        "f 3 1 4",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            bridge = CadImportBridge(export_dir=tmp_dir, require_export_dir=True)
+            coll = bpy.data.collections.new("Test_Orientation")
+            bpy.context.scene.collection.children.link(coll)
+            obj, _meta = bridge.try_import_component("Asymmetric_World_Fixture", coll)
+            self.assertIsNotNone(obj)
+            bpy.context.view_layer.update()
+            bmin, bmax = world_aabb_mm(obj)
+            self.assertAlmostEqual(bmin[0], 10.0, delta=0.05)
+            self.assertAlmostEqual(bmax[0], 20.0, delta=0.05)
+            self.assertAlmostEqual(bmin[1], 40.0, delta=0.05)
+            self.assertAlmostEqual(bmax[1], 60.0, delta=0.05)
+            self.assertAlmostEqual(bmin[2], 15.0, delta=0.05)
+            self.assertAlmostEqual(bmax[2], 25.0, delta=0.05)
+
     def test_manifest_and_glb_export_roundtrip_parity(self):
         from build_terminal_v3 import build_terminal_v3_scene, export_glb, write_manifest_files
 

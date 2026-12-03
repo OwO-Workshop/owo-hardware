@@ -262,11 +262,14 @@ Modeled directly after Wooting's no-install browser experience:
 
 ## 12. Toolchain, Fabrication & Open-Source Deliverables
 
-- **ECAD / MCAD:** Autodesk Fusion 360 + Fusion Electronics (EAGLE), assisted via MCP servers (`groundplane-studio/fusion-electronics-mcp` and `AutodeskFusion360/FusionMCPSample`).
+- **100% FOSS ECAD / MCAD / Visuals (`ADR-0014`):** Zero-cloud, offline-reproducible native Apple Silicon (`arm64`) hardware toolchain targeting **PCBWay** turnkey fabrication:
+  - **MCAD:** `build123d` (`Apache-2.0`, OpenCASCADE `OCP` via `uv` in `hardware/pyproject.toml`) + automated `cairosvg` 2D CNC `.pdf` drawings (+ optional FreeCAD viewer).
+  - **ECAD:** **KiCad 10** (`GPLv3+`, headless `kicad-cli` ERC/DRC/Jobset/STEP, custom library `hardware/ecad/libraries/OwO-Custom-Parts.kicad_sym` + `OwO-Custom-Parts.pretty/`).
+  - **Visuals / BVH / Digital Twin:** **Blender 5.2.1 LTS** (`arm64` Metal GPU, read-only consumer via `cad_import_bridge.py`).
 - **Committed hardware artifacts (`hardware/`):**
-  - Native CAD/ECAD sources: `.fsch`, `.fbrd`, `.f3d` (for both **OwO Terminal `S1-Audio (V3)`** and **`2×1` OwO Pad**)
-  - Interchange formats: `.step` assemblies/parts, schematic PDFs
-  - Turnkey PCBWay manufacturing pack: Gerbers, drill files, centroid/CPL, BOM CSV, CNC/MJF drawings & finish specs (see `.claude/skills/pcbway-package/`)
+  - Native FOSS sources: parametric `build123d` `.py` modules (`hardware/mcad/`) and plain-text KiCad 10 projects (`.kicad_pro`, `.kicad_sch`, `.kicad_pcb`, `.kicad_dru`, `.kicad_jobset`) for both **OwO Terminal `S1-Audio (V3)`** and **`2×1` OwO Pad**
+  - Interchange & Digital Twin formats: `.step` assemblies/parts, 2D CNC & schematic `.pdf`s, `.obj` bridge meshes, and Three.js `.glb` Digital Twins
+  - Turnkey PCBWay manufacturing pack: RS-274X Gerbers, Excellon drill files, centroid/CPL, BOM CSV, CNC/MJF drawings & Black & Gold finish specs (see `.claude/skills/pcbway-package/`)
   - Verified component datasheets: `hardware/datasheets/`
 - **Repository layout:** `hardware/`, `firmware/`, `host/`, `docs/`.
 - **Licensing:**
