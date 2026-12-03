@@ -1,0 +1,17 @@
+*** GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms bare AMOLED glass/COF chin, CES-693118, and Ø8×3 mm magnet pull calipers ***
+
+PART NUMBER : OWO-V3-SHL-001 (Rev A — Preliminary Datasheet-Locked)
+PART NAME   : OwO Terminal S1-Audio (V3) Upper Enclosure Shell
+MATERIAL    : Aluminum 6061-T6 (82 x 72 x 54 mm billet)
+FINISH      : #120-#150 Glass Bead Blast + Type II Matte Black Anodize (same tank batch as OWO-PAD-SHL-001)
+DATUMS      : A = Bottom Rim Z=6.70 (flatness 0.03) | B = Front Dock Y=0.00 (perp 0.05|A) | C = X=0.00
+3-AXIS OPS  : Setup 1 (-Z cavity w/ R2.0 corners, full-height H1/H2/keeper/rear-corner bosses, dowels, magnet channels, open rear web);
+              Setup 2 (0 deg crown + 35.0 deg sine-plate Path B AMOLED pocket R0.80 + FPC slot R1.5);
+              Setup 3 (Front notched recess + pogo slot, Rear USB-C bottom-open arches + 215x hex grille, +/-X 6x ribs).
+THREADS     : 2x Front H1/H2 M2.5x0.45-6H depth 6.5 (Ø2.05 x 8.5) at (+/-30.50, 8.68)
+              2x Rear Corner M2.0x0.4-6H depth 5.5 (Ø1.60 x 7.5) at (+/-36.60, 64.60)
+              2x Keeper M2.0x0.4-6H depth 4.5 (Ø1.60 x 6.0) at (+/-11.00, 8.80)
+DOWEL BORES : 2x Ø2.00 H7 depth 5.5 at (+/-36.60, 2.40)
+CRITICAL    : 0.50 +/- 0.05 mm blind front magnet skin; 0.83 +/- 0.03 mm Path B glass shelf;
+              48.00 +0.05/-0.00 x 9.60 +0.05/-0.00 x 1.00 +0.05/-0.00 notched at X=[-7.20,+7.20];
+              13.80 x 3.00 mm 5-pin pogo slot centered on Z_pogo = 10.17 mm; RACK INSIDE TAPPED HOLES ONLY.
