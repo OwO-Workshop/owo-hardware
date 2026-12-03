@@ -1,0 +1,800 @@
+{
+  "schema_version": "1.0",
+  "ticket": "#31",
+  "engine": "build123d + KiCad 10 + Blender 5.2.1 LTS",
+  "build123d_version": "0.13.0",
+  "gate1_hold": "GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms bare AMOLED glass/COF chin, CES-693118, and \u00d88\u00d73 mm magnet pull calipers",
+  "shared_world_datums_mm": {
+    "docked_envelope_x_mm": 78.0,
+    "docked_envelope_y_mm": 107.0,
+    "docked_envelope_z_mm": 50.0,
+    "desk_plane_z_mm": 0.0,
+    "silicone_desk_gap_mm": 1.0,
+    "brass_skirt_z_min_mm": 1.0,
+    "brass_skirt_z_max_mm": 4.5,
+    "diffuser_rim_z_min_mm": 4.5,
+    "diffuser_rim_z_max_mm": 6.7,
+    "pad_diffuser_rim_z_min_mm": 4.5,
+    "pad_diffuser_rim_z_max_mm": 6.7,
+    "coplanar_diffuser_step_mm": 0.0,
+    "coplanar_brass_step_mm": 0.0,
+    "shell_bottom_datum_a_z_mm": 6.7,
+    "pad_shell_bottom_datum_a_z_mm": 6.7,
+    "pcb_z_bottom_mm": 7.3,
+    "pad_pcb_z_bottom_mm": 7.3,
+    "pcb_z_top_nominal_mm": 8.9,
+    "pogo_contact_centerline_z_mm": 10.17,
+    "pogo_insulator_top_z_mm": 11.44,
+    "pogo_free_tip_world_y_mm": -0.81,
+    "pad_399_target_world_y_mm": -0.112,
+    "pogo_mid_stroke_compression_mm": 0.698,
+    "terminal_pogo_tail_z_mm": 5.67,
+    "terminal_pogo_tail_clearance_mm": 1.47,
+    "pad_pogo_tail_z_mm": 5.7,
+    "pad_pogo_tail_clearance_mm": 2.0,
+    "pad_keycap_top_z_mm": 28.8
+  },
+  "total_assembly_mass_g": 448.44,
+  "component_count": 24,
+  "total_solid_count": 658,
+  "pairs_checked": 276,
+  "unintended_interference_count": 0,
+  "unintended_interference_pairs": [],
+  "intentional_compliant_contacts": [
+    {
+      "pair": [
+        "OwO_Terminal_V3_Main_PCB_FR4_ENIG",
+        "OwO_Pad_Main_PCB_FR4_ENIG"
+      ],
+      "intersection_volume_mm3": 4.3118,
+      "solid_pair_count": 10,
+      "bbox_min_mm": [
+        -5.58,
+        -0.81,
+        9.676
+      ],
+      "bbox_max_mm": [
+        5.58,
+        0.288,
+        10.676
+      ],
+      "classification": "intentional_compliant_contact",
+      "reason": "Intentional Mill-Max 829-22-005-20-001101 spring pogo plunger mid-stroke compression (0.699 mm nominal stroke) mating against Mill-Max 399-10-105-10-008000 flat gold targets at Z_pogo = 10.17 mm (ADR-0012)."
+    }
+  ],
+  "gate1_dfm_findings": [
+    {
+      "pair": [
+        "OwO_Terminal_V3_Aluminum_Top_Shell",
+        "OwO_Terminal_V3_Dock_Magnet_Left_N52"
+      ],
+      "intersection_volume_mm3": 2.4005,
+      "solid_pair_count": 4,
+      "bbox_min_mm": [
+        -20.5,
+        1.56,
+        12.154
+      ],
+      "bbox_max_mm": [
+        -12.5,
+        4.56,
+        17.446
+      ],
+      "classification": "gate1_dfm_finding",
+      "reason": "GATE 1 #22 CNC DFM FINDING: OWO-V3-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R1.50 mm XY corner fillets, pinching a full \u00d88.0 x 3.0 mm N52 cylinder rim (~0.96 mm axial stand-off). Fix in #22 before CNC release (reduce corner R to 0.80 mm + front-corner X-dogbone relief)."
+    },
+    {
+      "pair": [
+        "OwO_Terminal_V3_Aluminum_Top_Shell",
+        "OwO_Terminal_V3_Dock_Magnet_Right_N52"
+      ],
+      "intersection_volume_mm3": 2.4005,
+      "solid_pair_count": 4,
+      "bbox_min_mm": [
+        12.5,
+        1.56,
+        12.154
+      ],
+      "bbox_max_mm": [
+        20.5,
+        4.56,
+        17.446
+      ],
+      "classification": "gate1_dfm_finding",
+      "reason": "GATE 1 #22 CNC DFM FINDING: OWO-V3-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R1.50 mm XY corner fillets, pinching a full \u00d88.0 x 3.0 mm N52 cylinder rim (~0.96 mm axial stand-off). Fix in #22 before CNC release (reduce corner R to 0.80 mm + front-corner X-dogbone relief)."
+    },
+    {
+      "pair": [
+        "OwO_Pad_Aluminum_Top_Shell",
+        "OwO_Pad_Dock_Magnet_Left_N52"
+      ],
+      "intersection_volume_mm3": 0.2175,
+      "solid_pair_count": 2,
+      "bbox_min_mm": [
+        -20.5,
+        -0.001,
+        13.024
+      ],
+      "bbox_max_mm": [
+        -12.5,
+        0.39,
+        16.576
+      ],
+      "classification": "gate1_dfm_finding",
+      "reason": "GATE 1 #22 CNC DFM FINDING: OWO-PAD-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R0.80 mm XY corner fillets, pinching a full \u00d88.0 x 3.0 mm N52 cylinder rim (~0.39 mm axial stand-off). Resolve in #22 while preserving ADR-0011 >= 2.05 mm web to rear USB-C (e.g., broach/EDM corner or coupon test)."
+    },
+    {
+      "pair": [
+        "OwO_Pad_Aluminum_Top_Shell",
+        "OwO_Pad_Dock_Magnet_Right_N52"
+      ],
+      "intersection_volume_mm3": 0.2175,
+      "solid_pair_count": 2,
+      "bbox_min_mm": [
+        12.5,
+        -0.001,
+        13.024
+      ],
+      "bbox_max_mm": [
+        20.5,
+        0.39,
+        16.576
+      ],
+      "classification": "gate1_dfm_finding",
+      "reason": "GATE 1 #22 CNC DFM FINDING: OWO-PAD-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R0.80 mm XY corner fillets, pinching a full \u00d88.0 x 3.0 mm N52 cylinder rim (~0.39 mm axial stand-off). Resolve in #22 while preserving ADR-0011 >= 2.05 mm web to rear USB-C (e.g., broach/EDM corner or coupon test)."
+    }
+  ],
+  "components": [
+    {
+      "name": "OwO_Terminal_V3_Aluminum_Top_Shell",
+      "part_number": "OWO-V3-SHL-001",
+      "subsystem": "OwO Terminal V3 Enclosure",
+      "source_kind": "build123d_step",
+      "source_relpath": "hardware/mcad/owo-terminal/pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.step",
+      "material": "6061-T6 Aluminum (Bead Blast #120 + Matte Black Anodize)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -39.0,
+        -0.0,
+        6.7
+      ],
+      "bbox_max_mm": [
+        39.0,
+        67.0,
+        50.0
+      ],
+      "size_mm": [
+        78.0,
+        67.0,
+        43.3
+      ],
+      "volume_cm3": 30.642,
+      "mass_g": 82.73
+    },
+    {
+      "name": "OwO_Terminal_V3_Weighted_Base_Brass",
+      "part_number": "OWO-V3-BAS-001",
+      "subsystem": "OwO Terminal V3 Plinth",
+      "source_kind": "build123d_step",
+      "source_relpath": "hardware/mcad/owo-terminal/pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.step",
+      "material": "C36000 Free-Machining Brass (Satin Bead Blast + Matte Lacquer)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -39.0,
+        0.0,
+        1.0
+      ],
+      "bbox_max_mm": [
+        39.0,
+        67.0,
+        14.0
+      ],
+      "size_mm": [
+        78.0,
+        67.0,
+        13.0
+      ],
+      "volume_cm3": 19.318,
+      "mass_g": 164.01
+    },
+    {
+      "name": "OwO_Terminal_V3_Diffuser_Rim_Polycarbonate",
+      "part_number": "OWO-V3-DIF-001",
+      "subsystem": "OwO Terminal V3 Plinth",
+      "source_kind": "build123d_step",
+      "source_relpath": "hardware/mcad/owo-terminal/pcbway/04-diffuser-rim/OWO-V3-DIF-001.step",
+      "material": "Smoky-Grey Translucent Polycarbonate (#220 Matte Bead Frost)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -38.4,
+        0.6,
+        4.5
+      ],
+      "bbox_max_mm": [
+        38.4,
+        66.4,
+        6.7
+      ],
+      "size_mm": [
+        76.8,
+        65.8,
+        2.2
+      ],
+      "volume_cm3": 2.112,
+      "mass_g": 2.53
+    },
+    {
+      "name": "OwO_Terminal_V3_Steel_Magnet_Keeper",
+      "part_number": "OWO-V3-MAG-001",
+      "subsystem": "OwO Terminal V3 Dock",
+      "source_kind": "build123d_step",
+      "source_relpath": "hardware/mcad/owo-terminal/pcbway/05-steel-keeper/OWO-V3-MAG-001.step",
+      "material": "AISI 1018 Steel (1.00 mm Laser + Bend + Electroless Ni)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -23.0,
+        4.62,
+        10.5
+      ],
+      "bbox_max_mm": [
+        23.0,
+        11.12,
+        19.7
+      ],
+      "size_mm": [
+        46.0,
+        6.5,
+        9.2
+      ],
+      "volume_cm3": 0.455,
+      "mass_g": 3.58
+    },
+    {
+      "name": "OwO_Terminal_V3_Silicone_Desk_Foot",
+      "part_number": "OWO-V3-FOOT-001",
+      "subsystem": "OwO Terminal V3 Plinth",
+      "source_kind": "cots_parametric",
+      "source_relpath": null,
+      "material": "50A Matte Black Silicone (1.45 mm + 0.05 mm 3M 467MP PSA)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -35.0,
+        4.0,
+        0.0
+      ],
+      "bbox_max_mm": [
+        35.0,
+        63.0,
+        1.45
+      ],
+      "size_mm": [
+        70.0,
+        59.0,
+        1.45
+      ],
+      "volume_cm3": 5.987,
+      "mass_g": 6.88
+    },
+    {
+      "name": "OwO_Terminal_V3_Main_PCB_FR4_ENIG",
+      "part_number": "OWO-V3-PCB-001",
+      "subsystem": "OwO Terminal V3 Electronics",
+      "source_kind": "kicad10_step",
+      "source_relpath": "hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3-PCB.step",
+      "material": "4-Layer FR-4 Matte Black LPI + ENIG 2U\" + White Silk (154 footprints)",
+      "solid_count": 406,
+      "bbox_min_mm": [
+        -35.0,
+        -0.81,
+        5.676
+      ],
+      "bbox_max_mm": [
+        35.0,
+        52.73,
+        13.156
+      ],
+      "size_mm": [
+        70.0,
+        53.54,
+        7.48
+      ],
+      "volume_cm3": 7.135,
+      "mass_g": 15.34
+    },
+    {
+      "name": "OwO_Terminal_V3_Speaker_CES693118",
+      "part_number": "CES-693118-34L200",
+      "subsystem": "OwO Terminal V3 Audio",
+      "source_kind": "cots_parametric",
+      "source_relpath": null,
+      "material": "Same Sky Factory-Sealed Speaker (69.6 x 31.0 x 17.9 mm, 4 Ohm 3W)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -34.8,
+        46.6,
+        14.5
+      ],
+      "bbox_max_mm": [
+        34.8,
+        64.5,
+        45.5
+      ],
+      "size_mm": [
+        69.6,
+        17.9,
+        31.0
+      ],
+      "volume_cm3": 38.515,
+      "mass_g": 35.43
+    },
+    {
+      "name": "OwO_Terminal_V3_Speaker_Poron_Gasket",
+      "part_number": "OWO-V3-GSK-001",
+      "subsystem": "OwO Terminal V3 Audio",
+      "source_kind": "cots_parametric",
+      "source_relpath": null,
+      "material": "1.0 mm Die-Cut Poron/EPDM Perimeter Acoustic Gasket",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -34.4,
+        64.52,
+        14.5
+      ],
+      "bbox_max_mm": [
+        34.4,
+        65.48,
+        45.5
+      ],
+      "size_mm": [
+        68.8,
+        0.96,
+        31.0
+      ],
+      "volume_cm3": 0.99,
+      "mass_g": 0.32
+    },
+    {
+      "name": "OwO_Terminal_V3_AMOLED_Cover_Glass",
+      "part_number": "BOE-B024JMV-GLASS",
+      "subsystem": "OwO Terminal V3 Display",
+      "source_kind": "cots_parametric",
+      "source_relpath": null,
+      "material": "2.41-Inch Optical Cover Glass (53.56 x 40.72 x 0.70 mm, Path B Flush)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -26.78,
+        4.756,
+        22.732
+      ],
+      "bbox_max_mm": [
+        26.78,
+        38.513,
+        46.662
+      ],
+      "size_mm": [
+        53.56,
+        33.757,
+        23.929
+      ],
+      "volume_cm3": 1.526,
+      "mass_g": 3.82
+    },
+    {
+      "name": "OwO_Terminal_V3_AMOLED_Panel_Module",
+      "part_number": "BOE-B024JMV-N50-6DP0",
+      "subsystem": "OwO Terminal V3 Display",
+      "source_kind": "cots_parametric",
+      "source_relpath": null,
+      "material": "2.41-Inch 600x450 RM690B0 QSPI AMOLED Panel (51.56 x 38.72 x 0.90 mm)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -25.78,
+        5.976,
+        22.569
+      ],
+      "bbox_max_mm": [
+        25.78,
+        38.21,
+        45.515
+      ],
+      "size_mm": [
+        51.56,
+        32.234,
+        22.946
+      ],
+      "volume_cm3": 1.797,
+      "mass_g": 3.95
+    },
+    {
+      "name": "OwO_Terminal_V3_AMOLED_Poron_Cushion",
+      "part_number": "OWO-V3-PORON-DISP",
+      "subsystem": "OwO Terminal V3 Display",
+      "source_kind": "cots_parametric",
+      "source_relpath": null,
+      "material": "0.45 mm Poron AMOLED Backing Cushion",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -25.0,
+        7.203,
+        22.685
+      ],
+      "bbox_max_mm": [
+        25.0,
+        37.77,
+        44.276
+      ],
+      "size_mm": [
+        50.0,
+        30.567,
+        21.591
+      ],
+      "volume_cm3": 0.832,
+      "mass_g": 0.27
+    },
+    {
+      "name": "OwO_Terminal_V3_Dock_Magnet_Left_N52",
+      "part_number": "METRIC-N52-D8X3",
+      "subsystem": "OwO Terminal V3 Dock",
+      "source_kind": "cots_parametric",
+      "source_relpath": null,
+      "material": "\u00d88.0 x 3.0 mm N52 Neodymium (Ni-Cu-Ni, X = -16.50, Z = 14.80 mm)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -20.5,
+        1.56,
+        10.8
+      ],
+      "bbox_max_mm": [
+        -12.5,
+        4.56,
+        18.8
+      ],
+      "size_mm": [
+        8.0,
+        3.0,
+        8.0
+      ],
+      "volume_cm3": 0.151,
+      "mass_g": 1.13
+    },
+    {
+      "name": "OwO_Terminal_V3_Dock_Magnet_Right_N52",
+      "part_number": "METRIC-N52-D8X3",
+      "subsystem": "OwO Terminal V3 Dock",
+      "source_kind": "cots_parametric",
+      "source_relpath": null,
+      "material": "\u00d88.0 x 3.0 mm N52 Neodymium (Ni-Cu-Ni, X = +16.50, Z = 14.80 mm)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        12.5,
+        1.56,
+        10.8
+      ],
+      "bbox_max_mm": [
+        20.5,
+        4.56,
+        18.8
+      ],
+      "size_mm": [
+        8.0,
+        3.0,
+        8.0
+      ],
+      "volume_cm3": 0.151,
+      "mass_g": 1.13
+    },
+    {
+      "name": "OwO_Pad_Aluminum_Top_Shell",
+      "part_number": "OWO-PAD-SHL-001",
+      "subsystem": "OwO Pad Enclosure",
+      "source_kind": "build123d_step",
+      "source_relpath": "hardware/mcad/owo-pad/pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.step",
+      "material": "6061-T6 Aluminum (Bead Blast #120 + Matte Black Anodize)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -39.0,
+        -40.0,
+        6.7
+      ],
+      "bbox_max_mm": [
+        39.0,
+        0.95,
+        20.0
+      ],
+      "size_mm": [
+        78.0,
+        40.95,
+        13.3
+      ],
+      "volume_cm3": 9.586,
+      "mass_g": 25.88
+    },
+    {
+      "name": "OwO_Pad_Weighted_Base_Brass",
+      "part_number": "OWO-PAD-BAS-001",
+      "subsystem": "OwO Pad Plinth",
+      "source_kind": "build123d_step",
+      "source_relpath": "hardware/mcad/owo-pad/pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.step",
+      "material": "C36000 Free-Machining Brass (Satin Bead Blast + Matte Lacquer)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -39.0,
+        -40.0,
+        1.0
+      ],
+      "bbox_max_mm": [
+        39.0,
+        0.0,
+        7.3
+      ],
+      "size_mm": [
+        78.0,
+        40.0,
+        6.3
+      ],
+      "volume_cm3": 7.759,
+      "mass_g": 65.87
+    },
+    {
+      "name": "OwO_Pad_Diffuser_Rim_Polycarbonate",
+      "part_number": "OWO-PAD-DIF-001",
+      "subsystem": "OwO Pad Plinth",
+      "source_kind": "build123d_step",
+      "source_relpath": "hardware/mcad/owo-pad/pcbway/04-diffuser-rim/OWO-PAD-DIF-001.step",
+      "material": "Smoky-Grey Translucent Polycarbonate (#220 Matte Bead Frost)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -38.4,
+        -39.4,
+        4.05
+      ],
+      "bbox_max_mm": [
+        38.4,
+        -0.6,
+        10.7
+      ],
+      "size_mm": [
+        76.8,
+        38.8,
+        6.65
+      ],
+      "volume_cm3": 1.507,
+      "mass_g": 1.81
+    },
+    {
+      "name": "OwO_Pad_Steel_Magnet_Keeper",
+      "part_number": "OWO-PAD-MAG-001",
+      "subsystem": "OwO Pad Dock",
+      "source_kind": "build123d_step",
+      "source_relpath": "hardware/mcad/owo-pad/pcbway/05-steel-keeper/OWO-PAD-MAG-001.step",
+      "material": "AISI 1018 Steel (1.00 mm Laser + Bend + Electroless Ni)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -22.5,
+        -9.17,
+        11.3
+      ],
+      "bbox_max_mm": [
+        22.5,
+        -2.67,
+        19.2
+      ],
+      "size_mm": [
+        45.0,
+        6.5,
+        7.9
+      ],
+      "volume_cm3": 0.421,
+      "mass_g": 3.31
+    },
+    {
+      "name": "OwO_Pad_Silicone_Desk_Foot",
+      "part_number": "OWO-PAD-FOOT-001",
+      "subsystem": "OwO Pad Plinth",
+      "source_kind": "cots_parametric",
+      "source_relpath": null,
+      "material": "50A Matte Black Silicone (1.45 mm + 0.05 mm 3M 467MP PSA)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -35.0,
+        -36.0,
+        0.0
+      ],
+      "bbox_max_mm": [
+        35.0,
+        -4.0,
+        1.45
+      ],
+      "size_mm": [
+        70.0,
+        32.0,
+        1.45
+      ],
+      "volume_cm3": 3.246,
+      "mass_g": 3.73
+    },
+    {
+      "name": "OwO_Pad_Main_PCB_FR4_ENIG",
+      "part_number": "OWO-PAD-PCB-001",
+      "subsystem": "OwO Pad Electronics",
+      "source_kind": "kicad10_step",
+      "source_relpath": "hardware/ecad/owo-pad/OwO-Pad-2x1-PCB.step",
+      "material": "4-Layer FR-4 Matte Black LPI + ENIG 2U\" + White Silk (88 footprints)",
+      "solid_count": 223,
+      "bbox_min_mm": [
+        -36.0,
+        -36.5,
+        5.456
+      ],
+      "bbox_max_mm": [
+        36.0,
+        0.288,
+        12.066
+      ],
+      "size_mm": [
+        72.0,
+        36.788,
+        6.61
+      ],
+      "volume_cm3": 4.382,
+      "mass_g": 9.42
+    },
+    {
+      "name": "OwO_Pad_FR4_Switch_Plate",
+      "part_number": "OWO-PAD-PLT-001",
+      "subsystem": "OwO Pad Keys",
+      "source_kind": "kicad10_step",
+      "source_relpath": "hardware/ecad/owo-pad/switch-plate/OwO-Pad-Switch-Plate-1p5mm.step",
+      "material": "1.5 mm FR-4 Switch Plate (Matte Black LPI + ENIG 2U\")",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -35.8,
+        -35.4,
+        12.4
+      ],
+      "bbox_max_mm": [
+        35.8,
+        -11.0,
+        13.9
+      ],
+      "size_mm": [
+        71.6,
+        24.4,
+        1.5
+      ],
+      "volume_cm3": 1.713,
+      "mass_g": 3.17
+    },
+    {
+      "name": "OwO_Pad_Dock_Magnet_Left_N52",
+      "part_number": "METRIC-N52-D8X3",
+      "subsystem": "OwO Pad Dock",
+      "source_kind": "cots_parametric",
+      "source_relpath": null,
+      "material": "\u00d88.0 x 3.0 mm N52 Neodymium (Ni-Cu-Ni, X = -16.50, Z = 14.80 mm)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -20.5,
+        -2.61,
+        10.8
+      ],
+      "bbox_max_mm": [
+        -12.5,
+        0.39,
+        18.8
+      ],
+      "size_mm": [
+        8.0,
+        3.0,
+        8.0
+      ],
+      "volume_cm3": 0.151,
+      "mass_g": 1.13
+    },
+    {
+      "name": "OwO_Pad_Dock_Magnet_Right_N52",
+      "part_number": "METRIC-N52-D8X3",
+      "subsystem": "OwO Pad Dock",
+      "source_kind": "cots_parametric",
+      "source_relpath": null,
+      "material": "\u00d88.0 x 3.0 mm N52 Neodymium (Ni-Cu-Ni, X = +16.50, Z = 14.80 mm)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        12.5,
+        -2.61,
+        10.8
+      ],
+      "bbox_max_mm": [
+        20.5,
+        0.39,
+        18.8
+      ],
+      "size_mm": [
+        8.0,
+        3.0,
+        8.0
+      ],
+      "volume_cm3": 0.151,
+      "mass_g": 1.13
+    },
+    {
+      "name": "OwO_Pad_Cherry_MX2A_Switches",
+      "part_number": "CHERRY-MX2A-G1NA",
+      "subsystem": "OwO Pad Keys",
+      "source_kind": "cots_parametric",
+      "source_relpath": null,
+      "material": "3x Cherry MX2A-G1NA RGB Clear-Housing Tactile Brown Switches",
+      "solid_count": 6,
+      "bbox_min_mm": [
+        -26.75,
+        -30.2,
+        9.0
+      ],
+      "bbox_max_mm": [
+        26.75,
+        -14.8,
+        22.6
+      ],
+      "size_mm": [
+        53.5,
+        15.4,
+        13.6
+      ],
+      "volume_cm3": 5.448,
+      "mass_g": 6.27
+    },
+    {
+      "name": "OwO_Pad_XDA_PBT_Keycaps",
+      "part_number": "OWO-PAD-KEYCAP-XDA",
+      "subsystem": "OwO Pad Keys",
+      "source_kind": "cots_parametric",
+      "source_relpath": null,
+      "material": "3x Matte-Black XDA Profile PBT Keycaps (Z_top = 28.80 mm)",
+      "solid_count": 3,
+      "bbox_min_mm": [
+        -28.05,
+        -31.5,
+        20.05
+      ],
+      "bbox_max_mm": [
+        28.05,
+        -13.5,
+        28.8
+      ],
+      "size_mm": [
+        56.1,
+        18.0,
+        8.75
+      ],
+      "volume_cm3": 4.23,
+      "mass_g": 5.58
+    }
+  ],
+  "exported_sha256": {
+    "OwO-Docked-System-Assembly.step": "0f4d4ffa0013a33c4810c3e20177aa37fd945b57d6a0cbec1b107d92c90a0bfb",
+    "exports/OwO_Terminal_V3_Aluminum_Top_Shell.obj": "2260542ed378c140fdd63ecdd6fb5eadfee0b97691479701908a5c2afcaed222",
+    "exports/OwO_Terminal_V3_Weighted_Base_Brass.obj": "736eb556e021ce95d923bb1c38923212db1bf5fcdd1b75ed466f004aa3300a42",
+    "exports/OwO_Terminal_V3_Diffuser_Rim_Polycarbonate.obj": "5fb4187837e941f0c2e39d821ec39da63aaba71d8df471d12b29d1a64817b552",
+    "exports/OwO_Terminal_V3_Steel_Magnet_Keeper.obj": "16a9bebb613deb84b197e4388859057dde8e332b8a2c605355e3cbedece66348",
+    "exports/OwO_Terminal_V3_Silicone_Desk_Foot.obj": "76edb37df7197b47fe1e1aa49cc5198cc2d159cf897c7398616a23af85f15a6f",
+    "exports/OwO_Terminal_V3_Main_PCB_FR4_ENIG.obj": "14579ffe76b84edf05546fca986f4dda47cd821ea813eea8a26cfeeadaca1438",
+    "exports/OwO_Terminal_V3_Speaker_CES693118.obj": "3efd95df860807bd80ea81e1cf7a3598c3060db992a8ea265095cc21d9f82b37",
+    "exports/OwO_Terminal_V3_Speaker_Poron_Gasket.obj": "949f6675cc54005c7791ee072a35908b081fdbe13a569cc08dc62c441f16c348",
+    "exports/OwO_Terminal_V3_AMOLED_Cover_Glass.obj": "4024f60f59c3f0b542abf28ab00b3c29f69649662370d82f7fac087350d48912",
+    "exports/OwO_Terminal_V3_AMOLED_Panel_Module.obj": "e51cfa7a82ae864bd536987c3a2babbac4d61b080ab4b1b214434044424e0eca",
+    "exports/OwO_Terminal_V3_AMOLED_Poron_Cushion.obj": "0bf51514fd638abdebe19ddd554a70e13be0a78f29e04073452312171a241ef1",
+    "exports/OwO_Terminal_V3_Dock_Magnet_Left_N52.obj": "8e28b08fec4d93e234298cef1c663d489811546cf63c0d6fdb576efc4992ccbd",
+    "exports/OwO_Terminal_V3_Dock_Magnet_Right_N52.obj": "f39684bd99612723233dbbc927596f0ba4ec40cdfca6606c4d83f13d77f5d99a",
+    "exports/OwO_Pad_Aluminum_Top_Shell.obj": "b381d8a43488c87de2a49fb92f5b561de0a17285df6bcc46c40fdcf43ba669da",
+    "exports/OwO_Pad_Weighted_Base_Brass.obj": "86a58cb8d0cb19303bc93289262595a580fb81558e8e748ffe302c0b34af9515",
+    "exports/OwO_Pad_Diffuser_Rim_Polycarbonate.obj": "44e56d33fc837fe18fc4d42d01aa9e838ee2410ba7d747cbe5eedb6b0e17a1f0",
+    "exports/OwO_Pad_Steel_Magnet_Keeper.obj": "fef3ccc9d0ae7ffe6354a952b93b47158bb16245e8172ec51ae4003b77df767f",
+    "exports/OwO_Pad_Silicone_Desk_Foot.obj": "f1e873fcb168ff6b107f00a1bdbcac8fe04ec0b65c43d8cec5e124ae10d97edb",
+    "exports/OwO_Pad_Main_PCB_FR4_ENIG.obj": "7bbeec9a58cc5b34b81bcfb098115075abc86e6576e7d3f32d9aa0ce98a570ef",
+    "exports/OwO_Pad_FR4_Switch_Plate.obj": "b1df637ca39b9645eb65d7c5835e8c012b0e2ddfed550acec17b6355e77bed4d",
+    "exports/OwO_Pad_Dock_Magnet_Left_N52.obj": "f92e71775ab494fa3a87ef20c48c82708e519692d903dfe6a400b5449f06a2e8",
+    "exports/OwO_Pad_Dock_Magnet_Right_N52.obj": "e91fa73351307c2a2f72f3b4790ec915221cd998e3faf42f782d23d09c38e5b2",
+    "exports/OwO_Pad_Cherry_MX2A_Switches.obj": "0bb4f05fd37609d5eededa032b682532770059b76eeb00a439d21c07bfd67f82",
+    "exports/OwO_Pad_XDA_PBT_Keycaps.obj": "071228ceff40e70748140cbbc0c4031e4eaab67f4c2c3071a5c2f3f05eb0e752"
+  }
+}

@@ -1,8 +1,8 @@
 # OwO Terminal S1-Audio (V3) — Schematic Verification & BOM Report
 
-- **Canonical Schematic:** [`OwO-Terminal-S1-Audio-V3.sch`](./OwO-Terminal-S1-Audio-V3.sch)
+- **Canonical Schematic (`ADR-0014`):** [`OwO-Terminal-S1-Audio-V3.kicad_sch`](./OwO-Terminal-S1-Audio-V3.kicad_sch) (4 hierarchical KiCad 10 sheets; XML reference [`OwO-Terminal-S1-Audio-V3.sch`](./OwO-Terminal-S1-Audio-V3.sch))
 - **Canonical Schematic SHA-256:** `9717505569e3e7571247f771cf26e7cc025052a39e127e0dd136c319aaed2cab`
-- **Fusion Cloud Target:** `OwO/OwO Terminal/OwO-Terminal-S1-Audio-V3`
+- **Toolchain Target:** Native **KiCad 10** (`OwO-Terminal-S1-Audio-V3.kicad_pro`, zero cloud / zero Autodesk URNs per `ADR-0014`)
 - **Library Source:** `OwO-Custom-Parts` (`100%` project-dedicated custom library; `0` generic/community parts)
 - **Governing Specs:** `ADR-0011` (`V3` Rear Audio & P0 Locks), `ADR-0012` (5-Pin Resistive `POGO_DOCK_ID`), `AGENTS.md` ECAD Rules 1–7, `firmware/components/owo_core/include/owo_pins.h`
 
@@ -120,17 +120,13 @@
 | 1 | `TI_TPS562201_SYNCHRONOUS_BUCK_REGULATOR` | `Texas Instruments` | `TPS562201DDCR` | `U4` |
 | 1 | `TI_TPS7A2033_LOW_NOISE_3V3_LDO` | `Texas Instruments` | `TPS7A2033PDBVR` | `U8` |
 
-## 6. Live Autodesk Fusion Electronics Verification & Export Sign-Off
+## 6. Native KiCad 10 Headless Verification & Export Sign-Off (`ADR-0014`)
 
-- **Fusion Cloud Design:** `OwO/OwO Terminal/OwO-Terminal-S1-Audio-V3` (`v3`, saved & closed cleanly; `0` modified documents).
-  - Project (`.fprj`): `urn:adsk.wipprod:dm.lineage:6ZOki17sS4G1x0UMPV0klQ`
-  - Schematic (`.fsch`): `urn:adsk.wipprod:dm.lineage:_MOJNbJuQUqPNZ58SNCXKw`
-  - Linked Board (`.fbrd`): `urn:adsk.wipprod:dm.lineage:FMNuCUaITJyM1yGM40f3Zg`
-  - Library Link (`OwO/Libraries/OwO-Custom-Parts`, `v1`): `urn:adsk.wipprod:fs.file:vf.BPbd_W_QQyeWmBQBh2PsoQ` (`100%` of `378` schematic instances — `154` board components + `224` supply symbols).
-- **Live Fusion `run_erc`:** **`0` ERC errors** (`0` 200-series errors; `0` overlap/short/dangling/close-wire warnings); `99` expected benign `code 104` warnings (`POWER pin <verbose_name> connected to <rail>` under `AGENTS.md` ECAD Rule 5). Unused `CP2102N` (`U3`) modem inputs (`CTS`, `DSR`, `DCD`) carry explicit Fusion `unconnectMarks`.
-- **Live Fusion `review_schematic`:** **`0` errors**, `5` intentional `unconnected_pin` warnings, `2` info (`missing_jlc_code` + `NOT-CONNECTED-PINS` marker net).
-- **1:1 Netlist Parity:** Fusion-exported `.sch` matches canonical `OwO-Terminal-S1-Audio-V3.sch` 100% (`154` board parts, `107` merged nets).
-- **Local Committed Fusion Outputs:** [`OwO-Terminal-S1-Audio-V3.fsch`](./OwO-Terminal-S1-Audio-V3.fsch), [`OwO-Terminal-S1-Audio-V3.fbrd`](./OwO-Terminal-S1-Audio-V3.fbrd), [`OwO-Terminal-S1-Audio-V3.fprj`](./OwO-Terminal-S1-Audio-V3.fprj), [`OwO-Terminal-S1-Audio-V3.pdf`](./OwO-Terminal-S1-Audio-V3.pdf) (`4` landscape sheets), [`OwO-Terminal-S1-Audio-V3-bom.csv`](./OwO-Terminal-S1-Audio-V3-bom.csv), and [`fusion-signoff.json`](./fusion-signoff.json). (`OwO/Libraries/OwO-Custom-Parts` native `.flbr` archive is confirmed available in Fusion's local cache for follow-up export outside `#23`.)
+- **Sign-Off Manifest:** [`kicad-signoff.json`](./kicad-signoff.json) (`KiCad 10.0.8`, zero Autodesk cloud URNs or `.fsch`/`.fbrd`/`.fprj`/`.flbr` files).
+- **Library Source (`OwO-Custom-Parts.kicad_sym` + `OwO-Custom-Parts.pretty/`):** `100%` project-owned custom library covering all `154` placed board components and `107` electrical nets.
+- **Headless `kicad-cli sch erc`:** **`0` ERC errors** across all `4` hierarchical sheets.
+- **Headless `kicad-cli pcb drc` (`OwO-Terminal-S1-Audio-V3.kicad_dru`):** **`0` DRC errors**, **`0` unconnected items**, PCBWay validator **`GREEN`**.
+- **Committed KiCad 10 & Manufacturing Outputs:** [`OwO-Terminal-S1-Audio-V3.kicad_pro`](./OwO-Terminal-S1-Audio-V3.kicad_pro), [`OwO-Terminal-S1-Audio-V3.kicad_sch`](./OwO-Terminal-S1-Audio-V3.kicad_sch), [`OwO-Terminal-S1-Audio-V3.kicad_pcb`](./OwO-Terminal-S1-Audio-V3.kicad_pcb), [`OwO-Terminal-S1-Audio-V3-PCB.step`](./OwO-Terminal-S1-Audio-V3-PCB.step) (`406` solids), [`OwO-Terminal-S1-Audio-V3.pdf`](./OwO-Terminal-S1-Audio-V3.pdf) (`4` landscape sheets), [`OwO-Terminal-S1-Audio-V3-bom.csv`](./OwO-Terminal-S1-Audio-V3-bom.csv), and [`kicad-signoff.json`](./kicad-signoff.json).
 
 ## 7. Open Manufacturing Dry-Fit Gate & Logged Decisions
 

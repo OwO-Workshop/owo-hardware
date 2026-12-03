@@ -1,0 +1,270 @@
+"""TDD verification suite for the Unified Docked OwO Terminal V3 + OwO Pad System Assembly (#31).
+
+Verifies:
+  - ADR-0011 locked 78.0 x 107.0 x 50.0 mm docked monolith & coplanar Z = 4.50-6.70 mm Diffuser Rim
+    (0.00 mm nominal step across the Y = 0.00 mm dock seam)
+  - ADR-0012 5-pin Mill-Max 829 <-> 399 pogo mate at Z_pogo = 10.17 mm centerline (11.44 mm insulator top)
+    with +1.47 mm Terminal tail clearance and +2.00 mm Pad tail clearance
+  - Exact OpenCASCADE B-Rep `.intersect()` zero unintended interference across ALL 8 build123d enclosure
+    solids, ALL 3 populated KiCad 10 PCB/plate STEP models (630 solids), and ALL COTS internal models
+  - Exported OwO-Docked-System-Assembly.step, named .obj Blender bridge meshes, assembly-signoff.json
+    SHA-256 parity, assembly-verification-report.md, 5 studio PNG renders, and compact real-CAD .glb (<= 4 MB)
+  - ADR-0014 Step 4 full Autodesk Fusion 360 / EAGLE decommission (0 proprietary files, 0 Autodesk URNs)
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import pathlib
+import struct
+import subprocess
+import unittest
+
+ASSEMBLY_DIR = pathlib.Path(__file__).resolve().parent
+HARDWARE_DIR = ASSEMBLY_DIR.parents[1]
+REPO_ROOT = HARDWARE_DIR.parent
+EXPORTS_DIR = ASSEMBLY_DIR / "exports"
+RENDERS_DIR = ASSEMBLY_DIR / "renders"
+
+STEP_PATH = ASSEMBLY_DIR / "OwO-Docked-System-Assembly.step"
+GLB_PATH = ASSEMBLY_DIR / "OwO-Docked-System-Assembly.glb"
+SIGNOFF_PATH = ASSEMBLY_DIR / "assembly-signoff.json"
+REPORT_PATH = ASSEMBLY_DIR / "assembly-verification-report.md"
+
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+GLB_MAGIC = b"glTF"
+MAX_GLB_BYTES = 4 * 1024 * 1024
+AUTODESK_URN_PREFIX = "urn:" + "adsk"
+
+EXPECTED_RENDERS = (
+    "01-docked-hero-front34.png",
+    "02-docked-rear-grille-io.png",
+    "03-docked-xray-cutaway.png",
+    "04-docked-exploded-blowout.png",
+    "05-docked-side-profile-datum.png",
+)
+
+EXPECTED_EXPORT_COMPONENTS = (
+    "OwO_Terminal_V3_Aluminum_Top_Shell",
+    "OwO_Terminal_V3_Weighted_Base_Brass",
+    "OwO_Terminal_V3_Diffuser_Rim_Polycarbonate",
+    "OwO_Terminal_V3_Steel_Magnet_Keeper",
+    "OwO_Terminal_V3_Silicone_Desk_Foot",
+    "OwO_Terminal_V3_Main_PCB_FR4_ENIG",
+    "OwO_Terminal_V3_Speaker_CES693118",
+    "OwO_Terminal_V3_Speaker_Poron_Gasket",
+    "OwO_Terminal_V3_AMOLED_Cover_Glass",
+    "OwO_Terminal_V3_AMOLED_Panel_Module",
+    "OwO_Terminal_V3_AMOLED_Poron_Cushion",
+    "OwO_Terminal_V3_Dock_Magnet_Left_N52",
+    "OwO_Terminal_V3_Dock_Magnet_Right_N52",
+    "OwO_Pad_Aluminum_Top_Shell",
+    "OwO_Pad_Weighted_Base_Brass",
+    "OwO_Pad_Diffuser_Rim_Polycarbonate",
+    "OwO_Pad_Steel_Magnet_Keeper",
+    "OwO_Pad_Silicone_Desk_Foot",
+    "OwO_Pad_Main_PCB_FR4_ENIG",
+    "OwO_Pad_FR4_Switch_Plate",
+    "OwO_Pad_Dock_Magnet_Left_N52",
+    "OwO_Pad_Dock_Magnet_Right_N52",
+    "OwO_Pad_Cherry_MX2A_Switches",
+    "OwO_Pad_XDA_PBT_Keycaps",
+)
+
+FORBIDDEN_AUTODESK_EXTENSIONS = (".f3d", ".fprj", ".fsch", ".fbrd", ".flbr", ".dru")
+
+
+def _sha256(path: pathlib.Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _parse_glb_json_chunk(glb_path: pathlib.Path) -> dict:
+    raw = glb_path.read_bytes()
+    if len(raw) < 20 or raw[:4] != GLB_MAGIC:
+        raise AssertionError(f"Invalid GLB header in {glb_path}")
+    version, total_len = struct.unpack_from("<II", raw, 4)
+    if version != 2 or total_len != len(raw):
+        raise AssertionError(f"Corrupt GLB header version={version}, len={total_len} vs {len(raw)}")
+    chunk_len, chunk_type = struct.unpack_from("<I4s", raw, 12)
+    if chunk_type != b"JSON":
+        raise AssertionError(f"Expected first GLB chunk JSON, got {chunk_type!r}")
+    return json.loads(raw[20 : 20 + chunk_len].decode("utf-8"))
+
+
+class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
+    """Validate sign-off manifest, datums, STEP/OBJ/GLB/PNG deliverables, and Autodesk purge."""
+
+    def test_01_signoff_manifest_datums_and_zero_unintended_interferences(self) -> None:
+        self.assertTrue(SIGNOFF_PATH.is_file(), f"Missing {SIGNOFF_PATH}")
+        raw = SIGNOFF_PATH.read_text(encoding="utf-8")
+        self.assertNotIn(AUTODESK_URN_PREFIX, raw.lower(), "Autodesk URN forbidden in assembly-signoff.json")
+
+        data = json.loads(raw)
+        self.assertEqual(data["engine"], "build123d + KiCad 10 + Blender 5.2.1 LTS")
+        self.assertEqual(data["unintended_interference_count"], 0)
+        self.assertEqual(data["unintended_interference_pairs"], [])
+        self.assertGreaterEqual(len(data["intentional_compliant_contacts"]), 1)
+
+        # Locked ADR-0011 & ADR-0012 shared world datums
+        datums = data["shared_world_datums_mm"]
+        self.assertAlmostEqual(datums["docked_envelope_x_mm"], 78.0, places=2)
+        self.assertAlmostEqual(datums["docked_envelope_y_mm"], 107.0, places=2)
+        self.assertAlmostEqual(datums["docked_envelope_z_mm"], 50.0, places=2)
+        self.assertAlmostEqual(datums["desk_plane_z_mm"], 0.0, places=3)
+        self.assertAlmostEqual(datums["silicone_desk_gap_mm"], 1.0, places=3)
+        self.assertAlmostEqual(datums["brass_skirt_z_min_mm"], 1.0, places=3)
+        self.assertAlmostEqual(datums["brass_skirt_z_max_mm"], 4.5, places=3)
+        self.assertAlmostEqual(datums["diffuser_rim_z_min_mm"], 4.5, places=3)
+        self.assertAlmostEqual(datums["diffuser_rim_z_max_mm"], 6.7, places=3)
+        self.assertAlmostEqual(datums["coplanar_diffuser_step_mm"], 0.0, places=3)
+        self.assertAlmostEqual(datums["coplanar_brass_step_mm"], 0.0, places=3)
+        self.assertAlmostEqual(datums["pcb_z_bottom_mm"], 7.3, places=2)
+        self.assertAlmostEqual(datums["pcb_z_top_nominal_mm"], 8.9, places=2)
+        self.assertAlmostEqual(datums["pogo_contact_centerline_z_mm"], 10.17, places=2)
+        self.assertAlmostEqual(datums["pogo_insulator_top_z_mm"], 11.44, places=2)
+        self.assertAlmostEqual(datums["terminal_pogo_tail_clearance_mm"], 1.47, places=2)
+        self.assertAlmostEqual(datums["pad_pogo_tail_clearance_mm"], 2.00, places=2)
+        self.assertAlmostEqual(datums["pogo_mid_stroke_compression_mm"], 0.699, places=2)
+        self.assertGreaterEqual(datums["pad_keycap_top_z_mm"], 28.6)
+        self.assertLessEqual(datums["pad_keycap_top_z_mm"], 29.0)
+
+        # Realistic assembled mass (Terminal + Pad brass bases, CNC shells, PCBs, speaker, magnets)
+        self.assertGreater(data["total_assembly_mass_g"], 320.0)
+        self.assertLess(data["total_assembly_mass_g"], 550.0)
+
+    def test_02_step_and_named_obj_exports_exist_and_match_sha256(self) -> None:
+        self.assertTrue(STEP_PATH.is_file(), f"Missing {STEP_PATH}")
+        step_head = STEP_PATH.read_text(encoding="utf-8", errors="ignore")[:4096]
+        self.assertTrue(step_head.startswith("ISO-10303-21;"), "Invalid STEP header")
+        self.assertGreater(STEP_PATH.stat().st_size, 500_000, "Unified STEP assembly unexpectedly small")
+
+        signoff = json.loads(SIGNOFF_PATH.read_text(encoding="utf-8"))
+        sha_map = signoff["exported_sha256"]
+        self.assertEqual(sha_map[STEP_PATH.name], _sha256(STEP_PATH))
+
+        for comp_name in EXPECTED_EXPORT_COMPONENTS:
+            obj_rel = f"exports/{comp_name}.obj"
+            obj_path = ASSEMBLY_DIR / obj_rel
+            self.assertTrue(obj_path.is_file(), f"Missing component OBJ {obj_path}")
+            self.assertGreater(obj_path.stat().st_size, 100, f"Empty component OBJ {obj_path}")
+            sample = obj_path.read_text(encoding="utf-8", errors="ignore")
+            self.assertIn("\nv ", f"\n{sample}", f"OBJ missing vertices: {obj_path}")
+            self.assertIn("\nf ", f"\n{sample}", f"OBJ missing faces: {obj_path}")
+            self.assertIn(obj_rel, sha_map, f"Missing SHA-256 entry for {obj_rel}")
+            self.assertEqual(sha_map[obj_rel], _sha256(obj_path), f"SHA-256 drift on {obj_rel}")
+
+    def test_03_verification_report_and_five_studio_renders(self) -> None:
+        self.assertTrue(REPORT_PATH.is_file(), f"Missing {REPORT_PATH}")
+        report = REPORT_PATH.read_text(encoding="utf-8")
+        self.assertIn("0.00 mm", report)
+        self.assertIn("GATE 1 #22 HOLD", report)
+        self.assertIn("10.17 mm", report)
+        self.assertNotIn(AUTODESK_URN_PREFIX, report.lower())
+
+        for render_name in EXPECTED_RENDERS:
+            png_path = RENDERS_DIR / render_name
+            self.assertTrue(png_path.is_file(), f"Missing studio render {png_path}")
+            raw = png_path.read_bytes()
+            self.assertTrue(raw.startswith(PNG_MAGIC), f"Invalid PNG header in {png_path}")
+            self.assertGreater(len(raw), 50_000, f"Suspiciously small PNG render {png_path}")
+
+    def test_04_real_cad_glb_compact_and_named_nodes(self) -> None:
+        self.assertTrue(GLB_PATH.is_file(), f"Missing real-CAD GLB {GLB_PATH}")
+        size_bytes = GLB_PATH.stat().st_size
+        self.assertGreater(size_bytes, 20_000, "GLB unexpectedly small")
+        self.assertLessEqual(
+            size_bytes,
+            MAX_GLB_BYTES,
+            f"GLB size {size_bytes / (1024 * 1024):.2f} MB exceeds {MAX_GLB_BYTES / (1024 * 1024):.1f} MB budget",
+        )
+        gltf = _parse_glb_json_chunk(GLB_PATH)
+        node_names = {node.get("name", "") for node in gltf.get("nodes", [])}
+        for required_node in (
+            "OwO_Terminal_V3_Aluminum_Top_Shell",
+            "OwO_Terminal_V3_Weighted_Base_Brass",
+            "OwO_Terminal_V3_Diffuser_Rim_Polycarbonate",
+            "OwO_Terminal_V3_Main_PCB_FR4_ENIG",
+            "OwO_Pad_Aluminum_Top_Shell",
+            "OwO_Pad_Weighted_Base_Brass",
+            "OwO_Pad_Diffuser_Rim_Polycarbonate",
+            "OwO_Pad_Main_PCB_FR4_ENIG",
+            "OwO_Pad_FR4_Switch_Plate",
+        ):
+            self.assertIn(required_node, node_names, f"GLB missing named node '{required_node}'")
+
+    def test_05_autodesk_fusion_and_eagle_completely_decommissioned(self) -> None:
+        ls_proc = subprocess.run(
+            ["git", "ls-files"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        tracked_files = ls_proc.stdout.splitlines()
+        bad_files = [
+            f
+            for f in tracked_files
+            if f.lower().endswith(FORBIDDEN_AUTODESK_EXTENSIONS)
+            or pathlib.Path(f).name in ("fusion-signoff.json", "fusion-mcad-signoff.json")
+        ]
+        self.assertEqual(bad_files, [], f"Legacy Autodesk files still tracked in Git: {bad_files}")
+
+        grep_proc = subprocess.run(
+            ["git", "grep", "-i", AUTODESK_URN_PREFIX],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            grep_proc.stdout.strip(),
+            "",
+            f"Forbidden Autodesk cloud URNs still present in repo:\n{grep_proc.stdout}",
+        )
+
+    def test_06_live_build123d_brep_datums_and_zero_interference(self) -> None:
+        try:
+            import build123d  # noqa: F401
+        except ImportError:
+            self.skipTest("build123d not installed in stdlib runner")
+
+        import sys
+
+        if str(ASSEMBLY_DIR) not in sys.path:
+            sys.path.insert(0, str(ASSEMBLY_DIR))
+        import build_docked_assembly as asm
+
+        components = asm.assemble_docked_system()
+        self.assertGreaterEqual(len(components), len(EXPECTED_EXPORT_COMPONENTS))
+
+        datums = asm.verify_shared_world_datums(components)
+        self.assertAlmostEqual(datums["docked_envelope_x_mm"], 78.0, places=2)
+        self.assertAlmostEqual(datums["docked_envelope_y_mm"], 107.0, places=2)
+        self.assertAlmostEqual(datums["docked_envelope_z_mm"], 50.0, places=2)
+        self.assertAlmostEqual(datums["coplanar_diffuser_step_mm"], 0.0, places=3)
+        self.assertAlmostEqual(datums["coplanar_brass_step_mm"], 0.0, places=3)
+
+        report = asm.run_brep_interference_analysis(components)
+        self.assertEqual(
+            report["unintended_interference_count"],
+            0,
+            f"Unintended B-Rep interferences detected: {report['unintended_interference_pairs']}",
+        )
+        self.assertEqual(len(report["intentional_compliant_contacts"]), 1)
+        pogo_contact = report["intentional_compliant_contacts"][0]
+        self.assertEqual(
+            set(pogo_contact["pair"]),
+            {"OwO_Terminal_V3_Main_PCB_FR4_ENIG", "OwO_Pad_Main_PCB_FR4_ENIG"},
+        )
+        # Confirm overlap is strictly confined to the 5 Mill-Max 829 <-> 399 pogo pins
+        self.assertGreaterEqual(pogo_contact["bbox_min_mm"][0], -6.4)
+        self.assertLessEqual(pogo_contact["bbox_max_mm"][0], 6.4)
+        self.assertGreaterEqual(pogo_contact["bbox_min_mm"][1], -0.90)
+        self.assertLessEqual(pogo_contact["bbox_max_mm"][1], 0.35)
+        self.assertGreaterEqual(pogo_contact["bbox_min_mm"][2], 9.50)
+        self.assertLessEqual(pogo_contact["bbox_max_mm"][2], 10.90)
+
+
+if __name__ == "__main__":
+    unittest.main()

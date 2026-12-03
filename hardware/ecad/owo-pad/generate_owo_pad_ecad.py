@@ -1561,22 +1561,21 @@ def write_manufacturing_outputs(
                     note = "THT 5-pin pogo target (selective/hand solder; mechanical coordinate reference)"
             writer.writerow([ref, f"{cx:.4f}", f"{cy:.4f}", layer, deg, pkg, mpn, note])
 
-    signoff_path = OUT_DIR / "fusion-signoff.json"
+    signoff_path = OUT_DIR / "kicad-signoff.json"
     signoff: dict[str, object] | None = None
     if signoff_path.exists():
         try:
             signoff = json.loads(signoff_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
-            raise RuntimeError(f"Failed to load Fusion sign-off JSON {signoff_path}: {exc}") from exc
+            raise RuntimeError(f"Failed to load KiCad 10 sign-off JSON {signoff_path}: {exc}") from exc
 
     if signoff is not None:
         signoff_summary = (
-            f"ERC = {signoff['erc_errors']} errors ({signoff['erc_code_104_warnings']} benign code-104 supply warnings); "
-            f"DRC = {signoff['drc_board_errors']} real board errors, {signoff['drc_airwires']} airwires "
-            f"({signoff['drc_footprint_internal_j1_boss_hole_notes']} footprint-internal J1 GCT boss-hole notes)."
+            f"KiCad 10 headless ERC = {signoff['erc_errors']} errors; "
+            f"DRC = {signoff['drc_errors']} errors, {signoff['drc_unconnected_items']} unconnected items."
         )
     else:
-        signoff_summary = "Pending live Autodesk Fusion ERC/DRC sign-off."
+        signoff_summary = "Pending KiCad 10 headless ERC/DRC sign-off."
 
     # 3) FAB-NOTES.txt (Black & Gold PCBWay 4-Layer Spec)
     FAB_NOTES_OUT.write_text(

@@ -331,7 +331,7 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
         ]
         for signoff_path, file_map in signoff_specs:
             raw = signoff_path.read_text(encoding="utf-8")
-            self.assertNotIn("urn:adsk", raw, f"Autodesk URN forbidden in {signoff_path}")
+            self.assertNotIn("urn:" + "adsk", raw, f"Autodesk URN forbidden in {signoff_path}")
             data = json.loads(raw)
             self.assertEqual(data["erc_errors"], 0)
             self.assertEqual(data["drc_errors"], 0)

@@ -1,8 +1,8 @@
 # OwO Pad `2×1` Rev A — ECAD Verification Report (`#29`)
 
 - **Design Target:** `2×1` Smooth-Top **OwO Pad** (`72.00 × 34.50 × 1.60 mm`, `Z = 7.30–8.90 mm`, `ADR-0011` + `ADR-0012` + `PR #39`)
-- **Fusion Cloud Location:** `OwO/OwO Pad/OwO-Pad-2x1`
-- **Library Source:** 100% `OwO/Libraries/OwO-Custom-Parts.flbr` (`hardware/ecad/libraries/OwO-Custom-Parts.lbr`)
+- **Native ECAD Project (`ADR-0014`):** KiCad 10 (`OwO-Pad-2x1.kicad_pro` / `.kicad_sch` / `.kicad_pcb`)
+- **Library Source:** 100% `hardware/ecad/libraries/OwO-Custom-Parts.kicad_sym` + `OwO-Custom-Parts.pretty/` (`0` generic/community parts)
 - **Board Finish (Black & Gold):** **Matte Black** LPI solder mask + **ENIG 2U"** immersion gold + **White** silkscreen (`1×7628` 4-layer `1.6 mm` FR-4 TG150+)
 - **Companion Switch Plate:** `71.60 × 24.40 × 1.50 mm` 2-layer FR-4 (**Matte Black** + **ENIG 2U"**) under `switch-plate/`
 
@@ -31,10 +31,9 @@
 | **PCB Routing Rules 1–7** | Rule 1: `1–10 µF + 100 nF` at every active IC (`VIN1/VIN2 = 10.1 µF`); Rule 2/3: `0` 90° bends / `0` acute angles; Rule 4: unbroken `L2 GND` + `3×3` RP2040 EPAD vias + `0.24 mm` L1 USB diff pairs; Rule 5: verbose plain-English nets; Rule 6: 100% custom library; Rule 7: consolidated passive BOM |
 | **PCBWay Black & Gold Spec** | Matte Black LPI solder mask + ENIG 2U" immersion gold + White silkscreen + gang-opened `tStop` on `0.40 mm` pitch `RP2040`/`TS3USB221A` + `0.10 mm` stencil + Kailh `Layer=Bottom` `(-0.635, +3.81 mm)` CPL centroid offset |
 
-## 3. Live Autodesk Fusion Sign-Off
+## 3. Native KiCad 10 Headless Sign-Off (`ADR-0014`)
 
-- **Cloud Design:** `OwO/OwO Pad/OwO-Pad-2x1` (Board `v3`)
-- **Project / Schematic / Board URNs:** `urn:adsk.wipprod:dm.lineage:IkkYchfzTmSIIKb3Y46weg` / `urn:adsk.wipprod:dm.lineage:0glNN6cURsmlzoG7VPoKiQ` / `urn:adsk.wipprod:dm.lineage:08vRjYFERPGzdOGbZu29aQ`
-- **Live `run_erc`:** `0` errors (`54` benign `code 104` verbose supply-pin warnings across `2` sheets, `216` parts)
-- **Live `run_drc` (`pcbway-4layer-1.6mm-enig.dru`):** `0` board errors, `0` airwires (`1157` wires, `253` vias; `4` footprint-internal official GCT `J1` datasheet boss-hole notes)
-- **3D PCB Push (`push_3d`):** `unsupported_in_installed_fusion_build`
+- **Sign-Off Manifest:** [`kicad-signoff.json`](./kicad-signoff.json) (`KiCad 10.0.8`, zero Autodesk cloud URNs or proprietary archives)
+- **Headless `kicad-cli sch erc`:** **`0` errors** (`2` hierarchical sheets, `88` placed board footprints)
+- **Headless `kicad-cli pcb drc` (`OwO-Pad-2x1.kicad_dru`):** **`0` errors**, **`0` unconnected items** (`Switch Plate`: `0` DRC errors, `0` unconnected items)
+- **3D PCB STEP Export:** [`OwO-Pad-2x1-PCB.step`](./OwO-Pad-2x1-PCB.step) (`223` solids) + [`switch-plate/OwO-Pad-Switch-Plate-1p5mm.step`](./switch-plate/OwO-Pad-Switch-Plate-1p5mm.step) (`1` solid), verified `0` unintended interferences in `#31` Unified Docked System Assembly.

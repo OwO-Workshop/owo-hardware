@@ -33,7 +33,7 @@ SCHEMATIC_PATH = pathlib.Path(__file__).resolve().parent / "OwO-Terminal-S1-Audi
 LIBRARY_PATH = REPOSITORY_ROOT / "hardware" / "ecad" / "libraries" / "OwO-Custom-Parts.lbr"
 OWO_PINS_HEADER_PATH = REPOSITORY_ROOT / "firmware" / "components" / "owo_core" / "include" / "owo_pins.h"
 REPORT_PATH = pathlib.Path(__file__).resolve().parent / "schematic-verification-report.md"
-FUSION_SIGNOFF_PATH = pathlib.Path(__file__).resolve().parent / "fusion-signoff.json"
+KICAD_SIGNOFF_PATH = pathlib.Path(__file__).resolve().parent / "kicad-signoff.json"
 
 CONSOLIDATED_RESISTOR_DEVICESETS = {
     "RESISTOR_0603_0R",
@@ -696,21 +696,22 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
                             f"Sheet {sheet_index}: net {net_a} wire {a1}->{a2} shorts into net {net_b} wire {b1}->{b2}"
                         )
 
-    def test_14_fusion_exports_present_and_exact_bom_parity(self) -> None:
-        """Verify live Fusion native archives, 4-sheet PDF, exact BOM CSV parity, and SHA-256 sign-off."""
+    def test_14_kicad10_exports_present_and_exact_bom_parity(self) -> None:
+        """Verify native KiCad 10 projects, 4-sheet PDF, exact BOM CSV parity, and SHA-256 sign-off."""
         output_dir = SCHEMATIC_PATH.parent
-        # Issue #7 delivers the placed & routed 4-layer board (not an unplaced 2-layer stub).
         brd_path = output_dir / "OwO-Terminal-S1-Audio-V3.brd"
         self.assertTrue(brd_path.exists(), f"Missing routed 4-layer board: {brd_path}")
         self.assertIn('(1+2*15+16)', brd_path.read_text(encoding="utf-8"))
 
         for extension in ("fsch", "fbrd", "fprj"):
-            archive_path = output_dir / f"OwO-Terminal-S1-Audio-V3.{extension}"
-            self.assertTrue(archive_path.exists(), f"Missing native Fusion archive: {archive_path}")
-            self.assertTrue(zipfile.is_zipfile(archive_path), f"Invalid Fusion archive (not zip): {archive_path}")
+            self.assertFalse(
+                (output_dir / f"OwO-Terminal-S1-Audio-V3.{extension}").exists(),
+                f"Legacy Autodesk archive OwO-Terminal-S1-Audio-V3.{extension} must be decommissioned (ADR-0014)",
+            )
+        self.assertFalse((output_dir / "fusion-signoff.json").exists(), "Legacy fusion-signoff.json must be removed")
 
         pdf_path = output_dir / "OwO-Terminal-S1-Audio-V3.pdf"
-        self.assertTrue(pdf_path.exists(), f"Missing Fusion schematic PDF: {pdf_path}")
+        self.assertTrue(pdf_path.exists(), f"Missing schematic PDF: {pdf_path}")
         pdf_pages = re.findall(rb"/Type\s*/Page\b", pdf_path.read_bytes())
         self.assertEqual(len(pdf_pages), 4, f"Expected 4 pages in schematic PDF, found {len(pdf_pages)}")
 
@@ -721,7 +722,7 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
                 expected_bom.setdefault(deviceset, set()).add(part_name)
 
         bom_path = output_dir / "OwO-Terminal-S1-Audio-V3-bom.csv"
-        self.assertTrue(bom_path.exists(), f"Missing Fusion BOM CSV: {bom_path}")
+        self.assertTrue(bom_path.exists(), f"Missing BOM CSV: {bom_path}")
         actual_bom: dict[str, set[str]] = {}
         with bom_path.open(encoding="utf-8", newline="") as handle:
             for row in csv.DictReader(handle):
@@ -731,12 +732,19 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
                 actual_bom.setdefault(row["Deviceset"], set()).update(refdes_set)
         self.assertEqual(actual_bom, expected_bom)
 
-        self.assertTrue(FUSION_SIGNOFF_PATH.exists(), f"Missing Fusion sign-off manifest: {FUSION_SIGNOFF_PATH}")
-        signoff = json.loads(FUSION_SIGNOFF_PATH.read_text(encoding="utf-8"))
-        schematic_sha256 = hashlib.sha256(SCHEMATIC_PATH.read_bytes()).hexdigest()
-        self.assertEqual(signoff["schematic_sha256"], schematic_sha256)
+        self.assertTrue(KICAD_SIGNOFF_PATH.exists(), f"Missing KiCad 10 sign-off manifest: {KICAD_SIGNOFF_PATH}")
+        signoff = json.loads(KICAD_SIGNOFF_PATH.read_text(encoding="utf-8"))
         self.assertEqual(signoff["erc_errors"], 0)
-        self.assertEqual(signoff["review_errors"], 0)
+        self.assertEqual(signoff["drc_errors"], 0)
+        self.assertEqual(signoff["drc_unconnected_items"], 0)
+        for kicad_name in (
+            "OwO-Terminal-S1-Audio-V3.kicad_sch",
+            "OwO-Terminal-S1-Audio-V3.kicad_pcb",
+            "OwO-Terminal-S1-Audio-V3.kicad_pro",
+        ):
+            kp = output_dir / kicad_name
+            self.assertTrue(kp.exists(), f"Missing native KiCad 10 file: {kp}")
+            self.assertEqual(signoff["sha256"][kicad_name], hashlib.sha256(kp.read_bytes()).hexdigest())
 
     def _capacitors_between(
         self, net_a: str, net_b: str, deviceset_filter: str | None = None

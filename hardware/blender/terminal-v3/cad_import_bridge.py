@@ -192,7 +192,7 @@ class CadImportBridge:
         elif ext == ".obj":
             result = bpy.ops.wm.obj_import(
                 filepath=str(filepath),
-                forward_axis="NEGATIVE_Y",
+                forward_axis="Y",
                 up_axis="Z",
                 global_scale=MM if self.assume_mm_for_obj_stl else 1.0,
             )

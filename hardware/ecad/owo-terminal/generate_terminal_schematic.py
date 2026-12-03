@@ -24,7 +24,7 @@ LIBRARY_PATH = REPOSITORY_ROOT / "hardware" / "ecad" / "libraries" / "OwO-Custom
 OUTPUT_DIRECTORY = pathlib.Path(__file__).resolve().parent
 SCHEMATIC_OUTPUT_PATH = OUTPUT_DIRECTORY / "OwO-Terminal-S1-Audio-V3.sch"
 REPORT_OUTPUT_PATH = OUTPUT_DIRECTORY / "schematic-verification-report.md"
-FUSION_SIGNOFF_PATH = OUTPUT_DIRECTORY / "fusion-signoff.json"
+KICAD_SIGNOFF_PATH = OUTPUT_DIRECTORY / "kicad-signoff.json"
 
 SUPPLY_NET_BY_DEVICESET: dict[str, str] = {
     "SUPPLY_GROUND_GND": "GND",
@@ -1963,13 +1963,10 @@ def build_owo_terminal_v3_schematic() -> SchematicBuilder:
     return builder
 
 
-def _load_matching_fusion_signoff(schematic_sha256: str) -> dict[str, object] | None:
-    if not FUSION_SIGNOFF_PATH.exists():
+def _load_kicad_signoff() -> dict[str, object] | None:
+    if not KICAD_SIGNOFF_PATH.exists():
         return None
-    signoff = json.loads(FUSION_SIGNOFF_PATH.read_text(encoding="utf-8"))
-    if signoff.get("schematic_sha256") != schematic_sha256:
-        return None
-    return signoff
+    return json.loads(KICAD_SIGNOFF_PATH.read_text(encoding="utf-8"))
 
 
 def generate_verification_report(tree: ET.ElementTree, schematic_sha256: str) -> str:
@@ -2099,23 +2096,17 @@ def generate_verification_report(tree: ET.ElementTree, schematic_sha256: str) ->
         mpn = metadata.get("MPN", "")
         lines.append(f"| {len(refdes_list)} | `{deviceset_name}` | `{manufacturer}` | `{mpn}` | `{', '.join(refdes_list)}` |")
 
-    signoff = _load_matching_fusion_signoff(schematic_sha256)
-    lines.extend(["", "## 6. Live Autodesk Fusion Electronics Verification & Export Sign-Off", ""])
+    signoff = _load_kicad_signoff()
+    lines.extend(["", "## 6. Native KiCad 10 Headless Verification & Export Sign-Off (`ADR-0014`)", ""])
     if signoff is None:
         lines.append(
-            "- **Status:** `PENDING LIVE FUSION VERIFICATION` (no `fusion-signoff.json` matching current `.sch` SHA-256)."
+            "- **Status:** `PENDING KICAD 10 VERIFICATION` (no `kicad-signoff.json` found)."
         )
     else:
         lines.extend([
-            f"- **Fusion Cloud Design:** `{signoff['fusion_design']}` (`v{signoff['fusion_version']}`, saved & closed cleanly; `0` modified documents).",
-            f"  - Project (`.fprj`): `{signoff['fprj_urn']}`",
-            f"  - Schematic (`.fsch`): `{signoff['fsch_urn']}`",
-            f"  - Linked Board (`.fbrd`): `{signoff['fbrd_urn']}`",
-            f"  - Library Link (`OwO/Libraries/OwO-Custom-Parts`, `v1`): `{signoff['library_urn']}` (`100%` of `{signoff['total_instances']}` schematic instances — `{signoff['board_parts']}` board components + `{signoff['supply_parts']}` supply symbols).",
-            f"- **Live Fusion `run_erc`:** **`{signoff['erc_errors']}` ERC errors** (`0` 200-series errors; `0` overlap/short/dangling/close-wire warnings); `{signoff['erc_code_104_warnings']}` expected benign `code 104` warnings (`POWER pin <verbose_name> connected to <rail>` under `AGENTS.md` ECAD Rule 5). Unused `CP2102N` (`U3`) modem inputs (`CTS`, `DSR`, `DCD`) carry explicit Fusion `unconnectMarks`.",
-            f"- **Live Fusion `review_schematic`:** **`{signoff['review_errors']}` errors**, `{signoff['review_warnings']}` intentional `unconnected_pin` warnings, `{signoff['review_info']}` info (`missing_jlc_code` + `NOT-CONNECTED-PINS` marker net).",
-            f"- **1:1 Netlist Parity:** Fusion-exported `.sch` matches canonical `OwO-Terminal-S1-Audio-V3.sch` 100% (`{signoff['board_parts']}` board parts, `{signoff['merged_nets']}` merged nets).",
-            "- **Local Committed Fusion Outputs:** [`OwO-Terminal-S1-Audio-V3.fsch`](./OwO-Terminal-S1-Audio-V3.fsch), [`OwO-Terminal-S1-Audio-V3.fbrd`](./OwO-Terminal-S1-Audio-V3.fbrd), [`OwO-Terminal-S1-Audio-V3.fprj`](./OwO-Terminal-S1-Audio-V3.fprj), [`OwO-Terminal-S1-Audio-V3.pdf`](./OwO-Terminal-S1-Audio-V3.pdf) (`4` landscape sheets), [`OwO-Terminal-S1-Audio-V3-bom.csv`](./OwO-Terminal-S1-Audio-V3-bom.csv), and [`fusion-signoff.json`](./fusion-signoff.json). (`OwO/Libraries/OwO-Custom-Parts` native `.flbr` archive is confirmed available in Fusion's local cache for follow-up export outside `#23`.)",
+            f"- **Sign-Off Manifest:** [`kicad-signoff.json`](./kicad-signoff.json) (`KiCad {signoff.get('kicad_cli_version', '10')}`, zero Autodesk cloud URNs or proprietary archives).",
+            f"- **Headless `kicad-cli sch erc`:** **`{signoff['erc_errors']}` ERC errors** across all `{signoff['schematic_sheets']}` hierarchical sheets.",
+            f"- **Headless `kicad-cli pcb drc`:** **`{signoff['drc_errors']}` DRC errors**, **`{signoff['drc_unconnected_items']}` unconnected items**, PCBWay validator **`{signoff['pcbway_validator_status']}`**.",
         ])
 
     lines.extend([

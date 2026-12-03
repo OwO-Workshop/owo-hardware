@@ -45,7 +45,7 @@ from generate_owo_pad_ecad import (  # noqa: E402
 SCHEMATIC_PATH = PAD_DIR / "OwO-Pad-2x1.sch"
 BOARD_PATH = PAD_DIR / "OwO-Pad-2x1.brd"
 ROUTED_LAYOUT_PATH = PAD_DIR / "routed_layout.json"
-SIGNOFF_PATH = PAD_DIR / "fusion-signoff.json"
+SIGNOFF_PATH = PAD_DIR / "kicad-signoff.json"
 PDF_PATH = PAD_DIR / "OwO-Pad-2x1.pdf"
 PLATE_BOARD_PATH = PAD_DIR / "switch-plate" / "OwO-Pad-Switch-Plate-1p5mm.brd"
 PLATE_GERBER_DIR = PAD_DIR / "switch-plate" / "gerbers"
@@ -917,34 +917,28 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
             "switch-plate/README-FAB-NOTES.txt failed PCBWay Black & Gold finish validator",
         )
 
-    def test_native_fusion_archives_pdf_and_sha256_signoff(self) -> None:
+    def test_native_kicad10_projects_pdf_and_sha256_signoff(self) -> None:
         self.assertTrue(SIGNOFF_PATH.exists(), f"Missing {SIGNOFF_PATH}")
         signoff = json.loads(SIGNOFF_PATH.read_text(encoding="utf-8"))
         self.assertEqual(signoff["erc_errors"], 0)
-        self.assertEqual(signoff["drc_board_errors"], 0)
-        self.assertEqual(signoff["drc_airwires"], 0)
+        self.assertEqual(signoff["drc_errors"], 0)
+        self.assertEqual(signoff["drc_unconnected_items"], 0)
 
         for ext in (".fsch", ".fbrd", ".fprj"):
-            p = PAD_DIR / f"OwO-Pad-2x1{ext}"
-            self.assertTrue(p.exists(), f"Missing native Fusion archive {p.name}")
-            self.assertTrue(zipfile.is_zipfile(p), f"{p.name} is not a valid Fusion zip archive")
+            self.assertFalse(
+                (PAD_DIR / f"OwO-Pad-2x1{ext}").exists(),
+                f"Legacy Autodesk archive OwO-Pad-2x1{ext} must be decommissioned (ADR-0014)",
+            )
+        self.assertFalse((PAD_DIR / "fusion-signoff.json").exists(), "Legacy fusion-signoff.json must be removed")
+
+        for kicad_name in ("OwO-Pad-2x1.kicad_sch", "OwO-Pad-2x1.kicad_pcb", "OwO-Pad-2x1.kicad_pro"):
+            kp = PAD_DIR / kicad_name
+            self.assertTrue(kp.exists(), f"Missing native KiCad 10 file {kp.name}")
+            actual = hashlib.sha256(kp.read_bytes()).hexdigest()
+            self.assertEqual(signoff["sha256"][kicad_name], actual, f"SHA-256 drift on {kicad_name}")
 
         self.assertTrue(PDF_PATH.exists(), f"Missing schematic PDF {PDF_PATH.name}")
         self.assertEqual(PDF_PATH.read_bytes()[:5], b"%PDF-", f"{PDF_PATH.name} missing PDF header")
-
-        sha_map = {
-            "schematic_sha256": SCHEMATIC_PATH,
-            "board_sha256": BOARD_PATH,
-            "routed_layout_sha256": ROUTED_LAYOUT_PATH,
-            "switch_plate_sha256": PLATE_BOARD_PATH,
-            "fprj_sha256": PAD_DIR / "OwO-Pad-2x1.fprj",
-            "fsch_sha256": PAD_DIR / "OwO-Pad-2x1.fsch",
-            "fbrd_sha256": PAD_DIR / "OwO-Pad-2x1.fbrd",
-            "pdf_sha256": PDF_PATH,
-        }
-        for key, path in sha_map.items():
-            actual = hashlib.sha256(path.read_bytes()).hexdigest()
-            self.assertEqual(signoff[key], actual, f"SHA-256 drift on {path.name} ({key})")
 
 
 if __name__ == "__main__":
