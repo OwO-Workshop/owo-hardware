@@ -18,6 +18,21 @@ Default macros (`actions.json`):
 2. `F17` — types `yes` (never presses Return)
 3. `F18` — types `no` (never presses Return)
 
+## Keypad Profiles & Configurable Hotkeys
+
+- **Setup Step 2 Keypad Profiles** (persisted in `UserDefaults` and reflected in the Configure Keys window):
+  1. **OwO Pad (3-key)** *(default)* — links straight to **OwO Studio** (`#pad`) for the 1-click **Talk / Hop / Confirm** Vial preset, documents hold-layer macros (`Hold Hop + Left = F16`, `Hold Hop + Right = F17`, `Hold Confirm + Left = F18`), and verifies Talk, Hop, and Confirm live.
+  2. **Wooting UwU (6-key)** — shows the Wootility share code, onboard slot 1 instructions, and a 6-key visual reference.
+  3. **Custom Keypad / Keyboard** — lists all 6 keycodes, runs live verification, and lets you remap Hop + Macro 1–3 inline.
+- **Optional `~/.config/owo/hotkeys.json`:** Override the default `F13` + `F16`–`F18` bindings with any unique combination of `F1`–`F20` without touching your plain-array `~/.config/owo/actions.json`:
+  ```json
+  {
+    "hop": "F13",
+    "macros": ["F16", "F17", "F18"]
+  }
+  ```
+  Saving from Setup or Configure Keys writes `~/.config/owo/hotkeys.json` atomically at mode `0600` and re-registers Carbon hotkeys immediately. When the file is absent, OwO Helper defaults cleanly to `F13` + `F16`–`F18`.
+
 ## Requirements
 
 - Apple Silicon Mac (`M1`–`M4+`, `arm64-apple-macos15`) running macOS 15 or newer

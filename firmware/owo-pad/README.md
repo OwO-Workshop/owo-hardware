@@ -33,16 +33,16 @@ Open-source `RP2040` QMK + Vial WebHID firmware and host-compiled C11 core test 
   - Active LED draw: `7 × 60.0 mA × (85 / 255) = 140.0 mA`
   - **Total worst-case draw: `147.0 mA ≤ 148.2 mA`** (hardware-safe within Terminal Hub Port 4's `500 mA` limit; `owo_pad.c` also enforces `<= 85` every housekeeping tick as defense-in-depth).
 
-## Default 4-Layer Keymap (100% Vial WebHID Remappable)
+## Default 4-Layer Keymap ("Talk / Hop / Confirm", 100% Vial WebHID Remappable)
 
-Every active key on all 4 layers is physically pressable on 3-key hardware:
+Every active key on all 4 layers is physically pressable on 3-key hardware, with `KC_RCTL` unwrapped for zero-lag Talk and `F13` reserved exclusively for Hop:
 
 | Layer | Activation | Key 0 (Left) | Key 1 (Middle) | Key 2 (Right) |
 |---|---|---|---|---|
-| `0` (`LAYER_BASE`) | Always active | Tap `F13` (Voice/Dictation) / Hold `L1` | Tap `Enter` (Accept/Approve) / Hold `L3` | Tap `Esc` (Interrupt/Clear) / Hold `L2` |
-| `1` (`LAYER_MEDIA`) | Hold Key 0 | `KC_TRNS` *(held)* | `Play / Pause` | `Mute` |
-| `2` (`LAYER_RGB`) | Hold Key 2 | `RGB_MOD` (Next Effect) | `RGB_VAI` (Brightness Up) | `KC_TRNS` *(held)* |
-| `3` (`LAYER_UTILITY`) | Hold Key 1 | `QK_BOOT` (UF2 Bootloader) | `KC_TRNS` *(held)* | `EE_CLR` (Reset EEPROM) |
+| `0` (`LAYER_BASE`) | Always active | `KC_RCTL` *(unwrapped Talk)* | `LT(LAYER_MACROS, KC_F13)` *(Tap = Hop, Hold = L1)* | `LT(LAYER_RGB, KC_ENT)` *(Tap = Confirm, Hold = L2)* |
+| `1` (`LAYER_MACROS`) | Hold Key 1 (Middle) | `KC_F16` *(Macro 1)* | `KC_TRNS` *(held)* | `KC_F17` *(Macro 2)* |
+| `2` (`LAYER_RGB`) | Hold Key 2 (Right) | `KC_F18` *(Macro 3)* | `LT(LAYER_UTILITY, KC_NO)` *(Tap = Next RGB effect, Hold = L3)* | `KC_TRNS` *(held)* |
+| `3` (`LAYER_UTILITY`) | Hold Key 2 -> Hold Key 1 *(release Key 2 while holding Key 1 to tap `EE_CLR`)* | `QK_BOOT` *(UF2 Bootloader)* | `KC_TRNS` *(held)* | `EE_CLR` *(Reset EEPROM)* |
 
 ## Running the Host TDD Suite
 
@@ -66,7 +66,7 @@ This compiles all `core/` modules, `keyboards/owo_pad/owo_pad.c`, `keyboards/owo
    ```
 4. Enter the unbrickable RP2040 ROM UF2 bootloader (zero external buttons required):
    - **Bootmagic:** Hold **Key 0 (Left)** while plugging in rear USB-C or snapping onto **OwO Terminal**.
-   - **Keymap chord:** Hold **Key 1 (Middle)** and tap **Key 0 (Left)** (`QK_BOOT`).
+   - **Keymap chord:** Hold **Key 2 (Right)**, then hold **Key 1 (Middle)**, and tap **Key 0 (Left)** (`QK_BOOT`).
    - **Bench recovery:** Remove the brass Weighted Base and tweezers-short internal test pads `TP_GND` + `TP_BOOTSEL` while tapping `TP_RUN`.
 5. Drag and drop the generated `owo_pad_vial.uf2` onto the mounted `RPI-RP2` drive.
 6. Open the GitHub Pages **Web Configurator** (`host/web/`) or `https://vial.rocks` in Chromium to remap keys, macros, layers, and coplanar RGB over WebHID (`VID 0x1209`, `PID 0x0002` — placeholder until `pid.codes` registration).

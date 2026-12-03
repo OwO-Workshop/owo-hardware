@@ -319,6 +319,72 @@ enum Tests {
         expect("both running, no Sessions anywhere",
                decide(.cycle, World(listings: [iterm: "", ghostty: ""], frontmost: safari, lastTerminal: ghostty)), nothing)
 
+        // Keypad profiles (OwO Pad 3-key default, Wooting UwU 6-key, Custom Keypad)
+        expect("keypadProfile defaults to owoPad when nil", parseKeypadProfile(nil), .owoPad)
+        expect("keypadProfile defaults to owoPad on unknown value", parseKeypadProfile("mystery"), .owoPad)
+        expect("keypadProfile parses owoPad", parseKeypadProfile("owoPad"), .owoPad)
+        expect("keypadProfile parses wootingUwu", parseKeypadProfile("wootingUwu"), .wootingUwu)
+        expect("keypadProfile parses custom", parseKeypadProfile("custom"), .custom)
+        expect("keypadProfile has all 3 cases", KeypadProfile.allCases, [.owoPad, .wootingUwu, .custom])
+
+        // Configurable hotkeys (~/.config/owo/hotkeys.json)
+        expect("default hotkeys are F13 + F16-F18", HotkeyConfig.default,
+               HotkeyConfig(hop: "F13", macros: ["F16", "F17", "F18"]))
+        expect("missing hotkeys.json defaults cleanly", parseHotkeyConfig(nil), .success(.default))
+
+        let customHotkeysJSON = #"{"hop": "F14", "macros": ["F17", "F18", "F19"]}"#
+        let expectedCustom = HotkeyConfig(hop: "F14", macros: ["F17", "F18", "F19"])
+        expect("valid custom hotkeys.json parses", parseHotkeyConfig(customHotkeysJSON), .success(expectedCustom))
+        expect("custom hotkeys round-trip via formatHotkeyConfig",
+               parseHotkeyConfig(formatHotkeyConfig(expectedCustom)), .success(expectedCustom))
+        expect("hotkeys normalize whitespace and lowercase",
+               parseHotkeyConfig(#"{"hop": " f15 ", "macros": ["f16", "F19", " f20 "]}"#),
+               .success(HotkeyConfig(hop: "F15", macros: ["F16", "F19", "F20"])))
+
+        // Hotkey fail-closed validation (PROG-019 / PROG-020)
+        expect("hotkeys rejects empty text", parseHotkeyConfig(""), .failure(.invalidJSON))
+        expect("hotkeys rejects JSON array", parseHotkeyConfig(#"["F13"]"#), .failure(.invalidJSON))
+        expect("hotkeys rejects missing hop", parseHotkeyConfig(#"{"macros": ["F16", "F17", "F18"]}"#),
+               .failure(.missingOrInvalidHop))
+        expect("hotkeys rejects 2 macros (below boundary)", parseHotkeyConfig(#"{"hop": "F13", "macros": ["F16", "F17"]}"#),
+               .failure(.invalidMacrosCount))
+        expect("hotkeys rejects 4 macros (above boundary)",
+               parseHotkeyConfig(#"{"hop": "F13", "macros": ["F16", "F17", "F18", "F19"]}"#),
+               .failure(.invalidMacrosCount))
+        expect("hotkeys rejects unknown hop key", parseHotkeyConfig(#"{"hop": "F21", "macros": ["F16", "F17", "F18"]}"#),
+               .failure(.unknownKeyName("F21")))
+        expect("hotkeys rejects unknown macro key", parseHotkeyConfig(#"{"hop": "F13", "macros": ["F16", "F0", "F18"]}"#),
+               .failure(.unknownKeyName("F0")))
+        let longUnknownDesc = HotkeyConfigError.unknownKeyName("LINE1\nLINE2_" + String(repeating: "X", count: 40)).description
+        expect("unknownKeyName error strips newlines and truncates oversized tokens",
+               !longUnknownDesc.contains("\n") && longUnknownDesc.contains("…") && longUnknownDesc.count < 80, true)
+        expect("hotkeys rejects hop/macro collision", parseHotkeyConfig(#"{"hop": "F16", "macros": ["F16", "F17", "F18"]}"#),
+               .failure(.duplicateBindings(["F16"])))
+        expect("hotkeys rejects duplicate macro keys case-insensitively",
+               parseHotkeyConfig(#"{"hop": "F13", "macros": ["f17", "F17", "F18"]}"#),
+               .failure(.duplicateBindings(["F17"])))
+
+        // Virtual keycode table boundaries (kVK_F1..kVK_F20) & Carbon resolution
+        expect("virtualKeyCode F1 boundary", virtualKeyCode(for: "F1"), UInt32(122))
+        expect("virtualKeyCode F12 boundary", virtualKeyCode(for: "F12"), UInt32(111))
+        expect("virtualKeyCode F13", virtualKeyCode(for: "F13"), UInt32(105))
+        expect("virtualKeyCode F16", virtualKeyCode(for: "F16"), UInt32(106))
+        expect("virtualKeyCode F17", virtualKeyCode(for: "F17"), UInt32(64))
+        expect("virtualKeyCode F18", virtualKeyCode(for: "F18"), UInt32(79))
+        expect("virtualKeyCode F19", virtualKeyCode(for: "F19"), UInt32(80))
+        expect("virtualKeyCode F20 boundary", virtualKeyCode(for: "F20"), UInt32(90))
+        expect("virtualKeyCode rejects F0", virtualKeyCode(for: "F0"), nil)
+        expect("virtualKeyCode rejects F21", virtualKeyCode(for: "F21"), nil)
+
+        let resolvedDefault = resolveCarbonHotkeys(.default)
+        expect("resolveCarbonHotkeys returns 4 bindings for default", resolvedDefault?.count, 4)
+        expect("resolveCarbonHotkeys maps default Hop to kVK_F13 (105)", resolvedDefault?[0].code, UInt32(105))
+        expect("resolveCarbonHotkeys maps default Macro 1 to kVK_F16 (106)", resolvedDefault?[1].code, UInt32(106))
+        expect("resolveCarbonHotkeys maps default Macro 2 to kVK_F17 (64)", resolvedDefault?[2].code, UInt32(64))
+        expect("resolveCarbonHotkeys maps default Macro 3 to kVK_F18 (79)", resolvedDefault?[3].code, UInt32(79))
+        expect("resolveCarbonHotkeys rejects duplicate config",
+               resolveCarbonHotkeys(HotkeyConfig(hop: "F13", macros: ["F13", "F17", "F18"])) == nil, true)
+
         print(failed == 0 ? "all good" : "\(failed) FAILED")
         exit(failed == 0 ? 0 : 1)
     }

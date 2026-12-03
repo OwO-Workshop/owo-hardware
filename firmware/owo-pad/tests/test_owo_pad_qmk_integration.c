@@ -11,9 +11,12 @@ USBDriver USBD1 = {0};
 #define QMK_TEST_DEFAULT_SAFE_VAL 70u
 #define QMK_TEST_RUNTIME_SPIKE_VAL 200u
 #define QMK_TEST_LAYER_BASE 0u
-#define QMK_TEST_LAYER_MEDIA 1u
+#define QMK_TEST_LAYER_MACROS 1u
 #define QMK_TEST_LAYER_RGB 2u
 #define QMK_TEST_LAYER_UTILITY 3u
+#define QMK_LAYER_TAP_MASK 0xF000u
+#define QMK_LAYER_TAP_PREFIX 0x4000u
+#define QMK_BASIC_KEYCODE_MASK 0x00FFu
 
 typedef struct {
     pin_t configured_input_pin;
@@ -30,6 +33,7 @@ typedef struct {
     uint8_t rgb_sat;
     uint8_t rgb_val;
     uint32_t rgb_sethsv_calls;
+    uint32_t rgb_step_calls;
     uint32_t post_init_user_calls;
     uint32_t housekeeping_user_calls;
 } qmk_stub_state_t;
@@ -95,6 +99,10 @@ void rgb_matrix_sethsv_noeeprom(uint8_t hue, uint8_t sat, uint8_t val) {
     g_qmk_stub.rgb_sat = sat;
     g_qmk_stub.rgb_val = val;
     g_qmk_stub.rgb_sethsv_calls++;
+}
+
+void rgb_matrix_step(void) {
+    g_qmk_stub.rgb_step_calls++;
 }
 
 void keyboard_post_init_user(void) {
@@ -240,21 +248,58 @@ static bool test_qmk_housekeeping_clamps_runtime_rgb_spike_and_runs_bidirectiona
 
 static bool test_compiled_vial_keymap_matches_locked_four_layer_layout(void) {
     OWO_PAD_ASSERT_EQ_INT(4, DYNAMIC_KEYMAP_LAYER_COUNT);
-    OWO_PAD_ASSERT_EQ_INT(LT(QMK_TEST_LAYER_MEDIA, KC_F13), keymaps[QMK_TEST_LAYER_BASE][0][0]);
-    OWO_PAD_ASSERT_EQ_INT(LT(QMK_TEST_LAYER_UTILITY, KC_ENT), keymaps[QMK_TEST_LAYER_BASE][0][1]);
-    OWO_PAD_ASSERT_EQ_INT(LT(QMK_TEST_LAYER_RGB, KC_ESC), keymaps[QMK_TEST_LAYER_BASE][0][2]);
 
-    OWO_PAD_ASSERT_EQ_INT(KC_TRNS, keymaps[QMK_TEST_LAYER_MEDIA][0][0]);
-    OWO_PAD_ASSERT_EQ_INT(KC_MPLY, keymaps[QMK_TEST_LAYER_MEDIA][0][1]);
-    OWO_PAD_ASSERT_EQ_INT(KC_MUTE, keymaps[QMK_TEST_LAYER_MEDIA][0][2]);
+    /* Key 0 on LAYER_BASE must be unwrapped KC_RCTL (never LT()) for zero-lag Talk modifier. */
+    const uint16_t base_left = keymaps[QMK_TEST_LAYER_BASE][0][0];
+    const uint16_t base_middle = keymaps[QMK_TEST_LAYER_BASE][0][1];
+    const uint16_t base_right = keymaps[QMK_TEST_LAYER_BASE][0][2];
+    OWO_PAD_ASSERT_EQ_INT(KC_RCTL, base_left);
+    OWO_PAD_ASSERT((base_left & QMK_LAYER_TAP_MASK) != QMK_LAYER_TAP_PREFIX);
 
-    OWO_PAD_ASSERT_EQ_INT(RGB_MOD, keymaps[QMK_TEST_LAYER_RGB][0][0]);
-    OWO_PAD_ASSERT_EQ_INT(RGB_VAI, keymaps[QMK_TEST_LAYER_RGB][0][1]);
+    /* Key 1 tap must be F13 (Hop) and hold activates LAYER_MACROS; Key 2 tap is Enter (Confirm). */
+    OWO_PAD_ASSERT_EQ_INT(LT(QMK_TEST_LAYER_MACROS, KC_F13), base_middle);
+    OWO_PAD_ASSERT_EQ_INT(KC_F13, base_middle & QMK_BASIC_KEYCODE_MASK);
+    OWO_PAD_ASSERT_EQ_INT(LT(QMK_TEST_LAYER_RGB, KC_ENT), base_right);
+    OWO_PAD_ASSERT_EQ_INT(KC_ENT, base_right & QMK_BASIC_KEYCODE_MASK);
+
+    /* Layer 1 (Hold Middle): Macro 1 (F16), held, Macro 2 (F17). */
+    OWO_PAD_ASSERT_EQ_INT(KC_F16, keymaps[QMK_TEST_LAYER_MACROS][0][0]);
+    OWO_PAD_ASSERT_EQ_INT(KC_TRNS, keymaps[QMK_TEST_LAYER_MACROS][0][1]);
+    OWO_PAD_ASSERT_EQ_INT(KC_F17, keymaps[QMK_TEST_LAYER_MACROS][0][2]);
+
+    /* Layer 2 (Hold Right): Macro 3 (F18), Tap RGB Next / Hold Utility, held. */
+    OWO_PAD_ASSERT_EQ_INT(KC_F18, keymaps[QMK_TEST_LAYER_RGB][0][0]);
+    OWO_PAD_ASSERT_EQ_INT(LT(QMK_TEST_LAYER_UTILITY, KC_NO), keymaps[QMK_TEST_LAYER_RGB][0][1]);
     OWO_PAD_ASSERT_EQ_INT(KC_TRNS, keymaps[QMK_TEST_LAYER_RGB][0][2]);
 
+    /* Layer 3 (Hold Right -> Hold Middle): UF2 Bootloader, held, Factory EEPROM Reset. */
     OWO_PAD_ASSERT_EQ_INT(QK_BOOT, keymaps[QMK_TEST_LAYER_UTILITY][0][0]);
     OWO_PAD_ASSERT_EQ_INT(KC_TRNS, keymaps[QMK_TEST_LAYER_UTILITY][0][1]);
     OWO_PAD_ASSERT_EQ_INT(EE_CLR, keymaps[QMK_TEST_LAYER_UTILITY][0][2]);
+    return true;
+}
+
+static bool test_layer_rgb_middle_tap_steps_rgb_matrix_and_hold_enters_utility(void) {
+    reset_qmk_stub(0u, 0u, 255u, QMK_TEST_DEFAULT_SAFE_VAL);
+
+    /* Tap on LT(LAYER_UTILITY, KC_NO) steps RGB Matrix effect and consumes the KC_NO tap. */
+    keyrecord_t tap_press = { .event = { .pressed = true }, .tap = { .count = 1u } };
+    OWO_PAD_ASSERT(!process_record_user(LT(QMK_TEST_LAYER_UTILITY, KC_NO), &tap_press));
+    OWO_PAD_ASSERT_EQ_INT(1, g_qmk_stub.rgb_step_calls);
+
+    /* Tap release is also consumed and does not step RGB a second time. */
+    keyrecord_t tap_release = { .event = { .pressed = false }, .tap = { .count = 1u } };
+    OWO_PAD_ASSERT(!process_record_user(LT(QMK_TEST_LAYER_UTILITY, KC_NO), &tap_release));
+    OWO_PAD_ASSERT_EQ_INT(1, g_qmk_stub.rgb_step_calls);
+
+    /* Hold (tap.count == 0) passes through to QMK so LAYER_UTILITY activates cleanly. */
+    keyrecord_t hold_press = { .event = { .pressed = true }, .tap = { .count = 0u } };
+    OWO_PAD_ASSERT(process_record_user(LT(QMK_TEST_LAYER_UTILITY, KC_NO), &hold_press));
+    OWO_PAD_ASSERT_EQ_INT(1, g_qmk_stub.rgb_step_calls);
+
+    /* Unrelated keycodes pass through untouched. */
+    OWO_PAD_ASSERT(process_record_user(KC_RCTL, &tap_press));
+    OWO_PAD_ASSERT_EQ_INT(1, g_qmk_stub.rgb_step_calls);
     return true;
 }
 
@@ -263,6 +308,7 @@ int main(void) {
     OWO_PAD_RUN_TEST(test_qmk_post_init_clamps_unsafe_rgb_and_preserves_safe_boundary);
     OWO_PAD_RUN_TEST(test_qmk_housekeeping_clamps_runtime_rgb_spike_and_runs_bidirectional_usb_handoff);
     OWO_PAD_RUN_TEST(test_compiled_vial_keymap_matches_locked_four_layer_layout);
+    OWO_PAD_RUN_TEST(test_layer_rgb_middle_tap_steps_rgb_matrix_and_hold_enters_utility);
 
     printf("OwO Pad QMK integration tests: %d passed, %d failed\n",
            g_owo_pad_test_stats.passed,

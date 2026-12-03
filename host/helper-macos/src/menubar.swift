@@ -15,12 +15,66 @@ final class MenuBar: NSObject, ObservableObject, NSWindowDelegate {
     @Published var note = ""
     @Published var trusted = AXIsProcessTrusted()
     @Published var counting: (row: Int, left: Int)?
+    @Published var keypadProfile: KeypadProfile = parseKeypadProfile(UserDefaults.standard.string(forKey: KeypadProfile.defaultsKey))
+    @Published var hotkeys: HotkeyConfig = .default
+    @Published var hotkeyDraft: HotkeyConfig = .default
+    @Published var hotkeyNote = ""
     private var fileState: ActionsFileRead = .missing
     private var item: NSStatusItem?
     private var window: NSWindow?
 
     var dirty: Bool { saved != nil && rows != saved }
     var canSave: Bool { saved != nil && (dirty || fileState == .missing) }
+    var hotkeysDirty: Bool { hotkeyDraft != hotkeys }
+    var macroNames: [String] { hotkeys.macros.count == 3 ? hotkeys.macros : HotkeyConfig.default.macros }
+
+    func setKeypadProfile(_ profile: KeypadProfile) {
+        keypadProfile = profile
+        UserDefaults.standard.set(profile.rawValue, forKey: KeypadProfile.defaultsKey)
+    }
+
+    func syncHotkeys(_ config: HotkeyConfig, note: String = "") {
+        let previous = hotkeys
+        hotkeys = config
+        hotkeyDraft = config
+        hotkeyNote = note
+        Setup.shared.clearSeenForHotkeysChange(from: previous, to: config)
+    }
+
+    func saveHotkeys() {
+        switch saveAndReloadHotkeys(hotkeyDraft) {
+        case .success:
+            break
+        case .failure(let error):
+            hotkeyNote = error.localizedDescription
+        }
+    }
+
+    func resetHotkeys() {
+        // Checks before effects (PROG-064): if already on defaults, just clear unsaved draft without disk/Carbon churn.
+        if hotkeys == .default {
+            hotkeyDraft = .default
+            hotkeyNote = ""
+            return
+        }
+        switch saveAndReloadHotkeys(.default) {
+        case .success:
+            break
+        case .failure(let error):
+            hotkeyNote = error.localizedDescription
+        }
+    }
+
+    func macroDraftBinding(_ index: Int) -> Binding<String> {
+        Binding(
+            get: { self.hotkeyDraft.macros.indices.contains(index) ? self.hotkeyDraft.macros[index] : HotkeyConfig.default.macros[index] },
+            set: { newValue in
+                if self.hotkeyDraft.macros.indices.contains(index) {
+                    self.hotkeyDraft.macros[index] = newValue
+                }
+            }
+        )
+    }
 
     func menuBar() {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -84,6 +138,9 @@ final class MenuBar: NSObject, ObservableObject, NSWindowDelegate {
             saved = nil
             rows = []
             note = reason
+        }
+        if !hotkeysDirty {
+            reloadHotkeysFromDiskIfChanged()
         }
     }
 
@@ -171,6 +228,7 @@ final class MenuBar: NSObject, ObservableObject, NSWindowDelegate {
     func windowDidBecomeKey(_ n: Notification) {
         trusted = AXIsProcessTrusted()
         if !dirty, readBoundedFile() != fileState { load() }
+        if !hotkeysDirty { reloadHotkeysFromDiskIfChanged() }
     }
 
     func windowWillReturnFieldEditor(_ sender: NSWindow, to client: Any?) -> Any? { editor }
@@ -216,11 +274,15 @@ func face() -> NSImage {
 struct MenuBarWindow: View {
     @ObservedObject var bar: MenuBar
 
+    private var macroNames: [String] { bar.macroNames }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 18) {
             loop
             Divider()
             actionKeys
+            Divider()
+            hotkeyBindings
             Divider()
             HStack(alignment: .top, spacing: 24) {
                 folders.frame(maxWidth: .infinity, alignment: .leading)
@@ -233,16 +295,25 @@ struct MenuBarWindow: View {
             }
         }
         .padding(24)
-        .frame(width: 700)
+        .frame(width: 720)
     }
 
     var loop: some View {
         HStack(alignment: .top, spacing: 24) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    keycap("talk.", "Right Ctrl")
-                    keycap("hop.", "F13")
-                    keycap("confirm.", "Return")
+                VStack(spacing: 8) {
+                    if bar.keypadProfile == .wootingUwu {
+                        HStack(spacing: 10) {
+                            miniMacroCap("M1", macroNames[0])
+                            miniMacroCap("M2", macroNames[1])
+                            miniMacroCap("M3", macroNames[2])
+                        }
+                    }
+                    HStack(spacing: 10) {
+                        keycap("talk.", "Right Ctrl")
+                        keycap("hop.", bar.hotkeys.hop)
+                        keycap("confirm.", "Return")
+                    }
                 }
                 .padding(12)
                 .background(
@@ -261,14 +332,48 @@ struct MenuBarWindow: View {
                 .padding(.horizontal, 12)
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("Hardware keycodes live on your OwO Pad (OwO Studio) or Wooting UwU (wootility).").fixedSize(horizontal: false, vertical: true)
+                Picker("Keypad profile", selection: Binding(
+                    get: { bar.keypadProfile },
+                    set: { bar.setKeypadProfile($0) }
+                )) {
+                    ForEach(KeypadProfile.allCases, id: \.self) { profile in
+                        Text(profile.shortTitle).tag(profile)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+
+                switch bar.keypadProfile {
+                case .owoPad:
+                    Text("OwO Pad (3-key): Hold Hop + Left/Right for \(macroNames[0])/\(macroNames[1]); Hold Confirm + Left for \(macroNames[2]).")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Open OwO Studio (#pad)") { Setup.shared.openOwOStudio() }
+                case .wootingUwu:
+                    Text("Wooting UwU (6-key): hardware keycodes live in wootility onboard slot 1.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Open wootility") { Setup.shared.openWootility() }
+                case .custom:
+                    Text("Custom keypad: map Right Ctrl (Talk), \(bar.hotkeys.hop) (Hop), Return (Confirm), and \(macroNames.joined(separator: ", ")) (Macros 1-3).")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 Text("Hop targets OwO Mux first, then falls back to iTerm2 and Ghostty.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.top, 4)
+            .padding(.top, 2)
         }
+    }
+
+    func miniMacroCap(_ legend: String, _ sends: String) -> some View {
+        HStack(spacing: 4) {
+            Text(legend).font(.system(size: 11, weight: .semibold, design: .rounded))
+            Text(sends).font(.system(size: 10, weight: .medium, design: .rounded)).opacity(0.65)
+        }
+        .foregroundColor(.black)
+        .frame(width: 92, height: 24)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(keyGray.opacity(0.9)))
     }
 
     func keycap(_ legend: String, _ sends: String) -> some View {
@@ -296,7 +401,7 @@ struct MenuBarWindow: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("Macro keys").font(.headline)
-                Text("F16, F17, F18 — left to right").foregroundStyle(.secondary)
+                Text("\(macroNames.joined(separator: ", ")) — left to right").foregroundStyle(.secondary)
             }
             if bar.saved == nil {
                 Text(bar.note.isEmpty
@@ -364,8 +469,35 @@ struct MenuBarWindow: View {
         }
     }
 
+    var hotkeyBindings: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Global hotkeys").font(.headline)
+                Text("optional \(hotkeysDisplayPath)").foregroundStyle(.secondary)
+            }
+            HStack(spacing: 12) {
+                hotkeyPicker("Hop", selection: Binding(
+                    get: { bar.hotkeyDraft.hop },
+                    set: { bar.hotkeyDraft.hop = $0 }
+                ))
+                hotkeyPicker("Macro 1", selection: bar.macroDraftBinding(0))
+                hotkeyPicker("Macro 2", selection: bar.macroDraftBinding(1))
+                hotkeyPicker("Macro 3", selection: bar.macroDraftBinding(2))
+            }
+            HStack(spacing: 8) {
+                Text(bar.hotkeyNote).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Button("Reset") { bar.resetHotkeys() }
+                    .disabled(bar.hotkeys == .default && bar.hotkeyDraft == .default)
+                Button("Apply hotkeys") { bar.saveHotkeys() }
+                    .disabled(!bar.hotkeysDirty)
+            }
+        }
+    }
+
     func position(_ i: Int) -> some View {
-        HStack(spacing: 3) {
+        let keyName = macroNames.indices.contains(i) ? macroNames[i] : "F\(16 + i)"
+        return HStack(spacing: 3) {
             ForEach(0..<3, id: \.self) { k in
                 RoundedRectangle(cornerRadius: 2, style: .continuous)
                     .strokeBorder(keyGray, lineWidth: 1)
@@ -375,7 +507,7 @@ struct MenuBarWindow: View {
         }
         .padding(5)
         .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(anodizedSurface))
-        .help("\(sides[i]) Macro key (F\(16 + i))")
+        .help("\(sides[i]) Macro key (\(keyName))")
     }
 
     var folders: some View {

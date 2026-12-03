@@ -42,21 +42,62 @@ export function reportIfFailed(result: {
   }
 }
 
-export function initializeTabs(): void {
+export function initializeTabs(): () => void {
   const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".tab-btn"));
   const panels = Array.from(document.querySelectorAll<HTMLElement>(".panel"));
+  const defaultTab = tabButtons[0]?.dataset.tab;
+
+  const activateTab = (targetTab: string, syncHash: boolean = false): void => {
+    const valid = tabButtons.some((btn) => btn.dataset.tab === targetTab);
+    if (!valid) {
+      return;
+    }
+    for (const btn of tabButtons) {
+      const active = btn.dataset.tab === targetTab;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+    }
+    for (const panel of panels) {
+      panel.hidden = panel.id !== `panel-${targetTab}`;
+    }
+    if (syncHash && typeof window !== "undefined") {
+      const nextHash = `#${targetTab}`;
+      if (window.location.hash !== nextHash && typeof window.history?.replaceState === "function") {
+        window.history.replaceState(null, "", nextHash);
+      }
+    }
+  };
 
   for (const button of tabButtons) {
     button.addEventListener("click", () => {
       const targetTab = button.dataset.tab;
-      for (const btn of tabButtons) {
-        const active = btn.dataset.tab === targetTab;
-        btn.classList.toggle("is-active", active);
-        btn.setAttribute("aria-selected", String(active));
-      }
-      for (const panel of panels) {
-        panel.hidden = panel.id !== `panel-${targetTab}`;
+      if (targetTab) {
+        activateTab(targetTab, true);
       }
     });
   }
+
+  const syncFromHash = (): void => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const hashTab = window.location.hash.replace(/^#/, "").trim().toLowerCase();
+    if (hashTab.length === 0) {
+      if (defaultTab) {
+        activateTab(defaultTab);
+      }
+      return;
+    }
+    activateTab(hashTab);
+  };
+
+  syncFromHash();
+  if (typeof window !== "undefined") {
+    window.addEventListener("hashchange", syncFromHash);
+  }
+  return () => {
+    if (typeof window !== "undefined") {
+      window.removeEventListener("hashchange", syncFromHash);
+    }
+  };
 }

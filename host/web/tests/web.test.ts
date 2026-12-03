@@ -10,7 +10,9 @@ import {
   OWO_PAD_VIALRGB_SAFE_MAX_BRIGHTNESS,
   OwOPadController,
   OwoTerminalController,
+  PAD_COMMON_KEYCODES,
   PAD_DIMENSIONS_MM,
+  TALK_HOP_CONFIRM_PRESET_LAYERS,
   TERMINAL_DIMENSIONS_MM,
   VIALRGB_CMD_MODE,
   VIA_CMD_DYNAMIC_KEYMAP_SET_KEYCODE,
@@ -18,6 +20,8 @@ import {
   buildVialRgbModePacket,
   buildVialSetKeycodePacket,
   computeDigitalTwinTransforms,
+  resolveQmkKeycode,
+  type BrowserHidDeviceLike,
 } from "../src/core.js";
 import { fetchLatestFirmwareRelease } from "../src/flasher.js";
 
@@ -210,8 +214,170 @@ describe("OwOPadController (Vial WebHID companion & coplanar RGB sync)", () => {
 
     await pad.resetDefaults();
     expect(pad.getState().activeLayer).toBe(0);
-    expect(pad.getState().layers[0]?.[0]?.keycode).toBe("KC_F13");
-    expect(pad.getState().layers[1]?.[0]?.keycode).toBe("KC_TRNS");
+    expect(pad.getState().layers[0]?.[0]?.keycode).toBe("KC_RCTL");
+    expect(pad.getState().layers[0]?.[1]?.keycode).toBe("LT(1, KC_F13)");
+    expect(pad.getState().layers[0]?.[2]?.keycode).toBe("LT(2, KC_ENT)");
+    expect(pad.getState().layers[1]?.[0]?.keycode).toBe("KC_F16");
+  });
+
+  it("encodes Talk / Hop / Confirm keycodes and applies the 1-click preset across all 12 VIA slots", async () => {
+    expect(resolveQmkKeycode("KC_RCTL")).toEqual({ ok: true, code: 0x00e4, normalized: "KC_RCTL" });
+    expect(resolveQmkKeycode("KC_F16")).toEqual({ ok: true, code: 0x006b, normalized: "KC_F16" });
+    expect(resolveQmkKeycode("KC_F17")).toEqual({ ok: true, code: 0x006c, normalized: "KC_F17" });
+    expect(resolveQmkKeycode("KC_F18")).toEqual({ ok: true, code: 0x006d, normalized: "KC_F18" });
+    expect(resolveQmkKeycode("LT(1, KC_F13)")).toEqual({
+      ok: true,
+      code: 0x4168,
+      normalized: "LT(1, KC_F13)",
+    });
+    expect(resolveQmkKeycode("LT(2, KC_ENT)")).toEqual({
+      ok: true,
+      code: 0x4228,
+      normalized: "LT(2, KC_ENT)",
+    });
+    expect(resolveQmkKeycode("LT(3, KC_NO)")).toEqual({
+      ok: true,
+      code: 0x4300,
+      normalized: "LT(3, KC_NO)",
+    });
+    const badLtRgb = resolveQmkKeycode("LT(3, RGB_MOD)");
+    expect(badLtRgb.ok).toBe(false);
+    if (!badLtRgb.ok) {
+      expect(badLtRgb.message).toMatch(/LT\(\) only wraps basic keycodes/i);
+    }
+
+    for (const requiredCode of [
+      "KC_RCTL",
+      "KC_F13",
+      "KC_F16",
+      "KC_F17",
+      "KC_F18",
+      "LT(1, KC_F13)",
+      "LT(2, KC_ENT)",
+      "LT(3, KC_NO)",
+    ]) {
+      expect(PAD_COMMON_KEYCODES).toContain(requiredCode);
+    }
+
+    const sentReports: Uint8Array[] = [];
+    let failOnCallNumber: number | null = null;
+    let sendCallCount = 0;
+    const fakeDevice: BrowserHidDeviceLike = {
+      productName: "OwO Pad Vial",
+      opened: true,
+      open: vi.fn(async () => undefined),
+      close: vi.fn(async () => undefined),
+      sendReport: vi.fn(async (_reportId: number, data: BufferSource) => {
+        sendCallCount += 1;
+        if (failOnCallNumber !== null && sendCallCount === failOnCallNumber) {
+          failOnCallNumber = null;
+          throw new Error("USB HID transfer stalled");
+        }
+        const bytes =
+          data instanceof ArrayBuffer
+            ? new Uint8Array(data)
+            : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+        sentReports.push(bytes.slice());
+      }),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+
+    const originalNavigator = globalThis.navigator;
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: {
+        hid: {
+          requestDevice: vi.fn(async () => [fakeDevice]),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        },
+      },
+    });
+
+    try {
+      const pad = new OwOPadController({ matrixPollIntervalMs: 0 });
+      const connectRes = await pad.connectWebHid();
+      expect(connectRes.ok).toBe(true);
+
+      // Mutate a key first so we can verify applyTalkHopConfirmPreset restores every layer cleanly.
+      await pad.updateKeyBinding(0, 0, { label: "Custom", keycode: "KC_A", macroText: "" });
+      pad.setActiveLayer(2);
+      sentReports.length = 0;
+
+      const presetRes = await pad.applyTalkHopConfirmPreset();
+      expect(presetRes.ok).toBe(true);
+      expect(sentReports).toHaveLength(12);
+
+      const expectedCodes: readonly [number, number, number][] = [
+        [0, 0, 0x00e4], // L0 K0: KC_RCTL
+        [0, 1, 0x4168], // L0 K1: LT(1, KC_F13)
+        [0, 2, 0x4228], // L0 K2: LT(2, KC_ENT)
+        [1, 0, 0x006b], // L1 K0: KC_F16
+        [1, 1, 0x0001], // L1 K1: KC_TRNS
+        [1, 2, 0x006c], // L1 K2: KC_F17
+        [2, 0, 0x006d], // L2 K0: KC_F18
+        [2, 1, 0x4300], // L2 K1: LT(3, KC_NO)
+        [2, 2, 0x0001], // L2 K2: KC_TRNS
+        [3, 0, 0x7c00], // L3 K0: QK_BOOT
+        [3, 1, 0x0001], // L3 K1: KC_TRNS
+        [3, 2, 0x7c03], // L3 K2: EE_CLR
+      ];
+
+      expectedCodes.forEach(([layer, key, code], idx) => {
+        const pkt = sentReports[idx];
+        expect(pkt?.[0]).toBe(VIA_CMD_DYNAMIC_KEYMAP_SET_KEYCODE);
+        expect(pkt?.[1]).toBe(layer);
+        expect(pkt?.[2]).toBe(0);
+        expect(pkt?.[3]).toBe(key);
+        expect(((pkt?.[4] ?? 0) << 8) | (pkt?.[5] ?? 0)).toBe(code);
+      });
+
+      expect(pad.getState().activeLayer).toBe(0);
+      expect(pad.getState().layers).toEqual(TALK_HOP_CONFIRM_PRESET_LAYERS);
+      expect(pad.getState().keys[0]?.label).toBe("Talk");
+      expect(pad.getState().keys[1]?.label).toBe("Hop");
+      expect(pad.getState().keys[2]?.label).toBe("Confirm");
+
+      // Failure on packet 1: local state stays untouched and exact error is returned (PROG-019).
+      await pad.updateKeyBinding(0, 0, { label: "Temp", keycode: "KC_B", macroText: "" });
+      pad.setActiveLayer(1);
+      sendCallCount = 0;
+      failOnCallNumber = 1;
+      const failedPreset = await pad.applyTalkHopConfirmPreset();
+      expect(failedPreset.ok).toBe(false);
+      if (!failedPreset.ok) {
+        expect(failedPreset.message).toBe("USB HID transfer stalled");
+      }
+      expect(pad.getState().layers[0]?.[0]?.keycode).toBe("KC_B");
+      expect(pad.getState().activeLayer).toBe(1);
+
+      // Mid-loop partial write (failure on packet 4): slots 0..2 already written to EEPROM sync into state.
+      await pad.updateKeyBinding(0, 0, { label: "Temp0", keycode: "KC_B", macroText: "" });
+      await pad.updateKeyBinding(1, 0, { label: "Temp1", keycode: "KC_C", macroText: "" });
+      sendCallCount = 0;
+      failOnCallNumber = 4;
+      const partialPreset = await pad.applyTalkHopConfirmPreset();
+      expect(partialPreset.ok).toBe(false);
+      if (!partialPreset.ok) {
+        expect(partialPreset.message).toMatch(/Partial write \(3\/12 slots written/i);
+        expect(partialPreset.message).toMatch(/USB HID transfer stalled/);
+      }
+      expect(pad.getState().layers[0]?.[0]?.keycode).toBe("KC_RCTL");
+      expect(pad.getState().layers[1]?.[0]?.keycode).toBe("KC_C");
+
+      // Offline virtual mode still updates local Twin state immediately.
+      await pad.disconnectWebHid();
+      const virtualPreset = await pad.applyTalkHopConfirmPreset();
+      expect(virtualPreset.ok).toBe(true);
+      expect(pad.getState().layers[0]?.[0]?.keycode).toBe("KC_RCTL");
+      expect(pad.getState().layers[1]?.[0]?.keycode).toBe("KC_F16");
+    } finally {
+      Object.defineProperty(globalThis, "navigator", {
+        configurable: true,
+        value: originalNavigator,
+      });
+    }
   });
 });
 

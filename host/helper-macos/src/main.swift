@@ -8,11 +8,13 @@ import ServiceManagement
 let owoFolder = NSString(string: "~/.config/owo").expandingTildeInPath
 let legacyUwuFolder = NSString(string: "~/.config/uwu").expandingTildeInPath
 let actionsFile = owoFolder + "/actions.json"
+let hotkeysFile = owoFolder + "/hotkeys.json"
 let legacyBundleID = "dev.constdecimalserrno.uwu"
 let owoMuxSocketPath = NSString(string: "~/Library/Application Support/owo-mux/control.sock").expandingTildeInPath
 let owoHotKeySignature: OSType = 0x6F77_6F21 // "owo!"
 let owoMuxTimeoutMs: Int32 = 500
 let maxActionsFileBytes = 1_048_576
+let maxHotkeysFileBytes = 65_536
 
 // Prevent broken local Unix sockets from terminating the process with SIGPIPE.
 _ = signal(SIGPIPE, SIG_IGN)
@@ -51,29 +53,74 @@ func isSymlink(_ path: String) -> Bool {
     return (st.st_mode & S_IFMT) == S_IFLNK
 }
 
-/// Reads a bounded regular non-symlink UTF-8 file using a single `lstat` check.
-func readBoundedFile(at path: String = actionsFile, displayPath: String = actionsDisplayPath) -> ActionsFileRead {
-    var st = stat()
-    if lstat(path, &st) != 0 {
+/// Reads a bounded regular non-symlink UTF-8 file directly from an `O_NOFOLLOW` descriptor,
+/// verifying parent directory ownership/permissions to prevent symlink and TOCTOU escapes.
+func readBoundedFile(
+    at path: String = actionsFile,
+    displayPath: String = actionsDisplayPath,
+    maxBytes: Int = maxActionsFileBytes
+) -> ActionsFileRead {
+    let parent = (path as NSString).deletingLastPathComponent
+    var parentStat = stat()
+    if lstat(parent, &parentStat) != 0 {
         if errno == ENOENT { return .missing }
+        return .unusable("couldn't inspect parent folder of \(displayPath)")
+    }
+    let parentType = parentStat.st_mode & S_IFMT
+    if parentType == S_IFLNK {
+        log("refusing symlink parent folder for \(displayPath)")
+        return .unusable("refusing symlink folder for \(displayPath)")
+    }
+    guard parentType == S_IFDIR, parentStat.st_uid == getuid(), (parentStat.st_mode & 0o022) == 0 else {
+        log("refusing unsafe parent folder permissions/ownership for \(displayPath)")
+        return .unusable("unsafe parent folder permissions for \(displayPath)")
+    }
+
+    let fd = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+    if fd < 0 {
+        if errno == ENOENT { return .missing }
+        if errno == ELOOP {
+            log("refusing symlink at \(displayPath)")
+            return .unusable("refusing symlink at \(displayPath)")
+        }
+        return .unusable("couldn't open \(displayPath)")
+    }
+    defer { _ = Darwin.close(fd) }
+
+    var st = stat()
+    guard fstat(fd, &st) == 0 else {
         return .unusable("couldn't inspect \(displayPath)")
     }
-    let fileType = st.st_mode & S_IFMT
-    if fileType == S_IFLNK {
-        log("refusing symlink at \(displayPath)")
-        return .unusable("refusing symlink at \(displayPath)")
-    }
-    guard fileType == S_IFREG else {
+    guard (st.st_mode & S_IFMT) == S_IFREG else {
         return .unusable("\(displayPath) is not a regular file")
     }
-    guard st.st_size >= 0, Int(st.st_size) <= maxActionsFileBytes else {
-        return .unusable("\(displayPath) exceeds the 1 MiB safety limit")
+    guard st.st_size >= 0, Int(st.st_size) <= maxBytes else {
+        return .unusable("\(displayPath) exceeds the \(maxBytes) byte safety limit")
     }
-    do {
-        return .loaded(try String(contentsOfFile: path, encoding: .utf8))
-    } catch {
-        return .unusable("couldn't read \(displayPath): \(error.localizedDescription)")
+
+    var data = Data()
+    var buf = [UInt8](repeating: 0, count: 4096)
+    while true {
+        let remaining = (maxBytes + 1) - data.count
+        if remaining <= 0 {
+            return .unusable("\(displayPath) exceeds the \(maxBytes) byte safety limit")
+        }
+        let n = Darwin.read(fd, &buf, min(buf.count, remaining))
+        if n > 0 {
+            data.append(contentsOf: buf[0..<n])
+            continue
+        }
+        if n == 0 { break }
+        if errno == EINTR { continue }
+        return .unusable("couldn't read \(displayPath)")
     }
+    guard data.count <= maxBytes else {
+        return .unusable("\(displayPath) exceeds the \(maxBytes) byte safety limit")
+    }
+    guard let text = String(data: data, encoding: .utf8) else {
+        return .unusable("\(displayPath) is not valid UTF-8")
+    }
+    return .loaded(text)
 }
 
 /// Ensures `path` exists as a real non-symlink directory with strict `0700` permissions.
@@ -93,7 +140,7 @@ func writePrivateFile(_ content: String, to path: String) throws {
     try ensurePrivateDirectory(parent)
     if isSymlink(path) { throw LocalFileError.symlinkNotAllowed(path) }
 
-    var template = Array((parent + "/.actions.XXXXXX").utf8CString)
+    var template = Array((parent + "/.owo-tmp.XXXXXX").utf8CString)
     let fd = template.withUnsafeMutableBufferPointer { buf -> Int32 in
         guard let base = buf.baseAddress else { return -1 }
         return mkstemp(base)
@@ -238,13 +285,148 @@ do {
     log("couldn't initialize ~/.config/owo: \(error.localizedDescription)")
 }
 
-// Global hotkey mapping: F13 = Hop, F16-F18 = Macro 1-3.
-let keys: [(code: Int, key: Key)] = [
-    (kVK_F13, .cycle),
-    (kVK_F16, .action(1)),
-    (kVK_F17, .action(2)),
-    (kVK_F18, .action(3)),
-]
+// Active global hotkey registrations (loaded from optional ~/.config/owo/hotkeys.json; defaults to F13 + F16-F18).
+var registeredKeys: [(code: UInt32, name: String, key: Key)] = []
+private var registeredHotKeyRefs: [EventHotKeyRef] = []
+private var lastHotkeysFileState: ActionsFileRead = .missing
+
+struct HotkeyRegistrationReport {
+    let config: HotkeyConfig
+    let primaryConflicts: [String]
+    let modifierConflicts: [String]
+}
+
+/// Reads and validates optional `~/.config/owo/hotkeys.json`, falling back safely to defaults when missing or invalid.
+func loadHotkeyConfigFromDisk() -> (config: HotkeyConfig, warning: String?, fileState: ActionsFileRead) {
+    let fileState = readBoundedFile(at: hotkeysFile, displayPath: hotkeysDisplayPath, maxBytes: maxHotkeysFileBytes)
+    switch fileState {
+    case .missing:
+        return (.default, nil, fileState)
+    case .unusable(let reason):
+        return (.default, reason, fileState)
+    case .loaded(let content):
+        switch parseHotkeyConfig(content) {
+        case .success(let config):
+            return (config, nil, fileState)
+        case .failure(let error):
+            return (.default, error.description, fileState)
+        }
+    }
+}
+
+/// Replaces all active Carbon global hotkey registrations for `config` and reports any registration conflicts.
+@discardableResult
+func registerHotkeys(using config: HotkeyConfig) -> HotkeyRegistrationReport? {
+    guard let bindings = resolveCarbonHotkeys(config) else {
+        log("refusing invalid hotkey config")
+        return nil
+    }
+    let normalized = HotkeyConfig(hop: bindings[0].name, macros: Array(bindings.dropFirst().map(\.name)))
+
+    for ref in registeredHotKeyRefs {
+        let status = UnregisterEventHotKey(ref)
+        if status != noErr {
+            log("couldn't unregister previous hotkey (error \(status))")
+        }
+    }
+    registeredHotKeyRefs.removeAll()
+    registeredKeys = bindings
+
+    var primaryConflicts: [String] = []
+    var modifierConflicts: [String] = []
+    for (index, entry) in registeredKeys.enumerated() {
+        for modifiers in [0, controlKey, optionKey, shiftKey, cmdKey] {
+            var ref: EventHotKeyRef?
+            let id = EventHotKeyID(signature: owoHotKeySignature, id: UInt32(index))
+            let status = RegisterEventHotKey(entry.code, UInt32(modifiers), id, GetApplicationEventTarget(), 0, &ref)
+            if status == noErr, let ref {
+                registeredHotKeyRefs.append(ref)
+            } else {
+                log("couldn't register \(entry.key) on \(entry.name) with modifiers \(modifiers) (error \(status); another app may hold this hotkey)")
+                if modifiers == 0 {
+                    if !primaryConflicts.contains(entry.name) { primaryConflicts.append(entry.name) }
+                } else {
+                    if !modifierConflicts.contains(entry.name) { modifierConflicts.append(entry.name) }
+                }
+            }
+        }
+    }
+    return HotkeyRegistrationReport(config: normalized, primaryConflicts: primaryConflicts, modifierConflicts: modifierConflicts)
+}
+
+enum HotkeySaveError: Error, LocalizedError {
+    case invalid(HotkeyConfigError)
+    case registrationConflict([String])
+    case writeFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalid(let error):
+            return error.description
+        case .registrationConflict(let keys):
+            return "couldn't claim \(keys.joined(separator: ", ")) (already held by macOS or another app) — try F13-F20"
+        case .writeFailed(let message):
+            return message
+        }
+    }
+}
+
+/// Reloads `~/.config/owo/hotkeys.json` if edited externally while the UI has no unsaved hotkey draft.
+func reloadHotkeysFromDiskIfChanged() {
+    let loaded = loadHotkeyConfigFromDisk()
+    guard loaded.fileState != lastHotkeysFileState else { return }
+    lastHotkeysFileState = loaded.fileState
+    if let warning = loaded.warning {
+        log("ignoring external change in \(hotkeysDisplayPath): \(warning)")
+        MenuBar.shared.hotkeyNote = "Ignored \(hotkeysDisplayPath): \(warning)"
+        return
+    }
+    if let report = registerHotkeys(using: loaded.config) {
+        let conflictNote = report.primaryConflicts.isEmpty
+            ? ""
+            : "Conflict on \(report.primaryConflicts.joined(separator: ", ")) — try F13-F20"
+        MenuBar.shared.syncHotkeys(report.config, note: conflictNote)
+    }
+}
+
+/// Validates, registers Carbon hotkeys (rolling back on primary conflict), and atomically writes `~/.config/owo/hotkeys.json` (0600).
+func saveAndReloadHotkeys(_ config: HotkeyConfig) -> Result<HotkeyRegistrationReport, HotkeySaveError> {
+    let normalized: HotkeyConfig
+    switch validateHotkeyConfig(config) {
+    case .success(let valid):
+        normalized = valid
+    case .failure(let error):
+        return .failure(.invalid(error))
+    }
+
+    let previousConfig = MenuBar.shared.hotkeys
+    guard let report = registerHotkeys(using: normalized) else {
+        return .failure(.invalid(.invalidJSON))
+    }
+    if !report.primaryConflicts.isEmpty {
+        _ = registerHotkeys(using: previousConfig)
+        return .failure(.registrationConflict(report.primaryConflicts))
+    }
+
+    let formatted = formatHotkeyConfig(normalized)
+    do {
+        try writePrivateFile(formatted, to: hotkeysFile)
+    } catch {
+        _ = registerHotkeys(using: previousConfig)
+        return .failure(.writeFailed("couldn't save \(hotkeysDisplayPath): \(error.localizedDescription)"))
+    }
+
+    lastHotkeysFileState = .loaded(formatted)
+    let note: String
+    if report.modifierConflicts.isEmpty {
+        note = "Saved \(normalized.hop) + \(normalized.macros.joined(separator: ", ")) (active immediately)"
+    } else {
+        note = "Saved, but \(report.modifierConflicts.joined(separator: ", ")) had a modifier-chord conflict — try F13-F20"
+    }
+    MenuBar.shared.syncHotkeys(normalized, note: note)
+    log("saved \(hotkeysDisplayPath) (hop=\(normalized.hop), macros=\(normalized.macros.joined(separator: ",")))")
+    return .success(report)
+}
 
 /// Verifies `path` is a non-symlink Unix domain socket owned by the current UID in a non-group/world-writable owned directory.
 func isSafeLocalSocket(_ path: String) -> Bool {
@@ -586,7 +768,7 @@ func launch(_ program: String, _ arguments: [String]) {
 
 // Register Carbon global hotkeys (zero Accessibility required for detection).
 var pressedSpec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+let handlerStatus = InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
     var id = EventHotKeyID()
     let status = GetEventParameter(
         event,
@@ -598,20 +780,26 @@ InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
         &id
     )
     let index = Int(id.id)
-    guard status == noErr, keys.indices.contains(index) else { return noErr }
-    pressed(keys[index].key)
+    guard status == noErr, id.signature == owoHotKeySignature, registeredKeys.indices.contains(index) else { return noErr }
+    pressed(registeredKeys[index].key)
     return noErr
 }, 1, &pressedSpec, nil, nil)
+if handlerStatus != noErr {
+    log("couldn't install Carbon hotkey handler (error \(handlerStatus))")
+}
 
-for (index, entry) in keys.enumerated() {
-    for modifiers in [0, controlKey, optionKey, shiftKey, cmdKey] {
-        var ref: EventHotKeyRef?
-        let id = EventHotKeyID(signature: owoHotKeySignature, id: UInt32(index))
-        let status = RegisterEventHotKey(UInt32(entry.code), UInt32(modifiers), id, GetApplicationEventTarget(), 0, &ref)
-        if status != noErr {
-            log("couldn't register \(entry.key) (error \(status); another app may hold this hotkey)")
-        }
+let initialHotkeys = loadHotkeyConfigFromDisk()
+lastHotkeysFileState = initialHotkeys.fileState
+var startupHotkeyNote = ""
+if let warning = initialHotkeys.warning {
+    log("ignoring \(hotkeysDisplayPath): \(warning); using defaults (\(HotkeyConfig.default.hop) / \(HotkeyConfig.default.macros.joined(separator: ",")))")
+    startupHotkeyNote = "Ignored \(hotkeysDisplayPath): \(warning)"
+}
+if let report = registerHotkeys(using: initialHotkeys.config) {
+    if startupHotkeyNote.isEmpty && !report.primaryConflicts.isEmpty {
+        startupHotkeyNote = "Couldn't claim \(report.primaryConflicts.joined(separator: ", ")) (held by another app) — try F13-F20"
     }
+    MenuBar.shared.syncHotkeys(report.config, note: startupHotkeyNote)
 }
 
 if !AXIsProcessTrusted() {

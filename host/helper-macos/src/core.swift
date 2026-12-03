@@ -5,8 +5,163 @@ import Foundation
 /// Supported fallback terminal bundle identifiers in deterministic cycle order.
 let terminals = ["com.googlecode.iterm2", "com.mitchellh.ghostty"]
 
-/// Canonical user-facing config path used in error diagnostics.
+/// Canonical user-facing config paths used in error diagnostics.
 let actionsDisplayPath = "~/.config/owo/actions.json"
+let hotkeysDisplayPath = "~/.config/owo/hotkeys.json"
+
+/// Supported keypad profiles selectable in Setup Step 2 and persisted in UserDefaults.
+enum KeypadProfile: String, CaseIterable, Equatable {
+    case owoPad
+    case wootingUwu
+    case custom
+
+    static let defaultsKey = "keypadProfile"
+
+    var title: String {
+        switch self {
+        case .owoPad: return "OwO Pad (3-key)"
+        case .wootingUwu: return "Wooting UwU (6-key)"
+        case .custom: return "Custom Keypad"
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .owoPad: return "OwO Pad"
+        case .wootingUwu: return "Wooting UwU"
+        case .custom: return "Custom"
+        }
+    }
+}
+
+/// Parses a persisted keypad profile value, defaulting to `.owoPad` when absent or unknown.
+func parseKeypadProfile(_ raw: String?) -> KeypadProfile {
+    guard let raw, let parsed = KeypadProfile(rawValue: raw) else { return .owoPad }
+    return parsed
+}
+
+/// macOS Carbon HIToolbox virtual keycodes (`kVK_F1`..`kVK_F20`) kept in Foundation-only core for unit testing.
+private let supportedVirtualKeyCodes: [String: UInt32] = [
+    "F1": 122, "F2": 120, "F3": 99, "F4": 118,
+    "F5": 96, "F6": 97, "F7": 98, "F8": 100,
+    "F9": 101, "F10": 109, "F11": 103, "F12": 111,
+    "F13": 105, "F14": 107, "F15": 113, "F16": 106,
+    "F17": 64, "F18": 79, "F19": 80, "F20": 90,
+]
+
+/// Selectable hotkey names in UI picker order (extended function keys first to avoid macOS shortcut conflicts).
+let selectableHotkeyNames: [String] = [
+    "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20",
+    "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
+]
+
+/// Resolves a normalized function key name (`F1`..`F20`) to its macOS Carbon virtual keycode.
+func virtualKeyCode(for keyName: String) -> UInt32? {
+    let normalized = keyName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    return supportedVirtualKeyCodes[normalized]
+}
+
+/// Configurable global hotkeys loaded from optional `~/.config/owo/hotkeys.json`.
+struct HotkeyConfig: Equatable {
+    var hop: String
+    var macros: [String]
+
+    static let `default` = HotkeyConfig(hop: "F13", macros: ["F16", "F17", "F18"])
+}
+
+/// Strips control characters and bounds untrusted tokens before interpolation into logs or UI diagnostics.
+private func sanitizeDiagnosticToken(_ text: String, maxChars: Int = 24) -> String {
+    let cleaned = String(text.unicodeScalars.map { ($0.value < 0x20 || $0.value == 0x7F) ? " " : Character($0) })
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    if cleaned.count <= maxChars { return cleaned }
+    return String(cleaned.prefix(maxChars)) + "…"
+}
+
+/// Typed validation errors for `~/.config/owo/hotkeys.json` (PROG-069).
+enum HotkeyConfigError: Equatable, Error, CustomStringConvertible {
+    case invalidJSON
+    case missingOrInvalidHop
+    case invalidMacrosCount
+    case unknownKeyName(String)
+    case duplicateBindings([String])
+
+    var description: String {
+        switch self {
+        case .invalidJSON:
+            return "hotkeys.json must be a JSON object like {\"hop\": \"F13\", \"macros\": [\"F16\", \"F17\", \"F18\"]}"
+        case .missingOrInvalidHop:
+            return "hotkeys.json is missing a string \"hop\" key"
+        case .invalidMacrosCount:
+            return "hotkeys.json \"macros\" must be an array of 3 key names"
+        case .unknownKeyName(let key):
+            return "unsupported hotkey \"\(sanitizeDiagnosticToken(key))\" (use F1-F20)"
+        case .duplicateBindings(let keys):
+            return "duplicate hotkey binding: \(keys.joined(separator: ", "))"
+        }
+    }
+}
+
+/// Validates and normalizes a `HotkeyConfig`, rejecting unknown keys and collisions across Hop and Macro 1-3.
+func validateHotkeyConfig(_ config: HotkeyConfig) -> Result<HotkeyConfig, HotkeyConfigError> {
+    let hop = config.hop.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    guard !hop.isEmpty else { return .failure(.missingOrInvalidHop) }
+    guard virtualKeyCode(for: hop) != nil else { return .failure(.unknownKeyName(hop)) }
+
+    guard config.macros.count == 3 else { return .failure(.invalidMacrosCount) }
+    var normalizedMacros: [String] = []
+    for raw in config.macros {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard virtualKeyCode(for: name) != nil else { return .failure(.unknownKeyName(name)) }
+        normalizedMacros.append(name)
+    }
+
+    var seen = Set<String>()
+    var duplicates: [String] = []
+    for key in [hop] + normalizedMacros {
+        if !seen.insert(key).inserted, !duplicates.contains(key) {
+            duplicates.append(key)
+        }
+    }
+    if !duplicates.isEmpty {
+        return .failure(.duplicateBindings(duplicates))
+    }
+    return .success(HotkeyConfig(hop: hop, macros: normalizedMacros))
+}
+
+/// Parses optional `~/.config/owo/hotkeys.json`; `nil` (missing file) defaults cleanly to `F13` + `F16-F18`.
+func parseHotkeyConfig(_ text: String?) -> Result<HotkeyConfig, HotkeyConfigError> {
+    guard let text else { return .success(.default) }
+    guard let root = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else {
+        return .failure(.invalidJSON)
+    }
+    guard let hop = root["hop"] as? String else {
+        return .failure(.missingOrInvalidHop)
+    }
+    guard let macros = root["macros"] as? [String], macros.count == 3 else {
+        return .failure(.invalidMacrosCount)
+    }
+    return validateHotkeyConfig(HotkeyConfig(hop: hop, macros: macros))
+}
+
+/// Formats a `HotkeyConfig` into deterministic JSON suitable for `~/.config/owo/hotkeys.json`.
+func formatHotkeyConfig(_ config: HotkeyConfig) -> String {
+    let macroItems = config.macros.map { compact($0) }.joined(separator: ", ")
+    return "{\n  \"hop\": \(compact(config.hop)),\n  \"macros\": [\(macroItems)]\n}\n"
+}
+
+/// Resolves a `HotkeyConfig` into ordered Carbon hotkey registrations; returns `nil` if invalid.
+func resolveCarbonHotkeys(_ config: HotkeyConfig) -> [(code: UInt32, name: String, key: Key)]? {
+    guard case .success(let valid) = validateHotkeyConfig(config),
+          let hopCode = virtualKeyCode(for: valid.hop) else {
+        return nil
+    }
+    var bindings: [(code: UInt32, name: String, key: Key)] = [(hopCode, valid.hop, .cycle)]
+    for (index, macroName) in valid.macros.enumerated() {
+        guard let macroCode = virtualKeyCode(for: macroName) else { return nil }
+        bindings.append((macroCode, macroName, .action(index + 1)))
+    }
+    return bindings
+}
 
 /// Maximum accepted size for a single JSON-RPC response payload from OwO Mux (1 MiB).
 let maxOwoMuxResponseBytes = 1_048_576

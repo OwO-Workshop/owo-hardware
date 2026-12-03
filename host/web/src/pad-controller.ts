@@ -259,7 +259,14 @@ function buildQmkKeycodeTable(): Readonly<Record<string, number>> {
 const QMK_KEYCODE_TABLE = buildQmkKeycodeTable();
 
 export const PAD_COMMON_KEYCODES = [
+  "KC_RCTL",
   "KC_F13",
+  "KC_F16",
+  "KC_F17",
+  "KC_F18",
+  "LT(1, KC_F13)",
+  "LT(2, KC_ENT)",
+  "LT(3, KC_NO)",
   "KC_ENT",
   "KC_ESC",
   "KC_SPC",
@@ -276,23 +283,23 @@ export const PAD_COMMON_KEYCODES = [
   "MACRO_2",
 ] as const;
 
-/** Default 4-layer AI companion keymap matching firmware/owo-pad/keyboards/owo_pad/keymaps/vial/keymap.c. */
+/** Default 4-layer "Talk / Hop / Confirm" keymap matching firmware/owo-pad/keyboards/owo_pad/keymaps/vial/keymap.c. */
 const DEFAULT_LAYER_ZERO: readonly [PadKeyBinding, PadKeyBinding, PadKeyBinding] = [
-  { label: "Voice", keycode: "KC_F13", macroText: "" },
-  { label: "Accept", keycode: "KC_ENT", macroText: "" },
-  { label: "Cancel", keycode: "KC_ESC", macroText: "" },
+  { label: "Talk", keycode: "KC_RCTL", macroText: "" },
+  { label: "Hop", keycode: "LT(1, KC_F13)", macroText: "" },
+  { label: "Confirm", keycode: "LT(2, KC_ENT)", macroText: "" },
 ];
 
-const DEFAULT_LAYERS: readonly (readonly [PadKeyBinding, PadKeyBinding, PadKeyBinding])[] = [
+export const TALK_HOP_CONFIRM_PRESET_LAYERS: readonly (readonly [PadKeyBinding, PadKeyBinding, PadKeyBinding])[] = [
   DEFAULT_LAYER_ZERO,
   [
+    { label: "Macro 1", keycode: "KC_F16", macroText: "" },
     { label: "Hold L1", keycode: "KC_TRNS", macroText: "" },
-    { label: "Play", keycode: "KC_MPLY", macroText: "" },
-    { label: "Mute", keycode: "KC_MUTE", macroText: "" },
+    { label: "Macro 2", keycode: "KC_F17", macroText: "" },
   ],
   [
-    { label: "RGB Next", keycode: "RM_NEXT", macroText: "" },
-    { label: "Bright+", keycode: "RM_VALU", macroText: "" },
+    { label: "Macro 3", keycode: "KC_F18", macroText: "" },
+    { label: "RGB Next", keycode: "LT(3, KC_NO)", macroText: "" },
     { label: "Hold L2", keycode: "KC_TRNS", macroText: "" },
   ],
   [
@@ -724,7 +731,7 @@ export class OwOPadController {
       connectedMode: "virtual",
       deviceName: "Virtual OwO Pad (2×1 XDA)",
       activeLayer: 0,
-      layers: DEFAULT_LAYERS,
+      layers: TALK_HOP_CONFIRM_PRESET_LAYERS,
       keys: DEFAULT_LAYER_ZERO,
       macros: createEmptyMacroSlots(),
       pressedKeys: [false, false, false],
@@ -988,6 +995,89 @@ export class OwOPadController {
     });
   }
 
+  /**
+   * Writes the locked 4-layer "Talk / Hop / Confirm" preset (12 VIA slots) over Vial WebHID
+   * when connected and updates virtual Digital Twin state immediately.
+   */
+  public async applyTalkHopConfirmPreset(): Promise<
+    { readonly ok: true } | { readonly ok: false; readonly message: string }
+  > {
+    // Pre-build all 12 VIA packets before any HID I/O or state write (PROG-064).
+    const plannedWrites: {
+      readonly layerIndex: number;
+      readonly keyIndex: 0 | 1 | 2;
+      readonly binding: PadKeyBinding;
+      readonly packet: Uint8Array<ArrayBuffer>;
+    }[] = [];
+    for (let layerIndex = 0; layerIndex < TALK_HOP_CONFIRM_PRESET_LAYERS.length; layerIndex += 1) {
+      const layer = TALK_HOP_CONFIRM_PRESET_LAYERS[layerIndex];
+      if (!layer) continue;
+      for (let keyIndex = 0; keyIndex < OWO_PAD_KEY_COUNT; keyIndex += 1) {
+        const slotIndex = keyIndex as 0 | 1 | 2;
+        const binding = layer[slotIndex];
+        plannedWrites.push({
+          layerIndex,
+          keyIndex: slotIndex,
+          binding,
+          packet: buildVialSetKeycodePacket(layerIndex, slotIndex, binding.keycode),
+        });
+      }
+    }
+
+    return this.enqueueHidOperation(async () => {
+      const device = this.hidDevice;
+      const viaLive = Boolean(device?.opened);
+      let writtenCount = 0;
+
+      if (device?.opened) {
+        try {
+          for (const write of plannedWrites) {
+            if (this.hidDevice !== device || !device.opened) {
+              throw new Error("OwO Pad WebHID disconnected during preset write");
+            }
+            await device.sendReport(0, write.packet);
+            writtenCount += 1;
+          }
+        } catch (sendError) {
+          const reason = sendError instanceof Error ? sendError.message : String(sendError);
+          if (writtenCount > 0) {
+            // Mirror slots already committed to RP2040 EEPROM so Digital Twin stays truthful.
+            const partialLayers: [PadKeyBinding, PadKeyBinding, PadKeyBinding][] = this.state.layers.map(
+              (layer) => [layer[0], layer[1], layer[2]],
+            );
+            for (let i = 0; i < writtenCount; i += 1) {
+              const applied = plannedWrites[i];
+              const targetLayer = applied ? partialLayers[applied.layerIndex] : undefined;
+              if (applied && targetLayer) {
+                targetLayer[applied.keyIndex] = applied.binding;
+              }
+            }
+            const activeKeys = partialLayers[this.state.activeLayer] ?? this.state.keys;
+            const partialMessage = `Partial write (${writtenCount}/${plannedWrites.length} slots written to hardware before error: ${reason}); retry preset or reset defaults`;
+            this.updateState({
+              layers: partialLayers,
+              keys: activeKeys,
+              lastEventNote: partialMessage,
+            });
+            return { ok: false, message: partialMessage };
+          }
+          this.updateState({ lastEventNote: `Talk / Hop / Confirm preset write failed: ${reason}` });
+          return { ok: false, message: reason };
+        }
+      }
+
+      this.updateState({
+        activeLayer: 0,
+        layers: TALK_HOP_CONFIRM_PRESET_LAYERS,
+        keys: DEFAULT_LAYER_ZERO,
+        lastEventNote: viaLive
+          ? "Applied Talk / Hop / Confirm preset across all 4 layers (12 VIA slots written)"
+          : "Applied Talk / Hop / Confirm preset to Virtual OwO Pad (connect Vial WebHID to flash)",
+      });
+      return { ok: true };
+    });
+  }
+
   public async resetDefaults(): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
     return this.enqueueHidOperation(async () => {
       if (this.hidDevice?.opened) {
@@ -1006,7 +1096,7 @@ export class OwOPadController {
       const initialRgb = this.computePadRgb("follow_avatar", OWO_AVATAR_ACCENT_HEX.idle, 65, "idle");
       this.updateState({
         activeLayer: 0,
-        layers: DEFAULT_LAYERS,
+        layers: TALK_HOP_CONFIRM_PRESET_LAYERS,
         keys: DEFAULT_LAYER_ZERO,
         macros: createEmptyMacroSlots(),
         pressedKeys: [false, false, false],

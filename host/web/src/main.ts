@@ -76,7 +76,7 @@ function mountCameraPresets(twin: OwODigitalTwinScene): void {
 }
 
 async function bootstrap(): Promise<void> {
-  initializeTabs();
+  const disposeTabs = initializeTabs();
 
   const terminalController = new OwoTerminalController();
   const padController = new OwOPadController();
@@ -165,6 +165,7 @@ async function bootstrap(): Promise<void> {
   }
 
   window.addEventListener("beforeunload", () => {
+    disposeTabs();
     rgbPanel.dispose();
     twin.dispose();
   });

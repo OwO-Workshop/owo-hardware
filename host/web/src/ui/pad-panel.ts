@@ -125,6 +125,13 @@ export function mountPadPanel(deps: {
       });
   });
 
+  requireElement<HTMLButtonElement>("apply-talk-hop-confirm-preset-btn").addEventListener("click", () => {
+    void padController.applyTalkHopConfirmPreset().then((res) => {
+      if (!res.ok) showToast(res.message, true);
+      else showToast("Applied Talk / Hop / Confirm preset (4 layers)");
+    });
+  });
+
   requireElement<HTMLButtonElement>("pad-sync-now-btn").addEventListener("click", onSyncPadRgb);
   requireElement<HTMLButtonElement>("pad-reset-defaults-btn").addEventListener("click", () => {
     void padController.resetDefaults().then((res) => {
