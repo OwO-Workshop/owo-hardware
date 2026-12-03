@@ -1,0 +1,325 @@
+// Unit tests for OwO Helper's pure decision engine (`core.swift`).
+// Run via `./install.sh test`; exits non-zero on any failure.
+import Foundation
+
+@main
+enum Tests {
+    static var failed = 0
+
+    static func expect<T: Equatable>(_ name: String, _ got: T, _ want: T) {
+        var ok = got == want
+        if case .nothing(let why)? = got as? Effect, case .nothing? = want as? Effect {
+            ok = !why.isEmpty && !why.contains("\n")
+        }
+        if !ok { failed += 1 }
+        print(ok ? "ok    \(name)" : "FAIL  \(name): got \(got), want \(want)")
+    }
+
+    static func main() {
+        guard CommandLine.arguments.count > 1 else {
+            fputs("usage: tests <actions.json>\n", stderr)
+            exit(2)
+        }
+        let actionsPath = CommandLine.arguments[1]
+        let nothing = Effect.nothing("")
+
+        let disk: (String) -> File = { path in
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue else {
+                return .missing
+            }
+            return FileManager.default.isExecutableFile(atPath: path) ? .executable : .plain
+        }
+        let defaults = World(actions: try? String(contentsOfFile: actionsPath, encoding: .utf8), folder: ".", file: disk)
+        expect("default Action 1 starts a new agent session", decide(.action(1), defaults),
+               .script(runner: nil, path: "./examples/new-agent-session.sh"))
+        expect("default Action 2 types yes, no Return", decide(.action(2), defaults), .type("yes"))
+        expect("default Action 3 types no, no Return", decide(.action(3), defaults), .type("no"))
+
+        // Custom actions
+        let mine = World(actions: #"[{"run": "say owo"}, {"type": "ünïcödé ok"}, {"type": ""}, {"type": "a fourth one is ignored"}]"#)
+        expect("run", decide(.action(1), mine), .run("say owo"))
+        expect("type arrives exactly", decide(.action(2), mine), .type("ünïcödé ok"))
+        expect("type nothing at all", decide(.action(3), mine), .type(""))
+
+        // Script actions on a fake disk
+        let files: [String: File] = [
+            "/h/.config/owo/examples/new.sh": .executable,
+            "/h/code/plain.sh": .plain,
+            "/opt/hi.applescript": .plain,
+            "/h/.config/owo/hi.scpt": .plain,
+            "/h/.config/owo/LOUD.SCPT": .plain,
+            "/h/bin/x.applescript": .executable,
+            "/h/bin/tool": .executable,
+        ]
+        func script(_ path: String) -> Effect {
+            decide(.action(1), World(actions: #"[{"script": "\#(path)"}]"#, folder: "/h/.config/owo", home: "/h", file: { files[$0] ?? .missing }))
+        }
+        expect("script: relative from config folder", script("examples/new.sh"), .script(runner: nil, path: "/h/.config/owo/examples/new.sh"))
+        expect("script: ~/ resolves to home", script("~/code/plain.sh"), .script(runner: "/bin/sh", path: "/h/code/plain.sh"))
+        expect("script: absolute", script("/opt/hi.applescript"), .script(runner: "/usr/bin/osascript", path: "/opt/hi.applescript"))
+        expect("script: non-executable runs with sh", script("/h/code/plain.sh"), .script(runner: "/bin/sh", path: "/h/code/plain.sh"))
+        expect("script: executable runs directly", script("~/bin/tool"), .script(runner: nil, path: "/h/bin/tool"))
+        expect("script: .scpt runs with osascript", script("hi.scpt"), .script(runner: "/usr/bin/osascript", path: "/h/.config/owo/hi.scpt"))
+        expect("script: .SCPT runs with osascript", script("LOUD.SCPT"), .script(runner: "/usr/bin/osascript", path: "/h/.config/owo/LOUD.SCPT"))
+        expect("script: executable .applescript still runs with osascript", script("~/bin/x.applescript"),
+               .script(runner: "/usr/bin/osascript", path: "/h/bin/x.applescript"))
+        expect("script: missing file", script("examples/gone.sh"), nothing)
+        expect("script: missing absolute file", script("/nope.sh"), nothing)
+        expect("script: ~someone/ is treated as relative", script("~h/code/plain.sh"), nothing)
+        expect("script: empty path", script(""), nothing)
+        expect("script: rejects path traversal", script("../secret.sh"), nothing)
+        expect("script: rejects embedded traversal", script("examples/../../secret.sh"), nothing)
+        expect("script: rejects NUL byte", decide(.action(1), World(actions: #"[{"script": "a\u0000b.sh"}]"#, folder: "/h/.config/owo", home: "/h", file: { _ in .executable })), nothing)
+        expect("script: rejects newline in path", decide(.action(1), World(actions: #"[{"script": "a\nb.sh"}]"#, folder: "/h/.config/owo", home: "/h", file: { _ in .executable })), nothing)
+
+        // Missing file message points to ~/.config/owo/actions.json
+        let missingEffect = decide(.action(1), World(actions: nil))
+        expect("missing Actions file", missingEffect, nothing)
+        if case .nothing(let reason) = missingEffect {
+            expect("missing Actions message names ~/.config/owo/actions.json", reason.contains("~/.config/owo/actions.json"), true)
+        } else {
+            failed += 1
+            print("FAIL  missing Actions message check: expected .nothing")
+        }
+
+        // Malformed files
+        for (name, text) in [
+            ("empty file", ""),
+            ("not JSON", "yes please"),
+            ("missing bracket", #"[{"type": "yes"}"#),
+            ("object instead of a list", #"{"type": "yes"}"#),
+            ("just a string", #""yes""#),
+        ] {
+            expect("malformed: \(name)", decide(.action(1), World(actions: text)), nothing)
+        }
+
+        // Malformed entries
+        for (name, text) in [
+            ("number instead of text", #"[{"type": 1}]"#),
+            ("unknown key", #"[{"say": "hi"}]"#),
+            ("both type and run", #"[{"type": "a", "run": "b"}]"#),
+            ("both run and script", #"[{"run": "a", "script": "b"}]"#),
+            ("script that's a list", #"[{"script": ["a.sh"]}]"#),
+            ("plain string", #"["yes"]"#),
+            ("null", "[null]"),
+            ("empty object", "[{}]"),
+        ] {
+            expect("malformed entry: \(name)", decide(.action(1), World(actions: text)), nothing)
+        }
+
+        // Out of range
+        let one = World(actions: #"[{"type": "yes"}]"#)
+        expect("only one entry, Action 1 still works", decide(.action(1), one), .type("yes"))
+        expect("only one entry, Action 2 does nothing", decide(.action(2), one), nothing)
+        expect("only one entry, Action 3 does nothing", decide(.action(3), one), nothing)
+        expect("empty list", decide(.action(1), World(actions: "[]")), nothing)
+        expect("Action 0 does nothing", decide(.action(0), defaults), nothing)
+
+        // Round-trip serialization for the Configure keys window
+        func type(_ text: String) -> Entry { Entry(kind: .type, text: text) }
+        func run(_ command: String) -> Entry { Entry(kind: .run, text: command) }
+        func odd(_ json: String) -> Entry { Entry(kind: .odd, text: json) }
+        let blank = type("")
+        let shipped = try? String(contentsOfFile: actionsPath, encoding: .utf8)
+        expect("shipped Actions file round-trips byte for byte", entries(shipped).map(json), shipped)
+
+        let quoted = #"""
+            [
+              {"run": "\"$HOME/code/owo-hardware/scripts/one.sh\""},
+              {"run": "\"$HOME/code/owo-hardware/scripts/two.sh\""},
+              {"run": "\"$HOME/code/owo-hardware/scripts/three.sh\""}
+            ]
+
+            """#
+        expect("quoted run paths load as typed", entries(quoted),
+               [run(#""$HOME/code/owo-hardware/scripts/one.sh""#), run(#""$HOME/code/owo-hardware/scripts/two.sh""#),
+                run(#""$HOME/code/owo-hardware/scripts/three.sh""#)])
+        expect("quoted run paths round-trip byte for byte", entries(quoted).map(json), quoted)
+        expect("quoted run paths still execute identically after save", decide(.action(3), World(actions: entries(quoted).map(json))),
+               .run(#""$HOME/code/owo-hardware/scripts/three.sh""#))
+
+        let kinds = [type("ünïcödé \"quotes\" back\\slash\ttab\nnew line"), run(#"say "owo" && echo 'hi' | tr a-z A-Z"#),
+                     Entry(kind: .script, text: "~/code/my scripts/x.applescript")]
+        expect("type, run and script round trip", entries(json(kinds)), kinds)
+        let saved = World(actions: json(kinds), folder: "/h/.config/owo", home: "/h", file: { _ in .plain })
+        expect("saved type types exact string", decide(.action(1), saved), .type(kinds[0].text))
+        expect("saved run runs exact command", decide(.action(2), saved), .run(kinds[1].text))
+        expect("saved script finds its file", decide(.action(3), saved), .script(runner: "/usr/bin/osascript", path: "/h/code/my scripts/x.applescript"))
+        expect("pretty formatting keeps slashes unescaped", json([type("a/b"), run("ls"), Entry(kind: .script, text: "x.sh")]),
+               "[\n  {\"type\": \"a/b\"},\n  {\"run\": \"ls\"},\n  {\"script\": \"x.sh\"}\n]\n")
+
+        // Odd entries are preserved untouched
+        let odds = #"[{"say": "hi"}, {"type": "a", "run": "b"}, null, {"odd": "x"}, {"type": 1}, "yes", {"script": ["a.sh"]}]"#
+        let oddEntries = [odd(#"{"say":"hi"}"#), odd(#"{"run":"b","type":"a"}"#), odd("null"), odd(#"{"odd":"x"}"#),
+                          odd(#"{"type":1}"#), odd(#""yes""#), odd(#"{"script":["a.sh"]}"#)]
+        expect("odd entries load as odd", entries(odds), oddEntries)
+        expect("odd entries survive a save", entries(entries(odds).map(json)), oddEntries)
+        for n in 1...3 { expect("odd entry \(n) still does nothing after save", decide(.action(n), World(actions: json(oddEntries))), nothing) }
+
+        // Short, long, missing, and broken files
+        expect("one entry pads to three keys", entries(#"[{"type": "yes"}]"#), [type("yes"), blank, blank])
+        expect("empty list pads to three blank keys", entries("[]"), [blank, blank, blank])
+        expect("fourth entry is preserved", entries(#"[{"type": "1"}, {"type": "2"}, {"type": "3"}, {"run": "4"}]"#),
+               [type("1"), type("2"), type("3"), run("4")])
+        expect("no file gives three blank keys", entries(nil), [blank, blank, blank])
+        for (name, text) in [("empty file", ""), ("not JSON", "yes please"), ("missing bracket", #"[{"type": "yes"}"#), ("an object", #"{"type": "yes"}"#)] {
+            expect("broken file leaves hands off: \(name)", entries(text), nil)
+        }
+
+        // shorten() matches script()
+        let picked = World(folder: "/h/.config/owo", home: "/h", file: { _ in .executable })
+        for (path, short) in [("/h/.config/owo/scripts/a.sh", "scripts/a.sh"), ("/h/code/b.sh", "~/code/b.sh"), ("/opt/c.sh", "/opt/c.sh"),
+                              ("/h/.config/owo-old/d.sh", "~/.config/owo-old/d.sh")] {
+            expect("picked \(path) shortens to \(short)", shorten(path, picked), short)
+            var world = picked
+            world.actions = json([Entry(kind: .script, text: shorten(path, picked))])
+            expect("picked \(path) runs from shortened form", decide(.action(1), world), .script(runner: nil, path: path))
+        }
+
+        // Non-destructive legacy actions.json migration
+        let legacyDefault = "[\n  {\"script\": \"examples/new-claude-session.sh\"},\n  {\"type\": \"yes\"},\n  {\"type\": \"no\"}\n]\n"
+        let migratedDefault = migrateLegacyActionsText(legacyDefault)
+        expect("migration rewrites unmodified new-claude-session.sh", migratedDefault,
+               "[\n  {\"script\": \"examples/new-agent-session.sh\"},\n  {\"type\": \"yes\"},\n  {\"type\": \"no\"}\n]\n")
+        let legacyMixed = "[\n  {\"script\": \"examples/scratch-claude.sh\"},\n  {\"script\": \"examples/new-claude-session.applescript\"},\n  {\"script\": \"scripts/custom.sh\"}\n]\n"
+        expect("migration rewrites shipped examples and keeps custom scripts", migrateLegacyActionsText(legacyMixed),
+               "[\n  {\"script\": \"examples/scratch-agent.sh\"},\n  {\"script\": \"examples/new-agent-session.applescript\"},\n  {\"script\": \"scripts/custom.sh\"}\n]\n")
+        let malformedLegacy = "not valid json {"
+        expect("migration leaves malformed JSON untouched", migrateLegacyActionsText(malformedLegacy), malformedLegacy)
+
+        // OwO Mux JSON-RPC 2.0 response parsing
+        let muxWithAttention = Data(#"{"jsonrpc":"2.0","id":1,"result":{"active_session_id":"s1","sessions":[{"session_id":"s1","status":"running"},{"session_id":"s2","status":"needs_attention"}]}}"#.utf8)
+        let parsedAttention = parseOwoMuxSessionsResponse(muxWithAttention)
+        expect("owo-mux probe detects live with attention", parsedAttention.live && parsedAttention.hasAttention, true)
+
+        let muxRunningOnly = Data(#"{"jsonrpc":"2.0","id":1,"result":{"active_session_id":"s1","sessions":[{"session_id":"s1","status":"running"}]}}"#.utf8)
+        let parsedRunning = parseOwoMuxSessionsResponse(muxRunningOnly)
+        expect("owo-mux probe detects live without attention", parsedRunning.live && !parsedRunning.hasAttention, true)
+
+        let muxEmpty = Data(#"{"jsonrpc":"2.0","id":1,"result":{"active_session_id":null,"sessions":[]}}"#.utf8)
+        let parsedEmpty = parseOwoMuxSessionsResponse(muxEmpty)
+        expect("owo-mux probe with zero sessions falls back to other terminals", !parsedEmpty.live && !parsedEmpty.hasAttention, true)
+
+        let muxError = Data(#"{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"boom"}}"#.utf8)
+        let parsedError = parseOwoMuxSessionsResponse(muxError)
+        expect("owo-mux probe rejects JSON-RPC error", !parsedError.live && !parsedError.hasAttention, true)
+
+        let muxWrongId = Data(#"{"jsonrpc":"2.0","id":99,"result":{"sessions":[{"status":"needs_attention"}]}}"#.utf8)
+        let parsedWrongId = parseOwoMuxSessionsResponse(muxWrongId)
+        expect("owo-mux probe rejects mismatched id", !parsedWrongId.live && !parsedWrongId.hasAttention, true)
+
+        expect("owo-mux focus result true", parseOwoMuxFocusResult(Data(#"{"jsonrpc":"2.0","id":1,"result":{"focused":true}}"#.utf8)), true)
+        expect("owo-mux focus result false", parseOwoMuxFocusResult(Data(#"{"jsonrpc":"2.0","id":1,"result":{"focused":false}}"#.utf8)), false)
+        expect("owo-mux focus result malformed", parseOwoMuxFocusResult(Data("bad".utf8)), false)
+        expect("owo-mux generic result accepts valid cycle_session reply",
+               parseOwoMuxResult(Data(#"{"jsonrpc":"2.0","id":1,"result":{"focused":true,"direction":"next"}}"#.utf8)) != nil, true)
+        expect("owo-mux generic result rejects JSON-RPC error reply",
+               parseOwoMuxResult(Data(#"{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"no sessions open to cycle"}}"#.utf8)) == nil, true)
+
+        // Hop: OwO Mux-first routing and fallback to iTerm2 / Ghostty
+        let iterm = "com.googlecode.iterm2", ghostty = "com.mitchellh.ghostty", safari = "com.apple.Safari"
+        func focus(_ id: String) -> Effect { .focus(app: iterm, session: id) }
+        func ghost(_ id: String) -> Effect { .focus(app: ghostty, session: id) }
+        func session(_ window: String, _ tab: Int, _ pane: Int, _ id: String, _ flags: String = "") -> String {
+            ["session", window, "\(tab)", "\(pane)", id, flags].joined(separator: "\t")
+        }
+        func listing(_ lines: [String], current: String? = nil) -> String {
+            (lines + (current.map { ["current\t\($0)"] } ?? [])).joined(separator: "\n")
+        }
+        let windows = [
+            session("30", 0, 1, "E"),
+            session("7", 1, 1, "C"),
+            session("7", 0, 1, "A"),
+            session("7", 0, 2, "B"),
+            session("12", 0, 1, "D"),
+        ]
+
+        expect("Hop targets owo-mux next-attention when live with attention",
+               decide(.cycle, World(owoMuxLive: true, owoMuxHasAttention: true, listings: [iterm: listing(windows, current: "A")], frontmost: iterm)),
+               .owoMuxNextAttention)
+        expect("Hop targets owo-mux cycle-next when live without attention",
+               decide(.cycle, World(owoMuxLive: true, owoMuxHasAttention: false, listings: [iterm: listing(windows, current: "A")], frontmost: iterm)),
+               .owoMuxCycleNext)
+        expect("Hop targets owo-mux even when no iTerm2/Ghostty listings exist",
+               decide(.cycle, World(owoMuxLive: true, owoMuxHasAttention: false)),
+               .owoMuxCycleNext)
+        expect("Hop falls back to iTerm2 when owoMuxLive is false even if owoMuxHasAttention is true",
+               decide(.cycle, World(owoMuxLive: false, owoMuxHasAttention: true, listings: [iterm: listing(windows, current: "A")], frontmost: iterm)),
+               focus("B"))
+
+        func cycle(_ lines: [String], current: String? = nil, frontmost: String? = iterm, last: String? = nil) -> Effect {
+            decide(.cycle, World(listings: [iterm: listing(lines, current: current)], frontmost: frontmost, lastTerminal: last))
+        }
+
+        for (order, lines) in [("front to back", windows), ("reshuffled", windows.reversed())] {
+            for (from, to) in [("A", "B"), ("B", "C"), ("C", "D"), ("D", "E")] {
+                expect("\(order): \(from) to \(to)", cycle(lines, current: from), focus(to))
+            }
+            expect("\(order): wraps from E back to A", cycle(lines, current: "E"), focus("A"))
+        }
+        expect("current Session missing from listing", cycle(windows, current: "gone"), focus("A"))
+        expect("no current Session at all", cycle(windows), focus("A"))
+
+        let skipped = [
+            session("1", 0, 1, "M", "minimized"),
+            session("2", 0, 1, "H", " dropdown"),
+            session("3", 0, 1, "MH", "minimized dropdown"),
+            session("5", 0, 1, "X"),
+            session("5", 0, 2, "Y"),
+        ]
+        expect("minimized and hotkey windows skipped", cycle(skipped, frontmost: safari), focus("X"))
+        expect("wraps past skipped windows", cycle(skipped, current: "Y"), focus("X"))
+        expect("from hotkey window to first Session", cycle(skipped, current: "H"), focus("X"))
+
+        expect("back to last terminal app", cycle(windows, current: "C", frontmost: safari, last: iterm), .activate(iterm))
+        expect("no last terminal app, first Session", cycle(windows, current: "C", frontmost: safari), focus("A"))
+        expect("last terminal app not running anymore, first Session",
+               cycle(windows, current: "C", frontmost: safari, last: ghostty), focus("A"))
+        expect("no frontmost app at all, first Session", cycle(windows, frontmost: nil), focus("A"))
+
+        expect("no Sessions", cycle([], frontmost: safari, last: iterm), nothing)
+        expect("no Sessions while in iTerm2", cycle([]), nothing)
+        expect("only skipped Sessions", cycle(Array(skipped.prefix(3)), current: "H"), nothing)
+        expect("iTerm2 not running", decide(.cycle, World(frontmost: safari, lastTerminal: iterm)), nothing)
+        expect("junk listing", cycle(["execution error: not authorized", "session\t1\tx\t1\tA\t"]), nothing)
+
+        let ghosts = [
+            session("window-6000037b2c80", 1, 1, "G4"),
+            session("tab-group-600003a1e540", 2, 1, "G3"),
+            session("tab-group-600003a1e540", 1, 2, "G2"),
+            session("tab-group-600003a1e540", 1, 1, "G1"),
+        ]
+        func both(frontmost: String?, last: String? = nil, itermCurrent: String? = "C", ghosttyCurrent: String? = "G3") -> Effect {
+            decide(.cycle, World(listings: [iterm: listing(windows, current: itermCurrent), ghostty: listing(ghosts, current: ghosttyCurrent)],
+                                 frontmost: frontmost, lastTerminal: last))
+        }
+
+        for (order, lines) in [("front to back", ghosts), ("reshuffled", ghosts.reversed())] {
+            for (from, to) in [("G1", "G2"), ("G2", "G3"), ("G3", "G4"), ("G4", "G1")] {
+                expect("only ghostty, \(order): \(from) to \(to)",
+                       decide(.cycle, World(listings: [ghostty: listing(lines, current: from)], frontmost: ghostty)), ghost(to))
+            }
+        }
+        expect("only ghostty, from a browser, first ghostty Session",
+               decide(.cycle, World(listings: [ghostty: listing(ghosts, current: "G3")], frontmost: safari)), ghost("G1"))
+
+        expect("both, in iTerm2: C to D", both(frontmost: iterm), focus("D"))
+        expect("both, in iTerm2: last iTerm2 Session E on to ghostty G1", both(frontmost: iterm, itermCurrent: "E"), ghost("G1"))
+        expect("both, in ghostty: G3 to G4", both(frontmost: ghostty), ghost("G4"))
+        expect("both, in ghostty: wraps from G4 back to iTerm2 A", both(frontmost: ghostty, ghosttyCurrent: "G4"), focus("A"))
+        expect("both, in ghostty with no current Session, first Session", both(frontmost: ghostty, ghosttyCurrent: nil), focus("A"))
+
+        expect("both, from a browser, back to ghostty", both(frontmost: safari, last: ghostty), .activate(ghostty))
+        expect("both, from a browser, back to iTerm2", both(frontmost: safari, last: iterm), .activate(iterm))
+        expect("ghostty was last but has no Sessions now, first iTerm2 Session",
+               decide(.cycle, World(listings: [iterm: listing(windows), ghostty: ""], frontmost: safari, lastTerminal: ghostty)), focus("A"))
+        expect("ghostty frontmost with no Sessions, first iTerm2 Session",
+               decide(.cycle, World(listings: [iterm: listing(windows, current: "C"), ghostty: ""], frontmost: ghostty)), focus("A"))
+        expect("both running, no Sessions anywhere",
+               decide(.cycle, World(listings: [iterm: "", ghostty: ""], frontmost: safari, lastTerminal: ghostty)), nothing)
+
+        print(failed == 0 ? "all good" : "\(failed) FAILED")
+        exit(failed == 0 ? 0 : 1)
+    }
+}
