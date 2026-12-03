@@ -638,9 +638,10 @@ describe("@owo-workshop/mcp universal metadata and safe client docs", () => {
     );
   });
 
-  it("documents 6+ MCP clients with zero sh -c snippets and canonical OwO-Workshop repo URL", () => {
+  it("documents 6+ MCP clients with zero sh -c or npx registry fallback snippets and canonical repo URL", () => {
     const readme = readFileSync(path.join(mcpRoot, "README.md"), "utf8");
     expect(readme).not.toMatch(/\bsh\s+-c\b/);
+    expect(readme).not.toMatch(/\bnpx\b/);
     expect(readme).not.toContain("1-Line Claude Install");
     expect(readme).not.toContain("constdecimalserrno/owo-terminal");
     expect(readme).toContain("OwO-Workshop/owo-hardware");

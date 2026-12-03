@@ -14,7 +14,7 @@ npm --prefix owo-hardware/host ci
 npm --prefix owo-hardware/host run build --workspace=@owo-workshop/mcp
 ```
 
-This produces `owo-hardware/host/mcp/dist/cli.js` (executable stdio entrypoint, also exposed as workspace binary `owo-terminal-mcp`). Replace `/path/to/owo-hardware` below with your checkout path.
+This produces `owo-hardware/host/mcp/dist/cli.js` (executable stdio entrypoint). Replace `/path/to/owo-hardware` below with your checkout path.
 
 ## Client Setup (8 MCP Clients)
 
@@ -22,12 +22,6 @@ This produces `owo-hardware/host/mcp/dist/cli.js` (executable stdio entrypoint, 
 
 ```bash
 claude mcp add owo-terminal -- node /path/to/owo-hardware/host/mcp/dist/cli.js
-```
-
-Or via the workspace binary:
-
-```bash
-claude mcp add owo-terminal -- npx --prefix /path/to/owo-hardware/host owo-terminal-mcp
 ```
 
 ### 2. Antigravity (`agy`)

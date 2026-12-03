@@ -1,10 +1,25 @@
 import path from "node:path";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 const webRootDirectory = path.resolve(import.meta.dirname);
 
+/**
+ * Strips the production CSP <meta> only during local `vite dev` so Vite's HMR WebSocket
+ * and dev CSS injection work; source index.html and production dist/index.html keep the strict CSP intact.
+ */
+function stripCspInDevServe(): Plugin {
+  return {
+    name: "owo-strip-csp-in-dev-serve",
+    apply: "serve",
+    transformIndexHtml(html: string): string {
+      return html.replace(/<meta\s+http-equiv="Content-Security-Policy"[\s\S]*?\/>\s*/i, "");
+    },
+  };
+}
+
 export default defineConfig({
   base: "./",
+  plugins: [stripCspInDevServe()],
   resolve: {
     alias: {
       "@owo-terminal/protocol": path.resolve(webRootDirectory, "../protocol/src/index.ts"),
@@ -15,6 +30,7 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: true,
     target: "es2022",
+    modulePreload: { polyfill: false },
     chunkSizeWarningLimit: 700,
     rollupOptions: {
       output: {

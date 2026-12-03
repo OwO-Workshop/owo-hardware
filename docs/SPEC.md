@@ -248,7 +248,7 @@ Modeled directly after Wooting's no-install browser experience:
 ## 11. Universal MCP Server (`@owo-workshop/mcp`)
 
 - **Purpose:** Lets any MCP-compatible coding agent (Claude Code, Antigravity, Codex CLI, OpenCode, Cursor, Windsurf, Zed, Goose, or plain stdio callers) drive **OwO Terminal** visuals, **Foley Clips**, and **Ambient RGB** natively during coding, research, and agent runs.
-- **Distribution:** Agent-agnostic Node.js stdio bundle (`host/mcp/dist/cli.js`, workspace binary `owo-terminal-mcp`) built explicitly from `OwO-Workshop/owo-hardware` with copy-paste setup configs for 8 MCP clients in `host/mcp/README.md`.
+- **Distribution:** Agent-agnostic Node.js stdio bundle (`host/mcp/dist/cli.js`) built explicitly from `OwO-Workshop/owo-hardware` with copy-paste setup configs for 8 MCP clients in `host/mcp/README.md`.
 - **Transport:** Auto-discovers **OwO Terminal** over USB serial (by USB VID/PID or **Wire Protocol** handshake) with graceful no-op/error reporting when unplugged.
 - **Core MCP tools (`v1` `S1-Audio V3`):**
   - `set_avatar_state(state, subtitle?, foley?)`

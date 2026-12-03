@@ -53,8 +53,8 @@ Do not assign the permanent PID in firmware until the `pidcodes/pidcodes.github.
 1. Replace `0x0002` with `0xXXXX` across:
    - `firmware/owo-pad/keyboards/owo_pad/keyboard.json` (`"pid": "0xXXXX"`)
    - `firmware/owo-pad/keyboards/owo_pad/keymaps/vial/vial.json` (`"productId": "0xXXXX"`)
-   - `host/protocol/src/constants.ts` (`OWO_PAD_USB_PRODUCT_ID = 0xXXXX`)
    - `firmware/owo-pad/README.md` (update VID/PID note)
+   - `docs/mfg-prep/03-owo-pad-schematic-and-pinout.md` (update example `vial.json` `productId`)
 2. Lock the strict check in `firmware/owo-pad/tests/validate_qmk_vial_json.py` (default `OWO_PAD_REQUIRE_OFFICIAL_PID=1` on).
 3. Verify:
    ```bash

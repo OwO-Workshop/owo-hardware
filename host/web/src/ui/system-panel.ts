@@ -1,5 +1,9 @@
 import { OWO_FACTORY_WIPE_CONFIRM_TOKEN } from "@owo-terminal/protocol";
-import { flashFirmwareViaWebSerial, validateLocalFirmwareBinary } from "../flasher.js";
+import {
+  flashFirmwareViaWebSerial,
+  validateLocalFirmwareBinary,
+  validateLocalFirmwareMetadata,
+} from "../flasher.js";
 import type { OwoTerminalController, TerminalUiState } from "../terminal-controller.js";
 import { requireElement, showToast } from "./dom.js";
 
@@ -36,6 +40,8 @@ export function mountSystemPanel(deps: {
   const diagValueElements = new Map<keyof DiagnosticsSummary, HTMLElement>();
   let loadedFirmwareBytes: Uint8Array | null = null;
   let loadedFirmwareLabel = "";
+  let loadGeneration = 0;
+  let isFlashing = false;
 
   const diagList = requireElement<HTMLDListElement>("diagnostics-list");
   diagList.innerHTML = "";
@@ -95,36 +101,57 @@ export function mountSystemPanel(deps: {
   const flashLog = requireElement<HTMLPreElement>("flash-log");
   const flashProgressText = requireElement<HTMLSpanElement>("flash-progress-text");
 
+  const syncFlashButtonState = (): void => {
+    flashBtn.disabled = isFlashing || loadedFirmwareBytes === null;
+  };
+
   const appendFlashLog = (line: string): void => {
     flashLog.textContent = `${flashLog.textContent}\n${line}`.trim();
     flashLog.scrollTop = flashLog.scrollHeight;
   };
 
   requireElement<HTMLInputElement>("firmware-bin-input").addEventListener("change", (event) => {
-    const file = (event.target as HTMLInputElement).files?.[0];
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
     if (!file) return;
+
+    loadGeneration += 1;
+    const currentGeneration = loadGeneration;
+    loadedFirmwareBytes = null;
+    loadedFirmwareLabel = "";
+    syncFlashButtonState();
+
+    // Reject invalid extensions and oversized files before reading bytes into RAM (PROG-064).
+    const preflight = validateLocalFirmwareMetadata(file.name, file.size);
+    if (!preflight.ok) {
+      releaseSummary.textContent = preflight.message;
+      showToast(preflight.message, true);
+      return;
+    }
+
+    releaseSummary.textContent = `Reading ${preflight.fileName}...`;
     void file
       .arrayBuffer()
       .then((buf) => {
+        if (currentGeneration !== loadGeneration) return;
         const candidateBytes = new Uint8Array(buf);
         const validation = validateLocalFirmwareBinary(candidateBytes, file.name);
         if (!validation.ok) {
-          loadedFirmwareBytes = null;
-          loadedFirmwareLabel = "";
-          flashBtn.disabled = true;
           releaseSummary.textContent = validation.message;
           showToast(validation.message, true);
           return;
         }
         loadedFirmwareBytes = candidateBytes;
         loadedFirmwareLabel = validation.fileName;
-        flashBtn.disabled = false;
+        syncFlashButtonState();
         releaseSummary.textContent = `Loaded local binary ${validation.fileName} (${validation.byteLength} bytes).`;
       })
       .catch((readError: unknown) => {
+        if (currentGeneration !== loadGeneration) return;
         loadedFirmwareBytes = null;
         loadedFirmwareLabel = "";
-        flashBtn.disabled = true;
+        syncFlashButtonState();
         const message = readError instanceof Error ? readError.message : String(readError);
         releaseSummary.textContent = `Failed to read binary: ${message}`;
         showToast(`Could not read firmware .bin: ${message}`, true);
@@ -132,19 +159,30 @@ export function mountSystemPanel(deps: {
   });
 
   flashBtn.addEventListener("click", () => {
-    if (!loadedFirmwareBytes) return;
-    flashBtn.disabled = true;
-    flashLog.textContent = `Starting esptool-js flash for ${loadedFirmwareLabel}...`;
-    void flashFirmwareViaWebSerial(loadedFirmwareBytes, 0x0, {
+    if (isFlashing || !loadedFirmwareBytes) return;
+    const firmwareToFlash = loadedFirmwareBytes;
+    const labelToFlash = loadedFirmwareLabel;
+    isFlashing = true;
+    syncFlashButtonState();
+    flashLog.textContent = `Starting esptool-js flash for ${labelToFlash}...`;
+    void flashFirmwareViaWebSerial(firmwareToFlash, 0x0, {
       onLog: appendFlashLog,
       onProgress: (percent) => {
         flashProgressText.textContent = `${percent}%`;
       },
-    }).then((res) => {
-      flashBtn.disabled = false;
-      if (!res.ok) showToast(res.message, true);
-      else showToast(`Flashed ${res.chipName} successfully`);
-    });
+    })
+      .then((res) => {
+        if (!res.ok) showToast(res.message, true);
+        else showToast(`Flashed ${res.chipName} successfully`);
+      })
+      .catch((unexpectedError: unknown) => {
+        const message = unexpectedError instanceof Error ? unexpectedError.message : String(unexpectedError);
+        showToast(`Flash failed: ${message}`, true);
+      })
+      .finally(() => {
+        isFlashing = false;
+        syncFlashButtonState();
+      });
   });
 
   const wipeModal = requireElement<HTMLDivElement>("wipe-modal");

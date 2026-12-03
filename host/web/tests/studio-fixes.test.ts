@@ -798,6 +798,97 @@ describe("Modularized UI panel controllers (Finding #14 & #15)", () => {
     }
   });
 
+  it("mountSystemPanel validates local .bin before allocation, clears stale state on error, and guards async races", async () => {
+    const elements: Record<string, FakeElement> = {
+      "toast-region": createFakeElement("div"),
+      "diagnostics-list": createFakeElement("dl"),
+      "refresh-info-btn": createFakeElement("button"),
+      "wifi-status-text": createFakeElement("span"),
+      "wifi-ssid": createFakeElement("input"),
+      "wifi-password": createFakeElement("input"),
+      "save-wifi-btn": createFakeElement("button"),
+      "clear-wifi-btn": createFakeElement("button"),
+      "flash-firmware-btn": createFakeElement("button"),
+      "release-summary": createFakeElement("p"),
+      "flash-log": createFakeElement("pre"),
+      "flash-progress-text": createFakeElement("span"),
+      "firmware-bin-input": createFakeElement("input"),
+      "wipe-modal": createFakeElement("div"),
+      "wipe-confirm-input": createFakeElement("input"),
+      "execute-wipe-btn": createFakeElement("button"),
+      "wipe-modal-feedback": createFakeElement("p"),
+      "open-wipe-modal-btn": createFakeElement("button"),
+      "cancel-wipe-btn": createFakeElement("button"),
+    };
+    getElement(elements, "flash-firmware-btn").disabled = true;
+    const { restore } = installFakeDocument(elements);
+    try {
+      const terminalController = new OwoTerminalController();
+      mountSystemPanel({ terminalController });
+
+      const binInput = getElement(elements, "firmware-bin-input");
+      const flashBtn = getElement(elements, "flash-firmware-btn");
+      const summary = getElement(elements, "release-summary");
+
+      // 1. Valid .bin enables Flash and resets input.value so the same path can be re-selected later.
+      const validArrayBuffer = vi.fn(async () => new Uint8Array([0xe9, 0x01, 0x02, 0x03]).buffer);
+      binInput.value = "C:\\fakepath\\owo.bin";
+      binInput.files = [{ name: "owo.bin", size: 4, arrayBuffer: validArrayBuffer }];
+      binInput.dispatch("change");
+      expect(binInput.value).toBe("");
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(flashBtn.disabled).toBe(false);
+      expect(summary.textContent).toBe("Loaded local binary owo.bin (4 bytes).");
+
+      // 2. Oversized or non-.bin selection rejects BEFORE calling arrayBuffer() and disables Flash.
+      const oversizedReadSpy = vi.fn(async () => new ArrayBuffer(0));
+      binInput.files = [{ name: "huge.bin", size: 17 * 1024 * 1024, arrayBuffer: oversizedReadSpy }];
+      binInput.dispatch("change");
+      expect(oversizedReadSpy).not.toHaveBeenCalled();
+      expect(flashBtn.disabled).toBe(true);
+      expect(summary.textContent).toMatch(/16 MiB/i);
+
+      // 3. Stale async resolution from an earlier file cannot overwrite a newer rejected selection.
+      let resolveSlowRead: ((buf: ArrayBuffer) => void) | null = null;
+      const slowFileRead = new Promise<ArrayBuffer>((resolve) => {
+        resolveSlowRead = resolve;
+      });
+      binInput.files = [{ name: "slow.bin", size: 4, arrayBuffer: () => slowFileRead }];
+      binInput.dispatch("change");
+      expect(flashBtn.disabled).toBe(true);
+
+      binInput.files = [{ name: "not-firmware.txt", size: 10, arrayBuffer: vi.fn() }];
+      binInput.dispatch("change");
+      expect(flashBtn.disabled).toBe(true);
+      expect(summary.textContent).toMatch(/\.bin/i);
+
+      resolveSlowRead?.(new Uint8Array([0xe9, 0x01, 0x02, 0x03]).buffer);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(flashBtn.disabled).toBe(true);
+      expect(summary.textContent).toMatch(/\.bin/i);
+
+      // 4. File read rejection disables Flash and surfaces the error message.
+      binInput.files = [
+        {
+          name: "unreadable.bin",
+          size: 4,
+          arrayBuffer: async () => {
+            throw new Error("disk unreadable");
+          },
+        },
+      ];
+      binInput.dispatch("change");
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(flashBtn.disabled).toBe(true);
+      expect(summary.textContent).toMatch(/disk unreadable/i);
+    } finally {
+      restore();
+    }
+  });
+
   it("mountPadPanel rejects invalid keycode, force-syncs inputs on selectKey while focused, and updates macro slot", async () => {
     const elements: Record<string, FakeElement> = {
       "toast-region": createFakeElement("div"),

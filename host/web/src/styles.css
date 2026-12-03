@@ -374,7 +374,8 @@ input[type="range"] {
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
-button:focus-visible {
+button:focus-visible,
+a:focus-visible {
   outline: 2px solid var(--brass-satin);
   outline-offset: 2px;
 }

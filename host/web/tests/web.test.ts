@@ -27,7 +27,10 @@ import {
 } from "../src/core.js";
 import {
   ESP32_S3_MAX_FIRMWARE_BYTES,
+  LOCAL_FIRMWARE_ERROR_CODE,
+  validateFlashAddressBounds,
   validateLocalFirmwareBinary,
+  validateLocalFirmwareMetadata,
 } from "../src/flasher.js";
 
 describe("OwoTerminalController (WebSerial & Virtual Wire Protocol engine)", () => {
@@ -386,19 +389,6 @@ describe("OwOPadController (Vial WebHID companion & coplanar RGB sync)", () => {
   });
 });
 
-function collectTsFiles(directory: string): string[] {
-  const results: string[] = [];
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    const fullPath = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      results.push(...collectTsFiles(fullPath));
-    } else if (entry.isFile() && entry.name.endsWith(".ts")) {
-      results.push(fullPath);
-    }
-  }
-  return results;
-}
-
 describe("OwO Studio Zero-Network CSP, self-hosted OFL fonts (<30 kB), and design tokens", () => {
   const webRoot = path.resolve(import.meta.dirname, "..");
 
@@ -424,13 +414,18 @@ describe("OwO Studio Zero-Network CSP, self-hosted OFL fonts (<30 kB), and desig
       "connect-src 'none'",
       "object-src 'none'",
       "base-uri 'none'",
+      "form-action 'none'",
     ]) {
       expect(csp).toContain(directive);
     }
   });
 
   it("contains zero runtime outbound network calls across host/web/src", () => {
-    const tsFiles = collectTsFiles(path.join(webRoot, "src"));
+    const srcRoot = path.join(webRoot, "src");
+    const tsFiles = readdirSync(srcRoot, { recursive: true })
+      .map((entry) => String(entry))
+      .filter((entry) => entry.endsWith(".ts"))
+      .map((entry) => path.join(srcRoot, entry));
     expect(tsFiles.length).toBeGreaterThan(0);
 
     for (const filePath of tsFiles) {
@@ -481,27 +476,49 @@ describe("OwO Studio Zero-Network CSP, self-hosted OFL fonts (<30 kB), and desig
 });
 
 describe("Air-gapped local firmware binary validation", () => {
-  it("validates local .bin firmware size and extension boundaries without network access", () => {
+  it("validates local .bin filename, size, and flash-offset boundaries with exact domain codes (PROG-019/PROG-020)", () => {
     const empty = validateLocalFirmwareBinary(new Uint8Array(0), "firmware.bin");
     expect(empty.ok).toBe(false);
     if (!empty.ok) {
-      expect(empty.message).toMatch(/empty/i);
+      expect(empty.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.EMPTY_BINARY);
     }
 
     const wrongExt = validateLocalFirmwareBinary(new Uint8Array([0xe9, 0x00]), "firmware.elf");
     expect(wrongExt.ok).toBe(false);
     if (!wrongExt.ok) {
-      expect(wrongExt.message).toMatch(/\.bin/i);
+      expect(wrongExt.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.INVALID_EXTENSION);
     }
 
-    const tooLarge = validateLocalFirmwareBinary(
-      new Uint8Array(ESP32_S3_MAX_FIRMWARE_BYTES + 1),
-      "oversized.bin",
-    );
+    const bareExt = validateLocalFirmwareMetadata(".bin", 16);
+    expect(bareExt.ok).toBe(false);
+    if (!bareExt.ok) {
+      expect(bareExt.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.INVALID_EXTENSION);
+    }
+
+    const controlCharName = validateLocalFirmwareMetadata("fw\nFlashed.bin", 16);
+    expect(controlCharName.ok).toBe(false);
+    if (!controlCharName.ok) {
+      expect(controlCharName.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.INVALID_FILENAME);
+    }
+
+    const pathSepName = validateLocalFirmwareMetadata("../fw.bin", 16);
+    expect(pathSepName.ok).toBe(false);
+    if (!pathSepName.ok) {
+      expect(pathSepName.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.INVALID_FILENAME);
+    }
+
+    const tooLarge = validateLocalFirmwareMetadata("oversized.bin", ESP32_S3_MAX_FIRMWARE_BYTES + 1);
     expect(tooLarge.ok).toBe(false);
     if (!tooLarge.ok) {
-      expect(tooLarge.message).toMatch(/16 MiB/i);
+      expect(tooLarge.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.TOO_LARGE);
     }
+
+    const minValid = validateLocalFirmwareBinary(new Uint8Array([0xe9]), "  MIN.BIN  ");
+    expect(minValid).toEqual({
+      ok: true,
+      byteLength: 1,
+      fileName: "MIN.BIN",
+    });
 
     const maxValid = validateLocalFirmwareBinary(
       new Uint8Array(ESP32_S3_MAX_FIRMWARE_BYTES),
@@ -512,6 +529,18 @@ describe("Air-gapped local firmware binary validation", () => {
       byteLength: ESP32_S3_MAX_FIRMWARE_BYTES,
       fileName: "owo-terminal-s1-audio-v3-merged.bin",
     });
+
+    expect(validateFlashAddressBounds(0, ESP32_S3_MAX_FIRMWARE_BYTES)).toEqual({ ok: true });
+    const badOffset = validateFlashAddressBounds(-1, 16);
+    expect(badOffset.ok).toBe(false);
+    if (!badOffset.ok) {
+      expect(badOffset.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.INVALID_FLASH_ADDRESS);
+    }
+    const overflowOffset = validateFlashAddressBounds(0x10000, ESP32_S3_MAX_FIRMWARE_BYTES);
+    expect(overflowOffset.ok).toBe(false);
+    if (!overflowOffset.ok) {
+      expect(overflowOffset.code).toBe(LOCAL_FIRMWARE_ERROR_CODE.INVALID_FLASH_ADDRESS);
+    }
   });
 });
 

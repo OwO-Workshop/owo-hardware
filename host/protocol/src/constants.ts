@@ -176,10 +176,6 @@ export const OWO_USB_SILABS_CP2102N_VENDOR_ID = 0x10c4;
 export const OWO_USB_SILABS_CP2102N_PRODUCT_ID = 0xea60;
 export const OWO_USB_DEFAULT_BAUD_RATE = 115200;
 
-/** OwO Pad USB VID/PID (pid.codes VID 0x1209; test PID 0x0002 pending docs/pid-codes-registration.md PR merge). */
-export const OWO_PAD_USB_VENDOR_ID = 0x1209;
-export const OWO_PAD_USB_PRODUCT_ID = 0x0002;
-
 /** Vial Raw HID usage page and usage ID for OwO Pad companion WebHID discovery. */
 export const OWO_PAD_VIAL_USAGE_PAGE = 0xff60;
 export const OWO_PAD_VIAL_USAGE = 0x61;
