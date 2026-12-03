@@ -26,7 +26,7 @@ import numpy as np
 # Paths
 # ---------------------------------------------------------------------------
 REPO_ROOT = str(Path(__file__).resolve().parents[3])
-_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", tempfile.gettempdir()), "owo-terminal")
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", "").strip() or tempfile.gettempdir(), "owo-terminal")
 OUT_DIR = os.path.join(REPO_ROOT, "docs/mockups/05-mini-macbook-pro")
 TMP_DIR = os.path.join(_OWO_TMP_ROOT, "blender-05")
 

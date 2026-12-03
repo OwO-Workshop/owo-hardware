@@ -34,7 +34,7 @@ from mathutils import Euler, Vector
 MM = 0.001
 
 REPO_ROOT = str(Path(__file__).resolve().parents[2])
-_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", tempfile.gettempdir()), "owo-terminal")
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", "").strip() or tempfile.gettempdir(), "owo-terminal")
 OUT_DIR = os.path.join(REPO_ROOT, "docs/slim-wedges/comparison")
 OUT_PNG = os.path.join(OUT_DIR, "01-bulk-comparison-lineup.png")
 TMP_DIR = os.path.join(_OWO_TMP_ROOT, "slim-lineup")

@@ -25,7 +25,7 @@ from mathutils import Euler, Matrix, Vector
 # Paths & Constants
 # ---------------------------------------------------------------------------
 REPO_ROOT = str(Path(__file__).resolve().parents[3])
-_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", tempfile.gettempdir()), "owo-terminal")
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", "").strip() or tempfile.gettempdir(), "owo-terminal")
 RENDER_DIR = os.path.join(REPO_ROOT, "docs/mockups/01-faceted-stealth-twin")
 TMP_DIR = os.path.join(_OWO_TMP_ROOT, "blender-01")
 
@@ -1686,7 +1686,7 @@ def main():
     cam = make_camera(col)
     configure_render_engine()
 
-    # Save working .blend file in Tabletop .tmp for inspection/iteration
+    # Save working .blend file in TMP_DIR for inspection/iteration
     blend_path = os.path.join(TMP_DIR, "01-faceted-stealth-twin.blend")
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
     print(f"[OwO] Saved working blend: {blend_path}")

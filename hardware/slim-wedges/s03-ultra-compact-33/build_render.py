@@ -66,8 +66,8 @@ from mathutils.bvhtree import BVHTree
 MM = 0.001
 
 REPO_ROOT = str(Path(__file__).resolve().parents[3])
-_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", tempfile.gettempdir()), "owo-terminal")
-_OWO_ASSET_DIR = os.environ.get("OWO_ASSET_DIR", os.path.join(_OWO_TMP_ROOT, "assets"))
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", "").strip() or tempfile.gettempdir(), "owo-terminal")
+_OWO_ASSET_DIR = os.environ.get("OWO_ASSET_DIR", "").strip() or os.path.join(_OWO_TMP_ROOT, "assets")
 OUT_DIR = os.path.join(REPO_ROOT, "docs/slim-wedges/s03-ultra-compact-33")
 TMP_DIR = os.path.join(_OWO_TMP_ROOT, "slim-s03")
 HAND_BLEND = os.path.join(_OWO_ASSET_DIR, "medium_hand.blend")

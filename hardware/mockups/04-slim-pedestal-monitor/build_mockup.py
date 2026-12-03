@@ -24,7 +24,7 @@ from mathutils import Matrix, Vector
 MM = 0.001
 
 REPO_ROOT = str(Path(__file__).resolve().parents[3])
-_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", tempfile.gettempdir()), "owo-terminal")
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", "").strip() or tempfile.gettempdir(), "owo-terminal")
 RENDER_DIR = os.path.join(REPO_ROOT, "docs/mockups/04-slim-pedestal-monitor")
 TMP_DIR = os.path.join(_OWO_TMP_ROOT, "blender-04")
 AMOLED_TEX_PATH = os.path.join(TMP_DIR, "amoled_owo_studio_600x450.png")

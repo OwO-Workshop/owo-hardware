@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -20,8 +21,9 @@ import validate_pcbway_package
 
 
 def _test_tmp_root() -> str | None:
-    env_override = os.environ.get("OWO_TMP_DIR") or os.environ.get("TMPDIR")
+    env_override = os.environ.get("OWO_TMP_DIR", "").strip() or os.environ.get("TMPDIR", "").strip()
     if env_override:
+        Path(env_override).mkdir(parents=True, exist_ok=True)
         return env_override
     return None
 
@@ -438,6 +440,32 @@ class TestCsvEncodingHardening(unittest.TestCase):
                 self.assertEqual(warnings, [])
         finally:
             csv.field_size_limit(previous_limit)
+
+
+class TestTmpRootHelper(unittest.TestCase):
+    def test_tmp_root_env_precedence_whitespace_and_mkdir(self) -> None:
+        base_dir = _test_tmp_root()
+        with tempfile.TemporaryDirectory(dir=base_dir, prefix="test-tmp-root-") as tmp:
+            nested_owo = Path(tmp) / "nested-owo-tmp"
+            nested_tmpdir = Path(tmp) / "nested-tmpdir"
+
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("OWO_TMP_DIR", None)
+                os.environ.pop("TMPDIR", None)
+                self.assertIsNone(_test_tmp_root())
+
+                os.environ["OWO_TMP_DIR"] = ""
+                os.environ["TMPDIR"] = "   "
+                self.assertIsNone(_test_tmp_root())
+
+                os.environ["OWO_TMP_DIR"] = "  "
+                os.environ["TMPDIR"] = f"  {nested_tmpdir}  "
+                self.assertEqual(_test_tmp_root(), str(nested_tmpdir))
+                self.assertTrue(nested_tmpdir.is_dir())
+
+                os.environ["OWO_TMP_DIR"] = f" {nested_owo} "
+                self.assertEqual(_test_tmp_root(), str(nested_owo))
+                self.assertTrue(nested_owo.is_dir())
 
 
 if __name__ == "__main__":

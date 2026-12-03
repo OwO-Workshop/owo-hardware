@@ -37,7 +37,7 @@ For the executable packaging workflow derived from this research, see [`.claude/
 
 ## 2. PCBWay PCB + PCBA Submission Specs (Fusion Electronics / EAGLE)
 
-Applies to the **UWU-terminal Single Motherboard** (4-layer FR-4, 1.6 mm, ENIG, matte-black soldermask, 90 Ω USB 2.0 diff pairs, Tier-1 BOM with `0603` passives + `FH35C-45S-0.3SHW(50)` 0.3 mm pitch FPC + QFN/WSON ICs).
+Applies to the **OwO Terminal Single Motherboard** (4-layer FR-4, 1.6 mm, ENIG, matte-black soldermask, 90 Ω USB 2.0 diff pairs, Tier-1 BOM with `0603` passives + `FH35C-45S-0.3SHW(50)` 0.3 mm pitch FPC + QFN/WSON ICs).
 
 ### 2.1 Gerber & Excellon Drill Specification
 

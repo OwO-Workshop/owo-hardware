@@ -40,10 +40,9 @@ from mathutils import Euler, Matrix, Vector
 # Paths & Constants
 # ---------------------------------------------------------------------------
 REPO_ROOT = str(Path(__file__).resolve().parents[3])
-_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", tempfile.gettempdir()), "owo-terminal")
-_OWO_ASSET_DIR = os.environ.get("OWO_ASSET_DIR", os.path.join(_OWO_TMP_ROOT, "assets"))
+_OWO_TMP_ROOT = os.path.join(os.environ.get("OWO_TMP_DIR", "").strip() or tempfile.gettempdir(), "owo-terminal")
 RENDER_DIR = os.path.join(REPO_ROOT, "docs/mockups/00-wooting-uwu-stealth-reference")
-ASSET_DIR = _OWO_ASSET_DIR
+ASSET_DIR = os.environ.get("OWO_ASSET_DIR", "").strip() or os.path.join(_OWO_TMP_ROOT, "assets")
 ASSET_BLEND_PATH = os.path.join(ASSET_DIR, "wooting_uwu_stealth.blend")
 
 os.makedirs(RENDER_DIR, exist_ok=True)

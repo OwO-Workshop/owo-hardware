@@ -101,7 +101,7 @@ TERM_PCB_CENTER_Y_MM = 30.0
 
 def get_owo_temp_dir(subdir=None):
     """Return a portable temporary directory honoring OWO_TMP_DIR, TMPDIR, or system temp."""
-    env_override = os.environ.get("OWO_TMP_DIR") or os.environ.get("TMPDIR")
+    env_override = os.environ.get("OWO_TMP_DIR", "").strip() or os.environ.get("TMPDIR", "").strip()
     if env_override:
         base = Path(env_override) / "owo-terminal"
     else:

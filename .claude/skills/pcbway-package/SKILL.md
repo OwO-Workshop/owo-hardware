@@ -1,6 +1,6 @@
 ---
 name: pcbway-package
-description: Package a UWU-terminal hardware revision for PCBWay turnkey fabrication (4-layer PCB/PCBA, CNC 6061 aluminum shell, Weighted Base, Diffuser Rim, or MJF PA12 prototype). Use when exporting Fusion Electronics/Fusion 360 manufacturing outputs, validating a hardware/releases/<rev>/pcbway/ bundle, or quoting PCB/PCBA via the PCBWay Partner API.
+description: Package an OwO Terminal hardware revision for PCBWay turnkey fabrication (4-layer PCB/PCBA, CNC 6061 aluminum shell, Weighted Base, Diffuser Rim, or MJF PA12 prototype). Use when exporting Fusion Electronics/Fusion 360 manufacturing outputs, validating a hardware/releases/<rev>/pcbway/ bundle, or quoting PCB/PCBA via the PCBWay Partner API.
 ---
 
 Produce a deterministic, **zero-EQ** PCBWay release bundle at `hardware/releases/<rev>/pcbway/` from Autodesk Fusion Electronics (EAGLE) and Autodesk Fusion 360.

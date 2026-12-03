@@ -166,7 +166,7 @@ Verified against this Mac mini's installed environment:
 
 | Path | How It Runs Headlessly on Mac Mini | Verdict |
 |---|---|---|
-| **Primary (Pre-Mfg Gate — `.step` → `.glb` via `cascadio`)** | Export **exact PCBWay `.step`** from Fusion 360 (with Fusion Electronics 3D PCB bodies pushed inside!) → run ephemeral `uv run --with cascadio --with trimesh step_to_glb.py revA.step $OWO_TMP_DIR/owo-terminal/qc/revA.glb` (`tol_linear=0.01 mm`, `tol_angular=0.1 rad`, preserves XCAF part names & colors, scales `mm → m`) → `bpy.ops.import_scene.gltf(...)` in Blender `5.2.1 LTS`. | **RECOMMENDED GATE.** Audits the **exact `.step` bytes** uploaded to PCBWay (catches STEP face drops, unit bugs, and missing bodies), requires **zero FreeCAD install** (`cascadio` is a `~15 MB` arm64 OpenCASCADE wheel cached by `uv`), preserves 1-object-per-body hierarchy for BVH + PBR auto-binding. |
+| **Primary (Pre-Mfg Gate — `.step` → `.glb` via `cascadio`)** | Export **exact PCBWay `.step`** from Fusion 360 (with Fusion Electronics 3D PCB bodies pushed inside!) → run ephemeral `uv run --with cascadio --with trimesh step_to_glb.py revA.step "${OWO_TMP_DIR:-${TMPDIR:-/tmp}}/owo-terminal/qc/revA.glb"` (`tol_linear=0.01 mm`, `tol_angular=0.1 rad`, preserves XCAF part names & colors, scales `mm → m`) → `bpy.ops.import_scene.gltf(...)` in Blender `5.2.1 LTS`. | **RECOMMENDED GATE.** Audits the **exact `.step` bytes** uploaded to PCBWay (catches STEP face drops, unit bugs, and missing bodies), requires **zero FreeCAD install** (`cascadio` is a `~15 MB` arm64 OpenCASCADE wheel cached by `uv`), preserves 1-object-per-body hierarchy for BVH + PBR auto-binding. |
 | **WIP Fast Path (Direct Fusion `.usd` / `.obj`)** | In the same Fusion `ExportManager` script that writes `.step`, call `createUSDExportOptions()` (`.usdz`) or `createOBJExportOptions()` (`MeshRefinementHigh`) → native C++ `bpy.ops.wm.usd_import` / `bpy.ops.wm.obj_import` in Blender `5.2.1 LTS`. | **Zero extra installs** for rapid mid-CAD checks; still require the `.step → .glb` pass before releasing funds to PCBWay. |
 | **Avoid** | Commercial Blender STEPper addon (GUI/ABI fragile on Blender 5.2), full FreeCAD app (`~1.5 GB`), or merged `.stl` (loses body hierarchy & vertex normals). | **REJECT.** |
 
@@ -179,7 +179,7 @@ Verified against this Mac mini's installed environment:
 One deterministic headless command executes all three verification gates on every release candidate (`revA`, `revB`, `v1.0`):
 
 ```bash
-TMPDIR="$OWO_TMP_DIR" /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python scripts/qc/verify_step_gate.py -- --step hardware/releases/revA/pcbway/owo_s1_assembly.step --datums hardware/cad/s1_canonical_datums.json --out $OWO_TMP_DIR/owo-terminal/qc/revA
+TMPDIR="${OWO_TMP_DIR:-${TMPDIR:-/tmp}}" /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python scripts/qc/verify_step_gate.py -- --step hardware/releases/revA/pcbway/owo_s1_assembly.step --datums hardware/cad/s1_canonical_datums.json --out "${OWO_TMP_DIR:-${TMPDIR:-/tmp}}/owo-terminal/qc/revA"
 ```
 
 #### Gate 1 — Zero-Collision BVH Sweep & Datum-Drift Audit (Hard Pass/Fail)
@@ -199,7 +199,7 @@ Rendered automatically from locked engineering cameras derived directly from `s1
 | Plate | File | Camera `loc → target` (mm) & Lens | What It Proves Before CNC Spend |
 |---|---|---|---|
 | **Macro A** | `qc_01_usbc_clearance.png` | `(+48, +148, +32) → (0, +58, +10.5)`, `85 mm` (+ inset on Pad `X = -26, Y = 0, Z = 10`) | `USB4105` recession depth, `9.6 × 3.8` cutout alignment, `+2.0 mm` solid wall above diffuser, and worst-case `12.5 × 7.0` plug hood clearance (semi-transparent ghost plug overlay). |
-| **Macro B** | `qc_02_pogo_magnet_dock.png` | `(-78, -58, +24) → (0, 0, +14.8)`, `100 mm` (split: `8 mm` hover + X-plane cutaway at docked `Y = 0`) | `Mill-Max 829` spring plunger alignment to `Mill-Max 399` gold pads (`±1.27 / ±3.81`), `1.0 mm` CNC alignment step seating, `±16.5 mm` N52 magnet bores & `DRV5032` Hall alignment. |
+| **Macro B** | `qc_02_pogo_magnet_dock.png` | `(-78, -58, +24) → (0, 0, +14.8)`, `100 mm` (split: `8 mm` hover + X-plane cutaway at docked `Y = 0`) | `Mill-Max 829` spring plunger alignment to `Mill-Max 399` gold pads (`±1.27 / ±3.81`), `1.0 mm` CNC alignment step seating, `±16.5 mm` N52 magnet bores & `DRV5032` Hall alignment [Superseded by ADR-0012: 5-pin 829-22-005 / 399-10-105 resistive POGO_DOCK_ID, zero DRV5032]. |
 | **Macro C** | `qc_03_coplanar_lightbar.png` | `(-145, -8, +8.5) → (-39, 0, +5.6)`, `135 mm` telephoto side-on | Laser-level `0.00 mm` continuity of `Z = 1.0–4.5` brass skirt and `Z = 4.5–6.7` glowing smoky PC Diffuser Rim across the `Y = 0.0` dock seam (no dark gap, no vertical step). |
 | **Macro D** | `qc_04_amoled_bezel_fpc.png` | `(-65, -45, +82) → (0, +19.3, +33.5)`, `90 mm` (+ transparent-shell X-ray toggle) | `0.30 mm` uniform cover-glass reveal, flush `35.0°` seating, `0.50 mm` ramp-side chamfer cleanly framing glass, and kink-free static FPC curve into `FH35C` ZIF (`R_bend ≥ 1.5 mm`). |
 

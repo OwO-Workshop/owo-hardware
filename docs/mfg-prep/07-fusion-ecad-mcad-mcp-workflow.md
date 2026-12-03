@@ -130,7 +130,7 @@ claude mcp add --transport http fusion-mcad http://localhost:9100/
 {
   "mcpServers": {
     "fusion-electronics": {
-      "command": "~/.local/bin/fusion-electronics-mcp"
+      "command": "/path/to/fusion-electronics-mcp"
     },
     "fusion-mcad": {
       "command": "npx",

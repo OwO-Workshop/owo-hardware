@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a UWU-terminal PCBWay release package under hardware/releases/<rev>/pcbway/."""
+"""Validate an OwO Terminal PCBWay release package under hardware/releases/<rev>/pcbway/."""
 
 from __future__ import annotations
 
@@ -456,7 +456,7 @@ def check_mjf_dir(folder: Path, errors: list[str]) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate a UWU-terminal PCBWay release directory.")
+    parser = argparse.ArgumentParser(description="Validate an OwO Terminal PCBWay release directory.")
     parser.add_argument("release_dir", type=Path, help="Path to hardware/releases/<rev>/pcbway")
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--pcb-only", action="store_true", help="Validate only 01-pcb-pcba/")
