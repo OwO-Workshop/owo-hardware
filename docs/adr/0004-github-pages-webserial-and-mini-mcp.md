@@ -2,9 +2,9 @@
 status: accepted
 ---
 
-# GitHub Pages WebSerial Configurator and One-Line Mini MCP
+# GitHub Pages WebSerial Configurator and Universal Mini MCP
 
-Configuration, asset management, firmware updates, and **Factory Wipe** live in a static **Web Configurator** (`host/web/`) hosted on GitHub Pages over WebSerial (for **OwO Terminal**) and Vial WebHID (for **OwO Pad**)—never in an on-device web server or captive portal—while AI integration ships as a lightweight **Mini MCP** server installable via a single Claude command pointing at a GitHub URL over the open USB **Wire Protocol**. This mirrors Wooting's zero-install browser workflow and keeps firmware lean, deterministic, and offline-first.
+Configuration, asset management, air-gapped local firmware flashing, and **Factory Wipe** live in a static **Web Configurator** (`host/web/`, **OwO Studio**) hosted on GitHub Pages over WebSerial (for **OwO Terminal**) and Vial WebHID (for **OwO Pad**)—never in an on-device web server or captive portal, with a strict zero-network CSP and self-hosted OFL-1.1 webfonts—while AI integration ships as an agent-agnostic **Mini MCP** stdio server (`@owo-workshop/mcp`) over the open USB **Wire Protocol** for any MCP client (Claude Code, Antigravity, Codex CLI, OpenCode, Cursor, Windsurf, Zed, Goose, and plain stdio callers). This mirrors Wooting's zero-install browser workflow and keeps firmware lean, deterministic, and offline-first.
 
 ## Real-Time 3D Digital Twin Configurator
 

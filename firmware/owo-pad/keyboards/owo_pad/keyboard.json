@@ -1,7 +1,7 @@
 {
   "keyboard_name": "OwO Pad",
   "manufacturer": "OwO Open Hardware",
-  "url": "https://github.com/constdecimalserrno/owo-terminal",
+  "url": "https://github.com/OwO-Workshop/owo-hardware",
   "maintainer": "constdecimalserrno",
   "processor": "RP2040",
   "bootloader": "rp2040",

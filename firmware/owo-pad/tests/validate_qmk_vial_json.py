@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -23,6 +24,10 @@ QMK_RGB_MATRIX_MAX_X = 224
 QMK_RGB_MATRIX_MAX_Y = 64
 VIAL_UID_BYTE_LENGTH = 8
 EXPECTED_USB_DISCONNECT_MS = 50
+EXPECTED_REPO_URL = "https://github.com/OwO-Workshop/owo-hardware"
+EXPECTED_USB_VID = "0x1209"
+PID_CODES_TEST_PID = "0x0002"
+HEX_USB_ID_PATTERN = re.compile(r"^0x[0-9A-Fa-f]{4}$")
 
 # Single-pass C lexer matching string literals, char literals, block comments, and line comments.
 C_LEX_PATTERN = re.compile(
@@ -480,6 +485,59 @@ def validate_real_keymap_and_config_sync(
         )
 
 
+def validate_usb_ids_and_pid_codes_pack(root: Path, kb: dict) -> None:
+    if kb.get("url") != EXPECTED_REPO_URL:
+        fail(f"keyboard.json url must be {EXPECTED_REPO_URL!r}, got {kb.get('url')!r}")
+
+    kb_usb = kb.get("usb", {})
+    vid = kb_usb.get("vid")
+    pid = kb_usb.get("pid")
+    if vid != EXPECTED_USB_VID:
+        fail(f"keyboard.json usb.vid must be {EXPECTED_USB_VID!r}, got {vid!r}")
+    if not isinstance(pid, str) or not HEX_USB_ID_PATTERN.match(pid):
+        fail(f"keyboard.json usb.pid must match 0xXXXX hex format, got {pid!r}")
+
+    require_official_pid = os.environ.get("OWO_PAD_REQUIRE_OFFICIAL_PID") == "1"
+    if require_official_pid:
+        pid_upper = pid[2:].upper()
+        if pid.lower() == PID_CODES_TEST_PID or pid_upper.startswith(("0", "1")):
+            fail(
+                f"keyboard.json usb.pid {pid!r} is a placeholder/reserved pid.codes range; "
+                "assign an official merged pid.codes PID (2xxx..Fxxx)"
+            )
+
+    repo_root = root.parent.parent
+    pid_doc_path = repo_root / "docs" / "pid-codes-registration.md"
+    pid_doc = read_text_file(pid_doc_path)
+
+    if "org/OwO-Workshop/index.md" not in pid_doc:
+        fail("docs/pid-codes-registration.md must include org/OwO-Workshop/index.md draft")
+
+    pid_path_match = re.search(r"`1209/([0-9A-F]{4})/index\.md`", pid_doc)
+    if not pid_path_match:
+        fail(
+            "docs/pid-codes-registration.md must specify an uppercase 4-hex candidate path "
+            "`1209/<XXXX>/index.md`"
+        )
+    candidate_pid = pid_path_match.group(1)
+    if candidate_pid.startswith(("0", "1")):
+        fail(
+            f"docs/pid-codes-registration.md candidate PID {candidate_pid} is in reserved "
+            "0xxx/1xxx range"
+        )
+
+    for required_line in (
+        "layout: org",
+        "layout: pid",
+        "owner: OwO-Workshop",
+        "title: OwO Pad",
+        "license:",
+        f"source: {EXPECTED_REPO_URL}",
+    ):
+        if required_line not in pid_doc:
+            fail(f"docs/pid-codes-registration.md missing required frontmatter line {required_line!r}")
+
+
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
     kb_dir = root / "keyboards" / "owo_pad"
@@ -487,6 +545,7 @@ def main() -> None:
 
     kb = validate_keyboard_json(kb_dir)
     validate_vial_json(vial_dir, kb)
+    validate_usb_ids_and_pid_codes_pack(root, kb)
     validate_headers_and_single_source_of_truth(root, kb_dir, vial_dir, kb)
     validate_build_graph_and_live_qmk_wiring(root, kb_dir, vial_dir)
     validate_real_keymap_and_config_sync(root, kb_dir, vial_dir, kb)

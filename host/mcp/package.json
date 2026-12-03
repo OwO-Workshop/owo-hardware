@@ -1,7 +1,7 @@
 {
-  "name": "@owo-terminal/mcp",
+  "name": "@owo-workshop/mcp",
   "version": "0.1.0",
-  "description": "One-line Claude Mini MCP server bridging AI sessions to OwO Terminal S1-Audio (V3) over the open USB Wire Protocol v1",
+  "description": "Agent-agnostic MCP server bridging AI coding sessions to OwO Terminal S1-Audio (V3) over the open USB Wire Protocol v1",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {

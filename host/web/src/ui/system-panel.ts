@@ -1,5 +1,5 @@
 import { OWO_FACTORY_WIPE_CONFIRM_TOKEN } from "@owo-terminal/protocol";
-import { fetchLatestFirmwareRelease, flashFirmwareViaWebSerial } from "../flasher.js";
+import { flashFirmwareViaWebSerial, validateLocalFirmwareBinary } from "../flasher.js";
 import type { OwoTerminalController, TerminalUiState } from "../terminal-controller.js";
 import { requireElement, showToast } from "./dom.js";
 
@@ -92,7 +92,6 @@ export function mountSystemPanel(deps: {
 
   const flashBtn = requireElement<HTMLButtonElement>("flash-firmware-btn");
   const releaseSummary = requireElement<HTMLParagraphElement>("release-summary");
-  const releaseLink = requireElement<HTMLAnchorElement>("release-download-link");
   const flashLog = requireElement<HTMLPreElement>("flash-log");
   const flashProgressText = requireElement<HTMLSpanElement>("flash-progress-text");
 
@@ -101,37 +100,31 @@ export function mountSystemPanel(deps: {
     flashLog.scrollTop = flashLog.scrollHeight;
   };
 
-  requireElement<HTMLButtonElement>("check-release-btn").addEventListener("click", () => {
-    releaseSummary.textContent = "Checking GitHub Releases...";
-    releaseLink.hidden = true;
-    void fetchLatestFirmwareRelease().then((result) => {
-      if (!result.ok) {
-        releaseSummary.textContent = result.message;
-        return;
-      }
-      if (!result.release.binaryAssetUrl) {
-        releaseSummary.textContent = `Release ${result.release.tagName} has no .bin asset; load a local .bin below.`;
-        return;
-      }
-      releaseSummary.textContent = `Latest release ${result.release.tagName} (${result.release.binaryAssetName}). Download below, then pick it with "Load local .bin".`;
-      releaseLink.href = result.release.binaryAssetUrl;
-      releaseLink.textContent = `Download ${result.release.binaryAssetName ?? result.release.tagName}`;
-      releaseLink.hidden = false;
-    });
-  });
-
   requireElement<HTMLInputElement>("firmware-bin-input").addEventListener("change", (event) => {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
     void file
       .arrayBuffer()
       .then((buf) => {
-        loadedFirmwareBytes = new Uint8Array(buf);
-        loadedFirmwareLabel = file.name;
+        const candidateBytes = new Uint8Array(buf);
+        const validation = validateLocalFirmwareBinary(candidateBytes, file.name);
+        if (!validation.ok) {
+          loadedFirmwareBytes = null;
+          loadedFirmwareLabel = "";
+          flashBtn.disabled = true;
+          releaseSummary.textContent = validation.message;
+          showToast(validation.message, true);
+          return;
+        }
+        loadedFirmwareBytes = candidateBytes;
+        loadedFirmwareLabel = validation.fileName;
         flashBtn.disabled = false;
-        releaseSummary.textContent = `Loaded local binary ${file.name} (${loadedFirmwareBytes.length} bytes).`;
+        releaseSummary.textContent = `Loaded local binary ${validation.fileName} (${validation.byteLength} bytes).`;
       })
       .catch((readError: unknown) => {
+        loadedFirmwareBytes = null;
+        loadedFirmwareLabel = "";
+        flashBtn.disabled = true;
         const message = readError instanceof Error ? readError.message : String(readError);
         releaseSummary.textContent = `Failed to read binary: ${message}`;
         showToast(`Could not read firmware .bin: ${message}`, true);

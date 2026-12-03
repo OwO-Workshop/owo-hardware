@@ -5,65 +5,44 @@ import {
 } from "@owo-terminal/protocol";
 import { ESPLoader, Transport, type IEspLoaderTerminal } from "esptool-js";
 
-export interface FirmwareReleaseSummary {
-  readonly tagName: string;
-  readonly publishedAt: string;
-  readonly binaryAssetUrl: string | null;
-  readonly binaryAssetName: string | null;
-  readonly htmlUrl: string;
-}
-
 export interface FlashFirmwareCallbacks {
   readonly onLog: (line: string) => void;
   readonly onProgress: (percent: number) => void;
 }
 
-const GITHUB_LATEST_RELEASE_URL =
-  "https://api.github.com/repos/constdecimalserrno/owo-terminal/releases/latest";
+export type LocalFirmwareValidationResult =
+  | { readonly ok: true; readonly byteLength: number; readonly fileName: string }
+  | { readonly ok: false; readonly message: string };
+
+/** Maximum flash image size matching ESP32-S3-WROOM-1-N16R8 16 MiB Flash. */
+export const ESP32_S3_MAX_FIRMWARE_BYTES = 16 * 1024 * 1024;
 const ESP32_S3_FLASH_BAUDRATE = 460800;
 const ESP32_S3_MERGED_IMAGE_ADDRESS = 0x0;
 
-/** Queries GitHub Releases for the latest OwO Terminal firmware .bin asset (no secrets, public API). */
-export async function fetchLatestFirmwareRelease(): Promise<
-  { readonly ok: true; readonly release: FirmwareReleaseSummary } | { readonly ok: false; readonly message: string }
-> {
-  try {
-    const response = await fetch(GITHUB_LATEST_RELEASE_URL, {
-      headers: { Accept: "application/vnd.github+json" },
-    });
-    if (!response.ok) {
-      return {
-        ok: false,
-        message:
-          response.status === 404
-            ? "No GitHub Release published yet — load a local .bin image below to flash."
-            : `GitHub Releases returned HTTP ${response.status}.`,
-      };
-    }
-
-    const payload = (await response.json()) as {
-      tag_name?: string;
-      published_at?: string;
-      html_url?: string;
-      assets?: Array<{ name?: string; browser_download_url?: string }>;
-    };
-    const binAsset = (payload.assets ?? []).find((asset) =>
-      typeof asset.name === "string" && asset.name.endsWith(".bin"),
-    );
+/**
+ * Validates a user-selected local firmware binary before WebSerial flashing (zero-network air-gap safe).
+ */
+export function validateLocalFirmwareBinary(
+  firmwareBytes: Uint8Array,
+  fileName: string = "firmware.bin",
+): LocalFirmwareValidationResult {
+  const trimmedName = fileName.trim();
+  if (!trimmedName.toLowerCase().endsWith(".bin")) {
     return {
-      ok: true,
-      release: {
-        tagName: payload.tag_name ?? "unknown",
-        publishedAt: payload.published_at ?? "",
-        binaryAssetUrl: binAsset?.browser_download_url ?? null,
-        binaryAssetName: binAsset?.name ?? null,
-        htmlUrl: payload.html_url ?? "https://github.com/constdecimalserrno/owo-terminal/releases",
-      },
+      ok: false,
+      message: `Unsupported firmware file "${trimmedName || "(unnamed)"}". Select a compiled .bin image.`,
     };
-  } catch (fetchError) {
-    const message = fetchError instanceof Error ? fetchError.message : String(fetchError);
-    return { ok: false, message: `Unable to query GitHub Releases: ${message}` };
   }
+  if (firmwareBytes.length === 0) {
+    return { ok: false, message: "Firmware binary is empty." };
+  }
+  if (firmwareBytes.length > ESP32_S3_MAX_FIRMWARE_BYTES) {
+    return {
+      ok: false,
+      message: `Firmware binary (${firmwareBytes.length} bytes) exceeds ESP32-S3 16 MiB flash limit.`,
+    };
+  }
+  return { ok: true, byteLength: firmwareBytes.length, fileName: trimmedName };
 }
 
 /**
@@ -87,8 +66,10 @@ export async function flashFirmwareViaWebSerial(
       message: "WebSerial is unavailable in this browser. Use Chromium to flash over CP2102N Port 3.",
     };
   }
-  if (firmwareBytes.length === 0) {
-    return { ok: false, message: "Firmware binary is empty." };
+
+  const validation = validateLocalFirmwareBinary(firmwareBytes);
+  if (!validation.ok) {
+    return validation;
   }
 
   let transport: Transport | null = null;

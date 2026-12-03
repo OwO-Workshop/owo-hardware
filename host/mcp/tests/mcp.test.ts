@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import {
@@ -619,5 +621,40 @@ describe("OwO Terminal Mini-MCP server (v1 S1-Audio V3)", () => {
     expect(body.code).toBe(OWO_ERROR_CODE.ERR_AUDIO_NOT_READY);
 
     await server.stop();
+  });
+});
+
+describe("@owo-workshop/mcp universal metadata and safe client docs", () => {
+  const mcpRoot = path.resolve(import.meta.dirname, "..");
+
+  it("uses @owo-workshop/mcp package identity with agent-agnostic description", () => {
+    const pkg = JSON.parse(readFileSync(path.join(mcpRoot, "package.json"), "utf8")) as {
+      name?: string;
+      description?: string;
+    };
+    expect(pkg.name).toBe("@owo-workshop/mcp");
+    expect(pkg.description).toBe(
+      "Agent-agnostic MCP server bridging AI coding sessions to OwO Terminal S1-Audio (V3) over the open USB Wire Protocol v1",
+    );
+  });
+
+  it("documents 6+ MCP clients with zero sh -c snippets and canonical OwO-Workshop repo URL", () => {
+    const readme = readFileSync(path.join(mcpRoot, "README.md"), "utf8");
+    expect(readme).not.toMatch(/\bsh\s+-c\b/);
+    expect(readme).not.toContain("1-Line Claude Install");
+    expect(readme).not.toContain("constdecimalserrno/owo-terminal");
+    expect(readme).toContain("OwO-Workshop/owo-hardware");
+    for (const clientName of [
+      "Claude Code",
+      "Antigravity",
+      "Codex",
+      "OpenCode",
+      "Cursor",
+      "Windsurf",
+      "Zed",
+      "Goose",
+    ]) {
+      expect(readme, `README must document ${clientName}`).toContain(clientName);
+    }
   });
 });

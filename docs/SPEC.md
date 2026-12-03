@@ -236,8 +236,8 @@ Modeled directly after Wooting's no-install browser experience:
   - Live preview and customization of **Avatar States**, **Status Card** themes, **Foley Clips** (upload/audition/master volume), and **Ambient RGB** underglow.
   - Upload and manage custom avatar packs/sprites; adjust AMOLED brightness and underglow brightness cap.
   - Optional Wi-Fi configuration (disabled by default).
-  - One-click firmware updates directly from GitHub Releases (using `esptool-js` over the `CP2102N` **Unbrickable Auto-Reset** port).
-  - One-click **Factory Wipe** (clears user data/Wi-Fi and optionally reflashes stock release image for re-gifting).
+  - Air-gapped local `.bin` firmware flashing over the `CP2102N` **Unbrickable Auto-Reset** port using `esptool-js` (zero runtime outbound network fetches; strict `connect-src 'none'` CSP and self-hosted `< 30 kB` OFL-1.1 webfonts).
+  - One-click **Factory Wipe** (clears user data/Wi-Fi and restores stock defaults for re-gifting).
 - **OwO Pad capabilities:**
   - Instant keymap, layer, and macro editing with live press preview via Vial WebHID.
   - Underglow/per-key RGB presets and one-click coplanar RGB light-bar sync with **OwO Terminal**.
@@ -245,10 +245,10 @@ Modeled directly after Wooting's no-install browser experience:
 
 ---
 
-## 11. Mini MCP Server
+## 11. Universal MCP Server (`@owo-workshop/mcp`)
 
-- **Purpose:** Lets Claude sessions (and other MCP-compatible agents) drive **OwO Terminal** visuals, **Foley Clips**, and **Ambient RGB** natively during coding, research, and agent runs.
-- **Distribution:** Lightweight package installable via a **one-line Claude command pointing at a GitHub URL** (e.g., `claude mcp add owo-terminal -- <runner> github:constdecimalserrno/owo-terminal...`).
+- **Purpose:** Lets any MCP-compatible coding agent (Claude Code, Antigravity, Codex CLI, OpenCode, Cursor, Windsurf, Zed, Goose, or plain stdio callers) drive **OwO Terminal** visuals, **Foley Clips**, and **Ambient RGB** natively during coding, research, and agent runs.
+- **Distribution:** Agent-agnostic Node.js stdio bundle (`host/mcp/dist/cli.js`, workspace binary `owo-terminal-mcp`) built explicitly from `OwO-Workshop/owo-hardware` with copy-paste setup configs for 8 MCP clients in `host/mcp/README.md`.
 - **Transport:** Auto-discovers **OwO Terminal** over USB serial (by USB VID/PID or **Wire Protocol** handshake) with graceful no-op/error reporting when unplugged.
 - **Core MCP tools (`v1` `S1-Audio V3`):**
   - `set_avatar_state(state, subtitle?, foley?)`
