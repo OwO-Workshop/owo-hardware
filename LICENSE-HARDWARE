@@ -1,20 +1,6 @@
 Copyright (c) 2026 constdecimalserrno
 SPDX-License-Identifier: CERN-OHL-P-2.0
-
-Scope: All hardware design sources and manufacturing outputs in this repository
-(including `hardware/` schematics, PCB layouts, 3D CAD models, STEP exports,
-mechanical drawings, BOMs, Gerbers, and pick-and-place files) are licensed
-under the CERN Open Hardware Licence Version 2 - Permissive (CERN-OHL-P-2.0),
-reproduced verbatim below.
-
-Dual-Licensing Notice: Software, firmware, host tooling, and documentation in
-this repository are licensed separately under the Apache License, Version 2.0
-(Apache-2.0; see `LICENSE`). Compiled OwO Pad QMK/Vial `.uf2` firmware
-binaries link against GPL-2.0-or-later upstream QMK/Vial firmware and are
-subject to the GPL compliance and source-offer notice in
-`firmware/owo-pad/NOTICE-GPLv2.md`.
-
-===============================================================================
+Applies to hardware/ (software/firmware: Apache-2.0 in LICENSE).
 
 CERN Open Hardware Licence Version 2 - Permissive
 
