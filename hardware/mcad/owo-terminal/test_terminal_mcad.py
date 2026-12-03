@@ -9,12 +9,13 @@ Verifies GitHub issue #73 (FOSS build123d port of #8) deliverables against:
   - #7 OwO Terminal V3 PCB mounting holes (H1..H4), USB-C (J1/J2), pogo (J3), RF keepout
   - #11 OwO Pad front/rear mating dock interface (48.0x9.6x1.0 mm recess vs 47.8x9.4x0.95 mm tongue)
   - Frozen Rev A STEP baselines (+/-0.001 mm bbox, +/-0.5% volume/mass), OpenCASCADE B-Rep
-    0-interference checks, automated 2D CNC PDF drawings, and PCBWay package validation.
+    0-interference checks, true orthographic 2D CNC PDF drawings, SHA-256 digests, and PCBWay validation.
 """
 
 from __future__ import annotations
 
 import ast
+import hashlib
 import importlib.util
 import json
 import math
@@ -66,7 +67,7 @@ REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
         "bbox_max_mm": (27.0, 22.0, 28.7),
         "size_mm": (54.0, 22.0, 22.0),
         "volume_cm3": 13.668808,
-        "mass_g": None,  # HP PA12 (1.01 g/cm^3) vs legacy Fusion Nylon 6/6 fallback
+        "mass_g": round(13.668808 * spec.MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"], 2),
     },
 }
 
@@ -239,12 +240,12 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         self.assertLessEqual(len(holes), 260)
         min_x, max_x = spec.REAR_GRILLE_X_SPAN_MM
         min_z, max_z = spec.REAR_GRILLE_Z_SPAN_MM
-        r = spec.REAR_GRILLE_HOLE_DIAMETER_MM * 0.5
-        for hx, hz in holes:
-            self.assertGreaterEqual(hx - r, min_x - 1e-6)
-            self.assertLessEqual(hx + r, max_x + 1e-6)
-            self.assertGreaterEqual(hz - r, min_z - 1e-6)
-            self.assertLessEqual(hz + r, max_z + 1e-6)
+        radius = spec.REAR_GRILLE_HOLE_DIAMETER_MM * 0.5
+        for hole_x, hole_z in holes:
+            self.assertGreaterEqual(hole_x - radius, min_x - 1e-6)
+            self.assertLessEqual(hole_x + radius, max_x + 1e-6)
+            self.assertGreaterEqual(hole_z - radius, min_z - 1e-6)
+            self.assertLessEqual(hole_z + radius, max_z + 1e-6)
         min_dist = min(
             math.hypot(holes[i][0] - holes[j][0], holes[i][1] - holes[j][1])
             for i in range(len(holes))
@@ -369,16 +370,10 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
             msg=f"Unexpected Autodesk Fusion import found: {imported_modules}",
         )
         self.assertIn("build123d", imported_modules)
-        top_funcs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
-        self.assertIn("build_all_parts", top_funcs)
-        self.assertIn("build_and_export_assembly", top_funcs)
-        self.assertIn("check_brep_interferences", top_funcs)
-        self.assertIn("generate_engineering_drawing_pdf", top_funcs)
-        self.assertIn("generate_offline_manufacturing_pack", top_funcs)
 
     def test_all_five_parts_single_valid_solid_and_rev_a_regression_parity(self) -> None:
         self.assertEqual(set(self._parts.keys()), set(REV_A_STEP_BASELINES.keys()))
-        components_by_pn = {c["part_number"]: c for c in self._summary["components"]}
+        components_by_part = {comp["part_number"]: comp for comp in self._summary["components"]}
 
         for part_number, baseline in REV_A_STEP_BASELINES.items():
             shape = self._parts[part_number]["shape"]
@@ -386,22 +381,16 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
             self.assertTrue(shape.is_valid, msg=f"{part_number} B-Rep is not valid")
 
             bbox = shape.bounding_box()
-            actual_min = (bbox.min.X, bbox.min.Y, bbox.min.Z)
-            actual_max = (bbox.max.X, bbox.max.Y, bbox.max.Z)
-            actual_size = (bbox.size.X, bbox.size.Y, bbox.size.Z)
-
-            for axis, got, expected in zip(("X", "Y", "Z"), actual_min, baseline["bbox_min_mm"]):
-                self.assertAlmostEqual(
-                    got, expected, delta=0.001, msg=f"{part_number} bbox_min.{axis} drift"
-                )
-            for axis, got, expected in zip(("X", "Y", "Z"), actual_max, baseline["bbox_max_mm"]):
-                self.assertAlmostEqual(
-                    got, expected, delta=0.001, msg=f"{part_number} bbox_max.{axis} drift"
-                )
-            for axis, got, expected in zip(("X", "Y", "Z"), actual_size, baseline["size_mm"]):
-                self.assertAlmostEqual(
-                    got, expected, delta=0.001, msg=f"{part_number} size.{axis} drift"
-                )
+            actual_vectors = {
+                "bbox_min_mm": (bbox.min.X, bbox.min.Y, bbox.min.Z),
+                "bbox_max_mm": (bbox.max.X, bbox.max.Y, bbox.max.Z),
+                "size_mm": (bbox.size.X, bbox.size.Y, bbox.size.Z),
+            }
+            for field_name, got_vec in actual_vectors.items():
+                for axis, got, expected in zip(("X", "Y", "Z"), got_vec, baseline[field_name]):
+                    self.assertAlmostEqual(
+                        got, expected, delta=0.001, msg=f"{part_number} {field_name}.{axis} drift"
+                    )
 
             actual_vol_cm3 = shape.volume / 1000.0
             expected_vol_cm3 = float(baseline["volume_cm3"])
@@ -415,18 +404,36 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
                 ),
             )
 
-            if baseline["mass_g"] is not None:
-                actual_mass_g = float(components_by_pn[part_number]["mass_g"])
-                expected_mass_g = float(baseline["mass_g"])
-                mass_rel_err = abs(actual_mass_g - expected_mass_g) / expected_mass_g
-                self.assertLessEqual(
-                    mass_rel_err,
-                    0.005,
-                    msg=(
-                        f"{part_number} mass drift {mass_rel_err:.4%}: "
-                        f"got {actual_mass_g:.2f} g vs Rev A {expected_mass_g:.2f} g"
-                    ),
-                )
+            actual_mass_g = float(components_by_part[part_number]["mass_g"])
+            expected_mass_g = float(baseline["mass_g"])
+            mass_rel_err = abs(actual_mass_g - expected_mass_g) / expected_mass_g
+            self.assertLessEqual(
+                mass_rel_err,
+                0.005,
+                msg=(
+                    f"{part_number} mass drift {mass_rel_err:.4%}: "
+                    f"got {actual_mass_g:.2f} g vs baseline {expected_mass_g:.2f} g"
+                ),
+            )
+
+    def test_orthographic_2d_projection_has_zero_oblique_tilt(self) -> None:
+        from build123d import Compound
+
+        keeper_shape = self._parts["OWO-V3-MAG-001"]["shape"]
+        vis_right, _ = keeper_shape.project_to_viewport(
+            (1.0, 0.0, 0.0), viewport_up=(0.0, 0.0, 1.0), look_at=(0.0, 0.0, 0.0)
+        )
+        right_size = Compound(children=list(vis_right)).bounding_box().size
+        self.assertAlmostEqual(right_size.X, spec.KEEPER_FLANGE_DEPTH_MM, delta=0.05)
+        self.assertAlmostEqual(right_size.Y, spec.KEEPER_HEIGHT_MM, delta=0.05)
+
+        shell_shape = self._parts["OWO-V3-SHL-001"]["shape"]
+        vis_front, _ = shell_shape.project_to_viewport(
+            (0.0, -1.0, 0.0), viewport_up=(0.0, 0.0, 1.0), look_at=(0.0, 0.0, 0.0)
+        )
+        front_size = Compound(children=list(vis_front)).bounding_box().size
+        self.assertAlmostEqual(front_size.X, spec.TERMINAL_WIDTH_MM, delta=0.05)
+        self.assertAlmostEqual(front_size.Y, spec.TERMINAL_HEIGHT_MM - spec.DIFFUSER_TOP_Z_MM, delta=0.05)
 
     def test_zero_brep_interferences_and_fail_fast_on_overlap(self) -> None:
         from build123d import Box, Pos
@@ -441,19 +448,26 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "collision"):
             build_terminal_mcad.check_brep_interferences(overlapping_parts, "Synthetic_Overlap")
 
-    def test_step_validation_fails_fast_on_empty_step(self) -> None:
+    def test_step_validation_fails_fast_on_empty_or_wrong_solid_count(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             bad_step = pathlib.Path(tmpdir) / "empty.step"
             bad_step.write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "MANIFOLD_SOLID_BREP"):
                 build_terminal_mcad.validate_step_file(bad_step)
 
-    def test_exported_bundle_has_steps_2d_pdfs_foss_signoff_and_pcbway_validator_green(self) -> None:
+            one_solid = pathlib.Path(tmpdir) / "one.step"
+            one_solid.write_text("MANIFOLD_SOLID_BREP('only_one');\n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "expected 4"):
+                build_terminal_mcad.validate_step_file(one_solid, expected_solids=4)
+
+    def test_exported_bundle_has_steps_2d_pdfs_sha256_foss_signoff_and_pcbway_validator_green(self) -> None:
         exported_files = list(self._summary["exported_files"])
         self.assertFalse(any(f.endswith(".f3d") for f in exported_files))
-        self.assertTrue(any(f.endswith("OwO-Terminal-S1-Audio-V3-Assembly.step") for f in exported_files))
         self.assertTrue(any(f.endswith(".stl") for f in exported_files))
         self.assertTrue(any(f.endswith(".obj") for f in exported_files))
+
+        asm_step = self._out_dir / "OwO-Terminal-S1-Audio-V3-Assembly.step"
+        build_terminal_mcad.validate_step_file(asm_step, expected_solids=4)
 
         expected_pdfs = (
             "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf",
@@ -480,6 +494,12 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
             self.assertNotIn("fusion_mass_g", comp)
             self.assertGreater(comp["mass_g"], 0.0)
 
+        # Verify every recorded SHA-256 digest matches the exported file on disk.
+        self.assertEqual(set(signoff["exported_sha256"].keys()), set(exported_files))
+        for rel_path, expected_digest in signoff["exported_sha256"].items():
+            actual_digest = hashlib.sha256((self._out_dir / rel_path).read_bytes()).hexdigest()
+            self.assertEqual(actual_digest, expected_digest, msg=f"SHA-256 mismatch on {rel_path}")
+
         # Verify PCBWay package validator check_cnc_dir passes with 0 errors across all CNC folders.
         validator = _load_pcbway_validator()
         errors: list[str] = []
@@ -493,7 +513,7 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
             validator.check_cnc_dir(self._out_dir / "pcbway" / dirname, errors)
         self.assertEqual(errors, [], msg=f"PCBWay CNC validation errors: {errors}")
 
-    def test_offline_manufacturing_pack_contains_gate1_hold_and_specs(self) -> None:
+    def test_offline_manufacturing_pack_and_cli_analytical_fallback(self) -> None:
         fab_notes = (self._out_dir / "pcbway" / "FAB-NOTES-CNC.txt").read_text(encoding="utf-8")
         report = (self._out_dir / "mcad-verification-report.md").read_text(encoding="utf-8")
         manifest = json.loads(
@@ -506,9 +526,25 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
             self.assertIn("CES-693118-34L200", doc)
             self.assertIn("0.83", doc)
         self.assertEqual(len(manifest["parts"]), 5)
-        self.assertTrue(all(p["mass_source"] == "build123d_brep" for p in manifest["parts"]))
+        self.assertTrue(all(part["mass_source"] == "build123d_brep" for part in manifest["parts"]))
         self.assertGreater(manifest["cost_summary_usd"]["qty_10_25_total_per_unit"], 35.0)
         self.assertLess(manifest["cost_summary_usd"]["qty_10_25_total_per_unit"], 48.0)
+
+        # CLI --generate-pack on an empty directory must cleanly emit analytical estimates.
+        with tempfile.TemporaryDirectory() as fallback_dir:
+            exit_code = build_terminal_mcad.main(["--generate-pack", "--output-dir", fallback_dir])
+            self.assertEqual(exit_code, 0)
+            fallback_manifest = json.loads(
+                (pathlib.Path(fallback_dir) / "pcbway" / "pcbway-cnc-manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertTrue(all(part["mass_source"] == "analytical_estimate" for part in fallback_manifest["parts"]))
+
+        # Partial/malformed signoff dict must fail fast instead of mislabeling analytical estimates.
+        with tempfile.TemporaryDirectory() as bad_dir:
+            with self.assertRaises(ValueError):
+                build_terminal_mcad.generate_offline_manufacturing_pack(
+                    pathlib.Path(bad_dir), mcad_signoff={"components": []}
+                )
 
 
 if __name__ == "__main__":

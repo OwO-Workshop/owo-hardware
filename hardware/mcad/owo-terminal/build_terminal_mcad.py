@@ -10,10 +10,10 @@ of Gate 1 #22 physical caliper freeze):
       4. OWO-V3-MAG-001    (1.00 mm Ni-Plated AISI 1018 Steel Bolted L-Flange Keeper w/ R1.0 bend)
       5. OWO-V3-COUPON-001 (54.0x22.0x22.0 mm Gate 1 #22 Front Dock Bench Test Coupon)
   - Runs exact OpenCASCADE B-Rep .intersect() interference checks (4-part assembled Terminal AND
-    Coupon+Keeper, failing fast on any collision), verifies MANIFOLD_SOLID_BREP in every exported
-    .step, generates automated multi-view 2D CNC engineering drawing .pdf files (project_to_viewport
-    -> ExportSVG -> cairosvg), records SHA-256 checksums & real-material masses in mcad-signoff.json,
-    and emits PCBWay CNC notes/manifest/verification report.
+    Coupon+Keeper, failing fast on any collision), verifies MANIFOLD_SOLID_BREP counts in every
+    exported .step, generates automated multi-view 2D CNC engineering drawing .pdf files
+    (project_to_viewport -> ExportSVG -> cairosvg), records SHA-256 checksums & real-material masses
+    in mcad-signoff.json, and emits PCBWay CNC notes/manifest/verification report.
 
 GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms bare AMOLED
 glass/COF chin, CES-693118, and Ø8x3 mm magnet pull calipers.
@@ -61,24 +61,44 @@ from build123d import (
     make_face,
 )
 
+try:
+    import cairosvg
+except (ImportError, OSError) as exc:
+    raise RuntimeError(
+        "Failed to load cairosvg / native Cairo library required for 2D CNC PDF export. "
+        "On macOS arm64, ensure Homebrew cairo is installed and set "
+        "DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib."
+    ) from exc
+
 MCAD_DIR = pathlib.Path(__file__).resolve().parent
 if str(MCAD_DIR) not in sys.path:
     sys.path.insert(0, str(MCAD_DIR))
 
 import terminal_mcad_spec as spec  # noqa: E402
 
+SVG_NAMESPACE = "http://www.w3.org/2000/svg"
+ET.register_namespace("", SVG_NAMESPACE)
+
 DETERMINISTIC_STEP_TIMESTAMP = "2026-01-01T00:00:00"
 INTERFERENCE_VOLUME_TOLERANCE_MM3 = 1e-4
+ALL_PART_NUMBERS: tuple[str, ...] = (
+    "OWO-V3-SHL-001",
+    "OWO-V3-BAS-001",
+    "OWO-V3-DIF-001",
+    "OWO-V3-MAG-001",
+    "OWO-V3-COUPON-001",
+)
+ASSEMBLED_PART_NUMBERS: tuple[str, ...] = (
+    "OWO-V3-SHL-001",
+    "OWO-V3-BAS-001",
+    "OWO-V3-DIF-001",
+    "OWO-V3-MAG-001",
+)
 
 
 # ---------------------------------------------------------------------------
 # Coordinate Planes & Shared 2D/3D Geometry Primitives (RULE-027)
 # ---------------------------------------------------------------------------
-
-def _plane_xy(z_mm: float) -> Plane:
-    """Return an XY plane at world Z=z_mm (local +X=world +X, +Y=world +Y, +Z=world +Z)."""
-    return Plane(origin=(0.0, 0.0, z_mm), x_dir=(1.0, 0.0, 0.0), z_dir=(0.0, 0.0, 1.0))
-
 
 def _plane_yz(x_mm: float) -> Plane:
     """Return a YZ plane at world X=x_mm (local +X=world +Y, +Y=world +Z, +Z=world +X)."""
@@ -90,25 +110,16 @@ def _plane_xz(y_mm: float) -> Plane:
     return Plane(origin=(0.0, y_mm, 0.0), x_dir=(1.0, 0.0, 0.0), z_dir=(0.0, -1.0, 0.0))
 
 
-def _ramp_world_point(x_mm: float, slope_offset_mm: float) -> tuple[float, float, float]:
-    """Return canonical world (X, Y, Z) point lying on the exterior 35.0 deg AMOLED ramp."""
-    slope_abs = spec.DISPLAY_SLOPE_CENTER_S_MM + slope_offset_mm
-    return (
-        x_mm,
-        slope_abs * math.cos(spec.DISPLAY_RAMP_ANGLE_RAD),
-        spec.FRONT_DOCK_WALL_HEIGHT_MM + slope_abs * math.sin(spec.DISPLAY_RAMP_ANGLE_RAD),
-    )
-
-
 def _plane_ramp() -> Plane:
     """Return the 35.0 deg AMOLED ramp plane centered at DISPLAY_SLOPE_CENTER_S_MM (+Z outward)."""
     ramp_sin = math.sin(spec.DISPLAY_RAMP_ANGLE_RAD)
     ramp_cos = math.cos(spec.DISPLAY_RAMP_ANGLE_RAD)
-    return Plane(
-        origin=_ramp_world_point(0.0, 0.0),
-        x_dir=(1.0, 0.0, 0.0),
-        z_dir=(0.0, -ramp_sin, +ramp_cos),
+    origin = (
+        0.0,
+        spec.DISPLAY_SLOPE_CENTER_S_MM * ramp_cos,
+        spec.FRONT_DOCK_WALL_HEIGHT_MM + spec.DISPLAY_SLOPE_CENTER_S_MM * ramp_sin,
     )
+    return Plane(origin=origin, x_dir=(1.0, 0.0, 0.0), z_dir=(0.0, -ramp_sin, +ramp_cos))
 
 
 def _make_rounded_rect_prism_xy(
@@ -130,7 +141,7 @@ def _make_rounded_rect_prism_xy(
         raise ValueError(f"Invalid rounded rect radius={radius_mm} for {width:.2f}x{depth:.2f} mm")
     center_x = 0.5 * (x_min + x_max)
     center_y = 0.5 * (y_min + y_max)
-    with BuildSketch(_plane_xy(z_min)) as sketch:
+    with BuildSketch(Plane.XY.offset(z_min)) as sketch:
         with Locations((center_x, center_y)):
             RectangleRounded(width, depth, radius_mm)
     return extrude(sketch.sketch, amount=height)
@@ -166,9 +177,9 @@ def _make_cylinders_z_compound(
     if radius_mm <= 0.0 or height <= 0.0:
         raise ValueError(f"Invalid cylinder radius={radius_mm} or height={height}")
     cylinders = [
-        Pos(cx, cy, z_min)
+        Pos(center_x, center_y, z_min)
         * Cylinder(radius_mm, height, align=(Align.CENTER, Align.CENTER, Align.MIN))
-        for cx, cy in centers_xy_mm
+        for center_x, center_y in centers_xy_mm
     ]
     return Compound(children=cylinders)
 
@@ -214,62 +225,71 @@ def _make_bottom_open_arch_cutter(
     cut_depth_neg_y_mm: float,
 ) -> Shape:
     """Create a bottom-open USB-C arch cutter extruded along -Y from y_start_mm."""
-    half_w = width_mm * 0.5
-    r = top_radius_mm
-    diag = r * (1.0 - math.sqrt(0.5))
-    x_left = center_x_mm - half_w
-    x_right = center_x_mm + half_w
+    arch_height_mm = z_top_mm - z_bottom_mm
+    if top_radius_mm <= 0.0:
+        raise ValueError(f"top_radius_mm must be positive, got {top_radius_mm}")
+    if width_mm <= 2.0 * top_radius_mm:
+        raise ValueError(f"Arch width_mm={width_mm} must exceed 2 * top_radius_mm={2.0 * top_radius_mm}")
+    if arch_height_mm <= top_radius_mm:
+        raise ValueError(f"Arch height={arch_height_mm} must exceed top_radius_mm={top_radius_mm}")
+    if cut_depth_neg_y_mm <= 0.0:
+        raise ValueError(f"cut_depth_neg_y_mm must be positive, got {cut_depth_neg_y_mm}")
+
+    half_width_mm = width_mm * 0.5
+    arc_diag_offset_mm = top_radius_mm * (1.0 - math.sqrt(0.5))
+    x_left = center_x_mm - half_width_mm
+    x_right = center_x_mm + half_width_mm
 
     with BuildSketch(_plane_xz(y_start_mm)) as sketch:
         with BuildLine():
             Line((x_left, z_bottom_mm), (x_right, z_bottom_mm))
-            Line((x_right, z_bottom_mm), (x_right, z_top_mm - r))
+            Line((x_right, z_bottom_mm), (x_right, z_top_mm - top_radius_mm))
             ThreePointArc(
-                (x_right, z_top_mm - r),
-                (x_right - diag, z_top_mm - diag),
-                (x_right - r, z_top_mm),
+                (x_right, z_top_mm - top_radius_mm),
+                (x_right - arc_diag_offset_mm, z_top_mm - arc_diag_offset_mm),
+                (x_right - top_radius_mm, z_top_mm),
             )
-            Line((x_right - r, z_top_mm), (x_left + r, z_top_mm))
+            Line((x_right - top_radius_mm, z_top_mm), (x_left + top_radius_mm, z_top_mm))
             ThreePointArc(
-                (x_left + r, z_top_mm),
-                (x_left + diag, z_top_mm - diag),
-                (x_left, z_top_mm - r),
+                (x_left + top_radius_mm, z_top_mm),
+                (x_left + arc_diag_offset_mm, z_top_mm - arc_diag_offset_mm),
+                (x_left, z_top_mm - top_radius_mm),
             )
-            Line((x_left, z_top_mm - r), (x_left, z_bottom_mm))
+            Line((x_left, z_top_mm - top_radius_mm), (x_left, z_bottom_mm))
         make_face()
     return extrude(sketch.sketch, amount=cut_depth_neg_y_mm)
 
 
 def _make_front_notched_recess_cutter() -> Shape:
     """Create the ADR-0012 front notched alignment recess cutter (48.0 x 9.6 x 1.0 mm, R2.0 top corners)."""
-    recess_half_w = spec.DOCK_RECESS_WIDTH_MM * 0.5
-    notch_half_w = spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM
-    r = spec.DOCK_RECESS_CORNER_RADIUS_MM
-    diag = r * (1.0 - math.sqrt(0.5))
+    recess_half_width_mm = spec.DOCK_RECESS_WIDTH_MM * 0.5
+    notch_half_width_mm = spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM
+    corner_radius_mm = spec.DOCK_RECESS_CORNER_RADIUS_MM
+    arc_diag_offset_mm = corner_radius_mm * (1.0 - math.sqrt(0.5))
     z_min = spec.DOCK_RECESS_Z_MIN_MM
     z_notch = spec.DOCK_RECESS_POGO_NOTCH_Z_MIN_MM
     z_max = spec.DOCK_RECESS_Z_MAX_MM
 
     with BuildSketch(_plane_xz(-0.10)) as sketch:
         with BuildLine():
-            Line((-recess_half_w, z_min), (-notch_half_w, z_min))
-            Line((-notch_half_w, z_min), (-notch_half_w, z_notch))
-            Line((-notch_half_w, z_notch), (+notch_half_w, z_notch))
-            Line((+notch_half_w, z_notch), (+notch_half_w, z_min))
-            Line((+notch_half_w, z_min), (+recess_half_w, z_min))
-            Line((+recess_half_w, z_min), (+recess_half_w, z_max - r))
+            Line((-recess_half_width_mm, z_min), (-notch_half_width_mm, z_min))
+            Line((-notch_half_width_mm, z_min), (-notch_half_width_mm, z_notch))
+            Line((-notch_half_width_mm, z_notch), (+notch_half_width_mm, z_notch))
+            Line((+notch_half_width_mm, z_notch), (+notch_half_width_mm, z_min))
+            Line((+notch_half_width_mm, z_min), (+recess_half_width_mm, z_min))
+            Line((+recess_half_width_mm, z_min), (+recess_half_width_mm, z_max - corner_radius_mm))
             ThreePointArc(
-                (+recess_half_w, z_max - r),
-                (+recess_half_w - diag, z_max - diag),
-                (+recess_half_w - r, z_max),
+                (+recess_half_width_mm, z_max - corner_radius_mm),
+                (+recess_half_width_mm - arc_diag_offset_mm, z_max - arc_diag_offset_mm),
+                (+recess_half_width_mm - corner_radius_mm, z_max),
             )
-            Line((+recess_half_w - r, z_max), (-recess_half_w + r, z_max))
+            Line((+recess_half_width_mm - corner_radius_mm, z_max), (-recess_half_width_mm + corner_radius_mm, z_max))
             ThreePointArc(
-                (-recess_half_w + r, z_max),
-                (-recess_half_w + diag, z_max - diag),
-                (-recess_half_w, z_max - r),
+                (-recess_half_width_mm + corner_radius_mm, z_max),
+                (-recess_half_width_mm + arc_diag_offset_mm, z_max - arc_diag_offset_mm),
+                (-recess_half_width_mm, z_max - corner_radius_mm),
             )
-            Line((-recess_half_w, z_max - r), (-recess_half_w, z_min))
+            Line((-recess_half_width_mm, z_max - corner_radius_mm), (-recess_half_width_mm, z_min))
         make_face()
     # Plane.XZ z_dir is world -Y, so negative amount extrudes along world +Y to Y = DOCK_RECESS_DEPTH_MM.
     return extrude(sketch.sketch, amount=-(spec.DOCK_RECESS_DEPTH_MM + 0.10))
@@ -284,34 +304,34 @@ def _cut_front_dock_features(
     """Apply shared ADR-0012 front 5-pin magnetic dock cuts & keeper bosses on Shell and Coupon (RULE-027)."""
     result = target_solid - _make_front_notched_recess_cutter()
 
-    pogo_half_w = spec.POGO_CUTOUT_WIDTH_MM * 0.5
+    pogo_half_width_mm = spec.POGO_CUTOUT_WIDTH_MM * 0.5
     pogo_cutter = _make_box_bounds(
-        -pogo_half_w,
+        -pogo_half_width_mm,
         -0.10,
         spec.POGO_CUTOUT_Z_MIN_MM,
-        +pogo_half_w,
+        +pogo_half_width_mm,
         spec.MAGNET_CHANNEL_Y_MAX_MM + 0.50,
         spec.POGO_CUTOUT_Z_MAX_MM,
     )
     result = result - pogo_cutter
 
-    magnet_half_w = spec.MAGNET_CHANNEL_WIDTH_MM * 0.5
+    magnet_half_width_mm = spec.MAGNET_CHANNEL_WIDTH_MM * 0.5
     magnet_cutters = [
         _make_rounded_rect_prism_xy(
-            sign * spec.MAGNET_X_OFFSET_MM - magnet_half_w,
+            side_sign * spec.MAGNET_X_OFFSET_MM - magnet_half_width_mm,
             spec.MAGNET_CHANNEL_Y_MIN_MM,
-            sign * spec.MAGNET_X_OFFSET_MM + magnet_half_w,
+            side_sign * spec.MAGNET_X_OFFSET_MM + magnet_half_width_mm,
             spec.MAGNET_CHANNEL_Y_MAX_MM + 0.20,
             spec.MAGNET_CHANNEL_CORNER_RADIUS_MM,
             base_z_mm - 0.10,
             spec.MAGNET_CHANNEL_TOP_Z_MM,
         )
-        for sign in (-1.0, +1.0)
+        for side_sign in (-1.0, +1.0)
     ]
     result = result - Compound(children=magnet_cutters)
 
     keeper_boss_bottom_z = spec.KEEPER_BOTTOM_Z_MM + spec.KEEPER_THICKNESS_MM
-    keeper_centers = tuple((kx, spec.KEEPER_SCREW_Y_MM) for kx in spec.KEEPER_SCREW_X_COORDS_MM)
+    keeper_centers = tuple((keeper_x, spec.KEEPER_SCREW_Y_MM) for keeper_x in spec.KEEPER_SCREW_X_COORDS_MM)
     keeper_bosses: Shape = _make_cylinders_z_compound(
         keeper_centers,
         spec.KEEPER_BOSS_OD_MM * 0.5,
@@ -335,7 +355,7 @@ def _cut_front_dock_features(
 # Five Terminal S1-Audio (V3) B-Rep Component Builders
 # ---------------------------------------------------------------------------
 
-def build_top_shell() -> tuple[Shape, int]:
+def build_top_shell() -> Shape:
     """Build OWO-V3-SHL-001 (CNC 6061-T6 Matte-Black Anodized Top Shell, 78.0x67.0x50.0 mm)."""
     half_width = spec.TERMINAL_WIDTH_MM * 0.5
     inner_half_width = half_width - spec.SHELL_SIDE_WALL_THICKNESS_MM
@@ -406,10 +426,10 @@ def build_top_shell() -> tuple[Shape, int]:
     h1_boss_parts: list[Shape] = []
     for hole_x, hole_y in h1_h2_coords:
         wall_x = -inner_half_width - 0.5 if hole_x < 0.0 else +inner_half_width + 0.5
-        cyl = Pos(hole_x, hole_y, spec.PCB_Z_TOP_MM) * Cylinder(
+        boss_cylinder = Pos(hole_x, hole_y, spec.PCB_Z_TOP_MM) * Cylinder(
             h1_boss_radius, h1_boss_height, align=(Align.CENTER, Align.CENTER, Align.MIN)
         )
-        tie = _make_box_bounds(
+        wall_tie = _make_box_bounds(
             min(hole_x, wall_x),
             hole_y - h1_boss_radius * 0.85,
             spec.PCB_Z_TOP_MM,
@@ -417,7 +437,7 @@ def build_top_shell() -> tuple[Shape, int]:
             hole_y + h1_boss_radius * 0.85,
             h1_boss_raw_top_z,
         )
-        h1_boss_parts.append(cyl + tie)
+        h1_boss_parts.append(boss_cylinder + wall_tie)
     ramp_trim = _make_ramp_trim_cutter()
     for boss in h1_boss_parts:
         shell = shell + (boss - ramp_trim)
@@ -432,14 +452,14 @@ def build_top_shell() -> tuple[Shape, int]:
     # 4. Full-height rear corner columns + M2.0 tap drills + front cheek dowel bores.
     rear_columns = [
         _make_box_bounds(
-            -inner_half_width - 0.5 if sign < 0.0 else +35.20,
+            -inner_half_width - 0.5 if side_sign < 0.0 else +35.20,
             63.20,
             spec.DIFFUSER_TOP_Z_MM,
-            -35.20 if sign < 0.0 else +inner_half_width + 0.5,
+            -35.20 if side_sign < 0.0 else +inner_half_width + 0.5,
             spec.REAR_INNER_WEB_Y_MM + 0.5,
             spec.SHELL_INNER_CEILING_Z_MM + 0.5,
         )
-        for sign in (-1.0, +1.0)
+        for side_sign in (-1.0, +1.0)
     ]
     shell = shell + Compound(children=rear_columns)
     shell = shell - _make_cylinders_z_compound(
@@ -475,7 +495,7 @@ def build_top_shell() -> tuple[Shape, int]:
                 y_front, y_back = spec.compute_flank_rib_y_span(rib_z)
                 with Locations((0.5 * (y_front + y_back), rib_z)):
                     SlotOverall(y_back - y_front, spec.FLANK_RIB_HEIGHT_MM)
-        cut_amount = -(side_sign) * (spec.FLANK_RIB_DEPTH_MM + 0.10)
+        cut_amount = -side_sign * (spec.FLANK_RIB_DEPTH_MM + 0.10)
         rib_cutters.append(extrude(sketch_ribs.sketch, amount=cut_amount))
     shell = shell - Compound(children=rib_cutters)
 
@@ -537,8 +557,7 @@ def build_top_shell() -> tuple[Shape, int]:
         * Cylinder(grille_radius, rear_cut_depth, align=(Align.CENTER, Align.CENTER, Align.MIN))
         for hole_x, hole_z in grille_holes
     ]
-    shell = shell - Compound(children=grille_cylinders)
-    return shell, len(grille_holes)
+    return shell - Compound(children=grille_cylinders)
 
 
 def build_brass_base() -> Shape:
@@ -557,24 +576,24 @@ def build_brass_base() -> Shape:
     )
 
     # 2. Underside recessed silicone foot pocket (70.40 x 59.40 mm, Z = 1.00..1.50 mm).
-    foot_half_w = spec.SILICONE_FOOT_POCKET_WIDTH_MM * 0.5
-    foot_half_d = spec.SILICONE_FOOT_POCKET_DEPTH_Y_MM * 0.5
+    foot_half_width = spec.SILICONE_FOOT_POCKET_WIDTH_MM * 0.5
+    foot_half_depth = spec.SILICONE_FOOT_POCKET_DEPTH_Y_MM * 0.5
     base = base - _make_rounded_rect_prism_xy(
-        -foot_half_w,
-        spec.TERMINAL_CENTER_Y_MM - foot_half_d,
-        +foot_half_w,
-        spec.TERMINAL_CENTER_Y_MM + foot_half_d,
+        -foot_half_width,
+        spec.TERMINAL_CENTER_Y_MM - foot_half_depth,
+        +foot_half_width,
+        spec.TERMINAL_CENTER_Y_MM + foot_half_depth,
         1.20,
         spec.BRASS_SKIRT_BOTTOM_Z_MM - 0.10,
         spec.BRASS_SKIRT_BOTTOM_Z_MM + spec.SILICONE_FOOT_POCKET_DEPTH_MM,
     )
 
     # 3. Positive 0.50 mm Diffuser Rim centering lip (69.30 x 58.30 mm -> 0.15 mm/side CTE slip).
-    lip_half_w = spec.BRASS_DIFFUSER_LIP_WIDTH_MM * 0.5
+    lip_half_width = spec.BRASS_DIFFUSER_LIP_WIDTH_MM * 0.5
     base = base + _make_rounded_rect_prism_xy(
-        -lip_half_w,
+        -lip_half_width,
         spec.BRASS_DIFFUSER_LIP_Y_MIN_MM,
-        +lip_half_w,
+        +lip_half_width,
         spec.BRASS_DIFFUSER_LIP_Y_MAX_MM,
         spec.DIFFUSER_INNER_CORNER_RADIUS_MM,
         spec.BRASS_SKIRT_TOP_Z_MM,
@@ -582,11 +601,11 @@ def build_brass_base() -> Shape:
     )
 
     # 4. Internal ballast block lowered to Z = 5.20 mm.
-    ballast_half_w = spec.BRASS_BALLAST_WIDTH_MM * 0.5
+    ballast_half_width = spec.BRASS_BALLAST_WIDTH_MM * 0.5
     base = base + _make_rounded_rect_prism_xy(
-        -ballast_half_w,
+        -ballast_half_width,
         spec.BRASS_BALLAST_Y_MIN_MM,
-        +ballast_half_w,
+        +ballast_half_width,
         spec.BRASS_BALLAST_Y_MAX_MM,
         1.20,
         spec.BRASS_SKIRT_TOP_Z_MM,
@@ -607,13 +626,13 @@ def build_brass_base() -> Shape:
     ]
     base = base + Compound(children=cradle_blocks)
 
-    channel_half_w = spec.REAR_USBC_PORTAL_WIDTH_MM * 0.5
+    channel_half_width = spec.REAR_USBC_PORTAL_WIDTH_MM * 0.5
     cradle_channels = [
         _make_box_bounds(
-            port_x - channel_half_w,
+            port_x - channel_half_width,
             spec.BRASS_USBC_CRADLE_Y_MIN_MM - 0.50,
             spec.BRASS_USBC_CRADLE_FLOOR_Z_MM,
-            port_x + channel_half_w,
+            port_x + channel_half_width,
             spec.BRASS_USBC_CRADLE_Y_MAX_MM + 0.50,
             spec.BRASS_USBC_CRADLE_TOP_Z_MM + 0.50,
         )
@@ -631,11 +650,11 @@ def build_brass_base() -> Shape:
         spec.BRASS_RF_POCKET_FLOOR_Z_MM,
         spec.BRASS_BALLAST_TOP_Z_MM + 0.20,
     )
-    pogo_relief_half_w = spec.BRASS_POGO_POCKET_WIDTH_MM * 0.5
+    pogo_relief_half_width = spec.BRASS_POGO_POCKET_WIDTH_MM * 0.5
     pogo_pocket = _make_rounded_rect_prism_xy(
-        -pogo_relief_half_w,
+        -pogo_relief_half_width,
         spec.BRASS_POGO_POCKET_Y_MIN_MM,
-        +pogo_relief_half_w,
+        +pogo_relief_half_width,
         spec.BRASS_POGO_POCKET_Y_MAX_MM,
         2.00,
         spec.BRASS_POGO_POCKET_FLOOR_Z_MM,
@@ -709,22 +728,22 @@ def build_brass_base() -> Shape:
 
 def build_diffuser_rim() -> Shape:
     """Build OWO-V3-DIF-001 (Coplanar Smoky PC Diffuser Rim, 76.8x65.8x2.20 mm, Z = 4.5-6.7 mm)."""
-    outer_half_w = spec.DIFFUSER_OUTER_WIDTH_MM * 0.5
-    inner_half_w = spec.DIFFUSER_INNER_WIDTH_MM * 0.5
+    outer_half_width = spec.DIFFUSER_OUTER_WIDTH_MM * 0.5
+    inner_half_width = spec.DIFFUSER_INNER_WIDTH_MM * 0.5
 
     rim = _make_rounded_rect_prism_xy(
-        -outer_half_w,
+        -outer_half_width,
         spec.DIFFUSER_INSET_MM,
-        +outer_half_w,
+        +outer_half_width,
         spec.TERMINAL_DEPTH_MM - spec.DIFFUSER_INSET_MM,
         spec.DIFFUSER_CORNER_RADIUS_MM,
         spec.DIFFUSER_BOTTOM_Z_MM,
         spec.DIFFUSER_TOP_Z_MM,
     )
     inner_cut = _make_rounded_rect_prism_xy(
-        -inner_half_w,
+        -inner_half_width,
         spec.DIFFUSER_INNER_Y_MIN_MM,
-        +inner_half_w,
+        +inner_half_width,
         spec.DIFFUSER_INNER_Y_MAX_MM,
         spec.DIFFUSER_INNER_CORNER_RADIUS_MM,
         spec.DIFFUSER_BOTTOM_Z_MM - 0.20,
@@ -748,50 +767,50 @@ def build_diffuser_rim() -> Shape:
 def build_steel_keeper() -> Shape:
     """Build OWO-V3-MAG-001 (1.00 mm Ni-Plated AISI 1018 Steel Bolted L-Flange Keeper w/ true R1.0 bend)."""
     y_front = spec.KEEPER_FRONT_Y_MM
-    t = spec.KEEPER_THICKNESS_MM
-    r_in = spec.KEEPER_INNER_BEND_RADIUS_MM
-    r_out = r_in + t
+    thickness_mm = spec.KEEPER_THICKNESS_MM
+    inner_bend_radius_mm = spec.KEEPER_INNER_BEND_RADIUS_MM
+    outer_bend_radius_mm = inner_bend_radius_mm + thickness_mm
     y_rear = y_front + spec.KEEPER_FLANGE_DEPTH_MM
-    z_bot = spec.KEEPER_BOTTOM_Z_MM
+    z_bottom = spec.KEEPER_BOTTOM_Z_MM
     z_top = spec.KEEPER_TOP_Z_MM
-    in_diag = r_in * (1.0 - math.sqrt(0.5))
-    out_diag = r_out * (1.0 - math.sqrt(0.5))
+    inner_arc_diag_mm = inner_bend_radius_mm * (1.0 - math.sqrt(0.5))
+    outer_arc_diag_mm = outer_bend_radius_mm * (1.0 - math.sqrt(0.5))
 
     with BuildSketch(_plane_yz(0.0)) as sketch_l:
         with BuildLine():
-            Line((y_front, z_top), (y_front + t, z_top))
-            Line((y_front + t, z_top), (y_front + t, z_bot + t + r_in))
+            Line((y_front, z_top), (y_front + thickness_mm, z_top))
+            Line((y_front + thickness_mm, z_top), (y_front + thickness_mm, z_bottom + thickness_mm + inner_bend_radius_mm))
             ThreePointArc(
-                (y_front + t, z_bot + t + r_in),
-                (y_front + t + in_diag, z_bot + t + in_diag),
-                (y_front + t + r_in, z_bot + t),
+                (y_front + thickness_mm, z_bottom + thickness_mm + inner_bend_radius_mm),
+                (y_front + thickness_mm + inner_arc_diag_mm, z_bottom + thickness_mm + inner_arc_diag_mm),
+                (y_front + thickness_mm + inner_bend_radius_mm, z_bottom + thickness_mm),
             )
-            Line((y_front + t + r_in, z_bot + t), (y_rear, z_bot + t))
-            Line((y_rear, z_bot + t), (y_rear, z_bot))
-            Line((y_rear, z_bot), (y_front + r_out, z_bot))
+            Line((y_front + thickness_mm + inner_bend_radius_mm, z_bottom + thickness_mm), (y_rear, z_bottom + thickness_mm))
+            Line((y_rear, z_bottom + thickness_mm), (y_rear, z_bottom))
+            Line((y_rear, z_bottom), (y_front + outer_bend_radius_mm, z_bottom))
             ThreePointArc(
-                (y_front + r_out, z_bot),
-                (y_front + out_diag, z_bot + out_diag),
-                (y_front, z_bot + r_out),
+                (y_front + outer_bend_radius_mm, z_bottom),
+                (y_front + outer_arc_diag_mm, z_bottom + outer_arc_diag_mm),
+                (y_front, z_bottom + outer_bend_radius_mm),
             )
-            Line((y_front, z_bot + r_out), (y_front, z_top))
+            Line((y_front, z_bottom + outer_bend_radius_mm), (y_front, z_top))
         make_face()
     keeper = extrude(sketch_l.sketch, amount=spec.KEEPER_WIDTH_MM * 0.5, both=True)
 
-    notch_half_w = spec.KEEPER_POGO_NOTCH_WIDTH_MM * 0.5
+    notch_half_width = spec.KEEPER_POGO_NOTCH_WIDTH_MM * 0.5
     notch_cutter = _make_box_bounds(
-        -notch_half_w,
+        -notch_half_width,
         y_front - 0.50,
-        z_bot - 0.50,
-        +notch_half_w,
+        z_bottom - 0.50,
+        +notch_half_width,
         y_rear + 0.50,
-        z_bot + spec.KEEPER_POGO_NOTCH_HEIGHT_MM,
+        z_bottom + spec.KEEPER_POGO_NOTCH_HEIGHT_MM,
     )
     hole_cuts = _make_cylinders_z_compound(
-        tuple((kx, spec.KEEPER_SCREW_Y_MM) for kx in spec.KEEPER_SCREW_X_COORDS_MM),
+        tuple((keeper_x, spec.KEEPER_SCREW_Y_MM) for keeper_x in spec.KEEPER_SCREW_X_COORDS_MM),
         spec.KEEPER_SCREW_CLEARANCE_DRILL_MM * 0.5,
-        z_bot - 0.50,
-        z_bot + t + 0.50,
+        z_bottom - 0.50,
+        z_bottom + thickness_mm + 0.50,
     )
     return keeper - Compound(children=[notch_cutter, hole_cuts])
 
@@ -799,17 +818,17 @@ def build_steel_keeper() -> Shape:
 def build_dock_test_coupon() -> Shape:
     """Build OWO-V3-COUPON-001 (54.0 x 22.0 x 22.0 mm Gate 1 #22 bench coupon fitting production keeper)."""
     coupon = spec.DOCK_TEST_COUPON_SPEC
-    half_w = coupon["width_mm"] * 0.5
+    half_width = coupon["width_mm"] * 0.5
     z_min = coupon["z_min_mm"]
     z_max = coupon["z_max_mm"]
-    wall = coupon["wall_thickness_mm"]
+    wall_thickness = coupon["wall_thickness_mm"]
 
-    block = _make_box_bounds(-half_w, 0.0, z_min, +half_w, coupon["depth_mm"], z_max)
+    block = _make_box_bounds(-half_width, 0.0, z_min, +half_width, coupon["depth_mm"], z_max)
     rear_bay = _make_box_bounds(
-        -(half_w - wall),
+        -(half_width - wall_thickness),
         spec.MAGNET_CHANNEL_Y_MAX_MM,
         z_min - 0.20,
-        +(half_w - wall),
+        +(half_width - wall_thickness),
         coupon["depth_mm"] + 1.00,
         spec.FRONT_KEEPER_BAY_CEILING_Z_MM,
     )
@@ -824,12 +843,6 @@ def build_dock_test_coupon() -> Shape:
 
 def build_all_parts() -> dict[str, dict[str, Any]]:
     """Build all 5 OwO Terminal S1-Audio V3 B-Rep components and return structured part metadata."""
-    shell_shape, grille_count = build_top_shell()
-    brass_shape = build_brass_base()
-    diffuser_shape = build_diffuser_rim()
-    keeper_shape = build_steel_keeper()
-    coupon_shape = build_dock_test_coupon()
-
     parts: dict[str, dict[str, Any]] = {
         "OWO-V3-SHL-001": {
             "part_number": "OWO-V3-SHL-001",
@@ -837,8 +850,7 @@ def build_all_parts() -> dict[str, dict[str, Any]]:
             "folder": "02-cnc-aluminum-shell",
             "material": "6061-T6 Aluminum (Bead Blast #120 + Type II Matte Black Anodize)",
             "density_key": "6061-T6_ALUMINUM",
-            "shape": shell_shape,
-            "grille_hole_count": grille_count,
+            "shape": build_top_shell(),
         },
         "OWO-V3-BAS-001": {
             "part_number": "OWO-V3-BAS-001",
@@ -846,7 +858,7 @@ def build_all_parts() -> dict[str, dict[str, Any]]:
             "folder": "03-cnc-weighted-base",
             "material": "C36000 Free-Machining Brass (Bead Blast #120 + Matte Clear Lacquer)",
             "density_key": "C36000_BRASS",
-            "shape": brass_shape,
+            "shape": build_brass_base(),
         },
         "OWO-V3-DIF-001": {
             "part_number": "OWO-V3-DIF-001",
@@ -854,7 +866,7 @@ def build_all_parts() -> dict[str, dict[str, Any]]:
             "folder": "04-diffuser-rim",
             "material": "Smoky-Grey Translucent Polycarbonate (#220 Matte Bead Frost, NO gloss polish)",
             "density_key": "POLYCARBONATE",
-            "shape": diffuser_shape,
+            "shape": build_diffuser_rim(),
         },
         "OWO-V3-MAG-001": {
             "part_number": "OWO-V3-MAG-001",
@@ -862,7 +874,7 @@ def build_all_parts() -> dict[str, dict[str, Any]]:
             "folder": "05-steel-keeper",
             "material": "AISI 1018 Cold-Rolled Steel (1.00 mm Laser + R1.0 90 deg Bend + 5-10 um Electroless Ni)",
             "density_key": "AISI_1018_STEEL",
-            "shape": keeper_shape,
+            "shape": build_steel_keeper(),
         },
         "OWO-V3-COUPON-001": {
             "part_number": "OWO-V3-COUPON-001",
@@ -870,7 +882,7 @@ def build_all_parts() -> dict[str, dict[str, Any]]:
             "folder": "06-dock-test-coupon",
             "material": "HP PA12 (MJF) or PLA/PETG (Gate 1 #22 ~$10 bench pull/pogo coupon)",
             "density_key": "HP_PA12_MJF",
-            "shape": coupon_shape,
+            "shape": build_dock_test_coupon(),
         },
     }
     for part_number, info in parts.items():
@@ -905,15 +917,15 @@ def _extract_shape_metrics(shape: Shape, density_g_cm3: float) -> dict[str, Any]
 
 def _intersection_volume_mm3(shape_a: Shape, shape_b: Shape) -> float:
     """Return exact OpenCASCADE B-Rep boolean intersection volume in mm^3 (0.0 for disjoint or touching)."""
-    bb_a = shape_a.bounding_box()
-    bb_b = shape_b.bounding_box()
+    bbox_a = shape_a.bounding_box()
+    bbox_b = shape_b.bounding_box()
     if (
-        bb_a.max.X <= bb_b.min.X + 1e-6
-        or bb_b.max.X <= bb_a.min.X + 1e-6
-        or bb_a.max.Y <= bb_b.min.Y + 1e-6
-        or bb_b.max.Y <= bb_a.min.Y + 1e-6
-        or bb_a.max.Z <= bb_b.min.Z + 1e-6
-        or bb_b.max.Z <= bb_a.min.Z + 1e-6
+        bbox_a.max.X <= bbox_b.min.X + 1e-6
+        or bbox_b.max.X <= bbox_a.min.X + 1e-6
+        or bbox_a.max.Y <= bbox_b.min.Y + 1e-6
+        or bbox_b.max.Y <= bbox_a.min.Y + 1e-6
+        or bbox_a.max.Z <= bbox_b.min.Z + 1e-6
+        or bbox_b.max.Z <= bbox_a.min.Z + 1e-6
     ):
         return 0.0
     overlap = shape_a & shape_b
@@ -928,29 +940,35 @@ def _intersection_volume_mm3(shape_a: Shape, shape_b: Shape) -> float:
 def check_brep_interferences(parts: list[dict[str, Any]], label: str) -> list[dict[str, Any]]:
     """Pairwise OpenCASCADE B-Rep .intersect() check; raises RuntimeError on any solid overlap."""
     pairs: list[dict[str, Any]] = []
-    for i in range(len(parts)):
-        for j in range(i + 1, len(parts)):
-            part_a = parts[i]
-            part_b = parts[j]
-            vol_mm3 = _intersection_volume_mm3(part_a["shape"], part_b["shape"])
-            if vol_mm3 > INTERFERENCE_VOLUME_TOLERANCE_MM3:
+    for index_a in range(len(parts)):
+        for index_b in range(index_a + 1, len(parts)):
+            part_a = parts[index_a]
+            part_b = parts[index_b]
+            overlap_volume_mm3 = _intersection_volume_mm3(part_a["shape"], part_b["shape"])
+            if overlap_volume_mm3 > INTERFERENCE_VOLUME_TOLERANCE_MM3:
                 pairs.append({
                     "entity_one": part_a["name"],
                     "entity_two": part_b["name"],
-                    "volume_cm3": round(vol_mm3 / 1000.0, 6),
+                    "volume_cm3": round(overlap_volume_mm3 / 1000.0, 6),
                 })
     if pairs:
         raise RuntimeError(f"OpenCASCADE B-Rep interference check '{label}' found {len(pairs)} collision(s): {pairs}")
     return pairs
 
 
-def validate_step_file(step_path: pathlib.Path) -> None:
-    """Verify an exported STEP file is non-empty and contains MANIFOLD_SOLID_BREP geometry."""
+def validate_step_file(step_path: pathlib.Path, expected_solids: int = 1) -> None:
+    """Verify an exported STEP file is non-empty and contains the expected MANIFOLD_SOLID_BREP count."""
+    if expected_solids < 1:
+        raise ValueError(f"expected_solids must be >= 1, got {expected_solids}")
     if not step_path.is_file() or step_path.stat().st_size == 0:
         raise RuntimeError(f"Exported STEP file missing or empty: {step_path}")
     step_text = step_path.read_text(encoding="utf-8", errors="replace")
-    if "MANIFOLD_SOLID_BREP" not in step_text:
-        raise RuntimeError(f"Exported STEP file contains zero MANIFOLD_SOLID_BREP geometry: {step_path}")
+    solid_count = step_text.count("MANIFOLD_SOLID_BREP")
+    if solid_count != expected_solids:
+        raise RuntimeError(
+            f"Exported STEP file expected {expected_solids} MANIFOLD_SOLID_BREP solid(s), "
+            f"found {solid_count}: {step_path}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -959,267 +977,310 @@ def validate_step_file(step_path: pathlib.Path) -> None:
 
 def _project_view_svg_fragment(
     shape: Shape,
-    viewport_origin: tuple[float, float, float],
+    view_direction: tuple[float, float, float],
     viewport_up: tuple[float, float, float],
     box_x: float,
     box_y: float,
-    box_w: float,
-    box_h: float,
+    box_width: float,
+    box_height: float,
     view_label: str,
     include_hidden: bool = True,
-) -> tuple[str, float]:
-    """Project a B-Rep shape to a 2D HLR SVG fragment fitted inside (box_x, box_y, box_w, box_h)."""
-    visible, hidden = shape.project_to_viewport(viewport_origin, viewport_up)
+) -> str:
+    """Project a B-Rep shape along pure direction view_direction (look_at origin) into an SVG box."""
+    padding_mm = 4.5
+    avail_width = box_width - 2.0 * padding_mm
+    avail_height = box_height - 2.0 * padding_mm - 5.5
+    if avail_width <= 0.0 or avail_height <= 0.0:
+        raise ValueError(
+            f"Drawing box too small for view '{view_label}': "
+            f"avail={avail_width:.2f}x{avail_height:.2f} mm"
+        )
+
+    # Pure direction vector + look_at=(0,0,0) prevents center-of-mass tilt on asymmetric parts.
+    visible, hidden = shape.project_to_viewport(
+        view_direction, viewport_up=viewport_up, look_at=(0.0, 0.0, 0.0)
+    )
     all_edges = list(visible) + (list(hidden) if include_hidden else [])
     if not all_edges:
         raise RuntimeError(f"View '{view_label}' produced zero projected edges")
 
-    proj_bb = Compound(children=all_edges).bounding_box()
-    raw_w = max(proj_bb.size.X, 1e-3)
-    raw_h = max(proj_bb.size.Y, 1e-3)
-    pad = 4.5
-    avail_w = box_w - 2.0 * pad
-    avail_h = box_h - 2.0 * pad - 5.5
-    est_scale = min(avail_w / raw_w, avail_h / raw_h)
+    projected_bbox = Compound(children=all_edges).bounding_box()
+    raw_width = max(projected_bbox.size.X, 1e-3)
+    raw_height = max(projected_bbox.size.Y, 1e-3)
+    estimated_scale = min(avail_width / raw_width, avail_height / raw_height)
 
-    # Normalize stroke weight by zoom scale so every view prints at crisp ISO 0.26 mm / 0.13 mm width.
-    vis_weight = 0.26 / est_scale
-    hid_weight = 0.13 / est_scale
+    # Normalize stroke weight by zoom scale so every view prints at uniform ISO 0.26 / 0.13 mm width.
+    visible_weight = 0.26 / estimated_scale
+    hidden_weight = 0.13 / estimated_scale
 
     exporter = ExportSVG(unit=Unit.MM, scale=1.0, margin=0.0)
-    exporter.add_layer("visible", line_color=(0.067, 0.067, 0.067), line_weight=vis_weight)
-    exporter.add_layer("hidden", line_color=(0.55, 0.55, 0.55), line_weight=hid_weight, line_type=LineType.HIDDEN)
+    exporter.add_layer("visible", line_color=(0.067, 0.067, 0.067), line_weight=visible_weight)
+    exporter.add_layer(
+        "hidden", line_color=(0.55, 0.55, 0.55), line_weight=hidden_weight, line_type=LineType.HIDDEN
+    )
     exporter.add_shape(visible, layer="visible")
     if include_hidden and hidden:
         exporter.add_shape(hidden, layer="hidden")
 
-    svg_buf = io.BytesIO()
-    exporter.write(svg_buf)
-    root = ET.fromstring(svg_buf.getvalue().decode("utf-8"))
-    vb_parts = [float(v) for v in root.attrib["viewBox"].split()]
-    vb_x, vb_y, vb_w, vb_h = vb_parts
-    vb_w = max(vb_w, 1e-3)
-    vb_h = max(vb_h, 1e-3)
+    svg_buffer = io.BytesIO()
+    exporter.write(svg_buffer)
+    try:
+        root = ET.fromstring(svg_buffer.getvalue().decode("utf-8"))
+    except ET.ParseError as exc:
+        raise RuntimeError(f"ExportSVG emitted malformed XML for view '{view_label}'") from exc
 
-    scale = min(avail_w / vb_w, avail_h / vb_h)
-    draw_w = vb_w * scale
-    draw_h = vb_h * scale
-    draw_x = box_x + (box_w - draw_w) * 0.5
-    draw_y = box_y + 2.5 + (avail_h - draw_h) * 0.5
+    raw_viewbox = root.attrib.get("viewBox")
+    if not raw_viewbox:
+        raise RuntimeError(f"ExportSVG output missing viewBox attribute for view '{view_label}'")
+    viewbox_tokens = raw_viewbox.split()
+    if len(viewbox_tokens) != 4:
+        raise RuntimeError(f"Unexpected viewBox '{raw_viewbox}' for view '{view_label}'")
+    viewbox_x, viewbox_y, viewbox_width, viewbox_height = (float(token) for token in viewbox_tokens)
+    viewbox_width = max(viewbox_width, 1e-3)
+    viewbox_height = max(viewbox_height, 1e-3)
 
-    # Strip namespace prefix on inner <g> elements for clean embedding in the master SVG.
-    inner_chunks: list[str] = []
-    for child in root:
-        serialized = ET.tostring(child, encoding="unicode")
-        serialized = serialized.replace("ns0:", "").replace(' xmlns:ns0="http://www.w3.org/2000/svg"', "")
-        inner_chunks.append(serialized)
+    scale = min(avail_width / viewbox_width, avail_height / viewbox_height)
+    draw_width = viewbox_width * scale
+    draw_height = viewbox_height * scale
+    draw_x = box_x + (box_width - draw_width) * 0.5
+    draw_y = box_y + 2.5 + (avail_height - draw_height) * 0.5
 
-    fragment = (
-        f'<rect x="{box_x:.2f}" y="{box_y:.2f}" width="{box_w:.2f}" height="{box_h:.2f}" '
+    inner_chunks = [ET.tostring(child, encoding="unicode") for child in root]
+    return (
+        f'<rect x="{box_x:.2f}" y="{box_y:.2f}" width="{box_width:.2f}" height="{box_height:.2f}" '
         f'fill="#ffffff" stroke="#cbd5e1" stroke-width="0.25"/>'
-        f'<svg x="{draw_x:.2f}" y="{draw_y:.2f}" width="{draw_w:.2f}" height="{draw_h:.2f}" '
-        f'viewBox="{vb_x:.4f} {vb_y:.4f} {vb_w:.4f} {vb_h:.4f}" preserveAspectRatio="xMidYMid meet">'
+        f'<svg x="{draw_x:.2f}" y="{draw_y:.2f}" width="{draw_width:.2f}" height="{draw_height:.2f}" '
+        f'viewBox="{viewbox_x:.4f} {viewbox_y:.4f} {viewbox_width:.4f} {viewbox_height:.4f}" '
+        f'preserveAspectRatio="xMidYMid meet">'
         f'{"".join(inner_chunks)}'
         f"</svg>"
-        f'<text x="{box_x + 2.5:.2f}" y="{box_y + box_h - 2.0:.2f}" '
+        f'<text x="{box_x + 2.5:.2f}" y="{box_y + box_height - 2.0:.2f}" '
         f'font-family="Helvetica, Arial, sans-serif" font-size="2.7" font-weight="bold" fill="#1e293b">'
         f"{html.escape(view_label)} (SCALE {scale:.2f}:1)</text>"
     )
-    return fragment, scale
 
 
 def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str, Any]:
-    """Return structured critical dimensions, tolerances, datums, and finish notes for a 2D CNC sheet."""
+    """Return spec-derived critical dimensions, tolerances, datums & orthographic view directions."""
     h1_x, h1_y = spec.PCB_MOUNTING_HOLES_WORLD_XY_MM[0]
     h3_x, h3_y = spec.PCB_MOUNTING_HOLES_WORLD_XY_MM[2]
-    rc_x, rc_y = spec.REAR_CORNER_SCREW_XY_MM[0]
-    dw_x, dw_y = spec.SHELL_TO_BASE_DOWEL_XY_MM[0]
-    catalog: dict[str, dict[str, Any]] = {
-        "OWO-V3-SHL-001": {
+    rear_screw_x, rear_screw_y = spec.REAR_CORNER_SCREW_XY_MM[0]
+    dowel_x, dowel_y = spec.SHELL_TO_BASE_DOWEL_XY_MM[0]
+    keeper_screw_x = abs(spec.KEEPER_SCREW_X_COORDS_MM[0])
+    usbc_x = abs(spec.REAR_USBC_X_OFFSETS_MM[0])
+    stackups = spec.compute_tolerance_stackups()
+
+    if part_number == "OWO-V3-SHL-001":
+        pogo_cutout_h = spec.POGO_CUTOUT_Z_MAX_MM - spec.POGO_CUTOUT_Z_MIN_MM
+        amoled_floor = spec.RAMP_NORMAL_WALL_THICKNESS_MM - spec.DISPLAY_INNER_CRADLE_DEPTH_MM
+        return {
             "title": "UPPER ENCLOSURE SHELL (S1-AUDIO V3)",
             "material_short": "6061-T6 Aluminum Billet",
             "finish_short": "#120-150 Bead Blast + Type II Matte Black Anodize",
             "general_tol": "ISO 2768-m",
             "views": [
-                ("FRONT VIEW (-Y DOCK)", (0.0, -250.0, 28.0), (0.0, 0.0, 1.0), False),
-                ("TOP VIEW (+Z RAMP)", (0.0, 33.5, 250.0), (0.0, 1.0, 0.0), False),
-                ("REAR VIEW (+Y GRILLE/USB-C)", (0.0, 250.0, 28.0), (0.0, 0.0, 1.0), False),
-                ("ISOMETRIC VIEW", (180.0, -180.0, 145.0), (0.0, 0.0, 1.0), False),
+                ("FRONT VIEW (-Y DOCK)", (0.0, -1.0, 0.0), (0.0, 0.0, 1.0), False),
+                ("TOP VIEW (+Z RAMP)", (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), False),
+                ("REAR VIEW (+Y GRILLE/USB-C)", (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), False),
+                ("ISOMETRIC VIEW", (1.0, -1.0, 0.8), (0.0, 0.0, 1.0), False),
             ],
             "callouts": [
-                f"ENVELOPE: {spec.TERMINAL_WIDTH_MM:.2f} x {spec.TERMINAL_DEPTH_MM:.2f} x {spec.TERMINAL_HEIGHT_MM - spec.DIFFUSER_TOP_Z_MM:.2f} mm (Z=6.70..50.00)",
-                f"RAMP: {spec.DISPLAY_RAMP_ANGLE_DEG:.1f} +/- 0.1 deg | FRONT WALL: {spec.FRONT_DOCK_WALL_HEIGHT_MM:.2f} mm",
-                "DATUM A: Bottom Rim Z=6.70 (Flatness 0.03) | B: Y=0.00 | C: X=0.00",
+                f"ENVELOPE: {spec.TERMINAL_WIDTH_MM:.2f} x {spec.TERMINAL_DEPTH_MM:.2f} x {spec.TERMINAL_HEIGHT_MM - spec.DIFFUSER_TOP_Z_MM:.2f} mm (Z={spec.DIFFUSER_TOP_Z_MM:.2f}..{spec.TERMINAL_HEIGHT_MM:.2f})",
+                f"RAMP: {spec.DISPLAY_RAMP_ANGLE_DEG:.1f} +/-0.1 deg | FRONT WALL: {spec.FRONT_DOCK_WALL_HEIGHT_MM:.2f} mm",
+                f"DATUM A: Bottom Rim Z={spec.DIFFUSER_TOP_Z_MM:.2f} (Flat 0.03) | B: Y=0.00 | C: X=0.00",
                 f"AMOLED T1: {spec.DISPLAY_OUTER_POCKET_WIDTH_MM:.2f}x{spec.DISPLAY_OUTER_POCKET_HEIGHT_MM:.2f}x{spec.DISPLAY_OUTER_POCKET_DEPTH_MM:.2f} +/-0.03 (R{spec.DISPLAY_OUTER_POCKET_CORNER_RADIUS_MM:.2f})",
-                f"AMOLED T2: {spec.DISPLAY_INNER_CRADLE_WIDTH_MM:.2f}x{spec.DISPLAY_INNER_CRADLE_HEIGHT_MM:.2f}x{spec.DISPLAY_INNER_CRADLE_DEPTH_MM:.2f} +/-0.05 (1.30 floor)",
+                f"AMOLED T2: {spec.DISPLAY_INNER_CRADLE_WIDTH_MM:.2f}x{spec.DISPLAY_INNER_CRADLE_HEIGHT_MM:.2f}x{spec.DISPLAY_INNER_CRADLE_DEPTH_MM:.2f} +/-0.05 ({amoled_floor:.2f} floor)",
                 f"DOCK RECESS: {spec.DOCK_RECESS_WIDTH_MM:.2f} +0.05/-0 x {spec.DOCK_RECESS_HEIGHT_MM:.2f} +0.05/-0 x {spec.DOCK_RECESS_DEPTH_MM:.2f} +0.05/-0",
-                f"5-PIN POGO SLOT: {spec.POGO_CUTOUT_WIDTH_MM:.2f} +/-0.05 x 3.00 (CL Z={spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f})",
-                f"MAGNET CHANNELS: 2x X=+/-{spec.MAGNET_X_OFFSET_MM:.2f}, 8.16x3.12, SKIN 0.50 +/-0.05",
-                f"REAR GRILLE: {grille_count}x Ø{spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} +/-0.05 HEX PITCH {spec.REAR_GRILLE_HEX_PITCH_MM:.2f} (1.50 WEB)",
-                f"REAR USB-C ARCHES: 2x X=+/-14.00, W={spec.REAR_USBC_PORTAL_WIDTH_MM:.2f}, Z=6.70..14.00 (R3.5)",
-                f"THREADS: 2x M2.5-6H (+/-{abs(h1_x):.2f},{h1_y:.2f}) | 2x M2.0 (+/-{abs(rc_x):.2f},{rc_y:.2f})",
-                f"         2x M2.0 KEEPER (+/-11.00,{spec.KEEPER_SCREW_Y_MM:.2f}) | 2x Ø2.00 H7 (+/-{abs(dw_x):.2f},{dw_y:.2f})",
+                f"5-PIN POGO SLOT: {spec.POGO_CUTOUT_WIDTH_MM:.2f} +/-0.05 x {pogo_cutout_h:.2f} (CL Z={spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f})",
+                f"MAGNET CHANNELS: 2x X=+/-{spec.MAGNET_X_OFFSET_MM:.2f}, {spec.MAGNET_CHANNEL_WIDTH_MM:.2f}x{spec.MAGNET_CHANNEL_DEPTH_MM:.2f}, SKIN {spec.MAGNET_FRONT_SKIN_MM:.2f} +/-0.05",
+                f"REAR GRILLE: {grille_count}x Ø{spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} +/-0.05 HEX PITCH {spec.REAR_GRILLE_HEX_PITCH_MM:.2f} ({spec.REAR_LOCAL_WEB_THICKNESS_MM:.2f} WEB)",
+                f"REAR USB-C ARCHES: 2x X=+/-{usbc_x:.2f}, W={spec.REAR_USBC_PORTAL_WIDTH_MM:.2f}, Z={spec.DIFFUSER_TOP_Z_MM:.2f}..{spec.REAR_USBC_PORTAL_TOP_Z_MM:.2f} (R3.5)",
+                f"THREADS: 2x M2.5-6H (+/-{abs(h1_x):.2f},{h1_y:.2f}) | 2x M2.0 (+/-{abs(rear_screw_x):.2f},{rear_screw_y:.2f})",
+                f"KEEPER/DOWELS: 2x M2.0 (+/-{keeper_screw_x:.2f},{spec.KEEPER_SCREW_Y_MM:.2f}) | 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 (+/-{abs(dowel_x):.2f},{dowel_y:.2f})",
                 "ANODIZE: Same tank lot as OWO-PAD-SHL-001. RACK IN TAPPED HOLES ONLY.",
-                "3-AXIS CNC: 3 Setups, 0 Undercuts, R2.00 Internal Cavity Corners.",
+                f"3-AXIS CNC: 3 Setups, 0 Undercuts, R{spec.CAVITY_INTERNAL_FILLET_MM:.2f} Internal Cavity Corners.",
             ],
-        },
-        "OWO-V3-BAS-001": {
+        }
+
+    if part_number == "OWO-V3-BAS-001":
+        rf_air_gap = spec.PCB_Z_BOTTOM_MM - spec.BRASS_RF_POCKET_FLOOR_Z_MM
+        pogo_tail_gap = spec.POGO_TAIL_TIP_Z_MM - spec.BRASS_POGO_POCKET_FLOOR_Z_MM
+        pogo_pocket_depth = spec.BRASS_POGO_POCKET_Y_MAX_MM - spec.BRASS_POGO_POCKET_Y_MIN_MM
+        cradle_inner_x = usbc_x - spec.BRASS_USBC_CRADLE_OUTER_HALF_W_MM
+        cradle_outer_x = usbc_x + spec.BRASS_USBC_CRADLE_OUTER_HALF_W_MM
+        return {
             "title": "SATIN-BRASS WEIGHTED BASE (S1-AUDIO V3)",
             "material_short": "C36000 Free-Machining Brass",
             "finish_short": "#120 Bead Blast + Matte Clear Anti-Tarnish Lacquer",
             "general_tol": "ISO 2768-m",
             "views": [
-                ("TOP VIEW (+Z CAVITY/CRADLES)", (0.0, 33.5, 220.0), (0.0, 1.0, 0.0), True),
-                ("BOTTOM VIEW (-Z FOOT/CBORES)", (0.0, 33.5, -220.0), (0.0, -1.0, 0.0), False),
-                ("FRONT VIEW (-Y SKIRT)", (0.0, -220.0, 7.5), (0.0, 0.0, 1.0), True),
-                ("ISOMETRIC VIEW", (170.0, -170.0, 130.0), (0.0, 0.0, 1.0), False),
+                ("TOP VIEW (+Z CAVITY/CRADLES)", (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), True),
+                ("BOTTOM VIEW (-Z FOOT/CBORES)", (0.0, 0.0, -1.0), (0.0, -1.0, 0.0), False),
+                ("FRONT VIEW (-Y SKIRT)", (0.0, -1.0, 0.0), (0.0, 0.0, 1.0), True),
+                ("ISOMETRIC VIEW", (1.0, -1.0, 0.8), (0.0, 0.0, 1.0), False),
             ],
             "callouts": [
-                f"ENVELOPE: {spec.TERMINAL_WIDTH_MM:.2f} x {spec.TERMINAL_DEPTH_MM:.2f} x {spec.BRASS_USBC_CRADLE_TOP_Z_MM - spec.BRASS_SKIRT_BOTTOM_Z_MM:.2f} mm (Z=1.00..14.00)",
-                f"SKIRT HEIGHT: {spec.BRASS_SKIRT_HEIGHT_MM:.2f} +/-0.03 mm (Z=1.00..4.50, Flatness 0.025)",
+                f"ENVELOPE: {spec.TERMINAL_WIDTH_MM:.2f} x {spec.TERMINAL_DEPTH_MM:.2f} x {spec.BRASS_USBC_CRADLE_TOP_Z_MM - spec.BRASS_SKIRT_BOTTOM_Z_MM:.2f} mm (Z={spec.BRASS_SKIRT_BOTTOM_Z_MM:.2f}..{spec.BRASS_USBC_CRADLE_TOP_Z_MM:.2f})",
+                f"SKIRT HEIGHT: {spec.BRASS_SKIRT_HEIGHT_MM:.2f} +/-0.03 mm (Z={spec.BRASS_SKIRT_BOTTOM_Z_MM:.2f}..{spec.BRASS_SKIRT_TOP_Z_MM:.2f}, Flat 0.025)",
                 f"FOOT POCKET (-Z): {spec.SILICONE_FOOT_POCKET_WIDTH_MM:.1f} x {spec.SILICONE_FOOT_POCKET_DEPTH_Y_MM:.1f} x {spec.SILICONE_FOOT_POCKET_DEPTH_MM:.2f} +/-0.03 mm",
-                f"DIFFUSER LIP: {spec.BRASS_DIFFUSER_LIP_WIDTH_MM:.2f} x {spec.BRASS_DIFFUSER_LIP_Y_MAX_MM - spec.BRASS_DIFFUSER_LIP_Y_MIN_MM:.2f} x 0.50 (0.15/side CTE slip)",
+                f"DIFFUSER LIP: {spec.BRASS_DIFFUSER_LIP_WIDTH_MM:.2f} x {spec.BRASS_DIFFUSER_LIP_Y_MAX_MM - spec.BRASS_DIFFUSER_LIP_Y_MIN_MM:.2f} x {spec.BRASS_DIFFUSER_LIP_HEIGHT_MM:.2f} ({spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM:.2f}/side slip)",
                 f"BALLAST TOP: Z={spec.BRASS_BALLAST_TOP_Z_MM:.2f} mm (+1.15 clear of USB4105 stakes)",
-                f"-X RF RELIEF: {spec.BRASS_RF_POCKET_WIDTH_MM:.1f}x{spec.BRASS_RF_POCKET_DEPTH_MM:.1f} mm, FLOOR Z <= {spec.BRASS_RF_POCKET_FLOOR_Z_MM:.2f} (+3.80 gap)",
-                f"POGO TAIL RELIEF: {spec.BRASS_POGO_POCKET_WIDTH_MM:.1f}x10.0 mm, FLOOR Z <= {spec.BRASS_POGO_POCKET_FLOOR_Z_MM:.2f} (+1.47 gap)",
+                f"-X RF RELIEF: {spec.BRASS_RF_POCKET_WIDTH_MM:.1f}x{spec.BRASS_RF_POCKET_DEPTH_MM:.1f} mm, FLOOR Z <= {spec.BRASS_RF_POCKET_FLOOR_Z_MM:.2f} (+{rf_air_gap:.2f} gap)",
+                f"POGO TAIL RELIEF: {spec.BRASS_POGO_POCKET_WIDTH_MM:.1f}x{pogo_pocket_depth:.1f} mm, FLOOR Z <= {spec.BRASS_POGO_POCKET_FLOOR_Z_MM:.2f} (+{pogo_tail_gap:.2f} gap)",
                 f"PCB STANDOFFS (4x): Top Z={spec.PCB_Z_BOTTOM_MM:.2f} +/-0.05 mm at H1..H4",
-                f"H3/H4 TAPS: 2x M2.5x0.45-6H depth 3.5 (Ø2.05x4.5) at (+/-{abs(h3_x):.2f},{h3_y:.2f})",
-                f"H1/H2 CBORES: 2x Ø2.70 THRU + Ø5.00x1.70 (-Z) at (+/-{abs(h1_x):.2f},{h1_y:.2f})",
-                f"REAR M2.0 CBORES: 2x Ø2.20 THRU + Ø4.00x1.40 (-Z) at (+/-{abs(rc_x):.2f},{rc_y:.2f})",
-                "REAR USB-C CRADLES: Split open-top U-cradles (X=[-23,-5],[+5,+23], open D5)",
+                f"H3/H4 TAPS: 2x M2.5-6H (Ø{spec.BRASS_H3_H4_TAP_DRILL_MM:.2f}x4.5) at (+/-{abs(h3_x):.2f},{h3_y:.2f})",
+                f"H1/H2 CBORES: 2x Ø{spec.PCB_MOUNTING_HOLE_DRILL_MM:.2f} THRU + Ø5.00x1.70 (-Z) at (+/-{abs(h1_x):.2f},{h1_y:.2f})",
+                f"REAR M2.0 CBORES: 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} THRU + Ø4.00x1.40 (-Z) at (+/-{abs(rear_screw_x):.2f},{rear_screw_y:.2f})",
+                f"USB-C CRADLES: Split open-top X=[-{cradle_outer_x:.0f},-{cradle_inner_x:.0f}],[+{cradle_inner_x:.0f},+{cradle_outer_x:.0f}], open D5",
                 "PURE 2-SETUP 3-AXIS CNC (+Z top features, -Z foot pocket & CBOREs).",
             ],
-        },
-        "OWO-V3-DIF-001": {
+        }
+
+    if part_number == "OWO-V3-DIF-001":
+        light_bar_rss = stackups["light_bar_z670_step"]["relative_rss_mm"]
+        return {
             "title": "COPLANAR SMOKY PC DIFFUSER RIM (S1-AUDIO V3)",
             "material_short": "Smoky-Grey Translucent Polycarbonate (~35-45% T)",
             "finish_short": "Fine CNC + #220 Matte Bead Frost (NO GLOSS POLISH)",
             "general_tol": "ISO 2768-c",
             "views": [
-                ("TOP VIEW (+Z PROFILE)", (0.0, 33.5, 200.0), (0.0, 1.0, 0.0), True),
-                ("FRONT VIEW (-Y HEIGHT)", (0.0, -200.0, 5.6), (0.0, 0.0, 1.0), True),
-                ("RIGHT VIEW (+X)", (200.0, 33.5, 5.6), (0.0, 0.0, 1.0), True),
-                ("ISOMETRIC VIEW", (160.0, -160.0, 120.0), (0.0, 0.0, 1.0), False),
+                ("TOP VIEW (+Z PROFILE)", (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), True),
+                ("FRONT VIEW (-Y HEIGHT)", (0.0, -1.0, 0.0), (0.0, 0.0, 1.0), True),
+                ("RIGHT VIEW (+X)", (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), True),
+                ("ISOMETRIC VIEW", (1.0, -1.0, 0.8), (0.0, 0.0, 1.0), False),
             ],
             "callouts": [
-                f"OUTER PROFILE: {spec.DIFFUSER_OUTER_WIDTH_MM:.2f} x {spec.DIFFUSER_OUTER_DEPTH_MM:.2f} +/-0.08 mm (0.60 inset, R{spec.DIFFUSER_CORNER_RADIUS_MM:.2f})",
+                f"OUTER PROFILE: {spec.DIFFUSER_OUTER_WIDTH_MM:.2f} x {spec.DIFFUSER_OUTER_DEPTH_MM:.2f} +/-0.08 mm ({spec.DIFFUSER_INSET_MM:.2f} inset, R{spec.DIFFUSER_CORNER_RADIUS_MM:.2f})",
                 f"INNER WINDOW: {spec.DIFFUSER_INNER_WIDTH_MM:.2f} x {spec.DIFFUSER_INNER_DEPTH_MM:.2f} +/-0.08 mm (R{spec.DIFFUSER_INNER_CORNER_RADIUS_MM:.2f})",
                 f"CRITICAL HEIGHT: {spec.DIFFUSER_HEIGHT_MM:.2f} +/-0.04 mm (Parallelism 0.03 mm)",
-                f"COPLANAR Z BAND: Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}..{spec.DIFFUSER_TOP_Z_MM:.2f} mm (+/-0.097 mm RSS vs OwO Pad)",
+                f"COPLANAR Z BAND: Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}..{spec.DIFFUSER_TOP_Z_MM:.2f} mm (+/-{light_bar_rss:.3f} mm RSS vs OwO Pad)",
                 f"CTE RADIAL CLEARANCE: {spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM:.2f} mm/side over Brass centering lip",
-                f"FRONT DOWEL HOLES: 2x Ø2.05 THRU at (+/-{abs(dw_x):.2f}, {dw_y:.2f})",
-                f"REAR M2.0 HOLES: 2x Ø2.20 THRU at (+/-{abs(rc_x):.2f}, {rc_y:.2f})",
+                f"FRONT DOWEL HOLES: 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM + 0.05:.2f} THRU at (+/-{abs(dowel_x):.2f}, {dowel_y:.2f})",
+                f"REAR M2.0 HOLES: 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} THRU at (+/-{abs(rear_screw_x):.2f}, {rear_screw_y:.2f})",
                 "OPTICAL FINISH: #220 Matte Bead Frost on outer vertical faces.",
                 "DO NOT GLOSS VAPOR-POLISH EXTERIOR (prevents 6x SK6812MINI-E hotspots).",
             ],
-        },
-        "OWO-V3-MAG-001": {
+        }
+
+    if part_number == "OWO-V3-MAG-001":
+        keeper_y_rear = spec.KEEPER_FRONT_Y_MM + spec.KEEPER_FLANGE_DEPTH_MM
+        keeper_bridge_h = spec.KEEPER_HEIGHT_MM - spec.KEEPER_POGO_NOTCH_HEIGHT_MM
+        return {
             "title": "1018 STEEL BOLTED L-FLANGE FLUX KEEPER",
             "material_short": "1.00 mm AISI 1018 Cold-Rolled Steel (NO 304/316 SS)",
             "finish_short": "5-10 um Electroless Nickel Plating",
             "general_tol": "ISO 2768-m",
             "views": [
-                ("FRONT VIEW (-Y FACE)", (0.0, -140.0, 15.1), (0.0, 0.0, 1.0), True),
-                ("TOP VIEW (+Z FLANGE)", (0.0, 7.87, 140.0), (0.0, 1.0, 0.0), True),
-                ("RIGHT VIEW (+X L-BEND)", (140.0, 7.87, 15.1), (0.0, 0.0, 1.0), True),
-                ("ISOMETRIC VIEW", (110.0, -110.0, 90.0), (0.0, 0.0, 1.0), False),
+                ("FRONT VIEW (-Y FACE)", (0.0, -1.0, 0.0), (0.0, 0.0, 1.0), True),
+                ("TOP VIEW (+Z FLANGE)", (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), True),
+                ("RIGHT VIEW (+X L-BEND)", (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), True),
+                ("ISOMETRIC VIEW", (1.0, -1.0, 0.8), (0.0, 0.0, 1.0), False),
             ],
             "callouts": [
                 f"STOCK THICKNESS: {spec.KEEPER_THICKNESS_MM:.2f} +/-0.05 mm AISI 1018 (Alt: 430 Ferritic SS)",
                 "STRICTLY FERROMAGNETIC: NEVER substitute non-magnetic 304/316 SS!",
                 f"VERTICAL PLATE: {spec.KEEPER_WIDTH_MM:.2f} x {spec.KEEPER_HEIGHT_MM:.2f} mm (Z={spec.KEEPER_BOTTOM_Z_MM:.2f}..{spec.KEEPER_TOP_Z_MM:.2f})",
-                f"BOTTOM L-FLANGE: {spec.KEEPER_FLANGE_DEPTH_MM:.2f} mm depth (Y={spec.KEEPER_FRONT_Y_MM:.2f}..11.12)",
+                f"BOTTOM L-FLANGE: {spec.KEEPER_FLANGE_DEPTH_MM:.2f} mm depth (Y={spec.KEEPER_FRONT_Y_MM:.2f}..{keeper_y_rear:.2f})",
                 f"PRESS-BRAKE BEND: 1x 90.0 +/-0.5 deg, Inside Radius R{spec.KEEPER_INNER_BEND_RADIUS_MM:.2f} mm",
-                f"5-PIN POGO U-NOTCH: {spec.KEEPER_POGO_NOTCH_WIDTH_MM:.2f} x {spec.KEEPER_POGO_NOTCH_HEIGHT_MM:.2f} mm (3.00 top bridge)",
-                f"MOUNTING HOLES: 2x Ø{spec.KEEPER_SCREW_CLEARANCE_DRILL_MM:.2f} +/-0.05 mm at X=+/-11.00, Y={spec.KEEPER_SCREW_Y_MM:.2f}",
+                f"5-PIN POGO U-NOTCH: {spec.KEEPER_POGO_NOTCH_WIDTH_MM:.2f} x {spec.KEEPER_POGO_NOTCH_HEIGHT_MM:.2f} mm ({keeper_bridge_h:.2f} top bridge)",
+                f"MOUNTING HOLES: 2x Ø{spec.KEEPER_SCREW_CLEARANCE_DRILL_MM:.2f} +/-0.05 mm at X=+/-{keeper_screw_x:.2f}, Y={spec.KEEPER_SCREW_Y_MM:.2f}",
                 "PROCESS: Fiber Laser Cut + 90 deg Bend + 5-10 um Electroless Ni.",
             ],
-        },
-        "OWO-V3-COUPON-001": {
+        }
+
+    if part_number == "OWO-V3-COUPON-001":
+        coupon = spec.DOCK_TEST_COUPON_SPEC
+        bay_width = coupon["width_mm"] - 2.0 * coupon["wall_thickness_mm"]
+        bay_clearance = (bay_width - spec.KEEPER_WIDTH_MM) * 0.5
+        pogo_cutout_h = spec.POGO_CUTOUT_Z_MAX_MM - spec.POGO_CUTOUT_Z_MIN_MM
+        pogo_nom_stroke = stackups["pogo_axial_compression"]["nominal_compression_mm"]
+        return {
             "title": "GATE 1 #22 FRONT DOCK BENCH TEST COUPON (PROTO)",
             "material_short": "HP PA12 (MJF Dyed Black) or FDM PLA/PETG",
             "finish_short": "As-Printed MJF Dyed Black (~$10 Proto Fixture)",
             "general_tol": "ISO 2768-c",
             "views": [
-                ("FRONT VIEW (-Y DOCK)", (0.0, -160.0, 17.7), (0.0, 0.0, 1.0), True),
-                ("TOP VIEW (+Z BAY)", (0.0, 11.0, 160.0), (0.0, 1.0, 0.0), True),
-                ("RIGHT VIEW (+X)", (160.0, 11.0, 17.7), (0.0, 0.0, 1.0), True),
-                ("ISOMETRIC VIEW", (130.0, -130.0, 110.0), (0.0, 0.0, 1.0), False),
+                ("FRONT VIEW (-Y DOCK)", (0.0, -1.0, 0.0), (0.0, 0.0, 1.0), True),
+                ("TOP VIEW (+Z BAY)", (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), True),
+                ("RIGHT VIEW (+X)", (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), True),
+                ("ISOMETRIC VIEW", (1.0, -1.0, 0.8), (0.0, 0.0, 1.0), False),
             ],
             "callouts": [
                 "NON-PRODUCTION GATE 1 #22 BENCH VERIFICATION FIXTURE",
-                f"ENVELOPE: {spec.DOCK_TEST_COUPON_SPEC['width_mm']:.2f} x {spec.DOCK_TEST_COUPON_SPEC['depth_mm']:.2f} x {spec.DOCK_TEST_COUPON_SPEC['height_mm']:.2f} mm (Z=6.70..28.70)",
-                "REAR KEEPER BAY: 49.00 mm W (+1.50/side clear of 46.00 mm steel keeper)",
+                f"ENVELOPE: {coupon['width_mm']:.2f} x {coupon['depth_mm']:.2f} x {coupon['height_mm']:.2f} mm (Z={coupon['z_min_mm']:.2f}..{coupon['z_max_mm']:.2f})",
+                f"REAR KEEPER BAY: {bay_width:.2f} mm W (+{bay_clearance:.2f}/side clear of {spec.KEEPER_WIDTH_MM:.2f} mm keeper)",
                 f"DOCK RECESS: 1:1 production {spec.DOCK_RECESS_WIDTH_MM:.2f}x{spec.DOCK_RECESS_HEIGHT_MM:.2f}x{spec.DOCK_RECESS_DEPTH_MM:.2f} mm notched",
-                f"5-PIN POGO SLOT: {spec.POGO_CUTOUT_WIDTH_MM:.2f} x 3.00 mm (CL Z={spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f})",
+                f"5-PIN POGO SLOT: {spec.POGO_CUTOUT_WIDTH_MM:.2f} x {pogo_cutout_h:.2f} mm (CL Z={spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f})",
                 f"MAGNET CHANNELS: 2x X=+/-{spec.MAGNET_X_OFFSET_MM:.2f}, SKIN {spec.MAGNET_FRONT_SKIN_MM:.2f} mm",
                 "BENCH TEST 1: Pull force with 2x Ø8x3 N52 + 1018 keeper (1.0-1.5 kgf)",
-                "BENCH TEST 2: Mill-Max 829 <-> 399 stroke (0.699 mm nom, 0.25-1.25 OK)",
-                "BENCH TEST 3: Zero-bind fit with #11 OwO Pad 47.8x9.4x0.95 tongue",
+                f"BENCH TEST 2: Mill-Max 829 <-> 399 stroke ({pogo_nom_stroke:.3f} mm nom, 0.25-1.25 OK)",
+                f"BENCH TEST 3: Zero-bind fit w/ Pad {spec.PAD_TONGUE_WIDTH_MM:.1f}x{spec.PAD_TONGUE_HEIGHT_MM:.1f}x{spec.PAD_TONGUE_PROTRUSION_MM:.2f} tongue",
             ],
-        },
-    }
-    return catalog[part_number]
+        }
+
+    raise ValueError(f"Unknown Terminal MCAD part_number for 2D drawing: {part_number!r}")
 
 
 def generate_engineering_drawing_pdf(
     part_info: dict[str, Any],
     metrics: dict[str, Any],
     pdf_path: pathlib.Path,
-    grille_count: int = 215,
+    grille_count: int | None = None,
 ) -> pathlib.Path:
     """Generate a multi-view A4 landscape 2D CNC engineering drawing PDF via project_to_viewport + cairosvg."""
-    import cairosvg
-
     part_number = part_info["part_number"]
     shape: Shape = part_info["shape"]
-    meta = _drawing_callouts_for_part(part_number, grille_count)
+    resolved_grille_count = (
+        grille_count if grille_count is not None else len(spec.generate_rear_grille_hole_centers())
+    )
+    meta = _drawing_callouts_for_part(part_number, resolved_grille_count)
 
-    sheet_w, sheet_h = 297.0, 210.0
+    sheet_width, sheet_height = 297.0, 210.0
     margin = 7.0
-    banner_h = 8.0
+    banner_height = 8.0
     views_x = margin + 2.0
-    views_y = margin + banner_h + 2.0
-    views_total_w = 188.0
-    views_total_h = sheet_h - margin - views_y - 2.0
+    views_y = margin + banner_height + 2.0
+    views_total_width = 188.0
+    views_total_height = sheet_height - margin - views_y - 2.0
     gap = 3.0
-    quad_w = (views_total_w - gap) * 0.5
-    quad_h = (views_total_h - gap) * 0.5
+    quadrant_width = (views_total_width - gap) * 0.5
+    quadrant_height = (views_total_height - gap) * 0.5
 
     quadrants = (
-        (views_x, views_y, quad_w, quad_h),
-        (views_x + quad_w + gap, views_y, quad_w, quad_h),
-        (views_x, views_y + quad_h + gap, quad_w, quad_h),
-        (views_x + quad_w + gap, views_y + quad_h + gap, quad_w, quad_h),
+        (views_x, views_y, quadrant_width, quadrant_height),
+        (views_x + quadrant_width + gap, views_y, quadrant_width, quadrant_height),
+        (views_x, views_y + quadrant_height + gap, quadrant_width, quadrant_height),
+        (views_x + quadrant_width + gap, views_y + quadrant_height + gap, quadrant_width, quadrant_height),
     )
 
     view_fragments: list[str] = []
-    for (view_label, origin, up_vec, show_hidden), (qx, qy, qw, qh) in zip(meta["views"], quadrants):
-        frag, _ = _project_view_svg_fragment(
+    for (view_label, direction, up_vec, show_hidden), (quad_x, quad_y, quad_w, quad_h) in zip(
+        meta["views"], quadrants
+    ):
+        fragment = _project_view_svg_fragment(
             shape,
-            viewport_origin=origin,
+            view_direction=direction,
             viewport_up=up_vec,
-            box_x=qx,
-            box_y=qy,
-            box_w=qw,
-            box_h=qh,
+            box_x=quad_x,
+            box_y=quad_y,
+            box_width=quad_w,
+            box_height=quad_h,
             view_label=view_label,
             include_hidden=show_hidden,
         )
-        view_fragments.append(frag)
+        view_fragments.append(fragment)
 
-    # Right-hand panel: Critical dimensions & notes (top) + ISO Title Block (bottom).
-    panel_x = views_x + views_total_w + gap
-    panel_w = sheet_w - margin - 2.0 - panel_x
-    title_h = 54.0
+    panel_x = views_x + views_total_width + gap
+    panel_width = sheet_width - margin - 2.0 - panel_x
+    title_height = 54.0
     notes_y = views_y
-    notes_h = views_total_h - title_h - gap
-    title_y = notes_y + notes_h + gap
+    notes_height = views_total_height - title_height - gap
+    title_y = notes_y + notes_height + gap
 
     note_lines_svg: list[str] = [
-        f'<rect x="{panel_x:.2f}" y="{notes_y:.2f}" width="{panel_w:.2f}" height="{notes_h:.2f}" '
+        f'<rect x="{panel_x:.2f}" y="{notes_y:.2f}" width="{panel_width:.2f}" height="{notes_height:.2f}" '
         f'fill="#f8fafc" stroke="#334155" stroke-width="0.35"/>',
-        f'<rect x="{panel_x:.2f}" y="{notes_y:.2f}" width="{panel_w:.2f}" height="6.5" fill="#1e293b"/>',
+        f'<rect x="{panel_x:.2f}" y="{notes_y:.2f}" width="{panel_width:.2f}" height="6.5" fill="#1e293b"/>',
         f'<text x="{panel_x + 2.5:.2f}" y="{notes_y + 4.4:.2f}" '
         f'font-family="Helvetica, Arial, sans-serif" font-size="3.0" font-weight="bold" fill="#ffffff">'
         f"CRITICAL DIMENSIONS, DATUMS &amp; FAB NOTES (MM)</text>",
@@ -1241,44 +1302,47 @@ def generate_engineering_drawing_pdf(
         ("MATERIAL", meta["material_short"]),
         ("FINISH", meta["finish_short"]),
         ("BBOX / MASS", f"{size_str}  |  {metrics['volume_cm3']:.3f} cm³  |  {metrics['mass_g']:.2f} g"),
-        ("TOL / PROJ", f"{meta['general_tol']}  |  THIRD ANGLE (MM)  |  build123d {build123d.__version__}"),
+        ("TOL / PROJ", f"{meta['general_tol']}  |  ORTHOGRAPHIC MULTI-VIEW (MM)  |  build123d {build123d.__version__}"),
     )
     title_svg: list[str] = [
-        f'<rect x="{panel_x:.2f}" y="{title_y:.2f}" width="{panel_w:.2f}" height="{title_h:.2f}" '
+        f'<rect x="{panel_x:.2f}" y="{title_y:.2f}" width="{panel_width:.2f}" height="{title_height:.2f}" '
         f'fill="#ffffff" stroke="#0f172a" stroke-width="0.45"/>',
     ]
-    row_h = title_h / len(title_rows)
-    for row_idx, (key, val) in enumerate(title_rows):
-        ry = title_y + row_idx * row_h
-        if row_idx > 0:
+    row_height = title_height / len(title_rows)
+    for row_index, (key, val) in enumerate(title_rows):
+        row_y = title_y + row_index * row_height
+        if row_index > 0:
             title_svg.append(
-                f'<line x1="{panel_x:.2f}" y1="{ry:.2f}" x2="{panel_x + panel_w:.2f}" y2="{ry:.2f}" '
+                f'<line x1="{panel_x:.2f}" y1="{row_y:.2f}" x2="{panel_x + panel_width:.2f}" y2="{row_y:.2f}" '
                 f'stroke="#64748b" stroke-width="0.22"/>'
             )
         title_svg.append(
-            f'<text x="{panel_x + 2.0:.2f}" y="{ry + 3.0:.2f}" '
+            f'<text x="{panel_x + 2.0:.2f}" y="{row_y + 3.0:.2f}" '
             f'font-family="Helvetica, Arial, sans-serif" font-size="1.95" font-weight="bold" fill="#475569">'
             f"{html.escape(key)}</text>"
         )
         title_svg.append(
-            f'<text x="{panel_x + 2.0:.2f}" y="{ry + 6.1:.2f}" '
-            f'font-family="Helvetica, Arial, sans-serif" font-size="2.45" font-weight="bold" fill="#0f172a">'
+            f'<text x="{panel_x + 2.0:.2f}" y="{row_y + 6.1:.2f}" '
+            f'font-family="Helvetica, Arial, sans-serif" font-size="2.3" font-weight="bold" fill="#0f172a">'
             f"{html.escape(val)}</text>"
         )
 
     svg_doc = f"""<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="{sheet_w}mm" height="{sheet_h}mm" viewBox="0 0 {sheet_w} {sheet_h}">
-  <rect x="0" y="0" width="{sheet_w}" height="{sheet_h}" fill="#ffffff"/>
-  <rect x="{margin}" y="{margin}" width="{sheet_w - 2 * margin}" height="{sheet_h - 2 * margin}" fill="none" stroke="#0f172a" stroke-width="0.60"/>
-  <rect x="{margin + 1.2}" y="{margin + 1.2}" width="{sheet_w - 2 * margin - 2.4}" height="{banner_h}" fill="#b91c1c"/>
-  <text x="{sheet_w * 0.5:.2f}" y="{margin + 6.4:.2f}" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="3.1" font-weight="bold" fill="#ffffff">{html.escape(spec.GATE1_HOLD_BANNER)}</text>
+<svg xmlns="{SVG_NAMESPACE}" width="{sheet_width}mm" height="{sheet_height}mm" viewBox="0 0 {sheet_width} {sheet_height}">
+  <rect x="0" y="0" width="{sheet_width}" height="{sheet_height}" fill="#ffffff"/>
+  <rect x="{margin}" y="{margin}" width="{sheet_width - 2 * margin}" height="{sheet_height - 2 * margin}" fill="none" stroke="#0f172a" stroke-width="0.60"/>
+  <rect x="{margin + 1.2}" y="{margin + 1.2}" width="{sheet_width - 2 * margin - 2.4}" height="{banner_height}" fill="#b91c1c"/>
+  <text x="{sheet_width * 0.5:.2f}" y="{margin + 6.4:.2f}" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="3.1" font-weight="bold" fill="#ffffff">{html.escape(spec.GATE1_HOLD_BANNER)}</text>
   {"".join(view_fragments)}
   {"".join(note_lines_svg)}
   {"".join(title_svg)}
 </svg>
 """
     pdf_path.parent.mkdir(parents=True, exist_ok=True)
-    cairosvg.svg2pdf(bytestring=svg_doc.encode("utf-8"), write_to=str(pdf_path))
+    try:
+        cairosvg.svg2pdf(bytestring=svg_doc.encode("utf-8"), write_to=str(pdf_path))
+    except Exception as exc:
+        raise RuntimeError(f"cairosvg failed rendering 2D CNC PDF for {part_number} -> {pdf_path}") from exc
     if not pdf_path.is_file() or pdf_path.stat().st_size == 0:
         raise RuntimeError(f"Generated 2D CNC engineering drawing PDF missing or empty: {pdf_path}")
     return pdf_path
@@ -1294,10 +1358,7 @@ def build_and_export_assembly(
 ) -> dict[str, Any]:
     """Build (or reuse) all 5 parts, verify 0 B-Rep clashes, export STEP/STL/OBJ/2D PDFs & sign-off JSON."""
     parts = prebuilt_parts if prebuilt_parts is not None else build_all_parts()
-    assembled_order = ("OWO-V3-SHL-001", "OWO-V3-BAS-001", "OWO-V3-DIF-001", "OWO-V3-MAG-001")
-    all_order = assembled_order + ("OWO-V3-COUPON-001",)
-
-    assembled_parts = [parts[pn] for pn in assembled_order]
+    assembled_parts = [parts[part_number] for part_number in ASSEMBLED_PART_NUMBERS]
     coupon_info = parts["OWO-V3-COUPON-001"]
     keeper_info = parts["OWO-V3-MAG-001"]
 
@@ -1312,9 +1373,9 @@ def build_and_export_assembly(
 
     exported_files: list[str] = []
 
-    def _record_export(path: pathlib.Path, require_step_solid: bool = False) -> None:
-        if require_step_solid:
-            validate_step_file(path)
+    def _record_export(path: pathlib.Path, expected_step_solids: int | None = None) -> None:
+        if expected_step_solids is not None:
+            validate_step_file(path, expected_solids=expected_step_solids)
         elif not path.is_file() or path.stat().st_size == 0:
             raise RuntimeError(f"Expected exported file missing or empty: {path}")
         exported_files.append(str(path.relative_to(output_dir)))
@@ -1328,13 +1389,13 @@ def build_and_export_assembly(
     assembly_compound = Compound(label="OwO_Terminal_S1_Audio_V3_Assembly", children=assembly_children)
     asm_step = output_dir / "OwO-Terminal-S1-Audio-V3-Assembly.step"
     export_step(assembly_compound, str(asm_step), unit=Unit.MM, timestamp=DETERMINISTIC_STEP_TIMESTAMP)
-    _record_export(asm_step, require_step_solid=True)
+    _record_export(asm_step, expected_step_solids=len(assembled_parts))
 
-    grille_count = int(parts["OWO-V3-SHL-001"]["grille_hole_count"])
+    grille_count = len(spec.generate_rear_grille_hole_centers())
     component_summaries: list[dict[str, Any]] = []
     body_counts: dict[str, int] = {}
 
-    for part_number in all_order:
+    for part_number in ALL_PART_NUMBERS:
         part = parts[part_number]
         shape: Shape = part["shape"]
         part_dir = pcbway_dir / part["folder"]
@@ -1349,24 +1410,24 @@ def build_and_export_assembly(
         labeled_part = shape.moved(Pos(0, 0, 0))
         labeled_part.label = f"{part_number}_{part['name']}"
         export_step(labeled_part, str(step_path), unit=Unit.MM, timestamp=DETERMINISTIC_STEP_TIMESTAMP)
-        _record_export(step_path, require_step_solid=True)
+        _record_export(step_path, expected_step_solids=1)
 
         # Automated 2D CNC engineering drawing PDF.
         pdf_path = part_dir / f"{part_number}.pdf"
         generate_engineering_drawing_pdf(part, metrics, pdf_path, grille_count=grille_count)
         _record_export(pdf_path)
 
-        # MJF / bench prototype STLs.
+        # MJF / bench prototype STLs (0.02 mm linear / 0.25 rad angular: 10x finer than MJF PA12 +/-0.20 mm).
         if part_number in ("OWO-V3-SHL-001", "OWO-V3-COUPON-001"):
             stl_name = f"{part_number}-MJF.stl" if part_number == "OWO-V3-SHL-001" else f"{part_number}.stl"
             stl_path = part_dir / stl_name
-            export_stl(shape, str(stl_path), tolerance=0.005, angular_tolerance=0.1)
+            export_stl(shape, str(stl_path), tolerance=0.02, angular_tolerance=0.25)
             _record_export(stl_path)
 
-        # Millimeter OBJ exports for Blender / downstream rendering bridge.
+        # Millimeter OBJ exports for Blender / downstream rendering bridge (lean 0.03 mm deflection).
         if part_number != "OWO-V3-COUPON-001":
             obj_path = exports_dir / f"{part['name']}.obj"
-            export_obj(shape, str(obj_path), linear_deflection=0.01, angular_deflection=0.15)
+            export_obj(shape, str(obj_path), linear_deflection=0.03, angular_deflection=0.35)
             _record_export(obj_path)
 
         component_summaries.append({
@@ -1406,6 +1467,29 @@ def build_and_export_assembly(
 # ---------------------------------------------------------------------------
 # Offline PCBWay CNC Manufacturing Pack & Verification Report Generator
 # ---------------------------------------------------------------------------
+
+def _validate_mcad_signoff(mcad_signoff: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Validate mcad-signoff.json structure and completeness; return None if absent, else raise on malformed data."""
+    if mcad_signoff is None:
+        return None
+    if not isinstance(mcad_signoff, dict):
+        raise ValueError("mcad_signoff must be a dict or None")
+    required_keys = ("components", "parameter_count", "interference_count", "exported_files")
+    missing_keys = [key for key in required_keys if key not in mcad_signoff]
+    if missing_keys:
+        raise ValueError(f"mcad_signoff missing required keys: {missing_keys}")
+    components = mcad_signoff["components"]
+    if not isinstance(components, list) or not components:
+        raise ValueError("mcad_signoff['components'] must be a non-empty list")
+    by_part = {comp.get("part_number"): comp for comp in components if isinstance(comp, dict)}
+    missing_parts = [part_number for part_number in ALL_PART_NUMBERS if part_number not in by_part]
+    if missing_parts:
+        raise ValueError(f"mcad_signoff['components'] missing required parts: {missing_parts}")
+    for part_number in ALL_PART_NUMBERS:
+        if "mass_g" not in by_part[part_number]:
+            raise ValueError(f"mcad_signoff component '{part_number}' missing 'mass_g'")
+    return mcad_signoff
+
 
 def _build_fab_notes_cnc_text(
     clearances: dict[str, float],
@@ -1650,8 +1734,8 @@ def _build_cost_manifest(
         "silicone_foot_pad_qty_100": 1.45,
         "poron_vhb_dp420_fasteners_qty_100": 1.10,
     }
-    custom_10_25 = round(sum(p["est_unit_usd_qty_10_25"] for p in parts), 2)
-    custom_100 = round(sum(p["est_unit_usd_qty_100"] for p in parts), 2)
+    custom_10_25 = round(sum(part["est_unit_usd_qty_10_25"] for part in parts), 2)
+    custom_100 = round(sum(part["est_unit_usd_qty_100"] for part in parts), 2)
     total_10_25 = round(
         custom_10_25 + cots["silicone_foot_pad_qty_10_25"] + cots["poron_vhb_dp420_fasteners_qty_10_25"], 2
     )
@@ -1687,17 +1771,17 @@ def _build_verification_report_md(
     grille_count: int,
     mcad_signoff: dict[str, Any] | None = None,
 ) -> str:
-    total_mass_g = sum(v for k, v in masses_g.items() if k != "OWO-V3-COUPON-001")
+    total_mass_g = sum(mass for part_number, mass in masses_g.items() if part_number != "OWO-V3-COUPON-001")
     mass_label = "OpenCASCADE build123d B-Rep Measured" if mcad_signoff else "Analytical Estimate"
     pogo_comp = stackups["pogo_axial_compression"]
     dfm_rows = "\n".join(
-        f"| `{c['name']}` | {c['detail']} | {'**PASS**' if c['passed'] else '**FAIL**'} |"
-        for c in dfm["checks"]
+        f"| `{check['name']}` | {check['detail']} | {'**PASS**' if check['passed'] else '**FAIL**'} |"
+        for check in dfm["checks"]
     )
     if mcad_signoff:
         comp_rows = "\n".join(
-            f"  - `{c['part_number']}` (`{c['material']}`): bbox `{c['size_mm'][0]:.2f} × {c['size_mm'][1]:.2f} × {c['size_mm'][2]:.2f} mm`, vol `{c['volume_cm3']:.3f} cm³`, mass **`{c['mass_g']:.2f} g`**"
-            for c in mcad_signoff["components"]
+            f"  - `{comp['part_number']}` (`{comp['material']}`): bbox `{comp['size_mm'][0]:.2f} × {comp['size_mm'][1]:.2f} × {comp['size_mm'][2]:.2f} mm`, vol `{comp['volume_cm3']:.3f} cm³`, mass **`{comp['mass_g']:.2f} g`**"
+            for comp in mcad_signoff["components"]
         )
         phase_b_section = (
             f"- **OpenCASCADE `build123d` B-Rep Verification (`v{mcad_signoff.get('build123d_version', 'unknown')}`):** **COMPLETE (`0` Interferences)**\n"
@@ -1770,29 +1854,27 @@ def _build_verification_report_md(
 {phase_b_section}"""
 
 
-def _masses_from_signoff(mcad_signoff: dict[str, Any] | None) -> dict[str, float]:
-    """Extract per-part B-Rep masses (g) from mcad-signoff.json, falling back to spec estimates."""
-    if mcad_signoff and mcad_signoff.get("components"):
-        return {
-            comp["part_number"]: round(float(comp["mass_g"]), 2)
-            for comp in mcad_signoff["components"]
-        }
-    return spec.estimate_component_masses_g()
-
-
 def generate_offline_manufacturing_pack(
     output_dir: pathlib.Path,
     mcad_signoff: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Generate PCBWay CNC fab notes, per-part drawing notes, cost manifest & verification report."""
+    validated_signoff = _validate_mcad_signoff(mcad_signoff)
     pcbway_dir = output_dir / "pcbway"
     pcbway_dir.mkdir(parents=True, exist_ok=True)
 
     clearances = spec.compute_rear_speaker_clearances()
     stackups = spec.compute_tolerance_stackups()
     dfm = spec.run_3axis_dfm_audit()
-    masses_g = _masses_from_signoff(mcad_signoff)
-    mass_source = "build123d_brep" if mcad_signoff else "analytical_estimate"
+    if validated_signoff is not None:
+        masses_g = {
+            comp["part_number"]: round(float(comp["mass_g"]), 2)
+            for comp in validated_signoff["components"]
+        }
+        mass_source = "build123d_brep"
+    else:
+        masses_g = spec.estimate_component_masses_g()
+        mass_source = "analytical_estimate"
     grille_count = len(spec.generate_rear_grille_hole_centers())
 
     fab_notes_path = pcbway_dir / "FAB-NOTES-CNC.txt"
@@ -1813,7 +1895,7 @@ def generate_offline_manufacturing_pack(
     report_path = output_dir / "mcad-verification-report.md"
     report_path.write_text(
         _build_verification_report_md(
-            clearances, stackups, dfm, masses_g, grille_count, mcad_signoff=mcad_signoff
+            clearances, stackups, dfm, masses_g, grille_count, mcad_signoff=validated_signoff
         ),
         encoding="utf-8",
     )
@@ -1862,14 +1944,17 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.generate_pack:
         signoff_path = args.output_dir / "mcad-signoff.json"
-        existing_signoff = (
-            json.loads(signoff_path.read_text(encoding="utf-8")) if signoff_path.is_file() else None
-        )
-        res = generate_offline_manufacturing_pack(args.output_dir, mcad_signoff=existing_signoff)
+        existing_signoff: dict[str, Any] | None = None
+        if signoff_path.is_file():
+            try:
+                existing_signoff = json.loads(signoff_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise RuntimeError(f"Failed to load MCAD signoff JSON from {signoff_path}: {exc}") from exc
+        result = generate_offline_manufacturing_pack(args.output_dir, mcad_signoff=existing_signoff)
         print(
             f"Generated CNC pack in {args.output_dir}: "
-            f"DFM passed={res['dfm']['all_passed']} ({res['dfm']['check_count']} checks, "
-            f"undercuts={res['dfm']['undercut_count']}, {res['grille_hole_count']} rear grille holes)"
+            f"DFM passed={result['dfm']['all_passed']} ({result['dfm']['check_count']} checks, "
+            f"undercuts={result['dfm']['undercut_count']}, {result['grille_hole_count']} rear grille holes)"
         )
         return 0
     parser.print_help()
