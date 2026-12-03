@@ -1,0 +1,462 @@
+(footprint "MILL_MAX_829_5PIN_RA_POGO_THT"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "Mill-Max 829-22-005-20-001101 5-pin 2.54 mm R/A THT spring pogo header (ADR-0012: Pin #0929, 0.635 mm tail, Ø0.90 mm PTH >= 0.84 mm min / Ø1.65 mm pad, 2x Ø1.50 mm NPTH alignment holes @ (±5.08, -3.76) per p.4, asymmetric -Y plungers to Y=-10.54 mm). Plunger centerline Z_pogo = 10.17 mm (1.27 mm above Z=8.90 mm PCB top; 11.44 mm insulator top).")
+	(property "Reference" "REF**"
+		(at 0 -1.85 0)
+		(layer "F.SilkS")
+		(uuid "1303181c-fa30-41b9-948e-493ea7606ccd")
+		(effects
+			(font
+				(size 0.736 0.736)
+				(thickness 0.064)
+			)
+			(justify bottom)
+		)
+	)
+	(property "Value" "MILL_MAX_829_5PIN_RA_POGO_THT"
+		(at 0 11.35 0)
+		(layer "F.Fab")
+		(uuid "25238217-7fc2-4f7a-8f73-c69a387655e9")
+		(effects
+			(font
+				(size 0.736 0.736)
+				(thickness 0.064)
+			)
+			(justify top)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "fa302dbe-07d2-4835-8bfe-b65d4e76894b")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "744d7516-20fb-49d5-a9db-02f7cafd391f")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -0.7 6.1)
+		(end 0 6.8)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "4805fd12-8627-4c34-8d02-061ace52c547")
+	)
+	(fp_line
+		(start 0 4.6)
+		(end 0 6.8)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "06f41de1-31d0-4a93-8073-a89a5d1df56d")
+	)
+	(fp_line
+		(start 0.7 6.1)
+		(end 0 6.8)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "4580590d-dd90-458e-a52a-86bc7976e7ab")
+	)
+	(fp_circle
+		(center -5.08 -1.45)
+		(end -4.93 -1.45)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.SilkS")
+		(uuid "04effbf2-5c9f-44d4-a5b2-b0a0890dbfbf")
+	)
+	(fp_line
+		(start -6.35 9.14)
+		(end 6.35 9.14)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "Cmts.User")
+		(uuid "7f2ec3bf-8adc-4c77-980f-496ce0ff1446")
+	)
+	(fp_line
+		(start -6.35 9.84)
+		(end 6.35 9.84)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "Cmts.User")
+		(uuid "9355b092-8f9e-476b-aff8-eb845946670b")
+	)
+	(fp_line
+		(start -6.85 -1.2)
+		(end -6.85 10.8)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "2a6379be-5a04-454f-a571-6593b1cf6bfa")
+	)
+	(fp_line
+		(start -6.85 10.8)
+		(end 6.85 10.8)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "308786e9-1424-4019-9678-687a48da3a81")
+	)
+	(fp_line
+		(start 6.85 -1.2)
+		(end -6.85 -1.2)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "81922c25-d0ef-45d9-9af5-baf8b70435e9")
+	)
+	(fp_line
+		(start 6.85 10.8)
+		(end 6.85 -1.2)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "112201f5-99f3-4610-9728-613e2745e955")
+	)
+	(fp_line
+		(start -6.35 3.28)
+		(end -6.35 7.47)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "197d73c8-6d80-4350-b6df-343dbc0decd1")
+	)
+	(fp_line
+		(start -6.35 7.47)
+		(end 6.35 7.47)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "e56f8922-642d-44d8-a786-53c6eda3a14f")
+	)
+	(fp_line
+		(start -5.58 7.47)
+		(end -5.58 10.54)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "15553a8c-df9c-4f66-be97-b8d5489a7a06")
+	)
+	(fp_line
+		(start -5.58 10.54)
+		(end -4.58 10.54)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "7bd1bfc9-f186-419a-bb64-895a4eeac6c2")
+	)
+	(fp_line
+		(start -5.4 -0.32)
+		(end 5.4 -0.32)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "a3365705-2f63-44d0-8592-b807506c2815")
+	)
+	(fp_line
+		(start -5.4 3.28)
+		(end -5.4 -0.32)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "e2427bdb-d994-4de2-a801-ca9c92fe785e")
+	)
+	(fp_line
+		(start -4.58 10.54)
+		(end -4.58 7.47)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "b2679cc1-9d98-470f-8691-6be2cfea022a")
+	)
+	(fp_line
+		(start -3.04 7.47)
+		(end -3.04 10.54)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "de8f0d99-81cc-4b36-82cf-2fca25ddb6de")
+	)
+	(fp_line
+		(start -3.04 10.54)
+		(end -2.04 10.54)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "9feba944-36b2-4470-8dee-da58bc4b4b0c")
+	)
+	(fp_line
+		(start -2.04 10.54)
+		(end -2.04 7.47)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "ab00a0c4-3c5a-4f1a-9071-92515cdad034")
+	)
+	(fp_line
+		(start -0.5 7.47)
+		(end -0.5 10.54)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "411adff8-9859-49d9-b8b5-c3e8a08bad84")
+	)
+	(fp_line
+		(start -0.5 10.54)
+		(end 0.5 10.54)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "b895338c-068a-4c22-bb2e-46d4e266822b")
+	)
+	(fp_line
+		(start 0.5 10.54)
+		(end 0.5 7.47)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "aced5003-7cb8-4d15-80a5-494e7027730e")
+	)
+	(fp_line
+		(start 2.04 7.47)
+		(end 2.04 10.54)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "077d345e-a61e-4f8c-b55f-5bcd4cbb49be")
+	)
+	(fp_line
+		(start 2.04 10.54)
+		(end 3.04 10.54)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "0d33dc16-d0fc-4730-ace6-61254db3a3d1")
+	)
+	(fp_line
+		(start 3.04 10.54)
+		(end 3.04 7.47)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "3991559f-de52-40c3-b352-79b72cae5e56")
+	)
+	(fp_line
+		(start 4.58 7.47)
+		(end 4.58 10.54)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "4bb35919-9f97-42ba-bad2-89b01c2cb998")
+	)
+	(fp_line
+		(start 4.58 10.54)
+		(end 5.58 10.54)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "b8d39b70-6ae8-4cc6-a21c-4b53e2702db5")
+	)
+	(fp_line
+		(start 5.4 -0.32)
+		(end 5.4 3.28)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "503afab0-313b-4b13-9f22-7b5db7bd3d5b")
+	)
+	(fp_line
+		(start 5.58 10.54)
+		(end 5.58 7.47)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "99e9e7ce-dca0-48c9-ae1a-d2cbfb5a63a1")
+	)
+	(fp_line
+		(start 6.35 3.28)
+		(end -6.35 3.28)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "86c8fdb5-6516-4f01-aae8-6f6c3055ba52")
+	)
+	(fp_line
+		(start 6.35 7.47)
+		(end 6.35 3.28)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "c786f33a-8f05-40fe-9118-116102160995")
+	)
+	(fp_text user "PLUNGERS_FACE_-Y"
+		(at 0 5.35 0)
+		(layer "Cmts.User")
+		(uuid "f2ca642e-6ac3-49ab-bb78-71162d70a765")
+		(effects
+			(font
+				(size 0.736 0.736)
+				(thickness 0.064)
+			)
+		)
+	)
+	(pad "" np_thru_hole circle
+		(at -5.08 3.76)
+		(size 1.5 1.5)
+		(drill 1.5)
+		(layers "*.Cu" "*.Mask")
+		(uuid "8c302f80-640c-4bc5-b305-0710753f022c")
+	)
+	(pad "" np_thru_hole circle
+		(at 5.08 3.76)
+		(size 1.5 1.5)
+		(drill 1.5)
+		(layers "*.Cu" "*.Mask")
+		(uuid "1294ad7f-982f-4e69-a89d-eadde5b6dc54")
+	)
+	(pad "1" thru_hole rect
+		(at -5.08 0)
+		(size 1.65 1.65)
+		(drill 0.9)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(solder_mask_margin 0.05)
+		(thermal_bridge_angle 0)
+		(uuid "91e9a174-25e4-4927-847d-2f7338959ca8")
+	)
+	(pad "2" thru_hole circle
+		(at -2.54 0)
+		(size 1.65 1.65)
+		(drill 0.9)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(solder_mask_margin 0.05)
+		(thermal_bridge_angle 0)
+		(uuid "f63124ce-12a8-4ff6-834a-5cbc94572da2")
+	)
+	(pad "3" thru_hole circle
+		(at 0 0)
+		(size 1.65 1.65)
+		(drill 0.9)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(solder_mask_margin 0.05)
+		(thermal_bridge_angle 0)
+		(uuid "14723f35-46ee-421f-ad6f-11ed9d98ddfb")
+	)
+	(pad "4" thru_hole circle
+		(at 2.54 0)
+		(size 1.65 1.65)
+		(drill 0.9)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(solder_mask_margin 0.05)
+		(thermal_bridge_angle 0)
+		(uuid "e3f200ff-28a2-4aaf-89f6-d509393141ec")
+	)
+	(pad "5" thru_hole circle
+		(at 5.08 0)
+		(size 1.65 1.65)
+		(drill 0.9)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(solder_mask_margin 0.05)
+		(thermal_bridge_angle 0)
+		(uuid "b4a0fa4b-c6f3-49a3-861c-4026cca1a399")
+	)
+	(embedded_fonts no)
+	(model "${KIPRJMOD}/../libraries/OwO-Custom-Parts.3dshapes/MILL_MAX_829_5PIN_RA_POGO_THT.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)

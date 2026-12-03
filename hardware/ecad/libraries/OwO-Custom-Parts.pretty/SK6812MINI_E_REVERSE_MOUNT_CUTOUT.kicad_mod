@@ -1,0 +1,287 @@
+(footprint "SK6812MINI_E_REVERSE_MOUNT_CUTOUT"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "Opsco SK6812MINI-E reverse-mount addressable RGB LED per Rev02 p.4 Sec.4 (Top solder-side / back-of-LED view = CW). Pin 1 VDD (TR), Pin 2 DOUT (BR), Pin 3 GND chamfer (BL!), Pin 4 DIN (TL). 3.60x3.20 mm (R0.40) Layer 46 Milling cutout clears 3.30x2.90 mm max square body with 0.30 mm copper-to-milling DRC clearance.")
+	(property "Reference" "REF**"
+		(at 0 -2.55 0)
+		(layer "F.SilkS")
+		(uuid "45f2c566-2437-4a30-97e4-c5d8f1771b57")
+		(effects
+			(font
+				(size 0.736 0.736)
+				(thickness 0.064)
+			)
+			(justify bottom)
+		)
+	)
+	(property "Value" "SK6812MINI_E_REVERSE_MOUNT_CUTOUT"
+		(at 0 2.55 0)
+		(layer "F.Fab")
+		(uuid "71f7da3f-2484-4bb2-adbe-ed8d6c471aca")
+		(effects
+			(font
+				(size 0.736 0.736)
+				(thickness 0.064)
+			)
+			(justify top)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "2911c660-0c79-4405-817f-663642743bfe")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "1a96617b-e93b-40c0-9859-32e0e5977994")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -2.05 1.65)
+		(end -1.65 2.05)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "014afd39-1a07-4530-bf9d-1844f924f322")
+	)
+	(fp_circle
+		(center 3.85 -1.45)
+		(end 4 -1.45)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.SilkS")
+		(uuid "7fff5163-924e-44fc-899e-ef66f8524808")
+	)
+	(fp_line
+		(start -4 -2)
+		(end -4 2)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "abb88d2b-ebdc-48f6-a5b2-4319f1fcd7c2")
+	)
+	(fp_line
+		(start -4 2)
+		(end 4 2)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "323f279c-f32e-4c4b-a816-8d72ba1bb3da")
+	)
+	(fp_line
+		(start 4 -2)
+		(end -4 -2)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "ef1ca1da-c716-4d1d-894e-3faf124bc971")
+	)
+	(fp_line
+		(start 4 2)
+		(end 4 -2)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "e219f056-ccb9-4e15-866c-5ae252e77c1f")
+	)
+	(fp_line
+		(start -3.6 -1.6)
+		(end -3.6 1.6)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "4e8bdb9d-c994-474b-8d71-0e54bcb91593")
+	)
+	(fp_line
+		(start -3.6 1.6)
+		(end 3.6 1.6)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "b2e7d3d9-76d8-4853-bc23-dd7934e714d5")
+	)
+	(fp_line
+		(start 3.6 -1.6)
+		(end -3.6 -1.6)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "c8b069b1-b652-4ca4-b616-a93269634691")
+	)
+	(fp_line
+		(start 3.6 1.6)
+		(end 3.6 -1.6)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "05f33b71-d293-4101-a559-6dd3a98a8532")
+	)
+	(pad "1" smd rect
+		(at 2.8 -0.75)
+		(size 1.4 0.82)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(solder_mask_margin 0.05)
+		(solder_paste_margin 0)
+		(thermal_bridge_angle 0)
+		(uuid "c52a5564-a4af-46a3-8582-8e205ec4f160")
+	)
+	(pad "2" smd rect
+		(at 2.8 0.75)
+		(size 1.4 0.82)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(solder_mask_margin 0.05)
+		(solder_paste_margin 0)
+		(thermal_bridge_angle 0)
+		(uuid "b2a7bb84-f316-4acc-9db2-f1f02229f74c")
+	)
+	(pad "3" smd rect
+		(at -2.8 0.75)
+		(size 1.4 0.82)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(solder_mask_margin 0.05)
+		(solder_paste_margin 0)
+		(thermal_bridge_angle 0)
+		(uuid "9901ea1f-7649-4657-b9a5-0193e102d9fb")
+	)
+	(pad "4" smd rect
+		(at -2.8 -0.75)
+		(size 1.4 0.82)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(solder_mask_margin 0.05)
+		(solder_paste_margin 0)
+		(thermal_bridge_angle 0)
+		(uuid "96ae6217-3d2e-4337-8ba5-3c82f781ed89")
+	)
+	(fp_line
+		(start 1.8 1.2)
+		(end 1.8 -1.2)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "Edge.Cuts")
+		(uuid "a76bbc92-80d9-5201-9d12-a5e21a95c40e")
+	)
+	(fp_line
+		(start 1.4 -1.6)
+		(end -1.4 -1.6)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "Edge.Cuts")
+		(uuid "5882d6b8-3ef7-5634-ae54-5bea3582f6d2")
+	)
+	(fp_line
+		(start -1.4 1.6)
+		(end 1.4 1.6)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "Edge.Cuts")
+		(uuid "d29cd371-608a-5938-99b7-b454a522ebe0")
+	)
+	(fp_line
+		(start -1.8 -1.2)
+		(end -1.8 1.2)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "Edge.Cuts")
+		(uuid "141b398a-1767-5ee2-acc3-f0aac8a83bdb")
+	)
+	(fp_arc
+		(start 1.8 1.2)
+		(mid 1.682843 1.482843)
+		(end 1.4 1.6)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "Edge.Cuts")
+		(uuid "16f414d0-11b8-5844-ad58-845228f2b0b5")
+	)
+	(fp_arc
+		(start -1.4 1.6)
+		(mid -1.682843 1.482843)
+		(end -1.8 1.2)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "Edge.Cuts")
+		(uuid "30f27f64-4c54-59b0-8cf1-aed1bae17af8")
+	)
+	(fp_arc
+		(start -1.8 -1.2)
+		(mid -1.682843 -1.482843)
+		(end -1.4 -1.6)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "Edge.Cuts")
+		(uuid "d5434c70-4292-5f1f-b93f-88af3706d2cd")
+	)
+	(fp_arc
+		(start 1.4 -1.6)
+		(mid 1.682843 -1.482843)
+		(end 1.8 -1.2)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "Edge.Cuts")
+		(uuid "239c2d76-ee8f-59e8-9979-cbd31c6369b0")
+	)
+	(embedded_fonts no)
+	(model "${KIPRJMOD}/../libraries/OwO-Custom-Parts.3dshapes/SK6812MINI_E_REVERSE_MOUNT_CUTOUT.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)

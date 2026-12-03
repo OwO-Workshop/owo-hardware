@@ -1,0 +1,64 @@
+{
+  "jobs": [
+    {
+      "description": "Export PCBWay RS-274X Gerbers (OwO-Pad-Switch-Plate-1p5mm)",
+      "id": "pcbway_gerbers",
+      "settings": {
+        "layers": [
+          "F.Cu",
+          "B.Cu",
+          "F.Mask",
+          "B.Mask",
+          "F.SilkS",
+          "B.SilkS",
+          "Edge.Cuts"
+        ],
+        "subtract_mask_from_silk": true,
+        "use_protel_extensions": true
+      },
+      "type": "pcb_export_gerbers"
+    },
+    {
+      "description": "Export Excellon Drill Files (OwO-Pad-Switch-Plate-1p5mm)",
+      "id": "pcbway_drill",
+      "settings": {
+        "excellon.combine_pth_npth": false,
+        "format": "excellon",
+        "units": "mm"
+      },
+      "type": "pcb_export_drill"
+    },
+    {
+      "description": "Export Vector Assembly Top PDF (OwO-Pad-Switch-Plate-1p5mm)",
+      "id": "pcbway_assembly_top_pdf",
+      "settings": {
+        "layers": [
+          "F.Fab",
+          "F.SilkS",
+          "F.CrtYd",
+          "Edge.Cuts"
+        ],
+        "output_filename": "OwO-Pad-Switch-Plate-1p5mm-Assembly-Top.pdf"
+      },
+      "type": "pcb_export_pdf"
+    }
+  ],
+  "meta": {
+    "version": 1
+  },
+  "outputs": [
+    {
+      "description": "PCBWay KiCad 10 Manufacturing Outputs (OwO-Pad-Switch-Plate-1p5mm)",
+      "id": "pcbway_kicad10",
+      "only": [
+        "pcbway_gerbers",
+        "pcbway_drill",
+        "pcbway_assembly_top_pdf"
+      ],
+      "settings": {
+        "output_path": ".kicad_jobset_stage"
+      },
+      "type": "folder"
+    }
+  ]
+}

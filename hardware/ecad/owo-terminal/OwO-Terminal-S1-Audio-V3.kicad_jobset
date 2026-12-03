@@ -1,0 +1,89 @@
+{
+  "jobs": [
+    {
+      "description": "Export PCBWay RS-274X Gerbers (OwO-Terminal-S1-Audio-V3)",
+      "id": "pcbway_gerbers",
+      "settings": {
+        "layers": [
+          "F.Cu",
+          "In1.Cu",
+          "In2.Cu",
+          "B.Cu",
+          "F.Mask",
+          "B.Mask",
+          "F.SilkS",
+          "B.SilkS",
+          "F.Paste",
+          "B.Paste",
+          "Edge.Cuts"
+        ],
+        "subtract_mask_from_silk": true,
+        "use_protel_extensions": true
+      },
+      "type": "pcb_export_gerbers"
+    },
+    {
+      "description": "Export Excellon Drill Files (OwO-Terminal-S1-Audio-V3)",
+      "id": "pcbway_drill",
+      "settings": {
+        "excellon.combine_pth_npth": false,
+        "format": "excellon",
+        "units": "mm"
+      },
+      "type": "pcb_export_drill"
+    },
+    {
+      "description": "Export Vector Assembly Top PDF (OwO-Terminal-S1-Audio-V3)",
+      "id": "pcbway_assembly_top_pdf",
+      "settings": {
+        "layers": [
+          "F.Fab",
+          "F.SilkS",
+          "F.CrtYd",
+          "Edge.Cuts"
+        ],
+        "output_filename": "OwO-Terminal-S1-Audio-V3-Assembly-Top.pdf"
+      },
+      "type": "pcb_export_pdf"
+    },
+    {
+      "description": "Export Pick-and-Place Position CSV (OwO-Terminal-S1-Audio-V3)",
+      "id": "pcbway_pos_csv",
+      "settings": {
+        "format": "csv",
+        "output_filename": "OwO-Terminal-S1-Audio-V3-kicad-pos.csv",
+        "side": "both",
+        "units": "mm"
+      },
+      "type": "pcb_export_pos"
+    },
+    {
+      "description": "Export Schematic PDF (OwO-Terminal-S1-Audio-V3)",
+      "id": "sch_pdf",
+      "settings": {
+        "output_filename": "OwO-Terminal-S1-Audio-V3-Schematic.pdf"
+      },
+      "type": "sch_export_plot_pdf"
+    }
+  ],
+  "meta": {
+    "version": 1
+  },
+  "outputs": [
+    {
+      "description": "PCBWay KiCad 10 Manufacturing Outputs (OwO-Terminal-S1-Audio-V3)",
+      "id": "pcbway_kicad10",
+      "only": [
+        "pcbway_gerbers",
+        "pcbway_drill",
+        "pcbway_assembly_top_pdf",
+        "pcbway_pos_csv",
+        "sch_pdf"
+      ],
+      "settings": {
+        "output_path": ".kicad_jobset_stage"
+      },
+      "type": "folder"
+    }
+  ]
+}

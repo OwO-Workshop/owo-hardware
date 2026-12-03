@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "OwO-Custom-Parts")(type "KiCad")(uri "${KIPRJMOD}/OwO-Custom-Parts.kicad_sym")(options "")(descr "OwO project-owned custom symbol library"))
+)

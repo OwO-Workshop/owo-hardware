@@ -6,3 +6,7 @@ firmware/build_host/
 firmware/owo-pad/build_host/
 host/helper-macos/.build/
 *.blend1
+*.kicad_prl
+*-backups/
+fp-info-cache
+.kicad_jobset_stage/

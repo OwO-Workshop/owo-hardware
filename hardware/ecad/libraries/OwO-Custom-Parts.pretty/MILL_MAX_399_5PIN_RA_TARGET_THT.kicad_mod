@@ -1,0 +1,278 @@
+(footprint "MILL_MAX_399_5PIN_RA_TARGET_THT"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "Mill-Max 399-10-105-10-008000 5-pin 2.54 mm R/A THT flat gold target strip (ADR-0012: Pin #1940, NOT -009000!, 0.457 mm tail, Ø0.68 mm PTH / Ø1.50 mm pad, asymmetric +Y target face @ Y=+5.588 mm opposite 829's -Y plungers for 1-to-1 R0 mating). Target centerline Z_pogo = 10.17 mm (1.27 mm above Z=8.90 mm PCB top; 11.44 mm insulator top).")
+	(property "Reference" "REF**"
+		(at 0 -6.55 0)
+		(layer "F.SilkS")
+		(uuid "df3ad0b0-b428-4306-a416-e4d75c556927")
+		(effects
+			(font
+				(size 0.736 0.736)
+				(thickness 0.064)
+			)
+			(justify bottom)
+		)
+	)
+	(property "Value" "MILL_MAX_399_5PIN_RA_TARGET_THT"
+		(at 0 1.85 0)
+		(layer "F.Fab")
+		(uuid "98f7c6ae-580c-4732-90fd-3cf91df9cc06")
+		(effects
+			(font
+				(size 0.736 0.736)
+				(thickness 0.064)
+			)
+			(justify top)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "19d2b502-4fd9-4386-8d01-a7d7eb6ad78e")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "a29607e1-2eb2-455c-b510-1661caf4b942")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -0.7 -4.5)
+		(end 0 -5.2)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "a43d04bf-37d6-4181-8cc1-8e0c901b4b20")
+	)
+	(fp_line
+		(start 0 -3.1)
+		(end 0 -5.2)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "577afed0-5c62-4d08-8fd3-b8ccaef14ca1")
+	)
+	(fp_line
+		(start 0.7 -4.5)
+		(end 0 -5.2)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "c94bb7d0-1460-4a13-954b-86daff2eb2fc")
+	)
+	(fp_circle
+		(center -5.08 1.45)
+		(end -4.93 1.45)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.SilkS")
+		(uuid "0c03aea0-a511-4919-b607-f1bf0deae535")
+	)
+	(fp_line
+		(start -6.85 -6.1)
+		(end -6.85 1.1)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "9d854a93-aead-4446-baf5-02fd92b6e55b")
+	)
+	(fp_line
+		(start -6.85 1.1)
+		(end 6.85 1.1)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "bb5594e9-60f1-4b99-b1a4-4153481ae816")
+	)
+	(fp_line
+		(start 6.85 -6.1)
+		(end -6.85 -6.1)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "c6b7eebc-4271-453f-b9ab-eff1e7754e1b")
+	)
+	(fp_line
+		(start 6.85 1.1)
+		(end 6.85 -6.1)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "bb75df28-0772-4079-a7d5-a3269d4e1c0f")
+	)
+	(fp_line
+		(start -6.35 -5.588)
+		(end -6.35 -2.794)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "8ec1c40c-1e4d-40f3-9276-d2558b9af35b")
+	)
+	(fp_line
+		(start -6.35 -2.794)
+		(end 6.35 -2.794)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "79781981-8303-4304-a893-b2c644708708")
+	)
+	(fp_line
+		(start -5.4 -2.794)
+		(end -5.4 0)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "08dc3281-dd55-44b5-afbf-6e42ef10b42b")
+	)
+	(fp_line
+		(start -5.4 0)
+		(end 5.4 0)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "38e55fba-19d7-4dd4-b543-fae83ac226a9")
+	)
+	(fp_line
+		(start 5.4 0)
+		(end 5.4 -2.794)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "6f8a7d20-d1e3-4eca-8b4a-14f05746aab5")
+	)
+	(fp_line
+		(start 6.35 -5.588)
+		(end -6.35 -5.588)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "362bf190-ae97-40f9-a585-72ddee566d81")
+	)
+	(fp_line
+		(start 6.35 -2.794)
+		(end 6.35 -5.588)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "aedce1c3-451a-472b-9116-1a7e77baacf8")
+	)
+	(fp_text user "MATING_TARGET_FACE_+Y"
+		(at 0 -4.2 0)
+		(layer "Cmts.User")
+		(uuid "2aeb7b0a-62a1-47a9-ab51-af429a4b388f")
+		(effects
+			(font
+				(size 0.736 0.736)
+				(thickness 0.064)
+			)
+		)
+	)
+	(pad "1" thru_hole rect
+		(at -5.08 0)
+		(size 1.5 1.5)
+		(drill 0.68)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(solder_mask_margin 0.05)
+		(thermal_bridge_angle 0)
+		(uuid "2a602032-b8a9-4a18-a023-bb841d11e63f")
+	)
+	(pad "2" thru_hole circle
+		(at -2.54 0)
+		(size 1.5 1.5)
+		(drill 0.68)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(solder_mask_margin 0.05)
+		(thermal_bridge_angle 0)
+		(uuid "62998c52-0eca-4520-8490-d2df6f62778f")
+	)
+	(pad "3" thru_hole circle
+		(at 0 0)
+		(size 1.5 1.5)
+		(drill 0.68)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(solder_mask_margin 0.05)
+		(thermal_bridge_angle 0)
+		(uuid "9ae4e7ef-cc75-40bb-b22a-a1190b3eed4e")
+	)
+	(pad "4" thru_hole circle
+		(at 2.54 0)
+		(size 1.5 1.5)
+		(drill 0.68)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(solder_mask_margin 0.05)
+		(thermal_bridge_angle 0)
+		(uuid "7b1834c4-c9e7-4159-8bf3-646c7e347884")
+	)
+	(pad "5" thru_hole circle
+		(at 5.08 0)
+		(size 1.5 1.5)
+		(drill 0.68)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(solder_mask_margin 0.05)
+		(thermal_bridge_angle 0)
+		(uuid "57dfcd29-7160-4cef-906e-e78c08aa3e10")
+	)
+	(embedded_fonts no)
+	(model "${KIPRJMOD}/../libraries/OwO-Custom-Parts.3dshapes/MILL_MAX_399_5PIN_RA_TARGET_THT.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)
