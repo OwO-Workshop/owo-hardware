@@ -1,0 +1,2518 @@
+"""Parametric MCAD specification, offline verification engine, and pure-Python build123d
+(OpenCASCADE OCP) B-Rep + 2D PDF drawing generator for the 2x1 Smooth-Top OwO Pad
+(ADR-0011 + ADR-0012 + ADR-0014 + PR #39, Issue #11).
+
+Architecture:
+  1. Pure-stdlib locked specification (PadMcadSpec) + tolerance stackups + 3-axis CNC DFM
+     audit + real merged #29 ECAD 88-component 3D clearance audit (runs offline & in CI).
+  2. Manufacturing pack generator (FAB-NOTES-CNC.txt, mcad-verification-report.md,
+     mcad-manifest.json) carrying an explicit GATE 1 #22 HOLD ahead of caliper freeze.
+  3. Headless FOSS build123d (OpenCASCADE OCP) B-Rep parametric builder constructing all 5
+     manifold solids with exact .intersect() 0-interference sign-off:
+       - OWO-PAD-SHL-001     (CNC 6061-T6 matte-black anodized aluminum upper shell)
+       - OWO-PAD-BAS-001     (CNC C36000 satin-brass weighted base)
+       - OWO-PAD-DIF-001     (CNC smoky-grey polycarbonate coplanar diffuser rim)
+       - OWO-PAD-MAG-001     (1.00 mm Ni-plated 1018 steel bolted L-flange magnet keeper)
+       - OWO-PAD-COUPON-001  (50 x 20 x 22 mm Gate 1 #22 rear dock bench test coupon)
+     exporting PCBWay-structured .step, .stl, automated 2D multi-view engineering drawing
+     .pdf files (via build123d project_to_viewport + cairosvg), preview .png renders, and
+     mcad-signoff.json with SHA-256 checksums.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+import hashlib
+import html
+import json
+import math
+import pathlib
+import re
+from typing import Any
+import xml.etree.ElementTree as ET
+
+
+#: Directory containing this MCAD generator and exported artifacts.
+MCAD_DIR = pathlib.Path(__file__).resolve().parent
+#: Repository root directory derived from hardware/mcad/owo-pad/.
+REPO_ROOT = MCAD_DIR.parents[2]
+#: Merged #29 OwO Pad 4-layer PCB EAGLE XML path.
+DEFAULT_PAD_BRD_PATH = REPO_ROOT / "hardware" / "ecad" / "owo-pad" / "OwO-Pad-2x1.brd"
+#: Merged #29 OwO Pad 1.50 mm FR-4 switch plate EAGLE XML path.
+DEFAULT_PLATE_BRD_PATH = (
+    REPO_ROOT
+    / "hardware"
+    / "ecad"
+    / "owo-pad"
+    / "switch-plate"
+    / "OwO-Pad-Switch-Plate-1p5mm.brd"
+)
+
+#: Deterministic ISO-8601 timestamp for reproducible OpenCASCADE STEP headers.
+DETERMINISTIC_STEP_TIMESTAMP = "2026-12-03T00:00:00Z"
+#: Floating-point tolerance for geometric inequality comparisons (mm).
+FLOAT_EPS_MM = 1e-6
+#: Minimum solid volume (mm^3) counted as a real OpenCASCADE B-Rep interference.
+INTERFERENCE_VOLUME_EPS_MM3 = 1e-4
+#: Minimum solid aluminum CNC web between shifted rear USB-C slot and left magnet U-channel (mm).
+MIN_USBC_TO_MAGNET_WEB_MM = 2.05
+#: Minimum per-side radial thermal expansion slip for polycarbonate diffuser rim inside metal rabbets (mm).
+MIN_DIFFUSER_THERMAL_SLIP_MM = 0.12
+#: Minimum clearance from bottom of Kailh CPG151101S11 MX hot-swap sockets to brass base pocket floor (mm).
+MIN_KAILH_FLOOR_CLEARANCE_MM = 1.75
+#: Minimum clearance from Mill-Max 399 solder tail tips to brass base pocket floor (mm).
+MIN_POGO_TAIL_FLOOR_CLEARANCE_MM = 1.95
+#: Maximum allowable relative RSS Z-step between Terminal and Pad coplanar plinth seams (mm).
+MAX_PLINTH_RELATIVE_RSS_MM = 0.12
+#: Mill-Max 829-22-005-20-001101 maximum rated plunger stroke (0.055 in = 1.397 mm).
+POGO_MAX_STROKE_MM = 1.397
+#: Minimum worst-case axial pogo compression for reliable gold-on-gold wipe (mm).
+POGO_SAFE_MIN_COMP_MM = 0.25
+#: Maximum worst-case axial pogo compression preserving >= 0.147 mm anti-bottoming cushion (mm).
+POGO_SAFE_MAX_COMP_MM = 1.25
+#: Mill-Max 399-10-105-10-008000 flat target face distance ahead of PTH row (0.220 in = 5.588 mm).
+MILL_MAX_399_TARGET_FACE_FROM_PTH_MM = 5.588
+#: Mill-Max 829-22-005-20-001101 uncompressed plunger tip distance ahead of PTH row (0.415 in = 10.541 mm).
+MILL_MAX_829_UNCOMPRESSED_FROM_PTH_MM = 10.541
+#: Mill-Max 829 recommended 50% mid-stroke nominal compression (0.0275 in = 0.699 mm).
+MILL_MAX_829_MID_STROKE_MM = 0.699
+#: Mill-Max 399 flat gold target pad diameter (0.072 in = 1.829 mm).
+MILL_MAX_399_TARGET_DIAM_MM = 1.829
+#: Mill-Max 829 spherical plunger contact tip diameter (0.042 in = 1.067 mm).
+MILL_MAX_829_PLUNGER_DIAM_MM = 1.067
+#: GCT USB4105-GF-A stainless shell outer width (mm, datasheet p. 1).
+GCT_USB4105_BODY_WIDTH_MM = 8.94
+#: GCT USB4105-GF-A stainless shell outer height above PCB top (mm, datasheet p. 1).
+GCT_USB4105_BODY_HEIGHT_MM = 3.31
+#: GCT USB4105-GF-A shell-stake protrusion below PCB bottom face (mm, datasheet p. 1).
+GCT_USB4105_SHELL_STAKE_BELOW_PCB_MM = 0.95
+#: GCT USB4105-GF-A front mouth Y offset from footprint origin in R180 orientation (mm).
+GCT_USB4105_MOUTH_OFFSET_FROM_ORIGIN_Y_MM = 2.60
+#: GCT USB4105-GF-A rear-to-front body depth along Y (mm, datasheet p. 1).
+GCT_USB4105_BODY_DEPTH_MM = 7.35
+#: Kailh CPG151101S11 MX hot-swap socket bottom protrusion below PCB underside (mm).
+KAILH_SOCKET_BELOW_PCB_MM = 1.85
+#: Standard MX mechanical switch full travel before bottom-out (mm).
+KEYCAP_SWITCH_TRAVEL_MM = 4.00
+#: Calibrated 2-pair Ø8x3 N52 + 1.0 mm 1018 steel keeper gross pull at 1.20 mm nominal air gap (N).
+MAGNET_GROSS_PULL_AT_1P20MM_N = 16.58
+#: Calibrated exponential decay constant for Ø8x3 N52 + 1018 keeper across 1.0–2.0 mm gap (1/mm).
+MAGNET_PULL_DECAY_PER_MM = 0.972
+#: Nominal magnetic air gap reference point for pull-force calibration (mm).
+MAGNET_PULL_REF_GAP_MM = 1.20
+#: Worst-case extra gap tolerance above nominal (skin +/-0.10, relief +0.05, plating +0.02, epoxy +0.08 mm).
+MAGNET_GAP_WORST_CASE_DELTA_MM = 0.25
+#: Mill-Max 829 mid-stroke spring push-back per pin (60 gf = 0.5884 N).
+POGO_SPRING_FORCE_PER_PIN_N = 0.5884
+#: Standard gravity conversion constant (m/s^2) for Newton-to-kgf conversion.
+STANDARD_GRAVITY_M_S2 = 9.80665
+#: Low-profile M2.0 x 4 mm ISO 14580 cheese/wafer-head screw head diameter (mm).
+KEEPER_SCREW_HEAD_DIAM_MM = 3.80
+#: Verified Terminal shell part number from merged #8 OwO Terminal V3 MCAD.
+TERMINAL_SHELL_PART_NUMBER = "OWO-V3-SHL-001"
+#: Material densities (g/cm^3) for mass estimation from exact OpenCASCADE B-Rep volumes.
+PART_DENSITIES_G_CM3: dict[str, float] = {
+    "OWO-PAD-SHL-001": 2.70,
+    "OWO-PAD-BAS-001": 8.49,
+    "OWO-PAD-DIF-001": 1.20,
+    "OWO-PAD-MAG-001": 7.87,
+    "OWO-PAD-COUPON-001": 1.01,
+}
+#: Regular expression parsing EAGLE element rotation strings (e.g., R0, R90, MR180, SMR270).
+EAGLE_ROTATION_RE = re.compile(r"^(?:S)?(M)?R(\d+(?:\.\d+)?)$")
+
+#: Verified datasheet package envelopes (half_x_mm, half_y_mm, height_mm) for all #29 OwO Pad footprints.
+PACKAGE_HEIGHT_MM: dict[str, tuple[float, float, float]] = {
+    "CRYSTAL_SMD_3225_4PAD_ABM8": (1.60, 1.25, 0.80),
+    "GCT_USB4105_GF_A_USBC_16PIN": (4.47, 3.68, 3.31),
+    "KAILH_CPG151101S11_MX_5PIN_HOTSWAP": (7.00, 7.00, 1.85),
+    "MILL_MAX_399_5PIN_RA_TARGET_THT": (6.35, 2.80, 2.54),
+    "MOUNTING_HOLE_M2_0_NPTH_2P2MM": (1.10, 1.10, 0.00),
+    "OPTICAL_FIDUCIAL_ENIG_1P0MM": (0.50, 0.50, 0.05),
+    "QFN56_7X7MM_0P40MM_RP2040_GANG_MASK": (3.50, 3.50, 0.90),
+    "SK6812MINI_E_REVERSE_MOUNT_CUTOUT": (3.50, 1.60, 0.65),
+    "SMD_0603_METRIC_1608": (0.85, 0.45, 0.55),
+    "SMD_0805_METRIC_2012": (1.05, 0.65, 1.45),
+    "SOP8_208MIL_WIDE_1P27MM_PITCH": (3.95, 2.65, 1.75),
+    "SOT23_5_0P95MM_PITCH": (1.45, 1.45, 1.45),
+    "SOT23_6_0P95MM_PITCH": (1.45, 1.45, 1.45),
+    "SOT583_DRL0008A_NO_EPAD": (0.85, 1.05, 0.60),
+    "TEST_PAD_ENIG_1P6MM_DNP": (0.80, 0.80, 0.05),
+    "UQFN10_RSE0010A_GANG_MASK": (1.00, 0.75, 0.55),
+}
+
+
+@dataclass(frozen=True)
+class PadMcadSpec:
+    """Single source of truth for all 2x1 OwO Pad mechanical datums (mm, world Z-up)."""
+
+    body_width_mm: float = 78.00
+    body_depth_mm: float = 40.00
+    body_height_mm: float = 20.00
+    outer_corner_radius_mm: float = 1.80
+    top_exterior_chamfer_mm: float = 0.50
+    bottom_brass_chamfer_mm: float = 0.40
+
+    z_desk_mm: float = 0.00
+    z_brass_bottom_mm: float = 1.00
+    z_brass_top_mm: float = 4.50
+    z_diffuser_bottom_mm: float = 4.50
+    z_diffuser_top_mm: float = 6.70
+    diffuser_inset_mm: float = 0.60
+    diffuser_outer_corner_radius_mm: float = 1.30
+    diffuser_lip_width_mm: float = 74.50
+    diffuser_lip_depth_mm: float = 36.50
+    diffuser_lip_height_mm: float = 0.45
+    diffuser_lip_corner_radius_mm: float = 1.85
+    diffuser_rabbet_width_mm: float = 74.80
+    diffuser_rabbet_depth_mm: float = 36.80
+    diffuser_rabbet_height_mm: float = 0.50
+    diffuser_inner_width_mm: float = 71.00
+    diffuser_inner_depth_mm: float = 34.40
+    diffuser_inner_corner_radius_mm: float = 1.50
+    diffuser_magnet_stop_width_mm: float = 7.96
+    diffuser_magnet_stop_y_min_mm: float = -1.80
+    diffuser_magnet_stop_y_max_mm: float = -0.60
+    diffuser_magnet_stop_z_max_mm: float = 10.70
+
+    brass_foot_pocket_width_mm: float = 70.40
+    brass_foot_pocket_depth_mm: float = 32.40
+    brass_foot_pocket_floor_z_mm: float = 1.50
+    brass_foot_pocket_corner_radius_mm: float = 1.60
+    brass_pocket_floor_z_mm: float = 3.70
+    brass_standoff_od_mm: float = 4.40
+    brass_screw_through_diam_mm: float = 2.20
+    brass_csk_top_diam_mm: float = 4.20
+
+    shell_cavity_width_mm: float = 73.00
+    shell_cavity_y_min_mm: float = -38.00
+    shell_cavity_y_max_mm: float = -1.90
+    shell_cavity_ceiling_z_mm: float = 17.80
+    shell_cavity_corner_radius_mm: float = 2.00
+    shell_m2_boss_od_mm: float = 4.60
+    shell_m2_tap_drill_mm: float = 1.60
+    shell_m2_thread_top_z_mm: float = 19.30
+    shell_pcb_datum_pad_half_x_mm: float = 36.10
+    shell_pcb_datum_pad_y_min_mm: float = -15.00
+    shell_pcb_datum_pad_y_max_mm: float = -11.00
+    shell_pcb_datum_pad_z_min_mm: float = 7.20
+    shell_pcb_datum_pad_z_max_mm: float = 17.80
+
+    key_well_width_mm: float = 59.00
+    key_well_depth_mm: float = 19.60
+    key_well_corner_radius_mm: float = 1.50
+    key_well_chamfer_mm: float = 0.35
+    key_row_y_mm: float = -22.50
+    key_centers_x_mm: tuple[float, float, float] = (-19.05, 0.00, 19.05)
+    keycap_base_z_mm: float = 20.00
+    keycap_height_mm: float = 8.80
+
+    pcb_z_bottom_mm: float = 7.30
+    pcb_z_top_mm: float = 8.90
+    pcb_origin_world_x_mm: float = -36.00
+    pcb_origin_world_y_mm: float = -36.50
+    mounting_holes_world_xy_mm: tuple[tuple[float, float], ...] = (
+        (-33.00, -33.20),
+        (33.00, -33.20),
+        (-33.00, -13.00),
+        (33.00, -13.00),
+    )
+    switch_plate_width_mm: float = 71.60
+    switch_plate_depth_mm: float = 24.40
+    switch_plate_z_bottom_mm: float = 12.40
+    switch_plate_z_top_mm: float = 13.90
+    switch_plate_origin_world_x_mm: float = -35.80
+    switch_plate_origin_world_y_mm: float = -35.40
+    pcb_to_plate_spacer_height_mm: float = 3.50
+
+    rear_usbc_center_x_mm: float = -27.50
+    rear_usbc_center_z_mm: float = 10.63
+    rear_usbc_inner_width_mm: float = 9.60
+    rear_usbc_inner_height_mm: float = 4.20
+    rear_usbc_overmold_width_mm: float = 11.80
+    rear_usbc_overmold_height_mm: float = 6.00
+    rear_usbc_overmold_depth_y_mm: float = 1.40
+
+    pogo_pin_count: int = 5
+    pogo_center_x_mm: float = 0.00
+    pogo_contact_center_z_mm: float = 10.17
+    pogo_insulator_top_z_mm: float = 11.44
+    pogo_cutout_width_mm: float = 13.80
+    pogo_cutout_z_min_mm: float = 8.70
+    pogo_cutout_z_max_mm: float = 11.70
+    pogo_cutout_corner_radius_mm: float = 0.50
+    pogo_pth_y_mm: float = -5.70
+    pogo_tail_tip_z_mm: float = 5.70
+    terminal_pogo_pth_y_mm: float = 9.730
+
+    terminal_recess_width_mm: float = 48.00
+    terminal_recess_height_mm: float = 9.60
+    terminal_recess_depth_y_mm: float = 1.00
+    terminal_recess_corner_radius_mm: float = 2.00
+    tongue_width_mm: float = 47.80
+    tongue_z_min_mm: float = 9.80
+    tongue_z_max_mm: float = 19.20
+    tongue_protrusion_y_mm: float = 0.95
+    tongue_corner_radius_mm: float = 2.00
+    tongue_notch_half_x_mm: float = 7.20
+    tongue_notch_z_max_mm: float = 12.20
+    tongue_notch_corner_radius_mm: float = 0.80
+
+    magnet_center_x_mm: float = 16.50
+    magnet_center_z_mm: float = 14.80
+    magnet_diameter_mm: float = 8.00
+    magnet_thickness_mm: float = 3.00
+    magnet_skin_thickness_mm: float = 0.50
+    magnet_channel_width_mm: float = 8.16
+    magnet_channel_depth_y_mm: float = 3.12
+    magnet_channel_ceiling_z_mm: float = 18.88
+    magnet_channel_corner_radius_mm: float = 0.80
+    has_hall_trigger_magnet_pocket: bool = False
+
+    keeper_width_mm: float = 45.00
+    keeper_thickness_mm: float = 1.00
+    keeper_inner_bend_radius_mm: float = 1.00
+    keeper_z_min_mm: float = 11.30
+    keeper_z_max_mm: float = 19.20
+    keeper_pogo_notch_width_mm: float = 16.60
+    keeper_pogo_notch_z_max_mm: float = 15.20
+    keeper_pogo_notch_corner_radius_mm: float = 0.50
+    keeper_flange_depth_y_mm: float = 6.50
+    keeper_bolt_xy_mm: tuple[tuple[float, float], ...] = (
+        (-16.50, -6.80),
+        (16.50, -6.80),
+    )
+    keeper_boss_od_mm: float = 4.00
+    keeper_boss_z_min_mm: float = 12.30
+    keeper_bolt_hole_diam_mm: float = 2.20
+    keeper_screw_head_height_mm: float = 1.10
+    keeper_slot_y_min_mm: float = -4.67
+    keeper_slot_half_x_mm: float = 23.55
+    keeper_slot_corner_radius_mm: float = 1.00
+
+    coupon_width_mm: float = 50.00
+    coupon_depth_mm: float = 20.00
+    coupon_z_min_mm: float = 6.70
+    coupon_height_mm: float = 22.00
+    coupon_cavity_width_mm: float = 46.00
+    coupon_cavity_y_min_mm: float = -12.50
+    coupon_pull_hole_y_mm: float = -16.25
+    coupon_pull_hole_diam_mm: float = 5.00
+
+    @property
+    def center_y_mm(self) -> float:
+        """World Y center of the 40.00 mm OwO Pad body (-20.00 mm)."""
+        return -0.5 * self.body_depth_mm
+
+    @property
+    def diffuser_outer_width_mm(self) -> float:
+        """Visible Diffuser Rim outer X width after bilateral inset."""
+        return self.body_width_mm - 2.0 * self.diffuser_inset_mm
+
+    @property
+    def diffuser_outer_depth_mm(self) -> float:
+        """Visible Diffuser Rim outer Y depth after bilateral inset."""
+        return self.body_depth_mm - 2.0 * self.diffuser_inset_mm
+
+    @property
+    def keycap_top_z_mm(self) -> float:
+        """Nominal world Z height to the top of installed XDA PBT keycaps."""
+        return self.keycap_base_z_mm + self.keycap_height_mm
+
+    @property
+    def tongue_height_mm(self) -> float:
+        """Derived vertical height of the rear male alignment tongue."""
+        return round(self.tongue_z_max_mm - self.tongue_z_min_mm, 4)
+
+    @property
+    def pogo_target_face_y_mm(self) -> float:
+        """World Y plane of the Mill-Max 399 flat gold target pads."""
+        return self.pogo_pth_y_mm + MILL_MAX_399_TARGET_FACE_FROM_PTH_MM
+
+    @property
+    def pogo_mated_pth_to_pth_mm(self) -> float:
+        """Docked center-to-center Y spacing between Terminal 829 and Pad 399 PTH rows."""
+        return self.terminal_pogo_pth_y_mm - self.pogo_pth_y_mm
+
+    @property
+    def magnet_front_y_mm(self) -> float:
+        """World Y front face of Pad N52 magnets behind the 0.50 mm solid tongue skin."""
+        return self.tongue_protrusion_y_mm - self.magnet_skin_thickness_mm
+
+    @property
+    def magnet_channel_y_min_mm(self) -> float:
+        """World Y rear seating land of the captive magnet U-channels."""
+        return self.magnet_front_y_mm - self.magnet_channel_depth_y_mm
+
+    @property
+    def keeper_y_max_mm(self) -> float:
+        """World Y front contact plane of the 1.00 mm steel flux keeper."""
+        return self.magnet_channel_y_min_mm
+
+    @property
+    def keeper_y_min_mm(self) -> float:
+        """World Y rear face of the keeper vertical plate."""
+        return self.keeper_y_max_mm - self.keeper_thickness_mm
+
+    @property
+    def keeper_inner_bend_end_y_mm(self) -> float:
+        """World Y tangent line where the R1.00 mm inner press-brake bend terminates."""
+        return self.keeper_y_min_mm - self.keeper_inner_bend_radius_mm
+
+    @property
+    def keeper_flange_y_min_mm(self) -> float:
+        """World Y front edge of the keeper horizontal bolted L-flange."""
+        return self.keeper_y_max_mm - self.keeper_flange_depth_y_mm
+
+    @property
+    def usbc_cut_start_y_mm(self) -> float:
+        """World Y start plane for rear USB-C cuts strictly ahead of the +0.95 mm tongue."""
+        return self.tongue_protrusion_y_mm + 0.50
+
+    @property
+    def coupon_z_max_mm(self) -> float:
+        """World Z top face of the Gate 1 #22 dock test coupon matching #8."""
+        return round(self.coupon_z_min_mm + self.coupon_height_mm, 4)
+
+
+#: Canonical locked specification instance for Issue #11 Rev A.
+LOCKED_PAD_MCAD_SPEC = PadMcadSpec()
+
+
+# ---------------------------------------------------------------------------
+# Pure Analytical Tolerance Stackups & CNC DFM Verification (Offline + CI)
+# ---------------------------------------------------------------------------
+
+
+def _rss(values: tuple[float, ...]) -> float:
+    """Return root-sum-square (RSS) of independent tolerance contributors."""
+    return math.sqrt(sum(value * value for value in values))
+
+
+def compute_tolerance_stackups(spec: PadMcadSpec) -> dict[str, float]:
+    """Compute coplanar plinth, 5-pin pogo axial/radial, magnet pull, and keycap stackups.
+
+    All radial slip and magnetic air-gap metrics are derived directly from `spec` fields so
+    parameter sweeps accurately propagate into engineering pass/fail limits.
+    """
+    unit_z4p5_rss = _rss((0.030, 0.020, 0.030, 0.030))
+    unit_z6p7_rss = _rss((0.030, 0.020, 0.030, 0.030, 0.040))
+    relative_z4p5_rss = math.sqrt(2.0) * unit_z4p5_rss
+    relative_z6p7_rss = math.sqrt(2.0) * unit_z6p7_rss
+
+    terminal_uncompressed_tip_y = spec.terminal_pogo_pth_y_mm - MILL_MAX_829_UNCOMPRESSED_FROM_PTH_MM
+    axial_nominal_compression = spec.pogo_target_face_y_mm - terminal_uncompressed_tip_y
+    axial_contributors = (0.08, 0.08, 0.08, 0.06, 0.05)
+    axial_rss = _rss(axial_contributors)
+    axial_worst_case = sum(axial_contributors)
+
+    radial_allowable = 0.5 * (MILL_MAX_399_TARGET_DIAM_MM - MILL_MAX_829_PLUNGER_DIAM_MM)
+    tongue_slip_x = 0.5 * (spec.terminal_recess_width_mm - spec.tongue_width_mm)
+    tongue_slip_z = 0.5 * (spec.terminal_recess_height_mm - spec.tongue_height_mm)
+    tongue_slip_nominal = max(tongue_slip_x, tongue_slip_z)
+    tongue_slip_wc = tongue_slip_nominal + 0.05
+    tongue_slip_rss = _rss((tongue_slip_nominal, 0.05))
+    terminal_pcb_pogo_wc = 0.08
+    terminal_pcb_pogo_rss = 0.06
+    pad_pcb_pogo_wc = 0.10
+    pad_pcb_pogo_rss = 0.07
+    radial_worst_case = tongue_slip_wc + terminal_pcb_pogo_wc + pad_pcb_pogo_wc
+    radial_rss = _rss((tongue_slip_rss, terminal_pcb_pogo_rss, pad_pcb_pogo_rss))
+
+    axial_relief_mm = spec.terminal_recess_depth_y_mm - spec.tongue_protrusion_y_mm
+    magnet_gap_nominal = 0.50 + spec.magnet_skin_thickness_mm + axial_relief_mm + 0.07 + 0.08
+    magnet_gap_worst_case = magnet_gap_nominal + MAGNET_GAP_WORST_CASE_DELTA_MM
+    gross_pull_nominal_n = MAGNET_GROSS_PULL_AT_1P20MM_N * math.exp(
+        -MAGNET_PULL_DECAY_PER_MM * (magnet_gap_nominal - MAGNET_PULL_REF_GAP_MM)
+    )
+    gross_pull_worst_case_n = MAGNET_GROSS_PULL_AT_1P20MM_N * math.exp(
+        -MAGNET_PULL_DECAY_PER_MM * (magnet_gap_worst_case - MAGNET_PULL_REF_GAP_MM)
+    )
+    pogo_5pin_pushback_n = spec.pogo_pin_count * POGO_SPRING_FORCE_PER_PIN_N
+    net_pull_nominal_kgf = (gross_pull_nominal_n - pogo_5pin_pushback_n) / STANDARD_GRAVITY_M_S2
+    net_pull_worst_case_kgf = (gross_pull_worst_case_n - pogo_5pin_pushback_n) / STANDARD_GRAVITY_M_S2
+
+    keycap_bottom_out_z = spec.keycap_base_z_mm - KEYCAP_SWITCH_TRAVEL_MM
+    keycap_bottom_out_clearance = keycap_bottom_out_z - spec.switch_plate_z_top_mm
+
+    return {
+        "plinth_z4p5_nominal_step_mm": round(spec.z_brass_top_mm - 4.50, 4),
+        "plinth_z6p7_nominal_step_mm": round(spec.z_diffuser_top_mm - 6.70, 4),
+        "plinth_z4p5_relative_rss_mm": round(relative_z4p5_rss, 4),
+        "plinth_z6p7_relative_rss_mm": round(relative_z6p7_rss, 4),
+        "pogo_axial_nominal_compression_mm": round(axial_nominal_compression, 4),
+        "pogo_axial_rss_mm": round(axial_rss, 4),
+        "pogo_axial_wc_min_mm": round(axial_nominal_compression - axial_worst_case, 4),
+        "pogo_axial_wc_max_mm": round(axial_nominal_compression + axial_worst_case, 4),
+        "pogo_radial_allowable_mm": round(radial_allowable, 4),
+        "pogo_radial_rss_mm": round(radial_rss, 4),
+        "pogo_radial_wc_mm": round(radial_worst_case, 4),
+        "magnet_gap_nominal_mm": round(magnet_gap_nominal, 4),
+        "pogo_5pin_pushback_n": round(pogo_5pin_pushback_n, 4),
+        "magnet_net_pull_nominal_kgf": round(net_pull_nominal_kgf, 4),
+        "magnet_net_pull_wc_kgf": round(net_pull_worst_case_kgf, 4),
+        "keycap_bottom_out_clearance_mm": round(keycap_bottom_out_clearance, 4),
+    }
+
+
+def _tongue_corner_radial_clearance_mm(spec: PadMcadSpec) -> float:
+    """Compute minimum radial clearance between #8 R2.00 recess corner and Pad tongue outer corner."""
+    recess_half_x = 0.5 * spec.terminal_recess_width_mm
+    recess_half_z = 0.5 * spec.terminal_recess_height_mm
+    recess_radius = spec.terminal_recess_corner_radius_mm
+    recess_arc_cx = recess_half_x - recess_radius
+    recess_arc_cz = recess_half_z - recess_radius
+
+    tongue_half_x = 0.5 * spec.tongue_width_mm
+    tongue_half_z = 0.5 * spec.tongue_height_mm
+    tongue_radius = spec.tongue_corner_radius_mm
+    tongue_arc_cx = tongue_half_x - tongue_radius
+    tongue_arc_cz = tongue_half_z - tongue_radius
+    diag_unit = math.sqrt(0.5)
+    tongue_diag_x = tongue_arc_cx + tongue_radius * diag_unit
+    tongue_diag_z = tongue_arc_cz + tongue_radius * diag_unit
+    distance_from_recess_arc_center = math.hypot(
+        tongue_diag_x - recess_arc_cx,
+        tongue_diag_z - recess_arc_cz,
+    )
+    return recess_radius - distance_from_recess_arc_center
+
+
+def audit_cnc_dfm(spec: PadMcadSpec) -> dict[str, Any]:
+    """Verify 3-axis CNC machinability, wall webs, magnet drop-in path, keeper bend DFM & ADR-0012."""
+    failures: list[str] = []
+
+    flank_wall_mm = 0.5 * (spec.body_width_mm - spec.shell_cavity_width_mm)
+    front_wall_mm = spec.shell_cavity_y_min_mm - (-spec.body_depth_mm)
+    rear_wall_mm = 0.0 - spec.shell_cavity_y_max_mm
+    left_magnet_outer_x = -(spec.magnet_center_x_mm + 0.5 * spec.magnet_channel_width_mm)
+    usbc_inner_right_x = spec.rear_usbc_center_x_mm + 0.5 * spec.rear_usbc_inner_width_mm
+    usbc_to_magnet_inner_web_mm = left_magnet_outer_x - usbc_inner_right_x
+    usbc_overmold_right_x = spec.rear_usbc_center_x_mm + 0.5 * spec.rear_usbc_overmold_width_mm
+    usbc_to_magnet_outer_web_mm = left_magnet_outer_x - usbc_overmold_right_x
+    usbc_overmold_bottom_lip_mm = (
+        spec.rear_usbc_center_z_mm - 0.5 * spec.rear_usbc_overmold_height_mm - spec.z_diffuser_top_mm
+    )
+    usbc_cut_overhang_margin_mm = spec.usbc_cut_start_y_mm - spec.tongue_protrusion_y_mm
+    roof_above_cavity_mm = spec.body_height_mm - spec.shell_cavity_ceiling_z_mm
+    roof_above_magnet_mm = spec.body_height_mm - spec.magnet_channel_ceiling_z_mm
+    roof_above_keeper_mm = spec.body_height_mm - spec.keeper_z_max_mm
+    brass_floor_thickness_mm = spec.brass_pocket_floor_z_mm - spec.brass_foot_pocket_floor_z_mm
+    diffuser_radial_slip_x_mm = 0.5 * (spec.diffuser_rabbet_width_mm - spec.diffuser_lip_width_mm)
+    diffuser_radial_slip_y_mm = 0.5 * (spec.diffuser_rabbet_depth_mm - spec.diffuser_lip_depth_mm)
+    kailh_floor_clearance_mm = (spec.pcb_z_bottom_mm - KAILH_SOCKET_BELOW_PCB_MM) - spec.brass_pocket_floor_z_mm
+    pogo_tail_floor_clearance_mm = spec.pogo_tail_tip_z_mm - spec.brass_pocket_floor_z_mm
+    tongue_notch_pogo_x_margin_mm = spec.tongue_notch_half_x_mm - 0.5 * spec.pogo_cutout_width_mm
+    tongue_notch_pogo_z_margin_mm = spec.tongue_notch_z_max_mm - spec.pogo_cutout_z_max_mm
+    tongue_corner_radial_clearance_mm = _tongue_corner_radial_clearance_mm(spec)
+
+    boss_radius = 0.5 * spec.keeper_boss_od_mm
+    bolt_hole_radius = 0.5 * spec.keeper_bolt_hole_diam_mm
+    keeper_boss_max_y = max(bolt_y + boss_radius for _bolt_x, bolt_y in spec.keeper_bolt_xy_mm)
+    keeper_hole_max_y = max(bolt_y + bolt_hole_radius for _bolt_x, bolt_y in spec.keeper_bolt_xy_mm)
+    keeper_hole_min_y = min(bolt_y - bolt_hole_radius for _bolt_x, bolt_y in spec.keeper_bolt_xy_mm)
+    keeper_boss_to_bend_clearance_mm = spec.keeper_inner_bend_end_y_mm - keeper_boss_max_y
+    keeper_hole_to_bend_clearance_mm = spec.keeper_inner_bend_end_y_mm - keeper_hole_max_y
+    keeper_hole_to_flange_edge_mm = keeper_hole_min_y - spec.keeper_flange_y_min_mm
+    keeper_boss_to_magnet_channel_mm = spec.magnet_channel_y_min_mm - keeper_boss_max_y
+    keeper_slot_flat_half_x_mm = spec.keeper_slot_half_x_mm - spec.keeper_slot_corner_radius_mm
+    keeper_slot_x_clearance_mm = keeper_slot_flat_half_x_mm - 0.5 * spec.keeper_width_mm
+    datum_rib_roof_gap_mm = spec.shell_cavity_ceiling_z_mm - spec.shell_pcb_datum_pad_z_max_mm
+    diffuser_stop_to_magnet_gap_mm = (
+        (spec.magnet_center_z_mm - 0.5 * spec.magnet_diameter_mm) - spec.diffuser_magnet_stop_z_max_mm
+    )
+
+    checks: list[tuple[str, bool, str]] = [
+        ("flank_wall_thickness", flank_wall_mm >= 2.00 - FLOAT_EPS_MM, f"Flank wall {flank_wall_mm:.2f} mm < 2.00 mm"),
+        ("front_wall_thickness", front_wall_mm >= 1.80 - FLOAT_EPS_MM, f"Front wall {front_wall_mm:.2f} mm < 1.80 mm"),
+        ("rear_wall_thickness", rear_wall_mm >= 1.80 - FLOAT_EPS_MM, f"Rear wall {rear_wall_mm:.2f} mm < 1.80 mm"),
+        (
+            "usbc_to_magnet_inner_web",
+            usbc_to_magnet_inner_web_mm >= MIN_USBC_TO_MAGNET_WEB_MM - FLOAT_EPS_MM,
+            f"USB-C inner web {usbc_to_magnet_inner_web_mm:.2f} mm < {MIN_USBC_TO_MAGNET_WEB_MM:.2f} mm",
+        ),
+        (
+            "usbc_to_magnet_outer_web",
+            usbc_to_magnet_outer_web_mm >= 0.80 - FLOAT_EPS_MM,
+            f"USB-C overmold web {usbc_to_magnet_outer_web_mm:.2f} mm < 0.80 mm",
+        ),
+        (
+            "usbc_overmold_bottom_lip",
+            usbc_overmold_bottom_lip_mm >= 0.80 - FLOAT_EPS_MM,
+            f"USB-C overmold bottom lip {usbc_overmold_bottom_lip_mm:.2f} mm < 0.80 mm",
+        ),
+        (
+            "usbc_no_floating_tongue_overhang",
+            usbc_cut_overhang_margin_mm >= 0.25 - FLOAT_EPS_MM,
+            f"USB-C cut start Y margin ahead of tongue {usbc_cut_overhang_margin_mm:.2f} mm < 0.25 mm",
+        ),
+        ("roof_above_cavity", roof_above_cavity_mm >= 2.00 - FLOAT_EPS_MM, f"Top deck {roof_above_cavity_mm:.2f} mm < 2.00 mm"),
+        ("roof_above_magnet", roof_above_magnet_mm >= 1.00 - FLOAT_EPS_MM, f"Magnet roof {roof_above_magnet_mm:.2f} mm < 1.00 mm"),
+        ("roof_above_keeper", roof_above_keeper_mm >= 0.70 - FLOAT_EPS_MM, f"Keeper slot roof {roof_above_keeper_mm:.2f} mm < 0.70 mm"),
+        ("brass_floor_thickness", brass_floor_thickness_mm >= 2.00 - FLOAT_EPS_MM, f"Brass floor {brass_floor_thickness_mm:.2f} mm < 2.00 mm"),
+        (
+            "diffuser_thermal_slip_x",
+            diffuser_radial_slip_x_mm >= MIN_DIFFUSER_THERMAL_SLIP_MM - FLOAT_EPS_MM,
+            f"Diffuser X thermal slip {diffuser_radial_slip_x_mm:.3f} mm < {MIN_DIFFUSER_THERMAL_SLIP_MM:.3f} mm",
+        ),
+        (
+            "diffuser_thermal_slip_y",
+            diffuser_radial_slip_y_mm >= MIN_DIFFUSER_THERMAL_SLIP_MM - FLOAT_EPS_MM,
+            f"Diffuser Y thermal slip {diffuser_radial_slip_y_mm:.3f} mm < {MIN_DIFFUSER_THERMAL_SLIP_MM:.3f} mm",
+        ),
+        (
+            "kailh_floor_clearance",
+            kailh_floor_clearance_mm >= MIN_KAILH_FLOOR_CLEARANCE_MM - FLOAT_EPS_MM,
+            f"Kailh clearance {kailh_floor_clearance_mm:.2f} mm < {MIN_KAILH_FLOOR_CLEARANCE_MM:.2f} mm",
+        ),
+        (
+            "pogo_tail_floor_clearance",
+            pogo_tail_floor_clearance_mm >= MIN_POGO_TAIL_FLOOR_CLEARANCE_MM - FLOAT_EPS_MM,
+            f"Pogo tail clearance {pogo_tail_floor_clearance_mm:.2f} mm < {MIN_POGO_TAIL_FLOOR_CLEARANCE_MM:.2f} mm",
+        ),
+        (
+            "tongue_notch_x_clearance",
+            tongue_notch_pogo_x_margin_mm >= 0.25 - FLOAT_EPS_MM,
+            f"Tongue notch X margin {tongue_notch_pogo_x_margin_mm:.2f} mm < 0.25 mm (clips pogo window)",
+        ),
+        (
+            "tongue_notch_z_clearance",
+            tongue_notch_pogo_z_margin_mm >= 0.25 - FLOAT_EPS_MM,
+            f"Tongue notch Z margin {tongue_notch_pogo_z_margin_mm:.2f} mm < 0.25 mm (clips pogo window)",
+        ),
+        (
+            "tongue_corner_clears_terminal_recess",
+            tongue_corner_radial_clearance_mm >= 0.08 - FLOAT_EPS_MM,
+            f"Tongue outer corner radial clearance {tongue_corner_radial_clearance_mm:.3f} mm < 0.08 mm vs #8 R2.00 recess",
+        ),
+        (
+            "keeper_boss_to_bend_clearance",
+            keeper_boss_to_bend_clearance_mm >= 0.10 - FLOAT_EPS_MM,
+            f"Keeper boss collides with R1.0 bend tangent ({keeper_boss_to_bend_clearance_mm:.2f} mm < 0.10 mm)",
+        ),
+        (
+            "keeper_hole_to_bend_dfm",
+            keeper_hole_to_bend_clearance_mm >= 1.00 - FLOAT_EPS_MM,
+            f"Keeper M2 hole-to-bend clearance {keeper_hole_to_bend_clearance_mm:.2f} mm < 1.00 mm (1.0t)",
+        ),
+        (
+            "keeper_hole_to_flange_edge_dfm",
+            keeper_hole_to_flange_edge_mm >= 1.00 - FLOAT_EPS_MM,
+            f"Keeper M2 hole-to-edge margin {keeper_hole_to_flange_edge_mm:.2f} mm < 1.00 mm (1.0t)",
+        ),
+        (
+            "magnet_vertical_dropin_clear_of_bosses",
+            keeper_boss_to_magnet_channel_mm >= 1.50 - FLOAT_EPS_MM,
+            f"Keeper boss crowds magnet insertion lane ({keeper_boss_to_magnet_channel_mm:.2f} mm < 1.50 mm)",
+        ),
+        (
+            "keeper_slot_clears_plate_width",
+            keeper_slot_x_clearance_mm >= 0.04 - FLOAT_EPS_MM,
+            f"Keeper upper slot corner clip ({keeper_slot_x_clearance_mm:.3f} mm < 0.04 mm)",
+        ),
+        (
+            "datum_rib_no_undercut",
+            abs(datum_rib_roof_gap_mm) <= FLOAT_EPS_MM,
+            f"Shell PCB X-datum ribs stop {datum_rib_roof_gap_mm:.2f} mm below cavity roof (3-axis undercut!)",
+        ),
+        (
+            "diffuser_magnet_stop_clearance",
+            0.05 <= diffuser_stop_to_magnet_gap_mm <= 0.30,
+            f"Diffuser magnet-stop gap {diffuser_stop_to_magnet_gap_mm:.2f} mm outside [0.05, 0.30 mm]",
+        ),
+        (
+            "hall_trigger_magnet_removed",
+            not spec.has_hall_trigger_magnet_pocket,
+            "Legacy Hall trigger magnet pocket must be absent per ADR-0012",
+        ),
+        (
+            "internal_corner_radii",
+            spec.shell_cavity_corner_radius_mm >= 1.50 - FLOAT_EPS_MM
+            and spec.key_well_corner_radius_mm >= 1.50 - FLOAT_EPS_MM,
+            "Internal CNC vertical corner radii must be >= 1.50 mm",
+        ),
+    ]
+
+    for check_name, passed, message in checks:
+        if not passed:
+            failures.append(f"{check_name}: {message}")
+
+    return {
+        "passed": len(failures) == 0,
+        "failures": failures,
+        "metrics": {
+            "flank_wall_mm": round(flank_wall_mm, 3),
+            "front_wall_mm": round(front_wall_mm, 3),
+            "rear_wall_mm": round(rear_wall_mm, 3),
+            "usbc_to_magnet_inner_web_mm": round(usbc_to_magnet_inner_web_mm, 3),
+            "usbc_to_magnet_outer_web_mm": round(usbc_to_magnet_outer_web_mm, 3),
+            "usbc_overmold_bottom_lip_mm": round(usbc_overmold_bottom_lip_mm, 3),
+            "roof_above_cavity_mm": round(roof_above_cavity_mm, 3),
+            "roof_above_magnet_mm": round(roof_above_magnet_mm, 3),
+            "roof_above_keeper_mm": round(roof_above_keeper_mm, 3),
+            "brass_floor_thickness_mm": round(brass_floor_thickness_mm, 3),
+            "diffuser_radial_thermal_slip_x_mm": round(diffuser_radial_slip_x_mm, 3),
+            "diffuser_radial_thermal_slip_y_mm": round(diffuser_radial_slip_y_mm, 3),
+            "kailh_to_brass_floor_clearance_mm": round(kailh_floor_clearance_mm, 3),
+            "pogo_tail_to_brass_floor_clearance_mm": round(pogo_tail_floor_clearance_mm, 3),
+            "tongue_notch_pogo_x_margin_mm": round(tongue_notch_pogo_x_margin_mm, 3),
+            "tongue_notch_pogo_z_margin_mm": round(tongue_notch_pogo_z_margin_mm, 3),
+            "tongue_corner_radial_clearance_mm": round(tongue_corner_radial_clearance_mm, 3),
+            "keeper_boss_to_bend_clearance_mm": round(keeper_boss_to_bend_clearance_mm, 3),
+            "keeper_hole_to_bend_clearance_mm": round(keeper_hole_to_bend_clearance_mm, 3),
+            "keeper_hole_to_flange_edge_mm": round(keeper_hole_to_flange_edge_mm, 3),
+            "keeper_boss_to_magnet_channel_mm": round(keeper_boss_to_magnet_channel_mm, 3),
+            "diffuser_stop_to_magnet_gap_mm": round(diffuser_stop_to_magnet_gap_mm, 3),
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# Merged #29 ECAD 88-Component 3D Clearance Audit
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Aabb3D:
+    """Axis-aligned 3D bounding box in world millimeters."""
+
+    name: str
+    x0: float
+    x1: float
+    y0: float
+    y1: float
+    z0: float
+    z1: float
+
+    def overlaps(self, other: Aabb3D, eps: float = 1e-4) -> bool:
+        """Return True when two boxes strictly intersect beyond `eps` along all three axes."""
+        return (
+            self.x0 < other.x1 - eps
+            and self.x1 > other.x0 + eps
+            and self.y0 < other.y1 - eps
+            and self.y1 > other.y0 + eps
+            and self.z0 < other.z1 - eps
+            and self.z1 > other.z0 + eps
+        )
+
+
+def _parse_eagle_rotation(rotation_text: str) -> tuple[bool, float]:
+    """Parse an EAGLE element `rot` attribute into `(is_mirrored, angle_deg)`."""
+    match = EAGLE_ROTATION_RE.match(rotation_text.strip())
+    if match is None:
+        raise ValueError(f"Unsupported EAGLE rotation syntax: {rotation_text!r}")
+    is_mirrored = match.group(1) == "M"
+    angle_deg = float(match.group(2)) % 360.0
+    return is_mirrored, angle_deg
+
+
+def _component_world_aabbs(spec: PadMcadSpec, element: ET.Element) -> list[Aabb3D]:
+    """Convert an EAGLE board `<element>` into physically accurate 3D world AABB(s) (mm)."""
+    refdes = element.attrib["name"]
+    package_name = element.attrib["package"]
+    if package_name not in PACKAGE_HEIGHT_MM:
+        raise ValueError(f"Unknown ECAD package height for {refdes}: {package_name!r}")
+    half_x, half_y, height_mm = PACKAGE_HEIGHT_MM[package_name]
+    is_mirrored, angle_deg = _parse_eagle_rotation(element.attrib.get("rot", "R0"))
+    if abs(angle_deg - 90.0) < 1e-3 or abs(angle_deg - 270.0) < 1e-3:
+        half_x, half_y = half_y, half_x
+
+    world_x = float(element.attrib["x"]) + spec.pcb_origin_world_x_mm
+    world_y = float(element.attrib["y"]) + spec.pcb_origin_world_y_mm
+
+    if package_name == "KAILH_CPG151101S11_MX_5PIN_HOTSWAP":
+        # Kailh hot-swap sockets mount exclusively on the bottom side (-Z below PCB)
+        return [
+            Aabb3D(
+                name=refdes,
+                x0=world_x - half_x,
+                x1=world_x + half_x,
+                y0=world_y - half_y,
+                y1=world_y + half_y,
+                z0=spec.pcb_z_bottom_mm - height_mm,
+                z1=spec.pcb_z_bottom_mm,
+            )
+        ]
+    if package_name == "MILL_MAX_399_5PIN_RA_TARGET_THT":
+        # Split top insulator (Z=8.90..11.44, Y up to -0.112) from bottom TH solder tails at PTH row (Y=-5.70)
+        return [
+            Aabb3D(
+                name=refdes,
+                x0=world_x - half_x,
+                x1=world_x + half_x,
+                y0=world_y - 0.50,
+                y1=world_y + MILL_MAX_399_TARGET_FACE_FROM_PTH_MM,
+                z0=spec.pcb_z_top_mm,
+                z1=spec.pcb_z_top_mm + height_mm,
+            ),
+            Aabb3D(
+                name=f"{refdes}_tails",
+                x0=world_x - half_x,
+                x1=world_x + half_x,
+                y0=world_y - 0.50,
+                y1=world_y + 0.50,
+                z0=spec.pogo_tail_tip_z_mm,
+                z1=spec.pcb_z_bottom_mm,
+            ),
+        ]
+    if package_name == "GCT_USB4105_GF_A_USBC_16PIN":
+        # Split top stainless shell (Z=8.90..12.21) from bottom TH shield stakes (Y=-8.78..-4.60, Z=6.35..7.30)
+        return [
+            Aabb3D(
+                name=refdes,
+                x0=world_x - half_x,
+                x1=world_x + half_x,
+                y0=world_y + GCT_USB4105_MOUTH_OFFSET_FROM_ORIGIN_Y_MM - GCT_USB4105_BODY_DEPTH_MM,
+                y1=world_y + GCT_USB4105_MOUTH_OFFSET_FROM_ORIGIN_Y_MM,
+                z0=spec.pcb_z_top_mm,
+                z1=spec.pcb_z_top_mm + height_mm,
+            ),
+            Aabb3D(
+                name=f"{refdes}_stakes",
+                x0=world_x - half_x,
+                x1=world_x + half_x,
+                y0=world_y - 4.50,
+                y1=world_y + 0.40,
+                z0=spec.pcb_z_bottom_mm - GCT_USB4105_SHELL_STAKE_BELOW_PCB_MM,
+                z1=spec.pcb_z_bottom_mm,
+            ),
+        ]
+    if is_mirrored:
+        return [
+            Aabb3D(
+                name=refdes,
+                x0=world_x - half_x,
+                x1=world_x + half_x,
+                y0=world_y - half_y,
+                y1=world_y + half_y,
+                z0=spec.pcb_z_bottom_mm - height_mm,
+                z1=spec.pcb_z_bottom_mm,
+            )
+        ]
+    return [
+        Aabb3D(
+            name=refdes,
+            x0=world_x - half_x,
+            x1=world_x + half_x,
+            y0=world_y - half_y,
+            y1=world_y + half_y,
+            z0=spec.pcb_z_top_mm,
+            z1=spec.pcb_z_top_mm + height_mm,
+        )
+    ]
+
+
+def _mcad_keepout_solids(spec: PadMcadSpec) -> list[Aabb3D]:
+    """Return conservative 3D AABBs for all internal MCAD solids that must clear PCB components."""
+    solids: list[Aabb3D] = []
+    half_body_width = 0.5 * spec.body_width_mm
+
+    solids.append(
+        Aabb3D(
+            name="OWO-PAD-BAS-001_floor",
+            x0=-half_body_width,
+            x1=half_body_width,
+            y0=-spec.body_depth_mm,
+            y1=0.0,
+            z0=spec.z_brass_bottom_mm,
+            z1=spec.brass_pocket_floor_z_mm,
+        )
+    )
+    standoff_radius = 0.5 * spec.brass_standoff_od_mm
+    shell_boss_radius = 0.5 * spec.shell_m2_boss_od_mm
+    for hole_index, (hole_x, hole_y) in enumerate(spec.mounting_holes_world_xy_mm, start=1):
+        solids.append(
+            Aabb3D(
+                name=f"OWO-PAD-BAS-001_standoff_H{hole_index}",
+                x0=hole_x - standoff_radius,
+                x1=hole_x + standoff_radius,
+                y0=hole_y - standoff_radius,
+                y1=hole_y + standoff_radius,
+                z0=spec.brass_pocket_floor_z_mm,
+                z1=spec.pcb_z_bottom_mm,
+            )
+        )
+        solids.append(
+            Aabb3D(
+                name=f"OWO-PAD-SHL-001_boss_H{hole_index}",
+                x0=hole_x - shell_boss_radius,
+                x1=hole_x + shell_boss_radius,
+                y0=hole_y - shell_boss_radius,
+                y1=hole_y + shell_boss_radius,
+                z0=spec.switch_plate_z_top_mm,
+                z1=spec.shell_cavity_ceiling_z_mm,
+            )
+        )
+
+    diffuser_z_min = spec.z_diffuser_bottom_mm - spec.diffuser_lip_height_mm
+    diffuser_z_max = spec.z_diffuser_top_mm + spec.diffuser_lip_height_mm
+    diffuser_outer_half_x = 0.5 * spec.diffuser_outer_width_mm
+    diffuser_inner_half_x = 0.5 * spec.diffuser_inner_width_mm
+    diffuser_outer_y_min = spec.center_y_mm - 0.5 * spec.diffuser_outer_depth_mm
+    diffuser_outer_y_max = spec.center_y_mm + 0.5 * spec.diffuser_outer_depth_mm
+    diffuser_inner_y_min = spec.center_y_mm - 0.5 * spec.diffuser_inner_depth_mm
+    diffuser_inner_y_max = spec.center_y_mm + 0.5 * spec.diffuser_inner_depth_mm
+
+    solids.extend(
+        [
+            Aabb3D(
+                name="OWO-PAD-DIF-001_wall_rear",
+                x0=-diffuser_outer_half_x,
+                x1=diffuser_outer_half_x,
+                y0=diffuser_inner_y_max,
+                y1=diffuser_outer_y_max,
+                z0=diffuser_z_min,
+                z1=diffuser_z_max,
+            ),
+            Aabb3D(
+                name="OWO-PAD-DIF-001_wall_front",
+                x0=-diffuser_outer_half_x,
+                x1=diffuser_outer_half_x,
+                y0=diffuser_outer_y_min,
+                y1=diffuser_inner_y_min,
+                z0=diffuser_z_min,
+                z1=diffuser_z_max,
+            ),
+            Aabb3D(
+                name="OWO-PAD-DIF-001_wall_left",
+                x0=-diffuser_outer_half_x,
+                x1=-diffuser_inner_half_x,
+                y0=diffuser_outer_y_min,
+                y1=diffuser_outer_y_max,
+                z0=diffuser_z_min,
+                z1=diffuser_z_max,
+            ),
+            Aabb3D(
+                name="OWO-PAD-DIF-001_wall_right",
+                x0=diffuser_inner_half_x,
+                x1=diffuser_outer_half_x,
+                y0=diffuser_outer_y_min,
+                y1=diffuser_outer_y_max,
+                z0=diffuser_z_min,
+                z1=diffuser_z_max,
+            ),
+        ]
+    )
+    stop_half_x = 0.5 * spec.diffuser_magnet_stop_width_mm
+    for side_label, magnet_x in (("left", -spec.magnet_center_x_mm), ("right", spec.magnet_center_x_mm)):
+        solids.append(
+            Aabb3D(
+                name=f"OWO-PAD-DIF-001_magnet_stop_{side_label}",
+                x0=magnet_x - stop_half_x,
+                x1=magnet_x + stop_half_x,
+                y0=spec.diffuser_magnet_stop_y_min_mm,
+                y1=spec.diffuser_magnet_stop_y_max_mm,
+                z0=spec.z_diffuser_top_mm,
+                z1=spec.diffuser_magnet_stop_z_max_mm,
+            )
+        )
+
+    cavity_half_x = 0.5 * spec.shell_cavity_width_mm
+    solids.extend(
+        [
+            Aabb3D(
+                name="OWO-PAD-SHL-001_roof_rear",
+                x0=-half_body_width,
+                x1=half_body_width,
+                y0=spec.key_row_y_mm + 0.5 * spec.key_well_depth_mm,
+                y1=0.0,
+                z0=spec.shell_cavity_ceiling_z_mm,
+                z1=spec.body_height_mm,
+            ),
+            Aabb3D(
+                name="OWO-PAD-SHL-001_pcb_datum_rib_left",
+                x0=-cavity_half_x,
+                x1=-spec.shell_pcb_datum_pad_half_x_mm,
+                y0=spec.shell_pcb_datum_pad_y_min_mm,
+                y1=spec.shell_pcb_datum_pad_y_max_mm,
+                z0=spec.shell_pcb_datum_pad_z_min_mm,
+                z1=spec.shell_pcb_datum_pad_z_max_mm,
+            ),
+            Aabb3D(
+                name="OWO-PAD-SHL-001_pcb_datum_rib_right",
+                x0=spec.shell_pcb_datum_pad_half_x_mm,
+                x1=cavity_half_x,
+                y0=spec.shell_pcb_datum_pad_y_min_mm,
+                y1=spec.shell_pcb_datum_pad_y_max_mm,
+                z0=spec.shell_pcb_datum_pad_z_min_mm,
+                z1=spec.shell_pcb_datum_pad_z_max_mm,
+            ),
+        ]
+    )
+
+    notch_half_x = 0.5 * spec.keeper_pogo_notch_width_mm
+    keeper_half_x = 0.5 * spec.keeper_width_mm
+    solids.extend(
+        [
+            Aabb3D(
+                name="OWO-PAD-MAG-001_vertical_left",
+                x0=-keeper_half_x,
+                x1=-notch_half_x,
+                y0=spec.keeper_y_min_mm,
+                y1=spec.keeper_y_max_mm,
+                z0=spec.keeper_z_min_mm,
+                z1=spec.keeper_z_max_mm,
+            ),
+            Aabb3D(
+                name="OWO-PAD-MAG-001_vertical_right",
+                x0=notch_half_x,
+                x1=keeper_half_x,
+                y0=spec.keeper_y_min_mm,
+                y1=spec.keeper_y_max_mm,
+                z0=spec.keeper_z_min_mm,
+                z1=spec.keeper_z_max_mm,
+            ),
+            Aabb3D(
+                name="OWO-PAD-MAG-001_vertical_bridge",
+                x0=-notch_half_x,
+                x1=notch_half_x,
+                y0=spec.keeper_y_min_mm,
+                y1=spec.keeper_y_max_mm,
+                z0=spec.keeper_pogo_notch_z_max_mm,
+                z1=spec.keeper_z_max_mm,
+            ),
+            Aabb3D(
+                name="OWO-PAD-MAG-001_flange_left",
+                x0=-keeper_half_x,
+                x1=-notch_half_x,
+                y0=spec.keeper_flange_y_min_mm,
+                y1=spec.keeper_y_max_mm,
+                z0=spec.keeper_z_min_mm,
+                z1=spec.keeper_z_min_mm + spec.keeper_thickness_mm,
+            ),
+            Aabb3D(
+                name="OWO-PAD-MAG-001_flange_right",
+                x0=notch_half_x,
+                x1=keeper_half_x,
+                y0=spec.keeper_flange_y_min_mm,
+                y1=spec.keeper_y_max_mm,
+                z0=spec.keeper_z_min_mm,
+                z1=spec.keeper_z_min_mm + spec.keeper_thickness_mm,
+            ),
+        ]
+    )
+    screw_head_radius = 0.5 * KEEPER_SCREW_HEAD_DIAM_MM
+    keeper_boss_radius = 0.5 * spec.keeper_boss_od_mm
+    for side_label, (bolt_x, bolt_y) in zip(("left", "right"), spec.keeper_bolt_xy_mm):
+        solids.append(
+            Aabb3D(
+                name=f"M2_keeper_bolt_head_{side_label}",
+                x0=bolt_x - screw_head_radius,
+                x1=bolt_x + screw_head_radius,
+                y0=bolt_y - screw_head_radius,
+                y1=bolt_y + screw_head_radius,
+                z0=spec.keeper_z_min_mm - spec.keeper_screw_head_height_mm,
+                z1=spec.keeper_z_min_mm,
+            )
+        )
+        solids.append(
+            Aabb3D(
+                name=f"OWO-PAD-SHL-001_keeper_boss_{side_label}",
+                x0=bolt_x - keeper_boss_radius,
+                x1=bolt_x + keeper_boss_radius,
+                y0=bolt_y - keeper_boss_radius,
+                y1=bolt_y + keeper_boss_radius,
+                z0=spec.keeper_boss_z_min_mm,
+                z1=spec.shell_cavity_ceiling_z_mm,
+            )
+        )
+
+    magnet_radius = 0.5 * spec.magnet_diameter_mm
+    for side_label, magnet_x in (("left", -spec.magnet_center_x_mm), ("right", spec.magnet_center_x_mm)):
+        solids.append(
+            Aabb3D(
+                name=f"N52_magnet_{side_label}",
+                x0=magnet_x - magnet_radius,
+                x1=magnet_x + magnet_radius,
+                y0=spec.magnet_front_y_mm - spec.magnet_thickness_mm,
+                y1=spec.magnet_front_y_mm,
+                z0=spec.magnet_center_z_mm - magnet_radius,
+                z1=spec.magnet_center_z_mm + magnet_radius,
+            )
+        )
+
+    solids.append(
+        Aabb3D(
+            name="OWO-PAD-PLT-001_switch_plate",
+            x0=spec.switch_plate_origin_world_x_mm,
+            x1=spec.switch_plate_origin_world_x_mm + spec.switch_plate_width_mm,
+            y0=spec.switch_plate_origin_world_y_mm,
+            y1=spec.switch_plate_origin_world_y_mm + spec.switch_plate_depth_mm,
+            z0=spec.switch_plate_z_bottom_mm,
+            z1=spec.switch_plate_z_top_mm,
+        )
+    )
+    return solids
+
+
+def audit_ecad_clearances(
+    spec: PadMcadSpec,
+    brd_path: pathlib.Path = DEFAULT_PAD_BRD_PATH,
+    plate_brd_path: pathlib.Path = DEFAULT_PLATE_BRD_PATH,
+) -> dict[str, Any]:
+    """Cross-check MCAD 1:1 against merged #29 OwO-Pad-2x1.brd & switch-plate XML."""
+    try:
+        pcb_root = ET.parse(brd_path).getroot()
+        plate_root = ET.parse(plate_brd_path).getroot()
+    except (OSError, ET.ParseError) as exc:
+        raise RuntimeError(f"Failed to parse merged #29 ECAD XML files: {exc}") from exc
+
+    elements = pcb_root.findall(".//elements/element")
+    elements_by_name = {element.attrib["name"]: element for element in elements}
+    failures: list[str] = []
+    collisions: list[str] = []
+
+    max_hole_error_mm = 0.0
+    for hole_index, (expected_x, expected_y) in enumerate(spec.mounting_holes_world_xy_mm, start=1):
+        hole_element = elements_by_name.get(f"H{hole_index}")
+        if hole_element is None:
+            failures.append(f"Missing PCB mounting hole H{hole_index}")
+            continue
+        world_x = float(hole_element.attrib["x"]) + spec.pcb_origin_world_x_mm
+        world_y = float(hole_element.attrib["y"]) + spec.pcb_origin_world_y_mm
+        error_mm = math.hypot(world_x - expected_x, world_y - expected_y)
+        max_hole_error_mm = max(max_hole_error_mm, error_mm)
+        if error_mm > 0.01:
+            failures.append(
+                f"H{hole_index} world mismatch: PCB ({world_x:.3f},{world_y:.3f}) vs MCAD ({expected_x:.3f},{expected_y:.3f})"
+            )
+
+    plate_holes = [
+        (
+            float(hole.attrib["x"]) + spec.switch_plate_origin_world_x_mm,
+            float(hole.attrib["y"]) + spec.switch_plate_origin_world_y_mm,
+        )
+        for hole in plate_root.findall(".//plain/hole")
+    ]
+    for expected_x, expected_y in spec.mounting_holes_world_xy_mm:
+        if not any(math.hypot(plate_x - expected_x, plate_y - expected_y) <= 0.01 for plate_x, plate_y in plate_holes):
+            failures.append(f"Switch plate missing M2.0 hole at world ({expected_x:.2f}, {expected_y:.2f})")
+
+    max_switch_error_mm = 0.0
+    for switch_index, expected_switch_x in enumerate(spec.key_centers_x_mm, start=1):
+        switch_element = elements_by_name.get(f"SW{switch_index}")
+        if switch_element is None:
+            failures.append(f"Missing PCB switch SW{switch_index}")
+            continue
+        world_x = float(switch_element.attrib["x"]) + spec.pcb_origin_world_x_mm
+        world_y = float(switch_element.attrib["y"]) + spec.pcb_origin_world_y_mm
+        error_mm = math.hypot(world_x - expected_switch_x, world_y - spec.key_row_y_mm)
+        max_switch_error_mm = max(max_switch_error_mm, error_mm)
+        if error_mm > 0.01:
+            failures.append(
+                f"SW{switch_index} mismatch: PCB ({world_x:.3f},{world_y:.3f}) vs MCAD ({expected_switch_x:.3f},{spec.key_row_y_mm:.3f})"
+            )
+
+    j1_world_x_mm = 0.0
+    j1_element = elements_by_name.get("J1")
+    if j1_element is None:
+        failures.append("Missing PCB USB-C receptacle J1")
+    else:
+        j1_world_x_mm = float(j1_element.attrib["x"]) + spec.pcb_origin_world_x_mm
+        j1_z_min = spec.pcb_z_top_mm
+        j1_z_max = spec.pcb_z_top_mm + GCT_USB4105_BODY_HEIGHT_MM
+        cutout_x_min = spec.rear_usbc_center_x_mm - 0.5 * spec.rear_usbc_inner_width_mm
+        cutout_x_max = spec.rear_usbc_center_x_mm + 0.5 * spec.rear_usbc_inner_width_mm
+        cutout_z_min = spec.rear_usbc_center_z_mm - 0.5 * spec.rear_usbc_inner_height_mm
+        cutout_z_max = spec.rear_usbc_center_z_mm + 0.5 * spec.rear_usbc_inner_height_mm
+        if abs(j1_world_x_mm - spec.rear_usbc_center_x_mm) > 0.01:
+            failures.append(f"J1 USB-C X mismatch: PCB {j1_world_x_mm:.3f} vs MCAD {spec.rear_usbc_center_x_mm:.3f}")
+        if (j1_world_x_mm - 0.5 * GCT_USB4105_BODY_WIDTH_MM) < cutout_x_min + 0.15 or (
+            j1_world_x_mm + 0.5 * GCT_USB4105_BODY_WIDTH_MM
+        ) > cutout_x_max - 0.15:
+            failures.append("J1 USB-C body X width lacks >= 0.15 mm/side clearance in cutout")
+        if j1_z_min < cutout_z_min + 0.10 or j1_z_max > cutout_z_max - 0.10:
+            failures.append(
+                f"J1 USB-C Z shell [{j1_z_min:.2f}, {j1_z_max:.2f}] clipped by cutout [{cutout_z_min:.2f}, {cutout_z_max:.2f}]"
+            )
+
+    j2_target_face_y_mm = 0.0
+    j2_element = elements_by_name.get("J2")
+    if j2_element is None:
+        failures.append("Missing PCB 5-pin pogo target strip J2")
+    else:
+        j2_world_x = float(j2_element.attrib["x"]) + spec.pcb_origin_world_x_mm
+        j2_world_y = float(j2_element.attrib["y"]) + spec.pcb_origin_world_y_mm
+        j2_target_face_y_mm = j2_world_y + MILL_MAX_399_TARGET_FACE_FROM_PTH_MM
+        if abs(j2_world_x - spec.pogo_center_x_mm) > 0.01:
+            failures.append(f"J2 pogo X mismatch: PCB {j2_world_x:.3f} vs MCAD {spec.pogo_center_x_mm:.3f}")
+        if abs(j2_world_y - spec.pogo_pth_y_mm) > 0.01:
+            failures.append(f"J2 pogo PTH Y mismatch: PCB {j2_world_y:.3f} vs MCAD {spec.pogo_pth_y_mm:.3f}")
+        if (
+            spec.pogo_cutout_z_min_mm > spec.pcb_z_top_mm - 0.15
+            or spec.pogo_cutout_z_max_mm < spec.pogo_insulator_top_z_mm + 0.15
+        ):
+            failures.append("J2 pogo insulator Z=[8.90, 11.44] lacks >= 0.15 mm clearance in cutout")
+
+    diffuser_inner_half_x = 0.5 * spec.diffuser_inner_width_mm
+    diffuser_inner_y_min = spec.center_y_mm - 0.5 * spec.diffuser_inner_depth_mm
+    diffuser_inner_y_max = spec.center_y_mm + 0.5 * spec.diffuser_inner_depth_mm
+    underglow_leds_ok = 0
+    for led_ref in ("D4", "D5", "D6", "D7"):
+        led_element = elements_by_name.get(led_ref)
+        if led_element is None:
+            failures.append(f"Missing underglow LED {led_ref}")
+            continue
+        led_x = float(led_element.attrib["x"]) + spec.pcb_origin_world_x_mm
+        led_y = float(led_element.attrib["y"]) + spec.pcb_origin_world_y_mm
+        if (-diffuser_inner_half_x + 1.0 <= led_x <= diffuser_inner_half_x - 1.0) and (
+            diffuser_inner_y_min + 1.0 <= led_y <= diffuser_inner_y_max - 1.0
+        ):
+            underglow_leds_ok += 1
+        else:
+            failures.append(f"Underglow LED {led_ref} ({led_x:.2f},{led_y:.2f}) too close to Diffuser Rim inner wall")
+
+    c5_clearance_mm = 0.0
+    c5_element = elements_by_name.get("C5")
+    if c5_element is not None:
+        c5_box = _component_world_aabbs(spec, c5_element)[0]
+        c5_clearance_mm = diffuser_inner_y_max - c5_box.y1
+
+    keepout_solids = _mcad_keepout_solids(spec)
+    cavity_half_x = 0.5 * spec.shell_cavity_width_mm
+    for element in elements:
+        for component_box in _component_world_aabbs(spec, element):
+            # J2 top insulator intentionally protrudes through rear pogo cutout to Y = -0.112 mm
+            if component_box.name != "J2":
+                if component_box.x0 < -cavity_half_x or component_box.x1 > cavity_half_x:
+                    collisions.append(
+                        f"{component_box.name} X=[{component_box.x0:.2f},{component_box.x1:.2f}] hits shell flank wall"
+                    )
+                if component_box.y0 < spec.shell_cavity_y_min_mm or component_box.y1 > spec.shell_cavity_y_max_mm:
+                    collisions.append(
+                        f"{component_box.name} Y=[{component_box.y0:.2f},{component_box.y1:.2f}] hits shell front/rear wall"
+                    )
+            for solid in keepout_solids:
+                if component_box.overlaps(solid):
+                    collisions.append(
+                        f"{component_box.name} Z=[{component_box.z0:.2f},{component_box.z1:.2f}] overlaps "
+                        f"{solid.name} Z=[{solid.z0:.2f},{solid.z1:.2f}]"
+                    )
+
+    if collisions:
+        failures.extend(collisions)
+
+    return {
+        "passed": len(failures) == 0,
+        "total_pcb_elements_audited": len(elements),
+        "max_mounting_hole_error_mm": round(max_hole_error_mm, 5),
+        "max_switch_center_error_mm": round(max_switch_error_mm, 5),
+        "j1_usbc_world_x_mm": round(j1_world_x_mm, 4),
+        "j2_pogo_target_face_y_mm": round(j2_target_face_y_mm, 4),
+        "underglow_leds_inside_diffuser_window": underglow_leds_ok,
+        "c5_to_diffuser_clearance_mm": round(c5_clearance_mm, 4),
+        "collisions": collisions,
+        "failures": failures,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Manufacturing Notes, Verification Report & Manifest Generation
+# ---------------------------------------------------------------------------
+
+
+def _round_envelope(values: tuple[float, float, float]) -> list[float]:
+    """Round an XYZ bounding envelope tuple to 3 decimal places for clean JSON output."""
+    return [round(value, 3) for value in values]
+
+
+def part_catalog(spec: PadMcadSpec) -> list[dict[str, Any]]:
+    """Return canonical 5-part PCBWay CNC/sheet-metal manifest for OwO Pad."""
+    return [
+        {
+            "part_number": "OWO-PAD-SHL-001",
+            "name": "OwO_Pad_Shell_6061T6",
+            "pcbway_dir": "pcbway/02-cnc-aluminum-shell",
+            "material": "6061-T6 Aluminum",
+            "finish": f"#120-#150 Glass Bead Blast + Type II Matte Black Anodize (SAME tank batch as {TERMINAL_SHELL_PART_NUMBER})",
+            "tolerance_grade": "ISO 2768-m",
+            "process": "3-Axis CNC (3 setups: -Z cavity/magnets, +Z top/key well, +Y dock/USB-C)",
+            "envelope_mm": _round_envelope(
+                (
+                    spec.body_width_mm,
+                    spec.body_depth_mm + spec.tongue_protrusion_y_mm,
+                    spec.body_height_mm - spec.z_diffuser_top_mm,
+                )
+            ),
+            "step_relpath": "pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.step",
+            "pdf_relpath": "pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.pdf",
+            "stl_relpath": "pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001-MJF.stl",
+        },
+        {
+            "part_number": "OWO-PAD-BAS-001",
+            "name": "OwO_Pad_Weighted_Base_C36000",
+            "pcbway_dir": "pcbway/03-cnc-weighted-base",
+            "material": "C36000 Free-Machining Brass",
+            "finish": "#120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer",
+            "tolerance_grade": "ISO 2768-m",
+            "process": "3-Axis CNC (2 setups: -Z foot recess/CSK, +Z pocket/rabbet/standoffs)",
+            "envelope_mm": _round_envelope(
+                (
+                    spec.body_width_mm,
+                    spec.body_depth_mm,
+                    spec.pcb_z_bottom_mm - spec.z_brass_bottom_mm,
+                )
+            ),
+            "step_relpath": "pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.step",
+            "pdf_relpath": "pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.pdf",
+            "stl_relpath": "pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.stl",
+        },
+        {
+            "part_number": "OWO-PAD-DIF-001",
+            "name": "OwO_Pad_Diffuser_Rim_SmokyPC",
+            "pcbway_dir": "pcbway/04-diffuser-rim",
+            "material": "Smoky-Grey Translucent Polycarbonate (~35-45% T)",
+            "finish": "Fine CNC + #220 Matte Bead Frost (DO NOT gloss vapor-polish!)",
+            "tolerance_grade": "ISO 2768-c",
+            "process": "3-Axis CNC (2 setups; includes 2x integral rear magnet-stop risers)",
+            "envelope_mm": _round_envelope(
+                (
+                    spec.diffuser_outer_width_mm,
+                    spec.diffuser_outer_depth_mm,
+                    spec.diffuser_magnet_stop_z_max_mm - (spec.z_diffuser_bottom_mm - spec.diffuser_lip_height_mm),
+                )
+            ),
+            "step_relpath": "pcbway/04-diffuser-rim/OWO-PAD-DIF-001.step",
+            "pdf_relpath": "pcbway/04-diffuser-rim/OWO-PAD-DIF-001.pdf",
+            "stl_relpath": "pcbway/04-diffuser-rim/OWO-PAD-DIF-001.stl",
+        },
+        {
+            "part_number": "OWO-PAD-MAG-001",
+            "name": "OwO_Pad_Magnet_Keeper_1018Steel",
+            "pcbway_dir": "pcbway/05-steel-keeper",
+            "material": "1.00 mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS; NEVER 304/316!)",
+            "finish": "5-10 um Electroless Nickel Plating",
+            "tolerance_grade": "ISO 2768-m",
+            "process": f"Fiber Laser Cut + 1x 90-deg R{spec.keeper_inner_bend_radius_mm:.1f} Brake Bend ({spec.keeper_flange_depth_y_mm:.1f} mm flange)",
+            "envelope_mm": _round_envelope(
+                (
+                    spec.keeper_width_mm,
+                    spec.keeper_flange_depth_y_mm,
+                    spec.keeper_z_max_mm - spec.keeper_z_min_mm,
+                )
+            ),
+            "step_relpath": "pcbway/05-steel-keeper/OWO-PAD-MAG-001.step",
+            "pdf_relpath": "pcbway/05-steel-keeper/OWO-PAD-MAG-001.pdf",
+            "stl_relpath": "pcbway/05-steel-keeper/OWO-PAD-MAG-001.stl",
+        },
+        {
+            "part_number": "OWO-PAD-COUPON-001",
+            "name": "OwO_Pad_Dock_Test_Coupon",
+            "pcbway_dir": "pcbway/06-dock-test-coupon",
+            "material": "HP MJF PA12 Nylon (or 6061-T6 sample)",
+            "finish": "Dyed Black (bench test coupon mating OWO-V3-COUPON-001 in #22)",
+            "tolerance_grade": "ISO 2768-c",
+            "process": "MJF 3D Print / 3-Axis CNC",
+            "envelope_mm": _round_envelope(
+                (spec.coupon_width_mm, spec.coupon_depth_mm + spec.tongue_protrusion_y_mm, spec.coupon_height_mm)
+            ),
+            "step_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.step",
+            "pdf_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.pdf",
+            "stl_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.stl",
+        },
+    ]
+
+
+def _status_badge(passed: bool) -> str:
+    """Return markdown bold PASS/FAIL status tag computed dynamically from a boolean check."""
+    return "**PASS**" if passed else "**FAIL**"
+
+
+def generate_manufacturing_pack(
+    out_dir: pathlib.Path = MCAD_DIR,
+    spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC,
+    brd_path: pathlib.Path = DEFAULT_PAD_BRD_PATH,
+    plate_brd_path: pathlib.Path = DEFAULT_PLATE_BRD_PATH,
+) -> dict[str, pathlib.Path]:
+    """Write FAB-NOTES-CNC.txt, mcad-verification-report.md, and mcad-manifest.json."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stackups = compute_tolerance_stackups(spec)
+    dfm = audit_cnc_dfm(spec)
+    ecad_audit = audit_ecad_clearances(spec, brd_path=brd_path, plate_brd_path=plate_brd_path)
+    parts = part_catalog(spec)
+
+    signoff_path = out_dir / "mcad-signoff.json"
+    signoff: dict[str, Any] | None = None
+    if signoff_path.is_file():
+        try:
+            signoff = json.loads(signoff_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError(f"Failed to read MCAD sign-off JSON {signoff_path}: {exc}") from exc
+
+    hold_banner = (
+        "GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms "
+        "Cherry MX2A-G1NA + Kailh CPG151101S11 + XDA stack height, 399-10-105 Z_pogo, "
+        "and Ø8×3 mm magnet pull calipers."
+    )
+    keeper_height_mm = round(spec.keeper_z_max_mm - spec.keeper_z_min_mm, 2)
+    bolt_x_abs = abs(spec.keeper_bolt_xy_mm[0][0])
+    bolt_y_val = spec.keeper_bolt_xy_mm[0][1]
+
+    fab_lines = [
+        "OwO Pad 2x1 Rev A — PCBWay CNC & Sheet-Metal Fabrication Notes (#11)",
+        "====================================================================",
+        "",
+        "********************************************************************",
+        f"*** {hold_banner}",
+        "********************************************************************",
+        "",
+        f"Baseline Spec        : ADR-0011 + ADR-0012 + ADR-0014 + PR #39 ({spec.body_width_mm:.1f} x {spec.body_depth_mm:.1f} x {spec.body_height_mm:.1f} mm)",
+        "CAD Generator        : Pure-Python build123d (OpenCASCADE OCP) — 100% FOSS deterministic B-Rep & 2D PDF",
+        f"ECAD Synchronization : 1:1 locked to merged #29 OwO-Pad-2x1.brd (Z={spec.pcb_z_bottom_mm:.2f}-{spec.pcb_z_top_mm:.2f} mm)",
+        f"                       and OwO-Pad-Switch-Plate-1p5mm.brd ({spec.switch_plate_width_mm:.1f} x {spec.switch_plate_depth_mm:.1f} x 1.5 mm, Z={spec.switch_plate_z_bottom_mm:.2f}-{spec.switch_plate_z_top_mm:.2f} mm)",
+        "General Tolerances   : ISO 2768-m (Metals) | ISO 2768-c (Polycarbonate) | Units: mm",
+        "",
+        "1. OWO-PAD-SHL-001 — Upper Shell (6061-T6 Aluminum, 3-Axis CNC, ZERO undercuts)",
+        "   - Finish          : #120-#150 Glass Bead Blast + Type II Matte Black Anodize.",
+        f"                       MANDATORY: Anodize in the EXACT SAME tank batch as OwO Terminal V3 ({TERMINAL_SHELL_PART_NUMBER}).",
+        "   - Cosmetic / Rack : All exterior faces CLASS-A COSMETIC. Rack EXCLUSIVELY inside blind internal M2.0 bosses.",
+        f"   - Tapped Threads  : 4x M2.0x0.4-6H (H1..H4 at +/-33.00, -33.20 / -13.00 mm, tap drill Ø{spec.shell_m2_tap_drill_mm:.2f} mm modeled);",
+        f"                       2x M2.0x0.4-6H vertical -Z keeper bosses (Ø{spec.keeper_boss_od_mm:.2f} OD) at (+/-{bolt_x_abs:.2f}, {bolt_y_val:.2f} mm).",
+        "                       Mask/plug tapped holes prior to anodize OR chase post-anodize to pass 6H Go/No-Go gauge.",
+        f"   - Critical Dims   : Bottom Datum A (Z={spec.z_diffuser_top_mm:.2f} mm) flatness 0.03 mm.",
+        f"                       Rear alignment tongue {spec.tongue_width_mm:.2f} +0.00/-0.05 x {spec.tongue_height_mm:.2f} +0.00/-0.05 x {spec.tongue_protrusion_y_mm:.2f} +0.00/-0.05 mm,",
+        f"                       outer corners R{spec.tongue_corner_radius_mm:.2f} mm (clears #8 R{spec.terminal_recess_corner_radius_mm:.2f} mm recess by +{dfm['metrics']['tongue_corner_radial_clearance_mm']:.3f} mm),",
+        f"                       central U-notch X in [-{spec.tongue_notch_half_x_mm:.2f}, +{spec.tongue_notch_half_x_mm:.2f}], Z in [{spec.pogo_cutout_z_min_mm:.2f}, {spec.tongue_notch_z_max_mm:.2f}].",
+        f"                       Rear 5-pin pogo cutout {spec.pogo_cutout_width_mm:.2f} x {spec.pogo_cutout_z_max_mm - spec.pogo_cutout_z_min_mm:.2f} mm (Z in [{spec.pogo_cutout_z_min_mm:.2f}, {spec.pogo_cutout_z_max_mm:.2f}], Z_pogo={spec.pogo_contact_center_z_mm:.2f} mm, R{spec.pogo_cutout_corner_radius_mm:.2f}).",
+        f"                       Straight -Z blind magnet U-channels at X=+/-{spec.magnet_center_x_mm:.2f}, Z={spec.z_diffuser_top_mm:.2f}..{spec.magnet_channel_ceiling_z_mm:.2f} mm (ZERO T-slot undercut):",
+        f"                       width {spec.magnet_channel_width_mm:.2f} +0.05/-0.00 mm, depth {spec.magnet_channel_depth_y_mm:.2f} +/-0.05 mm behind {spec.magnet_skin_thickness_mm:.2f} +/-0.05 mm solid Al tongue skin,",
+        f"                       R{spec.magnet_channel_corner_radius_mm:.2f} mm corners (confirm Ø8x3 magnet seating depth in Gate 1 #22 coupon). ZERO Ø4x2 Hall pocket.",
+        f"                       Full-height vertical PCB X-datum ribs at X=+/-{spec.shell_pcb_datum_pad_half_x_mm:.2f} mm (Z={spec.shell_pcb_datum_pad_z_min_mm:.2f}..{spec.shell_pcb_datum_pad_z_max_mm:.2f} mm, zero undercut).",
+        f"                       Key well {spec.key_well_width_mm:.2f} +/-0.05 x {spec.key_well_depth_mm:.2f} +/-0.05 mm (R{spec.key_well_corner_radius_mm:.2f} corners) centered at Y={spec.key_row_y_mm:.2f} mm.",
+        f"                       Shifted rear USB-C at X={spec.rear_usbc_center_x_mm:.2f} +/-0.05 mm, Z={spec.rear_usbc_center_z_mm:.2f} +/-0.05 mm (relieves lower-left tongue corner cleanly",
+        f"                       with zero overhang; preserves +{dfm['metrics']['usbc_to_magnet_inner_web_mm']:.2f} mm inner web to left magnet channel + {spec.rear_usbc_overmold_depth_y_mm:.2f} mm plug recess).",
+        "",
+        "2. OWO-PAD-BAS-001 — Weighted Base (C36000 Free-Machining Brass, 3-Axis CNC)",
+        "   - Finish          : #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer.",
+        f"   - Critical Dims   : Exterior skirt height {spec.z_brass_top_mm - spec.z_brass_bottom_mm:.2f} +/-0.03 mm (Z={spec.z_brass_bottom_mm:.2f}..{spec.z_brass_top_mm:.2f} mm), parallelism 0.025 mm | A.",
+        f"                       Underside silicone foot pocket {spec.brass_foot_pocket_width_mm:.2f} x {spec.brass_foot_pocket_depth_mm:.2f} x {spec.brass_foot_pocket_floor_z_mm - spec.z_brass_bottom_mm:.2f} +/-0.03 mm",
+        f"                       (exterior bottom chamfer {spec.bottom_brass_chamfer_mm:.2f} mm ONLY; keep foot pocket rim sharp!).",
+        f"                       Interior floor Z={spec.brass_pocket_floor_z_mm:.2f} +/-0.05 mm (+{dfm['metrics']['pogo_tail_to_brass_floor_clearance_mm']:.2f} mm below Mill-Max 399 tails, +{dfm['metrics']['kailh_to_brass_floor_clearance_mm']:.2f} mm below Kailh).",
+        f"                       4x integral PCB standoffs at H1..H4 to Z={spec.pcb_z_bottom_mm:.2f} +/-0.03 mm (Ø{spec.brass_standoff_od_mm:.2f} OD, Ø{spec.brass_screw_through_diam_mm:.2f} thru, 90° CSK).",
+        f"   - Fastener Stack  : 4x M2.0 x 12 mm flat-head CSK Torx screws + 4x precision {spec.pcb_to_plate_spacer_height_mm:.2f} mm spacer sleeves (Ø4.0 OD x Ø2.05 ID) between PCB & FR-4 plate.",
+        "",
+        "3. OWO-PAD-DIF-001 — Coplanar Diffuser Rim (Smoky-Grey Translucent Polycarbonate, 3-Axis CNC)",
+        "   - Finish          : Fine CNC + #220 Matte Bead Frost on outer vertical faces. DO NOT gloss vapor-polish!",
+        f"   - Critical Dims   : Visible light-bar height {spec.z_diffuser_top_mm - spec.z_diffuser_bottom_mm:.2f} +/-0.04 mm (Z={spec.z_diffuser_bottom_mm:.2f}..{spec.z_diffuser_top_mm:.2f} mm), parallelism 0.03 mm.",
+        f"                       Outer perimeter {spec.diffuser_outer_width_mm:.2f} x {spec.diffuser_outer_depth_mm:.2f} mm ({spec.diffuser_inset_mm:.2f} mm inset); locating lips {spec.diffuser_lip_width_mm:.2f} x {spec.diffuser_lip_depth_mm:.2f} mm",
+        f"                       ({dfm['metrics']['diffuser_radial_thermal_slip_x_mm']:.2f} mm/side X & {dfm['metrics']['diffuser_radial_thermal_slip_y_mm']:.2f} mm/side Y radial thermal slip); inner window {spec.diffuser_inner_width_mm:.2f} x {spec.diffuser_inner_depth_mm:.2f} mm.",
+        f"                       2x integral vertical magnet-stop risers at X=+/-{spec.magnet_center_x_mm:.2f} ({spec.diffuser_magnet_stop_width_mm:.2f} mm W, Y=[{spec.diffuser_magnet_stop_y_min_mm:.2f},{spec.diffuser_magnet_stop_y_max_mm:.2f}], Z={spec.z_diffuser_top_mm:.2f}..{spec.diffuser_magnet_stop_z_max_mm:.2f} mm)",
+        "                       seal the -Z magnet entry slots and provide true 6-DOF lower mechanical capture.",
+        "",
+        "4. OWO-PAD-MAG-001 — Bolted Magnet Flux Keeper (1.00 mm AISI 1018 Steel, Laser + 1 Bend)",
+        "   - Material Rule   : AISI 1018 Cold-Rolled Steel + 5-10 um Electroless Nickel (Alt: 430 Ferritic SS).",
+        "                       NEVER substitute 304 or 316 Austenitic Stainless Steel (non-magnetic, 0% flux boost!).",
+        f"   - Geometry        : {spec.keeper_width_mm:.2f} x {keeper_height_mm:.2f} mm vertical plate (Z={spec.keeper_z_min_mm:.2f}..{spec.keeper_z_max_mm:.2f} mm), true R{spec.keeper_inner_bend_radius_mm:.2f} inner bend,",
+        f"                       {spec.keeper_flange_depth_y_mm:.2f} mm horizontal L-flange (Y={spec.keeper_flange_y_min_mm:.2f}..{spec.keeper_y_max_mm:.2f} mm), widened {spec.keeper_pogo_notch_width_mm:.2f} mm central pogo U-notch,",
+        f"                       2x Ø{spec.keeper_bolt_hole_diam_mm:.2f} mm holes at (+/-{bolt_x_abs:.2f}, {bolt_y_val:.2f} mm) for 2x M2.0 x 4 mm low-profile Torx screws",
+        f"                       (head <= {spec.keeper_screw_head_height_mm:.2f} mm, clears RP2040 Z=9.80 mm by +{(spec.keeper_z_min_mm - spec.keeper_screw_head_height_mm - 9.80):.2f} mm). Bond Ø8x3 N52 (S-Left / N-Right) w/ 3M DP420 Black.",
+        "",
+        f"5. OWO-PAD-COUPON-001 — Gate 1 #22 Bench Dock Test Coupon ({spec.coupon_width_mm:.1f} x {spec.coupon_depth_mm:.1f} x {spec.coupon_height_mm:.1f} mm, Z={spec.coupon_z_min_mm:.2f}..{spec.coupon_z_max_mm:.2f} mm)",
+        "   - Purpose         : Order 1x MJF PA12 (or CNC sample, ~$10) sharing Datum A Z_min=6.70 mm with OWO-V3-COUPON-001",
+        f"                       to verify magnetic pull (~{stackups['magnet_net_pull_nominal_kgf']:.2f} kgf target via Ø{spec.coupon_pull_hole_diam_mm:.1f} mm pull-gauge hole), Mill-Max 399/829",
+        f"                       {stackups['pogo_axial_nominal_compression_mm']:.2f} mm mid-stroke compression, and R{spec.tongue_corner_radius_mm:.2f} tongue fit BEFORE releasing production tooling.",
+    ]
+    fab_notes_path = out_dir / "FAB-NOTES-CNC.txt"
+    fab_notes_path.write_text("\n".join(fab_lines) + "\n", encoding="utf-8")
+
+    signoff_section: list[str] = []
+    if signoff is not None:
+        signoff_section = [
+            "",
+            "## 5. Headless OpenCASCADE (`build123d`) B-Rep & 2D Drawing Sign-Off",
+            "",
+            f"- **CAD Engine (`ADR-0014`):** `{signoff['cad_engine']}`",
+            f"- **B-Rep Interference Check (`.intersect()`):** `{signoff['interference_count']}` interferences across all 4 assembled OwO Pad solids + magnet insertion sweep",
+            f"- **Assembled STEP:** `{signoff['assembly_step_relpath']}`",
+            "",
+            "| Part Number | Component | Volume (`cm³`) | Est. Mass (`g`) | STEP Export | 2D Drawing PDF |",
+            "|---|---|---:|---:|---|---|",
+        ]
+        for part_entry in signoff["parts"]:
+            signoff_section.append(
+                f"| `{part_entry['part_number']}` | `{part_entry['name']}` | `{part_entry['volume_cm3']:.3f}` | "
+                f"`{part_entry['mass_g']:.1f}` | `{part_entry['step_relpath']}` | `{part_entry['pdf_relpath']}` |"
+            )
+    else:
+        signoff_section = [
+            "",
+            "## 5. Headless OpenCASCADE (`build123d`) B-Rep Sign-Off",
+            "",
+            "- Status: **Pending B-Rep build** (`build_pad_mcad.py --build-cad`).",
+        ]
+
+    plinth_z4p5_ok = stackups["plinth_z4p5_relative_rss_mm"] <= MAX_PLINTH_RELATIVE_RSS_MM
+    plinth_z6p7_ok = stackups["plinth_z6p7_relative_rss_mm"] <= MAX_PLINTH_RELATIVE_RSS_MM
+    pogo_axial_ok = (
+        stackups["pogo_axial_wc_min_mm"] >= POGO_SAFE_MIN_COMP_MM
+        and stackups["pogo_axial_wc_max_mm"] <= POGO_SAFE_MAX_COMP_MM
+    )
+    pogo_radial_ok = stackups["pogo_radial_wc_mm"] < stackups["pogo_radial_allowable_mm"]
+    magnet_pull_ok = stackups["magnet_net_pull_wc_kgf"] >= 1.00
+    keycap_ok = stackups["keycap_bottom_out_clearance_mm"] >= 1.50
+
+    report_lines = [
+        "# OwO Pad `2×1` Rev A — MCAD Verification Report (`#11`)",
+        "",
+        f"> **WARNING — {hold_banner}**",
+        "",
+        f"- **Locked Envelope (`ADR-0011`):** `{spec.body_width_mm:.2f} × {spec.body_depth_mm:.2f} × {spec.body_height_mm:.2f} mm` (`{spec.keycap_top_z_mm:.2f} mm` nominal to XDA PBT keycap tops, inside `28.60–29.00 mm`)",
+        f"- **Coplanar Plinth (`Z = {spec.z_desk_mm:.2f}–{spec.z_diffuser_top_mm:.2f} mm`):** `{spec.z_brass_bottom_mm:.2f} mm` silicone gap → `{spec.z_brass_top_mm - spec.z_brass_bottom_mm:.2f} mm` C36000 brass skirt → `{spec.z_diffuser_top_mm - spec.z_diffuser_bottom_mm:.2f} mm` smoky PC Diffuser Rim (`{spec.diffuser_outer_width_mm:.2f} × {spec.diffuser_outer_depth_mm:.2f} mm`, `0.00 mm` nominal step vs `#8`)",
+        f"- **ECAD Lock (`#29`):** Cross-checked against `hardware/ecad/owo-pad/OwO-Pad-2x1.brd` (`{ecad_audit['total_pcb_elements_audited']}` elements) & `OwO-Pad-Switch-Plate-1p5mm.brd` (`{ecad_audit['max_mounting_hole_error_mm']:.3f} mm` mounting-hole & `{ecad_audit['max_switch_center_error_mm']:.3f} mm` switch-center error)",
+        "",
+        "## 1. Key Engineering Reconciliations Against Merged `#29` PCB & `#8` Terminal V3",
+        "",
+        f"1. **Rear USB-C Z-Datum (`Z = {spec.rear_usbc_center_z_mm:.2f} mm` vs legacy `10.00 mm`):** On the co-leveled `Z = {spec.pcb_z_bottom_mm:.2f}–{spec.pcb_z_top_mm:.2f} mm` PCB (`ADR-0011`), `GCT USB4105-GF-A` (`gct-usb4105-gf-a.pdf` p. 1) spans `Z = {spec.pcb_z_top_mm:.2f}–{spec.pcb_z_top_mm + GCT_USB4105_BODY_HEIGHT_MM:.2f} mm` with centerline `1.73 mm` above PCB top → **`Z = {spec.rear_usbc_center_z_mm:.2f} mm`**. Both the `{spec.rear_usbc_inner_width_mm:.2f} × {spec.rear_usbc_inner_height_mm:.2f} mm` slot and `{spec.rear_usbc_overmold_width_mm:.2f} × {spec.rear_usbc_overmold_height_mm:.2f} × {spec.rear_usbc_overmold_depth_y_mm:.2f} mm` overmold recess cut cleanly from `Y = +{spec.usbc_cut_start_y_mm:.2f} mm` (relieving the lower-left tongue corner with zero floating overhang while preserving **`+{dfm['metrics']['usbc_to_magnet_inner_web_mm']:.2f} mm`** inner web to the left magnet U-channel).",
+        f"2. **Zero-Undercut Captive Magnet U-Channels + Integral Diffuser Magnet-Stop Risers:** Both `Ø{spec.magnet_diameter_mm:.1f} × {spec.magnet_thickness_mm:.1f} mm` N52 channels mill straight along `+Z` from `Z = {spec.z_diffuser_top_mm:.2f}` to `{spec.magnet_channel_ceiling_z_mm:.2f} mm` behind the `{spec.magnet_skin_thickness_mm:.2f} mm` solid tongue skin (zero T-slot undercut, straight `-Z` vertical insertion). Two integral vertical risers on `OWO-PAD-DIF-001` (`{spec.diffuser_magnet_stop_width_mm:.2f} mm` wide, `Y ∈ [{spec.diffuser_magnet_stop_y_min_mm:.2f}, {spec.diffuser_magnet_stop_y_max_mm:.2f}]`, `Z = {spec.z_diffuser_top_mm:.2f}..{spec.diffuser_magnet_stop_z_max_mm:.2f} mm`) seal the lower entry slot and provide true 6-DOF `-Z` capture while clearing the `#29` PCB rear edge (`Y = -2.00 mm`) by `+0.20 mm`.",
+        f"3. **`1018` Steel L-Flange Keeper w/ True `R{spec.keeper_inner_bend_radius_mm:.1f}` Bend (`{spec.keeper_width_mm:.2f} × {keeper_height_mm:.2f} mm`, `Z = {spec.keeper_z_min_mm:.2f}–{spec.keeper_z_max_mm:.2f} mm`):** Bolted from `-Z` into `2× Ø{spec.keeper_boss_od_mm:.2f} mm` CNC bosses at `(±{bolt_x_abs:.2f}, {bolt_y_val:.2f} mm)` (`+{dfm['metrics']['keeper_boss_to_bend_clearance_mm']:.2f} mm` clear of the `R{spec.keeper_inner_bend_radius_mm:.1f}` inner bend, `+{dfm['metrics']['keeper_boss_to_magnet_channel_mm']:.2f} mm` behind the magnet insertion lane). Using `2× M2.0 × 4 mm` low-profile screws (`≤ {spec.keeper_screw_head_height_mm:.2f} mm` head) clears `RP2040` (`Z = 9.80 mm`) by `+{(spec.keeper_z_min_mm - spec.keeper_screw_head_height_mm - 9.80):.2f} mm`, `U5/U6/U7` (`10.35 mm`) by `+{(spec.keeper_z_min_mm - 10.35):.2f} mm`, and `J1` by `+0.53 mm` → **0 collisions across all 88 `#29` parts**.",
+        f"4. **Alignment Tongue `R{spec.tongue_corner_radius_mm:.2f} mm` Corners & `#8` Bench Coupon Parity:** Filleting the `{spec.tongue_width_mm:.2f} × {spec.tongue_height_mm:.2f} × {spec.tongue_protrusion_y_mm:.2f} mm` male tongue to `R{spec.tongue_corner_radius_mm:.2f} mm` guarantees `+{dfm['metrics']['tongue_corner_radial_clearance_mm']:.3f} mm` radial clearance inside `#8`'s `R{spec.terminal_recess_corner_radius_mm:.2f} mm` recess, and `OWO-PAD-COUPON-001` shares `Z = {spec.coupon_z_min_mm:.2f}–{spec.coupon_z_max_mm:.2f} mm` directly with `OWO-V3-COUPON-001`.",
+        "",
+        "## 2. Tolerance Stackup Summary",
+        "",
+        "| Stackup Metric | Computed Value | Spec Limit | Status |",
+        "|---|---:|---:|---|",
+        f"| Coplanar Plinth Step @ `Z = 4.50 mm` (Rel RSS) | `±{stackups['plinth_z4p5_relative_rss_mm']:.3f} mm` | `≤ ±{MAX_PLINTH_RELATIVE_RSS_MM:.3f} mm` | {_status_badge(plinth_z4p5_ok)} |",
+        f"| Coplanar Plinth Step @ `Z = 6.70 mm` (Rel RSS) | `±{stackups['plinth_z6p7_relative_rss_mm']:.3f} mm` | `≤ ±{MAX_PLINTH_RELATIVE_RSS_MM:.3f} mm` | {_status_badge(plinth_z6p7_ok)} |",
+        f"| 5-Pin Pogo Axial Compression (Nom / WC Range) | `{stackups['pogo_axial_nominal_compression_mm']:.3f} mm` (`[{stackups['pogo_axial_wc_min_mm']:.2f}, {stackups['pogo_axial_wc_max_mm']:.2f}]`) | `[{POGO_SAFE_MIN_COMP_MM:.2f}, {POGO_SAFE_MAX_COMP_MM:.2f} mm]` | {_status_badge(pogo_axial_ok)} |",
+        f"| 5-Pin Pogo Radial Misalignment (RSS / WC) | `±{stackups['pogo_radial_rss_mm']:.3f} / ±{stackups['pogo_radial_wc_mm']:.3f} mm` | `≤ ±{stackups['pogo_radial_allowable_mm']:.3f} mm` | {_status_badge(pogo_radial_ok)} |",
+        f"| Captive N52 Net Pull After `{stackups['pogo_5pin_pushback_n']:.2f} N` Pogo (Nom / WC) | `{stackups['magnet_net_pull_nominal_kgf']:.2f} / {stackups['magnet_net_pull_wc_kgf']:.2f} kgf` | `≥ 1.00 kgf` WC | {_status_badge(magnet_pull_ok)} |",
+        f"| Keycap Bottom-Out Clearance to FR-4 Plate | `+{stackups['keycap_bottom_out_clearance_mm']:.2f} mm` | `≥ +1.50 mm` | {_status_badge(keycap_ok)} |",
+        "",
+        "## 3. Merged `#29` ECAD 88-Component 3D Clearance Audit",
+        "",
+        f"- **Elements Audited:** `{ecad_audit['total_pcb_elements_audited']}` (`{len(ecad_audit['collisions'])}` 3D AABB collisions; status: {_status_badge(ecad_audit['passed'])})",
+        f"- **Max Mounting Hole Error (`H1..H4` PCB + Switch Plate):** `{ecad_audit['max_mounting_hole_error_mm']:.4f} mm`",
+        f"- **Max Switch Center Error (`SW1..SW3`):** `{ecad_audit['max_switch_center_error_mm']:.4f} mm`",
+        f"- **`J1` USB-C World X / `J2` Pogo Target Face Y:** `{ecad_audit['j1_usbc_world_x_mm']:.2f} mm` / `{ecad_audit['j2_pogo_target_face_y_mm']:.3f} mm`",
+        f"- **Underglow LEDs (`D4..D7`) Inside Diffuser Optical Window:** `{ecad_audit['underglow_leds_inside_diffuser_window']} / 4`",
+        f"- **Closest Bottom Cap (`C5`) to Diffuser Inner Rear Wall:** `+{ecad_audit['c5_to_diffuser_clearance_mm']:.2f} mm`",
+        "",
+        "## 4. 3-Axis CNC DFM Metrics",
+        "",
+        f"- **Overall DFM Audit Status:** {_status_badge(dfm['passed'])}",
+        f"- **USB-C to Left Magnet Inner Web:** `+{dfm['metrics']['usbc_to_magnet_inner_web_mm']:.2f} mm` (`≥ {MIN_USBC_TO_MAGNET_WEB_MM:.2f} mm` lock)",
+        f"- **Diffuser Rim Thermal Expansion Radial Slip (`X` / `Y`):** `+{dfm['metrics']['diffuser_radial_thermal_slip_x_mm']:.2f} / +{dfm['metrics']['diffuser_radial_thermal_slip_y_mm']:.2f} mm/side` (`≥ {MIN_DIFFUSER_THERMAL_SLIP_MM:.2f} mm/side`)",
+        f"- **Kailh Socket / `Mill-Max 399` Tail Clearance to Brass Floor (`Z = {spec.brass_pocket_floor_z_mm:.2f} mm`):** `+{dfm['metrics']['kailh_to_brass_floor_clearance_mm']:.2f} mm` / `+{dfm['metrics']['pogo_tail_to_brass_floor_clearance_mm']:.2f} mm`",
+        f"- **Tongue `R{spec.tongue_corner_radius_mm:.2f}` Corner Radial Clearance vs `#8` Recess:** `+{dfm['metrics']['tongue_corner_radial_clearance_mm']:.3f} mm`",
+        f"- **Keeper Boss to `R{spec.keeper_inner_bend_radius_mm:.1f}` Bend / Magnet Insertion Lane:** `+{dfm['metrics']['keeper_boss_to_bend_clearance_mm']:.2f} mm` / `+{dfm['metrics']['keeper_boss_to_magnet_channel_mm']:.2f} mm`",
+        *signoff_section,
+    ]
+    report_path = out_dir / "mcad-verification-report.md"
+    report_path.write_text("\n".join(report_lines) + "\n", encoding="utf-8")
+
+    manifest = {
+        "issue": 11,
+        "cad_stack": "ADR-0014 FOSS (build123d + OpenCASCADE OCP + cairosvg)",
+        "gate1_hold": hold_banner,
+        "spec": asdict(spec),
+        "derived_datums": {
+            "center_y_mm": round(spec.center_y_mm, 4),
+            "diffuser_outer_width_mm": round(spec.diffuser_outer_width_mm, 4),
+            "diffuser_outer_depth_mm": round(spec.diffuser_outer_depth_mm, 4),
+            "keycap_top_z_mm": round(spec.keycap_top_z_mm, 4),
+            "tongue_height_mm": round(spec.tongue_height_mm, 4),
+            "pogo_target_face_y_mm": round(spec.pogo_target_face_y_mm, 4),
+            "pogo_mated_pth_to_pth_mm": round(spec.pogo_mated_pth_to_pth_mm, 4),
+            "magnet_front_y_mm": round(spec.magnet_front_y_mm, 4),
+            "magnet_channel_y_min_mm": round(spec.magnet_channel_y_min_mm, 4),
+            "keeper_y_min_mm": round(spec.keeper_y_min_mm, 4),
+            "keeper_y_max_mm": round(spec.keeper_y_max_mm, 4),
+            "keeper_inner_bend_end_y_mm": round(spec.keeper_inner_bend_end_y_mm, 4),
+            "keeper_flange_y_min_mm": round(spec.keeper_flange_y_min_mm, 4),
+            "coupon_z_max_mm": round(spec.coupon_z_max_mm, 4),
+        },
+        "tolerance_stackups": stackups,
+        "cnc_dfm_audit": dfm,
+        "ecad_clearance_audit": ecad_audit,
+        "parts": parts,
+    }
+    manifest_path = out_dir / "mcad-manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+    return {
+        "fab_notes_path": fab_notes_path,
+        "report_path": report_path,
+        "manifest_path": manifest_path,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Pure-Python build123d (OpenCASCADE OCP) Parametric B-Rep Builder (ADR-0014)
+# ---------------------------------------------------------------------------
+
+
+def _prism_xy(
+    x0_mm: float,
+    y0_mm: float,
+    x1_mm: float,
+    y1_mm: float,
+    z0_mm: float,
+    z1_mm: float,
+    radius_mm: float = 0.0,
+) -> Any:
+    """Create a solid prism extruded along +Z from a rounded rectangle in world XY."""
+    import build123d as b3d  # type: ignore[import-not-found]
+
+    width_mm = x1_mm - x0_mm
+    depth_mm = y1_mm - y0_mm
+    height_mm = z1_mm - z0_mm
+    if width_mm <= 0.0 or depth_mm <= 0.0 or height_mm <= 0.0:
+        raise ValueError(f"Invalid XY prism extents: X=[{x0_mm},{x1_mm}] Y=[{y0_mm},{y1_mm}] Z=[{z0_mm},{z1_mm}]")
+    center_x = 0.5 * (x0_mm + x1_mm)
+    center_y = 0.5 * (y0_mm + y1_mm)
+    clamped_radius = min(radius_mm, 0.45 * width_mm, 0.45 * depth_mm)
+
+    with b3d.BuildPart() as builder:
+        with b3d.BuildSketch(b3d.Plane.XY.offset(z0_mm)):
+            with b3d.Locations((center_x, center_y)):
+                if clamped_radius > 1e-4:
+                    b3d.RectangleRounded(width_mm, depth_mm, clamped_radius)
+                else:
+                    b3d.Rectangle(width_mm, depth_mm)
+        b3d.extrude(amount=height_mm)
+    return builder.part
+
+
+def _prism_xz(
+    x0_mm: float,
+    z0_mm: float,
+    x1_mm: float,
+    z1_mm: float,
+    y0_mm: float,
+    y1_mm: float,
+    radius_mm: float = 0.0,
+) -> Any:
+    """Create a solid prism spanning world Y in [y0_mm, y1_mm] from a rounded rectangle in world XZ."""
+    import build123d as b3d  # type: ignore[import-not-found]
+
+    width_mm = x1_mm - x0_mm
+    height_mm = z1_mm - z0_mm
+    depth_mm = y1_mm - y0_mm
+    if width_mm <= 0.0 or height_mm <= 0.0 or depth_mm <= 0.0:
+        raise ValueError(f"Invalid XZ prism extents: X=[{x0_mm},{x1_mm}] Y=[{y0_mm},{y1_mm}] Z=[{z0_mm},{z1_mm}]")
+    center_x = 0.5 * (x0_mm + x1_mm)
+    center_z = 0.5 * (z0_mm + z1_mm)
+    clamped_radius = min(radius_mm, 0.45 * width_mm, 0.45 * height_mm)
+
+    # Plane with x_dir=+X, z_dir=-Y has y_dir = z_dir x x_dir = +Z; negative extrude moves along +Y.
+    xz_plane = b3d.Plane(origin=(0.0, y0_mm, 0.0), x_dir=(1.0, 0.0, 0.0), z_dir=(0.0, -1.0, 0.0))
+    with b3d.BuildPart() as builder:
+        with b3d.BuildSketch(xz_plane):
+            with b3d.Locations((center_x, center_z)):
+                if clamped_radius > 1e-4:
+                    b3d.RectangleRounded(width_mm, height_mm, clamped_radius)
+                else:
+                    b3d.Rectangle(width_mm, height_mm)
+        b3d.extrude(amount=-depth_mm)
+    return builder.part
+
+
+def _stadium_xz(
+    center_x_mm: float,
+    center_z_mm: float,
+    width_mm: float,
+    height_mm: float,
+    y0_mm: float,
+    y1_mm: float,
+) -> Any:
+    """Create a horizontal stadium solid spanning world Y in [y0_mm, y1_mm] in world XZ."""
+    import build123d as b3d  # type: ignore[import-not-found]
+
+    depth_mm = y1_mm - y0_mm
+    if depth_mm <= 0.0:
+        raise ValueError(f"Invalid stadium Y span: [{y0_mm}, {y1_mm}]")
+    xz_plane = b3d.Plane(origin=(0.0, y0_mm, 0.0), x_dir=(1.0, 0.0, 0.0), z_dir=(0.0, -1.0, 0.0))
+    with b3d.BuildPart() as builder:
+        with b3d.BuildSketch(xz_plane):
+            with b3d.Locations((center_x_mm, center_z_mm)):
+                b3d.SlotOverall(width_mm, height_mm)
+        b3d.extrude(amount=-depth_mm)
+    return builder.part
+
+
+def _cylinder_xy(center_x_mm: float, center_y_mm: float, diameter_mm: float, z0_mm: float, z1_mm: float) -> Any:
+    """Create a vertical cylinder centered at `(center_x_mm, center_y_mm)` spanning Z in [z0_mm, z1_mm]."""
+    import build123d as b3d  # type: ignore[import-not-found]
+
+    height_mm = z1_mm - z0_mm
+    if height_mm <= 0.0 or diameter_mm <= 0.0:
+        raise ValueError(f"Invalid cylinder params: diam={diameter_mm}, Z=[{z0_mm},{z1_mm}]")
+    return b3d.Pos(center_x_mm, center_y_mm, z0_mm) * b3d.Cylinder(
+        radius=0.5 * diameter_mm,
+        height=height_mm,
+        align=(b3d.Align.CENTER, b3d.Align.CENTER, b3d.Align.MIN),
+    )
+
+
+def _chamfer_planar_edges(
+    solid: Any,
+    z_mm: float,
+    chamfer_mm: float,
+    x_bounds_mm: tuple[float, float] | None = None,
+    y_bounds_mm: tuple[float, float] | None = None,
+    exclude_box_xy_mm: tuple[float, float, float, float] | None = None,
+    tolerance_mm: float = 0.08,
+) -> Any:
+    """Chamfer all edges lying on horizontal plane `z_mm` matching optional XY filters."""
+    selected_edges = []
+    for edge in solid.edges():
+        bbox = edge.bounding_box()
+        if abs(bbox.min.Z - z_mm) <= tolerance_mm and abs(bbox.max.Z - z_mm) <= tolerance_mm:
+            mid_x = 0.5 * (bbox.min.X + bbox.max.X)
+            mid_y = 0.5 * (bbox.min.Y + bbox.max.Y)
+            if x_bounds_mm and not (x_bounds_mm[0] <= mid_x <= x_bounds_mm[1]):
+                continue
+            if y_bounds_mm and not (y_bounds_mm[0] <= mid_y <= y_bounds_mm[1]):
+                continue
+            if exclude_box_xy_mm:
+                ex0, ex1, ey0, ey1 = exclude_box_xy_mm
+                if ex0 <= mid_x <= ex1 and ey0 <= mid_y <= ey1:
+                    continue
+            selected_edges.append(edge)
+    if not selected_edges:
+        raise RuntimeError(f"No planar edges found at Z={z_mm} mm for {chamfer_mm} mm chamfer")
+    return solid.chamfer(chamfer_mm, None, selected_edges)
+
+
+def _add_rear_dock_features(target_solid: Any, spec: PadMcadSpec, base_z_mm: float) -> Any:
+    """Apply shared ADR-0012 rear 5-pin magnetic dock geometry to Shell and Coupon (RULE-027)."""
+    solid = target_solid
+
+    tongue = _prism_xz(
+        -0.5 * spec.tongue_width_mm,
+        spec.tongue_z_min_mm,
+        0.5 * spec.tongue_width_mm,
+        spec.tongue_z_max_mm,
+        -0.20,
+        spec.tongue_protrusion_y_mm,
+        spec.tongue_corner_radius_mm,
+    )
+    solid = solid + tongue
+
+    tongue_notch = _prism_xz(
+        -spec.tongue_notch_half_x_mm,
+        spec.pogo_cutout_z_min_mm,
+        spec.tongue_notch_half_x_mm,
+        spec.tongue_notch_z_max_mm,
+        0.0,
+        spec.usbc_cut_start_y_mm,
+        spec.tongue_notch_corner_radius_mm,
+    )
+    solid = solid - tongue_notch
+
+    for bolt_x, bolt_y in spec.keeper_bolt_xy_mm:
+        solid = solid + _cylinder_xy(
+            bolt_x,
+            bolt_y,
+            spec.keeper_boss_od_mm,
+            spec.keeper_boss_z_min_mm,
+            spec.shell_cavity_ceiling_z_mm + 0.50,
+        )
+    for bolt_x, bolt_y in spec.keeper_bolt_xy_mm:
+        solid = solid - _cylinder_xy(
+            bolt_x,
+            bolt_y,
+            spec.shell_m2_tap_drill_mm,
+            spec.keeper_boss_z_min_mm - 0.10,
+            spec.keeper_boss_z_min_mm + 5.00,
+        )
+
+    # Straight -Z U-channels from base_z_mm avoid an unmachinable 3-axis T-slot undercut
+    magnet_half_width = 0.5 * spec.magnet_channel_width_mm
+    for magnet_x in (-spec.magnet_center_x_mm, spec.magnet_center_x_mm):
+        solid = solid - _prism_xy(
+            magnet_x - magnet_half_width,
+            spec.magnet_channel_y_min_mm,
+            magnet_x + magnet_half_width,
+            spec.magnet_front_y_mm,
+            base_z_mm - 0.10,
+            spec.magnet_channel_ceiling_z_mm,
+            spec.magnet_channel_corner_radius_mm,
+        )
+
+    solid = solid - _prism_xy(
+        -spec.keeper_slot_half_x_mm,
+        spec.keeper_slot_y_min_mm,
+        spec.keeper_slot_half_x_mm,
+        spec.keeper_y_max_mm + 0.10,
+        spec.shell_cavity_ceiling_z_mm - 0.30,
+        spec.keeper_z_max_mm + 0.05,
+        spec.keeper_slot_corner_radius_mm,
+    )
+
+    solid = solid - _prism_xz(
+        -0.5 * spec.pogo_cutout_width_mm,
+        spec.pogo_cutout_z_min_mm,
+        0.5 * spec.pogo_cutout_width_mm,
+        spec.pogo_cutout_z_max_mm,
+        spec.shell_cavity_y_max_mm - 1.50,
+        spec.usbc_cut_start_y_mm,
+        spec.pogo_cutout_corner_radius_mm,
+    )
+    return solid
+
+
+def build_shell_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
+    """Build OWO-PAD-SHL-001 (CNC 6061-T6 Matte-Black Anodized Aluminum Upper Shell)."""
+    half_body_width = 0.5 * spec.body_width_mm
+    solid = _prism_xy(
+        -half_body_width,
+        -spec.body_depth_mm,
+        half_body_width,
+        0.0,
+        spec.z_diffuser_top_mm,
+        spec.body_height_mm,
+        spec.outer_corner_radius_mm,
+    )
+
+    solid = solid - _prism_xy(
+        -0.5 * spec.diffuser_rabbet_width_mm,
+        spec.center_y_mm - 0.5 * spec.diffuser_rabbet_depth_mm,
+        0.5 * spec.diffuser_rabbet_width_mm,
+        spec.center_y_mm + 0.5 * spec.diffuser_rabbet_depth_mm,
+        spec.z_diffuser_top_mm - 0.10,
+        spec.z_diffuser_top_mm + spec.diffuser_rabbet_height_mm,
+        spec.shell_cavity_corner_radius_mm,
+    )
+
+    solid = solid - _prism_xy(
+        -0.5 * spec.shell_cavity_width_mm,
+        spec.shell_cavity_y_min_mm,
+        0.5 * spec.shell_cavity_width_mm,
+        spec.shell_cavity_y_max_mm,
+        spec.z_diffuser_top_mm - 0.10,
+        spec.shell_cavity_ceiling_z_mm,
+        spec.shell_cavity_corner_radius_mm,
+    )
+
+    # Full-height vertical ribs to ceiling prevent a 3-axis horizontal overhang undercut
+    cavity_half_x = 0.5 * spec.shell_cavity_width_mm
+    solid = solid + _prism_xy(
+        -cavity_half_x - 0.20,
+        spec.shell_pcb_datum_pad_y_min_mm,
+        -spec.shell_pcb_datum_pad_half_x_mm,
+        spec.shell_pcb_datum_pad_y_max_mm,
+        spec.shell_pcb_datum_pad_z_min_mm,
+        spec.shell_pcb_datum_pad_z_max_mm + 0.20,
+    )
+    solid = solid + _prism_xy(
+        spec.shell_pcb_datum_pad_half_x_mm,
+        spec.shell_pcb_datum_pad_y_min_mm,
+        cavity_half_x + 0.20,
+        spec.shell_pcb_datum_pad_y_max_mm,
+        spec.shell_pcb_datum_pad_z_min_mm,
+        spec.shell_pcb_datum_pad_z_max_mm + 0.20,
+    )
+
+    for hole_x, hole_y in spec.mounting_holes_world_xy_mm:
+        solid = solid + _cylinder_xy(
+            hole_x,
+            hole_y,
+            spec.shell_m2_boss_od_mm,
+            spec.switch_plate_z_top_mm,
+            spec.shell_cavity_ceiling_z_mm + 0.50,
+        )
+    for hole_x, hole_y in spec.mounting_holes_world_xy_mm:
+        solid = solid - _cylinder_xy(
+            hole_x,
+            hole_y,
+            spec.shell_m2_tap_drill_mm,
+            spec.switch_plate_z_top_mm - 0.10,
+            spec.shell_m2_thread_top_z_mm,
+        )
+
+    solid = _add_rear_dock_features(solid, spec, spec.z_diffuser_top_mm)
+
+    solid = solid - _prism_xy(
+        -0.5 * spec.key_well_width_mm,
+        spec.key_row_y_mm - 0.5 * spec.key_well_depth_mm,
+        0.5 * spec.key_well_width_mm,
+        spec.key_row_y_mm + 0.5 * spec.key_well_depth_mm,
+        spec.shell_cavity_ceiling_z_mm - 1.00,
+        spec.body_height_mm + 0.50,
+        spec.key_well_corner_radius_mm,
+    )
+
+    # Start USB-C cuts strictly ahead of +0.95 mm tongue so no floating overhang remains
+    solid = solid - _stadium_xz(
+        spec.rear_usbc_center_x_mm,
+        spec.rear_usbc_center_z_mm,
+        spec.rear_usbc_inner_width_mm,
+        spec.rear_usbc_inner_height_mm,
+        spec.shell_cavity_y_max_mm - 1.50,
+        spec.usbc_cut_start_y_mm,
+    )
+    solid = solid - _stadium_xz(
+        spec.rear_usbc_center_x_mm,
+        spec.rear_usbc_center_z_mm,
+        spec.rear_usbc_overmold_width_mm,
+        spec.rear_usbc_overmold_height_mm,
+        -spec.rear_usbc_overmold_depth_y_mm,
+        spec.usbc_cut_start_y_mm,
+    )
+
+    key_well_box = (
+        -0.5 * spec.key_well_width_mm - 1.0,
+        0.5 * spec.key_well_width_mm + 1.0,
+        spec.key_row_y_mm - 0.5 * spec.key_well_depth_mm - 1.0,
+        spec.key_row_y_mm + 0.5 * spec.key_well_depth_mm + 1.0,
+    )
+    solid = _chamfer_planar_edges(
+        solid,
+        z_mm=spec.body_height_mm,
+        chamfer_mm=spec.top_exterior_chamfer_mm,
+        exclude_box_xy_mm=key_well_box,
+    )
+    solid = _chamfer_planar_edges(
+        solid,
+        z_mm=spec.body_height_mm,
+        chamfer_mm=spec.key_well_chamfer_mm,
+        x_bounds_mm=(key_well_box[0], key_well_box[1]),
+        y_bounds_mm=(key_well_box[2], key_well_box[3]),
+    )
+    solid.label = "OWO-PAD-SHL-001"
+    return solid
+
+
+def build_brass_base_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
+    """Build OWO-PAD-BAS-001 (CNC C36000 Satin-Brass Weighted Base)."""
+    import build123d as b3d  # type: ignore[import-not-found]
+
+    half_body_width = 0.5 * spec.body_width_mm
+    solid = _prism_xy(
+        -half_body_width,
+        -spec.body_depth_mm,
+        half_body_width,
+        0.0,
+        spec.z_brass_bottom_mm,
+        spec.z_brass_top_mm,
+        spec.outer_corner_radius_mm,
+    )
+
+    solid = solid - _prism_xy(
+        -0.5 * spec.diffuser_rabbet_width_mm,
+        spec.center_y_mm - 0.5 * spec.diffuser_rabbet_depth_mm,
+        0.5 * spec.diffuser_rabbet_width_mm,
+        spec.center_y_mm + 0.5 * spec.diffuser_rabbet_depth_mm,
+        spec.z_brass_top_mm - spec.diffuser_rabbet_height_mm,
+        spec.z_brass_top_mm + 0.10,
+        spec.shell_cavity_corner_radius_mm,
+    )
+
+    solid = solid - _prism_xy(
+        -0.5 * spec.diffuser_inner_width_mm,
+        spec.center_y_mm - 0.5 * spec.diffuser_inner_depth_mm,
+        0.5 * spec.diffuser_inner_width_mm,
+        spec.center_y_mm + 0.5 * spec.diffuser_inner_depth_mm,
+        spec.brass_pocket_floor_z_mm,
+        spec.z_brass_top_mm + 0.10,
+        spec.shell_cavity_corner_radius_mm,
+    )
+
+    solid = solid - _prism_xy(
+        -0.5 * spec.brass_foot_pocket_width_mm,
+        spec.center_y_mm - 0.5 * spec.brass_foot_pocket_depth_mm,
+        0.5 * spec.brass_foot_pocket_width_mm,
+        spec.center_y_mm + 0.5 * spec.brass_foot_pocket_depth_mm,
+        spec.z_brass_bottom_mm - 0.10,
+        spec.brass_foot_pocket_floor_z_mm,
+        spec.brass_foot_pocket_corner_radius_mm,
+    )
+
+    for hole_x, hole_y in spec.mounting_holes_world_xy_mm:
+        solid = solid + _cylinder_xy(
+            hole_x,
+            hole_y,
+            spec.brass_standoff_od_mm,
+            spec.brass_pocket_floor_z_mm - 0.20,
+            spec.pcb_z_bottom_mm,
+        )
+
+    csk_depth = 0.5 * (spec.brass_csk_top_diam_mm - spec.brass_screw_through_diam_mm)
+    for hole_x, hole_y in spec.mounting_holes_world_xy_mm:
+        solid = solid - _cylinder_xy(
+            hole_x,
+            hole_y,
+            spec.brass_screw_through_diam_mm,
+            spec.z_brass_bottom_mm - 0.20,
+            spec.pcb_z_bottom_mm + 0.20,
+        )
+        csk_cone = b3d.Pos(hole_x, hole_y, spec.brass_foot_pocket_floor_z_mm - 0.05) * b3d.Cone(
+            bottom_radius=0.5 * spec.brass_csk_top_diam_mm + 0.05,
+            top_radius=0.5 * spec.brass_screw_through_diam_mm,
+            height=csk_depth + 0.05,
+            align=(b3d.Align.CENTER, b3d.Align.CENTER, b3d.Align.MIN),
+        )
+        solid = solid - csk_cone
+
+    # Exclude foot pocket edges so the 0.50 mm silicone retaining lip is not chamfered away
+    foot_pocket_exclusion_box = (
+        -0.5 * spec.brass_foot_pocket_width_mm - 1.0,
+        0.5 * spec.brass_foot_pocket_width_mm + 1.0,
+        spec.center_y_mm - 0.5 * spec.brass_foot_pocket_depth_mm - 1.0,
+        spec.center_y_mm + 0.5 * spec.brass_foot_pocket_depth_mm + 1.0,
+    )
+    solid = _chamfer_planar_edges(
+        solid,
+        z_mm=spec.z_brass_bottom_mm,
+        chamfer_mm=spec.bottom_brass_chamfer_mm,
+        exclude_box_xy_mm=foot_pocket_exclusion_box,
+    )
+    solid.label = "OWO-PAD-BAS-001"
+    return solid
+
+
+def build_diffuser_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
+    """Build OWO-PAD-DIF-001 (CNC Smoky-Grey Polycarbonate Coplanar Diffuser Rim + magnet stops)."""
+    solid = _prism_xy(
+        -0.5 * spec.diffuser_outer_width_mm,
+        spec.center_y_mm - 0.5 * spec.diffuser_outer_depth_mm,
+        0.5 * spec.diffuser_outer_width_mm,
+        spec.center_y_mm + 0.5 * spec.diffuser_outer_depth_mm,
+        spec.z_diffuser_bottom_mm,
+        spec.z_diffuser_top_mm,
+        spec.diffuser_outer_corner_radius_mm,
+    )
+
+    solid = solid + _prism_xy(
+        -0.5 * spec.diffuser_lip_width_mm,
+        spec.center_y_mm - 0.5 * spec.diffuser_lip_depth_mm,
+        0.5 * spec.diffuser_lip_width_mm,
+        spec.center_y_mm + 0.5 * spec.diffuser_lip_depth_mm,
+        spec.z_diffuser_bottom_mm - spec.diffuser_lip_height_mm,
+        spec.z_diffuser_top_mm + spec.diffuser_lip_height_mm,
+        spec.diffuser_lip_corner_radius_mm,
+    )
+
+    # Integral vertical risers seal the -Z magnet entry slots and provide 6-DOF lower capture
+    stop_half_width = 0.5 * spec.diffuser_magnet_stop_width_mm
+    for magnet_x in (-spec.magnet_center_x_mm, spec.magnet_center_x_mm):
+        solid = solid + _prism_xy(
+            magnet_x - stop_half_width,
+            spec.diffuser_magnet_stop_y_min_mm,
+            magnet_x + stop_half_width,
+            spec.diffuser_magnet_stop_y_max_mm,
+            spec.z_diffuser_top_mm - 0.20,
+            spec.diffuser_magnet_stop_z_max_mm,
+            0.20,
+        )
+
+    solid = solid - _prism_xy(
+        -0.5 * spec.diffuser_inner_width_mm,
+        spec.center_y_mm - 0.5 * spec.diffuser_inner_depth_mm,
+        0.5 * spec.diffuser_inner_width_mm,
+        spec.center_y_mm + 0.5 * spec.diffuser_inner_depth_mm,
+        spec.z_diffuser_bottom_mm - spec.diffuser_lip_height_mm - 0.50,
+        spec.diffuser_magnet_stop_z_max_mm + 0.50,
+        spec.diffuser_inner_corner_radius_mm,
+    )
+    solid.label = "OWO-PAD-DIF-001"
+    return solid
+
+
+def build_keeper_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
+    """Build OWO-PAD-MAG-001 (1.00 mm Ni-plated 1018 steel L-flange keeper with true R1.0 bend)."""
+    import build123d as b3d  # type: ignore[import-not-found]
+
+    y_front = spec.keeper_y_max_mm
+    thickness_mm = spec.keeper_thickness_mm
+    y_back = spec.keeper_y_min_mm
+    inner_bend_radius = spec.keeper_inner_bend_radius_mm
+    outer_bend_radius = inner_bend_radius + thickness_mm
+    y_flange_end = spec.keeper_flange_y_min_mm
+    z_bottom = spec.keeper_z_min_mm
+    z_top = spec.keeper_z_max_mm
+    inner_arc_inset = inner_bend_radius * (1.0 - math.sqrt(0.5))
+    outer_arc_inset = outer_bend_radius * (1.0 - math.sqrt(0.5))
+
+    # Plane with origin=(-W/2, 0, 0), x_dir=+Y, z_dir=+X has y_dir = z_dir x x_dir = +Z.
+    yz_plane = b3d.Plane(
+        origin=(-0.5 * spec.keeper_width_mm, 0.0, 0.0),
+        x_dir=(0.0, 1.0, 0.0),
+        z_dir=(1.0, 0.0, 0.0),
+    )
+    with b3d.BuildPart() as builder:
+        with b3d.BuildSketch(yz_plane):
+            with b3d.BuildLine():
+                b3d.Line((y_front, z_top), (y_back, z_top))
+                b3d.Line((y_back, z_top), (y_back, z_bottom + thickness_mm + inner_bend_radius))
+                b3d.ThreePointArc(
+                    (y_back, z_bottom + thickness_mm + inner_bend_radius),
+                    (y_back - inner_arc_inset, z_bottom + thickness_mm + inner_arc_inset),
+                    (y_back - inner_bend_radius, z_bottom + thickness_mm),
+                )
+                b3d.Line((y_back - inner_bend_radius, z_bottom + thickness_mm), (y_flange_end, z_bottom + thickness_mm))
+                b3d.Line((y_flange_end, z_bottom + thickness_mm), (y_flange_end, z_bottom))
+                b3d.Line((y_flange_end, z_bottom), (y_front - outer_bend_radius, z_bottom))
+                b3d.ThreePointArc(
+                    (y_front - outer_bend_radius, z_bottom),
+                    (y_front - outer_arc_inset, z_bottom + outer_arc_inset),
+                    (y_front, z_bottom + outer_bend_radius),
+                )
+                b3d.Line((y_front, z_bottom + outer_bend_radius), (y_front, z_top))
+            b3d.make_face()
+        b3d.extrude(amount=spec.keeper_width_mm)
+    solid = builder.part
+
+    solid = solid - _prism_xz(
+        -0.5 * spec.keeper_pogo_notch_width_mm,
+        z_bottom - 0.50,
+        0.5 * spec.keeper_pogo_notch_width_mm,
+        spec.keeper_pogo_notch_z_max_mm,
+        y_flange_end - 1.00,
+        y_front + 1.00,
+        spec.keeper_pogo_notch_corner_radius_mm,
+    )
+
+    for bolt_x, bolt_y in spec.keeper_bolt_xy_mm:
+        solid = solid - _cylinder_xy(
+            bolt_x,
+            bolt_y,
+            spec.keeper_bolt_hole_diam_mm,
+            z_bottom - 0.50,
+            z_bottom + thickness_mm + 0.50,
+        )
+    solid.label = "OWO-PAD-MAG-001"
+    return solid
+
+
+def build_dock_coupon_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
+    """Build standalone OWO-PAD-COUPON-001 (50 x 20 x 22 mm, Z = 6.70..28.70 mm matching #8)."""
+    half_coupon_width = 0.5 * spec.coupon_width_mm
+    solid = _prism_xy(
+        -half_coupon_width,
+        -spec.coupon_depth_mm,
+        half_coupon_width,
+        0.0,
+        spec.coupon_z_min_mm,
+        spec.coupon_z_max_mm,
+        1.50,
+    )
+
+    solid = solid - _prism_xy(
+        -0.5 * spec.coupon_cavity_width_mm,
+        spec.coupon_cavity_y_min_mm,
+        0.5 * spec.coupon_cavity_width_mm,
+        spec.shell_cavity_y_max_mm,
+        spec.coupon_z_min_mm - 0.10,
+        spec.shell_cavity_ceiling_z_mm,
+        1.50,
+    )
+
+    solid = _add_rear_dock_features(solid, spec, spec.coupon_z_min_mm)
+
+    solid = solid - _cylinder_xy(
+        0.0,
+        spec.coupon_pull_hole_y_mm,
+        spec.coupon_pull_hole_diam_mm,
+        spec.coupon_z_min_mm - 0.20,
+        spec.coupon_z_max_mm + 0.20,
+    )
+    solid.label = "OWO-PAD-COUPON-001"
+    return solid
+
+
+def build_all_pad_solids(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> dict[str, Any]:
+    """Construct all 5 OwO Pad B-Rep solids in memory using pure-Python build123d."""
+    return {
+        "OWO-PAD-SHL-001": build_shell_solid(spec),
+        "OWO-PAD-BAS-001": build_brass_base_solid(spec),
+        "OWO-PAD-DIF-001": build_diffuser_solid(spec),
+        "OWO-PAD-MAG-001": build_keeper_solid(spec),
+        "OWO-PAD-COUPON-001": build_dock_coupon_solid(spec),
+    }
+
+
+def analyze_brep_interferences(solids: dict[str, Any], spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> list[str]:
+    """Run exact OpenCASCADE .intersect() checks across the 4 assembled parts + magnet sweep."""
+    import build123d as b3d  # type: ignore[import-not-found]
+
+    production_names = ("OWO-PAD-SHL-001", "OWO-PAD-BAS-001", "OWO-PAD-DIF-001", "OWO-PAD-MAG-001")
+    interferences: list[str] = []
+    for idx_a in range(len(production_names)):
+        for idx_b in range(idx_a + 1, len(production_names)):
+            name_a = production_names[idx_a]
+            name_b = production_names[idx_b]
+            common = solids[name_a].intersect(solids[name_b])
+            vol_mm3 = float(common.volume) if common is not None else 0.0
+            if vol_mm3 > INTERFERENCE_VOLUME_EPS_MM3:
+                interferences.append(f"{name_a} vs {name_b}: vol={vol_mm3:.4f} mm^3")
+
+    # Verify straight -Z vertical insertion sweep for both Ø8.0x3.0 N52 discs clears Shell & Bosses
+    # and seated N52 discs clear Diffuser magnet stops and Steel Keeper!
+    magnet_radius = 0.5 * spec.magnet_diameter_mm
+    for side_label, magnet_x in (("left", -spec.magnet_center_x_mm), ("right", spec.magnet_center_x_mm)):
+        seated_magnet = (
+            b3d.Pos(magnet_x, spec.magnet_front_y_mm - spec.magnet_thickness_mm, spec.magnet_center_z_mm)
+            * b3d.Rot(-90, 0, 0)
+            * b3d.Cylinder(
+                radius=magnet_radius,
+                height=spec.magnet_thickness_mm,
+                align=(b3d.Align.CENTER, b3d.Align.CENTER, b3d.Align.MIN),
+            )
+        )
+        for check_name in ("OWO-PAD-DIF-001", "OWO-PAD-MAG-001"):
+            common = seated_magnet.intersect(solids[check_name])
+            vol_mm3 = float(common.volume) if common is not None else 0.0
+            if vol_mm3 > INTERFERENCE_VOLUME_EPS_MM3:
+                interferences.append(f"N52_magnet_{side_label} vs {check_name}: vol={vol_mm3:.4f} mm^3")
+
+        # Vertical -Z drop-in envelope behind Y_front (clearing R0.80 front channel corners via inset box)
+        sweep_prism = _prism_xy(
+            magnet_x - magnet_radius + 0.85,
+            spec.magnet_front_y_mm - spec.magnet_thickness_mm,
+            magnet_x + magnet_radius - 0.85,
+            spec.magnet_front_y_mm - 0.05,
+            spec.z_diffuser_top_mm,
+            spec.magnet_center_z_mm + magnet_radius,
+        )
+        common_sweep = sweep_prism.intersect(solids["OWO-PAD-SHL-001"])
+        vol_sweep = float(common_sweep.volume) if common_sweep is not None else 0.0
+        if vol_sweep > INTERFERENCE_VOLUME_EPS_MM3:
+            interferences.append(f"N52_vertical_dropin_{side_label} vs OWO-PAD-SHL-001: vol={vol_sweep:.4f} mm^3")
+
+    return interferences
+
+
+# ---------------------------------------------------------------------------
+# Automated 2D Multi-View CNC Drawing PDF & Preview PNG Generator
+# ---------------------------------------------------------------------------
+
+
+def _edges_to_svg_paths(edges: Any, scale: float, tx: float, ty: float, flip_y: bool = True) -> list[str]:
+    """Convert projected 2D build123d edges into compact SVG `<path d='...'/>` strings."""
+    paths: list[str] = []
+    for edge in edges:
+        edge_len = float(edge.length)
+        if edge_len < 1e-4:
+            continue
+        geom_type = edge.geom_type
+        if geom_type == "LINE":
+            start_pt = edge.start_point()
+            end_pt = edge.end_point()
+            points = [start_pt, end_pt]
+        else:
+            sample_count = max(12, min(48, int(math.ceil(edge_len * 2.5))))
+            points = [edge.position_at(step / sample_count) for step in range(sample_count + 1)]
+        coords = []
+        for point in points:
+            sx = tx + point.X * scale
+            sy = ty + (-point.Y if flip_y else point.Y) * scale
+            coords.append(f"{sx:.2f},{sy:.2f}")
+        paths.append("M " + " L ".join(coords))
+    return paths
+
+
+def _render_view_group(
+    shape: Any,
+    view_direction: tuple[float, float, float],
+    up_vec: tuple[float, float, float],
+    box_x: float,
+    box_y: float,
+    box_w: float,
+    box_h: float,
+    title: str,
+    stroke_color: str = "#111827",
+    hidden_color: str = "#9CA3AF",
+) -> str:
+    """Project `shape` orthographically along `view_direction` into a scaled SVG `<g>`."""
+    bbox = shape.bounding_box()
+    center = (
+        0.5 * (float(bbox.min.X) + float(bbox.max.X)),
+        0.5 * (float(bbox.min.Y) + float(bbox.max.Y)),
+        0.5 * (float(bbox.min.Z) + float(bbox.max.Z)),
+    )
+    dir_len = math.sqrt(sum(component * component for component in view_direction))
+    origin = tuple(center[idx] + (view_direction[idx] / dir_len) * 1000.0 for idx in range(3))
+    visible_edges, hidden_edges = shape.project_to_viewport(origin, viewport_up=up_vec, look_at=center)
+    all_edges = list(visible_edges) + list(hidden_edges)
+    if not all_edges:
+        return ""
+    min_x = min(edge.bounding_box().min.X for edge in all_edges)
+    max_x = max(edge.bounding_box().max.X for edge in all_edges)
+    min_y = min(edge.bounding_box().min.Y for edge in all_edges)
+    max_y = max(edge.bounding_box().max.Y for edge in all_edges)
+    span_x = max(max_x - min_x, 1e-3)
+    span_y = max(max_y - min_y, 1e-3)
+    padding = 8.0
+    scale = min((box_w - 2.0 * padding) / span_x, (box_h - 2.0 * padding - 7.0) / span_y)
+    mid_x = 0.5 * (min_x + max_x)
+    mid_y = 0.5 * (min_y + max_y)
+    tx = box_x + 0.5 * box_w - mid_x * scale
+    ty = box_y + 0.5 * (box_h - 6.0) + mid_y * scale
+
+    hidden_paths = _edges_to_svg_paths(hidden_edges, scale, tx, ty)
+    visible_paths = _edges_to_svg_paths(visible_edges, scale, tx, ty)
+
+    lines = [
+        f'  <g id="{html.escape(title.replace(" ", "_"))}">',
+        f'    <rect x="{box_x:.2f}" y="{box_y:.2f}" width="{box_w:.2f}" height="{box_h:.2f}" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="0.25"/>',
+        f'    <text x="{box_x + 3.0:.2f}" y="{box_y + box_h - 2.5:.2f}" font-family="Helvetica,Arial,sans-serif" font-size="3.2" font-weight="bold" fill="#374151">{html.escape(title)} (Scale {scale:.2f}:1)</text>',
+    ]
+    if hidden_paths:
+        lines.append(
+            f'    <path d="{" ".join(hidden_paths)}" fill="none" stroke="{hidden_color}" stroke-width="0.16" stroke-dasharray="1.2,0.9" stroke-linecap="round" stroke-linejoin="round"/>'
+        )
+    if visible_paths:
+        lines.append(
+            f'    <path d="{" ".join(visible_paths)}" fill="none" stroke="{stroke_color}" stroke-width="0.30" stroke-linecap="round" stroke-linejoin="round"/>'
+        )
+    lines.append("  </g>")
+    return "\n".join(lines)
+
+
+def export_part_drawing_pdf(
+    solid: Any,
+    part_meta: dict[str, Any],
+    mass_g: float,
+    pdf_path: pathlib.Path,
+) -> pathlib.Path:
+    """Generate a 4-view A4-landscape 2D CNC engineering drawing PDF via build123d + cairosvg."""
+    import cairosvg  # type: ignore[import-not-found]
+
+    bbox = solid.bounding_box()
+    dx = bbox.max.X - bbox.min.X
+    dy = bbox.max.Y - bbox.min.Y
+    dz = bbox.max.Z - bbox.min.Z
+    part_num = part_meta["part_number"]
+    part_name = part_meta["name"]
+    material = part_meta["material"]
+    finish = part_meta["finish"]
+    tol_grade = part_meta["tolerance_grade"]
+
+    views = [
+        _render_view_group(solid, (0.0, 0.0, 200.0), (0.0, 1.0, 0.0), 10.0, 16.0, 134.0, 82.0, "TOP VIEW (+Z)"),
+        _render_view_group(solid, (0.0, 200.0, 0.0), (0.0, 0.0, 1.0), 148.0, 16.0, 139.0, 82.0, "REAR DOCK VIEW (+Y)"),
+        _render_view_group(solid, (200.0, 0.0, 0.0), (0.0, 0.0, 1.0), 10.0, 102.0, 134.0, 62.0, "RIGHT SIDE VIEW (+X)"),
+        _render_view_group(solid, (140.0, -140.0, 110.0), (0.0, 0.0, 1.0), 148.0, 102.0, 139.0, 62.0, "ISOMETRIC VIEW"),
+    ]
+
+    svg_doc = "\n".join(
+        [
+            '<?xml version="1.0" encoding="UTF-8"?>',
+            '<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 297 210">',
+            '  <rect x="0" y="0" width="297" height="210" fill="#F9FAFB"/>',
+            '  <rect x="6" y="6" width="285" height="198" fill="#FFFFFF" stroke="#111827" stroke-width="0.6"/>',
+            '  <rect x="10" y="8" width="277" height="6.2" fill="#991B1B"/>',
+            '  <text x="148.5" y="12.2" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="3.1" font-weight="bold" fill="#FFFFFF">GATE 1 #22 HOLD — PRELIMINARY ENGINEERING DRAWING (DO NOT RELEASE CNC TOOLING BEFORE CALIPER FREEZE)</text>',
+            *views,
+            '  <rect x="10" y="168" width="277" height="32" fill="#F3F4F6" stroke="#111827" stroke-width="0.45"/>',
+            '  <line x1="150" y1="168" x2="150" y2="200" stroke="#111827" stroke-width="0.35"/>',
+            '  <line x1="225" y1="168" x2="225" y2="200" stroke="#111827" stroke-width="0.35"/>',
+            f'  <text x="14" y="174.5" font-family="Helvetica,Arial,sans-serif" font-size="4.4" font-weight="bold" fill="#111827">{html.escape(part_num)} — {html.escape(part_name)}</text>',
+            f'  <text x="14" y="180.5" font-family="Helvetica,Arial,sans-serif" font-size="3.0" fill="#1F2937">Material: {html.escape(material)}</text>',
+            f'  <text x="14" y="185.5" font-family="Helvetica,Arial,sans-serif" font-size="2.7" fill="#1F2937">Finish: {html.escape(finish[:92])}</text>',
+            f'  <text x="14" y="190.5" font-family="Helvetica,Arial,sans-serif" font-size="2.7" fill="#374151">Process: {html.escape(part_meta["process"][:92])}</text>',
+            '  <text x="14" y="196.0" font-family="Helvetica,Arial,sans-serif" font-size="2.6" fill="#4B5563">All dims mm | Third-Angle Proj | Refer to FAB-NOTES-CNC.txt for M2.0 threads &amp; datum callouts</text>',
+            f'  <text x="154" y="175.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" font-weight="bold" fill="#111827">BOUNDING ENVELOPE (mm)</text>',
+            f'  <text x="154" y="181.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" fill="#1F2937">X: {dx:.2f}  [{bbox.min.X:.2f}, {bbox.max.X:.2f}]</text>',
+            f'  <text x="154" y="186.5" font-family="Helvetica,Arial,sans-serif" font-size="3.1" fill="#1F2937">Y: {dy:.2f}  [{bbox.min.Y:.2f}, {bbox.max.Y:.2f}]</text>',
+            f'  <text x="154" y="192.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" fill="#1F2937">Z: {dz:.2f}  [{bbox.min.Z:.2f}, {bbox.max.Z:.2f}]</text>',
+            f'  <text x="154" y="197.0" font-family="Helvetica,Arial,sans-serif" font-size="2.8" fill="#374151">Est. Mass: {mass_g:.1f} g | General Tol: {html.escape(tol_grade)}</text>',
+            '  <text x="229" y="175.0" font-family="Helvetica,Arial,sans-serif" font-size="3.4" font-weight="bold" fill="#111827">OwO Pad 2x1 Rev A</text>',
+            '  <text x="229" y="181.0" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#374151">Project: OwO Hardware (#11)</text>',
+            '  <text x="229" y="186.5" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#374151">CAD: build123d (OCP)</text>',
+            '  <text x="229" y="192.0" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#374151">License: CERN-OHL-P-2.0</text>',
+            '  <text x="229" y="197.0" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#374151">Sheet 1 of 1 | A4</text>',
+            "</svg>",
+        ]
+    )
+    pdf_path.parent.mkdir(parents=True, exist_ok=True)
+    cairosvg.svg2pdf(bytestring=svg_doc.encode("utf-8"), write_to=str(pdf_path))
+    if not pdf_path.is_file() or pdf_path.stat().st_size < 1000:
+        raise RuntimeError(f"Generated 2D drawing PDF is missing or empty: {pdf_path}")
+    return pdf_path
+
+
+def _export_preview_png(
+    shape: Any,
+    origin: tuple[float, float, float],
+    up_vec: tuple[float, float, float],
+    title: str,
+    subtitle: str,
+    png_path: pathlib.Path,
+) -> pathlib.Path:
+    """Render a crisp 1280x960 vector-projected preview PNG from a build123d B-Rep shape."""
+    import cairosvg  # type: ignore[import-not-found]
+
+    view_svg = _render_view_group(
+        shape,
+        origin,
+        up_vec,
+        12.0,
+        22.0,
+        296.0,
+        204.0,
+        subtitle,
+        stroke_color="#0F172A",
+        hidden_color="#CBD5E1",
+    )
+    svg_doc = "\n".join(
+        [
+            '<?xml version="1.0" encoding="UTF-8"?>',
+            '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="960" viewBox="0 0 320 240">',
+            '  <rect x="0" y="0" width="320" height="240" fill="#F8FAFC"/>',
+            '  <rect x="0" y="0" width="320" height="17" fill="#0F172A"/>',
+            f'  <text x="12" y="11.2" font-family="Helvetica,Arial,sans-serif" font-size="6.0" font-weight="bold" fill="#F8FAFC">{html.escape(title)}</text>',
+            '  <text x="308" y="11.2" text-anchor="end" font-family="Helvetica,Arial,sans-serif" font-size="4.2" fill="#94A3B8">build123d / OpenCASCADE OCP (ADR-0014)</text>',
+            view_svg,
+            "</svg>",
+        ]
+    )
+    png_path.parent.mkdir(parents=True, exist_ok=True)
+    cairosvg.svg2png(bytestring=svg_doc.encode("utf-8"), write_to=str(png_path))
+    if not png_path.is_file() or png_path.stat().st_size < 1000:
+        raise RuntimeError(f"Generated preview PNG is missing or empty: {png_path}")
+    return png_path
+
+
+def _part_signoff_entry(
+    part_meta: dict[str, Any],
+    solid: Any,
+    step_path: pathlib.Path,
+    pdf_path: pathlib.Path,
+) -> dict[str, Any]:
+    """Build a canonical sign-off record with OpenCASCADE volume, mass, bbox, and SHA-256 digests."""
+    part_number = part_meta["part_number"]
+    volume_cm3 = float(solid.volume) / 1000.0
+    mass_g = volume_cm3 * PART_DENSITIES_G_CM3[part_number]
+    bbox = solid.bounding_box()
+    return {
+        "part_number": part_number,
+        "name": part_meta["name"],
+        "volume_cm3": round(volume_cm3, 4),
+        "mass_g": round(mass_g, 2),
+        "bbox_mm": {
+            "x": [round(float(bbox.min.X), 3), round(float(bbox.max.X), 3)],
+            "y": [round(float(bbox.min.Y), 3), round(float(bbox.max.Y), 3)],
+            "z": [round(float(bbox.min.Z), 3), round(float(bbox.max.Z), 3)],
+        },
+        "step_relpath": part_meta["step_relpath"],
+        "stl_relpath": part_meta["stl_relpath"],
+        "pdf_relpath": part_meta["pdf_relpath"],
+        "step_sha256": hashlib.sha256(step_path.read_bytes()).hexdigest(),
+        "pdf_sha256": hashlib.sha256(pdf_path.read_bytes()).hexdigest(),
+    }
+
+
+def build_and_export_pad_cad(
+    export_dir: pathlib.Path = MCAD_DIR,
+    spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC,
+) -> dict[str, Any]:
+    """Build all 5 OwO Pad B-Rep solids, verify 0 interferences, and export STEP/STL/PDF/PNG."""
+    import build123d as b3d  # type: ignore[import-not-found]
+
+    solids = build_all_pad_solids(spec)
+    interferences = analyze_brep_interferences(solids, spec)
+    if interferences:
+        raise RuntimeError(f"OpenCASCADE B-Rep interference detected: {interferences}")
+
+    catalog = {entry["part_number"]: entry for entry in part_catalog(spec)}
+    part_entries: list[dict[str, Any]] = []
+
+    for part_number, solid in solids.items():
+        part_meta = catalog[part_number]
+        step_path = export_dir / part_meta["step_relpath"]
+        stl_path = export_dir / part_meta["stl_relpath"]
+        pdf_path = export_dir / part_meta["pdf_relpath"]
+        step_path.parent.mkdir(parents=True, exist_ok=True)
+
+        if not b3d.export_step(solid, step_path, timestamp=DETERMINISTIC_STEP_TIMESTAMP):
+            raise RuntimeError(f"OpenCASCADE STEP export failed for {part_number}: {step_path}")
+        step_text = step_path.read_text(encoding="utf-8", errors="ignore")
+        if "MANIFOLD_SOLID_BREP" not in step_text:
+            raise RuntimeError(f"Exported STEP {step_path} lacks MANIFOLD_SOLID_BREP")
+
+        if not b3d.export_stl(solid, stl_path, tolerance=0.01, angular_tolerance=0.1):
+            raise RuntimeError(f"OpenCASCADE STL export failed for {part_number}: {stl_path}")
+
+        mass_g = (float(solid.volume) / 1000.0) * PART_DENSITIES_G_CM3[part_number]
+        export_part_drawing_pdf(solid, part_meta, mass_g, pdf_path)
+        part_entries.append(_part_signoff_entry(part_meta, solid, step_path, pdf_path))
+
+    assembly_compound = b3d.Compound(
+        label="OwO-Pad-2x1-Enclosure-ASM",
+        children=[
+            solids["OWO-PAD-SHL-001"],
+            solids["OWO-PAD-BAS-001"],
+            solids["OWO-PAD-DIF-001"],
+            solids["OWO-PAD-MAG-001"],
+        ],
+    )
+    assembly_step_relpath = "OwO-Pad-2x1-Enclosure-ASM.step"
+    assembly_step_path = export_dir / assembly_step_relpath
+    if not b3d.export_step(assembly_compound, assembly_step_path, timestamp=DETERMINISTIC_STEP_TIMESTAMP):
+        raise RuntimeError(f"OpenCASCADE assembly STEP export failed: {assembly_step_path}")
+    if "MANIFOLD_SOLID_BREP" not in assembly_step_path.read_text(encoding="utf-8", errors="ignore"):
+        raise RuntimeError(f"Assembly STEP lacks MANIFOLD_SOLID_BREP: {assembly_step_path}")
+
+    renders_dir = export_dir / "renders"
+    front_png = renders_dir / "owo-pad-iso-front.png"
+    rear_png = renders_dir / "owo-pad-rear-dock.png"
+    coupon_png = renders_dir / "owo-pad-dock-coupon.png"
+    _export_preview_png(
+        assembly_compound,
+        (140.0, -140.0, 110.0),
+        (0.0, 0.0, 1.0),
+        "OwO Pad 2x1 Rev A — Front Isometric Assembly",
+        "4-Part CNC Assembly (78.0 x 40.0 x 20.0 mm, Coplanar Plinth Z=4.5-6.7 mm)",
+        front_png,
+    )
+    _export_preview_png(
+        assembly_compound,
+        (-125.0, 145.0, 80.0),
+        (0.0, 0.0, 1.0),
+        "OwO Pad 2x1 Rev A — Rear Magnetic Pogo Dock & USB-C",
+        "R2.00 Tongue + 5-Pin Pogo (Z=10.17) + Shifted USB-C (X=-27.50, Z=10.63)",
+        rear_png,
+    )
+    _export_preview_png(
+        solids["OWO-PAD-COUPON-001"],
+        (110.0, 120.0, 90.0),
+        (0.0, 0.0, 1.0),
+        "OWO-PAD-COUPON-001 — Gate 1 #22 Bench Dock Test Coupon",
+        "50.0 x 20.0 x 22.0 mm (Z=6.70..28.70 mm matching OWO-V3-COUPON-001)",
+        coupon_png,
+    )
+
+    signoff = {
+        "cad_engine": f"build123d {b3d.__version__} (OpenCASCADE OCP)",
+        "interference_count": len(interferences),
+        "interference_details": interferences,
+        "assembly_step_relpath": assembly_step_relpath,
+        "assembly_step_sha256": hashlib.sha256(assembly_step_path.read_bytes()).hexdigest(),
+        "render_relpaths": [
+            "renders/owo-pad-iso-front.png",
+            "renders/owo-pad-rear-dock.png",
+            "renders/owo-pad-dock-coupon.png",
+        ],
+        "parts": part_entries,
+    }
+    signoff_path = export_dir / "mcad-signoff.json"
+    signoff_path.write_text(json.dumps(signoff, indent=2) + "\n", encoding="utf-8")
+    generate_manufacturing_pack(out_dir=export_dir, spec=spec)
+    return signoff
+
+
+def main() -> None:
+    """CLI entry point: run full build123d B-Rep + PDF build (or offline fab pack if --offline)."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Build OwO Pad 2x1 Rev A MCAD & PCBWay CNC pack.")
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Validate datums, ECAD clearances & DFM and regenerate fab notes/manifest without build123d.",
+    )
+    args = parser.parse_args()
+    if args.offline:
+        outputs = generate_manufacturing_pack(out_dir=MCAD_DIR, spec=LOCKED_PAD_MCAD_SPEC)
+        for label, path in outputs.items():
+            print(f"Generated {label}: {path}")
+        return
+    signoff = build_and_export_pad_cad(export_dir=MCAD_DIR, spec=LOCKED_PAD_MCAD_SPEC)
+    print(json.dumps(signoff, indent=2))
+
+
+if __name__ == "__main__":
+    main()

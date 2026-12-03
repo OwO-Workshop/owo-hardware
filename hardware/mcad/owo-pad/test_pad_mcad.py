@@ -1,0 +1,434 @@
+"""TDD geometry, tolerance, ECAD clearance, #8 dock parity, OpenCASCADE B-Rep, and PCBWay CNC
+test suite for 2x1 OwO Pad MCAD (#11, ADR-0011 + ADR-0012 + ADR-0014).
+
+Runs offline with Python stdlib in minimal CI and automatically executes live OpenCASCADE
+(`build123d`) B-Rep 0-interference verification when `build123d` is available.
+"""
+
+from __future__ import annotations
+
+import ast
+import dataclasses
+import hashlib
+import importlib.util
+import json
+import pathlib
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+
+MCAD_DIR = pathlib.Path(__file__).resolve().parent
+REPO_ROOT = MCAD_DIR.parents[2]
+TERMINAL_MCAD_DIR = REPO_ROOT / "hardware" / "mcad" / "owo-terminal"
+PCBWAY_SCRIPTS_DIR = REPO_ROOT / ".claude" / "skills" / "pcbway-package" / "scripts"
+PAD_BRD_PATH = REPO_ROOT / "hardware" / "ecad" / "owo-pad" / "OwO-Pad-2x1.brd"
+PLATE_BRD_PATH = (
+    REPO_ROOT
+    / "hardware"
+    / "ecad"
+    / "owo-pad"
+    / "switch-plate"
+    / "OwO-Pad-Switch-Plate-1p5mm.brd"
+)
+
+for import_dir in (MCAD_DIR, TERMINAL_MCAD_DIR, PCBWAY_SCRIPTS_DIR):
+    if str(import_dir) not in sys.path:
+        sys.path.insert(0, str(import_dir))
+
+import build_pad_mcad as pad_mcad  # noqa: E402
+import terminal_mcad_spec as terminal_spec  # noqa: E402
+import validate_pcbway_package as pcbway_validator  # noqa: E402
+
+
+class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
+    """Verify locked ADR-0011, ADR-0012, PR #39, and #8 Terminal V3 dock mating datums."""
+
+    def setUp(self) -> None:
+        self.spec = pad_mcad.LOCKED_PAD_MCAD_SPEC
+
+    def test_outer_envelope_and_coplanar_plinth_locks(self) -> None:
+        spec = self.spec
+        self.assertAlmostEqual(spec.body_width_mm, 78.00, places=3)
+        self.assertAlmostEqual(spec.body_depth_mm, 40.00, places=3)
+        self.assertAlmostEqual(spec.body_height_mm, 20.00, places=3)
+        self.assertAlmostEqual(spec.key_well_width_mm, 59.00, places=3)
+        self.assertAlmostEqual(spec.key_well_depth_mm, 19.60, places=3)
+        self.assertAlmostEqual(spec.key_row_y_mm, -22.50, places=3)
+        self.assertEqual(spec.key_centers_x_mm, (-19.05, 0.00, 19.05))
+
+        self.assertAlmostEqual(spec.z_desk_mm, 0.00, places=3)
+        self.assertAlmostEqual(spec.z_brass_bottom_mm, 1.00, places=3)
+        self.assertAlmostEqual(spec.z_brass_top_mm, 4.50, places=3)
+        self.assertAlmostEqual(spec.z_diffuser_bottom_mm, 4.50, places=3)
+        self.assertAlmostEqual(spec.z_diffuser_top_mm, 6.70, places=3)
+        self.assertAlmostEqual(spec.diffuser_inset_mm, 0.60, places=3)
+        self.assertAlmostEqual(spec.diffuser_outer_width_mm, 76.80, places=3)
+        self.assertAlmostEqual(spec.diffuser_outer_depth_mm, 38.80, places=3)
+
+        self.assertAlmostEqual(spec.pcb_z_bottom_mm, 7.30, places=3)
+        self.assertAlmostEqual(spec.pcb_z_top_mm, 8.90, places=3)
+        self.assertAlmostEqual(spec.brass_pocket_floor_z_mm, 3.70, places=3)
+        self.assertAlmostEqual(spec.switch_plate_z_bottom_mm, 12.40, places=3)
+        self.assertAlmostEqual(spec.switch_plate_z_top_mm, 13.90, places=3)
+        self.assertGreaterEqual(spec.keycap_top_z_mm, 28.60)
+        self.assertLessEqual(spec.keycap_top_z_mm, 29.00)
+
+    def test_terminal_v3_dock_and_coupon_parity(self) -> None:
+        """Cross-check #11 OwO Pad directly against merged #8 terminal_mcad_spec.py."""
+        spec = self.spec
+        self.assertAlmostEqual(spec.body_width_mm, terminal_spec.TERMINAL_WIDTH_MM, places=3)
+        self.assertAlmostEqual(spec.body_height_mm, terminal_spec.FRONT_DOCK_WALL_HEIGHT_MM, places=3)
+        self.assertAlmostEqual(spec.outer_corner_radius_mm, terminal_spec.EXTERIOR_CORNER_RADIUS_MM, places=3)
+        self.assertAlmostEqual(spec.z_brass_bottom_mm, terminal_spec.BRASS_SKIRT_BOTTOM_Z_MM, places=3)
+        self.assertAlmostEqual(spec.z_brass_top_mm, terminal_spec.BRASS_SKIRT_TOP_Z_MM, places=3)
+        self.assertAlmostEqual(spec.z_diffuser_top_mm, terminal_spec.DIFFUSER_TOP_Z_MM, places=3)
+        self.assertAlmostEqual(spec.diffuser_inset_mm, terminal_spec.DIFFUSER_INSET_MM, places=3)
+        self.assertAlmostEqual(spec.diffuser_outer_corner_radius_mm, terminal_spec.DIFFUSER_CORNER_RADIUS_MM, places=3)
+        self.assertAlmostEqual(spec.pcb_z_bottom_mm, terminal_spec.PCB_Z_BOTTOM_MM, places=3)
+        self.assertAlmostEqual(spec.pcb_z_top_mm, terminal_spec.PCB_Z_TOP_MM, places=3)
+
+        self.assertEqual(spec.pogo_pin_count, terminal_spec.POGO_PIN_COUNT)
+        self.assertAlmostEqual(spec.pogo_contact_center_z_mm, terminal_spec.POGO_CONTACT_CENTERLINE_Z_MM, places=3)
+        self.assertAlmostEqual(spec.pogo_insulator_top_z_mm, terminal_spec.POGO_INSULATOR_TOP_Z_MM, places=3)
+        self.assertAlmostEqual(spec.pogo_cutout_width_mm, terminal_spec.POGO_CUTOUT_WIDTH_MM, places=3)
+        self.assertAlmostEqual(spec.pogo_cutout_z_min_mm, terminal_spec.POGO_CUTOUT_Z_MIN_MM, places=3)
+        self.assertAlmostEqual(spec.pogo_cutout_z_max_mm, terminal_spec.POGO_CUTOUT_Z_MAX_MM, places=3)
+        self.assertAlmostEqual(spec.terminal_pogo_pth_y_mm, terminal_spec.POGO_PTH_WORLD_Y_MM, places=3)
+        self.assertAlmostEqual(spec.pogo_target_face_y_mm, terminal_spec.PAD_399_TARGET_WORLD_Y_MM, places=3)
+
+        self.assertAlmostEqual(spec.terminal_recess_width_mm, terminal_spec.DOCK_RECESS_WIDTH_MM, places=3)
+        self.assertAlmostEqual(spec.terminal_recess_height_mm, terminal_spec.DOCK_RECESS_HEIGHT_MM, places=3)
+        self.assertAlmostEqual(spec.terminal_recess_depth_y_mm, terminal_spec.DOCK_RECESS_DEPTH_MM, places=3)
+        self.assertAlmostEqual(spec.tongue_width_mm, terminal_spec.PAD_TONGUE_WIDTH_MM, places=3)
+        self.assertAlmostEqual(spec.tongue_height_mm, terminal_spec.PAD_TONGUE_HEIGHT_MM, places=3)
+        self.assertAlmostEqual(spec.tongue_protrusion_y_mm, terminal_spec.PAD_TONGUE_PROTRUSION_MM, places=3)
+        self.assertGreaterEqual(spec.tongue_corner_radius_mm, terminal_spec.DOCK_RECESS_CORNER_RADIUS_MM - 0.10)
+
+        self.assertAlmostEqual(spec.magnet_center_x_mm, terminal_spec.MAGNET_X_OFFSET_MM, places=3)
+        self.assertAlmostEqual(spec.magnet_center_z_mm, terminal_spec.MAGNET_Z_CENTER_MM, places=3)
+        self.assertAlmostEqual(spec.magnet_diameter_mm, terminal_spec.MAGNET_DIAMETER_MM, places=3)
+        self.assertAlmostEqual(spec.magnet_thickness_mm, terminal_spec.MAGNET_THICKNESS_MM, places=3)
+        self.assertAlmostEqual(spec.magnet_skin_thickness_mm, terminal_spec.MAGNET_FRONT_SKIN_MM, places=3)
+        self.assertFalse(spec.has_hall_trigger_magnet_pocket)
+        self.assertFalse(terminal_spec.HAS_HALL_TRIGGER_MAGNET_POCKET)
+
+        self.assertAlmostEqual(spec.coupon_z_min_mm, terminal_spec.DOCK_TEST_COUPON_SPEC["z_min_mm"], places=3)
+        self.assertAlmostEqual(spec.coupon_height_mm, terminal_spec.DOCK_TEST_COUPON_SPEC["height_mm"], places=3)
+        self.assertAlmostEqual(spec.coupon_z_max_mm, terminal_spec.DOCK_TEST_COUPON_SPEC["z_max_mm"], places=3)
+
+    def test_tolerance_stackups_pass_all_engineering_limits(self) -> None:
+        stackups = pad_mcad.compute_tolerance_stackups(self.spec)
+
+        self.assertAlmostEqual(stackups["plinth_z4p5_nominal_step_mm"], 0.00, places=4)
+        self.assertAlmostEqual(stackups["plinth_z6p7_nominal_step_mm"], 0.00, places=4)
+        self.assertLessEqual(stackups["plinth_z4p5_relative_rss_mm"], pad_mcad.MAX_PLINTH_RELATIVE_RSS_MM)
+        self.assertLessEqual(stackups["plinth_z6p7_relative_rss_mm"], pad_mcad.MAX_PLINTH_RELATIVE_RSS_MM)
+
+        self.assertAlmostEqual(
+            stackups["pogo_axial_nominal_compression_mm"],
+            pad_mcad.MILL_MAX_829_MID_STROKE_MM,
+            delta=0.01,
+        )
+        self.assertGreaterEqual(stackups["pogo_axial_wc_min_mm"], pad_mcad.POGO_SAFE_MIN_COMP_MM)
+        self.assertLessEqual(stackups["pogo_axial_wc_max_mm"], pad_mcad.POGO_SAFE_MAX_COMP_MM)
+        self.assertLess(stackups["pogo_axial_wc_max_mm"], pad_mcad.POGO_MAX_STROKE_MM)
+
+        self.assertAlmostEqual(stackups["pogo_radial_allowable_mm"], 0.381, places=3)
+        self.assertLess(stackups["pogo_radial_rss_mm"], 0.20)
+        self.assertLess(stackups["pogo_radial_wc_mm"], stackups["pogo_radial_allowable_mm"])
+
+        loose_tongue = dataclasses.replace(self.spec, tongue_width_mm=47.40)
+        loose_stackups = pad_mcad.compute_tolerance_stackups(loose_tongue)
+        self.assertGreater(loose_stackups["pogo_radial_wc_mm"], stackups["pogo_radial_wc_mm"])
+
+        self.assertAlmostEqual(stackups["magnet_gap_nominal_mm"], 1.20, delta=0.05)
+        self.assertGreaterEqual(stackups["magnet_net_pull_wc_kgf"], 1.00)
+        self.assertGreaterEqual(stackups["magnet_net_pull_nominal_kgf"], 1.25)
+
+        thick_skin = dataclasses.replace(self.spec, magnet_skin_thickness_mm=1.00)
+        thick_stackups = pad_mcad.compute_tolerance_stackups(thick_skin)
+        self.assertLess(
+            thick_stackups["magnet_net_pull_nominal_kgf"],
+            stackups["magnet_net_pull_nominal_kgf"],
+        )
+
+        self.assertGreaterEqual(stackups["keycap_bottom_out_clearance_mm"], 1.50)
+
+    def test_cnc_dfm_audit_passes_and_rejects_all_critical_geometry_violations(self) -> None:
+        dfm = pad_mcad.audit_cnc_dfm(self.spec)
+        self.assertTrue(dfm["passed"], msg=f"DFM failures: {dfm['failures']}")
+        self.assertGreaterEqual(dfm["metrics"]["usbc_to_magnet_inner_web_mm"], 2.05)
+        self.assertGreaterEqual(dfm["metrics"]["diffuser_radial_thermal_slip_x_mm"], 0.12)
+        self.assertGreaterEqual(dfm["metrics"]["diffuser_radial_thermal_slip_y_mm"], 0.12)
+        self.assertGreaterEqual(dfm["metrics"]["kailh_to_brass_floor_clearance_mm"], 1.75)
+        self.assertGreaterEqual(dfm["metrics"]["pogo_tail_to_brass_floor_clearance_mm"], 2.00)
+        self.assertGreaterEqual(dfm["metrics"]["keeper_boss_to_bend_clearance_mm"], 0.10)
+        self.assertGreaterEqual(dfm["metrics"]["keeper_hole_to_bend_clearance_mm"], 1.00)
+        self.assertGreaterEqual(dfm["metrics"]["tongue_corner_radial_clearance_mm"], 0.08)
+
+        bad_usbc = dataclasses.replace(self.spec, rear_usbc_center_x_mm=-26.00)
+        self.assertTrue(any("usbc_to_magnet_inner_web" in f for f in pad_mcad.audit_cnc_dfm(bad_usbc)["failures"]))
+
+        sharp_tongue = dataclasses.replace(self.spec, tongue_corner_radius_mm=0.00)
+        self.assertTrue(any("tongue_corner" in f for f in pad_mcad.audit_cnc_dfm(sharp_tongue)["failures"]))
+
+        bad_boss = dataclasses.replace(self.spec, keeper_bolt_xy_mm=((-16.50, -5.50), (16.50, -5.50)))
+        self.assertTrue(any("keeper_boss_to_bend" in f for f in pad_mcad.audit_cnc_dfm(bad_boss)["failures"]))
+
+        undercut_ribs = dataclasses.replace(self.spec, shell_pcb_datum_pad_z_max_mm=9.20)
+        self.assertTrue(any("datum_rib_no_undercut" in f for f in pad_mcad.audit_cnc_dfm(undercut_ribs)["failures"]))
+
+        tight_diff_y = dataclasses.replace(self.spec, diffuser_lip_depth_mm=36.70)
+        self.assertTrue(any("diffuser_thermal_slip_y" in f for f in pad_mcad.audit_cnc_dfm(tight_diff_y)["failures"]))
+
+        bad_tongue = dataclasses.replace(self.spec, tongue_notch_half_x_mm=5.00)
+        self.assertTrue(any("tongue_notch" in f for f in pad_mcad.audit_cnc_dfm(bad_tongue)["failures"]))
+
+        bad_hall = dataclasses.replace(self.spec, has_hall_trigger_magnet_pocket=True)
+        self.assertTrue(any("hall_trigger" in f for f in pad_mcad.audit_cnc_dfm(bad_hall)["failures"]))
+
+
+class TestMergedEcadCrossCheckAndClearances(unittest.TestCase):
+    """Cross-check MCAD 1:1 against real merged #29 OwO-Pad-2x1.brd & switch plate XML."""
+
+    def setUp(self) -> None:
+        self.spec = pad_mcad.LOCKED_PAD_MCAD_SPEC
+        self.assertTrue(PAD_BRD_PATH.is_file(), f"Missing merged #29 PCB: {PAD_BRD_PATH}")
+        self.assertTrue(PLATE_BRD_PATH.is_file(), f"Missing merged #29 plate: {PLATE_BRD_PATH}")
+
+    def test_exact_1to1_alignment_and_zero_collision_across_all_88_components(self) -> None:
+        audit = pad_mcad.audit_ecad_clearances(self.spec, PAD_BRD_PATH, PLATE_BRD_PATH)
+        self.assertEqual(audit["total_pcb_elements_audited"], 88)
+        self.assertTrue(audit["passed"], msg=f"ECAD clearance failures: {audit['failures']}")
+        self.assertEqual(audit["collisions"], [])
+        self.assertAlmostEqual(audit["max_mounting_hole_error_mm"], 0.000, places=4)
+        self.assertAlmostEqual(audit["max_switch_center_error_mm"], 0.000, places=4)
+        self.assertAlmostEqual(audit["j1_usbc_world_x_mm"], -27.50, places=3)
+        self.assertAlmostEqual(audit["j2_pogo_target_face_y_mm"], -0.112, places=3)
+        self.assertEqual(audit["underglow_leds_inside_diffuser_window"], 4)
+        self.assertGreaterEqual(audit["c5_to_diffuser_clearance_mm"], 0.50)
+
+    def test_collision_detector_catches_low_keeper_narrow_diffuser_and_legacy_usbc(self) -> None:
+        low_keeper = dataclasses.replace(self.spec, keeper_z_min_mm=10.50, keeper_boss_z_min_mm=11.50)
+        audit_low = pad_mcad.audit_ecad_clearances(low_keeper, PAD_BRD_PATH, PLATE_BRD_PATH)
+        self.assertFalse(audit_low["passed"])
+        self.assertTrue(
+            any("U1" in c or "U3" in c or "U7" in c for c in audit_low["collisions"]),
+            msg=f"Expected rear-bay IC collision, got: {audit_low['collisions']}",
+        )
+
+        tight_diffuser = dataclasses.replace(self.spec, diffuser_inner_depth_mm=32.80)
+        audit_diff = pad_mcad.audit_ecad_clearances(tight_diffuser, PAD_BRD_PATH, PLATE_BRD_PATH)
+        self.assertFalse(audit_diff["passed"])
+        self.assertTrue(
+            any("C5" in c for c in audit_diff["collisions"]),
+            msg=f"Expected C5 diffuser collision, got: {audit_diff['collisions']}",
+        )
+
+        legacy_usbc = dataclasses.replace(
+            self.spec,
+            rear_usbc_center_z_mm=10.00,
+            rear_usbc_inner_height_mm=3.70,
+        )
+        audit_usbc = pad_mcad.audit_ecad_clearances(legacy_usbc, PAD_BRD_PATH, PLATE_BRD_PATH)
+        self.assertFalse(audit_usbc["passed"])
+        self.assertTrue(any("J1" in f or "USB-C" in f for f in audit_usbc["failures"]))
+
+    def test_error_paths_handle_missing_files_and_missing_elements_without_keyerror(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp_dir = pathlib.Path(tmp_str)
+            with self.assertRaises(RuntimeError):
+                pad_mcad.audit_ecad_clearances(self.spec, tmp_dir / "missing.brd", PLATE_BRD_PATH)
+
+            minimal_brd = tmp_dir / "minimal.brd"
+            minimal_brd.write_text(
+                "<eagle><drawing><board><elements></elements></board></drawing></eagle>",
+                encoding="utf-8",
+            )
+            audit = pad_mcad.audit_ecad_clearances(self.spec, minimal_brd, PLATE_BRD_PATH)
+            self.assertFalse(audit["passed"])
+            self.assertTrue(any("J1" in f for f in audit["failures"]))
+            self.assertTrue(any("J2" in f for f in audit["failures"]))
+            self.assertTrue(any("D4" in f for f in audit["failures"]))
+
+    def test_board_xml_elements_sanity_against_spec(self) -> None:
+        root = ET.parse(PAD_BRD_PATH).getroot()
+        elements = {el.attrib["name"]: el for el in root.findall(".//elements/element")}
+        for idx, (hole_x, hole_y) in enumerate(self.spec.mounting_holes_world_xy_mm, start=1):
+            element = elements[f"H{idx}"]
+            world_x = float(element.attrib["x"]) + self.spec.pcb_origin_world_x_mm
+            world_y = float(element.attrib["y"]) + self.spec.pcb_origin_world_y_mm
+            self.assertAlmostEqual(world_x, hole_x, places=3)
+            self.assertAlmostEqual(world_y, hole_y, places=3)
+
+
+class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
+    """Verify Gate 1 #22 HOLD notes, FOSS build123d exports, 2D PDFs, and PCBWay CNC validator."""
+
+    def setUp(self) -> None:
+        self.spec = pad_mcad.LOCKED_PAD_MCAD_SPEC
+
+    def test_generate_manufacturing_pack_contains_mandatory_gate1_hold_and_specs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp_dir = pathlib.Path(tmp_str)
+            outputs = pad_mcad.generate_manufacturing_pack(
+                out_dir=tmp_dir,
+                spec=self.spec,
+                brd_path=PAD_BRD_PATH,
+                plate_brd_path=PLATE_BRD_PATH,
+            )
+            fab_notes = outputs["fab_notes_path"].read_text(encoding="utf-8")
+            report = outputs["report_path"].read_text(encoding="utf-8")
+            manifest = json.loads(outputs["manifest_path"].read_text(encoding="utf-8"))
+
+            for text_name, text in (("FAB-NOTES-CNC.txt", fab_notes), ("mcad-verification-report.md", report)):
+                self.assertIn("GATE 1 #22 HOLD", text, msg=f"Missing Gate 1 hold in {text_name}")
+                self.assertIn("Cherry MX2A-G1NA", text, msg=f"Missing Cherry MX2A-G1NA in {text_name}")
+                self.assertIn("Kailh CPG151101S11", text, msg=f"Missing Kailh CPG151101S11 in {text_name}")
+                self.assertIn("399-10-105", text, msg=f"Missing 399-10-105 in {text_name}")
+                self.assertIn("Z_pogo", text, msg=f"Missing Z_pogo in {text_name}")
+                self.assertIn("1018", text, msg=f"Missing 1018 steel keeper callout in {text_name}")
+
+            self.assertIn("OWO-V3-SHL-001", fab_notes)
+            self.assertNotIn("OWO-S1-SHL-001", fab_notes)
+            self.assertIn("3.50 mm", fab_notes)
+            self.assertIn("NEVER", fab_notes)
+            self.assertIn("304", fab_notes)
+            self.assertIn("OWO-PAD-COUPON-001", fab_notes)
+            self.assertEqual(len(manifest["parts"]), 5)
+            self.assertTrue(manifest["ecad_clearance_audit"]["passed"])
+            self.assertTrue(manifest["cnc_dfm_audit"]["passed"])
+            self.assertNotIn("99999999", outputs["manifest_path"].read_text(encoding="utf-8"))
+            shell_part = next(p for p in manifest["parts"] if p["part_number"] == "OWO-PAD-SHL-001")
+            self.assertAlmostEqual(shell_part["envelope_mm"][1], 40.95, places=3)
+
+    def test_build123d_script_contract_and_clean_ast(self) -> None:
+        script_path = MCAD_DIR / "build_pad_mcad.py"
+        self.assertTrue(script_path.is_file())
+        source = script_path.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=str(script_path))
+        top_funcs = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
+        self.assertIn("build_all_pad_solids", top_funcs)
+        self.assertIn("analyze_brep_interferences", top_funcs)
+        self.assertIn("build_and_export_pad_cad", top_funcs)
+        self.assertIn("_add_rear_dock_features", top_funcs)
+        # Zero Autodesk/Fusion dependencies (ADR-0014); keep build123d/cairosvg lazy for stdlib CI
+        self.assertNotIn("adsk.", source)
+        for node in tree.body:
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    self.assertFalse(alias.name.startswith(("adsk", "build123d", "cairosvg")))
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                self.assertFalse(node.module.startswith(("adsk", "build123d", "cairosvg")))
+
+    def test_exported_signoff_step_pdf_stl_and_pcbway_cnc_dirs_valid(self) -> None:
+        signoff_path = MCAD_DIR / "mcad-signoff.json"
+        self.assertTrue(signoff_path.is_file(), f"Missing FOSS MCAD sign-off: {signoff_path}")
+        self.assertFalse(list(MCAD_DIR.glob("*.f3d")), "Legacy .f3d files must be removed per ADR-0014")
+        self.assertFalse((MCAD_DIR / "fusion-signoff.json").exists(), "Legacy fusion-signoff.json must be removed")
+
+        signoff = json.loads(signoff_path.read_text(encoding="utf-8"))
+        self.assertIn("build123d", signoff["cad_engine"])
+        self.assertEqual(signoff["interference_count"], 0)
+        self.assertEqual(len(signoff["parts"]), 5)
+
+        expected_bboxes = {
+            "OWO-PAD-SHL-001": (
+                (-39.00, 39.00),
+                (-40.00, self.spec.tongue_protrusion_y_mm),
+                (self.spec.z_diffuser_top_mm, self.spec.body_height_mm),
+            ),
+            "OWO-PAD-BAS-001": (
+                (-39.00, 39.00),
+                (-40.00, 0.00),
+                (self.spec.z_brass_bottom_mm, self.spec.pcb_z_bottom_mm),
+            ),
+            "OWO-PAD-DIF-001": (
+                (-0.5 * self.spec.diffuser_outer_width_mm, 0.5 * self.spec.diffuser_outer_width_mm),
+                (-self.spec.body_depth_mm + self.spec.diffuser_inset_mm, -self.spec.diffuser_inset_mm),
+                (
+                    self.spec.z_diffuser_bottom_mm - self.spec.diffuser_lip_height_mm,
+                    self.spec.diffuser_magnet_stop_z_max_mm,
+                ),
+            ),
+            "OWO-PAD-MAG-001": (
+                (-0.5 * self.spec.keeper_width_mm, 0.5 * self.spec.keeper_width_mm),
+                (self.spec.keeper_flange_y_min_mm, self.spec.keeper_y_max_mm),
+                (self.spec.keeper_z_min_mm, self.spec.keeper_z_max_mm),
+            ),
+            "OWO-PAD-COUPON-001": (
+                (-0.5 * self.spec.coupon_width_mm, 0.5 * self.spec.coupon_width_mm),
+                (-self.spec.coupon_depth_mm, self.spec.tongue_protrusion_y_mm),
+                (self.spec.coupon_z_min_mm, self.spec.coupon_z_max_mm),
+            ),
+        }
+
+        for part in signoff["parts"]:
+            part_num = part["part_number"]
+            self.assertGreater(part["volume_cm3"], 0.0)
+            exp_x, exp_y, exp_z = expected_bboxes[part_num]
+            bbox = part["bbox_mm"]
+            self.assertAlmostEqual(bbox["x"][0], exp_x[0], delta=0.05, msg=f"{part_num} x_min mismatch")
+            self.assertAlmostEqual(bbox["x"][1], exp_x[1], delta=0.05, msg=f"{part_num} x_max mismatch")
+            self.assertAlmostEqual(bbox["y"][0], exp_y[0], delta=0.05, msg=f"{part_num} y_min mismatch")
+            self.assertAlmostEqual(bbox["y"][1], exp_y[1], delta=0.05, msg=f"{part_num} y_max mismatch")
+            self.assertAlmostEqual(bbox["z"][0], exp_z[0], delta=0.05, msg=f"{part_num} z_min mismatch")
+            self.assertAlmostEqual(bbox["z"][1], exp_z[1], delta=0.05, msg=f"{part_num} z_max mismatch")
+
+            step_path = MCAD_DIR / part["step_relpath"]
+            self.assertTrue(step_path.is_file(), f"Missing STEP: {step_path}")
+            self.assertGreater(step_path.stat().st_size, 500)
+            step_bytes = step_path.read_bytes()
+            step_text = step_bytes.decode("utf-8", errors="ignore")
+            self.assertIn("ISO-10303-21;", step_text[:200])
+            self.assertIn("MANIFOLD_SOLID_BREP", step_text, f"Zero-solid STEP export: {step_path}")
+            self.assertEqual(part["step_sha256"], hashlib.sha256(step_bytes).hexdigest())
+
+            pdf_path = MCAD_DIR / part["pdf_relpath"]
+            self.assertTrue(pdf_path.is_file(), f"Missing 2D PDF drawing: {pdf_path}")
+            pdf_bytes = pdf_path.read_bytes()
+            self.assertTrue(pdf_bytes.startswith(b"%PDF-"), f"Invalid PDF header: {pdf_path}")
+            self.assertGreater(len(pdf_bytes), 1000)
+            self.assertEqual(part["pdf_sha256"], hashlib.sha256(pdf_bytes).hexdigest())
+
+            stl_path = MCAD_DIR / part["stl_relpath"]
+            self.assertTrue(stl_path.is_file(), f"Missing STL: {stl_path}")
+            self.assertGreater(stl_path.stat().st_size, 500)
+
+        asm_step = MCAD_DIR / signoff["assembly_step_relpath"]
+        self.assertTrue(asm_step.is_file())
+        self.assertIn("MANIFOLD_SOLID_BREP", asm_step.read_text(encoding="utf-8", errors="ignore"))
+        for render_rel in signoff["render_relpaths"]:
+            render_path = MCAD_DIR / render_rel
+            self.assertTrue(render_path.is_file(), f"Missing render PNG: {render_path}")
+            self.assertTrue(render_path.read_bytes().startswith(b"\x89PNG"))
+            self.assertGreater(render_path.stat().st_size, 1000)
+
+        # Verify PCBWay CNC directory validator passes GREEN on 02-shell, 03-base, 04-diffuser
+        pcbway_errors: list[str] = []
+        for cnc_dirname in pcbway_validator.CNC_DIRS:
+            pcbway_validator.check_cnc_dir(MCAD_DIR / "pcbway" / cnc_dirname, pcbway_errors)
+        self.assertEqual(pcbway_errors, [], msg=f"PCBWay CNC validator errors: {pcbway_errors}")
+
+    @unittest.skipUnless(importlib.util.find_spec("build123d") is not None, "build123d not installed in stdlib venv")
+    def test_live_build123d_brep_zero_interferences(self) -> None:
+        solids = pad_mcad.build_all_pad_solids(self.spec)
+        self.assertEqual(len(solids), 5)
+        interferences = pad_mcad.analyze_brep_interferences(solids, self.spec)
+        self.assertEqual(interferences, [], msg=f"Live B-Rep interferences: {interferences}")
+        # Confirm brass foot pocket rim at Z=1.00 is NOT chamfered (keeps full 0.50 mm pocket lip)
+        base_solid = solids["OWO-PAD-BAS-001"]
+        foot_edges = [
+            edge
+            for edge in base_solid.edges()
+            if abs(edge.bounding_box().min.Z - 1.00) < 0.02
+            and abs(edge.bounding_box().max.Z - 1.00) < 0.02
+            and abs(0.5 * (edge.bounding_box().min.X + edge.bounding_box().max.X)) < 36.0
+        ]
+        self.assertGreater(len(foot_edges), 0, "Brass foot pocket bottom edge at Z=1.00 was erroneously chamfered")
+
+
+if __name__ == "__main__":
+    unittest.main()
