@@ -1,0 +1,51 @@
+================================================================================
+*** GATE 1 #22 HOLD — DO NOT RELEASE FOR PCBA FABRICATION YET ***
+Confirm physical Hirose FH35C-45S-0.3SHW(50) Pin-1 orientation against bare
+BOE B024JMV-N50-6DP0 / American Bright AB-J240-A800R AMOLED FPC and record
+physical Mill-Max 829-22-005 / Same Sky CES-693118 / magnet caliper dry-fit
+(GitHub Issue #22) BEFORE placing any PCBWay PCB/PCBA production order!
+================================================================================
+
+OWO TERMINAL S1-AUDIO (V3) SINGLE MOTHERBOARD — FABRICATION & ASSEMBLY NOTES
+Revision: v0.1-prelim (Datasheet-Locked ADR-0011 + ADR-0012 + Black & Gold Lock)
+Toolchain Note: Preliminary EAGLE-exported Gerbers; final production KiCad 10
+CAM export & headless kicad-cli ERC/DRC follow in GitHub Issue #72 (ADR-0014).
+
+1. BOARD STACKUP & DIMENSIONS
+   - Dimensions: 70.0 x 48.0 mm (R1.40 mm corners, Z = 7.30-8.90 mm datum)
+   - Layers: 4-Layer FR-4 TG150+ (PCBWay Standard 1 x 7628 Prepreg Pool)
+   - Finished Thickness: 1.60 mm (+/-10%)
+   - Stackup: L1 (Top Signal/USB/QSPI) / L2 (Solid Unbroken GND) / L3 (Power Zones + GND Fill) / L4 (Bottom Signal + Stitched GND + DNP Recovery Pads)
+   - Copper Weight: 1.0 oz outer layers (L1, L4), 0.5 oz inner layers (L2, L3)
+   - RF Antenna Keepout: Maintain 9.5 x 23.0 mm 4-layer zero-copper keepout at -X ESP32-S3 antenna edge (X = 0.00..9.50 mm, Y = 10.50..33.50 mm).
+   - Milled Cutouts & Plated Slots (.GKO):
+       * 6x reverse-mount SK6812MINI-E non-plated cutouts (3.60 x 3.20 mm, R0.40 mm corners, >= 1.20 mm FR-4 web to board edge).
+       * 8x plated through-hole (PTH) shield slots across 2x GCT USB4105-GF-A receptacles (4 slots per connector).
+       * 2x Ø1.50 mm NPTH alignment holes at J3 (Mill-Max 829-22-005-20-001101) + 4x Ø2.70 mm NPTH M2.5 mounting holes (H1-H4).
+
+2. CONTROLLED IMPEDANCE (OUTER LAYERS OVER ADJACENT REFERENCE PLANES)
+   - 90 Ohm (+/-10%) differential impedance on outer-layer USB 2.0 D+/D- pairs (5 ports: Host Upstream, Port 1 Rear USB-C, Port 2 ESP32-S3 Native, Port 3 CP2102N, Port 4 Front 5-Pin Pogo), routed W = 0.24 mm on 1 x 7628 prepreg.
+   - 50 Ohm (+/-10%) single-ended impedance on 40-80 MHz RM690B0 Display QSPI bus.
+   - PCBWay CAM is authorized to adjust outer-layer 90 Ohm USB differential width within 0.20-0.27 mm per production prepreg Polar Si9000 model.
+
+3. SURFACE FINISH, SOLDER MASK & SILKSCREEN (LOCKED BLACK & GOLD)
+   - Surface Finish: ENIG 2U" (2 uin immersion gold over 120 uin Ni), Lead-Free RoHS — DO NOT SUBSTITUTE HASL (required for 0.30 mm pitch Hirose FH35C-45S-0.3SHW(50) and QFN/WSON coplanarity).
+   - Solder Mask: Matte Black LPI solder mask (top and bottom, minimum dam >= 0.127 mm / 5 mil) — DO NOT USE GREEN SOLDER MASK.
+   - Fine-Pitch Mask Handling: Keep individual 0.05 mm mask expansion on Hirose FH35C-45S-0.3SHW(50) (0.60 mm intra-row pitch); PCBWay CAM is authorized to gang-open only if any local Matte Black solder mask web drops below 0.127 mm.
+   - Silkscreen: White silkscreen (top and bottom, >= 0.15 mm line width, clipped >= 0.15 mm clear of exposed ENIG pads).
+   - PCBWay Order Number: Remove PCBWay order number (or place strictly on Bottom silkscreen outside the -X ESP32-S3 RF keepout X = 0.00..9.50 mm, Y = 10.50..33.50 mm).
+
+4. SMT ASSEMBLY, THT, STENCIL & MSL HANDLING
+   - Assembly Sides: Single-sided Top SMT (L1) + THT J3 (Mill-Max 829-22-005-20-001101) + Hybrid paste-in-hole J1/J2 (GCT USB4105-GF-A). Bottom side (L4) holds signal routing, stitched GND pour, and 3x DNP ENIG recovery pads (TP1-TP3) — zero bottom-side populated components.
+   - Stencil: 0.10 mm (4 mil) electropolished laser-cut stainless steel stencil for 0.30 mm staggered Hirose FH35C-45S-0.3SHW(50), 12-WSON LM27762DSSR, TQFN-16 MAX98357AETE+T, QFN-24 CP2102N, and QFN-36 USB2514B-AEZC.
+   - Thermal Pad Paste: Window-pane 55-60% solder paste coverage on QFN/WSON/TQFN/ESP32 exposed pads with tented 0.30 mm thermal vias.
+   - MSL-3 Baking: Bake moisture-sensitive SK6812MINI-E (6x) and ESP32-S3-WROOM-1-N16R8 reels per manufacturer JEDEC J-STD-033 spec if opened > 24 h prior to reflow.
+   - THT Front Pogo Header (J3): Seat 5-pin Mill-Max 829-22-005-20-001101 dead-flush to PCB top face (plunger centerline Z_pogo = 10.17 mm / insulator top 11.44 mm above desk, 2x Ø1.50 mm NPTH pegs fully seated).
+   - Polarity & Orientation: Follow Assembly-Top.pdf for IC Pin-1 dots, reverse-mount SK6812MINI-E cutouts (6x), JST SM02B-GHS-TB Pin-1 (+), and FH35C Pin-1 (GATED ON #22!).
+   - DNP Features: Do NOT populate TP1, TP2, TP3 (internal ENIG bench recovery pads), H1-H4 (M2.5 NPTH), or FID1-FID7 (optical fiducials).
+   - Sourcing Lock: Tier-1 verified MPNs ONLY — no unauthorized suffix substitutions (NO discontinued USB2514B-AEZG, NO MAX98357AETE+ tray, NO TPS2553-1DBVR; approved industrial alt: USB2514BI-AEZG, Bourns SRP4020TA-3R3M, TLV75533PDBVR).
+
+5. PANELIZATION & QUALITY TESTING
+   - Panelization (Qty 5-100 PCBA): Tab-routed panel (2.0 mm route gap + 2.5 mm mouse-bite tabs inset 0.20 mm inside outline) with 5.0 mm breakaway tooling rails, 3x asymmetric panel fiducials, and 4x Ø3.00 mm tooling holes. Keep tabs clear of J1/J2 USB-C shells, J3 front pogo, and -X RF keepout. No V-score.
+   - Fabrication Standard: IPC-A-600 Class 2, 100% electrical flying-probe continuity & isolation test.
+   - Assembly Standard: IPC-A-610 Class 2, Lead-Free RoHS reflow, AOI + X-ray verification on QFN/WSON/TQFN thermal pads and FH35C leads.
