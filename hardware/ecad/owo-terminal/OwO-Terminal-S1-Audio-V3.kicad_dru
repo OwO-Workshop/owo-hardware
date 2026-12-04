@@ -1,7 +1,7 @@
 (version 1)
 
 # PCBWay Black & Gold Custom DRC Rules (OwO-Terminal-S1-Audio-V3)
-# Finish: Matte Black LPI solder mask (>= 0.127 mm / 5 mil dam) + ENIG 2U" + White silkscreen
+# Finish: Matte Black LPI solder mask (>= 0.127mm / 5 mil dam, enforced via .kicad_pro solder_mask_min_width) + ENIG 2U" + White silkscreen
 
 (rule "PCBWay_Min_Track_Width"
 	(constraint track_width (min 0.10mm))
@@ -16,12 +16,15 @@
 	(constraint annular_width (min 0.10mm))
 )
 
-(rule "PCBWay_Matte_Black_Solder_Mask_Dam"
-	(constraint solder_mask_min_width (min 0.127mm))
+(rule "PCBWay_Board_Edge_Clearance"
+	(constraint edge_clearance (min 0.30mm))
 )
 
-(rule "PCBWay_Board_Edge_Clearance"
-	(constraint edge_clearance (min 0.20mm))
+# Forbid unfilled via-in-pad on SMD pads (thermal EPADs on U2/U3/U7/U13 carry offset thermal vias outside F.Paste; U1 uses 4 mask-covered intersections)
+(rule "PCBWay_No_Unfilled_Via_In_Pad"
+	(condition "A.Type == 'Via' && B.Type == 'Pad' && B.Pad_Type == 'SMD' && !(B.MemberOfFootprint('U2') && B.Pad_Number == '37') && !(B.MemberOfFootprint('U3') && B.Pad_Number == '25') && !(B.MemberOfFootprint('U7') && B.Pad_Number == '13') && !(B.MemberOfFootprint('U13') && B.Pad_Number == '17')")
+	(constraint physical_clearance (min 0.05mm))
+	(constraint physical_hole_clearance (min 0.15mm))
 )
 
 (rule "USB2_90Ohm_Diff_Pair_Target"
@@ -30,8 +33,28 @@
 	(constraint diff_pair_gap (min 0.10mm) (opt 0.15mm) (max 0.30mm))
 )
 
+(rule "AUDIO_CLASS_D_SPEAKER_Width"
+	(condition "A.NetClass == 'AUDIO_CLASS_D_SPEAKER'")
+	(constraint track_width (min 0.20mm) (opt 0.50mm))
+)
+
 # Enforce 9.5 x 23.0 mm 4-layer -X ESP32-S3 antenna keepout zone
-(rule "ESP32_S3_Antenna_Keepout_No_Copper"
+(rule "ESP32_S3_Antenna_Keepout_No_Tracks"
 	(condition "A.insideArea('ESP32_ANTENNA_KEEPOUT')")
-	(constraint disallow tracks vias pads copperpour)
+	(constraint disallow track)
+)
+
+(rule "ESP32_S3_Antenna_Keepout_No_Vias"
+	(condition "A.insideArea('ESP32_ANTENNA_KEEPOUT')")
+	(constraint disallow via)
+)
+
+(rule "ESP32_S3_Antenna_Keepout_No_Pads"
+	(condition "A.insideArea('ESP32_ANTENNA_KEEPOUT')")
+	(constraint disallow pad)
+)
+
+(rule "ESP32_S3_Antenna_Keepout_No_Zones"
+	(condition "A.insideArea('ESP32_ANTENNA_KEEPOUT')")
+	(constraint disallow zone)
 )
