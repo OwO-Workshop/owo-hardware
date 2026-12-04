@@ -12,10 +12,13 @@ import dataclasses
 import hashlib
 import importlib.util
 import json
+import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 
 
@@ -428,6 +431,58 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
             and abs(0.5 * (edge.bounding_box().min.X + edge.bounding_box().max.X)) < 36.0
         ]
         self.assertGreater(len(foot_edges), 0, "Brass foot pocket bottom edge at Z=1.00 was erroneously chamfered")
+
+    def test_ensure_macos_cairo_library_path_appends_homebrew_without_duplicates(self) -> None:
+        self.assertTrue(
+            hasattr(pad_mcad, "_ensure_macos_cairo_library_path"),
+            "build_pad_mcad.py must define _ensure_macos_cairo_library_path() matching build_terminal_mcad.py",
+        )
+        with mock.patch.dict(os.environ, {"DYLD_FALLBACK_LIBRARY_PATH": "/custom/lib"}, clear=False):
+            with mock.patch.object(pad_mcad.sys, "platform", "darwin"):
+                with mock.patch.object(pathlib.Path, "is_dir", return_value=True):
+                    pad_mcad._ensure_macos_cairo_library_path()
+                    first = os.environ["DYLD_FALLBACK_LIBRARY_PATH"]
+                    self.assertEqual(first, "/custom/lib:/opt/homebrew/lib")
+                    pad_mcad._ensure_macos_cairo_library_path()
+                    self.assertEqual(os.environ["DYLD_FALLBACK_LIBRARY_PATH"], first)
+
+    def test_cli_offline_output_dir_writes_only_to_target_directory(self) -> None:
+        tracked_files = [
+            MCAD_DIR / "FAB-NOTES-CNC.txt",
+            MCAD_DIR / "mcad-manifest.json",
+            MCAD_DIR / "mcad-verification-report.md",
+        ]
+        before_stats = {
+            path: (path.stat().st_mtime_ns, hashlib.sha256(path.read_bytes()).hexdigest())
+            for path in tracked_files
+        }
+        with tempfile.TemporaryDirectory() as tmp_str:
+            out_dir = pathlib.Path(tmp_str) / "isolated-pad-out"
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(MCAD_DIR / "build_pad_mcad.py"),
+                    "--offline",
+                    "--output-dir",
+                    str(out_dir),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                proc.returncode,
+                0,
+                msg=f"build_pad_mcad.py --offline --output-dir failed:\nstdout={proc.stdout}\nstderr={proc.stderr}",
+            )
+            self.assertTrue((out_dir / "FAB-NOTES-CNC.txt").is_file())
+            self.assertTrue((out_dir / "mcad-manifest.json").is_file())
+            self.assertTrue((out_dir / "mcad-verification-report.md").is_file())
+        after_stats = {
+            path: (path.stat().st_mtime_ns, hashlib.sha256(path.read_bytes()).hexdigest())
+            for path in tracked_files
+        }
+        self.assertEqual(before_stats, after_stats, "--output-dir mutated tracked MCAD_DIR files")
 
 
 if __name__ == "__main__":
