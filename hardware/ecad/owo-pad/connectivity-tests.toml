@@ -1,0 +1,414 @@
+# Declarative Circuit-Invariant Connectivity Suite — 2x1 Smooth-Top OwO Pad
+#
+# Enforces ADR-0011, ADR-0012 (5-pin Mill-Max 399-10-105-10-008000 + 10 kOhm POGO_DOCK_ID),
+# PR #39 (Abracon ABM8-272-T3 12 MHz + 2x 15 pF C0G + GD25Q16ESIGR), AGENTS.md Rules 1-7,
+# and 1:1 firmware pin lock parity against firmware/owo-pad/core/owo_pad_pins.h and
+# firmware/owo-pad/keyboards/owo_pad/keyboard.json.
+
+schema_version = 1
+board = "OwO-Pad-2x1"
+
+# ---------------------------------------------------------------------------
+# 1. Independent 5.1 kOhm USB-C CC1/CC2 Rd & Split ESD Protection
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "pad_usbc_cc1_rd_5k1"
+kind = "two_terminal"
+description = "Rear USB-C (J1) CC1 requires an independent 5.1 kOhm Rd pulldown to GND (R1)"
+net_a = "USB_TYPE_C_CC1_SINK"
+net_b = "GND"
+refdes = "R1"
+expected_ohms = 5100.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "pad_usbc_cc2_rd_5k1"
+kind = "two_terminal"
+description = "Rear USB-C (J1) CC2 requires an independent 5.1 kOhm Rd pulldown to GND (R2)"
+net_a = "USB_TYPE_C_CC2_SINK"
+net_b = "GND"
+refdes = "R2"
+expected_ohms = 5100.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "pad_usbc_cc_not_shorted_and_split_esd"
+kind = "forbidden"
+description = "CC1/CC2 must never be tied together, and split USBLC6-2SC6 VBUS pins (U5 vs U6) must remain isolated to prevent back-feed"
+connections = [
+  { refdes = "J1", pin = "A5", other_refdes = "J1", other_pin = "B5" },
+  { refdes = "U5", pin = "5", other_refdes = "U6", other_pin = "5" },
+]
+
+# ---------------------------------------------------------------------------
+# 2. TPS2116 Priority Power Mux (Purely Resistive PR1 — ZERO Cap!) & TS3USB221A
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "pad_tps2116_pr1_purely_resistive_divider"
+kind = "voltage_divider"
+description = "TPS2116DRLR (U3) PR1 threshold divider (R3 330 kOhm / R4 100 kOhm) must be purely resistive with ZERO capacitor on PR1 (4.30 V switchover)"
+top_net = "PAD_USBC_5V_VBUS"
+tap_net = "POWER_MUX_PRIORITY_THRESHOLD_PR1"
+bottom_net = "GND"
+input_voltage_v = 5.0
+resistor_tolerance_pct = 1.0
+min_v = 1.12
+max_v = 1.20
+top_refdes = "R3"
+bottom_refdes = "R4"
+forbid_cap_on_tap = true
+
+[[rules]]
+id = "pad_tps2116_st_pullup_10k"
+kind = "net_rule"
+description = "TPS2116 open-drain ST status output requires 10 kOhm pull-up to SYSTEM_3V3 (R5)"
+net = "USB_SOURCE_DETECT_STATUS"
+required_pull_to_net = "SYSTEM_3V3"
+pull_resistor_ohms = 10000.0
+
+[[rules]]
+id = "pad_tps2116_st_to_rp2040_1k_series"
+kind = "two_terminal"
+description = "1.0 kOhm isolation resistor (R6) feeds USB_SOURCE_DETECT_STATUS to RP2040 GP29"
+net_a = "USB_SOURCE_DETECT_STATUS"
+net_b = "USB_SOURCE_DETECT_MCU_GPIO29"
+refdes = "R6"
+expected_ohms = 1000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "pad_ts3usb221a_select_and_oe"
+kind = "pin_assert"
+description = "TS3USB221ARSER (U4) OE# (pin 6) tied LOW to GND for always-enabled USB 2.0 mux"
+refdes = "U4"
+pin = "6"
+expected_net = "GND"
+
+[[rules]]
+id = "pad_ts3usb221a_select_from_tps2116_st"
+kind = "pin_assert"
+description = "TS3USB221ARSER (U4) S select (pin 9) driven directly by TPS2116 ST (U3.8)"
+same_net = [
+  { refdes = "U3", pin = "8" },
+  { refdes = "U4", pin = "9" },
+]
+expected_net = "USB_SOURCE_DETECT_STATUS"
+
+[[rules]]
+id = "pad_power_usbc_vbus_rail"
+kind = "power_rail"
+description = "PAD_USBC_5V_VBUS input rail has 10 uF + 100 nF local decoupling (<= 10.5 uF USB-IF compliant)"
+net = "PAD_USBC_5V_VBUS"
+ground_net = "GND"
+max_capacitance_uf = 10.5
+min_capacitance_uf = 10.0
+require_local_bulk_and_hf = true
+required_connected_pins = [
+  { refdes = "J1", pin = "A4_B9" },
+  { refdes = "U3", pin = "3" },
+  { refdes = "U5", pin = "5" },
+]
+
+[[rules]]
+id = "pad_power_pogo_vbus_rail"
+kind = "power_rail"
+description = "PAD_POGO_5V_VBUS input rail has 10 uF + 100 nF local decoupling (<= 10.5 uF)"
+net = "PAD_POGO_5V_VBUS"
+ground_net = "GND"
+max_capacitance_uf = 10.5
+min_capacitance_uf = 10.0
+require_local_bulk_and_hf = true
+required_connected_pins = [
+  { refdes = "J2", pin = "1" },
+  { refdes = "U3", pin = "6" },
+  { refdes = "U6", pin = "5" },
+]
+
+[[rules]]
+id = "pad_power_system_5v_holdup"
+kind = "power_rail"
+description = "SYSTEM_5V mux output has 22 uF 0805 switchover holdup (C5) + local bulk/HF decoupling"
+net = "SYSTEM_5V"
+ground_net = "GND"
+min_capacitance_uf = 24.0
+require_local_bulk_and_hf = true
+required_connected_pins = [
+  { refdes = "U3", pin = "2" },
+  { refdes = "U3", pin = "7" },
+  { refdes = "U7", pin = "1" },
+  { refdes = "U8", pin = "5" },
+]
+
+[[rules]]
+id = "pad_power_system_3v3_rail"
+kind = "power_rail"
+description = "TPS7A2033 (U7) SYSTEM_3V3 output has bulk + HF decoupling feeding RP2040 and GD25Q16ESIGR"
+net = "SYSTEM_3V3"
+ground_net = "GND"
+min_capacitance_uf = 14.0
+require_local_bulk_and_hf = true
+required_connected_pins = [
+  { refdes = "U7", pin = "5" },
+  { refdes = "U1", pin = "1" },
+  { refdes = "U2", pin = "8" },
+]
+
+[[rules]]
+id = "pad_power_rp2040_1v1_dvdd"
+kind = "power_rail"
+description = "RP2040 internal LDO RP2040_CORE_1V1_DVDD has 1 uF bulk + 2x 100 nF HF decoupling"
+net = "RP2040_CORE_1V1_DVDD"
+ground_net = "GND"
+min_capacitance_uf = 1.1
+require_local_bulk_and_hf = true
+
+# ---------------------------------------------------------------------------
+# 3. ADR-0012 5-Pin Mill-Max 399-10-105-10-008000 Target & 10 kOhm POGO_DOCK_ID
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "pad_pogo_j2_pin5_10k_pulldown"
+kind = "two_terminal"
+description = "ADR-0012 Mill-Max 399 (J2) Pin 5 POGO_DOCK_ID tied to GND via shared 10.0 kOhm (R13)"
+net_a = "POGO_DOCK_ID"
+net_b = "GND"
+refdes = "R13"
+expected_ohms = 10000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "pad_pogo_j2_pin4_gnd"
+kind = "pin_assert"
+description = "Mill-Max 399 (J2) Pin 4 carries GND"
+refdes = "J2"
+pin = "4"
+expected_net = "GND"
+
+[[rules]]
+id = "pad_pogo_j2_pin5_net"
+kind = "pin_assert"
+description = "Mill-Max 399 (J2) Pin 5 carries POGO_DOCK_ID"
+refdes = "J2"
+pin = "5"
+expected_net = "POGO_DOCK_ID"
+
+[[rules]]
+id = "pad_forbidden_legacy_and_hall_mpns"
+kind = "forbidden"
+description = "Forbid legacy 4-pin pogo (-104), wrong-pitch -009000 target, Hall sensors, and LVC1G34"
+mpns = [
+  "DRV5032",
+  "DRV5032FADBZR",
+  "399-10-104",
+  "399-10-105-10-009000",
+  "SN74LVC1G34",
+]
+
+# ---------------------------------------------------------------------------
+# 4. RP2040 Clock (12 MHz ABM8-272-T3 + 15 pF), GD25Q16ESIGR Flash & 27.4 Ohm USB
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "pad_rp2040_12mhz_xin_15pf"
+kind = "two_terminal"
+description = "RP2040 12 MHz crystal (Y1 ABM8-272-T3, CL=10 pF) XIN load cap C23 = 15 pF C0G"
+net_a = "CRYSTAL_12MHZ_INPUT_XIN"
+net_b = "GND"
+refdes = "C23"
+expected_capacitance_uf = 0.000015
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "pad_rp2040_12mhz_xout_15pf"
+kind = "two_terminal"
+description = "RP2040 12 MHz crystal (Y1 ABM8-272-T3) XOUT load cap C24 = 15 pF C0G"
+net_a = "CRYSTAL_12MHZ_OUTPUT_XTAL"
+net_b = "GND"
+refdes = "C24"
+expected_capacitance_uf = 0.000015
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "pad_rp2040_12mhz_xout_1k_damping"
+kind = "two_terminal"
+description = "RP2040 XOUT mandatory 1.0 kOhm series damping resistor (R9) to crystal pin 3"
+net_a = "CRYSTAL_12MHZ_OUTPUT_MCU"
+net_b = "CRYSTAL_12MHZ_OUTPUT_XTAL"
+refdes = "R9"
+expected_ohms = 1000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "pad_rp2040_usb_27r4_dp"
+kind = "two_terminal"
+description = "RP2040 USB_DP mandatory 27.4 Ohm series termination resistor (R7)"
+net_a = "RP2040_USB_DATA_POSITIVE"
+net_b = "USB_MUX_COMMON_DATA_POSITIVE"
+refdes = "R7"
+expected_ohms = 27.4
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "pad_rp2040_usb_27r4_dm"
+kind = "two_terminal"
+description = "RP2040 USB_DM mandatory 27.4 Ohm series termination resistor (R8)"
+net_a = "RP2040_USB_DATA_NEGATIVE"
+net_b = "USB_MUX_COMMON_DATA_NEGATIVE"
+refdes = "R8"
+expected_ohms = 27.4
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "pad_usb_mux_to_rp2040_diff_pair"
+kind = "diff_pair"
+description = "TS3USB221A (U4) -> 27.4 Ohm (R7/R8) -> RP2040 (U1) USB 2.0 differential pair with zero stubs"
+source_pos = { refdes = "U4", pin = "8" }
+source_neg = { refdes = "U4", pin = "7" }
+target_pos = { refdes = "U1", pin = "47" }
+target_neg = { refdes = "U1", pin = "46" }
+allowed_series_refdes = ["R7", "R8"]
+forbid_single_ended_stubs = true
+
+[[rules]]
+id = "pad_gd25q16esigr_qspi_clk"
+kind = "pin_assert"
+description = "RP2040 QSPI SCLK (U1.52) wired directly to GD25Q16ESIGR (U2.6)"
+same_net = [
+  { refdes = "U1", pin = "52" },
+  { refdes = "U2", pin = "6" },
+]
+expected_net = "FLASH_QSPI_CLOCK"
+
+[[rules]]
+id = "pad_gd25q16esigr_qspi_cs_pullup"
+kind = "net_rule"
+description = "GD25Q16ESIGR QSPI CS# pulled up via 10 kOhm (R10) to SYSTEM_3V3"
+net = "FLASH_QSPI_CHIP_SELECT_N"
+required_pull_to_net = "SYSTEM_3V3"
+pull_resistor_ohms = 10000.0
+
+# ---------------------------------------------------------------------------
+# 5. Firmware Pin Locks (C Header + QMK keyboard.json) & 3x Kailh Hot-Swap Keys
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "pad_firmware_pin_lock_c_header"
+kind = "firmware_pin_lock"
+description = "1:1 parity between firmware/owo-pad/core/owo_pad_pins.h and RP2040 (U1)"
+format = "c_header"
+source_path = "firmware/owo-pad/core/owo_pad_pins.h"
+mcu_refdes = "U1"
+pin_prefix = "GPIO"
+
+[rules.expected_macro_nets]
+OWO_PAD_PIN_KEY_LEFT_GPIO = "KEY_SWITCH_LEFT_GPIO2"
+OWO_PAD_PIN_KEY_MIDDLE_GPIO = "KEY_SWITCH_MIDDLE_GPIO3"
+OWO_PAD_PIN_KEY_RIGHT_GPIO = "KEY_SWITCH_RIGHT_GPIO4"
+OWO_PAD_PIN_RGB_DATA_GPIO = "AMBIENT_RGB_DATA_3V3"
+OWO_PAD_PIN_USB_SOURCE_DETECT_GPIO = "USB_SOURCE_DETECT_MCU_GPIO29"
+
+[[rules]]
+id = "pad_firmware_pin_lock_qmk_keyboard_json"
+kind = "firmware_pin_lock"
+description = "1:1 parity between firmware/owo-pad/keyboards/owo_pad/keyboard.json (direct GP2/GP3/GP4 + ws2812 GP16) and RP2040 (U1)"
+format = "qmk_keyboard_json"
+source_path = "firmware/owo-pad/keyboards/owo_pad/keyboard.json"
+mcu_refdes = "U1"
+pin_prefix = ""
+
+[rules.expected_macro_nets]
+"matrix_pins.direct[0][0]" = "KEY_SWITCH_LEFT_GPIO2"
+"matrix_pins.direct[0][1]" = "KEY_SWITCH_MIDDLE_GPIO3"
+"matrix_pins.direct[0][2]" = "KEY_SWITCH_RIGHT_GPIO4"
+"ws2812.pin" = "AMBIENT_RGB_DATA_3V3"
+
+[[rules]]
+id = "pad_kailh_sw1_left_gp2"
+kind = "pin_assert"
+description = "Kailh hot-swap SW1 (Left) bridges KEY_SWITCH_LEFT_GPIO2 (RP2040 GP2) to GND"
+same_net = [
+  { refdes = "SW1", pin = "1" },
+  { refdes = "U1", pin = "4" },
+]
+expected_net = "KEY_SWITCH_LEFT_GPIO2"
+
+[[rules]]
+id = "pad_kailh_sw2_mid_gp3"
+kind = "pin_assert"
+description = "Kailh hot-swap SW2 (Middle) bridges KEY_SWITCH_MIDDLE_GPIO3 (RP2040 GP3) to GND"
+same_net = [
+  { refdes = "SW2", pin = "1" },
+  { refdes = "U1", pin = "5" },
+]
+expected_net = "KEY_SWITCH_MIDDLE_GPIO3"
+
+[[rules]]
+id = "pad_kailh_sw3_right_gp4"
+kind = "pin_assert"
+description = "Kailh hot-swap SW3 (Right) bridges KEY_SWITCH_RIGHT_GPIO4 (RP2040 GP4) to GND"
+same_net = [
+  { refdes = "SW3", pin = "1" },
+  { refdes = "U1", pin = "6" },
+]
+expected_net = "KEY_SWITCH_RIGHT_GPIO4"
+
+# ---------------------------------------------------------------------------
+# 6. Dual-Side 7x SK6812MINI-E Daisy Chain via SN74LV1T34 + 220 Ohm
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "pad_rgb_7x_sk6812_daisy_chain"
+kind = "series_chain"
+description = "RP2040 GP16 -> SN74LV1T34 (U8) -> 220 Ohm (R15) -> D1..D6 -> D7 dual-side RGB chain"
+start_net = "AMBIENT_RGB_DATA_3V3"
+end_net = "AMBIENT_RGB_CHAIN_D6_TO_D7"
+steps = [
+  { refdes = "U8", deviceset = "TI_SN74LV1T34_LOGIC_LEVEL_SHIFTER", in_pin = "2", out_pin = "4" },
+  { refdes = "R15", deviceset = "RESISTOR_0603_220R" },
+  { refdes = "D1", deviceset = "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED", in_pin = "4", out_pin = "2" },
+  { refdes = "D2", deviceset = "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED", in_pin = "4", out_pin = "2" },
+  { refdes = "D3", deviceset = "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED", in_pin = "4", out_pin = "2" },
+  { refdes = "D4", deviceset = "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED", in_pin = "4", out_pin = "2" },
+  { refdes = "D5", deviceset = "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED", in_pin = "4", out_pin = "2" },
+  { refdes = "D6", deviceset = "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED", in_pin = "4", out_pin = "2" },
+]
+
+[[rules]]
+id = "pad_rgb_d7_final_led_connected"
+kind = "pin_assert"
+description = "Final 7th SK6812MINI-E LED (D7) DIN receives chain from D6"
+refdes = "D7"
+pin = "4"
+expected_net = "AMBIENT_RGB_CHAIN_D6_TO_D7"
+
+# ---------------------------------------------------------------------------
+# 7. Rules 5-7 — Zero Dangling Nets, 100% OwO-Custom-Parts & Passive BOM Cap
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "pad_zero_dangling_nets"
+kind = "net_rule"
+description = "Every electrical net on OwO Pad must have fanout >= 2 (zero dangling nets)"
+all_nets = true
+forbid_dangling = true
+
+[[rules]]
+id = "pad_bom_consolidation_and_library_purity"
+kind = "bom_consolidation"
+description = "100% OwO-Custom-Parts library purity and consolidated passive R/C/L BOM SKUs (7R / 6C / 0L = 13 total)"
+required_library = "OwO-Custom-Parts"
+max_resistor_skus = 7
+max_capacitor_skus = 6
+max_inductor_skus = 0
+max_total_passive_skus = 13

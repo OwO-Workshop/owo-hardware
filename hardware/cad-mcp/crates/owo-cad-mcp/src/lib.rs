@@ -15,6 +15,7 @@ mod backend;
 mod cli;
 mod dispatch;
 mod logger;
+pub mod manifest;
 mod schema;
 mod transport;
 
@@ -22,6 +23,7 @@ pub use backend::LocalCadBackend;
 pub use cli::{CliCommand, parse_cli_args, run_cli};
 pub use dispatch::{CadToolBackend, DispatchOutcome, ToolDomainError, dispatch_tool_call};
 pub use logger::{LogLevel, StructuredStderrLogger, redact_json_value};
+pub use manifest::{BoardManifest, default_board_manifest_path, parse_board_manifest_str};
 pub use schema::{tool_definitions_json, validate_against_schema};
 pub use transport::run_mcp_io;
 

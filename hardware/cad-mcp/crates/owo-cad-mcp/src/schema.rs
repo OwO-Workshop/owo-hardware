@@ -370,11 +370,12 @@ pub(crate) fn all_tool_definitions() -> Vec<ToolDefinition> {
         },
         ToolDefinition {
             name: "ecad_inspect",
-            description: "Parse KiCad 10 schematics and/or PCBs via owo-cad-core and optionally run the OwO 7-Rule schematic and PCB linter.",
+            description: "Parse KiCad 10 schematics and/or PCBs (by workspace target or explicit paths) via owo-cad-core and optionally run the OwO 7-Rule schematic and PCB linter.",
             access_mode: ToolAccessMode::ReadOnly,
             input_schema: json!({
                 "type": "object",
                 "properties": {
+                    "target": { "type": "string", "minLength": 1 },
                     "sch_path": { "type": "string", "minLength": 1 },
                     "sch_paths": {
                         "type": "array",
@@ -389,11 +390,12 @@ pub(crate) fn all_tool_definitions() -> Vec<ToolDefinition> {
         },
         ToolDefinition {
             name: "ecad_test_connections",
-            description: "Evaluate declarative connectivity-tests.toml invariants via owo-cad-core and optionally run headless kicad-cli sch erc.",
+            description: "Evaluate declarative connectivity-tests.toml invariants (by workspace target or explicit paths) via owo-cad-core and optionally run headless kicad-cli sch erc.",
             access_mode: ToolAccessMode::ReadOnly,
             input_schema: json!({
                 "type": "object",
                 "properties": {
+                    "target": { "type": "string", "minLength": 1 },
                     "connectivity_tests_path": { "type": "string", "minLength": 1 },
                     "sch_path": { "type": "string", "minLength": 1 },
                     "sch_paths": {
@@ -405,7 +407,6 @@ pub(crate) fn all_tool_definitions() -> Vec<ToolDefinition> {
                     "netlist_path": { "type": "string", "minLength": 1 },
                     "run_erc": { "type": "boolean" }
                 },
-                "required": ["connectivity_tests_path"],
                 "additionalProperties": false
             }),
         },
@@ -431,12 +432,17 @@ pub(crate) fn all_tool_definitions() -> Vec<ToolDefinition> {
             input_schema: json!({
                 "type": "object",
                 "properties": {
+                    "target": { "type": "string", "minLength": 1 },
                     "pcb_path": { "type": "string", "minLength": 1 },
                     "sch_path": { "type": "string", "minLength": 1 },
+                    "sch_paths": {
+                        "type": "array",
+                        "items": { "type": "string", "minLength": 1 },
+                        "minItems": 1
+                    },
                     "save_board": { "type": "boolean" },
                     "run_linter": { "type": "boolean" }
                 },
-                "required": ["pcb_path"],
                 "additionalProperties": false
             }),
         },

@@ -302,9 +302,9 @@ pub fn segments_intersect(a: PointMm, b: PointMm, c: PointMm, d: PointMm) -> boo
     (o1 * o2 < 0.0) && (o3 * o4 < 0.0)
 }
 
-/// Returns `true` if `point` lies inside or on the boundary of `polygon`.
+/// Shared ray-casting point-in-polygon implementation with configurable boundary inclusion (`RULE-027`).
 #[must_use]
-pub fn point_in_polygon(point: PointMm, polygon: &[PointMm]) -> bool {
+fn point_in_polygon_impl(point: PointMm, polygon: &[PointMm], include_boundary: bool) -> bool {
     if polygon.len() < 3 {
         return false;
     }
@@ -315,7 +315,7 @@ pub fn point_in_polygon(point: PointMm, polygon: &[PointMm]) -> bool {
         let v1 = polygon[idx];
         let v2 = polygon[(idx + 1) % count];
         if point_to_segment_distance_mm(point, v1, v2) <= GEOMETRY_EPSILON_MM {
-            return true;
+            return include_boundary;
         }
         let crosses_y = (v1.y > point.y) != (v2.y > point.y);
         if crosses_y {
@@ -326,6 +326,12 @@ pub fn point_in_polygon(point: PointMm, polygon: &[PointMm]) -> bool {
         }
     }
     inside
+}
+
+/// Returns `true` if `point` lies inside or on the boundary of `polygon`.
+#[must_use]
+pub fn point_in_polygon(point: PointMm, polygon: &[PointMm]) -> bool {
+    point_in_polygon_impl(point, polygon, true)
 }
 
 /// Returns `true` if closed segment `a..b` intersects or lies inside `polygon`.
@@ -347,6 +353,120 @@ pub fn segment_intersects_polygon(a: PointMm, b: PointMm, polygon: &[PointMm]) -
         let v1 = polygon[idx];
         let v2 = polygon[(idx + 1) % count];
         if segments_intersect(a, b, v1, v2) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Returns `true` if `point` lies strictly inside `polygon` (excluding boundary within epsilon).
+#[must_use]
+pub fn point_strictly_in_polygon(point: PointMm, polygon: &[PointMm]) -> bool {
+    point_in_polygon_impl(point, polygon, false)
+}
+
+/// Finds a deterministic point strictly inside a non-degenerate simple polygon (convex or non-convex).
+#[must_use]
+fn polygon_interior_point(polygon: &[PointMm]) -> Option<PointMm> {
+    if polygon.len() < 3 {
+        return None;
+    }
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    let mut sum_x = 0.0;
+    let mut sum_y = 0.0;
+    for pt in polygon {
+        min_x = min_x.min(pt.x);
+        max_x = max_x.max(pt.x);
+        min_y = min_y.min(pt.y);
+        max_y = max_y.max(pt.y);
+        sum_x += pt.x;
+        sum_y += pt.y;
+    }
+    let n = polygon.len() as f64;
+    let quick_candidates = [
+        PointMm::new((min_x + max_x) * 0.5, (min_y + max_y) * 0.5),
+        PointMm::new(sum_x / n, sum_y / n),
+    ];
+    for cand in quick_candidates {
+        if point_strictly_in_polygon(cand, polygon) {
+            return Some(cand);
+        }
+    }
+
+    // Fallback for concave polygons: test ear-triangle centroids and slight inward edge-normal offsets.
+    let count = polygon.len();
+    for i in 0..count {
+        let a = polygon[i];
+        let b = polygon[(i + 1) % count];
+        let c = polygon[(i + 2) % count];
+        let tri_centroid = PointMm::new((a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0);
+        if point_strictly_in_polygon(tri_centroid, polygon) {
+            return Some(tri_centroid);
+        }
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let len = dx.hypot(dy);
+        if len > GEOMETRY_EPSILON_MM {
+            let mid = PointMm::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
+            let nx = -dy / len;
+            let ny = dx / len;
+            for scale in [1e-3, 1e-4, 1e-5] {
+                let step = (len * scale).max(GEOMETRY_EPSILON_MM * 10.0);
+                for sign in [1.0, -1.0] {
+                    let probe = PointMm::new(mid.x + sign * nx * step, mid.y + sign * ny * step);
+                    if point_strictly_in_polygon(probe, polygon) {
+                        return Some(probe);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Returns `true` if two simple polygons have strictly overlapping interior area (ignoring shared boundary touch).
+#[must_use]
+pub fn polygons_strictly_overlap(poly_a: &[PointMm], poly_b: &[PointMm]) -> bool {
+    if poly_a.len() < 3 || poly_b.len() < 3 {
+        return false;
+    }
+    if poly_a
+        .iter()
+        .any(|&pt| point_strictly_in_polygon(pt, poly_b))
+        || poly_b
+            .iter()
+            .any(|&pt| point_strictly_in_polygon(pt, poly_a))
+    {
+        return true;
+    }
+    if polygon_interior_point(poly_a).is_some_and(|pt| point_strictly_in_polygon(pt, poly_b))
+        || polygon_interior_point(poly_b).is_some_and(|pt| point_strictly_in_polygon(pt, poly_a))
+    {
+        return true;
+    }
+    for i in 0..poly_a.len() {
+        let a1 = poly_a[i];
+        let a2 = poly_a[(i + 1) % poly_a.len()];
+        let mid_a = PointMm::new((a1.x + a2.x) * 0.5, (a1.y + a2.y) * 0.5);
+        if point_strictly_in_polygon(mid_a, poly_b) {
+            return true;
+        }
+        for j in 0..poly_b.len() {
+            let b1 = poly_b[j];
+            let b2 = poly_b[(j + 1) % poly_b.len()];
+            if segment_strict_intersection(a1, a2, b1, b2).is_some() {
+                return true;
+            }
+        }
+    }
+    for j in 0..poly_b.len() {
+        let b1 = poly_b[j];
+        let b2 = poly_b[(j + 1) % poly_b.len()];
+        let mid_b = PointMm::new((b1.x + b2.x) * 0.5, (b1.y + b2.y) * 0.5);
+        if point_strictly_in_polygon(mid_b, poly_a) {
             return true;
         }
     }

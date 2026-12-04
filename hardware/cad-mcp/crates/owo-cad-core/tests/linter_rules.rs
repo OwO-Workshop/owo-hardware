@@ -473,3 +473,219 @@ fn rule_2_and_rule_4_edge_cases_meander_pad_keepout_and_finish() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn via_breakout_boundary_filled_pour_and_verbose_rail_do_not_false_positive() -> TestResult {
+    let config = LintConfig::owo_defaults();
+
+    // 1. Two orthogonal traces fanning out of a circular same-net via pass Rule 3.
+    let mut via_design = common::build_compliant_design();
+    via_design.tracks.clear();
+    via_design.vias.push(ViaDef {
+        at: PointMm::new(30.0, 30.0),
+        size_mm: 0.60,
+        drill_mm: 0.30,
+        layers: (CopperLayer::FrontCu, CopperLayer::BackCu),
+        net: "SYSTEM_3V3".to_owned(),
+    });
+    via_design.tracks.push(TrackSegment {
+        start: PointMm::new(25.0, 30.0),
+        end: PointMm::new(30.0, 30.0),
+        width_mm: 0.25,
+        layer: CopperLayer::FrontCu,
+        net: "SYSTEM_3V3".to_owned(),
+    });
+    via_design.tracks.push(TrackSegment {
+        start: PointMm::new(30.0, 30.0),
+        end: PointMm::new(30.0, 35.0),
+        width_mm: 0.25,
+        layer: CopperLayer::FrontCu,
+        net: "SYSTEM_3V3".to_owned(),
+    });
+    // Collinear overlapping straight segments (0 deg) are not a T-junction.
+    via_design.tracks.push(TrackSegment {
+        start: PointMm::new(25.0, 20.0),
+        end: PointMm::new(35.0, 20.0),
+        width_mm: 0.15,
+        layer: CopperLayer::FrontCu,
+        net: "DISPLAY_QSPI_CLOCK".to_owned(),
+    });
+    via_design.tracks.push(TrackSegment {
+        start: PointMm::new(30.0, 20.0),
+        end: PointMm::new(38.0, 20.0),
+        width_mm: 0.15,
+        layer: CopperLayer::FrontCu,
+        net: "DISPLAY_QSPI_CLOCK".to_owned(),
+    });
+    // KiCad-filled copper pour abutting keepout boundary flush at x = 9.5 mm (zero interior overlap) passes Rule 4.
+    via_design.zones.push(CopperZone {
+        name: Some("FLUSH_POUR".to_owned()),
+        net: "SYSTEM_3V3".to_owned(),
+        layer: CopperLayer::Inner2Cu,
+        priority: 1,
+        clearance_mm: 0.2,
+        min_thickness_mm: 0.1,
+        polygon: RectMm::new(0.0, 0.0, 70.0, 48.0).to_polygon(),
+        filled_polygons: vec![RectMm::new(9.5, 10.5, 65.0, 33.5).to_polygon()],
+    });
+    // Verbose qualified rail RP2040_CORE_1V1_DVDD passes Rule 5.
+    via_design.nets.insert(
+        "RP2040_CORE_1V1_DVDD".to_owned(),
+        NetDef {
+            name: "RP2040_CORE_1V1_DVDD".to_owned(),
+            net_class: None,
+            is_power: true,
+        },
+    );
+    let ok_report = lint_design(&via_design, &config);
+    assert!(
+        ok_report.passed,
+        "expected via breakout, collinear continuation, boundary-flush filled pour, and verbose 1V1_DVDD to pass, got: {:?}",
+        ok_report.findings
+    );
+
+    // 2. Bare terse 1V1_DVDD and an interior-overlapping filled pour MUST still fail RED.
+    via_design.nets.insert(
+        "1V1_DVDD".to_owned(),
+        NetDef {
+            name: "1V1_DVDD".to_owned(),
+            net_class: None,
+            is_power: true,
+        },
+    );
+    via_design.zones.push(CopperZone {
+        name: Some("INTRUDING_FILLED_POUR".to_owned()),
+        net: "SYSTEM_3V3".to_owned(),
+        layer: CopperLayer::Inner2Cu,
+        priority: 1,
+        clearance_mm: 0.2,
+        min_thickness_mm: 0.1,
+        polygon: RectMm::new(0.0, 0.0, 70.0, 48.0).to_polygon(),
+        filled_polygons: vec![RectMm::new(8.5, 12.0, 20.0, 30.0).to_polygon()],
+    });
+    let fail_report = lint_design(&via_design, &config);
+    assert!(!fail_report.passed);
+    assert!(
+        fail_report
+            .findings
+            .iter()
+            .any(|f| f.code == "RULE5_CRYPTIC_NET_NAME" && f.message.contains("1V1_DVDD"))
+    );
+    assert!(
+        fail_report
+            .findings
+            .iter()
+            .any(|f| f.code == "RULE4_KEEPOUT_POUR_INTRUSION")
+    );
+
+    // 3. Identical keepout & filled pour polygons (100% overlap) MUST fail Rule 4 RED.
+    let mut identical_design = common::build_compliant_design();
+    identical_design.zones.push(CopperZone {
+        name: Some("IDENTICAL_TO_KEEPOUT".to_owned()),
+        net: "SYSTEM_3V3".to_owned(),
+        layer: CopperLayer::Inner2Cu,
+        priority: 1,
+        clearance_mm: 0.2,
+        min_thickness_mm: 0.1,
+        polygon: RectMm::new(0.0, 0.0, 70.0, 48.0).to_polygon(),
+        filled_polygons: vec![RectMm::new(0.0, 10.5, 9.5, 33.5).to_polygon()],
+    });
+    let identical_report = lint_design(&identical_design, &config);
+    assert!(
+        identical_report
+            .findings
+            .iter()
+            .any(|f| f.code == "RULE4_KEEPOUT_POUR_INTRUSION"),
+        "identical keepout & filled pour must fail Rule 4 RED"
+    );
+
+    // 4. Concave identical L-polygons strictly overlap, while flush-touching disjoint rectangles do not.
+    let l_poly = vec![
+        PointMm::new(0.0, 0.0),
+        PointMm::new(10.0, 0.0),
+        PointMm::new(10.0, 3.0),
+        PointMm::new(3.0, 3.0),
+        PointMm::new(3.0, 10.0),
+        PointMm::new(0.0, 10.0),
+    ];
+    assert!(owo_cad_core::units::polygons_strictly_overlap(
+        &l_poly, &l_poly
+    ));
+    let flush_a = RectMm::new(0.0, 0.0, 5.0, 5.0).to_polygon();
+    let flush_b = RectMm::new(5.0, 0.0, 10.0, 5.0).to_polygon();
+    assert!(!owo_cad_core::units::polygons_strictly_overlap(
+        &flush_a, &flush_b
+    ));
+
+    // 5. Via-rim 90-deg corner (protruding past circular via pad), 0.8-deg acute T-junction,
+    //    and qualified `BOARD_3V3_SYS` MUST all fail RED.
+    let mut edge_design = common::build_compliant_design();
+    edge_design.vias.push(ViaDef {
+        at: PointMm::new(40.0, 30.0),
+        size_mm: 0.6,
+        drill_mm: 0.3,
+        layers: (CopperLayer::FrontCu, CopperLayer::BackCu),
+        net: "SYSTEM_3V3".to_owned(),
+    });
+    // Corner at x = 40.25 (0.25 mm from via center, radius = 0.30, trace half-width = 0.125 -> inner = 0.175).
+    edge_design.tracks.push(TrackSegment {
+        start: PointMm::new(40.25, 30.0),
+        end: PointMm::new(45.0, 30.0),
+        width_mm: 0.25,
+        layer: CopperLayer::FrontCu,
+        net: "SYSTEM_3V3".to_owned(),
+    });
+    edge_design.tracks.push(TrackSegment {
+        start: PointMm::new(40.25, 30.0),
+        end: PointMm::new(40.25, 35.0),
+        width_mm: 0.25,
+        layer: CopperLayer::FrontCu,
+        net: "SYSTEM_3V3".to_owned(),
+    });
+    // 0.8-deg acute branch from mid-segment (tan(0.8 deg) * 20 mm ~= 0.279 mm).
+    edge_design.tracks.push(TrackSegment {
+        start: PointMm::new(20.0, 22.0),
+        end: PointMm::new(50.0, 22.0),
+        width_mm: 0.15,
+        layer: CopperLayer::FrontCu,
+        net: "DISPLAY_QSPI_CLOCK".to_owned(),
+    });
+    edge_design.tracks.push(TrackSegment {
+        start: PointMm::new(30.0, 22.0),
+        end: PointMm::new(50.0, 22.279),
+        width_mm: 0.15,
+        layer: CopperLayer::FrontCu,
+        net: "DISPLAY_QSPI_CLOCK".to_owned(),
+    });
+    edge_design.nets.insert(
+        "BOARD_3V3_SYS".to_owned(),
+        NetDef {
+            name: "BOARD_3V3_SYS".to_owned(),
+            net_class: None,
+            is_power: true,
+        },
+    );
+    let edge_report = lint_design(&edge_design, &config);
+    assert!(
+        edge_report
+            .findings
+            .iter()
+            .any(|f| f.code == "RULE3_SHARP_TRACE_CORNER"),
+        "via-rim protruding 90-deg corner must fail RED"
+    );
+    assert!(
+        edge_report
+            .findings
+            .iter()
+            .any(|f| f.code == "RULE3_UNCHAMFERED_T_JUNCTION"),
+        "0.8-deg acute T-junction acid trap must fail RED"
+    );
+    assert!(
+        edge_report
+            .findings
+            .iter()
+            .any(|f| f.code == "RULE5_CRYPTIC_NET_NAME" && f.message.contains("BOARD_3V3_SYS")),
+        "BOARD_3V3_SYS must still fail Rule 5 RED"
+    );
+    Ok(())
+}

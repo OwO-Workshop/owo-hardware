@@ -10,3 +10,4 @@ host/helper-macos/.build/
 *-backups/
 fp-info-cache
 .kicad_jobset_stage/
+.owo-cad-tmp/

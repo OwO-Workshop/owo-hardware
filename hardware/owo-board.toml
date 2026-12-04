@@ -1,0 +1,150 @@
+# Canonical OwO Hardware Workspace Manifest (ADR-0011, ADR-0012, ADR-0014, ADR-0015)
+#
+# Single source of truth connecting the native KiCad 10 ECAD projects (#72),
+# parametric build123d MCAD enclosures & docked assembly (#11, #73, #31),
+# Gate 1 bench fit coupons, headless Blender 5.2.1 LTS verification scenes,
+# and PCBWay turnkey validation into the zero-GUI `owo-cad-mcp` workflow.
+
+schema_version = 1
+family = "OwO v1 (OwO Terminal S1-Audio V3 + 2x1 OwO Pad)"
+passive_bom_max_family_skus = 23
+custom_library_name = "OwO-Custom-Parts"
+custom_symbol_library = "hardware/ecad/libraries/OwO-Custom-Parts.kicad_sym"
+custom_footprint_library = "hardware/ecad/libraries/OwO-Custom-Parts.pretty"
+custom_3dshapes_dir = "hardware/ecad/libraries/OwO-Custom-Parts.3dshapes"
+release_gates_path = "hardware/release-gates.toml"
+pcbway_validator = ".claude/skills/pcbway-package/scripts/validate_pcbway_package.py"
+
+[gate1_hold]
+active = true
+issue = "#22"
+issue_number = 22
+release_gates_path = "hardware/release-gates.toml"
+reason = "Gate 1 (#22) physical bench sample kit caliper/FPC/speaker/magnet audit remains OPEN; production PCBWay releases are blocked while EVT/fit prototype packs carry the verbatim hold banner."
+
+[coupons.terminal_v3]
+part_number = "OWO-V3-COUPON-001"
+step = "hardware/mcad/owo-terminal/pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.step"
+stl = "hardware/mcad/owo-terminal/pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.stl"
+pdf = "hardware/mcad/owo-terminal/pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.pdf"
+
+[coupons.owo_pad]
+part_number = "OWO-PAD-COUPON-001"
+step = "hardware/mcad/owo-pad/pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.step"
+stl = "hardware/mcad/owo-pad/pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.stl"
+pdf = "hardware/mcad/owo-pad/pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.pdf"
+
+[targets.owo-terminal]
+display_name = "OwO Terminal S1-Audio (V3)"
+kind = "board"
+board_preset = "terminal_v3"
+revision = "V3-RevA"
+mcad_target = "terminal"
+envelope_mm = [78.0, 67.0, 50.0]
+
+[targets.owo-terminal.ecad]
+project = "hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3.kicad_pro"
+root_sch = "hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3.kicad_sch"
+sch_paths = [
+  "hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3.kicad_sch",
+  "hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3-Sheet2-MCU.kicad_sch",
+  "hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3-Sheet3-Display.kicad_sch",
+  "hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3-Sheet4-Audio-RGB.kicad_sch",
+]
+pcb = "hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3.kicad_pcb"
+dru = "hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3.kicad_dru"
+jobset = "hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3.kicad_jobset"
+pcb_step = "hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3-PCB.step"
+connectivity_tests = "hardware/ecad/owo-terminal/connectivity-tests.toml"
+bom_csv = "hardware/ecad/owo-terminal/pcbway-kicad10/01-pcb-pcba/owo-terminal-v3-kicad10-BOM.csv"
+signoff_json = "hardware/ecad/owo-terminal/kicad-signoff.json"
+firmware_pin_header = "firmware/components/owo_core/include/owo_pins.h"
+pcb_dimensions_mm = [70.0, 48.0, 1.6]
+
+[targets.owo-terminal.mcad]
+builder = "hardware/mcad/owo-terminal/build_terminal_mcad.py"
+assembly_step = "hardware/mcad/owo-terminal/OwO-Terminal-S1-Audio-V3-Assembly.step"
+pcbway_dir = "hardware/mcad/owo-terminal/pcbway"
+shell_step = "hardware/mcad/owo-terminal/pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.step"
+base_step = "hardware/mcad/owo-terminal/pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.step"
+diffuser_step = "hardware/mcad/owo-terminal/pcbway/04-diffuser-rim/OWO-V3-DIF-001.step"
+keeper_step = "hardware/mcad/owo-terminal/pcbway/05-steel-keeper/OWO-V3-MAG-001.step"
+mjf_stl = "hardware/mcad/owo-terminal/pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001-MJF.stl"
+coupon_step = "hardware/mcad/owo-terminal/pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.step"
+signoff_json = "hardware/mcad/owo-terminal/mcad-signoff.json"
+
+[targets.owo-terminal.blender]
+scene_script = "hardware/blender/terminal-v3/build_terminal_v3.py"
+headless_runner = "hardware/blender/common/headless_runner.py"
+cad_import_bridge = "hardware/blender/terminal-v3/cad_import_bridge.py"
+components_glb = "hardware/blender/terminal-v3/exports/owo_terminal_v3_components.glb"
+components_manifest = "hardware/blender/terminal-v3/exports/components_manifest.json"
+
+[targets.owo-pad]
+display_name = "2x1 Smooth-Top OwO Pad"
+kind = "board"
+board_preset = "pad_v1"
+revision = "RevA"
+mcad_target = "pad"
+envelope_mm = [78.0, 40.0, 20.0]
+
+[targets.owo-pad.ecad]
+project = "hardware/ecad/owo-pad/OwO-Pad-2x1.kicad_pro"
+root_sch = "hardware/ecad/owo-pad/OwO-Pad-2x1.kicad_sch"
+sch_paths = [
+  "hardware/ecad/owo-pad/OwO-Pad-2x1.kicad_sch",
+  "hardware/ecad/owo-pad/OwO-Pad-2x1-Sheet2-MCU-Keys-RGB.kicad_sch",
+]
+pcb = "hardware/ecad/owo-pad/OwO-Pad-2x1.kicad_pcb"
+dru = "hardware/ecad/owo-pad/OwO-Pad-2x1.kicad_dru"
+jobset = "hardware/ecad/owo-pad/OwO-Pad-2x1.kicad_jobset"
+pcb_step = "hardware/ecad/owo-pad/OwO-Pad-2x1-PCB.step"
+switch_plate_pcb = "hardware/ecad/owo-pad/switch-plate/OwO-Pad-Switch-Plate-1p5mm.kicad_pcb"
+switch_plate_step = "hardware/ecad/owo-pad/switch-plate/OwO-Pad-Switch-Plate-1p5mm.step"
+connectivity_tests = "hardware/ecad/owo-pad/connectivity-tests.toml"
+bom_csv = "hardware/ecad/owo-pad/pcbway-kicad10/01-pcb-pcba/owo-pad-2x1-kicad10-BOM.csv"
+signoff_json = "hardware/ecad/owo-pad/kicad-signoff.json"
+firmware_pin_header = "firmware/owo-pad/core/owo_pad_pins.h"
+qmk_keyboard_json = "firmware/owo-pad/keyboards/owo_pad/keyboard.json"
+pcb_dimensions_mm = [72.0, 34.5, 1.6]
+
+[targets.owo-pad.mcad]
+builder = "hardware/mcad/owo-pad/build_pad_mcad.py"
+assembly_step = "hardware/mcad/owo-pad/OwO-Pad-2x1-Enclosure-ASM.step"
+pcbway_dir = "hardware/mcad/owo-pad/pcbway"
+shell_step = "hardware/mcad/owo-pad/pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.step"
+base_step = "hardware/mcad/owo-pad/pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.step"
+diffuser_step = "hardware/mcad/owo-pad/pcbway/04-diffuser-rim/OWO-PAD-DIF-001.step"
+keeper_step = "hardware/mcad/owo-pad/pcbway/05-steel-keeper/OWO-PAD-MAG-001.step"
+mjf_stl = "hardware/mcad/owo-pad/pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001-MJF.stl"
+coupon_step = "hardware/mcad/owo-pad/pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.step"
+signoff_json = "hardware/mcad/owo-pad/mcad-signoff.json"
+
+[targets.owo-pad.blender]
+scene_script = "hardware/blender/owo-pad/build_owo_pad.py"
+headless_runner = "hardware/blender/common/headless_runner.py"
+cad_import_bridge = "hardware/blender/owo-pad/cad_import_bridge.py"
+components_glb = "hardware/blender/owo-pad/exports/owo_pad_components.glb"
+components_manifest = "hardware/blender/owo-pad/exports/components_manifest.json"
+
+[targets.docked]
+display_name = "OwO Docked System Assembly (Terminal V3 + 2x1 OwO Pad)"
+kind = "assembly"
+revision = "V3-Docked-RevA"
+envelope_mm = [78.0, 107.0, 50.0]
+coplanar_diffuser_z_mm = [4.5, 6.7]
+coplanar_diffuser_max_step_mm = 0.02
+
+[targets.docked.mcad]
+builder = "hardware/mcad/assembly/build_docked_assembly.py"
+assembly_step = "hardware/mcad/assembly/OwO-Docked-System-Assembly.step"
+assembly_glb = "hardware/mcad/assembly/OwO-Docked-System-Assembly.glb"
+signoff_json = "hardware/mcad/assembly/assembly-signoff.json"
+exports_dir = "hardware/mcad/assembly/exports"
+
+[targets.docked.blender]
+scene_script = "hardware/blender/docked/build_docked_system.py"
+render_script = "hardware/mcad/assembly/render_docked_assembly.py"
+headless_runner = "hardware/blender/common/headless_runner.py"
+components_glb = "hardware/blender/docked/exports/owo_docked_system_components.glb"
+components_manifest = "hardware/blender/docked/exports/components_manifest.json"

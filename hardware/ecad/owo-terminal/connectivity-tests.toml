@@ -1,0 +1,730 @@
+# Declarative Circuit-Invariant Connectivity Suite — OwO Terminal S1-Audio (V3)
+#
+# Enforces ADR-0011 (V3 Rear Audio & P0 Locks), ADR-0012 (5-pin resistive POGO_DOCK_ID,
+# zero Hall sensor), AGENTS.md ECAD Rules 1-7, and 1:1 firmware pin lock parity against
+# firmware/components/owo_core/include/owo_pins.h.
+
+schema_version = 1
+board = "OwO-Terminal-S1-Audio-V3"
+
+# ---------------------------------------------------------------------------
+# 1. USB-IF Upstream VBUS <= 10.0 uF Ceiling & Power Rail Integrity (Rule 1)
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "terminal_vbus_cap_ceiling_usb_if"
+kind = "power_rail"
+description = "Unswitched USB_HOST_5V_VBUS capacitance must stay strictly <= 10.0 uF (9.20 uF nominal, USB 2.0 §7.2.4.1 / ADR-0011)"
+net = "USB_HOST_5V_VBUS"
+ground_net = "GND"
+max_capacitance_uf = 10.0
+min_capacitance_uf = 8.0
+require_local_bulk_and_hf = true
+required_connected_pins = [
+  { refdes = "J1", pin = "A4_B9" },
+  { refdes = "U4", pin = "3" },
+  { refdes = "U5", pin = "1" },
+  { refdes = "U6", pin = "1" },
+  { refdes = "U7", pin = "3" },
+  { refdes = "U8", pin = "1" },
+  { refdes = "U9", pin = "5" },
+  { refdes = "U14", pin = "1" },
+]
+
+[[rules]]
+id = "terminal_system_3v3_rail_decoupling"
+kind = "power_rail"
+description = "SYSTEM_3V3 synchronous buck output must have local bulk (>= 22 uF) and HF (100 nF) decoupling"
+net = "SYSTEM_3V3"
+ground_net = "GND"
+min_capacitance_uf = 50.0
+require_local_bulk_and_hf = true
+required_connected_pins = [
+  { refdes = "U1", pin = "2" },
+  { refdes = "U2", pin = "5" },
+  { refdes = "U3", pin = "5" },
+  { refdes = "U3", pin = "6" },
+  { refdes = "U3", pin = "7" },
+]
+
+[[rules]]
+id = "terminal_buck_feedback_divider_3v3"
+kind = "voltage_divider"
+description = "TPS562201DDCR (U4) 33.0 kOhm / 10.0 kOhm feedback divider regulates SYSTEM_3V3 to 3.30 V (V_FB = 0.768 V)"
+top_net = "SYSTEM_3V3"
+tap_net = "SYSTEM_BUCK_FEEDBACK_NODE"
+bottom_net = "GND"
+input_voltage_v = 3.302
+resistor_tolerance_pct = 1.0
+min_v = 0.74
+max_v = 0.80
+top_refdes = "R4"
+bottom_refdes = "R5"
+
+[[rules]]
+id = "terminal_buck_inductor_spm4020t"
+kind = "two_terminal"
+description = "TDK SPM4020T-3R3M-LR 3.3 uH power inductor (L1) bridges TPS562201 switch node to SYSTEM_3V3"
+net_a = "SYSTEM_BUCK_SWITCH_NODE"
+net_b = "SYSTEM_3V3"
+refdes = "L1"
+expected_deviceset = "TDK_SPM4020T_3R3M_POWER_INDUCTOR"
+min_count = 1
+max_count = 1
+
+# ---------------------------------------------------------------------------
+# 2. Independent 5.1 kOhm USB-C Host CC1/CC2 Rd & Port 1 56 kOhm Rp
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "terminal_usbc_host_cc1_rd_5k1"
+kind = "two_terminal"
+description = "Upstream Host USB-C (J1) CC1 requires an independent 5.1 kOhm Rd pulldown to GND (R1)"
+net_a = "USB_UPSTREAM_HOST_CC1"
+net_b = "GND"
+refdes = "R1"
+expected_ohms = 5100.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_usbc_host_cc2_rd_5k1"
+kind = "two_terminal"
+description = "Upstream Host USB-C (J1) CC2 requires an independent 5.1 kOhm Rd pulldown to GND (R2)"
+net_a = "USB_UPSTREAM_HOST_CC2"
+net_b = "GND"
+refdes = "R2"
+expected_ohms = 5100.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_usbc_host_cc1_cc2_not_shorted"
+kind = "forbidden"
+description = "Upstream USB-C CC1 and CC2 must never be tied together through a single shared Rd resistor"
+connections = [
+  { refdes = "J1", pin = "A5", other_refdes = "J1", other_pin = "B5" },
+  { refdes = "J2", pin = "A5", other_refdes = "J2", other_pin = "B5" },
+]
+
+[[rules]]
+id = "terminal_port1_cc1_rp_56k"
+kind = "two_terminal"
+description = "Port 1 downstream USB-C (J2) CC1 requires 56 kOhm Rp pull-up to switched USB_PORT1_5V_VBUS (R20)"
+net_a = "USB_DOWNSTREAM_PORT1_CC1"
+net_b = "USB_PORT1_5V_VBUS"
+refdes = "R20"
+expected_ohms = 56000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_port1_cc2_rp_56k"
+kind = "two_terminal"
+description = "Port 1 downstream USB-C (J2) CC2 requires 56 kOhm Rp pull-up to switched USB_PORT1_5V_VBUS (R21)"
+net_a = "USB_DOWNSTREAM_PORT1_CC2"
+net_b = "USB_PORT1_5V_VBUS"
+refdes = "R21"
+expected_ohms = 56000.0
+min_count = 1
+max_count = 1
+
+# ---------------------------------------------------------------------------
+# 3. USB2514B 4-Port Hub Strapping, Clock, RBIAS, OCS_N & 4 Downstream Ports
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "terminal_usb2514b_cfg_sel0_low"
+kind = "two_terminal"
+description = "USB2514B CFG_SEL0 strapped LOW via 100 kOhm (R11) for CFG_SEL[1:0] = 00"
+net_a = "USB_HUB_STRAP_CONFIG_SELECT_0"
+net_b = "GND"
+refdes = "R11"
+expected_ohms = 100000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_usb2514b_cfg_sel1_low"
+kind = "two_terminal"
+description = "USB2514B CFG_SEL1 strapped LOW via 100 kOhm (R12) for CFG_SEL[1:0] = 00"
+net_a = "USB_HUB_STRAP_CONFIG_SELECT_1"
+net_b = "GND"
+refdes = "R12"
+expected_ohms = 100000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_usb2514b_non_rem0_low"
+kind = "two_terminal"
+description = "USB2514B NON_REM0 strapped LOW via 100 kOhm (R13) for NON_REM[1:0] = 00"
+net_a = "USB_HUB_STRAP_NON_REMOVABLE_0"
+net_b = "GND"
+refdes = "R13"
+expected_ohms = 100000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_usb2514b_non_rem1_low"
+kind = "two_terminal"
+description = "USB2514B NON_REM1 strapped LOW via 100 kOhm (R10) for NON_REM[1:0] = 00"
+net_a = "USB_HUB_STRAP_NON_REMOVABLE_1"
+net_b = "GND"
+refdes = "R10"
+expected_ohms = 100000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_usb2514b_rbias_12k"
+kind = "two_terminal"
+description = "USB2514B Pin 35 RBIAS mandatory 12.0 kOhm 1% precision resistor (R9)"
+net_a = "USB_HUB_RBIAS_NODE"
+net_b = "GND"
+refdes = "R9"
+expected_ohms = 12000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_usb2514b_vbus_det_divider"
+kind = "voltage_divider"
+description = "USB2514B VBUS_DET 100 kOhm / 100 kOhm divider (R6/R7) produces 2.50 V nominal (within 2.1-3.3 V)"
+top_net = "USB_HOST_5V_VBUS"
+tap_net = "USB_HUB_VBUS_DETECT_NODE"
+bottom_net = "GND"
+input_voltage_v = 5.0
+input_tolerance_pct = 5.0
+resistor_tolerance_pct = 1.0
+min_v = 2.20
+max_v = 2.80
+top_refdes = "R6"
+bottom_refdes = "R7"
+
+[[rules]]
+id = "terminal_usb2514b_24mhz_crystal_load_caps"
+kind = "two_terminal"
+description = "USB2514B 24 MHz crystal (Y1) XIN load cap C8 = 27 pF C0G"
+net_a = "USB_HUB_CRYSTAL_24MHZ_IN"
+net_b = "GND"
+refdes = "C8"
+expected_capacitance_uf = 0.000027
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_usb2514b_24mhz_crystal_xout_cap"
+kind = "two_terminal"
+description = "USB2514B 24 MHz crystal (Y1) XOUT load cap C9 = 27 pF C0G"
+net_a = "USB_HUB_CRYSTAL_24MHZ_OUT"
+net_b = "GND"
+refdes = "C9"
+expected_capacitance_uf = 0.000027
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_usb2514b_ocs1_pullup"
+kind = "net_rule"
+description = "USB2514B Port 1 OCS_N1 requires 10 kOhm pull-up to SYSTEM_3V3 (R14)"
+net = "USB_DOWNSTREAM_PORT1_OVERCURRENT_N"
+required_pull_to_net = "SYSTEM_3V3"
+pull_resistor_ohms = 10000.0
+
+[[rules]]
+id = "terminal_usb2514b_ocs2_pullup"
+kind = "net_rule"
+description = "USB2514B Port 2 OCS_N2 requires 10 kOhm pull-up to SYSTEM_3V3 (R15)"
+net = "USB_PORT2_ESP32_OVERCURRENT_N"
+required_pull_to_net = "SYSTEM_3V3"
+pull_resistor_ohms = 10000.0
+
+[[rules]]
+id = "terminal_usb2514b_ocs3_pullup"
+kind = "net_rule"
+description = "USB2514B Port 3 OCS_N3 requires 10 kOhm pull-up to SYSTEM_3V3 (R16)"
+net = "USB_PORT3_CP2102N_OVERCURRENT_N"
+required_pull_to_net = "SYSTEM_3V3"
+pull_resistor_ohms = 10000.0
+
+[[rules]]
+id = "terminal_usb2514b_ocs4_pullup"
+kind = "net_rule"
+description = "USB2514B Port 4 OCS_N4 requires 10 kOhm pull-up to SYSTEM_3V3 (R17)"
+net = "POGO_DOCK_PORT4_OVERCURRENT_N"
+required_pull_to_net = "SYSTEM_3V3"
+pull_resistor_ohms = 10000.0
+
+[[rules]]
+id = "terminal_usb_upstream_diff_pair"
+kind = "diff_pair"
+description = "Upstream Host USB-C (J1) -> USBLC6-2SC6 (U10) -> USB2514B (U2) differential pair continuity"
+source_pos = { refdes = "J1", pin = "A6" }
+source_neg = { refdes = "J1", pin = "A7" }
+target_pos = { refdes = "U2", pin = "31" }
+target_neg = { refdes = "U2", pin = "30" }
+allowed_series_refdes = ["U10"]
+forbid_single_ended_stubs = false
+
+[[rules]]
+id = "terminal_usb_port1_downstream_diff_pair"
+kind = "diff_pair"
+description = "USB2514B Port 1 (U2) -> USBLC6-2SC6 (U11) -> Rear Downstream USB-C (J2) differential pair"
+source_pos = { refdes = "U2", pin = "2" }
+source_neg = { refdes = "U2", pin = "1" }
+target_pos = { refdes = "J2", pin = "A6" }
+target_neg = { refdes = "J2", pin = "A7" }
+allowed_series_refdes = ["U11"]
+forbid_single_ended_stubs = false
+
+[[rules]]
+id = "terminal_usb_port2_esp32_diff_pair"
+kind = "diff_pair"
+description = "USB2514B Port 2 (U2) -> ESP32-S3 native USB (U1 GPIO20/19) direct differential pair with zero stubs"
+source_pos = { refdes = "U2", pin = "4" }
+source_neg = { refdes = "U2", pin = "3" }
+target_pos = { refdes = "U1", pin = "14" }
+target_neg = { refdes = "U1", pin = "13" }
+allowed_series_refdes = []
+forbid_single_ended_stubs = true
+
+[[rules]]
+id = "terminal_usb_port3_cp2102n_diff_pair"
+kind = "diff_pair"
+description = "USB2514B Port 3 (U2) -> CP2102N USB-UART bridge (U3) direct differential pair with zero stubs"
+source_pos = { refdes = "U2", pin = "7" }
+source_neg = { refdes = "U2", pin = "6" }
+target_pos = { refdes = "U3", pin = "3" }
+target_neg = { refdes = "U3", pin = "4" }
+allowed_series_refdes = []
+forbid_single_ended_stubs = true
+
+[[rules]]
+id = "terminal_usb_port4_pogo_diff_pair"
+kind = "diff_pair"
+description = "USB2514B Port 4 (U2) -> USBLC6-2SC6 (U12) -> Front 5-pin Mill-Max 829 Pogo Dock (J3) differential pair with zero stubs"
+source_pos = { refdes = "U2", pin = "9" }
+source_neg = { refdes = "U2", pin = "8" }
+target_pos = { refdes = "J3", pin = "3" }
+target_neg = { refdes = "J3", pin = "2" }
+allowed_series_refdes = ["U12"]
+forbid_single_ended_stubs = true
+
+# ---------------------------------------------------------------------------
+# 4. ESP32-S3-WROOM-1-N16R8 Octal PSRAM NC Lock & Firmware Pin Parity
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "terminal_esp32_gpio35_37_strictly_nc"
+kind = "no_connect"
+description = "ESP32-S3-WROOM-1-N16R8 Octal PSRAM pins GPIO35/36/37 (pins 28/29/30) MUST remain strictly NC (ADR-0011)"
+refdes = "U1"
+pins = ["28", "29", "30"]
+require_explicit_marker = true
+
+[[rules]]
+id = "terminal_firmware_pin_lock_owo_pins_h"
+kind = "firmware_pin_lock"
+description = "1:1 parity between firmware/components/owo_core/include/owo_pins.h (CONFIG_OWO_BOARD_TERMINAL_V3) and ESP32-S3 (U1)"
+format = "c_header"
+source_path = "firmware/components/owo_core/include/owo_pins.h"
+defines = ["CONFIG_OWO_BOARD_TERMINAL_V3"]
+mcu_refdes = "U1"
+pin_prefix = "GPIO"
+
+[rules.expected_macro_nets]
+OWO_PIN_DISP_CS = "DISPLAY_QSPI_CHIP_SELECT_N"
+OWO_PIN_DISP_CLK = "DISPLAY_QSPI_CLOCK"
+OWO_PIN_DISP_D0 = "DISPLAY_QSPI_DATA0"
+OWO_PIN_DISP_D1 = "DISPLAY_QSPI_DATA1"
+OWO_PIN_DISP_D2 = "DISPLAY_QSPI_DATA2"
+OWO_PIN_DISP_D3 = "DISPLAY_QSPI_DATA3"
+OWO_PIN_DISP_RST = "DISPLAY_RESET_ACTIVE_LOW_N"
+OWO_PIN_DISP_TE = "DISPLAY_TEARING_EFFECT_VSYNC"
+OWO_PIN_DISP_VDD_EN = "DISPLAY_VDD_POWER_ENABLE"
+OWO_PIN_DISP_EL_EN = "DISPLAY_EL_BIPOLAR_ENABLE"
+OWO_PIN_RGB_DATA = "AMBIENT_RGB_DATA_3V3"
+OWO_PIN_POGO_DOCK_ID_ADC = "POGO_DOCK_ID_ADC"
+OWO_PIN_POGO_DOCK_POWER_ENABLE = "POGO_DOCK_POWER_ENABLE"
+OWO_PIN_POGO_DOCK_PORT4_OVERCURRENT_N = "POGO_DOCK_PORT4_OVERCURRENT_N"
+OWO_PIN_AUDIO_BCLK = "AUDIO_I2S_BIT_CLOCK"
+OWO_PIN_AUDIO_LRCLK = "AUDIO_I2S_WORD_SELECT_LRCLK"
+OWO_PIN_AUDIO_DIN = "AUDIO_I2S_SERIAL_DATA_IN"
+OWO_PIN_AUDIO_SD_MODE = "AUDIO_AMPLIFIER_SD_MODE"
+OWO_PIN_AUDIO_PWR_EN = "AUDIO_POWER_ENABLE"
+OWO_PIN_USB_DN = "USB_PORT2_ESP32_NATIVE_D_NEGATIVE"
+OWO_PIN_USB_DP = "USB_PORT2_ESP32_NATIVE_D_POSITIVE"
+OWO_PIN_UART0_TX = "ESP32_UART0_TX_MCU"
+OWO_PIN_UART0_RX = "ESP32_UART0_RX_MCU"
+
+# ---------------------------------------------------------------------------
+# 5. CP2102N UART0 Bridge, 33k/49.9k VBUS Divider & 2x MMBT3904 Auto-Reset
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "terminal_cp2102n_vbus_divider_33k_49k9"
+kind = "voltage_divider"
+description = "CP2102N VBUS sense divider (R30 33.0 kOhm / R31 49.9 kOhm) stays within 2.50-3.30 V (3.01 V nominal)"
+top_net = "USB_HOST_5V_VBUS"
+tap_net = "CP2102N_VBUS_SENSE_DIVIDER_NODE"
+bottom_net = "GND"
+input_voltage_v = 5.0
+input_tolerance_pct = 5.0
+resistor_tolerance_pct = 1.0
+min_v = 2.75
+max_v = 3.25
+top_refdes = "R30"
+bottom_refdes = "R31"
+
+[[rules]]
+id = "terminal_cp2102n_uart0_tx_isolation"
+kind = "two_terminal"
+description = "1.0 kOhm isolation resistor (R28) bridges ESP32 UART0 TX to CP2102N RXD"
+net_a = "ESP32_UART0_TX_MCU"
+net_b = "CP2102N_UART0_RECEIVE_RXD"
+refdes = "R28"
+expected_ohms = 1000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_cp2102n_uart0_rx_isolation"
+kind = "two_terminal"
+description = "1.0 kOhm isolation resistor (R29) bridges CP2102N TXD to ESP32 UART0 RX"
+net_a = "CP2102N_UART0_TRANSMIT_TXD"
+net_b = "ESP32_UART0_RX_MCU"
+refdes = "R29"
+expected_ohms = 1000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_cp2102n_autoreset_en_chain"
+kind = "series_chain"
+description = "CP2102N DTR# -> 10 kOhm base resistor (R50) -> MMBT3904 (Q1) -> ESP32 EN"
+start_net = "CP2102N_AUTO_RESET_DTR_N"
+end_net = "ESP32_CHIP_ENABLE_EN"
+steps = [
+  { refdes = "R50", deviceset = "RESISTOR_0603_10K" },
+  { refdes = "Q1", deviceset = "ONSEMI_MMBT3904_NPN_TRANSISTOR", in_pin = "1", out_pin = "3" },
+]
+
+[[rules]]
+id = "terminal_cp2102n_autoreset_io0_chain"
+kind = "series_chain"
+description = "CP2102N RTS# -> 10 kOhm base resistor (R51) -> MMBT3904 (Q2) -> ESP32 GPIO0"
+start_net = "CP2102N_AUTO_RESET_RTS_N"
+end_net = "ESP32_BOOT_MODE_GPIO0"
+steps = [
+  { refdes = "R51", deviceset = "RESISTOR_0603_10K" },
+  { refdes = "Q2", deviceset = "ONSEMI_MMBT3904_NPN_TRANSISTOR", in_pin = "1", out_pin = "3" },
+]
+
+# ---------------------------------------------------------------------------
+# 6. ADR-0012 5-Pin Mill-Max 829 Pogo Dock, Resistive POGO_DOCK_ID & Zero Hall
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "terminal_pogo_j3_pin1_5v"
+kind = "pin_assert"
+description = "Mill-Max 829 (J3) Pin 1 carries switched POGO_DOCK_PORT4_5V_VBUS from U6 TPS2553"
+same_net = [
+  { refdes = "J3", pin = "1" },
+  { refdes = "U6", pin = "6" },
+]
+expected_net = "POGO_DOCK_PORT4_5V_VBUS"
+
+[[rules]]
+id = "terminal_pogo_j3_pin4_gnd"
+kind = "pin_assert"
+description = "Mill-Max 829 (J3) Pin 4 carries GND"
+refdes = "J3"
+pin = "4"
+expected_net = "GND"
+
+[[rules]]
+id = "terminal_pogo_j3_pin5_dock_id"
+kind = "pin_assert"
+description = "Mill-Max 829 (J3) Pin 5 carries resistive POGO_DOCK_ID_PIN5_RAW (ADR-0012)"
+refdes = "J3"
+pin = "5"
+expected_net = "POGO_DOCK_ID_PIN5_RAW"
+
+[[rules]]
+id = "terminal_pogo_dock_id_pullup_10k"
+kind = "two_terminal"
+description = "ADR-0012 POGO_DOCK_ID_PIN5_RAW pulled up to SYSTEM_3V3 via shared 10.0 kOhm (R24) forming 1.65 V (1.35-1.95 V window) with Pad 10 kOhm pull-down"
+net_a = "POGO_DOCK_ID_PIN5_RAW"
+net_b = "SYSTEM_3V3"
+refdes = "R24"
+expected_ohms = 10000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_pogo_dock_id_rc_filter_resistor"
+kind = "two_terminal"
+description = "ADR-0012 10.0 kOhm series RC filter resistor (R25) bridges POGO_DOCK_ID_PIN5_RAW to ESP32 ADC net POGO_DOCK_ID_ADC"
+net_a = "POGO_DOCK_ID_PIN5_RAW"
+net_b = "POGO_DOCK_ID_ADC"
+refdes = "R25"
+expected_ohms = 10000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_pogo_dock_id_rc_filter_cap"
+kind = "two_terminal"
+description = "ADR-0012 100 nF RC filter capacitor (C28) decouples POGO_DOCK_ID_ADC to GND"
+net_a = "POGO_DOCK_ID_ADC"
+net_b = "GND"
+refdes = "C28"
+expected_capacitance_uf = 0.1
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_pogo_power_enable_pulldown_10k"
+kind = "two_terminal"
+description = "ADR-0012 POGO_DOCK_POWER_ENABLE held LOW at reset via 10.0 kOhm pull-down (R22) keeping exposed front pogo pins 0.00 V undocked"
+net_a = "POGO_DOCK_POWER_ENABLE"
+net_b = "GND"
+refdes = "R22"
+expected_ohms = 10000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_pogo_tps2553_rilim_49k9"
+kind = "two_terminal"
+description = "Port 4 TPS2553DBVR (U6) current limit resistor R23 = 49.9 kOhm (~500 mA limit)"
+net_a = "POGO_DOCK_PORT4_SWITCH_ILIM_NODE"
+net_b = "GND"
+refdes = "R23"
+expected_ohms = 49900.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_forbidden_hall_sensor_and_banned_mpns"
+kind = "forbidden"
+description = "ADR-0012 strictly forbids Hall sensors (DRV5032), 4-pin pogo headers, legacy Hall detect nets, and banned/superseded MPNs"
+mpns = [
+  "DRV5032",
+  "DRV5032FADBZR",
+  "829-22-004",
+  "399-10-104",
+  "399-10-105-10-009000",
+  "SN74LVC1G34",
+  "CP2102N-A02-GQFN28",
+]
+devicesets = [
+  "TI_DRV5032_HALL_EFFECT_SENSOR",
+  "MILL_MAX_829_4PIN_SPRING_POGO_HEADER",
+]
+nets = [
+  "DOCK_DET_N",
+  "HALL_DOCK_DETECT",
+]
+
+# ---------------------------------------------------------------------------
+# 7. ADR-0011 Rear Audio (MAX98357A behind 3rd TPS2553 + 2x 22 uF + JST GH)
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "terminal_audio_5v_rail_behind_3rd_tps2553"
+kind = "power_rail"
+description = "ADR-0011 MAX98357A (U13) powered strictly from switched AUDIO_AMPLIFIER_5V behind 3rd TPS2553 (U14) with 2x 22 uF + 100 nF"
+net = "AUDIO_AMPLIFIER_5V"
+ground_net = "GND"
+min_capacitance_uf = 44.0
+require_local_bulk_and_hf = true
+required_connected_pins = [
+  { refdes = "U14", pin = "6" },
+  { refdes = "U13", pin = "7" },
+  { refdes = "U13", pin = "8" },
+]
+
+[[rules]]
+id = "terminal_audio_2x_22uf_mlcc"
+kind = "two_terminal"
+description = "ADR-0011 requires exactly 2x 22 uF 0805 MLCCs (C46, C47) on switched AUDIO_AMPLIFIER_5V"
+net_a = "AUDIO_AMPLIFIER_5V"
+net_b = "GND"
+expected_deviceset = "CAPACITOR_0805_22UF"
+expected_capacitance_uf = 22.0
+min_count = 2
+max_count = 2
+
+[[rules]]
+id = "terminal_audio_gain_0r_to_vdd"
+kind = "two_terminal"
+description = "ADR-0011 locks MAX98357A R_GAIN = 0 Ohm (R53) to AUDIO_AMPLIFIER_5V for 6 dB (1.61 W, 0% clip)"
+net_a = "AUDIO_AMPLIFIER_GAIN_SELECT"
+net_b = "AUDIO_AMPLIFIER_5V"
+refdes = "R53"
+expected_ohms = 0.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_audio_speaker_jst_gh_positive"
+kind = "pin_assert"
+description = "MAX98357A OUTP (U13.9) feeds JST SM02B-GHS-TB speaker header J5.1"
+same_net = [
+  { refdes = "U13", pin = "9" },
+  { refdes = "J5", pin = "1" },
+]
+expected_net = "AUDIO_SPEAKER_OUTPUT_POSITIVE"
+
+[[rules]]
+id = "terminal_audio_speaker_jst_gh_negative"
+kind = "pin_assert"
+description = "MAX98357A OUTN (U13.10) feeds JST SM02B-GHS-TB speaker header J5.2"
+same_net = [
+  { refdes = "U13", pin = "10" },
+  { refdes = "J5", pin = "2" },
+]
+expected_net = "AUDIO_SPEAKER_OUTPUT_NEGATIVE"
+
+[[rules]]
+id = "terminal_audio_tps2553_rilim_49k9"
+kind = "two_terminal"
+description = "3rd TPS2553DBVR (U14) audio soft-start current limit resistor R49 = 49.9 kOhm"
+net_a = "AUDIO_POWER_SWITCH_ILIM_NODE"
+net_b = "GND"
+refdes = "R49"
+expected_ohms = 49900.0
+min_count = 1
+max_count = 1
+
+# ---------------------------------------------------------------------------
+# 8. RM690B0 QSPI AMOLED + Hirose FH35C + LM27762 + TPS7A2033
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "terminal_display_qspi_clk_33r_chain"
+kind = "series_chain"
+description = "ESP32-S3 QSPI CLK passes through 33 Ohm damping resistor (R34) to Hirose FH35C (J4.20)"
+start_net = "DISPLAY_QSPI_CLOCK"
+end_net = "DISPLAY_QSPI_CLOCK_FPC"
+steps = [{ refdes = "R34", deviceset = "RESISTOR_0603_33R" }]
+
+[[rules]]
+id = "terminal_display_qspi_cs_33r_chain"
+kind = "series_chain"
+description = "ESP32-S3 QSPI CS# passes through 33 Ohm damping resistor (R33) to Hirose FH35C (J4.21)"
+start_net = "DISPLAY_QSPI_CHIP_SELECT_N"
+end_net = "DISPLAY_QSPI_CHIP_SELECT_FPC_N"
+steps = [{ refdes = "R33", deviceset = "RESISTOR_0603_33R" }]
+
+[[rules]]
+id = "terminal_display_qspi_d0_33r_chain"
+kind = "series_chain"
+description = "ESP32-S3 QSPI D0 passes through 33 Ohm damping resistor (R35) to Hirose FH35C (J4.18)"
+start_net = "DISPLAY_QSPI_DATA0"
+end_net = "DISPLAY_QSPI_DATA0_FPC"
+steps = [{ refdes = "R35", deviceset = "RESISTOR_0603_33R" }]
+
+[[rules]]
+id = "terminal_display_qspi_d1_33r_chain"
+kind = "series_chain"
+description = "ESP32-S3 QSPI D1 passes through 33 Ohm damping resistor (R36) to Hirose FH35C (J4.19)"
+start_net = "DISPLAY_QSPI_DATA1"
+end_net = "DISPLAY_QSPI_DATA1_FPC"
+steps = [{ refdes = "R36", deviceset = "RESISTOR_0603_33R" }]
+
+[[rules]]
+id = "terminal_display_qspi_d2_33r_chain"
+kind = "series_chain"
+description = "ESP32-S3 QSPI D2 passes through 33 Ohm damping resistor (R37) to Hirose FH35C (J4.22)"
+start_net = "DISPLAY_QSPI_DATA2"
+end_net = "DISPLAY_QSPI_DATA2_FPC"
+steps = [{ refdes = "R37", deviceset = "RESISTOR_0603_33R" }]
+
+[[rules]]
+id = "terminal_display_qspi_d3_33r_chain"
+kind = "series_chain"
+description = "ESP32-S3 QSPI D3 passes through 33 Ohm damping resistor (R38) to Hirose FH35C (J4.23)"
+start_net = "DISPLAY_QSPI_DATA3"
+end_net = "DISPLAY_QSPI_DATA3_FPC"
+steps = [{ refdes = "R38", deviceset = "RESISTOR_0603_33R" }]
+
+[[rules]]
+id = "terminal_display_lm27762_el_pos_feedback"
+kind = "voltage_divider"
+description = "LM27762DSSR (U7) positive LDO feedback divider (R41 200 kOhm / R42 100 kOhm) regulates +3.60 V ELVDD (V_FB+ = 1.20 V)"
+top_net = "DISPLAY_POSITIVE_3V6_ELVDD"
+tap_net = "DISPLAY_PMIC_POSITIVE_FEEDBACK"
+bottom_net = "GND"
+input_voltage_v = 3.60
+resistor_tolerance_pct = 1.0
+min_v = 1.15
+max_v = 1.25
+top_refdes = "R41"
+bottom_refdes = "R42"
+
+[[rules]]
+id = "terminal_display_logic_3v3_ldo_rail"
+kind = "power_rail"
+description = "TPS7A2033 (U8) low-noise DISPLAY_LOGIC_3V3 feeds Hirose FH35C (J4.9/11) with bulk + HF decoupling"
+net = "DISPLAY_LOGIC_3V3"
+ground_net = "GND"
+min_capacitance_uf = 10.0
+require_local_bulk_and_hf = true
+required_connected_pins = [
+  { refdes = "U8", pin = "5" },
+  { refdes = "J4", pin = "9" },
+  { refdes = "J4", pin = "11" },
+]
+
+# ---------------------------------------------------------------------------
+# 9. Ambient RGB — 6x SK6812MINI-E via SN74LV1T34 + 220 Ohm Damping
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "terminal_rgb_6x_sk6812_daisy_chain"
+kind = "series_chain"
+description = "ESP32-S3 GPIO4 -> SN74LV1T34 (U9) -> 220 Ohm (R55) -> D1..D5 -> D6 ambient RGB chain"
+start_net = "AMBIENT_RGB_DATA_3V3"
+end_net = "AMBIENT_RGB_CHAIN_LED5_TO_LED6"
+steps = [
+  { refdes = "U9", deviceset = "TI_SN74LV1T34_LOGIC_LEVEL_SHIFTER", in_pin = "2", out_pin = "4" },
+  { refdes = "R55", deviceset = "RESISTOR_0603_220R" },
+  { refdes = "D1", deviceset = "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED", in_pin = "4", out_pin = "2" },
+  { refdes = "D2", deviceset = "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED", in_pin = "4", out_pin = "2" },
+  { refdes = "D3", deviceset = "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED", in_pin = "4", out_pin = "2" },
+  { refdes = "D4", deviceset = "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED", in_pin = "4", out_pin = "2" },
+  { refdes = "D5", deviceset = "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED", in_pin = "4", out_pin = "2" },
+]
+
+[[rules]]
+id = "terminal_rgb_d6_final_led_connected"
+kind = "pin_assert"
+description = "Final 6th SK6812MINI-E LED (D6) DIN receives chain from D5"
+refdes = "D6"
+pin = "4"
+expected_net = "AMBIENT_RGB_CHAIN_LED5_TO_LED6"
+
+# ---------------------------------------------------------------------------
+# 10. Rules 5-7 — Zero Dangling Nets, 100% OwO-Custom-Parts & Passive BOM Cap
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "terminal_zero_dangling_nets"
+kind = "net_rule"
+description = "Every electrical net on OwO Terminal V3 must have fanout >= 2 (zero dangling nets)"
+all_nets = true
+forbid_dangling = true
+
+[[rules]]
+id = "terminal_bom_consolidation_and_library_purity"
+kind = "bom_consolidation"
+description = "100% OwO-Custom-Parts library purity and consolidated passive R/C/L BOM SKUs (<= 23 family cap)"
+required_library = "OwO-Custom-Parts"
+max_resistor_skus = 12
+max_capacitor_skus = 7
+max_inductor_skus = 1
+max_total_passive_skus = 20

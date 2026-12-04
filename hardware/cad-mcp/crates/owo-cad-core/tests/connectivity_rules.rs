@@ -494,3 +494,76 @@ FOO = "BAR"
     ));
     Ok(())
 }
+
+#[test]
+fn firmware_pin_lock_resolves_verbose_symbol_pin_prefixes_and_qmk_gp_aliases() -> TestResult {
+    let mut design = common::build_compliant_design();
+    if let Some(u1_sym) = design.symbols.get_mut("OwO-Custom-Parts:ESP32_S3_MCU") {
+        if let Some(pin12) = u1_sym.pins.get_mut("12") {
+            pin12.name = "GPIO12_DISPLAY_QSPI_CLOCK".to_owned();
+        }
+        if let Some(pin10) = u1_sym.pins.get_mut("10") {
+            pin10.name = "GPIO10_DISPLAY_QSPI_CHIP_SELECT_N".to_owned();
+        }
+    }
+
+    let toml_spec = r##"
+board = "Verbose-And-QMK-Pin-Aliases"
+
+[[rules]]
+id = "verbose_c_header_prefix"
+kind = "firmware_pin_lock"
+format = "c_header"
+source_text = "#define OWO_PIN_DISP_CLK 12\n"
+mcu_refdes = "U1"
+pin_prefix = "GPIO"
+[rules.expected_macro_nets]
+OWO_PIN_DISP_CLK = "DISPLAY_QSPI_CLOCK"
+
+[[rules]]
+id = "qmk_gp_to_verbose_gpio"
+kind = "firmware_pin_lock"
+format = "qmk_keyboard_json"
+source_text = "{\"matrix_pins\":{\"direct\":[[\"GP12\",\"GP10\"]]}}"
+mcu_refdes = "U1"
+pin_prefix = ""
+[rules.expected_macro_nets]
+"matrix_pins.direct[0][0]" = "DISPLAY_QSPI_CLOCK"
+"matrix_pins.direct[0][1]" = "DISPLAY_QSPI_CHIP_SELECT_N"
+"##;
+    let suite = parse_connectivity_suite(toml_spec)?;
+    let report = evaluate_connectivity_design(&suite, &design)?;
+    assert!(
+        report.passed,
+        "expected verbose GPIO and QMK GP aliases to pass: {:?}",
+        report.results
+    );
+
+    // Ambiguous prefix ("DISP") matching two pins (`DISP_CLOCK` and `DISP_CS`)
+    // must NOT silently pick the first BTreeMap entry.
+    if let Some(u1_sym) = design.symbols.get_mut("OwO-Custom-Parts:ESP32_S3_MCU") {
+        if let Some(pin12) = u1_sym.pins.get_mut("12") {
+            pin12.name = "DISP_CLOCK".to_owned();
+        }
+        if let Some(pin10) = u1_sym.pins.get_mut("10") {
+            pin10.name = "DISP_CS".to_owned();
+        }
+    }
+    let ambig_toml = r#"
+board = "Ambiguous-Pin-Prefix-Rejected"
+
+[[rules]]
+id = "ambiguous_disp_prefix"
+kind = "pin_assert"
+refdes = "U1"
+pin = "DISP"
+expected_net = "DISPLAY_QSPI_CLOCK"
+"#;
+    let ambig_suite = parse_connectivity_suite(ambig_toml)?;
+    let ambig_report = evaluate_connectivity_design(&ambig_suite, &design)?;
+    assert!(
+        !ambig_report.passed,
+        "ambiguous pin prefix must not silently match the first BTreeMap entry"
+    );
+    Ok(())
+}
