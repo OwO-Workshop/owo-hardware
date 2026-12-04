@@ -1,7 +1,8 @@
 //! Declarative `connectivity-tests.toml` parser and 11-rule circuit-invariant verification engine.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::io::Read;
+use std::path::{Component, Path};
 
 use serde::{Deserialize, Serialize};
 
@@ -9,32 +10,42 @@ use crate::error::{CadCoreError, CadCoreResult};
 use crate::ir::{
     DesignIr, NetlistComponent, NetlistSnapshot, OWO_CUSTOM_LIBRARY_NAME, PinDirection, PinRef,
 };
-use crate::units::{parse_capacitance_uf, parse_inductance_uh, parse_resistance_ohms};
+use crate::units::{parse_capacitance_uf, parse_resistance_ohms};
 
+/// Maximum firmware source file size (1 MiB) read by `firmware_pin_lock` to bound memory use.
+const MAX_FIRMWARE_FILE_BYTES: u64 = 1_048_576;
+
+/// Default schema version for `connectivity-tests.toml`.
 fn default_schema_version() -> u32 {
     1
 }
 
+/// Default reference ground net name.
 fn default_ground_net() -> String {
     "GND".to_owned()
 }
 
+/// Default 1% resistor tolerance for voltage divider worst-case analysis.
 fn default_tolerance_pct() -> f64 {
     1.0
 }
 
+/// Default bulk decoupling threshold (`1.0 uF`).
 fn default_bulk_min_uf() -> f64 {
     1.0
 }
 
+/// Default high-frequency bypass threshold (`0.15 uF`).
 fn default_hf_max_uf() -> f64 {
     0.15
 }
 
+/// Default required OwO custom library nickname.
 fn default_required_library() -> String {
     OWO_CUSTOM_LIBRARY_NAME.to_owned()
 }
 
+/// Default `true` flag for strict rule options.
 fn default_true() -> bool {
     true
 }
@@ -148,7 +159,7 @@ pub struct PinAssertRule {
     pub refdes: Option<String>,
     /// Primary pin number/name (used with `refdes` + `expected_net`).
     pub pin: Option<String>,
-    /// Expected net name for `(refdes, pin)`.
+    /// Expected net name for `(refdes, pin)` or `same_net`.
     pub expected_net: Option<String>,
     /// Set of pins that must all resolve to the same electrical net.
     #[serde(default)]
@@ -325,9 +336,9 @@ pub struct TwoTerminalRule {
     pub expected_deviceset: Option<String>,
     /// Optional expected display value string.
     pub expected_value: Option<String>,
-    /// Optional expected resistance in ohms (checked within `5%` unless specified).
+    /// Optional expected resistance in ohms (checked within `5%`).
     pub expected_ohms: Option<f64>,
-    /// Optional expected capacitance in microfarads.
+    /// Optional expected capacitance in microfarads (checked within `5%`).
     pub expected_capacitance_uf: Option<f64>,
     /// Minimum number of matching parts bridging `net_a` and `net_b` (defaults to `1`).
     pub min_count: Option<usize>,
@@ -419,6 +430,9 @@ pub struct FirmwarePinLockRule {
     pub source_text: Option<String>,
     /// Relative path to firmware file resolved against caller's `base_dir`.
     pub source_path: Option<String>,
+    /// Active C preprocessor macros used when evaluating `#ifdef`/`#ifndef`/`#if defined(...)` branches.
+    #[serde(default)]
+    pub defines: Vec<String>,
     /// Target MCU reference designator (for example `"U2"`).
     pub mcu_refdes: String,
     /// Prefix prepended to parsed GPIO integer to form MCU pin name (for example `"GPIO"` or `"GP"`).
@@ -492,12 +506,56 @@ pub struct ConnectivityReport {
     pub results: Vec<RuleEvaluationResult>,
 }
 
-/// Passive component family classification shared across connectivity & BOM checks.
+/// Passive component family classification shared across connectivity and linter checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PassiveKind {
     Resistor,
     Capacitor,
     Inductor,
+}
+
+/// Shared summary of unique passive R/C/L SKUs collected across a design or netlist (`RULE-027`).
+#[derive(Debug, Default)]
+pub(crate) struct PassiveSkuSummary {
+    /// Unique resistor SKU keys.
+    pub resistors: BTreeSet<String>,
+    /// Unique capacitor SKU keys.
+    pub capacitors: BTreeSet<String>,
+    /// Unique inductor SKU keys.
+    pub inductors: BTreeSet<String>,
+}
+
+/// Shared capacitor collection between a power rail and ground (`RULE-027`).
+#[derive(Debug, Default)]
+pub(crate) struct RailCapacitorSummary {
+    /// Successfully parsed `(refdes, capacitance_uf)` pairs.
+    pub capacitors_uf: Vec<(String, f64)>,
+    /// Reference designators and raw values of capacitors whose capacitance could not be parsed.
+    pub unparseable: Vec<(String, String)>,
+}
+
+impl RailCapacitorSummary {
+    /// Returns the total parsed capacitance in microfarads.
+    #[must_use]
+    pub(crate) fn total_uf(&self) -> f64 {
+        self.capacitors_uf.iter().map(|(_, uf)| *uf).sum()
+    }
+
+    /// Returns `true` if at least one capacitor meets or exceeds `bulk_min_uf`.
+    #[must_use]
+    pub(crate) fn has_bulk(&self, bulk_min_uf: f64) -> bool {
+        self.capacitors_uf
+            .iter()
+            .any(|(_, uf)| *uf + 1e-9 >= bulk_min_uf)
+    }
+
+    /// Returns `true` if at least one capacitor is at or below `hf_max_uf`.
+    #[must_use]
+    pub(crate) fn has_hf(&self, hf_max_uf: f64) -> bool {
+        self.capacitors_uf
+            .iter()
+            .any(|(_, uf)| *uf <= hf_max_uf + 1e-9)
+    }
 }
 
 /// Classifies a component as resistor, capacitor, or inductor based on symbol name or refdes prefix.
@@ -526,14 +584,106 @@ pub(crate) fn classify_passive(symbol_name: &str, refdes: &str) -> Option<Passiv
     }
 }
 
+/// Computes a canonical SKU identity string for a passive part using MPN when present, else `(symbol_name, value)`.
+pub(crate) fn passive_sku_key(mpn: Option<&str>, symbol_name: &str, value: &str) -> String {
+    if let Some(mpn_val) = mpn.filter(|s| !s.trim().is_empty()) {
+        return mpn_val.trim().to_owned();
+    }
+    if symbol_name.is_empty() {
+        value.trim().to_owned()
+    } else if value.trim().is_empty() {
+        symbol_name.to_owned()
+    } else {
+        format!("{symbol_name}:{}", value.trim())
+    }
+}
+
+/// Collects unique non-DNP, in-BOM passive R/C/L SKU keys across an iterator of component tuples.
+pub(crate) fn collect_passive_skus<'a>(
+    items: impl Iterator<Item = (&'a str, &'a str, &'a str, Option<&'a str>, bool, bool)>,
+) -> PassiveSkuSummary {
+    let mut summary = PassiveSkuSummary::default();
+    for (refdes, symbol_name, value, mpn, dnp, in_bom) in items {
+        if dnp || !in_bom {
+            continue;
+        }
+        let sku = passive_sku_key(mpn, symbol_name, value);
+        match classify_passive(symbol_name, refdes) {
+            Some(PassiveKind::Resistor) => {
+                summary.resistors.insert(sku);
+            }
+            Some(PassiveKind::Capacitor) => {
+                summary.capacitors.insert(sku);
+            }
+            Some(PassiveKind::Inductor) => {
+                summary.inductors.insert(sku);
+            }
+            None => {}
+        }
+    }
+    summary
+}
+
+/// Extracts capacitance in microfarads from symbol name first, then display value.
+pub(crate) fn parse_component_capacitance_uf(symbol_name: &str, value: &str) -> Option<f64> {
+    parse_capacitance_uf(symbol_name).or_else(|| parse_capacitance_uf(value))
+}
+
 /// Extracts resistance in ohms from a `NetlistComponent` (checking symbol name first, then value).
 fn component_resistance_ohms(comp: &NetlistComponent) -> Option<f64> {
     parse_resistance_ohms(&comp.symbol_name).or_else(|| parse_resistance_ohms(&comp.value))
 }
 
-/// Extracts capacitance in microfarads from a `NetlistComponent` (checking symbol name first, then value).
-fn component_capacitance_uf(comp: &NetlistComponent) -> Option<f64> {
-    parse_capacitance_uf(&comp.symbol_name).or_else(|| parse_capacitance_uf(&comp.value))
+/// Collects all non-DNP capacitors bridging `rail` and `ground` across distinct pins (`RULE-027`).
+pub(crate) fn collect_rail_capacitors_from_design(
+    design: &DesignIr,
+    rail: &str,
+    ground: &str,
+) -> RailCapacitorSummary {
+    let mut summary = RailCapacitorSummary::default();
+    for (refdes, comp) in &design.components {
+        if comp.dnp || classify_passive(&comp.symbol_name, refdes) != Some(PassiveKind::Capacitor) {
+            continue;
+        }
+        let distinct_bridge = comp.pin_nets.iter().any(|(pa, net_a)| {
+            net_a == rail
+                && comp
+                    .pin_nets
+                    .iter()
+                    .any(|(pb, net_b)| pb != pa && net_b == ground)
+        });
+        if !distinct_bridge {
+            continue;
+        }
+        match parse_component_capacitance_uf(&comp.symbol_name, &comp.value) {
+            Some(uf) => summary.capacitors_uf.push((refdes.clone(), uf)),
+            None => summary
+                .unparseable
+                .push((refdes.clone(), comp.value.clone())),
+        }
+    }
+    summary
+}
+
+/// Collects all non-DNP capacitors bridging `rail` and `ground` from a `NetlistSnapshot`.
+fn collect_rail_capacitors_from_netlist(
+    netlist: &NetlistSnapshot,
+    rail: &str,
+    ground: &str,
+) -> RailCapacitorSummary {
+    let mut summary = RailCapacitorSummary::default();
+    for comp in components_bridging_nets(netlist, rail, ground) {
+        if classify_passive(&comp.symbol_name, &comp.refdes) != Some(PassiveKind::Capacitor) {
+            continue;
+        }
+        match parse_component_capacitance_uf(&comp.symbol_name, &comp.value) {
+            Some(uf) => summary.capacitors_uf.push((comp.refdes.clone(), uf)),
+            None => summary
+                .unparseable
+                .push((comp.refdes.clone(), comp.value.clone())),
+        }
+    }
+    summary
 }
 
 /// Resolves a pin identifier (either exact pin number or verbose pin name) to the canonical pin number.
@@ -563,13 +713,14 @@ fn resolve_pin_net<'a>(netlist: &'a NetlistSnapshot, refdes: &str, pin: &str) ->
         .map(String::as_str)
 }
 
-/// Returns all `(pin_number, net_name)` pairs connected to `refdes`.
-fn component_pin_nets<'a>(netlist: &'a NetlistSnapshot, refdes: &str) -> Vec<(String, &'a str)> {
+/// Returns all `(pin_number, net_name)` pairs connected to `refdes` using ordered `BTreeMap` range scan.
+fn component_pin_nets<'a>(netlist: &'a NetlistSnapshot, refdes: &str) -> Vec<(&'a str, &'a str)> {
+    let start = PinRef::new(refdes, "");
     netlist
         .pin_to_net
-        .iter()
-        .filter(|(pin_ref, _)| pin_ref.refdes == refdes)
-        .map(|(pin_ref, net)| (pin_ref.pin.clone(), net.as_str()))
+        .range(start..)
+        .take_while(|(pin_ref, _)| pin_ref.refdes == refdes)
+        .map(|(pin_ref, net)| (pin_ref.pin.as_str(), net.as_str()))
         .collect()
 }
 
@@ -585,17 +736,9 @@ fn components_bridging_nets<'a>(
             continue;
         }
         let pins = component_pin_nets(netlist, refdes);
-        let on_a: Vec<&str> = pins
+        let distinct_bridge = pins
             .iter()
-            .filter(|(_, net)| *net == net_a)
-            .map(|(p, _)| p.as_str())
-            .collect();
-        let on_b: Vec<&str> = pins
-            .iter()
-            .filter(|(_, net)| *net == net_b)
-            .map(|(p, _)| p.as_str())
-            .collect();
-        let distinct_bridge = on_a.iter().any(|pa| on_b.iter().any(|pb| pa != pb));
+            .any(|(pa, na)| *na == net_a && pins.iter().any(|(pb, nb)| pb != pa && *nb == net_b));
         if distinct_bridge {
             matches.push(comp);
         }
@@ -603,6 +746,7 @@ fn components_bridging_nets<'a>(
     matches
 }
 
+/// Returns `true` if `actual` lies within `tol_pct` percent of `expected`.
 fn within_pct(actual: f64, expected: f64, tol_pct: f64) -> bool {
     if expected.abs() < 1e-12 {
         return actual.abs() < 1e-6;
@@ -675,6 +819,7 @@ pub fn evaluate_connectivity_with_base_dir(
     })
 }
 
+/// Builds a standardized `RuleEvaluationResult` from accumulated failure diagnostics.
 fn make_result(
     rule_id: &str,
     kind: &str,
@@ -694,6 +839,7 @@ fn make_result(
     }
 }
 
+/// Evaluates Rule 1 (`pin_assert`).
 fn eval_pin_assert(
     rule: &PinAssertRule,
     netlist: &NetlistSnapshot,
@@ -701,10 +847,12 @@ fn eval_pin_assert(
     let mut failures = Vec::new();
     let has_direct = rule.refdes.is_some() && rule.pin.is_some();
     let has_same_net = !rule.same_net.is_empty();
-    if !has_direct && !has_same_net {
+    let has_assertion =
+        rule.expected_net.is_some() || rule.forbidden_net.is_some() || rule.same_net.len() >= 2;
+    if (!has_direct && !has_same_net) || !has_assertion {
         return Err(CadCoreError::InvalidConnectivityRule {
             rule_id: rule.id.clone(),
-            message: "pin_assert requires either (refdes, pin) or non-empty same_net".to_owned(),
+            message: "pin_assert requires (refdes, pin) with expected_net/forbidden_net, or >=2 same_net pins".to_owned(),
         });
     }
 
@@ -727,7 +875,7 @@ fn eval_pin_assert(
     }
 
     if has_same_net {
-        let mut anchor_net: Option<&str> = None;
+        let mut anchor_net: Option<&str> = rule.expected_net.as_deref();
         for pin_ref in &rule.same_net {
             let Some(net) = resolve_pin_net(netlist, &pin_ref.refdes, &pin_ref.pin) else {
                 failures.push(format!("{}.{}: unconnected", pin_ref.refdes, pin_ref.pin));
@@ -764,6 +912,7 @@ fn eval_pin_assert(
     ))
 }
 
+/// Returns `true` if `comp` matches the refdes/deviceset/value filters of a `series_chain` step.
 fn step_matches_component(step: &SeriesStep, comp: &NetlistComponent) -> bool {
     if let Some(expected_ref) = &step.refdes
         && comp.refdes != *expected_ref
@@ -783,6 +932,7 @@ fn step_matches_component(step: &SeriesStep, comp: &NetlistComponent) -> bool {
     !comp.dnp
 }
 
+/// Depth-first backtracking search verifying an ordered component chain from `current_net` to `end_net`.
 fn search_series_chain(
     netlist: &NetlistSnapshot,
     current_net: &str,
@@ -808,30 +958,33 @@ fn search_series_chain(
             .as_deref()
             .map(|p| resolve_canonical_pin_number(netlist, refdes, p));
 
-        let entry_pins: Vec<&str> = pins
-            .iter()
-            .filter(|(p, net)| {
-                *net == current_net
-                    && in_pin_canonical
-                        .as_deref()
-                        .is_none_or(|expected| p == expected)
-            })
-            .map(|(p, _)| p.as_str())
-            .collect();
-
-        if entry_pins.is_empty() {
+        let has_entry = pins.iter().any(|(p, net)| {
+            *net == current_net
+                && in_pin_canonical
+                    .as_deref()
+                    .is_none_or(|expected| *p == expected)
+        });
+        if !has_entry {
             continue;
         }
 
-        for (exit_pin, next_net) in &pins {
-            if entry_pins.iter().all(|ep| *ep == exit_pin.as_str()) {
-                continue;
-            }
-            if *next_net == current_net {
+        for &(exit_pin, next_net) in &pins {
+            if next_net == current_net {
                 continue;
             }
             if let Some(expected_out) = &out_pin_canonical
                 && exit_pin != expected_out
+            {
+                continue;
+            }
+            // Block accidental intermediate transit through GND or power pins unless explicitly pinned or final target.
+            if !rest.is_empty()
+                && out_pin_canonical.is_none()
+                && (next_net == "GND"
+                    || matches!(
+                        comp.pin_directions.get(exit_pin),
+                        Some(PinDirection::PowerIn | PinDirection::PowerOut)
+                    ))
             {
                 continue;
             }
@@ -852,6 +1005,7 @@ fn search_series_chain(
     None
 }
 
+/// Evaluates Rule 2 (`series_chain`).
 fn eval_series_chain(
     rule: &SeriesChainRule,
     netlist: &NetlistSnapshot,
@@ -870,35 +1024,36 @@ fn eval_series_chain(
         &rule.steps,
         &mut used,
     ) {
-        Some(path) => Ok(RuleEvaluationResult {
-            id: rule.id.clone(),
-            kind: "series_chain".to_owned(),
-            description: rule.description.clone(),
-            passed: true,
-            message: format!("verified chain: {}", path.join(" -> ")),
-            details: Vec::new(),
-        }),
-        None => Ok(RuleEvaluationResult {
-            id: rule.id.clone(),
-            kind: "series_chain".to_owned(),
-            description: rule.description.clone(),
-            passed: false,
-            message: format!(
-                "no valid series chain from '{}' to '{}' matching {} step(s)",
-                rule.start_net,
-                rule.end_net,
-                rule.steps.len()
-            ),
-            details: vec![format!(
+        Some(path) => Ok(make_result(
+            &rule.id,
+            "series_chain",
+            &rule.description,
+            Vec::new(),
+            format!("verified chain: {}", path.join(" -> ")),
+            String::new(),
+        )),
+        None => Ok(make_result(
+            &rule.id,
+            "series_chain",
+            &rule.description,
+            vec![format!(
                 "failed to traverse {} step(s) from '{}' to '{}'",
                 rule.steps.len(),
                 rule.start_net,
                 rule.end_net
             )],
-        }),
+            String::new(),
+            format!(
+                "no valid series chain from '{}' to '{}' matching {} step(s)",
+                rule.start_net,
+                rule.end_net,
+                rule.steps.len()
+            ),
+        )),
     }
 }
 
+/// Evaluates Rule 3 (`no_connect`).
 fn eval_no_connect(rule: &NoConnectRule, netlist: &NetlistSnapshot) -> RuleEvaluationResult {
     let mut failures = Vec::new();
     let Some(comp) = netlist.components.get(&rule.refdes) else {
@@ -915,7 +1070,10 @@ fn eval_no_connect(rule: &NoConnectRule, netlist: &NetlistSnapshot) -> RuleEvalu
 
     for pin in &rule.pins {
         let canonical = resolve_canonical_pin_number(netlist, &rule.refdes, pin);
-        if let Some(net) = resolve_pin_net(netlist, &rule.refdes, &canonical) {
+        if let Some(net) = netlist
+            .pin_to_net
+            .get(&PinRef::new(rule.refdes.clone(), canonical.clone()))
+        {
             failures.push(format!(
                 "{}.{pin} (pin {canonical}) must be NC, but is wired to net '{net}'",
                 rule.refdes
@@ -946,6 +1104,7 @@ fn eval_no_connect(rule: &NoConnectRule, netlist: &NetlistSnapshot) -> RuleEvalu
     )
 }
 
+/// Evaluates Rule 4 (`forbidden`).
 fn eval_forbidden(rule: &ForbiddenRule, netlist: &NetlistSnapshot) -> RuleEvaluationResult {
     let mut failures = Vec::new();
 
@@ -1010,6 +1169,7 @@ fn eval_forbidden(rule: &ForbiddenRule, netlist: &NetlistSnapshot) -> RuleEvalua
     )
 }
 
+/// Evaluates Rule 5 (`net_rule`).
 fn eval_net_rule(rule: &NetRule, netlist: &NetlistSnapshot) -> CadCoreResult<RuleEvaluationResult> {
     let excluded: BTreeSet<&str> = rule.exclude_nets.iter().map(String::as_str).collect();
     let target_nets: Vec<String> = if rule.all_nets {
@@ -1083,24 +1243,25 @@ fn eval_net_rule(rule: &NetRule, netlist: &NetlistSnapshot) -> CadCoreResult<Rul
     ))
 }
 
+/// Evaluates Rule 6 (`power_rail`).
 fn eval_power_rail(rule: &PowerRailRule, netlist: &NetlistSnapshot) -> RuleEvaluationResult {
     let mut failures = Vec::new();
-    let bridges = components_bridging_nets(netlist, &rule.net, &rule.ground_net);
-    let mut cap_values_uf = Vec::new();
-    for comp in bridges {
-        if classify_passive(&comp.symbol_name, &comp.refdes) == Some(PassiveKind::Capacitor) {
-            if let Some(uf) = component_capacitance_uf(comp) {
-                cap_values_uf.push((comp.refdes.clone(), uf));
-            } else {
-                failures.push(format!(
-                    "capacitor '{}' on rail '{}' has unparseable capacitance value '{}'",
-                    comp.refdes, rule.net, comp.value
-                ));
-            }
-        }
+    if !netlist.nets.contains_key(&rule.net) {
+        failures.push(format!(
+            "power rail '{}' does not exist in netlist",
+            rule.net
+        ));
     }
 
-    let total_uf: f64 = cap_values_uf.iter().map(|(_, uf)| *uf).sum();
+    let caps = collect_rail_capacitors_from_netlist(netlist, &rule.net, &rule.ground_net);
+    for (refdes, val) in &caps.unparseable {
+        failures.push(format!(
+            "capacitor '{refdes}' on rail '{}' has unparseable capacitance value '{val}'",
+            rule.net
+        ));
+    }
+
+    let total_uf = caps.total_uf();
     if let Some(max_uf) = rule.max_capacitance_uf
         && total_uf > max_uf + 1e-6
     {
@@ -1118,19 +1279,13 @@ fn eval_power_rail(rule: &PowerRailRule, netlist: &NetlistSnapshot) -> RuleEvalu
         ));
     }
     if rule.require_local_bulk_and_hf {
-        let has_bulk = cap_values_uf
-            .iter()
-            .any(|(_, uf)| *uf + 1e-9 >= rule.bulk_min_uf);
-        let has_hf = cap_values_uf
-            .iter()
-            .any(|(_, uf)| *uf <= rule.hf_max_uf + 1e-9);
-        if !has_bulk {
+        if !caps.has_bulk(rule.bulk_min_uf) {
             failures.push(format!(
                 "rail '{}' lacks local bulk decoupling capacitor (>= {:.2} uF) to '{}'",
                 rule.net, rule.bulk_min_uf, rule.ground_net
             ));
         }
-        if !has_hf {
+        if !caps.has_hf(rule.hf_max_uf) {
             failures.push(format!(
                 "rail '{}' lacks local HF bypass capacitor (<= {:.3} uF) to '{}'",
                 rule.net, rule.hf_max_uf, rule.ground_net
@@ -1173,17 +1328,25 @@ fn eval_power_rail(rule: &PowerRailRule, netlist: &NetlistSnapshot) -> RuleEvalu
             "rail '{}' verified: {:.3} uF across {} cap(s)",
             rule.net,
             total_uf,
-            cap_values_uf.len()
+            caps.capacitors_uf.len()
         ),
         format!("power rail '{}' violation ({total_uf:.3} uF)", rule.net),
     )
 }
 
+/// Evaluates Rule 7 (`two_terminal`).
 fn eval_two_terminal(rule: &TwoTerminalRule, netlist: &NetlistSnapshot) -> RuleEvaluationResult {
     let bridges = components_bridging_nets(netlist, &rule.net_a, &rule.net_b);
     let matched: Vec<&NetlistComponent> = bridges
         .into_iter()
         .filter(|comp| {
+            let pin_count = comp
+                .pin_names
+                .len()
+                .max(component_pin_nets(netlist, &comp.refdes).len());
+            if pin_count != 2 {
+                return false;
+            }
             if let Some(refdes) = &rule.refdes
                 && comp.refdes != *refdes
             {
@@ -1205,7 +1368,8 @@ fn eval_two_terminal(rule: &TwoTerminalRule, netlist: &NetlistSnapshot) -> RuleE
                 return false;
             }
             if let Some(uf) = rule.expected_capacitance_uf
-                && !component_capacitance_uf(comp).is_some_and(|v| within_pct(v, uf, 5.0))
+                && !parse_component_capacitance_uf(&comp.symbol_name, &comp.value)
+                    .is_some_and(|v| within_pct(v, uf, 5.0))
             {
                 return false;
             }
@@ -1249,40 +1413,77 @@ fn eval_two_terminal(rule: &TwoTerminalRule, netlist: &NetlistSnapshot) -> RuleE
     )
 }
 
+/// Finds all resistors bridging `net_a` and `net_b` matching an optional `refdes` filter.
+fn find_divider_leg_resistors<'a>(
+    netlist: &'a NetlistSnapshot,
+    net_a: &str,
+    net_b: &str,
+    refdes_filter: Option<&str>,
+) -> Vec<&'a NetlistComponent> {
+    components_bridging_nets(netlist, net_a, net_b)
+        .into_iter()
+        .filter(|c| {
+            classify_passive(&c.symbol_name, &c.refdes) == Some(PassiveKind::Resistor)
+                && refdes_filter.is_none_or(|expected| c.refdes == expected)
+        })
+        .collect()
+}
+
+/// Combines one or more parallel resistors into their equivalent resistance in ohms (`0.0` if any is `0R`).
+fn parallel_resistance_ohms(resistors: &[&NetlistComponent]) -> Result<f64, String> {
+    let mut conductance_sum = 0.0;
+    for comp in resistors {
+        let Some(ohms) = component_resistance_ohms(comp) else {
+            return Err(format!(
+                "unable to parse resistance for '{}' (value='{}')",
+                comp.refdes, comp.value
+            ));
+        };
+        if ohms <= 1e-9 {
+            return Ok(0.0);
+        }
+        conductance_sum += 1.0 / ohms;
+    }
+    if conductance_sum <= 0.0 || !conductance_sum.is_finite() {
+        return Err("empty or invalid resistor leg".to_owned());
+    }
+    Ok(1.0 / conductance_sum)
+}
+
+/// Evaluates Rule 8 (`voltage_divider`).
 fn eval_voltage_divider(
     rule: &VoltageDividerRule,
     netlist: &NetlistSnapshot,
 ) -> CadCoreResult<RuleEvaluationResult> {
-    if rule.min_v > rule.max_v {
+    if !rule.input_voltage_v.is_finite()
+        || !rule.min_v.is_finite()
+        || !rule.max_v.is_finite()
+        || !rule.resistor_tolerance_pct.is_finite()
+        || !rule.input_tolerance_pct.is_finite()
+        || rule.min_v > rule.max_v
+        || rule.input_voltage_v <= 0.0
+        || !(0.0..100.0).contains(&rule.resistor_tolerance_pct)
+        || !(0.0..100.0).contains(&rule.input_tolerance_pct)
+    {
         return Err(CadCoreError::InvalidConnectivityRule {
             rule_id: rule.id.clone(),
-            message: format!("min_v ({}) exceeds max_v ({})", rule.min_v, rule.max_v),
+            message: "voltage_divider parameters must be finite with input_voltage_v > 0, min_v <= max_v, and 0 <= tolerance_pct < 100".to_owned(),
         });
     }
 
     let mut failures = Vec::new();
-    let top_resistors: Vec<&NetlistComponent> =
-        components_bridging_nets(netlist, &rule.top_net, &rule.tap_net)
-            .into_iter()
-            .filter(|c| {
-                classify_passive(&c.symbol_name, &c.refdes) == Some(PassiveKind::Resistor)
-                    && rule
-                        .top_refdes
-                        .as_deref()
-                        .is_none_or(|expected| c.refdes == expected)
-            })
-            .collect();
-    let bot_resistors: Vec<&NetlistComponent> =
-        components_bridging_nets(netlist, &rule.tap_net, &rule.bottom_net)
-            .into_iter()
-            .filter(|c| {
-                classify_passive(&c.symbol_name, &c.refdes) == Some(PassiveKind::Resistor)
-                    && rule
-                        .bottom_refdes
-                        .as_deref()
-                        .is_none_or(|expected| c.refdes == expected)
-            })
-            .collect();
+    let top_resistors = find_divider_leg_resistors(
+        netlist,
+        &rule.top_net,
+        &rule.tap_net,
+        rule.top_refdes.as_deref(),
+    );
+    let bot_resistors = find_divider_leg_resistors(
+        netlist,
+        &rule.tap_net,
+        &rule.bottom_net,
+        rule.bottom_refdes.as_deref(),
+    );
 
     if top_resistors.is_empty() {
         failures.push(format!(
@@ -1298,12 +1499,12 @@ fn eval_voltage_divider(
     }
 
     let mut pass_msg = String::new();
-    if let (Some(top_r), Some(bot_r)) = (top_resistors.first(), bot_resistors.first()) {
+    if !top_resistors.is_empty() && !bot_resistors.is_empty() {
         match (
-            component_resistance_ohms(top_r),
-            component_resistance_ohms(bot_r),
+            parallel_resistance_ohms(&top_resistors),
+            parallel_resistance_ohms(&bot_resistors),
         ) {
-            (Some(r_top), Some(r_bot)) if (r_top + r_bot) > 0.0 => {
+            (Ok(r_top), Ok(r_bot)) if (r_top + r_bot) > 0.0 => {
                 let r_tol = rule.resistor_tolerance_pct / 100.0;
                 let v_tol = rule.input_tolerance_pct / 100.0;
                 let v_nom = rule.input_voltage_v * r_bot / (r_top + r_bot);
@@ -1314,22 +1515,37 @@ fn eval_voltage_divider(
                 let v_max = v_in_max * (r_bot * (1.0 + r_tol))
                     / (r_top * (1.0 - r_tol) + r_bot * (1.0 + r_tol));
 
-                if v_min < rule.min_v - 1e-6 || v_max > rule.max_v + 1e-6 {
+                let top_names: Vec<&str> =
+                    top_resistors.iter().map(|r| r.refdes.as_str()).collect();
+                let bot_names: Vec<&str> =
+                    bot_resistors.iter().map(|r| r.refdes.as_str()).collect();
+
+                if !v_nom.is_finite()
+                    || !v_min.is_finite()
+                    || !v_max.is_finite()
+                    || v_min < rule.min_v - 1e-6
+                    || v_max > rule.max_v + 1e-6
+                {
                     failures.push(format!(
-                        "divider {}/{} on '{}' produces V_nom={v_nom:.3}V (worst-case [{v_min:.3}V, {v_max:.3}V]), outside [{:.3}V, {:.3}V]",
-                        top_r.refdes, bot_r.refdes, rule.tap_net, rule.min_v, rule.max_v
+                        "divider [{}]/[{}] on '{}' produces V_nom={v_nom:.3}V (worst-case [{v_min:.3}V, {v_max:.3}V]), outside [{:.3}V, {:.3}V]",
+                        top_names.join("||"),
+                        bot_names.join("||"),
+                        rule.tap_net,
+                        rule.min_v,
+                        rule.max_v
                     ));
                 } else {
                     pass_msg = format!(
-                        "divider {}/{} verified: V_nom={v_nom:.3}V, worst-case=[{v_min:.3}V, {v_max:.3}V] within [{:.3}V, {:.3}V]",
-                        top_r.refdes, bot_r.refdes, rule.min_v, rule.max_v
+                        "divider [{}]/[{}] verified: V_nom={v_nom:.3}V, worst-case=[{v_min:.3}V, {v_max:.3}V] within [{:.3}V, {:.3}V]",
+                        top_names.join("||"),
+                        bot_names.join("||"),
+                        rule.min_v,
+                        rule.max_v
                     );
                 }
             }
-            _ => failures.push(format!(
-                "unable to parse divider resistances for {} / {}",
-                top_r.refdes, bot_r.refdes
-            )),
+            (Err(err), _) | (_, Err(err)) => failures.push(err),
+            _ => failures.push("divider total resistance is zero".to_owned()),
         }
     }
 
@@ -1359,16 +1575,25 @@ fn eval_voltage_divider(
     ))
 }
 
-/// Finds a simple net path from `start_net` to `target_net` stepping only through `allowed_series` components.
+/// Traced differential pair leg recording both visited nets and exact series pins traversed.
+struct TracedLeg {
+    nets: Vec<String>,
+    traversed_pins: BTreeSet<PinRef>,
+}
+
+/// Finds a simple net path from `start_net` to `target_net` stepping only through populated `allowed_series` components.
 fn trace_diff_leg(
     netlist: &NetlistSnapshot,
     start_net: &str,
     target_net: &str,
     allowed_series: &BTreeSet<&str>,
     avoid_nets: &BTreeSet<&str>,
-) -> Option<Vec<String>> {
+) -> Option<TracedLeg> {
     if start_net == target_net {
-        return Some(vec![start_net.to_owned()]);
+        return Some(TracedLeg {
+            nets: vec![start_net.to_owned()],
+            traversed_pins: BTreeSet::new(),
+        });
     }
     let mut visited_nets: BTreeSet<String> = BTreeSet::new();
     let mut used_parts: BTreeSet<String> = BTreeSet::new();
@@ -1382,9 +1607,12 @@ fn trace_diff_leg(
         avoid_nets: &BTreeSet<&str>,
         visited_nets: &mut BTreeSet<String>,
         used_parts: &mut BTreeSet<String>,
-    ) -> Option<Vec<String>> {
+    ) -> Option<TracedLeg> {
         if current_net == target_net {
-            return Some(vec![current_net.to_owned()]);
+            return Some(TracedLeg {
+                nets: vec![current_net.to_owned()],
+                traversed_pins: BTreeSet::new(),
+            });
         }
         let pins_on_net = netlist.nets.get(current_net)?;
         for pin_ref in pins_on_net {
@@ -1394,8 +1622,11 @@ fn trace_diff_leg(
                 continue;
             }
             let comp = netlist.components.get(&pin_ref.refdes)?;
+            if comp.dnp {
+                continue;
+            }
             let comp_pins = component_pin_nets(netlist, &pin_ref.refdes);
-            for (other_pin, next_net) in comp_pins {
+            for &(other_pin, next_net) in &comp_pins {
                 if other_pin == pin_ref.pin
                     || next_net == current_net
                     || avoid_nets.contains(next_net)
@@ -1404,7 +1635,7 @@ fn trace_diff_leg(
                     continue;
                 }
                 if matches!(
-                    comp.pin_directions.get(&other_pin),
+                    comp.pin_directions.get(other_pin),
                     Some(PinDirection::PowerIn | PinDirection::PowerOut)
                 ) {
                     continue;
@@ -1420,9 +1651,15 @@ fn trace_diff_leg(
                     visited_nets,
                     used_parts,
                 ) {
-                    let mut path = vec![current_net.to_owned()];
-                    path.append(&mut rest);
-                    return Some(path);
+                    let mut nets = vec![current_net.to_owned()];
+                    nets.append(&mut rest.nets);
+                    rest.traversed_pins.insert(pin_ref.clone());
+                    rest.traversed_pins
+                        .insert(PinRef::new(pin_ref.refdes.clone(), other_pin));
+                    return Some(TracedLeg {
+                        nets,
+                        traversed_pins: rest.traversed_pins,
+                    });
                 }
                 visited_nets.remove(next_net);
                 used_parts.remove(&pin_ref.refdes);
@@ -1442,12 +1679,22 @@ fn trace_diff_leg(
     )
 }
 
+/// Evaluates Rule 9 (`diff_pair`).
 fn eval_diff_pair(rule: &DiffPairRule, netlist: &NetlistSnapshot) -> RuleEvaluationResult {
     let mut failures = Vec::new();
-    let s_pos = resolve_pin_net(netlist, &rule.source_pos.refdes, &rule.source_pos.pin);
-    let s_neg = resolve_pin_net(netlist, &rule.source_neg.refdes, &rule.source_neg.pin);
-    let t_pos = resolve_pin_net(netlist, &rule.target_pos.refdes, &rule.target_pos.pin);
-    let t_neg = resolve_pin_net(netlist, &rule.target_neg.refdes, &rule.target_neg.pin);
+    let s_pos_pin =
+        resolve_canonical_pin_number(netlist, &rule.source_pos.refdes, &rule.source_pos.pin);
+    let s_neg_pin =
+        resolve_canonical_pin_number(netlist, &rule.source_neg.refdes, &rule.source_neg.pin);
+    let t_pos_pin =
+        resolve_canonical_pin_number(netlist, &rule.target_pos.refdes, &rule.target_pos.pin);
+    let t_neg_pin =
+        resolve_canonical_pin_number(netlist, &rule.target_neg.refdes, &rule.target_neg.pin);
+
+    let s_pos = resolve_pin_net(netlist, &rule.source_pos.refdes, &s_pos_pin);
+    let s_neg = resolve_pin_net(netlist, &rule.source_neg.refdes, &s_neg_pin);
+    let t_pos = resolve_pin_net(netlist, &rule.target_pos.refdes, &t_pos_pin);
+    let t_neg = resolve_pin_net(netlist, &rule.target_neg.refdes, &t_neg_pin);
 
     let (Some(s_pos), Some(s_neg), Some(t_pos), Some(t_neg)) = (s_pos, s_neg, t_pos, t_neg) else {
         failures.push(format!(
@@ -1478,35 +1725,49 @@ fn eval_diff_pair(rule: &DiffPairRule, netlist: &NetlistSnapshot) -> RuleEvaluat
     let avoid_for_pos: BTreeSet<&str> = [s_neg, t_neg, "GND"].into_iter().collect();
     let avoid_for_neg: BTreeSet<&str> = [s_pos, t_pos, "GND"].into_iter().collect();
 
-    let pos_path = trace_diff_leg(netlist, s_pos, t_pos, &allowed_series, &avoid_for_pos);
-    let neg_path = trace_diff_leg(netlist, s_neg, t_neg, &allowed_series, &avoid_for_neg);
+    let pos_leg = trace_diff_leg(netlist, s_pos, t_pos, &allowed_series, &avoid_for_pos);
+    let neg_leg = trace_diff_leg(netlist, s_neg, t_neg, &allowed_series, &avoid_for_neg);
 
-    match (&pos_path, &neg_path) {
-        (Some(p_nets), Some(n_nets)) => {
-            let p_set: BTreeSet<&str> = p_nets.iter().map(String::as_str).collect();
-            for n_net in n_nets {
-                if p_set.contains(n_net.as_str()) {
-                    failures.push(format!("diff pair P and N collide on shared net '{n_net}'"));
-                }
-            }
-            if p_nets.len() != n_nets.len() {
-                failures.push(format!(
-                    "asymmetric series hop count: P has {} net(s) ({p_nets:?}), N has {} net(s) ({n_nets:?})",
-                    p_nets.len(),
-                    n_nets.len()
-                ));
-            }
-            if rule.forbid_single_ended_stubs {
-                let mut permitted_refs: BTreeSet<&str> = allowed_series.clone();
-                permitted_refs.insert(rule.source_pos.refdes.as_str());
-                permitted_refs.insert(rule.source_neg.refdes.as_str());
-                permitted_refs.insert(rule.target_pos.refdes.as_str());
-                permitted_refs.insert(rule.target_neg.refdes.as_str());
+    if pos_leg.is_none() {
+        failures.push(format!("broken P continuity from '{s_pos}' to '{t_pos}'"));
+    }
+    if neg_leg.is_none() {
+        failures.push(format!("broken N continuity from '{s_neg}' to '{t_neg}'"));
+    }
 
-                for leg_net in p_nets.iter().chain(n_nets.iter()) {
+    if let (Some(p_leg), Some(n_leg)) = (pos_leg, neg_leg) {
+        let p_set: BTreeSet<&str> = p_leg.nets.iter().map(String::as_str).collect();
+        for n_net in &n_leg.nets {
+            if p_set.contains(n_net.as_str()) {
+                failures.push(format!("diff pair P and N collide on shared net '{n_net}'"));
+            }
+        }
+        if p_leg.nets.len() != n_leg.nets.len() {
+            failures.push(format!(
+                "asymmetric series hop count: P has {} net(s) ({:?}), N has {} net(s) ({:?})",
+                p_leg.nets.len(),
+                p_leg.nets,
+                n_leg.nets.len(),
+                n_leg.nets
+            ));
+        }
+        if rule.forbid_single_ended_stubs {
+            let mut permitted_pos_pins = p_leg.traversed_pins;
+            permitted_pos_pins.insert(PinRef::new(rule.source_pos.refdes.clone(), s_pos_pin));
+            permitted_pos_pins.insert(PinRef::new(rule.target_pos.refdes.clone(), t_pos_pin));
+
+            let mut permitted_neg_pins = n_leg.traversed_pins;
+            permitted_neg_pins.insert(PinRef::new(rule.source_neg.refdes.clone(), s_neg_pin));
+            permitted_neg_pins.insert(PinRef::new(rule.target_neg.refdes.clone(), t_neg_pin));
+
+            for (leg_nets, permitted) in [
+                (&p_leg.nets, &permitted_pos_pins),
+                (&n_leg.nets, &permitted_neg_pins),
+            ] {
+                for leg_net in leg_nets {
                     if let Some(pins) = netlist.nets.get(leg_net) {
                         for pin_ref in pins {
-                            if !permitted_refs.contains(pin_ref.refdes.as_str()) {
+                            if !permitted.contains(pin_ref) {
                                 failures.push(format!(
                                     "single-ended stub detected on diff-pair net '{leg_net}': unexpected pin {}.{}",
                                     pin_ref.refdes, pin_ref.pin
@@ -1517,8 +1778,6 @@ fn eval_diff_pair(rule: &DiffPairRule, netlist: &NetlistSnapshot) -> RuleEvaluat
                 }
             }
         }
-        (None, _) => failures.push(format!("broken P continuity from '{s_pos}' to '{t_pos}'")),
-        (_, None) => failures.push(format!("broken N continuity from '{s_neg}' to '{t_neg}'")),
     }
 
     make_result(
@@ -1531,28 +1790,147 @@ fn eval_diff_pair(rule: &DiffPairRule, netlist: &NetlistSnapshot) -> RuleEvaluat
     )
 }
 
-/// Parses `#define <MACRO> <VALUE>` integer/token definitions from a C header.
-fn parse_c_header_macros(source: &str) -> BTreeMap<String, String> {
+/// Strips single-line `//` and multi-line `/* ... */` C comments while preserving line breaks.
+fn strip_c_comments(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut out = String::with_capacity(source.len());
+    let mut i = 0;
+    let mut in_block = false;
+    while i < bytes.len() {
+        if in_block {
+            if i + 1 < bytes.len() && bytes[i] == b'*' && bytes[i + 1] == b'/' {
+                in_block = false;
+                i += 2;
+            } else {
+                if bytes[i] == b'\n' {
+                    out.push('\n');
+                }
+                i += 1;
+            }
+            continue;
+        }
+        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+            in_block = true;
+            out.push(' ');
+            i += 2;
+        } else if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'/' {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+        } else {
+            let Some(ch) = source[i..].chars().next() else {
+                break;
+            };
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+/// Evaluates simple C preprocessor `#if`/`#ifdef`/`#ifndef` expressions against active `defines`.
+fn eval_c_if_condition(cond: &str, defines: &BTreeSet<String>) -> bool {
+    let trimmed = cond.trim();
+    if trimmed == "0" {
+        return false;
+    }
+    if trimmed == "1" {
+        return true;
+    }
+    if let Some(rest) = trimmed.strip_prefix("!defined") {
+        let sym = rest.trim().trim_matches(|c| c == '(' || c == ')').trim();
+        return !defines.contains(sym);
+    }
+    if let Some(rest) = trimmed.strip_prefix("defined") {
+        let sym = rest.trim().trim_matches(|c| c == '(' || c == ')').trim();
+        return defines.contains(sym);
+    }
+    defines.contains(trimmed)
+}
+
+/// Parses `#define <MACRO> <VALUE>` definitions from a C header honoring `#if`/`#ifdef`/`#ifndef`/`#else`/`#endif`.
+fn parse_c_header_macros(source: &str, active_defines: &[String]) -> BTreeMap<String, String> {
+    let cleaned = strip_c_comments(source);
+    let mut defines: BTreeSet<String> = active_defines.iter().cloned().collect();
     let mut macros = BTreeMap::new();
-    for raw_line in source.lines() {
-        let no_line_comment = raw_line.split("//").next().unwrap_or(raw_line);
-        let no_block_comment = no_line_comment
-            .split("/*")
+    // Each entry tracks `(parent_active, branch_active, any_branch_taken)`.
+    let mut cond_stack: Vec<(bool, bool, bool)> = Vec::new();
+
+    for raw_line in cleaned.lines() {
+        let line = raw_line.trim();
+        let is_active = cond_stack.last().is_none_or(|&(_, active, _)| active);
+
+        if let Some(rest) = line.strip_prefix("#ifdef") {
+            let sym = rest.split_whitespace().next().unwrap_or("");
+            let taken = is_active && defines.contains(sym);
+            cond_stack.push((is_active, taken, taken));
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("#ifndef") {
+            let sym = rest.split_whitespace().next().unwrap_or("");
+            let taken = is_active && !defines.contains(sym);
+            cond_stack.push((is_active, taken, taken));
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("#if")
+            && rest.starts_with(|c: char| c.is_whitespace() || c == '(')
+        {
+            let taken = is_active && eval_c_if_condition(rest, &defines);
+            cond_stack.push((is_active, taken, taken));
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("#elif") {
+            if let Some(top) = cond_stack.last_mut() {
+                let take = top.0 && !top.2 && eval_c_if_condition(rest, &defines);
+                top.1 = take;
+                top.2 = top.2 || take;
+            }
+            continue;
+        }
+        if line.starts_with("#else") {
+            if let Some(top) = cond_stack.last_mut() {
+                top.1 = top.0 && !top.2;
+                top.2 = true;
+            }
+            continue;
+        }
+        if line.starts_with("#endif") {
+            let _ = cond_stack.pop();
+            continue;
+        }
+
+        if !is_active {
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("#define") else {
+            continue;
+        };
+        let rest_trimmed = rest.trim();
+        let Some((name, val_rhs)) = rest_trimmed.split_once(char::is_whitespace) else {
+            if !rest_trimmed.is_empty() {
+                defines.insert(rest_trimmed.to_owned());
+            }
+            continue;
+        };
+        defines.insert(name.to_owned());
+
+        let mut val = val_rhs.trim();
+        while let Some(inner) = val.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
+            val = inner.trim();
+        }
+        let token = val
+            .split_whitespace()
             .next()
-            .unwrap_or(no_line_comment)
-            .trim();
-        let Some(rest) = no_block_comment.strip_prefix("#define") else {
-            continue;
-        };
-        let mut tokens = rest.split_whitespace();
-        let (Some(name), Some(raw_val)) = (tokens.next(), tokens.next()) else {
-            continue;
-        };
-        let cleaned = raw_val
-            .trim_matches(|ch: char| ch == '(' || ch == ')')
+            .unwrap_or("")
             .trim_end_matches(['u', 'U', 'l', 'L']);
-        if !cleaned.is_empty() {
-            macros.insert(name.to_owned(), cleaned.to_owned());
+        if let Some(hex_body) = token
+            .strip_prefix("0x")
+            .or_else(|| token.strip_prefix("0X"))
+            && let Ok(parsed) = u64::from_str_radix(hex_body, 16)
+        {
+            macros.insert(name.to_owned(), parsed.to_string());
+        } else if !token.is_empty() {
+            macros.insert(name.to_owned(), token.to_owned());
         }
     }
     macros
@@ -1587,6 +1965,97 @@ fn flatten_json_pins(prefix: &str, value: &serde_json::Value, out: &mut BTreeMap
     }
 }
 
+/// Safely reads a relative firmware source file inside `base_dir`, rejecting symlinks, traversal, and oversized files.
+fn read_bounded_firmware_file(
+    rule_id: &str,
+    rel_path: &str,
+    base_dir: Option<&Path>,
+) -> CadCoreResult<String> {
+    let rel = Path::new(rel_path);
+    if rel.is_absolute()
+        || rel.components().any(|c| {
+            matches!(
+                c,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+    {
+        return Err(CadCoreError::InvalidConnectivityRule {
+            rule_id: rule_id.to_owned(),
+            message: format!(
+                "firmware source_path '{rel_path}' must be a safe relative path without '..'"
+            ),
+        });
+    }
+
+    let root = match base_dir {
+        Some(dir) => dir.to_path_buf(),
+        None => std::env::current_dir().map_err(|source| CadCoreError::Io {
+            context: "resolving current directory for firmware_pin_lock".to_owned(),
+            source,
+        })?,
+    };
+    let canonical_root = std::fs::canonicalize(&root).map_err(|source| CadCoreError::Io {
+        context: format!("canonicalizing base directory '{}'", root.display()),
+        source,
+    })?;
+
+    // Reject symlinks on every path component inside `base_dir` to prevent symlink escape.
+    let mut walk = root;
+    for comp in rel.components() {
+        walk.push(comp);
+        let meta = std::fs::symlink_metadata(&walk).map_err(|source| CadCoreError::Io {
+            context: format!("inspecting firmware lock path '{}'", walk.display()),
+            source,
+        })?;
+        if meta.file_type().is_symlink() {
+            return Err(CadCoreError::InvalidConnectivityRule {
+                rule_id: rule_id.to_owned(),
+                message: format!(
+                    "firmware source_path '{rel_path}' traverses or points to a symlink"
+                ),
+            });
+        }
+    }
+
+    let canonical_file = std::fs::canonicalize(&walk).map_err(|source| CadCoreError::Io {
+        context: format!("canonicalizing firmware lock file '{}'", walk.display()),
+        source,
+    })?;
+    if !canonical_file.starts_with(&canonical_root) {
+        return Err(CadCoreError::InvalidConnectivityRule {
+            rule_id: rule_id.to_owned(),
+            message: format!("firmware source_path '{rel_path}' resolves outside base directory"),
+        });
+    }
+
+    let file = std::fs::File::open(&canonical_file).map_err(|source| CadCoreError::Io {
+        context: format!("opening firmware lock file '{}'", canonical_file.display()),
+        source,
+    })?;
+    let mut buf = Vec::new();
+    let bytes_read = file
+        .take(MAX_FIRMWARE_FILE_BYTES + 1)
+        .read_to_end(&mut buf)
+        .map_err(|source| CadCoreError::Io {
+            context: format!("reading firmware lock file '{}'", canonical_file.display()),
+            source,
+        })?;
+    if bytes_read as u64 > MAX_FIRMWARE_FILE_BYTES {
+        return Err(CadCoreError::InvalidConnectivityRule {
+            rule_id: rule_id.to_owned(),
+            message: format!(
+                "firmware source_path '{rel_path}' exceeds {MAX_FIRMWARE_FILE_BYTES}-byte safety cap"
+            ),
+        });
+    }
+
+    String::from_utf8(buf).map_err(|err| CadCoreError::FirmwareParse {
+        message: format!("firmware source_path '{rel_path}' is not valid UTF-8: {err}"),
+    })
+}
+
+/// Evaluates Rule 10 (`firmware_pin_lock`).
 fn eval_firmware_pin_lock(
     rule: &FirmwarePinLockRule,
     netlist: &NetlistSnapshot,
@@ -1595,27 +2064,7 @@ fn eval_firmware_pin_lock(
     let source = if let Some(inline) = &rule.source_text {
         inline.clone()
     } else if let Some(rel_path) = &rule.source_path {
-        let rel = Path::new(rel_path);
-        if rel.is_absolute()
-            || rel
-                .components()
-                .any(|c| matches!(c, std::path::Component::ParentDir))
-        {
-            return Err(CadCoreError::InvalidConnectivityRule {
-                rule_id: rule.id.clone(),
-                message: format!(
-                    "firmware source_path '{rel_path}' must be a safe relative path without '..'"
-                ),
-            });
-        }
-        let full_path = match base_dir {
-            Some(dir) => dir.join(rel),
-            None => rel.to_path_buf(),
-        };
-        std::fs::read_to_string(&full_path).map_err(|source| CadCoreError::Io {
-            context: format!("reading firmware lock file '{}'", full_path.display()),
-            source,
-        })?
+        read_bounded_firmware_file(&rule.id, rel_path, base_dir)?
     } else {
         return Err(CadCoreError::InvalidConnectivityRule {
             rule_id: rule.id.clone(),
@@ -1624,7 +2073,7 @@ fn eval_firmware_pin_lock(
     };
 
     let parsed_pins: BTreeMap<String, String> = match rule.format {
-        FirmwareLockFormat::CHeader => parse_c_header_macros(&source),
+        FirmwareLockFormat::CHeader => parse_c_header_macros(&source, &rule.defines),
         FirmwareLockFormat::QmkKeyboardJson => {
             let val: serde_json::Value =
                 serde_json::from_str(&source).map_err(|err| CadCoreError::FirmwareParse {
@@ -1672,14 +2121,12 @@ fn eval_firmware_pin_lock(
     ))
 }
 
+/// Evaluates Rule 11 (`bom_consolidation`).
 fn eval_bom_consolidation(
     rule: &BomConsolidationRule,
     netlist: &NetlistSnapshot,
 ) -> RuleEvaluationResult {
     let mut failures = Vec::new();
-    let mut resistor_skus = BTreeSet::new();
-    let mut capacitor_skus = BTreeSet::new();
-    let mut inductor_skus = BTreeSet::new();
 
     let allowed_r: BTreeSet<&str> = rule
         .allowed_resistor_devicesets
@@ -1704,7 +2151,7 @@ fn eval_bom_consolidation(
                 comp.library, rule.required_library
             ));
         }
-        if !comp.footprint_library.is_empty() && comp.footprint_library != rule.required_library {
+        if !comp.footprint_name.is_empty() && comp.footprint_library != rule.required_library {
             failures.push(format!(
                 "{refdes} uses foreign footprint library '{}' (expected '{}')",
                 comp.footprint_library, rule.required_library
@@ -1714,86 +2161,76 @@ fn eval_bom_consolidation(
         if comp.dnp || !comp.in_bom {
             continue;
         }
-        let sku_key = if comp.symbol_name.is_empty() {
-            comp.value.clone()
-        } else {
-            comp.symbol_name.clone()
-        };
-
         match classify_passive(&comp.symbol_name, refdes) {
-            Some(PassiveKind::Resistor) => {
-                resistor_skus.insert(sku_key.clone());
-                if !allowed_r.is_empty() && !allowed_r.contains(comp.symbol_name.as_str()) {
-                    failures.push(format!(
-                        "{refdes} uses non-consolidated resistor '{}'",
-                        comp.symbol_name
-                    ));
-                }
+            Some(PassiveKind::Resistor)
+                if !allowed_r.is_empty() && !allowed_r.contains(comp.symbol_name.as_str()) =>
+            {
+                failures.push(format!(
+                    "{refdes} uses non-consolidated resistor '{}'",
+                    comp.symbol_name
+                ));
             }
-            Some(PassiveKind::Capacitor) => {
-                capacitor_skus.insert(sku_key.clone());
-                if !allowed_c.is_empty() && !allowed_c.contains(comp.symbol_name.as_str()) {
-                    failures.push(format!(
-                        "{refdes} uses non-consolidated capacitor '{}'",
-                        comp.symbol_name
-                    ));
-                }
+            Some(PassiveKind::Capacitor)
+                if !allowed_c.is_empty() && !allowed_c.contains(comp.symbol_name.as_str()) =>
+            {
+                failures.push(format!(
+                    "{refdes} uses non-consolidated capacitor '{}'",
+                    comp.symbol_name
+                ));
             }
-            Some(PassiveKind::Inductor) => {
-                inductor_skus.insert(sku_key.clone());
-                if !allowed_l.is_empty() && !allowed_l.contains(comp.symbol_name.as_str()) {
-                    failures.push(format!(
-                        "{refdes} uses non-consolidated inductor '{}'",
-                        comp.symbol_name
-                    ));
-                }
+            Some(PassiveKind::Inductor)
+                if !allowed_l.is_empty() && !allowed_l.contains(comp.symbol_name.as_str()) =>
+            {
+                failures.push(format!(
+                    "{refdes} uses non-consolidated inductor '{}'",
+                    comp.symbol_name
+                ));
             }
-            None => {}
+            _ => {}
         }
     }
 
-    // Touch parse_inductance_uh helper to validate any inductor value strings when present.
-    let _inductor_count = netlist
-        .components
-        .values()
-        .filter(|c| {
-            classify_passive(&c.symbol_name, &c.refdes) == Some(PassiveKind::Inductor)
-                && (parse_inductance_uh(&c.symbol_name).is_some()
-                    || parse_inductance_uh(&c.value).is_some())
-        })
-        .count();
+    let skus = collect_passive_skus(netlist.components.iter().map(|(refdes, comp)| {
+        (
+            refdes.as_str(),
+            comp.symbol_name.as_str(),
+            comp.value.as_str(),
+            comp.mpn.as_deref(),
+            comp.dnp,
+            comp.in_bom,
+        )
+    }));
 
-    if let Some(max_r) = rule.max_resistor_skus
-        && resistor_skus.len() > max_r
-    {
-        failures.push(format!(
-            "unique resistor SKUs ({}) exceed ceiling ({max_r})",
-            resistor_skus.len()
-        ));
-    }
-    if let Some(max_c) = rule.max_capacitor_skus
-        && capacitor_skus.len() > max_c
-    {
-        failures.push(format!(
-            "unique capacitor SKUs ({}) exceed ceiling ({max_c})",
-            capacitor_skus.len()
-        ));
-    }
-    if let Some(max_l) = rule.max_inductor_skus
-        && inductor_skus.len() > max_l
-    {
-        failures.push(format!(
-            "unique inductor SKUs ({}) exceed ceiling ({max_l})",
-            inductor_skus.len()
-        ));
-    }
-    let total_skus = resistor_skus.len() + capacitor_skus.len() + inductor_skus.len();
-    if let Some(max_total) = rule.max_total_passive_skus
-        && total_skus > max_total
-    {
-        failures.push(format!(
-            "total passive R/C/L SKUs ({total_skus}) exceed ceiling ({max_total})"
-        ));
+    let total_skus = skus.resistors.len() + skus.capacitors.len() + skus.inductors.len();
+    for (label, count, ceiling) in [
+        (
+            "unique resistor",
+            skus.resistors.len(),
+            rule.max_resistor_skus,
+        ),
+        (
+            "unique capacitor",
+            skus.capacitors.len(),
+            rule.max_capacitor_skus,
+        ),
+        (
+            "unique inductor",
+            skus.inductors.len(),
+            rule.max_inductor_skus,
+        ),
+        (
+            "total passive R/C/L",
+            total_skus,
+            rule.max_total_passive_skus,
+        ),
+    ] {
+        if let Some(max_allowed) = ceiling
+            && count > max_allowed
+        {
+            failures.push(format!(
+                "{label} SKUs ({count}) exceed ceiling ({max_allowed})"
+            ));
+        }
     }
 
     make_result(
@@ -1803,9 +2240,9 @@ fn eval_bom_consolidation(
         failures,
         format!(
             "BOM consolidation verified: {}R / {}C / {}L ({total_skus} total), 100% '{}'",
-            resistor_skus.len(),
-            capacitor_skus.len(),
-            inductor_skus.len(),
+            skus.resistors.len(),
+            skus.capacitors.len(),
+            skus.inductors.len(),
             rule.required_library
         ),
         "BOM consolidation or custom library purity violation".to_owned(),

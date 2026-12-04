@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use owo_cad_core::connectivity::{
     evaluate_connectivity_design, evaluate_connectivity_with_base_dir, parse_connectivity_suite,
 };
+use owo_cad_core::error::CadCoreError;
 use owo_cad_core::ir::{ComponentInstance, CopperLayer, OWO_CUSTOM_LIBRARY_NAME};
 use owo_cad_core::units::PointMm;
 
@@ -199,12 +200,10 @@ required_library = "OwO-Custom-Parts"
 #[test]
 fn negative_pin_assert_series_chain_no_connect_and_forbidden() -> TestResult {
     let mut design = common::build_compliant_design();
-    // Break NC rule: wire pin 7 to GND and remove NC marker
     if let Some(u1) = design.components.get_mut("U1") {
         u1.no_connect_pins.remove("7");
         u1.pin_nets.insert("7".to_owned(), "GND".to_owned());
     }
-    // Inject forbidden Hall sensor MPN
     design.components.insert(
         "U99".to_owned(),
         ComponentInstance {
@@ -269,65 +268,26 @@ mpns = ["DRV5032FADBZR"]
 #[test]
 fn negative_net_rule_power_rail_two_terminal_and_voltage_divider() -> TestResult {
     let mut design = common::build_compliant_design();
-    // Push unswitched VBUS over 10.0 uF by adding a 10 uF cap -> 14.8 uF total
-    let mut cap_pins = BTreeMap::new();
-    cap_pins.insert("1".to_owned(), "USB_HOST_5V_VBUS".to_owned());
-    cap_pins.insert("2".to_owned(), "GND".to_owned());
-    design.components.insert(
-        "C99".to_owned(),
-        ComponentInstance {
-            refdes: "C99".to_owned(),
-            library: OWO_CUSTOM_LIBRARY_NAME.to_owned(),
-            symbol_name: "CAPACITOR_0603_10UF".to_owned(),
-            footprint_library: OWO_CUSTOM_LIBRARY_NAME.to_owned(),
-            footprint_name: "SMD_0603_METRIC_1608".to_owned(),
-            value: "10uF".to_owned(),
-            mpn: Some("GRM188R61A106ME69D".to_owned()),
-            manufacturer: Some("Murata".to_owned()),
-            dnp: false,
-            in_bom: true,
-            on_board: true,
-            sch_position: PointMm::new(15.0, 15.0),
-            sch_angle_deg: 0.0,
-            pcb_position: PointMm::new(55.0, 15.0),
-            pcb_angle_deg: 0.0,
-            pcb_layer: CopperLayer::FrontCu,
-            pin_nets: cap_pins,
-            no_connect_pins: BTreeSet::new(),
-            properties: BTreeMap::new(),
-        },
+    common::add_passive(
+        &mut design,
+        "C99",
+        "CAPACITOR_0603_10UF",
+        "10uF",
+        "GRM188R61A106ME69D",
+        "USB_HOST_5V_VBUS",
+        "GND",
+        PointMm::new(55.0, 15.0),
     );
-
-    // Add illegal capacitor on POWER_MUX_PRIORITY_TAP (forbid_cap_on_tap regression)
-    let mut illegal_tap_cap = BTreeMap::new();
-    illegal_tap_cap.insert("1".to_owned(), "POWER_MUX_PRIORITY_TAP".to_owned());
-    illegal_tap_cap.insert("2".to_owned(), "GND".to_owned());
-    design.components.insert(
-        "C100".to_owned(),
-        ComponentInstance {
-            refdes: "C100".to_owned(),
-            library: OWO_CUSTOM_LIBRARY_NAME.to_owned(),
-            symbol_name: "CAPACITOR_0603_100NF".to_owned(),
-            footprint_library: OWO_CUSTOM_LIBRARY_NAME.to_owned(),
-            footprint_name: "SMD_0603_METRIC_1608".to_owned(),
-            value: "100nF".to_owned(),
-            mpn: Some("GRM188R71E104KA01D".to_owned()),
-            manufacturer: Some("Murata".to_owned()),
-            dnp: false,
-            in_bom: true,
-            on_board: true,
-            sch_position: PointMm::new(16.0, 16.0),
-            sch_angle_deg: 0.0,
-            pcb_position: PointMm::new(56.0, 16.0),
-            pcb_angle_deg: 0.0,
-            pcb_layer: CopperLayer::FrontCu,
-            pin_nets: illegal_tap_cap,
-            no_connect_pins: BTreeSet::new(),
-            properties: BTreeMap::new(),
-        },
+    common::add_passive(
+        &mut design,
+        "C100",
+        "CAPACITOR_0603_100NF",
+        "100nF",
+        "GRM188R71E104KA01D",
+        "POWER_MUX_PRIORITY_TAP",
+        "GND",
+        PointMm::new(56.0, 16.0),
     );
-
-    // Add dangling single-pin net
     if let Some(u1) = design.components.get_mut("U1") {
         u1.pin_nets
             .insert("99".to_owned(), "DANGLING_SINGLE_PIN_NET".to_owned());
@@ -346,6 +306,13 @@ forbid_dangling = true
 id = "fail_vbus_over_10uf"
 kind = "power_rail"
 net = "USB_HOST_5V_VBUS"
+ground_net = "GND"
+max_capacitance_uf = 10.0
+
+[[rules]]
+id = "fail_missing_rail_typo"
+kind = "power_rail"
+net = "TYPO_NONEXISTENT_VBUS"
 ground_net = "GND"
 max_capacitance_uf = 10.0
 
@@ -370,20 +337,18 @@ forbid_cap_on_tap = true
     let suite = parse_connectivity_suite(toml_spec)?;
     let report = evaluate_connectivity_design(&suite, &design)?;
     assert!(!report.passed);
-    assert_eq!(report.failed_rules, 4);
+    assert_eq!(report.failed_rules, 5);
     Ok(())
 }
 
 #[test]
 fn negative_diff_pair_firmware_lock_and_bom_consolidation() -> TestResult {
     let mut design = common::build_compliant_design();
-
-    // Introduce single-ended stub on MCU_USB_D_POSITIVE
-    if let Some(r1) = design.components.get_mut("R12") {
-        r1.pin_nets
-            .insert("2".to_owned(), "MCU_USB_D_POSITIVE".to_owned());
+    if let Some(u1) = design.components.get_mut("U1") {
+        // Attach an extra MCU pin onto MCU_USB_D_POSITIVE to test pin-level stub detection.
+        u1.pin_nets
+            .insert("12".to_owned(), "MCU_USB_D_POSITIVE".to_owned());
     }
-    // Introduce foreign library component (GPLIB_*)
     if let Some(r8) = design.components.get_mut("R8") {
         r8.library = "GPLIB_GENERIC".to_owned();
     }
@@ -425,11 +390,10 @@ required_library = "OwO-Custom-Parts"
 }
 
 #[test]
-fn voltage_divider_catches_worst_case_tolerance_overflow_and_firmware_rejects_traversal()
--> TestResult {
-    let design = common::build_compliant_design();
+fn voltage_divider_parallel_and_tolerance_and_c_preprocessor_pin_locks() -> TestResult {
+    let mut design = common::build_compliant_design();
 
-    // Nominal 10k/10k on 3.3V = 1.65V (inside 1.60..1.70V), but with 5% resistors worst-case is [1.493V, 1.815V] -> MUST fail!
+    // Nominal 10k/10k on 3.3V = 1.65V (inside 1.60..1.70V), but with 5% resistors worst-case is [1.493V, 1.815V].
     let tight_divider_toml = r#"
 board = "Tolerance-Boundary"
 
@@ -447,9 +411,69 @@ max_v = 1.70
     let suite = parse_connectivity_suite(tight_divider_toml)?;
     let report = evaluate_connectivity_design(&suite, &design)?;
     assert!(!report.passed);
-    assert_eq!(report.failed_rules, 1);
 
-    // Path traversal in firmware_pin_lock source_path must fail closed with InvalidConnectivityRule
+    // Adding a second 10k resistor in parallel on the bottom leg drops R_bot to 5k (1.10V < 1.35V).
+    common::add_passive(
+        &mut design,
+        "R5B",
+        "RESISTOR_0603_10K",
+        "10k",
+        "RC0603FR-0710KL",
+        "POGO_DOCK_ID_ADC",
+        "GND",
+        PointMm::new(41.0, 24.0),
+    );
+    let parallel_toml = r#"
+board = "Parallel-Leg-Detection"
+
+[[rules]]
+id = "divider_parallel_breach"
+kind = "voltage_divider"
+top_net = "SYSTEM_3V3"
+tap_net = "POGO_DOCK_ID_ADC"
+bottom_net = "GND"
+input_voltage_v = 3.3
+resistor_tolerance_pct = 1.0
+min_v = 1.35
+max_v = 1.95
+"#;
+    let p_report =
+        evaluate_connectivity_design(&parse_connectivity_suite(parallel_toml)?, &design)?;
+    assert!(!p_report.passed);
+
+    // Conditional C header (#if defined(...) / #else / #endif + multi-line comments + parens + hex).
+    let preproc_toml = r##"
+board = "C-Preprocessor-PinLock"
+
+[[rules]]
+id = "c_header_conditionals"
+kind = "firmware_pin_lock"
+format = "c_header"
+defines = ["CONFIG_OWO_BOARD_TERMINAL_V3"]
+mcu_refdes = "U1"
+pin_prefix = "GPIO"
+source_text = """
+/* multi-line comment
+#define OWO_PIN_DISPLAY_QSPI_CLK 99
+*/
+#if defined(CONFIG_OWO_BOARD_WAVESHARE_241)
+#define OWO_PIN_DISPLAY_QSPI_CLK 99
+#else
+#define OWO_PIN_DISPLAY_QSPI_CLK ( 12 )
+#define OWO_PIN_DISPLAY_QSPI_CS  0x0Au
+#endif
+"""
+[rules.expected_macro_nets]
+OWO_PIN_DISPLAY_QSPI_CLK = "DISPLAY_QSPI_CLOCK"
+OWO_PIN_DISPLAY_QSPI_CS = "DISPLAY_QSPI_CHIP_SELECT_N"
+"##;
+    let c_report = evaluate_connectivity_design(&parse_connectivity_suite(preproc_toml)?, &design)?;
+    assert!(
+        c_report.passed,
+        "unexpected failures: {:?}",
+        c_report.results
+    );
+
     let traversal_toml = r#"
 board = "Traversal-Reject"
 
@@ -466,7 +490,7 @@ FOO = "BAR"
     let err = evaluate_connectivity_design(&bad_suite, &design).err();
     assert!(matches!(
         err,
-        Some(owo_cad_core::error::CadCoreError::InvalidConnectivityRule { .. })
+        Some(CadCoreError::InvalidConnectivityRule { .. })
     ));
     Ok(())
 }

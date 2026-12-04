@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Tolerance in millimeters for geometric contact and boundary membership checks.
 const GEOMETRY_EPSILON_MM: f64 = 1e-6;
 
 /// Two-dimensional point in millimeters (KiCad board/schematic coordinates).
@@ -73,12 +74,20 @@ impl RectMm {
 }
 
 /// Parses an engineering token with an embedded multiplier letter (for example `4K9`, `27R4`, `4UF7`, `100NF`).
-fn parse_engineering_token(token: &str, units: &[(&str, f64)]) -> Option<f64> {
-    let cleaned = token
+fn parse_engineering_token(
+    token: &str,
+    units: &[(&str, f64)],
+    case_sensitive: bool,
+) -> Option<f64> {
+    let normalized = token
         .trim()
         .replace(['Ω', 'ω'], "R")
-        .replace(['µ', 'μ'], "U")
-        .to_ascii_uppercase();
+        .replace(['µ', 'μ'], "u");
+    let cleaned = if case_sensitive {
+        normalized
+    } else {
+        normalized.to_ascii_uppercase()
+    };
 
     for &(suffix, scale) in units {
         if let Some(pos) = cleaned.find(suffix) {
@@ -91,15 +100,34 @@ fn parse_engineering_token(token: &str, units: &[(&str, f64)]) -> Option<f64> {
             {
                 continue;
             }
-            if frac_part.is_empty() {
-                let value = integer_part.parse::<f64>().ok()?;
+            let parsed = if frac_part.is_empty() {
+                integer_part.parse::<f64>().ok()
+            } else if !integer_part.contains('.') && frac_part.chars().all(|ch| ch.is_ascii_digit())
+            {
+                format!("{integer_part}.{frac_part}").parse::<f64>().ok()
+            } else {
+                None
+            };
+            if let Some(value) = parsed.filter(|v| v.is_finite() && *v >= 0.0) {
                 return Some(value * scale);
             }
-            if !integer_part.contains('.') && frac_part.chars().all(|ch| ch.is_ascii_digit()) {
-                let combined = format!("{integer_part}.{frac_part}");
-                let value = combined.parse::<f64>().ok()?;
-                return Some(value * scale);
-            }
+        }
+    }
+    None
+}
+
+/// Parses an engineering specification by checking the whole string, then underscore/delimiter-separated tokens in reverse.
+fn parse_engineering_spec(spec: &str, units: &[(&str, f64)], case_sensitive: bool) -> Option<f64> {
+    let trimmed = spec.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Some(value) = parse_engineering_token(trimmed, units, case_sensitive) {
+        return Some(value);
+    }
+    for part in trimmed.split(['_', ' ', '/', '-']).rev() {
+        if let Some(value) = parse_engineering_token(part, units, case_sensitive) {
+            return Some(value);
         }
     }
     None
@@ -108,6 +136,7 @@ fn parse_engineering_token(token: &str, units: &[(&str, f64)]) -> Option<f64> {
 /// Parses resistance in ohms from an OwO deviceset name or engineering value string.
 #[must_use]
 pub fn parse_resistance_ohms(spec: &str) -> Option<f64> {
+    const MILLIOHM_UNITS: &[(&str, f64)] = &[("mohm", 1e-3), ("mOhm", 1e-3), ("mR", 1e-3)];
     const OHM_UNITS: &[(&str, f64)] = &[
         ("MOHM", 1_000_000.0),
         ("KOHM", 1_000.0),
@@ -123,18 +152,20 @@ pub fn parse_resistance_ohms(spec: &str) -> Option<f64> {
     if trimmed.is_empty() {
         return None;
     }
-
-    if let Some(value) = parse_engineering_token(trimmed, OHM_UNITS) {
+    // Check lowercase milliohm tokens before case-folding so `100mΩ` is 0.1 Ω, never 100 MΩ.
+    if let Some(value) = parse_engineering_spec(trimmed, MILLIOHM_UNITS, true) {
         return Some(value);
     }
-
-    for part in trimmed.split(['_', ' ', '/', '-']).rev() {
-        if let Some(value) = parse_engineering_token(part, OHM_UNITS) {
-            return Some(value);
-        }
+    if let Some(value) = parse_engineering_spec(trimmed, OHM_UNITS, false) {
+        return Some(value);
     }
-
-    trimmed.parse::<f64>().ok()
+    if trimmed.chars().all(|ch| ch.is_ascii_digit() || ch == '.') {
+        return trimmed
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite() && *v >= 0.0);
+    }
+    None
 }
 
 /// Parses capacitance in microfarads (`uF`) from an OwO deviceset name or engineering value string.
@@ -150,22 +181,7 @@ pub fn parse_capacitance_uf(spec: &str) -> Option<f64> {
         ("P", 1e-6),
     ];
 
-    let trimmed = spec.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-
-    if let Some(value) = parse_engineering_token(trimmed, CAP_UNITS_TO_UF) {
-        return Some(value);
-    }
-
-    for part in trimmed.split(['_', ' ', '/', '-']).rev() {
-        if let Some(value) = parse_engineering_token(part, CAP_UNITS_TO_UF) {
-            return Some(value);
-        }
-    }
-
-    None
+    parse_engineering_spec(spec, CAP_UNITS_TO_UF, false)
 }
 
 /// Parses inductance in microhenries (`uH`) from an OwO deviceset name or engineering value string.
@@ -179,7 +195,7 @@ pub fn parse_inductance_uh(spec: &str) -> Option<f64> {
         return None;
     }
 
-    if let Some(value) = parse_engineering_token(trimmed, IND_UNITS_TO_UH) {
+    if let Some(value) = parse_engineering_token(trimmed, IND_UNITS_TO_UH, false) {
         return Some(value);
     }
 
@@ -188,12 +204,12 @@ pub fn parse_inductance_uh(spec: &str) -> Option<f64> {
         let stripped = part.trim_end_matches(['M', 'K', 'J', 'm', 'k', 'j']);
         if stripped != part
             && stripped.contains(['R', 'r'])
-            && let Some(value) = parse_engineering_token(stripped, &[("R", 1.0)])
+            && let Some(value) = parse_engineering_token(stripped, &[("R", 1.0)], false)
         {
             return Some(value);
         }
         if let Some(value) =
-            parse_engineering_token(part, &[("UH", 1.0), ("NH", 1e-3), ("MH", 1_000.0)])
+            parse_engineering_token(part, &[("UH", 1.0), ("NH", 1e-3), ("MH", 1_000.0)], false)
         {
             return Some(value);
         }
@@ -212,7 +228,7 @@ pub fn interior_angle_deg(vertex: PointMm, point_a: PointMm, point_b: PointMm) -
 
     let len_a = ax.hypot(ay);
     let len_b = bx.hypot(by);
-    if len_a <= 1e-9 || len_b <= 1e-9 {
+    if !len_a.is_finite() || !len_b.is_finite() || len_a <= 1e-9 || len_b <= 1e-9 {
         return None;
     }
 
@@ -237,6 +253,34 @@ pub fn point_to_segment_distance_mm(point: PointMm, a: PointMm, b: PointMm) -> f
 /// Returns the 2D cross product orientation `(q - p) x (r - p)`.
 fn orient2d(p: PointMm, q: PointMm, r: PointMm) -> f64 {
     (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+}
+
+/// Computes the strict interior intersection point of two non-parallel segments `a..b` and `c..d`, if any.
+#[must_use]
+pub fn segment_strict_intersection(
+    a: PointMm,
+    b: PointMm,
+    c: PointMm,
+    d: PointMm,
+) -> Option<PointMm> {
+    let r_x = b.x - a.x;
+    let r_y = b.y - a.y;
+    let s_x = d.x - c.x;
+    let s_y = d.y - c.y;
+    let denom = r_x * s_y - r_y * s_x;
+    if denom.abs() <= 1e-12 {
+        return None;
+    }
+    let qp_x = c.x - a.x;
+    let qp_y = c.y - a.y;
+    let t = (qp_x * s_y - qp_y * s_x) / denom;
+    let u = (qp_x * r_y - qp_y * r_x) / denom;
+    let margin = 1e-5;
+    if t > margin && t < 1.0 - margin && u > margin && u < 1.0 - margin {
+        Some(PointMm::new(a.x + t * r_x, a.y + t * r_y))
+    } else {
+        None
+    }
 }
 
 /// Returns `true` if closed 2D segments `a..b` and `c..d` intersect or touch within geometric epsilon.
@@ -338,6 +382,13 @@ pub fn polygons_overlap(poly_a: &[PointMm], poly_b: &[PointMm]) -> bool {
 mod tests {
     use super::*;
 
+    fn assert_some_close(actual: Option<f64>, expected: f64, tol: f64) {
+        assert!(
+            actual.is_some_and(|val| (val - expected).abs() <= tol),
+            "expected Some({expected}) +/- {tol}, got {actual:?}"
+        );
+    }
+
     #[test]
     fn parses_owo_consolidated_passive_values() {
         assert_eq!(parse_resistance_ohms("RESISTOR_0603_0R"), Some(0.0));
@@ -345,18 +396,18 @@ mod tests {
         assert_eq!(parse_resistance_ohms("RESISTOR_0603_5K1"), Some(5_100.0));
         assert_eq!(parse_resistance_ohms("RESISTOR_0603_49K9"), Some(49_900.0));
         assert_eq!(parse_resistance_ohms("RESISTOR_0603_330K"), Some(330_000.0));
-        assert_eq!(parse_resistance_ohms("4.99kΩ"), Some(4_990.0));
+        assert_some_close(parse_resistance_ohms("4.99kΩ"), 4_990.0, 1e-6);
+        assert_some_close(parse_resistance_ohms("100mΩ"), 0.1, 1e-9);
+        assert_some_close(parse_resistance_ohms("10MΩ"), 10_000_000.0, 1e-3);
+        assert_eq!(parse_resistance_ohms("NaN"), None);
+        assert_eq!(parse_resistance_ohms("-10"), None);
 
         assert_eq!(parse_capacitance_uf("CAPACITOR_0603_100NF"), Some(0.1));
         assert_eq!(parse_capacitance_uf("CAPACITOR_0603_2UF2"), Some(2.2));
         assert_eq!(parse_capacitance_uf("CAPACITOR_0603_4UF7"), Some(4.7));
         assert_eq!(parse_capacitance_uf("CAPACITOR_0805_22UF"), Some(22.0));
         assert_eq!(parse_capacitance_uf("4.7µF"), Some(4.7));
-        if let Some(pf15) = parse_capacitance_uf("CAPACITOR_0603_15PF") {
-            assert!((pf15 - 15e-6).abs() < 1e-12);
-        } else {
-            assert!(parse_capacitance_uf("CAPACITOR_0603_15PF").is_some());
-        }
+        assert_some_close(parse_capacitance_uf("CAPACITOR_0603_15PF"), 15e-6, 1e-12);
 
         assert_eq!(
             parse_inductance_uh("TDK_SPM4020T_3R3M_POWER_INDUCTOR"),
@@ -375,23 +426,14 @@ mod tests {
         let right = PointMm::new(1.0, 0.0);
         let diag_135 = PointMm::new(1.0, 1.0);
 
-        if let Some(a90) = interior_angle_deg(v, left, up) {
-            assert!((a90 - 90.0).abs() < 1e-6);
-        } else {
-            assert!(interior_angle_deg(v, left, up).is_some());
-        }
-        if let Some(a135) = interior_angle_deg(v, left, diag_135) {
-            assert!((a135 - 135.0).abs() < 1e-6);
-        } else {
-            assert!(interior_angle_deg(v, left, diag_135).is_some());
-        }
-        if let Some(a180) = interior_angle_deg(v, left, right) {
-            assert!((a180 - 180.0).abs() < 1e-6);
-        } else {
-            assert!(interior_angle_deg(v, left, right).is_some());
-        }
+        assert_some_close(interior_angle_deg(v, left, up), 90.0, 1e-6);
+        assert_some_close(interior_angle_deg(v, left, diag_135), 135.0, 1e-6);
+        assert_some_close(interior_angle_deg(v, left, right), 180.0, 1e-6);
+        assert_eq!(
+            interior_angle_deg(v, PointMm::new(f64::NAN, 0.0), right),
+            None
+        );
 
-        // Segment crossing straight through a box with both endpoints strictly outside
         let box_poly = RectMm::new(0.0, 10.5, 9.5, 33.5).to_polygon();
         assert!(segment_intersects_polygon(
             PointMm::new(-5.0, 20.0),

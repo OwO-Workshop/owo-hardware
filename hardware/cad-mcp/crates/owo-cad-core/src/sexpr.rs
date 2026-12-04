@@ -125,10 +125,22 @@ impl Sexpr {
         }
     }
 
-    /// Parses this atom as an `f64` if possible.
+    /// Returns `true` if this node is an unquoted symbol atom.
+    #[must_use]
+    pub const fn is_symbol(&self) -> bool {
+        matches!(
+            self,
+            Self::Atom {
+                value: SexprAtom::Symbol(_),
+                ..
+            }
+        )
+    }
+
+    /// Parses this atom as a finite `f64` if possible.
     #[must_use]
     pub fn as_f64(&self) -> Option<f64> {
-        self.as_str()?.parse::<f64>().ok()
+        self.as_str()?.parse::<f64>().ok().filter(|v| v.is_finite())
     }
 
     /// Parses this atom as an `i64` if possible.
@@ -165,7 +177,7 @@ impl Sexpr {
         self.find_child(tag)?.items().get(1)?.as_str()
     }
 
-    /// Returns the first `f64` argument of the direct child list `(tag <number>)`.
+    /// Returns the first finite `f64` argument of the direct child list `(tag <number>)`.
     #[must_use]
     pub fn child_f64(&self, tag: &str) -> Option<f64> {
         self.find_child(tag)?.items().get(1)?.as_f64()
@@ -193,7 +205,14 @@ pub fn format_kicad_number(value: f64) -> String {
     if !value.is_finite() {
         return "0".to_owned();
     }
-    let rounded = (value * 1_000_000.0).round() / 1_000_000.0;
+    if value.abs() < 1e-9 {
+        return "0".to_owned();
+    }
+    let rounded = if value.abs() < 1e12 {
+        (value * 1_000_000.0).round() / 1_000_000.0
+    } else {
+        value.round()
+    };
     if rounded.abs() < 1e-9 {
         return "0".to_owned();
     }
@@ -204,11 +223,7 @@ pub fn format_kicad_number(value: f64) -> String {
     if rendered.ends_with('.') {
         rendered.pop();
     }
-    if rendered == "-0" {
-        "0".to_owned()
-    } else {
-        rendered
-    }
+    rendered
 }
 
 /// Internal lexer token kind.
@@ -236,6 +251,7 @@ struct Lexer<'a> {
 }
 
 impl<'a> Lexer<'a> {
+    /// Initializes a lexer cursor at line 1, column 1, byte offset 0.
     const fn new(input: &'a str) -> Self {
         Self {
             input,
@@ -245,6 +261,7 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    /// Returns the cursor's current 1-based source span.
     const fn span(&self) -> Span {
         Span {
             line: self.line,
@@ -253,10 +270,12 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    /// Peeks the next UTF-8 character without advancing.
     fn peek(&self) -> Option<char> {
         self.input[self.offset..].chars().next()
     }
 
+    /// Advances the cursor by one UTF-8 character, updating line and column counters.
     fn bump(&mut self) -> Option<char> {
         let ch = self.peek()?;
         self.offset += ch.len_utf8();
@@ -269,6 +288,7 @@ impl<'a> Lexer<'a> {
         Some(ch)
     }
 
+    /// Skips ASCII/Unicode whitespace and `# ...` line comments.
     fn skip_whitespace_and_comments(&mut self) {
         while let Some(ch) = self.peek() {
             if ch.is_whitespace() {
@@ -285,9 +305,10 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    /// Lexes a double-quoted string literal with backslash escape decoding.
     fn lex_quoted_string(&mut self) -> CadCoreResult<Token> {
         let start_span = self.span();
-        let _ = self.bump(); // opening quote
+        let _ = self.bump();
         let mut out = String::new();
         while let Some(ch) = self.bump() {
             match ch {
@@ -324,6 +345,7 @@ impl<'a> Lexer<'a> {
         })
     }
 
+    /// Lexes an unquoted symbol or numeric token until delimiter or whitespace.
     fn lex_symbol(&mut self) -> Token {
         let start_span = self.span();
         let start_offset = self.offset;
@@ -340,6 +362,7 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    /// Tokenizes the entire input buffer into balanced token entries.
     fn tokenize(&mut self) -> CadCoreResult<Vec<Token>> {
         let mut tokens = Vec::new();
         loop {
@@ -373,15 +396,16 @@ impl<'a> Lexer<'a> {
     }
 }
 
-/// Recursive-descent parser over lexed S-expression tokens using an explicit stack to prevent stack overflow.
+/// Parses lexed S-expression tokens using an explicit heap stack to avoid recursion overflow.
 fn parse_tokens(tokens: &[Token]) -> CadCoreResult<Vec<Sexpr>> {
     let mut stack: Vec<(Span, Vec<Sexpr>)> = Vec::new();
     let mut top_level: Vec<Sexpr> = Vec::new();
 
     for token in tokens {
-        match &token.kind {
+        let node = match &token.kind {
             TokenKind::LParen => {
                 stack.push((token.span, Vec::new()));
+                continue;
             }
             TokenKind::RParen => {
                 let Some((open_span, items)) = stack.pop() else {
@@ -391,38 +415,24 @@ fn parse_tokens(tokens: &[Token]) -> CadCoreResult<Vec<Sexpr>> {
                         message: "unexpected closing parenthesis ')'".to_owned(),
                     });
                 };
-                let list_node = Sexpr::List {
+                Sexpr::List {
                     items,
                     span: open_span,
-                };
-                if let Some((_, parent_items)) = stack.last_mut() {
-                    parent_items.push(list_node);
-                } else {
-                    top_level.push(list_node);
                 }
             }
-            TokenKind::Symbol(text) => {
-                let atom = Sexpr::Atom {
-                    value: SexprAtom::Symbol(text.clone()),
-                    span: token.span,
-                };
-                if let Some((_, parent_items)) = stack.last_mut() {
-                    parent_items.push(atom);
-                } else {
-                    top_level.push(atom);
-                }
-            }
-            TokenKind::QuotedString(text) => {
-                let atom = Sexpr::Atom {
-                    value: SexprAtom::QuotedString(text.clone()),
-                    span: token.span,
-                };
-                if let Some((_, parent_items)) = stack.last_mut() {
-                    parent_items.push(atom);
-                } else {
-                    top_level.push(atom);
-                }
-            }
+            TokenKind::Symbol(text) => Sexpr::Atom {
+                value: SexprAtom::Symbol(text.clone()),
+                span: token.span,
+            },
+            TokenKind::QuotedString(text) => Sexpr::Atom {
+                value: SexprAtom::QuotedString(text.clone()),
+                span: token.span,
+            },
+        };
+        if let Some((_, parent_items)) = stack.last_mut() {
+            parent_items.push(node);
+        } else {
+            top_level.push(node);
         }
     }
 
@@ -465,9 +475,8 @@ pub fn parse_sexpr_stream(input: &str) -> CadCoreResult<Vec<Sexpr>> {
     parse_tokens(&tokens)
 }
 
-/// Escapes a string literal for KiCad double-quoted S-expression syntax.
-fn escape_quoted(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 2);
+/// Writes an escaped double-quoted KiCad string literal directly into `out`.
+fn write_escaped_quoted(text: &str, out: &mut String) {
     out.push('"');
     for ch in text.chars() {
         match ch {
@@ -480,21 +489,28 @@ fn escape_quoted(text: &str) -> String {
         }
     }
     out.push('"');
-    out
 }
 
-/// Formats a single S-expression atom.
-fn format_atom(atom: &SexprAtom) -> String {
+/// Returns `true` if `text` can be emitted verbatim as an unquoted S-expression symbol.
+fn is_safe_unquoted_symbol(text: &str) -> bool {
+    !text.is_empty()
+        && !text
+            .chars()
+            .any(|ch| ch.is_whitespace() || matches!(ch, '(' | ')' | '"' | '#'))
+}
+
+/// Writes a single S-expression atom directly into `out`, quoting unsafe symbols to preserve round-trip fidelity.
+fn write_atom(atom: &SexprAtom, out: &mut String) {
     match atom {
-        SexprAtom::Symbol(text) => text.clone(),
-        SexprAtom::QuotedString(text) => escape_quoted(text),
+        SexprAtom::Symbol(text) if is_safe_unquoted_symbol(text) => out.push_str(text),
+        SexprAtom::Symbol(text) | SexprAtom::QuotedString(text) => write_escaped_quoted(text, out),
     }
 }
 
 /// Formats an S-expression node recursively with deterministic KiCad tab indentation.
 fn write_sexpr(expr: &Sexpr, depth: usize, out: &mut String) {
     match expr {
-        Sexpr::Atom { value, .. } => out.push_str(&format_atom(value)),
+        Sexpr::Atom { value, .. } => write_atom(value, out),
         Sexpr::List { items, .. } => {
             let has_nested_list = items.iter().any(|item| matches!(item, Sexpr::List { .. }));
             out.push('(');
@@ -517,7 +533,7 @@ fn write_sexpr(expr: &Sexpr, depth: usize, out: &mut String) {
                         if idx > 0 {
                             out.push(' ');
                         }
-                        out.push_str(&format_atom(value));
+                        write_atom(value, out);
                         idx += 1;
                     }
                     Sexpr::List { .. } => break,

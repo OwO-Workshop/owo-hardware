@@ -2,12 +2,12 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 
 use owo_cad_core::ir::{
-    ComponentInstance, CopperLayer, CopperZone, LibraryTableEntry, NetDef, OWO_CUSTOM_LIBRARY_NAME,
-    TrackSegment, ViaDef,
+    CopperLayer, CopperZone, FootprintDef, KeepoutZone, LibraryTableEntry, NetDef,
+    OWO_CUSTOM_LIBRARY_NAME, PadDef, PadKind, PadShape, TrackSegment, ViaDef,
 };
 use owo_cad_core::linter::{LintConfig, LintReport, OwORule, lint_design};
 use owo_cad_core::units::{PointMm, RectMm};
@@ -29,7 +29,6 @@ fn compliant_design_passes_all_7_owo_linter_rules_and_serializes_to_json() -> Te
         report.findings
     );
     assert_eq!(report.error_count, 0);
-    // Verify JSON round-trip stability
     let json = serde_json::to_string_pretty(&report)?;
     let decoded: LintReport = serde_json::from_str(&json)?;
     assert_eq!(report, decoded);
@@ -39,35 +38,16 @@ fn compliant_design_passes_all_7_owo_linter_rules_and_serializes_to_json() -> Te
 #[test]
 fn rule_1_rejects_vbus_over_10uf_and_missing_rail_decoupling() -> TestResult {
     let mut design = common::build_compliant_design();
-    // Add extra 10 uF on USB_HOST_5V_VBUS -> 14.8 uF > 10.0 uF ceiling
-    let mut pins = BTreeMap::new();
-    pins.insert("1".to_owned(), "USB_HOST_5V_VBUS".to_owned());
-    pins.insert("2".to_owned(), "GND".to_owned());
-    design.components.insert(
-        "C50".to_owned(),
-        ComponentInstance {
-            refdes: "C50".to_owned(),
-            library: OWO_CUSTOM_LIBRARY_NAME.to_owned(),
-            symbol_name: "CAPACITOR_0603_10UF".to_owned(),
-            footprint_library: OWO_CUSTOM_LIBRARY_NAME.to_owned(),
-            footprint_name: "SMD_0603_METRIC_1608".to_owned(),
-            value: "10uF".to_owned(),
-            mpn: Some("GRM188R61A106ME69D".to_owned()),
-            manufacturer: Some("Murata".to_owned()),
-            dnp: false,
-            in_bom: true,
-            on_board: true,
-            sch_position: PointMm::new(20.0, 20.0),
-            sch_angle_deg: 0.0,
-            pcb_position: PointMm::new(52.0, 20.0),
-            pcb_angle_deg: 0.0,
-            pcb_layer: CopperLayer::FrontCu,
-            pin_nets: pins,
-            no_connect_pins: Default::default(),
-            properties: BTreeMap::new(),
-        },
+    common::add_passive(
+        &mut design,
+        "C50",
+        "CAPACITOR_0603_10UF",
+        "10uF",
+        "GRM188R61A106ME69D",
+        "USB_HOST_5V_VBUS",
+        "GND",
+        PointMm::new(52.0, 20.0),
     );
-    // Remove HF bypass cap from SYSTEM_3V3
     design.components.remove("C4");
 
     let mut config = LintConfig::owo_defaults();
@@ -89,7 +69,6 @@ fn rule_1_rejects_vbus_over_10uf_and_missing_rail_decoupling() -> TestResult {
 #[test]
 fn rule_2_rejects_degenerate_duplicate_and_gratuitous_meander_tracks() -> TestResult {
     let mut design = common::build_compliant_design();
-    // Zero-length degenerate segment
     design.tracks.push(TrackSegment {
         start: PointMm::new(20.0, 10.0),
         end: PointMm::new(20.0, 10.0),
@@ -97,7 +76,6 @@ fn rule_2_rejects_degenerate_duplicate_and_gratuitous_meander_tracks() -> TestRe
         layer: CopperLayer::FrontCu,
         net: "DISPLAY_QSPI_CLOCK".to_owned(),
     });
-    // Exact duplicate segment
     let dup = TrackSegment {
         start: PointMm::new(22.0, 10.0),
         end: PointMm::new(26.0, 10.0),
@@ -120,16 +98,14 @@ fn rule_2_rejects_degenerate_duplicate_and_gratuitous_meander_tracks() -> TestRe
 }
 
 #[test]
-fn rule_3_enforces_130_degree_minimum_corner_boundary_and_t_junctions() -> TestResult {
+fn rule_3_enforces_130_degree_minimum_corner_boundary_t_and_x_junctions() -> TestResult {
     let config = LintConfig::owo_defaults();
 
-    // Helper: create a two-segment corner at (30, 30) with interior angle `angle_deg`
     let lint_corner_angle = |angle_deg: f64| -> LintReport {
         let mut design = common::build_compliant_design();
         design.tracks.clear();
         design.arcs.clear();
-        // First ray: from (30, 30) to (25, 30) -> direction (-1, 0) (180 deg)
-        // Second ray: from (30, 30) along angle `180 - angle_deg`
+        // First ray runs from (30, 30) toward (-1, 0); second ray departs at `180 - angle_deg`.
         let rad = (180.0 - angle_deg).to_radians();
         let end = PointMm::new(30.0 + 5.0 * rad.cos(), 30.0 + 5.0 * rad.sin());
         design.tracks.push(TrackSegment {
@@ -149,8 +125,6 @@ fn rule_3_enforces_130_degree_minimum_corner_boundary_and_t_junctions() -> TestR
         lint_design(&design, &config)
     };
 
-    // Strict boundary tests required by #80:
-    // 90 deg = fail, 89 deg = fail, 129 deg = fail, 135 deg = pass, 180 deg = pass
     for failing_angle in [45.0, 89.0, 90.0, 129.0, 129.9] {
         let report = lint_corner_angle(failing_angle);
         assert!(
@@ -172,7 +146,6 @@ fn rule_3_enforces_130_degree_minimum_corner_boundary_and_t_junctions() -> TestR
         );
     }
 
-    // Unchamfered 90-degree T-junction (endpoint landing on segment interior) MUST fail
     let mut t_design = common::build_compliant_design();
     t_design.tracks.clear();
     t_design.tracks.push(TrackSegment {
@@ -191,12 +164,34 @@ fn rule_3_enforces_130_degree_minimum_corner_boundary_and_t_junctions() -> TestR
     });
     let t_report = lint_design(&t_design, &config);
     assert!(
-        !t_report.passed
-            && t_report
-                .findings
-                .iter()
-                .any(|f| f.rule == OwORule::Rule3ZeroNinetyDegreeBends),
-        "expected unchamfered 90-degree T-junction to fail Rule 3"
+        t_report
+            .findings
+            .iter()
+            .any(|f| f.code == "RULE3_UNCHAMFERED_T_JUNCTION")
+    );
+
+    let mut x_design = common::build_compliant_design();
+    x_design.tracks.clear();
+    x_design.tracks.push(TrackSegment {
+        start: PointMm::new(20.0, 30.0),
+        end: PointMm::new(40.0, 30.0),
+        width_mm: 0.15,
+        layer: CopperLayer::FrontCu,
+        net: "DISPLAY_QSPI_CLOCK".to_owned(),
+    });
+    x_design.tracks.push(TrackSegment {
+        start: PointMm::new(30.0, 25.0),
+        end: PointMm::new(30.0, 35.0),
+        width_mm: 0.15,
+        layer: CopperLayer::FrontCu,
+        net: "DISPLAY_QSPI_CLOCK".to_owned(),
+    });
+    let x_report = lint_design(&x_design, &config);
+    assert!(
+        x_report
+            .findings
+            .iter()
+            .any(|f| f.code == "RULE3_CROSSING_SHARP_JUNCTION")
     );
     Ok(())
 }
@@ -205,7 +200,6 @@ fn rule_3_enforces_130_degree_minimum_corner_boundary_and_t_junctions() -> TestR
 fn rule_4_rejects_l2_gnd_slot_and_rf_keepout_intrusions() -> TestResult {
     let config = LintConfig::owo_defaults();
 
-    // Case A: Signal track cutting In1.Cu (L2 GND slot)
     let mut l2_slot = common::build_compliant_design();
     l2_slot.tracks.push(TrackSegment {
         start: PointMm::new(20.0, 20.0),
@@ -214,16 +208,13 @@ fn rule_4_rejects_l2_gnd_slot_and_rf_keepout_intrusions() -> TestResult {
         layer: CopperLayer::Inner1Cu,
         net: "DISPLAY_QSPI_CLOCK".to_owned(),
     });
-    let r_slot = lint_design(&l2_slot, &config);
     assert!(
-        !r_slot.passed
-            && r_slot
-                .findings
-                .iter()
-                .any(|f| f.rule == OwORule::Rule4StackupPlanesAndKeepouts)
+        lint_design(&l2_slot, &config)
+            .findings
+            .iter()
+            .any(|f| f.rule == OwORule::Rule4StackupPlanesAndKeepouts)
     );
 
-    // Case B: Track crossing inside -X RF keepout [0..9.5, 10.5..33.5]
     let mut rf_track = common::build_compliant_design();
     rf_track.tracks.push(TrackSegment {
         start: PointMm::new(4.0, 15.0),
@@ -232,34 +223,28 @@ fn rule_4_rejects_l2_gnd_slot_and_rf_keepout_intrusions() -> TestResult {
         layer: CopperLayer::FrontCu,
         net: "DISPLAY_QSPI_CLOCK".to_owned(),
     });
-    let r_track = lint_design(&rf_track, &config);
     assert!(
-        !r_track.passed
-            && r_track
-                .findings
-                .iter()
-                .any(|f| f.rule == OwORule::Rule4StackupPlanesAndKeepouts)
+        lint_design(&rf_track, &config)
+            .findings
+            .iter()
+            .any(|f| f.code == "RULE4_KEEPOUT_TRACK_INTRUSION")
     );
 
-    // Case C: Via placed inside RF keepout
     let mut rf_via = common::build_compliant_design();
     rf_via.vias.push(ViaDef {
         at: PointMm::new(5.0, 20.0),
         size_mm: 0.55,
         drill_mm: 0.30,
-        layers: (CopperLayer::FrontCu, CopperLayer::BackCu),
+        layers: (CopperLayer::BackCu, CopperLayer::FrontCu),
         net: "GND".to_owned(),
     });
-    let r_via = lint_design(&rf_via, &config);
     assert!(
-        !r_via.passed
-            && r_via
-                .findings
-                .iter()
-                .any(|f| f.rule == OwORule::Rule4StackupPlanesAndKeepouts)
+        lint_design(&rf_via, &config)
+            .findings
+            .iter()
+            .any(|f| f.code == "RULE4_KEEPOUT_VIA_INTRUSION")
     );
 
-    // Case D: Copper pour overlapping RF keepout
     let mut rf_zone = common::build_compliant_design();
     rf_zone.zones.push(CopperZone {
         name: Some("BAD_POUR".to_owned()),
@@ -271,13 +256,97 @@ fn rule_4_rejects_l2_gnd_slot_and_rf_keepout_intrusions() -> TestResult {
         polygon: RectMm::new(0.5, 12.0, 15.0, 30.0).to_polygon(),
         filled_polygons: Vec::new(),
     });
-    let r_zone = lint_design(&rf_zone, &config);
     assert!(
-        !r_zone.passed
-            && r_zone
-                .findings
-                .iter()
-                .any(|f| f.rule == OwORule::Rule4StackupPlanesAndKeepouts)
+        lint_design(&rf_zone, &config)
+            .findings
+            .iter()
+            .any(|f| f.code == "RULE4_KEEPOUT_POUR_INTRUSION")
+    );
+    Ok(())
+}
+
+#[test]
+fn rule_4_rotated_y_down_pad_thruhole_and_footprint_keepouts() -> TestResult {
+    let config = LintConfig::owo_defaults();
+
+    // Place a 90-degree rotated 0603 at (5.0, 9.6): in KiCad Y-down CCW, local pad (-0.8, 0) maps to (5.0, 10.4)
+    // with half-width 0.45 mm reaching y = 10.85 > 10.5 (inside RF keepout [0..9.5, 10.5..33.5]).
+    let mut rotated_pad = common::build_compliant_design();
+    if let Some(r1) = rotated_pad.components.get_mut("R1") {
+        r1.pcb_position = PointMm::new(5.0, 9.6);
+        r1.pcb_angle_deg = 90.0;
+    }
+    assert!(
+        lint_design(&rotated_pad, &config)
+            .findings
+            .iter()
+            .any(|f| f.code == "RULE4_KEEPOUT_PAD_INTRUSION")
+    );
+
+    // ThruHole pad on a FrontCu footprint must still be caught by an Inner1Cu-only keepout.
+    let mut th_design = common::build_compliant_design();
+    let mut th_pads = BTreeMap::new();
+    th_pads.insert(
+        "1".to_owned(),
+        PadDef {
+            number: "1".to_owned(),
+            kind: PadKind::ThruHole,
+            shape: PadShape::Circle,
+            at: PointMm::new(0.0, 0.0),
+            angle_deg: 0.0,
+            size_x_mm: 1.5,
+            size_y_mm: 1.5,
+            drill_mm: Some(0.8),
+            layers: vec!["*.Cu".to_owned(), "*.Mask".to_owned()],
+        },
+    );
+    th_design.footprints.insert(
+        format!("{OWO_CUSTOM_LIBRARY_NAME}:TH_PIN"),
+        FootprintDef {
+            library: OWO_CUSTOM_LIBRARY_NAME.to_owned(),
+            name: "TH_PIN".to_owned(),
+            description: "Synthetic TH pin".to_owned(),
+            courtyard: Some(RectMm::new(-1.0, -1.0, 1.0, 1.0)),
+            model_3d_path: None,
+            pads: th_pads,
+        },
+    );
+    if let Some(r2) = th_design.components.get_mut("R2") {
+        r2.footprint_name = "TH_PIN".to_owned();
+        r2.pcb_position = PointMm::new(5.0, 20.0);
+    }
+    th_design.keepouts.clear();
+    let mut inner_only = BTreeSet::new();
+    inner_only.insert(CopperLayer::Inner1Cu);
+    th_design.keepouts.push(KeepoutZone {
+        name: "INNER_ONLY_KEEPOUT".to_owned(),
+        layers: inner_only,
+        disallow_tracks: true,
+        disallow_vias: true,
+        disallow_pads: true,
+        disallow_copperpour: true,
+        disallow_footprints: false,
+        polygon: RectMm::new(0.0, 10.5, 9.5, 33.5).to_polygon(),
+    });
+    assert!(
+        lint_design(&th_design, &config)
+            .findings
+            .iter()
+            .any(|f| f.code == "RULE4_KEEPOUT_PAD_INTRUSION")
+    );
+
+    // disallow_footprints catches courtyard overlapping keepout even when origin is outside.
+    let mut fp_ko = common::build_compliant_design();
+    fp_ko.keepouts[0].disallow_footprints = true;
+    fp_ko.keepouts[0].disallow_pads = false;
+    if let Some(r1) = fp_ko.components.get_mut("R1") {
+        r1.pcb_position = PointMm::new(10.5, 20.0);
+    }
+    assert!(
+        lint_design(&fp_ko, &config)
+            .findings
+            .iter()
+            .any(|f| f.code == "RULE4_KEEPOUT_FOOTPRINT_INTRUSION")
     );
     Ok(())
 }
@@ -332,7 +401,8 @@ fn rule_6_rejects_gplib_and_non_kiprjmod_library_tables() -> TestResult {
 fn rule_7_rejects_passive_bom_sku_overflow() -> TestResult {
     let design = common::build_compliant_design();
     let mut config = LintConfig::owo_defaults();
-    config.max_resistor_skus = 2; // compliant design uses 4 unique resistor SKUs (33R, 10K, 100K, 330K)
+    // Compliant fixture uses 4 unique resistor SKUs (33R, 10K, 100K, 330K).
+    config.max_resistor_skus = 2;
 
     let report = lint_design(&design, &config);
     assert!(!report.passed);
@@ -349,7 +419,6 @@ fn rule_7_rejects_passive_bom_sku_overflow() -> TestResult {
 fn rule_2_and_rule_4_edge_cases_meander_pad_keepout_and_finish() -> TestResult {
     let config = LintConfig::owo_defaults();
 
-    // Gratuitous meander on a 4-segment unbranched chain (direct span 2 mm, routed length 22 mm -> ratio 11 > 4)
     let mut meander = common::build_compliant_design();
     meander.tracks.clear();
     let pts = [
@@ -368,15 +437,13 @@ fn rule_2_and_rule_4_edge_cases_meander_pad_keepout_and_finish() -> TestResult {
             net: "DISPLAY_QSPI_CLOCK".to_owned(),
         });
     }
-    let m_report = lint_design(&meander, &config);
     assert!(
-        m_report
+        lint_design(&meander, &config)
             .findings
             .iter()
             .any(|f| f.code == "RULE2_EXCESSIVE_MEANDER")
     );
 
-    // Pad placed inside RF keepout + green HASL finish + missing L2 GND plane
     let mut bad_board = common::build_compliant_design();
     if let Some(r1) = bad_board.components.get_mut("R1") {
         r1.pcb_position = PointMm::new(5.0, 20.0);

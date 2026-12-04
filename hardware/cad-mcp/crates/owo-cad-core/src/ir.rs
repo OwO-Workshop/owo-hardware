@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{CadCoreError, CadCoreResult};
 use crate::sexpr::{Sexpr, parse_sexpr};
-use crate::units::{PointMm, RectMm};
+use crate::units::{PointMm, RectMm, point_to_segment_distance_mm};
 use crate::uuid5::{hierarchical_path, owo_kicad_uuid, sheet_instance_path};
 
 /// Required OwO project-owned KiCad library name (`AGENTS.md` Rule 6).
@@ -65,6 +65,17 @@ impl CopperLayer {
     #[must_use]
     pub const fn all_four() -> [Self; 4] {
         [Self::FrontCu, Self::Inner1Cu, Self::Inner2Cu, Self::BackCu]
+    }
+
+    /// Returns the 0-based vertical stackup index (`0 = F.Cu` .. `3 = B.Cu`).
+    #[must_use]
+    pub const fn stackup_index(self) -> u8 {
+        match self {
+            Self::FrontCu => 0,
+            Self::Inner1Cu => 1,
+            Self::Inner2Cu => 2,
+            Self::BackCu => 3,
+        }
     }
 }
 
@@ -717,15 +728,6 @@ impl DesignIr {
 
             for (pin, net_name) in &comp.pin_nets {
                 let pin_ref = PinRef::new(refdes.clone(), pin.clone());
-                if let Some(existing) = pin_to_net.get(&pin_ref)
-                    && existing != net_name
-                {
-                    return Err(CadCoreError::InvalidDesignIr {
-                        message: format!(
-                            "pin {refdes}.{pin} is wired to conflicting nets '{existing}' and '{net_name}'"
-                        ),
-                    });
-                }
                 pin_to_net.insert(pin_ref.clone(), net_name.clone());
                 nets.entry(net_name.clone()).or_default().insert(pin_ref);
             }
@@ -757,51 +759,83 @@ impl DesignIr {
         })
     }
 
-    /// Reconstructs a `DesignIr` by parsing paired `.kicad_sch` and `.kicad_pcb` files.
+    /// Reconstructs a `DesignIr` by parsing a single `.kicad_sch` and its paired `.kicad_pcb`.
     pub fn from_kicad_files(sch_text: &str, pcb_text: &str) -> CadCoreResult<Self> {
-        let parsed_sch = parse_kicad_sch(sch_text)?;
+        Self::from_kicad_sheets(&[sch_text], pcb_text)
+    }
+
+    /// Reconstructs a `DesignIr` from one or more hierarchical `.kicad_sch` sheets and a paired `.kicad_pcb`.
+    pub fn from_kicad_sheets(sheet_texts: &[&str], pcb_text: &str) -> CadCoreResult<Self> {
+        if sheet_texts.is_empty() {
+            return Err(CadCoreError::KicadFormat {
+                kind: "kicad_sch".to_owned(),
+                message: "at least one schematic sheet is required".to_owned(),
+            });
+        }
+        let mut parsed_sheets = Vec::with_capacity(sheet_texts.len());
+        for text in sheet_texts {
+            parsed_sheets.push(parse_kicad_sch(text)?);
+        }
         let parsed_pcb = parse_kicad_pcb(pcb_text)?;
 
-        let mut design = Self::new("Parsed-KiCad10-Design");
-        design.root_sheet_uuid = parsed_sch.uuid.clone();
+        let root_sheet = &parsed_sheets[0];
+        let project_name = root_sheet
+            .project_name
+            .clone()
+            .or_else(|| root_sheet.title.clone())
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| "Parsed-KiCad10-Design".to_owned());
+
+        let mut design = Self::new(project_name);
+        design.root_sheet_uuid = root_sheet.uuid.clone();
         design.board_finish = parsed_pcb.board_finish.clone();
-        design.symbols = parsed_sch.lib_symbols.clone();
         design.tracks = parsed_pcb.tracks.clone();
         design.arcs = parsed_pcb.arcs.clone();
         design.vias = parsed_pcb.vias.clone();
         design.zones = parsed_pcb.zones.clone();
         design.keepouts = parsed_pcb.keepouts.clone();
+        design.board_outline =
+            chain_edge_cuts_polygon(&parsed_pcb.edge_cuts, &parsed_pcb.edge_cut_arcs);
 
-        // Reconstruct ordered outline vertices from edge_cuts segments when available.
-        let mut outline_pts = Vec::new();
-        for (start, _end) in &parsed_pcb.edge_cuts {
-            if !outline_pts
-                .iter()
-                .any(|pt: &PointMm| pt.approx_eq(*start, 1e-4))
-            {
-                outline_pts.push(*start);
+        let mut merged_sch_components: BTreeMap<String, ParsedComponent> = BTreeMap::new();
+        for sheet in &parsed_sheets {
+            for (lib_id, sym) in &sheet.lib_symbols {
+                design.symbols.insert(lib_id.clone(), sym.clone());
+            }
+            for net_name in sheet.nets.keys() {
+                insert_inferred_net(&mut design.nets, net_name);
+            }
+            for (refdes, comp) in &sheet.components {
+                merged_sch_components
+                    .entry(refdes.clone())
+                    .and_modify(|existing| merge_parsed_component(existing, comp))
+                    .or_insert_with(|| comp.clone());
             }
         }
-        design.board_outline = outline_pts;
-
-        // Collect all net names from both schematic and board.
-        for net_name in parsed_sch.nets.keys().chain(parsed_pcb.nets.iter()) {
-            if !net_name.is_empty() {
-                design.nets.insert(
-                    net_name.clone(),
-                    NetDef {
-                        name: net_name.clone(),
-                        net_class: None,
-                        is_power: net_name == "GND"
-                            || net_name.contains("VBUS")
-                            || net_name.contains("3V3")
-                            || net_name.contains("5V"),
-                    },
-                );
-            }
+        for net_name in &parsed_pcb.nets {
+            insert_inferred_net(&mut design.nets, net_name);
         }
 
-        for (refdes, sch_comp) in &parsed_sch.components {
+        // Populate `design.footprints` from parsed PCB footprint pad geometry so linting and re-emission keep pads.
+        for fp in parsed_pcb.footprints.values() {
+            let mut pads = BTreeMap::new();
+            for pad in &fp.pads {
+                pads.insert(pad.number.clone(), pad.clone());
+            }
+            design
+                .footprints
+                .entry(fp.lib_id.clone())
+                .or_insert_with(|| FootprintDef {
+                    library: fp.library.clone(),
+                    name: fp.footprint_name.clone(),
+                    description: String::new(),
+                    courtyard: fp.courtyard,
+                    model_3d_path: fp.model_3d_path.clone(),
+                    pads,
+                });
+        }
+
+        for (refdes, sch_comp) in &merged_sch_components {
             let pcb_fp = parsed_pcb.footprints.get(refdes);
             let (fp_lib, fp_name) = if let Some(fp) = pcb_fp {
                 (fp.library.clone(), fp.footprint_name.clone())
@@ -837,6 +871,37 @@ impl DesignIr {
                     pcb_layer: pcb_fp.map_or(CopperLayer::FrontCu, |fp| fp.layer),
                     pin_nets,
                     no_connect_pins: sch_comp.no_connect_pins.clone(),
+                    properties: sch_comp.properties.clone(),
+                },
+            );
+        }
+
+        // Preserve PCB-only mechanical/fiducial footprints absent from schematic sheets.
+        for (refdes, fp) in &parsed_pcb.footprints {
+            if design.components.contains_key(refdes) {
+                continue;
+            }
+            design.components.insert(
+                refdes.clone(),
+                ComponentInstance {
+                    refdes: refdes.clone(),
+                    library: fp.library.clone(),
+                    symbol_name: fp.footprint_name.clone(),
+                    footprint_library: fp.library.clone(),
+                    footprint_name: fp.footprint_name.clone(),
+                    value: fp.value.clone(),
+                    mpn: None,
+                    manufacturer: None,
+                    dnp: true,
+                    in_bom: false,
+                    on_board: true,
+                    sch_position: PointMm::new(0.0, 0.0),
+                    sch_angle_deg: 0.0,
+                    pcb_position: fp.at,
+                    pcb_angle_deg: fp.angle_deg,
+                    pcb_layer: fp.layer,
+                    pin_nets: fp.pad_nets.clone(),
+                    no_connect_pins: BTreeSet::new(),
                     properties: BTreeMap::new(),
                 },
             );
@@ -844,6 +909,116 @@ impl DesignIr {
 
         Ok(design)
     }
+}
+
+/// Inserts a parsed net into `nets` if non-empty, inferring power-rail status from naming conventions.
+fn insert_inferred_net(nets: &mut BTreeMap<String, NetDef>, net_name: &str) {
+    if net_name.is_empty() {
+        return;
+    }
+    nets.entry(net_name.to_owned()).or_insert_with(|| NetDef {
+        name: net_name.to_owned(),
+        net_class: None,
+        is_power: net_name == "GND"
+            || net_name.contains("VBUS")
+            || net_name.contains("3V3")
+            || net_name.contains("5V"),
+    });
+}
+
+/// Merges pin nets, NC pins, and custom properties from a secondary schematic unit into `target`.
+fn merge_parsed_component(target: &mut ParsedComponent, other: &ParsedComponent) {
+    for (pin, net) in &other.pin_nets {
+        target
+            .pin_nets
+            .entry(pin.clone())
+            .or_insert_with(|| net.clone());
+    }
+    for pin in &other.no_connect_pins {
+        target.no_connect_pins.insert(pin.clone());
+    }
+    for (key, value) in &other.properties {
+        target
+            .properties
+            .entry(key.clone())
+            .or_insert_with(|| value.clone());
+    }
+}
+
+/// Chains unordered `Edge.Cuts` line segments and corner arcs into a single ordered contour polygon.
+fn chain_edge_cuts_polygon(
+    lines: &[(PointMm, PointMm)],
+    arcs: &[(PointMm, PointMm, PointMm)],
+) -> Vec<PointMm> {
+    let mut edges: Vec<(PointMm, Option<PointMm>, PointMm)> = lines
+        .iter()
+        .map(|&(start, end)| (start, None, end))
+        .collect();
+    for &(start, mid, end) in arcs {
+        edges.push((start, Some(mid), end));
+    }
+    let Some((first_start, first_mid, first_end)) = edges.first().copied() else {
+        return Vec::new();
+    };
+    let mut used = vec![false; edges.len()];
+    used[0] = true;
+
+    let mut contour = vec![first_start];
+    if let Some(mid) = first_mid {
+        contour.push(mid);
+    }
+    let mut current = first_end;
+
+    for _ in 1..edges.len() {
+        let mut next_edge = None;
+        for (idx, &(a, mid, b)) in edges.iter().enumerate() {
+            if used[idx] {
+                continue;
+            }
+            if current.approx_eq(a, 1e-2) {
+                next_edge = Some((idx, mid, b));
+                break;
+            }
+            if current.approx_eq(b, 1e-2) {
+                next_edge = Some((idx, mid, a));
+                break;
+            }
+        }
+        let Some((idx, mid, next_pt)) = next_edge else {
+            break;
+        };
+        used[idx] = true;
+        if !contour
+            .last()
+            .is_some_and(|prev| prev.approx_eq(current, 1e-3))
+        {
+            contour.push(current);
+        }
+        if let Some(mid_pt) = mid {
+            contour.push(mid_pt);
+        }
+        current = next_pt;
+    }
+
+    if !current.approx_eq(first_start, 1e-2)
+        && !contour
+            .last()
+            .is_some_and(|prev| prev.approx_eq(current, 1e-3))
+    {
+        contour.push(current);
+    }
+    contour
+}
+
+/// Hierarchical sub-sheet reference declared inside a `.kicad_sch` document.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ParsedSheetRef {
+    /// Human-readable sheet name (`Sheetname` property).
+    pub name: String,
+    /// Relative schematic filename (`Sheetfile` property).
+    pub file: String,
+    /// Hierarchical sheet UUID.
+    pub uuid: String,
 }
 
 /// Parsed component metadata extracted from a `.kicad_sch` file.
@@ -883,6 +1058,8 @@ pub struct ParsedComponent {
     pub pin_nets: BTreeMap<String, String>,
     /// Explicitly marked no-connect pins.
     pub no_connect_pins: BTreeSet<String>,
+    /// Additional non-standard component properties.
+    pub properties: BTreeMap<String, String>,
 }
 
 /// Parsed representation of a KiCad 10 `.kicad_sch` document.
@@ -892,8 +1069,14 @@ pub struct ParsedSchematic {
     pub version: u32,
     /// Root sheet UUID.
     pub uuid: String,
+    /// Optional project name extracted from `(instances (project ...))`.
+    pub project_name: Option<String>,
+    /// Optional title extracted from `(title_block (title ...))`.
+    pub title: Option<String>,
     /// Embedded symbol definitions keyed by `lib_id`.
     pub lib_symbols: BTreeMap<String, SymbolDef>,
+    /// Hierarchical sub-sheets declared on this sheet.
+    pub sheets: Vec<ParsedSheetRef>,
     /// Placed non-power component instances keyed by reference designator.
     pub components: BTreeMap<String, ParsedComponent>,
     /// Resolved net name -> connected pins.
@@ -927,6 +1110,12 @@ pub struct ParsedFootprint {
     pub angle_deg: f64,
     /// Pad number -> net name.
     pub pad_nets: BTreeMap<String, String>,
+    /// Parsed pad geometry definitions preserved for round-trip linting and re-emission.
+    pub pads: Vec<PadDef>,
+    /// Optional courtyard bounding box derived from `F.CrtYd` / `B.CrtYd` graphics.
+    pub courtyard: Option<RectMm>,
+    /// Optional 3D model path attached to this footprint.
+    pub model_3d_path: Option<String>,
 }
 
 /// Parsed representation of a KiCad 10 `.kicad_pcb` document.
@@ -950,8 +1139,10 @@ pub struct ParsedBoard {
     pub zones: Vec<CopperZone>,
     /// Rule-area keepout zones.
     pub keepouts: Vec<KeepoutZone>,
-    /// Edge-cuts outline segments.
+    /// Edge-cuts line segments.
     pub edge_cuts: Vec<(PointMm, PointMm)>,
+    /// Edge-cuts corner arcs `(start, mid, end)`.
+    pub edge_cut_arcs: Vec<(PointMm, PointMm, PointMm)>,
 }
 
 /// Component metadata stored inside a `NetlistSnapshot`.
@@ -1005,19 +1196,56 @@ pub(crate) fn split_lib_id(lib_id: &str) -> (String, String) {
     }
 }
 
-/// Transforms a local symbol pin coordinate into KiCad schematic sheet space.
+/// Transforms a local symbol pin coordinate into KiCad schematic sheet space with rotation and mirror.
+pub(crate) fn transform_schematic_pin_mirrored(
+    sym_origin: PointMm,
+    sym_angle_deg: f64,
+    mirror: Option<&str>,
+    pin_local: PointMm,
+) -> PointMm {
+    let (mx, my) = match mirror {
+        Some("x") => (pin_local.x, -pin_local.y),
+        Some("y") => (-pin_local.x, pin_local.y),
+        _ => (pin_local.x, pin_local.y),
+    };
+    let rad = sym_angle_deg.to_radians();
+    let cos = rad.cos();
+    let sin = rad.sin();
+    let rx = mx * cos - my * sin;
+    let ry = mx * sin + my * cos;
+    // KiCad symbol local Y increases upward while schematic sheet Y increases downward.
+    PointMm::new(sym_origin.x + rx, sym_origin.y - ry)
+}
+
+/// Transforms an unmirrored local symbol pin coordinate into KiCad schematic sheet space.
 pub(crate) fn transform_schematic_pin(
     sym_origin: PointMm,
     sym_angle_deg: f64,
     pin_local: PointMm,
 ) -> PointMm {
-    let rad = sym_angle_deg.to_radians();
-    let cos = rad.cos();
-    let sin = rad.sin();
-    let rx = pin_local.x * cos - pin_local.y * sin;
-    let ry = pin_local.x * sin + pin_local.y * cos;
-    // KiCad symbol local Y increases upward while schematic sheet Y increases downward.
-    PointMm::new(sym_origin.x + rx, sym_origin.y - ry)
+    transform_schematic_pin_mirrored(sym_origin, sym_angle_deg, None, pin_local)
+}
+
+/// Parses a KiCad document root and validates its expected root tag and numeric `(version ...)` header.
+fn parse_kicad_root(input: &str, expected_tag: &str) -> CadCoreResult<(Sexpr, u32)> {
+    let root = parse_sexpr(input)?;
+    if root.head() != Some(expected_tag) {
+        return Err(CadCoreError::KicadFormat {
+            kind: expected_tag.to_owned(),
+            message: format!(
+                "expected '({expected_tag} ...)' root, got {:?}",
+                root.head()
+            ),
+        });
+    }
+    let version = root
+        .child_str("version")
+        .and_then(|v| v.parse::<u32>().ok())
+        .ok_or_else(|| CadCoreError::KicadFormat {
+            kind: expected_tag.to_owned(),
+            message: "missing or invalid (version ...) header".to_owned(),
+        })?;
+    Ok((root, version))
 }
 
 /// Extracts `(x, y, angle)` from a KiCad `(at x y [angle])` child form.
@@ -1047,6 +1275,33 @@ fn find_property(node: &Sexpr, prop_name: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Collects all non-standard `(property "<key>" "<value>")` entries on a schematic symbol instance.
+fn collect_custom_properties(node: &Sexpr) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for prop in node.find_children("property") {
+        let (Some(key), Some(val)) = (
+            prop.items().get(1).and_then(Sexpr::as_str),
+            prop.items().get(2).and_then(Sexpr::as_str),
+        ) else {
+            continue;
+        };
+        if matches!(
+            key,
+            "Reference"
+                | "Value"
+                | "Footprint"
+                | "Datasheet"
+                | "Description"
+                | "MPN"
+                | "MANUFACTURER"
+        ) {
+            continue;
+        }
+        out.insert(key.to_owned(), val.to_owned());
+    }
+    out
 }
 
 /// Parses KiCad boolean atom (`yes` / `no`).
@@ -1130,6 +1385,7 @@ fn collect_symbol_pins(node: &Sexpr, pins: &mut BTreeMap<String, SymbolPinDef>) 
 /// Quantized 0.01 mm integer coordinate key for deterministic wire/pin connectivity union-find.
 type GridKey = (i64, i64);
 
+/// Quantizes a millimeter coordinate onto a 0.01 mm integer grid key.
 fn quantize_point(pt: PointMm) -> GridKey {
     ((pt.x * 100.0).round() as i64, (pt.y * 100.0).round() as i64)
 }
@@ -1140,12 +1396,14 @@ struct CoordUnionFind {
 }
 
 impl CoordUnionFind {
+    /// Creates an empty disjoint-set structure.
     const fn new() -> Self {
         Self {
             parent: BTreeMap::new(),
         }
     }
 
+    /// Finds the canonical representative coordinate for `key` with path compression.
     fn find(&mut self, key: GridKey) -> GridKey {
         let mut current = key;
         while let Some(&next) = self.parent.get(&current) {
@@ -1166,6 +1424,7 @@ impl CoordUnionFind {
         current
     }
 
+    /// Unions the equivalence classes of `a` and `b` deterministically by lexicographic minimum.
     fn union(&mut self, a: GridKey, b: GridKey) {
         let ra = self.find(a);
         let rb = self.find(b);
@@ -1179,24 +1438,14 @@ impl CoordUnionFind {
     }
 }
 
-/// Parses a KiCad 10 `.kicad_sch` document.
+/// Parses a KiCad 10 `.kicad_sch` document, resolving wires, T-junctions, labels, power symbols, and sub-sheets.
 pub fn parse_kicad_sch(input: &str) -> CadCoreResult<ParsedSchematic> {
-    let root = parse_sexpr(input)?;
-    if root.head() != Some("kicad_sch") {
-        return Err(CadCoreError::KicadFormat {
-            kind: "kicad_sch".to_owned(),
-            message: format!("expected '(kicad_sch ...)' root, got {:?}", root.head()),
-        });
-    }
-
-    let version = root
-        .child_str("version")
-        .and_then(|v| v.parse::<u32>().ok())
-        .ok_or_else(|| CadCoreError::KicadFormat {
-            kind: "kicad_sch".to_owned(),
-            message: "missing or invalid (version ...) header".to_owned(),
-        })?;
+    let (root, version) = parse_kicad_root(input, "kicad_sch")?;
     let root_uuid = root.child_str("uuid").unwrap_or_default().to_owned();
+    let title = root
+        .find_child("title_block")
+        .and_then(|tb| tb.child_str("title"))
+        .map(str::to_owned);
 
     let mut lib_symbols = BTreeMap::new();
     if let Some(lib_sym_node) = root.find_child("lib_symbols") {
@@ -1207,32 +1456,42 @@ pub fn parse_kicad_sch(input: &str) -> CadCoreResult<ParsedSchematic> {
         }
     }
 
-    // Build wire connectivity union-find and collect net labels & no-connect coordinates.
-    let mut uf = CoordUnionFind::new();
-    for wire in root.find_children("wire") {
-        if let Some(pts) = wire.find_child("pts") {
-            let coords: Vec<GridKey> = pts
-                .find_children("xy")
-                .filter_map(|xy| {
-                    let x = xy.items().get(1)?.as_f64()?;
-                    let y = xy.items().get(2)?.as_f64()?;
-                    Some(quantize_point(PointMm::new(x, y)))
-                })
-                .collect();
-            for pair in coords.windows(2) {
-                uf.union(pair[0], pair[1]);
-            }
+    let mut sheets = Vec::new();
+    for sheet in root.find_children("sheet") {
+        let name = find_property(sheet, "Sheetname").unwrap_or_default();
+        let file = find_property(sheet, "Sheetfile").unwrap_or_default();
+        let uuid = sheet.child_str("uuid").unwrap_or_default().to_owned();
+        if !file.is_empty() || !name.is_empty() {
+            sheets.push(ParsedSheetRef { name, file, uuid });
         }
     }
 
-    let mut coord_labels: Vec<(GridKey, String)> = Vec::new();
+    let mut uf = CoordUnionFind::new();
+    let mut wire_segments: Vec<(PointMm, PointMm)> = Vec::new();
+    for wire in root.find_children("wire") {
+        let coords = parse_pts_polygon(wire);
+        for pair in coords.windows(2) {
+            uf.union(quantize_point(pair[0]), quantize_point(pair[1]));
+            wire_segments.push((pair[0], pair[1]));
+        }
+    }
+
+    // Collect explicit `(junction (at x y))` points, labels, and power pin coordinates so mid-wire T-junctions resolve.
+    let mut junction_points: Vec<PointMm> = Vec::new();
+    for junction in root.find_children("junction") {
+        if let Some((pt, _)) = parse_at_xyz(junction) {
+            junction_points.push(pt);
+        }
+    }
+
+    let mut coord_labels: Vec<(PointMm, String)> = Vec::new();
     for tag in ["label", "global_label", "hierarchical_label"] {
         for lbl in root.find_children(tag) {
             let Some(name) = lbl.items().get(1).and_then(Sexpr::as_str) else {
                 continue;
             };
             if let Some((pt, _)) = parse_at_xyz(lbl) {
-                coord_labels.push((quantize_point(pt), name.to_owned()));
+                coord_labels.push((pt, name.to_owned()));
             }
         }
     }
@@ -1246,14 +1505,14 @@ pub fn parse_kicad_sch(input: &str) -> CadCoreResult<ParsedSchematic> {
         }
     }
 
-    // First pass over symbols: power symbols contribute net labels at their pin coordinates;
-    // regular components are stored for pin-net resolution.
-    let mut raw_components = Vec::new();
+    let mut project_name: Option<String> = None;
+    let mut raw_components: Vec<(ParsedComponent, Option<String>)> = Vec::new();
     for sym in root.find_children("symbol") {
         let Some(lib_id) = sym.child_str("lib_id").map(str::to_owned) else {
             continue;
         };
         let (at, angle_deg) = parse_at_xyz(sym).unwrap_or((PointMm::new(0.0, 0.0), 0.0));
+        let mirror = sym.child_str("mirror").map(str::to_owned);
         let refdes = find_property(sym, "Reference").unwrap_or_default();
         let value = find_property(sym, "Value").unwrap_or_default();
         let is_power_ref =
@@ -1263,14 +1522,23 @@ pub fn parse_kicad_sch(input: &str) -> CadCoreResult<ParsedSchematic> {
             if !refdes.starts_with("#FLG") && !value.is_empty() {
                 if let Some(def) = lib_symbols.get(&lib_id) {
                     for pin in def.pins.values() {
-                        let world = transform_schematic_pin(at, angle_deg, pin.at);
-                        coord_labels.push((quantize_point(world), value.clone()));
+                        let world = transform_schematic_pin_mirrored(
+                            at,
+                            angle_deg,
+                            mirror.as_deref(),
+                            pin.at,
+                        );
+                        coord_labels.push((world, value.clone()));
                     }
                 } else {
-                    coord_labels.push((quantize_point(at), value.clone()));
+                    coord_labels.push((at, value.clone()));
                 }
             }
             continue;
+        }
+
+        if project_name.is_none() {
+            project_name = extract_symbol_project_name(sym);
         }
 
         let (library, symbol_name) = split_lib_id(&lib_id);
@@ -1281,45 +1549,92 @@ pub fn parse_kicad_sch(input: &str) -> CadCoreResult<ParsedSchematic> {
         let dnp = parse_kicad_bool(sym, "dnp", false);
         let in_bom = parse_kicad_bool(sym, "in_bom", true);
         let on_board = parse_kicad_bool(sym, "on_board", true);
+        let properties = collect_custom_properties(sym);
 
         let sheet_path = extract_symbol_sheet_path(sym)
             .unwrap_or_else(|| hierarchical_path(&[root_uuid.as_str()]));
         let instance_path = hierarchical_path(&[sheet_path.as_str(), uuid.as_str()]);
 
-        raw_components.push(ParsedComponent {
-            refdes,
-            lib_id,
-            library,
-            symbol_name,
-            value,
-            footprint,
-            mpn,
-            manufacturer,
-            uuid,
-            instance_path,
-            at,
-            angle_deg,
-            dnp,
-            in_bom,
-            on_board,
-            pin_nets: BTreeMap::new(),
-            no_connect_pins: BTreeSet::new(),
-        });
+        raw_components.push((
+            ParsedComponent {
+                refdes,
+                lib_id,
+                library,
+                symbol_name,
+                value,
+                footprint,
+                mpn,
+                manufacturer,
+                uuid,
+                instance_path,
+                at,
+                angle_deg,
+                dnp,
+                in_bom,
+                on_board,
+                pin_nets: BTreeMap::new(),
+                no_connect_pins: BTreeSet::new(),
+                properties,
+            },
+            mirror,
+        ));
     }
 
-    // Bind union-find root -> net name from all labels and power symbols.
+    // Union any junction or label coordinate that sits on the interior of a wire segment (KiCad mid-wire T-junctions).
+    for &pt in &junction_points {
+        let key = quantize_point(pt);
+        for &(a, b) in &wire_segments {
+            if point_to_segment_distance_mm(pt, a, b) <= 0.02 {
+                uf.union(key, quantize_point(a));
+            }
+        }
+    }
+    for (pt, _) in &coord_labels {
+        let key = quantize_point(*pt);
+        for &(a, b) in &wire_segments {
+            if point_to_segment_distance_mm(*pt, a, b) <= 0.02 {
+                uf.union(key, quantize_point(a));
+            }
+        }
+    }
+
+    // Also attach symbol pins sitting directly on a wire interior.
+    for (comp, mirror) in &raw_components {
+        if let Some(sym_def) = lib_symbols.get(&comp.lib_id) {
+            for pin_def in sym_def.pins.values() {
+                let world = transform_schematic_pin_mirrored(
+                    comp.at,
+                    comp.angle_deg,
+                    mirror.as_deref(),
+                    pin_def.at,
+                );
+                let key = quantize_point(world);
+                for &(a, b) in &wire_segments {
+                    if point_to_segment_distance_mm(world, a, b) <= 0.02 {
+                        uf.union(key, quantize_point(a));
+                    }
+                }
+            }
+        }
+    }
+
     let mut root_to_net: BTreeMap<GridKey, String> = BTreeMap::new();
     for (coord, net_name) in coord_labels {
-        let root_key = uf.find(coord);
+        let root_key = uf.find(quantize_point(coord));
         root_to_net.entry(root_key).or_insert(net_name);
     }
 
-    let mut components = BTreeMap::new();
+    let mut components: BTreeMap<String, ParsedComponent> = BTreeMap::new();
     let mut nets: BTreeMap<String, BTreeSet<PinRef>> = BTreeMap::new();
-    for mut comp in raw_components {
+    for (mut comp, mirror) in raw_components {
         if let Some(sym_def) = lib_symbols.get(&comp.lib_id) {
             for (pin_num, pin_def) in &sym_def.pins {
-                let world = transform_schematic_pin(comp.at, comp.angle_deg, pin_def.at);
+                let world = transform_schematic_pin_mirrored(
+                    comp.at,
+                    comp.angle_deg,
+                    mirror.as_deref(),
+                    pin_def.at,
+                );
                 let key = quantize_point(world);
                 if nc_keys.contains(&key) {
                     comp.no_connect_pins.insert(pin_num.clone());
@@ -1334,14 +1649,20 @@ pub fn parse_kicad_sch(input: &str) -> CadCoreResult<ParsedSchematic> {
             }
         }
         if !comp.refdes.is_empty() {
-            components.insert(comp.refdes.clone(), comp);
+            components
+                .entry(comp.refdes.clone())
+                .and_modify(|existing| merge_parsed_component(existing, &comp))
+                .or_insert(comp);
         }
     }
 
     Ok(ParsedSchematic {
         version,
         uuid: root_uuid,
+        project_name,
+        title,
         lib_symbols,
+        sheets,
         components,
         nets,
         no_connects,
@@ -1354,6 +1675,18 @@ fn extract_symbol_sheet_path(sym: &Sexpr) -> Option<String> {
     let project = instances.find_child("project")?;
     let path_node = project.find_child("path")?;
     path_node.items().get(1)?.as_str().map(str::to_owned)
+}
+
+/// Extracts the project name from a KiCad 10 `(instances (project "<name>" ...))` block.
+fn extract_symbol_project_name(sym: &Sexpr) -> Option<String> {
+    let instances = sym.find_child("instances")?;
+    let project = instances.find_child("project")?;
+    project
+        .items()
+        .get(1)?
+        .as_str()
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
 }
 
 /// Parses a `(pts (xy x y) ...)` list into a vector of `PointMm`.
@@ -1370,7 +1703,7 @@ fn parse_pts_polygon(parent: &Sexpr) -> Vec<PointMm> {
         .collect()
 }
 
-/// Resolves a KiCad `(net ...)` child node supporting both KiCad 10 `(net "NAME")` and legacy `(net 1 "NAME")` / `(net 1)`.
+/// Resolves a KiCad `(net ...)` child supporting KiCad 10 `(net "NAME")` and legacy `(net 1 "NAME")` / `(net 1)`.
 fn resolve_net_child(node: &Sexpr, legacy_net_table: &BTreeMap<i64, String>) -> Option<String> {
     if let Some(net_name) = node.child_str("net_name")
         && !net_name.is_empty()
@@ -1378,12 +1711,14 @@ fn resolve_net_child(node: &Sexpr, legacy_net_table: &BTreeMap<i64, String>) -> 
         return Some(net_name.to_owned());
     }
     let net_node = node.find_child("net")?;
-    // Legacy pad syntax: (net 1 "GND")
     if let Some(name) = net_node.items().get(2).and_then(Sexpr::as_str) {
         return (!name.is_empty()).then(|| name.to_owned());
     }
     let arg = net_node.items().get(1)?;
-    if let Some(id) = arg.as_i64() {
+    // Only treat unquoted integer symbols as legacy net IDs so KiCad 10 quoted `(net "5")` stays literal.
+    if arg.is_symbol()
+        && let Some(id) = arg.as_i64()
+    {
         return legacy_net_table.get(&id).filter(|s| !s.is_empty()).cloned();
     }
     arg.as_str().filter(|s| !s.is_empty()).map(str::to_owned)
@@ -1407,11 +1742,11 @@ fn parse_board_finish(root: &Sexpr) -> BoardFinish {
                     .items()
                     .get(1)
                     .and_then(Sexpr::as_str)
-                    .is_some_and(|name| CopperLayer::from_kicad_name(name).is_some())
+                    .is_some_and(|name| name.ends_with(".Cu"))
             })
             .count();
         if cu_count > 0 {
-            finish.layer_count = cu_count as u8;
+            finish.layer_count = u8::try_from(cu_count).unwrap_or(u8::MAX);
         }
     }
     if let Some(setup) = root.find_child("setup")
@@ -1435,23 +1770,101 @@ fn parse_board_finish(root: &Sexpr) -> BoardFinish {
     finish
 }
 
+/// Inserts a KiCad copper layer name (including `"*.Cu"` and `"F&B.Cu"` wildcards) into `target`.
+fn insert_keepout_layer_token(token: &str, target: &mut BTreeSet<CopperLayer>) {
+    match token {
+        "*.Cu" => {
+            for layer in CopperLayer::all_four() {
+                target.insert(layer);
+            }
+        }
+        "F&B.Cu" => {
+            target.insert(CopperLayer::FrontCu);
+            target.insert(CopperLayer::BackCu);
+        }
+        other => {
+            if let Some(layer) = CopperLayer::from_kicad_name(other) {
+                target.insert(layer);
+            }
+        }
+    }
+}
+
+/// Parses a `(pad ...)` S-expression inside a PCB footprint into a `PadDef`.
+fn parse_pad_def(pad: &Sexpr, fp_angle_deg: f64) -> Option<PadDef> {
+    let number = pad.items().get(1)?.as_str()?.to_owned();
+    let kind = pad
+        .items()
+        .get(2)
+        .and_then(Sexpr::as_str)
+        .and_then(PadKind::from_kicad_keyword)
+        .unwrap_or(PadKind::Smd);
+    let shape = pad
+        .items()
+        .get(3)
+        .and_then(Sexpr::as_str)
+        .and_then(PadShape::from_kicad_keyword)
+        .unwrap_or(PadShape::RoundRect);
+    let (at, abs_angle_deg) = parse_at_xyz(pad).unwrap_or((PointMm::new(0.0, 0.0), fp_angle_deg));
+    let local_angle_deg = (abs_angle_deg - fp_angle_deg).rem_euclid(360.0);
+    let (size_x_mm, size_y_mm) = pad
+        .find_child("size")
+        .and_then(|s| Some((s.items().get(1)?.as_f64()?, s.items().get(2)?.as_f64()?)))
+        .unwrap_or((0.5, 0.5));
+    let drill_mm = pad.child_f64("drill");
+    let layers = pad
+        .find_child("layers")
+        .map(|node| {
+            node.items()
+                .iter()
+                .skip(1)
+                .filter_map(|item| item.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Some(PadDef {
+        number,
+        kind,
+        shape,
+        at,
+        angle_deg: local_angle_deg,
+        size_x_mm,
+        size_y_mm,
+        drill_mm,
+        layers,
+    })
+}
+
+/// Computes an optional courtyard bounding box from `F.CrtYd` / `B.CrtYd` `fp_line` / `fp_rect` primitives.
+fn parse_footprint_courtyard(fp: &Sexpr) -> Option<RectMm> {
+    let mut xs = Vec::new();
+    let mut ys = Vec::new();
+    for tag in ["fp_line", "fp_rect"] {
+        for item in fp.find_children(tag) {
+            if matches!(
+                item.child_str("layer"),
+                Some("F.CrtYd" | "B.CrtYd" | "F.Courtyard" | "B.Courtyard")
+            ) && let (Some(a), Some(b)) =
+                (parse_xy_child(item, "start"), parse_xy_child(item, "end"))
+            {
+                xs.push(a.x);
+                xs.push(b.x);
+                ys.push(a.y);
+                ys.push(b.y);
+            }
+        }
+    }
+    let min_x = xs.iter().copied().reduce(f64::min)?;
+    let max_x = xs.iter().copied().reduce(f64::max)?;
+    let min_y = ys.iter().copied().reduce(f64::min)?;
+    let max_y = ys.iter().copied().reduce(f64::max)?;
+    Some(RectMm::new(min_x, min_y, max_x, max_y))
+}
+
 /// Parses a KiCad 10 `.kicad_pcb` document.
 pub fn parse_kicad_pcb(input: &str) -> CadCoreResult<ParsedBoard> {
-    let root = parse_sexpr(input)?;
-    if root.head() != Some("kicad_pcb") {
-        return Err(CadCoreError::KicadFormat {
-            kind: "kicad_pcb".to_owned(),
-            message: format!("expected '(kicad_pcb ...)' root, got {:?}", root.head()),
-        });
-    }
-
-    let version = root
-        .child_str("version")
-        .and_then(|v| v.parse::<u32>().ok())
-        .ok_or_else(|| CadCoreError::KicadFormat {
-            kind: "kicad_pcb".to_owned(),
-            message: "missing or invalid (version ...) header".to_owned(),
-        })?;
+    let (root, version) = parse_kicad_root(input, "kicad_pcb")?;
     let board_finish = parse_board_finish(&root);
 
     let mut legacy_net_table = BTreeMap::new();
@@ -1483,15 +1896,29 @@ pub fn parse_kicad_pcb(input: &str) -> CadCoreResult<ParsedBoard> {
             .and_then(CopperLayer::from_kicad_name)
             .unwrap_or(CopperLayer::FrontCu);
         let (at, angle_deg) = parse_at_xyz(fp).unwrap_or((PointMm::new(0.0, 0.0), 0.0));
+        let courtyard = parse_footprint_courtyard(fp);
+        let model_3d_path = fp
+            .find_child("model")
+            .and_then(|m| m.items().get(1))
+            .and_then(Sexpr::as_str)
+            .map(str::to_owned);
 
         let mut pad_nets = BTreeMap::new();
+        let mut pads = Vec::new();
         for pad in fp.find_children("pad") {
             let Some(pad_num) = pad.items().get(1).and_then(Sexpr::as_str) else {
                 continue;
             };
+            if let Some(pad_def) = parse_pad_def(pad, angle_deg)
+                && !pad_def.number.is_empty()
+            {
+                pads.push(pad_def);
+            }
             if let Some(net_name) = resolve_net_child(pad, &legacy_net_table) {
                 nets.insert(net_name.clone());
-                pad_nets.insert(pad_num.to_owned(), net_name);
+                if !pad_num.is_empty() {
+                    pad_nets.insert(pad_num.to_owned(), net_name);
+                }
             }
         }
 
@@ -1510,6 +1937,9 @@ pub fn parse_kicad_pcb(input: &str) -> CadCoreResult<ParsedBoard> {
                     at,
                     angle_deg,
                     pad_nets,
+                    pads,
+                    courtyard,
+                    model_3d_path,
                 },
             );
         }
@@ -1616,16 +2046,13 @@ pub fn parse_kicad_pcb(input: &str) -> CadCoreResult<ParsedBoard> {
             .unwrap_or_default();
         if let Some(ko) = zone.find_child("keepout") {
             let mut layers = BTreeSet::new();
-            if let Some(single) = zone
-                .child_str("layer")
-                .and_then(CopperLayer::from_kicad_name)
-            {
-                layers.insert(single);
+            if let Some(single) = zone.child_str("layer") {
+                insert_keepout_layer_token(single, &mut layers);
             }
             if let Some(multi) = zone.find_child("layers") {
                 for item in multi.items().iter().skip(1) {
-                    if let Some(layer) = item.as_str().and_then(CopperLayer::from_kicad_name) {
-                        layers.insert(layer);
+                    if let Some(tok) = item.as_str() {
+                        insert_keepout_layer_token(tok, &mut layers);
                     }
                 }
             }
@@ -1699,6 +2126,18 @@ pub fn parse_kicad_pcb(input: &str) -> CadCoreResult<ParsedBoard> {
             edge_cuts.extend([(p1, p2), (p2, p3), (p3, p4), (p4, p1)]);
         }
     }
+    let mut edge_cut_arcs = Vec::new();
+    for gr_arc in root.find_children("gr_arc") {
+        if gr_arc.child_str("layer") == Some("Edge.Cuts")
+            && let (Some(start), Some(mid), Some(end)) = (
+                parse_xy_child(gr_arc, "start"),
+                parse_xy_child(gr_arc, "mid"),
+                parse_xy_child(gr_arc, "end"),
+            )
+        {
+            edge_cut_arcs.push((start, mid, end));
+        }
+    }
 
     Ok(ParsedBoard {
         version,
@@ -1711,6 +2150,7 @@ pub fn parse_kicad_pcb(input: &str) -> CadCoreResult<ParsedBoard> {
         zones,
         keepouts,
         edge_cuts,
+        edge_cut_arcs,
     })
 }
 
@@ -1793,6 +2233,8 @@ pub fn parse_kicad_netlist(input: &str) -> CadCoreResult<NetlistSnapshot> {
             let Some(net_name) = net.child_str("name").map(str::to_owned) else {
                 continue;
             };
+            // KiCad `.net` files group both explicit NC markers and floating pins under `unconnected-*`;
+            // omit them from electrical nets without synthesizing false explicit NC markers.
             let is_unconnected = net_name.starts_with("unconnected-");
             for node in net.find_children("node") {
                 let (Some(refdes), Some(pin)) = (node.child_str("ref"), node.child_str("pin"))
@@ -1809,9 +2251,6 @@ pub fn parse_kicad_netlist(input: &str) -> CadCoreResult<NetlistSnapshot> {
                         && let Some(dir) = PinDirection::from_kicad_keyword(ptype)
                     {
                         comp.pin_directions.insert(pin.to_owned(), dir);
-                    }
-                    if is_unconnected {
-                        comp.no_connect_pins.insert(pin.to_owned());
                     }
                 }
                 if !is_unconnected {

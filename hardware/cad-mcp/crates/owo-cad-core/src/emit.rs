@@ -8,7 +8,7 @@ use crate::error::{CadCoreError, CadCoreResult};
 use crate::ir::{
     ComponentInstance, CopperLayer, CopperZone, DesignIr, FootprintDef, KICAD_MOD_VERSION,
     KICAD_PCB_VERSION, KICAD_SCH_VERSION, KICAD_SYM_VERSION, KeepoutZone, LibraryTableEntry,
-    PadDef, SymbolDef, TrackArc, TrackSegment, ViaDef, transform_schematic_pin,
+    PadDef, PadShape, SymbolDef, TrackArc, TrackSegment, ViaDef, transform_schematic_pin,
 };
 use crate::sexpr::{Sexpr, format_kicad_number, format_sexpr};
 use crate::units::PointMm;
@@ -35,7 +35,7 @@ pub struct EmittedProjectBundle {
     pub fp_lib_table: String,
 }
 
-/// Validates that a library URI uses `${KIPRJMOD}` and contains no hardcoded host paths (`ADR-0002`).
+/// Validates that a library or 3D model URI uses `${KIPRJMOD}` and contains no hardcoded host paths (`ADR-0002`).
 pub fn validate_project_local_uri(uri: &str) -> CadCoreResult<()> {
     let trimmed = uri.trim();
     if trimmed.is_empty() {
@@ -59,8 +59,30 @@ pub fn validate_project_local_uri(uri: &str) -> CadCoreResult<()> {
     Ok(())
 }
 
-/// Builds a KiCad schematic `(property "<name>" "<value>" ...)` S-expression.
-fn sch_property(name: &str, value: &str, at: PointMm, hide: bool) -> Sexpr {
+/// Builds a KiCad schematic `(effects (font (size 1.27 1.27)) [(hide yes)])` S-expression.
+fn sch_font_effects(hide_inside_effects: bool) -> Sexpr {
+    let mut items = vec![
+        Sexpr::symbol("effects"),
+        Sexpr::list(vec![
+            Sexpr::symbol("font"),
+            Sexpr::list(vec![
+                Sexpr::symbol("size"),
+                Sexpr::number(1.27),
+                Sexpr::number(1.27),
+            ]),
+        ]),
+    ];
+    if hide_inside_effects {
+        items.push(Sexpr::list(vec![
+            Sexpr::symbol("hide"),
+            Sexpr::symbol("yes"),
+        ]));
+    }
+    Sexpr::list(items)
+}
+
+/// Builds a KiCad schematic `(property ...)` S-expression, placing `(hide yes)` per target grammar.
+fn sch_property(name: &str, value: &str, at: PointMm, hide: bool, hide_in_effects: bool) -> Sexpr {
     let mut items = vec![
         Sexpr::symbol("property"),
         Sexpr::string(name),
@@ -71,24 +93,16 @@ fn sch_property(name: &str, value: &str, at: PointMm, hide: bool) -> Sexpr {
             Sexpr::number(at.y),
             Sexpr::int(0),
         ]),
-        Sexpr::list(vec![
-            Sexpr::symbol("effects"),
-            Sexpr::list(vec![
-                Sexpr::symbol("font"),
-                Sexpr::list(vec![
-                    Sexpr::symbol("size"),
-                    Sexpr::number(1.27),
-                    Sexpr::number(1.27),
-                ]),
-            ]),
-        ]),
     ];
-    if hide {
-        items.insert(
-            4,
-            Sexpr::list(vec![Sexpr::symbol("hide"), Sexpr::symbol("yes")]),
-        );
+    // KiCad 10 `.kicad_sym` (`20251024`) places `(hide yes)` directly under `(property ...)`,
+    // whereas placed `.kicad_sch` (`20250114`) instances expect `(hide yes)` inside `(effects ...)`.
+    if hide && !hide_in_effects {
+        items.push(Sexpr::list(vec![
+            Sexpr::symbol("hide"),
+            Sexpr::symbol("yes"),
+        ]));
     }
+    items.push(sch_font_effects(hide && hide_in_effects));
     Sexpr::list(items)
 }
 
@@ -135,6 +149,82 @@ fn pcb_property(
     Sexpr::list(items)
 }
 
+/// Builds a validated KiCad `(model "<uri>" ...)` S-expression enforcing `${KIPRJMOD}` locality.
+fn build_model_3d_sexpr(model_path: &str) -> CadCoreResult<Sexpr> {
+    validate_project_local_uri(model_path)?;
+    Ok(Sexpr::list(vec![
+        Sexpr::symbol("model"),
+        Sexpr::string(model_path),
+        Sexpr::list(vec![
+            Sexpr::symbol("offset"),
+            Sexpr::list(vec![
+                Sexpr::symbol("xyz"),
+                Sexpr::int(0),
+                Sexpr::int(0),
+                Sexpr::int(0),
+            ]),
+        ]),
+        Sexpr::list(vec![
+            Sexpr::symbol("scale"),
+            Sexpr::list(vec![
+                Sexpr::symbol("xyz"),
+                Sexpr::int(1),
+                Sexpr::int(1),
+                Sexpr::int(1),
+            ]),
+        ]),
+        Sexpr::list(vec![
+            Sexpr::symbol("rotate"),
+            Sexpr::list(vec![
+                Sexpr::symbol("xyz"),
+                Sexpr::int(0),
+                Sexpr::int(0),
+                Sexpr::int(0),
+            ]),
+        ]),
+    ]))
+}
+
+/// Builds closed polygon line elements (`gr_line` or `fp_line`) with deterministic UUIDv5 identifiers.
+fn build_polygon_lines(
+    tag: &str,
+    layer: &str,
+    width_mm: f64,
+    polygon: &[PointMm],
+    uuid_seed_prefix: &str,
+) -> Vec<Sexpr> {
+    if polygon.len() < 2 {
+        return Vec::new();
+    }
+    let mut lines = Vec::with_capacity(polygon.len());
+    for idx in 0..polygon.len() {
+        let a = polygon[idx];
+        let b = polygon[(idx + 1) % polygon.len()];
+        let uuid = owo_kicad_uuid(&format!("{uuid_seed_prefix}:{idx}"));
+        lines.push(Sexpr::list(vec![
+            Sexpr::symbol(tag),
+            Sexpr::list(vec![
+                Sexpr::symbol("start"),
+                Sexpr::number(a.x),
+                Sexpr::number(a.y),
+            ]),
+            Sexpr::list(vec![
+                Sexpr::symbol("end"),
+                Sexpr::number(b.x),
+                Sexpr::number(b.y),
+            ]),
+            Sexpr::list(vec![
+                Sexpr::symbol("stroke"),
+                Sexpr::list(vec![Sexpr::symbol("width"), Sexpr::number(width_mm)]),
+                Sexpr::list(vec![Sexpr::symbol("type"), Sexpr::symbol("solid")]),
+            ]),
+            Sexpr::list(vec![Sexpr::symbol("layer"), Sexpr::string(layer)]),
+            Sexpr::list(vec![Sexpr::symbol("uuid"), Sexpr::string(&uuid)]),
+        ]));
+    }
+    lines
+}
+
 /// Converts a `SymbolDef` into a KiCad 10 `(symbol "<id>" ...)` S-expression.
 fn build_symbol_def_sexpr(symbol_id: &str, def: &SymbolDef) -> Sexpr {
     let mut items = vec![Sexpr::symbol("symbol"), Sexpr::string(symbol_id)];
@@ -167,11 +257,13 @@ fn build_symbol_def_sexpr(symbol_id: &str, def: &SymbolDef) -> Sexpr {
         &def.reference_prefix,
         PointMm::new(0.0, 2.54),
         false,
+        false,
     ));
     items.push(sch_property(
         "Value",
         &def.default_value,
         PointMm::new(0.0, -2.54),
+        false,
         false,
     ));
     items.push(sch_property(
@@ -179,21 +271,30 @@ fn build_symbol_def_sexpr(symbol_id: &str, def: &SymbolDef) -> Sexpr {
         &def.footprint,
         PointMm::new(0.0, 0.0),
         true,
+        false,
     ));
     items.push(sch_property(
         "Datasheet",
         &def.datasheet,
         PointMm::new(0.0, 0.0),
         true,
+        false,
     ));
     items.push(sch_property(
         "Description",
         &def.description,
         PointMm::new(0.0, 0.0),
         true,
+        false,
     ));
     if let Some(mpn) = &def.mpn {
-        items.push(sch_property("MPN", mpn, PointMm::new(0.0, 0.0), true));
+        items.push(sch_property(
+            "MPN",
+            mpn,
+            PointMm::new(0.0, 0.0),
+            true,
+            false,
+        ));
     }
     if let Some(mfr) = &def.manufacturer {
         items.push(sch_property(
@@ -201,6 +302,7 @@ fn build_symbol_def_sexpr(symbol_id: &str, def: &SymbolDef) -> Sexpr {
             mfr,
             PointMm::new(0.0, 0.0),
             true,
+            false,
         ));
     }
 
@@ -223,32 +325,12 @@ fn build_symbol_def_sexpr(symbol_id: &str, def: &SymbolDef) -> Sexpr {
             Sexpr::list(vec![
                 Sexpr::symbol("name"),
                 Sexpr::string(&pin.name),
-                Sexpr::list(vec![
-                    Sexpr::symbol("effects"),
-                    Sexpr::list(vec![
-                        Sexpr::symbol("font"),
-                        Sexpr::list(vec![
-                            Sexpr::symbol("size"),
-                            Sexpr::number(1.27),
-                            Sexpr::number(1.27),
-                        ]),
-                    ]),
-                ]),
+                sch_font_effects(false),
             ]),
             Sexpr::list(vec![
                 Sexpr::symbol("number"),
                 Sexpr::string(&pin.number),
-                Sexpr::list(vec![
-                    Sexpr::symbol("effects"),
-                    Sexpr::list(vec![
-                        Sexpr::symbol("font"),
-                        Sexpr::list(vec![
-                            Sexpr::symbol("size"),
-                            Sexpr::number(1.27),
-                            Sexpr::number(1.27),
-                        ]),
-                    ]),
-                ]),
+                sch_font_effects(false),
             ]),
         ]));
     }
@@ -297,7 +379,6 @@ pub fn emit_kicad_sch(design: &DesignIr) -> CadCoreResult<String> {
         ]),
     ];
 
-    // Collect embedded lib_symbols deterministically keyed by "<lib>:<sym>".
     let mut embedded: BTreeMap<String, &SymbolDef> = BTreeMap::new();
     for sym in design.symbols.values() {
         let lib_id = format!("{}:{}", sym.library, sym.name);
@@ -344,24 +425,39 @@ pub fn emit_kicad_sch(design: &DesignIr) -> CadCoreResult<String> {
                 Sexpr::symbol(if comp.dnp { "yes" } else { "no" }),
             ]),
             Sexpr::list(vec![Sexpr::symbol("uuid"), Sexpr::string(&inst_uuid)]),
-            sch_property("Reference", &comp.refdes, comp.sch_position, false),
-            sch_property("Value", &comp.value, comp.sch_position, false),
-            sch_property("Footprint", &fp_id, comp.sch_position, true),
+            sch_property("Reference", &comp.refdes, comp.sch_position, false, true),
+            sch_property("Value", &comp.value, comp.sch_position, false, true),
+            sch_property("Footprint", &fp_id, comp.sch_position, true, true),
             sch_property(
                 "Datasheet",
                 sym_def.map_or("", |d| d.datasheet.as_str()),
                 comp.sch_position,
                 true,
+                true,
             ),
         ];
         if let Some(mpn) = &comp.mpn {
-            sym_items.push(sch_property("MPN", mpn, comp.sch_position, true));
+            sym_items.push(sch_property("MPN", mpn, comp.sch_position, true, true));
         }
         if let Some(mfr) = &comp.manufacturer {
-            sym_items.push(sch_property("MANUFACTURER", mfr, comp.sch_position, true));
+            sym_items.push(sch_property(
+                "MANUFACTURER",
+                mfr,
+                comp.sch_position,
+                true,
+                true,
+            ));
+        }
+        for (prop_key, prop_val) in &comp.properties {
+            sym_items.push(sch_property(
+                prop_key,
+                prop_val,
+                comp.sch_position,
+                true,
+                true,
+            ));
         }
 
-        // Emit per-pin UUIDs and attach stub wires + global labels / no-connect markers.
         if let Some(def) = sym_def {
             for (pin_num, pin_def) in &def.pins {
                 let pin_uuid = owo_kicad_uuid(&format!(
@@ -423,17 +519,7 @@ pub fn emit_kicad_sch(design: &DesignIr) -> CadCoreResult<String> {
                             Sexpr::number(stub_end.y),
                             Sexpr::int(0),
                         ]),
-                        Sexpr::list(vec![
-                            Sexpr::symbol("effects"),
-                            Sexpr::list(vec![
-                                Sexpr::symbol("font"),
-                                Sexpr::list(vec![
-                                    Sexpr::symbol("size"),
-                                    Sexpr::number(1.27),
-                                    Sexpr::number(1.27),
-                                ]),
-                            ]),
-                        ]),
+                        sch_font_effects(false),
                         Sexpr::list(vec![Sexpr::symbol("uuid"), Sexpr::string(&lbl_uuid)]),
                     ]));
                 } else if comp.no_connect_pins.contains(pin_num) {
@@ -493,8 +579,27 @@ pub fn emit_kicad_sch(design: &DesignIr) -> CadCoreResult<String> {
     Ok(format_sexpr(&Sexpr::list(root_items)))
 }
 
-/// Builds a KiCad 10 `(pad ...)` S-expression with optional assigned net.
-fn build_pad_sexpr(pad: &PadDef, net_name: Option<&str>, pad_uuid: &str) -> Sexpr {
+/// Flips front-side layer names (`F.*`) to back-side (`B.*`) and vice versa for bottom-mounted footprints.
+fn flip_layer_side(layer: &str) -> String {
+    if let Some(rest) = layer.strip_prefix("F.") {
+        format!("B.{rest}")
+    } else if let Some(rest) = layer.strip_prefix("B.") {
+        format!("F.{rest}")
+    } else {
+        layer.to_owned()
+    }
+}
+
+/// Builds a KiCad 10 `(pad ...)` S-expression with absolute board rotation and optional back-side mirroring.
+fn build_pad_sexpr(
+    pad: &PadDef,
+    parent_angle_deg: f64,
+    flip_to_back: bool,
+    net_name: Option<&str>,
+    pad_uuid: &str,
+) -> Sexpr {
+    let pad_y = if flip_to_back { -pad.at.y } else { pad.at.y };
+    let abs_angle = (parent_angle_deg + pad.angle_deg).rem_euclid(360.0);
     let mut items = vec![
         Sexpr::symbol("pad"),
         Sexpr::string(&pad.number),
@@ -503,8 +608,8 @@ fn build_pad_sexpr(pad: &PadDef, net_name: Option<&str>, pad_uuid: &str) -> Sexp
         Sexpr::list(vec![
             Sexpr::symbol("at"),
             Sexpr::number(pad.at.x),
-            Sexpr::number(pad.at.y),
-            Sexpr::number(pad.angle_deg),
+            Sexpr::number(pad_y),
+            Sexpr::number(abs_angle),
         ]),
         Sexpr::list(vec![
             Sexpr::symbol("size"),
@@ -512,7 +617,7 @@ fn build_pad_sexpr(pad: &PadDef, net_name: Option<&str>, pad_uuid: &str) -> Sexp
             Sexpr::number(pad.size_y_mm),
         ]),
     ];
-    if pad.shape == crate::ir::PadShape::RoundRect {
+    if pad.shape == PadShape::RoundRect {
         items.push(Sexpr::list(vec![
             Sexpr::symbol("roundrect_rratio"),
             Sexpr::number(0.05),
@@ -526,7 +631,12 @@ fn build_pad_sexpr(pad: &PadDef, net_name: Option<&str>, pad_uuid: &str) -> Sexp
     }
     let mut layer_items = vec![Sexpr::symbol("layers")];
     for layer in &pad.layers {
-        layer_items.push(Sexpr::string(layer));
+        let mapped = if flip_to_back {
+            flip_layer_side(layer)
+        } else {
+            layer.clone()
+        };
+        layer_items.push(Sexpr::string(mapped));
     }
     items.push(Sexpr::list(layer_items));
     if let Some(net) = net_name {
@@ -540,24 +650,17 @@ fn build_pad_sexpr(pad: &PadDef, net_name: Option<&str>, pad_uuid: &str) -> Sexp
 }
 
 /// Builds a KiCad 10 `(footprint ...)` instance inside `.kicad_pcb`.
-fn build_pcb_footprint(design: &DesignIr, comp: &ComponentInstance) -> Sexpr {
+fn build_pcb_footprint(design: &DesignIr, comp: &ComponentInstance) -> CadCoreResult<Sexpr> {
     let fp_id = format!("{}:{}", comp.footprint_library, comp.footprint_name);
     let inst_uuid = design.component_uuid(&comp.refdes);
     let inst_path = design.component_instance_path(&comp.refdes);
     let fp_def = design.footprint_for(comp);
+    let on_back = comp.pcb_layer == CopperLayer::BackCu;
 
     let ref_uuid = owo_kicad_uuid(&format!("{}:fp_ref:{}", design.project_name, comp.refdes));
     let val_uuid = owo_kicad_uuid(&format!("{}:fp_val:{}", design.project_name, comp.refdes));
-    let silk_layer = if comp.pcb_layer == CopperLayer::BackCu {
-        "B.SilkS"
-    } else {
-        "F.SilkS"
-    };
-    let fab_layer = if comp.pcb_layer == CopperLayer::BackCu {
-        "B.Fab"
-    } else {
-        "F.Fab"
-    };
+    let silk_layer = if on_back { "B.SilkS" } else { "F.SilkS" };
+    let fab_layer = if on_back { "B.Fab" } else { "F.Fab" };
 
     let mut items = vec![
         Sexpr::symbol("footprint"),
@@ -597,46 +700,32 @@ fn build_pcb_footprint(design: &DesignIr, comp: &ComponentInstance) -> Sexpr {
     ];
 
     if let Some(def) = fp_def {
+        if let Some(rect) = def.courtyard {
+            let crtyd_layer = if on_back { "B.CrtYd" } else { "F.CrtYd" };
+            items.extend(build_polygon_lines(
+                "fp_line",
+                crtyd_layer,
+                0.08,
+                &rect.to_polygon(),
+                &format!("{}:fp_crtyd:{}", design.project_name, comp.refdes),
+            ));
+        }
         for pad in def.pads.values() {
             let pad_uuid = owo_kicad_uuid(&format!(
                 "{}:fp_pad:{}:{}",
                 design.project_name, comp.refdes, pad.number
             ));
             let net = comp.pin_nets.get(&pad.number).map(String::as_str);
-            items.push(build_pad_sexpr(pad, net, &pad_uuid));
+            items.push(build_pad_sexpr(
+                pad,
+                comp.pcb_angle_deg,
+                on_back,
+                net,
+                &pad_uuid,
+            ));
         }
         if let Some(model_path) = &def.model_3d_path {
-            items.push(Sexpr::list(vec![
-                Sexpr::symbol("model"),
-                Sexpr::string(model_path),
-                Sexpr::list(vec![
-                    Sexpr::symbol("offset"),
-                    Sexpr::list(vec![
-                        Sexpr::symbol("xyz"),
-                        Sexpr::int(0),
-                        Sexpr::int(0),
-                        Sexpr::int(0),
-                    ]),
-                ]),
-                Sexpr::list(vec![
-                    Sexpr::symbol("scale"),
-                    Sexpr::list(vec![
-                        Sexpr::symbol("xyz"),
-                        Sexpr::int(1),
-                        Sexpr::int(1),
-                        Sexpr::int(1),
-                    ]),
-                ]),
-                Sexpr::list(vec![
-                    Sexpr::symbol("rotate"),
-                    Sexpr::list(vec![
-                        Sexpr::symbol("xyz"),
-                        Sexpr::int(0),
-                        Sexpr::int(0),
-                        Sexpr::int(0),
-                    ]),
-                ]),
-            ]));
+            items.push(build_model_3d_sexpr(model_path)?);
         }
     }
 
@@ -644,7 +733,7 @@ fn build_pcb_footprint(design: &DesignIr, comp: &ComponentInstance) -> Sexpr {
         Sexpr::symbol("embedded_fonts"),
         Sexpr::symbol("no"),
     ]));
-    Sexpr::list(items)
+    Ok(Sexpr::list(items))
 }
 
 /// Builds a KiCad 10 `(pts (xy x y) ...)` list from polygon vertices.
@@ -910,39 +999,17 @@ pub fn emit_kicad_pcb(design: &DesignIr) -> CadCoreResult<String> {
 
     for comp in design.components.values() {
         if comp.on_board {
-            root_items.push(build_pcb_footprint(design, comp));
+            root_items.push(build_pcb_footprint(design, comp)?);
         }
     }
 
-    // Board outline on Edge.Cuts
-    if design.board_outline.len() >= 2 {
-        let count = design.board_outline.len();
-        for idx in 0..count {
-            let a = design.board_outline[idx];
-            let b = design.board_outline[(idx + 1) % count];
-            let uuid = owo_kicad_uuid(&format!("{}:edge:{idx}", design.project_name));
-            root_items.push(Sexpr::list(vec![
-                Sexpr::symbol("gr_line"),
-                Sexpr::list(vec![
-                    Sexpr::symbol("start"),
-                    Sexpr::number(a.x),
-                    Sexpr::number(a.y),
-                ]),
-                Sexpr::list(vec![
-                    Sexpr::symbol("end"),
-                    Sexpr::number(b.x),
-                    Sexpr::number(b.y),
-                ]),
-                Sexpr::list(vec![
-                    Sexpr::symbol("stroke"),
-                    Sexpr::list(vec![Sexpr::symbol("width"), Sexpr::number(0.1)]),
-                    Sexpr::list(vec![Sexpr::symbol("type"), Sexpr::symbol("solid")]),
-                ]),
-                Sexpr::list(vec![Sexpr::symbol("layer"), Sexpr::string("Edge.Cuts")]),
-                Sexpr::list(vec![Sexpr::symbol("uuid"), Sexpr::string(&uuid)]),
-            ]));
-        }
-    }
+    root_items.extend(build_polygon_lines(
+        "gr_line",
+        "Edge.Cuts",
+        0.1,
+        &design.board_outline,
+        &format!("{}:edge", design.project_name),
+    ));
 
     for (idx, seg) in design.tracks.iter().enumerate() {
         root_items.push(build_segment_sexpr(&design.project_name, idx, seg));
@@ -968,6 +1035,7 @@ pub fn emit_kicad_pcb(design: &DesignIr) -> CadCoreResult<String> {
     Ok(format_sexpr(&Sexpr::list(root_items)))
 }
 
+/// Builds a KiCad 10 `(segment ...)` copper track S-expression.
 fn build_segment_sexpr(project: &str, idx: usize, seg: &TrackSegment) -> Sexpr {
     let uuid = owo_kicad_uuid(&format!("{project}:segment:{idx}:{}", seg.net));
     Sexpr::list(vec![
@@ -992,6 +1060,7 @@ fn build_segment_sexpr(project: &str, idx: usize, seg: &TrackSegment) -> Sexpr {
     ])
 }
 
+/// Builds a KiCad 10 `(arc ...)` copper arc trace S-expression.
 fn build_arc_sexpr(project: &str, idx: usize, arc: &TrackArc) -> Sexpr {
     let uuid = owo_kicad_uuid(&format!("{project}:arc:{idx}:{}", arc.net));
     Sexpr::list(vec![
@@ -1021,6 +1090,7 @@ fn build_arc_sexpr(project: &str, idx: usize, arc: &TrackArc) -> Sexpr {
     ])
 }
 
+/// Builds a KiCad 10 `(via ...)` S-expression.
 fn build_via_sexpr(project: &str, idx: usize, via: &ViaDef) -> Sexpr {
     let uuid = owo_kicad_uuid(&format!("{project}:via:{idx}:{}", via.net));
     Sexpr::list(vec![
@@ -1042,6 +1112,7 @@ fn build_via_sexpr(project: &str, idx: usize, via: &ViaDef) -> Sexpr {
     ])
 }
 
+/// Builds a KiCad 10 copper pour `(zone ...)` S-expression.
 fn build_copper_zone_sexpr(project: &str, idx: usize, zone: &CopperZone) -> Sexpr {
     let uuid = owo_kicad_uuid(&format!("{project}:zone:{idx}:{}", zone.net));
     let mut items = vec![
@@ -1106,6 +1177,7 @@ fn build_copper_zone_sexpr(project: &str, idx: usize, zone: &CopperZone) -> Sexp
     Sexpr::list(items)
 }
 
+/// Builds a KiCad 10 rule-area keepout `(zone ... (keepout ...))` S-expression.
 fn build_keepout_zone_sexpr(project: &str, idx: usize, keepout: &KeepoutZone) -> Sexpr {
     let uuid = owo_kicad_uuid(&format!("{project}:keepout:{idx}:{}", keepout.name));
     let mut layer_items = vec![Sexpr::symbol("layers")];
@@ -1199,9 +1271,6 @@ pub fn emit_kicad_mod(footprint: &FootprintDef) -> CadCoreResult<String> {
             message: "footprint name must not be empty".to_owned(),
         });
     }
-    if let Some(model_path) = &footprint.model_3d_path {
-        validate_project_local_uri(model_path)?;
-    }
 
     let ref_uuid = owo_kicad_uuid(&format!("mod:{}:ref", footprint.name));
     let val_uuid = owo_kicad_uuid(&format!("mod:{}:val", footprint.name));
@@ -1248,71 +1317,22 @@ pub fn emit_kicad_mod(footprint: &FootprintDef) -> CadCoreResult<String> {
     ];
 
     if let Some(rect) = footprint.courtyard {
-        let poly = rect.to_polygon();
-        for idx in 0..poly.len() {
-            let a = poly[idx];
-            let b = poly[(idx + 1) % poly.len()];
-            let line_uuid = owo_kicad_uuid(&format!("mod:{}:crtyd:{idx}", footprint.name));
-            items.push(Sexpr::list(vec![
-                Sexpr::symbol("fp_line"),
-                Sexpr::list(vec![
-                    Sexpr::symbol("start"),
-                    Sexpr::number(a.x),
-                    Sexpr::number(a.y),
-                ]),
-                Sexpr::list(vec![
-                    Sexpr::symbol("end"),
-                    Sexpr::number(b.x),
-                    Sexpr::number(b.y),
-                ]),
-                Sexpr::list(vec![
-                    Sexpr::symbol("stroke"),
-                    Sexpr::list(vec![Sexpr::symbol("width"), Sexpr::number(0.08)]),
-                    Sexpr::list(vec![Sexpr::symbol("type"), Sexpr::symbol("solid")]),
-                ]),
-                Sexpr::list(vec![Sexpr::symbol("layer"), Sexpr::string("F.CrtYd")]),
-                Sexpr::list(vec![Sexpr::symbol("uuid"), Sexpr::string(&line_uuid)]),
-            ]));
-        }
+        items.extend(build_polygon_lines(
+            "fp_line",
+            "F.CrtYd",
+            0.08,
+            &rect.to_polygon(),
+            &format!("mod:{}:crtyd", footprint.name),
+        ));
     }
 
     for pad in footprint.pads.values() {
         let pad_uuid = owo_kicad_uuid(&format!("mod:{}:pad:{}", footprint.name, pad.number));
-        items.push(build_pad_sexpr(pad, None, &pad_uuid));
+        items.push(build_pad_sexpr(pad, 0.0, false, None, &pad_uuid));
     }
 
     if let Some(model_path) = &footprint.model_3d_path {
-        items.push(Sexpr::list(vec![
-            Sexpr::symbol("model"),
-            Sexpr::string(model_path),
-            Sexpr::list(vec![
-                Sexpr::symbol("offset"),
-                Sexpr::list(vec![
-                    Sexpr::symbol("xyz"),
-                    Sexpr::int(0),
-                    Sexpr::int(0),
-                    Sexpr::int(0),
-                ]),
-            ]),
-            Sexpr::list(vec![
-                Sexpr::symbol("scale"),
-                Sexpr::list(vec![
-                    Sexpr::symbol("xyz"),
-                    Sexpr::int(1),
-                    Sexpr::int(1),
-                    Sexpr::int(1),
-                ]),
-            ]),
-            Sexpr::list(vec![
-                Sexpr::symbol("rotate"),
-                Sexpr::list(vec![
-                    Sexpr::symbol("xyz"),
-                    Sexpr::int(0),
-                    Sexpr::int(0),
-                    Sexpr::int(0),
-                ]),
-            ]),
-        ]));
+        items.push(build_model_3d_sexpr(model_path)?);
     }
 
     items.push(Sexpr::list(vec![
@@ -1364,11 +1384,11 @@ pub fn emit_kicad_pro(design: &DesignIr) -> CadCoreResult<String> {
                     "min_copper_edge_clearance": drc.min_edge_clearance_mm,
                     "min_hole_clearance": 0.15,
                     "min_hole_to_hole": 0.25,
-                    "min_solder_mask_bridge": drc.min_solder_mask_dam_mm,
                     "min_through_hole_diameter": drc.min_drill_mm,
                     "min_track_width": drc.min_track_width_mm,
                     "min_via_annular_width": drc.min_annular_ring_mm,
-                    "min_via_diameter": drc.min_drill_mm + 2.0 * drc.min_annular_ring_mm
+                    "min_via_diameter": drc.min_drill_mm + 2.0 * drc.min_annular_ring_mm,
+                    "solder_mask_min_width": drc.min_solder_mask_dam_mm
                 }
             }
         },
@@ -1389,6 +1409,13 @@ pub fn emit_kicad_pro(design: &DesignIr) -> CadCoreResult<String> {
         })?;
     rendered.push('\n');
     Ok(rendered)
+}
+
+/// Escapes quotes and backslashes for safe interpolation into `.kicad_dru` rule strings.
+fn escape_dru_string(text: &str) -> String {
+    text.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\'', "\\'")
 }
 
 /// Emits a deterministic KiCad 10 `.kicad_dru` custom PCBWay 4-layer DRC rule file.
@@ -1433,12 +1460,32 @@ pub fn emit_kicad_dru(design: &DesignIr) -> String {
     );
 
     for keepout in &design.keepouts {
+        let mut disallowed = Vec::new();
+        if keepout.disallow_tracks {
+            disallowed.push("tracks");
+        }
+        if keepout.disallow_vias {
+            disallowed.push("vias");
+        }
+        if keepout.disallow_pads {
+            disallowed.push("pads");
+        }
+        if keepout.disallow_copperpour {
+            disallowed.push("copperpour");
+        }
+        if keepout.disallow_footprints {
+            disallowed.push("footprints");
+        }
+        if disallowed.is_empty() {
+            continue;
+        }
+        let escaped_name = escape_dru_string(&keepout.name);
         out.push_str(&format!(
-            "\n(rule \"{name}_No_Copper\"\n\
-\t(condition \"A.insideArea('{name}')\")\n\
-\t(constraint disallow tracks vias pads copperpour)\n\
+            "\n(rule \"{escaped_name}_Keepout\"\n\
+\t(condition \"A.insideArea('{escaped_name}')\")\n\
+\t(constraint disallow {items})\n\
 )\n",
-            name = keepout.name
+            items = disallowed.join(" ")
         ));
     }
 

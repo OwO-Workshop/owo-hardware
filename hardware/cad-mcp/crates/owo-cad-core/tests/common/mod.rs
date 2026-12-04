@@ -101,6 +101,47 @@ pub fn make_two_pad_footprint(name: &str) -> FootprintDef {
     }
 }
 
+/// Inserts a two-terminal 0603 passive component into `design` (`RULE-027` shared test helper).
+#[allow(clippy::too_many_arguments)]
+pub fn add_passive(
+    design: &mut DesignIr,
+    refdes: &str,
+    symbol: &str,
+    value: &str,
+    mpn: &str,
+    net1: &str,
+    net2: &str,
+    pcb_pos: PointMm,
+) {
+    let mut pins = BTreeMap::new();
+    pins.insert("1".to_owned(), net1.to_owned());
+    pins.insert("2".to_owned(), net2.to_owned());
+    design.components.insert(
+        refdes.to_owned(),
+        ComponentInstance {
+            refdes: refdes.to_owned(),
+            library: OWO_CUSTOM_LIBRARY_NAME.to_owned(),
+            symbol_name: symbol.to_owned(),
+            footprint_library: OWO_CUSTOM_LIBRARY_NAME.to_owned(),
+            footprint_name: "SMD_0603_METRIC_1608".to_owned(),
+            value: value.to_owned(),
+            mpn: Some(mpn.to_owned()),
+            manufacturer: Some("Yageo".to_owned()),
+            dnp: false,
+            in_bom: true,
+            on_board: true,
+            sch_position: PointMm::new(pcb_pos.x, pcb_pos.y),
+            sch_angle_deg: 0.0,
+            pcb_position: pcb_pos,
+            pcb_angle_deg: 0.0,
+            pcb_layer: CopperLayer::FrontCu,
+            pin_nets: pins,
+            no_connect_pins: BTreeSet::new(),
+            properties: BTreeMap::new(),
+        },
+    );
+}
+
 /// Builds a clean, rule-compliant synthetic OwO Terminal-inspired `DesignIr` that passes all 7 lint rules and all 11 connectivity rule families.
 pub fn build_compliant_design() -> DesignIr {
     let mut design = DesignIr::new("OwO-Synthetic-Board");
@@ -109,7 +150,6 @@ pub fn build_compliant_design() -> DesignIr {
     design.drc_rules = DrcConfig::default();
     design.board_outline = RectMm::new(0.0, 0.0, 70.0, 48.0).to_polygon();
 
-    // Symbols
     let mut mcu_pins = BTreeMap::new();
     for (num, name, dir, y) in [
         ("1", "VDD_3V3", PinDirection::PowerIn, 0.0),
@@ -297,7 +337,6 @@ pub fn build_compliant_design() -> DesignIr {
             .insert(format!("{}:{}", sym.library, sym.name), sym);
     }
 
-    // Footprints
     let fp_0603 = make_two_pad_footprint("SMD_0603_METRIC_1608");
     let mut fp_mcu_pads = BTreeMap::new();
     for idx in 1..=15 {
@@ -385,7 +424,6 @@ pub fn build_compliant_design() -> DesignIr {
             .insert(format!("{}:{}", fp.library, fp.name), fp);
     }
 
-    // Nets (all verbose plain-English per RULE-029)
     for (name, is_power, net_class) in [
         ("GND", true, None),
         ("USB_HOST_5V_VBUS", true, None),
@@ -415,7 +453,6 @@ pub fn build_compliant_design() -> DesignIr {
         );
     }
 
-    // Components
     let mut u1_pins = BTreeMap::new();
     u1_pins.insert("1".to_owned(), "SYSTEM_3V3".to_owned());
     u1_pins.insert("2".to_owned(), "GND".to_owned());
@@ -519,45 +556,6 @@ pub fn build_compliant_design() -> DesignIr {
         },
     );
 
-    // Helper closure for adding 2-pin passives cleanly
-    let add_passive = |design: &mut DesignIr,
-                       refdes: &str,
-                       symbol: &str,
-                       value: &str,
-                       mpn: &str,
-                       net1: &str,
-                       net2: &str,
-                       pcb_pos: PointMm| {
-        let mut pins = BTreeMap::new();
-        pins.insert("1".to_owned(), net1.to_owned());
-        pins.insert("2".to_owned(), net2.to_owned());
-        design.components.insert(
-            refdes.to_owned(),
-            ComponentInstance {
-                refdes: refdes.to_owned(),
-                library: OWO_CUSTOM_LIBRARY_NAME.to_owned(),
-                symbol_name: symbol.to_owned(),
-                footprint_library: OWO_CUSTOM_LIBRARY_NAME.to_owned(),
-                footprint_name: "SMD_0603_METRIC_1608".to_owned(),
-                value: value.to_owned(),
-                mpn: Some(mpn.to_owned()),
-                manufacturer: Some("Yageo".to_owned()),
-                dnp: false,
-                in_bom: true,
-                on_board: true,
-                sch_position: PointMm::new(pcb_pos.x, pcb_pos.y),
-                sch_angle_deg: 0.0,
-                pcb_position: pcb_pos,
-                pcb_angle_deg: 0.0,
-                pcb_layer: CopperLayer::FrontCu,
-                pin_nets: pins,
-                no_connect_pins: BTreeSet::new(),
-                properties: BTreeMap::new(),
-            },
-        );
-    };
-
-    // Unswitched VBUS decoupling: 4.7 uF + 100 nF = 4.8 uF (<= 10.0 uF USB-IF ceiling)
     add_passive(
         &mut design,
         "C1",
@@ -578,7 +576,6 @@ pub fn build_compliant_design() -> DesignIr {
         "GND",
         PointMm::new(50.0, 34.0),
     );
-    // SYSTEM_3V3 decoupling: 10 uF bulk + 100 nF HF
     add_passive(
         &mut design,
         "C3",
@@ -599,8 +596,6 @@ pub fn build_compliant_design() -> DesignIr {
         "GND",
         PointMm::new(30.0, 24.0),
     );
-
-    // QSPI damping resistor (series chain DISPLAY_QSPI_CLOCK -> R1 -> DISPLAY_QSPI_CLOCK_DAMPED)
     add_passive(
         &mut design,
         "R1",
@@ -611,7 +606,6 @@ pub fn build_compliant_design() -> DesignIr {
         "DISPLAY_QSPI_CLOCK_DAMPED",
         PointMm::new(35.0, 20.0),
     );
-    // Pull-up on DISPLAY_QSPI_CHIP_SELECT_N (10k to SYSTEM_3V3)
     add_passive(
         &mut design,
         "R2",
@@ -622,7 +616,6 @@ pub fn build_compliant_design() -> DesignIr {
         "SYSTEM_3V3",
         PointMm::new(35.0, 24.0),
     );
-    // Pull-down on AUDIO_AMPLIFIER_ENABLE (10k to GND)
     add_passive(
         &mut design,
         "R3",
@@ -633,7 +626,6 @@ pub fn build_compliant_design() -> DesignIr {
         "GND",
         PointMm::new(35.0, 28.0),
     );
-    // ADR-0012 POGO_DOCK_ID 10k / 10k divider on 3.3V -> 1.65V nominal (1.35..1.95V window)
     add_passive(
         &mut design,
         "R4",
@@ -654,7 +646,6 @@ pub fn build_compliant_design() -> DesignIr {
         "GND",
         PointMm::new(40.0, 24.0),
     );
-    // TPS2116 PR1-style 330k / 100k purely resistive divider on 5.0V (NO cap on tap!)
     add_passive(
         &mut design,
         "R6",
@@ -675,7 +666,6 @@ pub fn build_compliant_design() -> DesignIr {
         "GND",
         PointMm::new(45.0, 24.0),
     );
-    // Tie remaining nets so no net is dangling
     add_passive(
         &mut design,
         "R8",
@@ -726,7 +716,6 @@ pub fn build_compliant_design() -> DesignIr {
         "GND",
         PointMm::new(45.0, 28.0),
     );
-    // Single power inductor (1 inductor SKU)
     add_passive(
         &mut design,
         "L1",
@@ -738,7 +727,6 @@ pub fn build_compliant_design() -> DesignIr {
         PointMm::new(50.0, 24.0),
     );
 
-    // Clean 135-degree octilinear track + arc + via outside RF keepout
     design.tracks.push(TrackSegment {
         start: PointMm::new(25.0, 15.0),
         end: PointMm::new(30.0, 15.0),
@@ -762,8 +750,8 @@ pub fn build_compliant_design() -> DesignIr {
     });
     design.arcs.push(TrackArc {
         start: PointMm::new(38.0, 18.0),
-        mid: PointMm::new(39.0, 18.3),
-        end: PointMm::new(40.0, 19.0),
+        mid: PointMm::new(39.0, 18.2),
+        end: PointMm::new(40.0, 18.8),
         width_mm: 0.24,
         layer: CopperLayer::FrontCu,
         net: "MCU_USB_D_POSITIVE".to_owned(),
@@ -776,7 +764,6 @@ pub fn build_compliant_design() -> DesignIr {
         net: "GND".to_owned(),
     });
 
-    // Unbroken In1.Cu (L2) solid GND plane (respecting -X RF keepout x >= 9.5)
     design.zones.push(CopperZone {
         name: Some("L2_SOLID_GND".to_owned()),
         net: "GND".to_owned(),
@@ -788,7 +775,6 @@ pub fn build_compliant_design() -> DesignIr {
         filled_polygons: vec![RectMm::new(9.8, 0.3, 69.7, 47.7).to_polygon()],
     });
 
-    // All-layer -X 9.5 x 23.0 mm ESP32-S3 RF keepout
     design.keepouts.push(KeepoutZone {
         name: "ESP32_ANTENNA_KEEPOUT".to_owned(),
         layers: CopperLayer::all_four().into_iter().collect(),

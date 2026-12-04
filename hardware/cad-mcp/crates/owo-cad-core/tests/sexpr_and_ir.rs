@@ -10,9 +10,9 @@ use owo_cad_core::emit::{
 };
 use owo_cad_core::error::CadCoreError;
 use owo_cad_core::ir::{
-    DesignIr, KICAD_MOD_VERSION, KICAD_PCB_VERSION, KICAD_SCH_VERSION, KICAD_SYM_VERSION,
-    LibraryTableEntry, OWO_CUSTOM_LIBRARY_NAME, parse_kicad_netlist, parse_kicad_pcb,
-    parse_kicad_sch, parse_lib_table,
+    CopperLayer, DesignIr, KICAD_MOD_VERSION, KICAD_PCB_VERSION, KICAD_SCH_VERSION,
+    KICAD_SYM_VERSION, LibraryTableEntry, OWO_CUSTOM_LIBRARY_NAME, parse_kicad_netlist,
+    parse_kicad_pcb, parse_kicad_sch, parse_lib_table,
 };
 use owo_cad_core::sexpr::{
     Sexpr, format_sexpr, format_sexpr_stream, parse_sexpr, parse_sexpr_stream,
@@ -32,7 +32,6 @@ fn uuid_v5_matches_rfc_4122_and_is_deterministic() -> TestResult {
     let second = owo_kicad_uuid("root");
     assert_eq!(first, second);
     assert_eq!(first.len(), 36);
-    // Version nibble must be '5' and variant nibble in {8, 9, a, b}
     assert_eq!(first.as_bytes().get(14).copied(), Some(b'5'));
     let variant = first.as_bytes().get(19).copied();
     assert!(matches!(
@@ -108,10 +107,8 @@ fn shared_design_ir_emits_matched_kicad10_files_with_identical_uuid_paths() -> T
     let bundle_a = emit_project_bundle(&design)?;
     let bundle_b = emit_project_bundle(&design)?;
 
-    // Byte-for-byte deterministic regeneration
     assert_eq!(bundle_a, bundle_b);
 
-    // Check exact KiCad 10 file version headers
     let sch_ast = parse_sexpr(&bundle_a.sch)?;
     assert_eq!(sch_ast.head(), Some("kicad_sch"));
     assert_eq!(
@@ -143,7 +140,6 @@ fn shared_design_ir_emits_matched_kicad10_files_with_identical_uuid_paths() -> T
         Some(KICAD_MOD_VERSION.to_string().as_str())
     );
 
-    // Verify 1:1 UUIDv5 path parity between parsed .kicad_sch and .kicad_pcb
     let parsed_sch = parse_kicad_sch(&bundle_a.sch)?;
     let parsed_pcb = parse_kicad_pcb(&bundle_a.pcb)?;
 
@@ -163,18 +159,20 @@ fn shared_design_ir_emits_matched_kicad10_files_with_identical_uuid_paths() -> T
         assert_eq!(pcb_fp.library, OWO_CUSTOM_LIBRARY_NAME);
     }
 
-    // Verify .kicad_pro JSON + .kicad_dru PCBWay rules
     let pro_json: serde_json::Value = serde_json::from_str(&bundle_a.pro)?;
     assert_eq!(
         pro_json["board"]["design_settings"]["rules"]["min_clearance"],
         serde_json::json!(0.10)
+    );
+    assert_eq!(
+        pro_json["board"]["design_settings"]["rules"]["solder_mask_min_width"],
+        serde_json::json!(0.127)
     );
     assert!(bundle_a.dru.contains("0.10mm"));
     assert!(bundle_a.dru.contains("0.30mm"));
     assert!(bundle_a.dru.contains("0.127mm"));
     assert!(bundle_a.dru.contains("ESP32_ANTENNA_KEEPOUT"));
 
-    // Verify ${KIPRJMOD} library tables round-trip cleanly
     assert!(bundle_a.sym_lib_table.contains("${KIPRJMOD}"));
     assert!(bundle_a.fp_lib_table.contains("${KIPRJMOD}"));
     let parsed_sym_tbl = parse_lib_table(&bundle_a.sym_lib_table)?;
@@ -184,7 +182,6 @@ fn shared_design_ir_emits_matched_kicad10_files_with_identical_uuid_paths() -> T
     assert_eq!(parsed_sym_tbl[0].name, OWO_CUSTOM_LIBRARY_NAME);
     assert_eq!(parsed_fp_tbl[0].name, OWO_CUSTOM_LIBRARY_NAME);
 
-    // Individual emitters match bundle outputs byte-for-byte
     assert_eq!(emit_kicad_sch(&design)?, bundle_a.sch);
     assert_eq!(emit_kicad_pcb(&design)?, bundle_a.pcb);
     assert_eq!(emit_kicad_sym_lib(&design.symbols)?, bundle_a.sym_lib);
@@ -208,7 +205,9 @@ fn round_trip_design_ir_from_emitted_kicad_files_preserves_connectivity_and_geom
 
     let reconstructed = DesignIr::from_kicad_files(&sch_text, &pcb_text)?;
 
+    assert_eq!(reconstructed.project_name, original.project_name);
     assert_eq!(reconstructed.components.len(), original.components.len());
+    assert!(!reconstructed.footprints.is_empty());
     assert_eq!(reconstructed.tracks.len(), original.tracks.len());
     assert_eq!(reconstructed.arcs.len(), original.arcs.len());
     assert_eq!(reconstructed.vias.len(), original.vias.len());
@@ -227,6 +226,116 @@ fn round_trip_design_ir_from_emitted_kicad_files_preserves_connectivity_and_geom
     assert!(u1.no_connect_pins.contains("9"));
     assert_eq!(reconstructed.board_finish.solder_mask_color, "Black");
     assert_eq!(reconstructed.board_finish.copper_finish, "ENIG");
+    Ok(())
+}
+
+#[test]
+fn pcb_emitter_rotates_and_flips_back_pads_and_rejects_bad_3d_model_uri() -> TestResult {
+    let mut design = common::build_compliant_design();
+    if let Some(r1) = design.components.get_mut("R1") {
+        r1.pcb_layer = CopperLayer::BackCu;
+        r1.pcb_angle_deg = 90.0;
+    }
+    let pcb_text = emit_kicad_pcb(&design)?;
+    let parsed_pcb = parse_kicad_pcb(&pcb_text)?;
+    let Some(r1_fp) = parsed_pcb.footprints.get("R1") else {
+        return Err("missing R1 in parsed PCB".into());
+    };
+    assert_eq!(r1_fp.layer, CopperLayer::BackCu);
+    assert!(
+        r1_fp
+            .pads
+            .iter()
+            .all(|pad| pad.layers.iter().any(|l| l == "B.Cu"))
+    );
+    assert!(pcb_text.contains("(at -0.8 0 90)"));
+
+    if let Some(fp) = design
+        .footprints
+        .get_mut("OwO-Custom-Parts:SMD_0603_METRIC_1608")
+    {
+        fp.model_3d_path = Some("/opt/bad/model.step".to_owned());
+    }
+    assert!(matches!(
+        emit_kicad_pcb(&design),
+        Err(CadCoreError::InvalidLibraryUri { .. })
+    ));
+    Ok(())
+}
+
+#[test]
+fn schematic_parser_resolves_mid_wire_junctions_and_hierarchical_sheets() -> TestResult {
+    let root_sch = r#"(kicad_sch
+	(version 20250114)
+	(uuid "11111111-1111-5111-8111-111111111111")
+	(lib_symbols
+		(symbol "OwO-Custom-Parts:RESISTOR_0603_10K"
+			(property "Reference" "R" (at 0 0 0) (effects (font (size 1.27 1.27))))
+			(property "Value" "10k" (at 0 0 0) (effects (font (size 1.27 1.27))))
+			(symbol "RESISTOR_0603_10K_1_1"
+				(pin passive line (at -2.54 0 0) (length 2.54) (name "1" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
+				(pin passive line (at 2.54 0 180) (length 2.54) (name "2" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
+			)
+		)
+	)
+	(symbol (lib_id "OwO-Custom-Parts:RESISTOR_0603_10K") (at 20 10 0) (uuid "aaaa")
+		(property "Reference" "R1" (at 20 10 0) (effects (font (size 1.27 1.27))))
+		(property "Value" "10k" (at 20 10 0) (effects (font (size 1.27 1.27))))
+		(instances (project "MultiSheet" (path "/11111111-1111-5111-8111-111111111111" (reference "R1") (unit 1))))
+	)
+	(wire (pts (xy 10 10) (xy 30 10)))
+	(junction (at 17.46 10))
+	(global_label "SYSTEM_3V3" (at 10 10 0))
+	(sheet (at 0 0) (size 10 10) (uuid "22222222-2222-5222-8222-222222222222")
+		(property "Sheetname" "SubSheet" (at 0 0 0))
+		(property "Sheetfile" "sub.kicad_sch" (at 0 0 0))
+	)
+)"#;
+    let sub_sch = r#"(kicad_sch
+	(version 20250114)
+	(uuid "22222222-2222-5222-8222-222222222222")
+	(lib_symbols
+		(symbol "OwO-Custom-Parts:RESISTOR_0603_10K"
+			(property "Reference" "R" (at 0 0 0) (effects (font (size 1.27 1.27))))
+			(property "Value" "10k" (at 0 0 0) (effects (font (size 1.27 1.27))))
+			(symbol "RESISTOR_0603_10K_1_1"
+				(pin passive line (at -2.54 0 0) (length 2.54) (name "1" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
+				(pin passive line (at 2.54 0 180) (length 2.54) (name "2" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
+			)
+		)
+	)
+	(symbol (lib_id "OwO-Custom-Parts:RESISTOR_0603_10K") (at 20 10 0) (uuid "bbbb")
+		(property "Reference" "R2" (at 20 10 0) (effects (font (size 1.27 1.27))))
+		(property "Value" "10k" (at 20 10 0) (effects (font (size 1.27 1.27))))
+		(instances (project "MultiSheet" (path "/11111111-1111-5111-8111-111111111111/22222222-2222-5222-8222-222222222222" (reference "R2") (unit 1))))
+	)
+)"#;
+    let pcb = r#"(kicad_pcb
+	(version 20260206)
+	(gr_line (start 2 0) (end 18 0) (layer "Edge.Cuts"))
+	(gr_arc (start 18 0) (mid 19.4 0.6) (end 20 2) (layer "Edge.Cuts"))
+	(gr_line (start 20 2) (end 20 10) (layer "Edge.Cuts"))
+	(gr_line (start 20 10) (end 2 10) (layer "Edge.Cuts"))
+	(gr_line (start 2 10) (end 2 0) (layer "Edge.Cuts"))
+)"#;
+
+    let parsed_root = parse_kicad_sch(root_sch)?;
+    assert_eq!(parsed_root.sheets.len(), 1);
+    assert_eq!(parsed_root.sheets[0].file, "sub.kicad_sch");
+    assert_eq!(
+        parsed_root
+            .components
+            .get("R1")
+            .and_then(|c| c.pin_nets.get("1"))
+            .map(String::as_str),
+        Some("SYSTEM_3V3")
+    );
+
+    let merged = DesignIr::from_kicad_sheets(&[root_sch, sub_sch], pcb)?;
+    assert_eq!(merged.project_name, "MultiSheet");
+    assert!(merged.components.contains_key("R1"));
+    assert!(merged.components.contains_key("R2"));
+    assert!(merged.board_outline.len() >= 5);
     Ok(())
 }
 
@@ -278,7 +387,6 @@ fn parses_kicad_exported_sexpr_netlist() -> TestResult {
     assert_eq!(snapshot.nets.len(), 2);
     assert!(snapshot.nets.contains_key("SYSTEM_3V3"));
     assert!(snapshot.nets.contains_key("GND"));
-    // Ensure Sexpr builder helper works as expected
     let tiny = Sexpr::list(vec![Sexpr::symbol("net"), Sexpr::string("GND")]);
     assert_eq!(format_sexpr(&tiny).trim(), "(net \"GND\")");
     Ok(())
