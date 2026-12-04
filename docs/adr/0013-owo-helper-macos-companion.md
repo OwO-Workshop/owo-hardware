@@ -4,7 +4,7 @@ status: accepted
 
 # Optional macOS Companion App (OwO Helper) Reconciled with ADR-0004 (`ADR-0013`)
 
-**OwO Studio** (`host/web/`) remains the sole zero-install WebSerial/WebHID hardware configurator per [`ADR-0004`](./0004-github-pages-webserial-and-mini-mcp.md). **OwO Helper** (`host/helper-macos/`, absorbed from `constdecimalserrno/3-key-claude`) is an **optional** native Apple Silicon (`arm64-apple-macos15`) macOS menu-bar companion dedicated strictly to OS-level capabilities a browser sandbox cannot perform: global hotkeys, **OwO Mux**-first / terminal focus hopping, and local user-configured script macros.
+**OwO Studio** (`host/web/`) and the shared on-demand **`owo ui hardware`** local WebView own all hardware, keypad, and macro configuration per [`ADR-0004`](./0004-github-pages-webserial-and-mini-mcp.md) and [`.owo-spec/CHARTER.md`](../../.owo-spec/CHARTER.md). **OwO Helper** (`host/helper-macos/`, absorbed from `constdecimalserrno/3-key-claude`) is an **optional** lean, headless Apple Silicon (`arm64-apple-macos15`) macOS global-hotkey daemon & menu-bar status item (zero expanded SwiftUI settings UI) dedicated strictly to OS-level capabilities a browser sandbox cannot perform: global hotkeys, **OwO Mux**-first / terminal focus hopping, and local user-configured script macros.
 
 ---
 
@@ -24,9 +24,10 @@ Keeping these capabilities in a separate legacy repository (`constdecimalserrno/
 
 ## Decision
 
-1. **Hard Boundary with `ADR-0004`:**
-   - **OwO Studio (`host/web/`)** exclusively owns hardware configuration: OwO Terminal avatars, Status Cards, Foley clips, Ambient RGB, firmware flashing, 1-click Factory Wipe, OwO Pad Vial WebHID keymaps/layers/macros/RGB sync, and the 3D Digital Twin.
-   - **OwO Helper (`host/helper-macos/`)** never talks USB CDC/WebSerial/WebHID to OwO hardware and never replaces OwO Studio. It is strictly optional: Talk (`Right Ctrl`) and Confirm (`Return`) work out of the box without installing OwO Helper.
+1. **Hard Boundary with `ADR-0004`, Unified Local-WebView UI Architecture & Pillar 5 MCP Parity:**
+   - **Unified Hardware Configurator (`owo ui hardware` + web `OwO Studio`):** Hardware, **OwO Pad** 4-layer keymaps, **Wooting UwU** profile references, **OwO Helper** `F16`–`F18` macros, OwO Terminal avatars, Status Cards, Foley clips, Ambient RGB, firmware flashing, 1-click Factory Wipe, and the 3D Digital Twin unify into the shared on-demand **`owo ui hardware`** local WebView (styled by `.owo-spec/ui-kit/` + `.owo-spec/themes/`, backed by `owo-hw-broker` inside `OwO Mux` over `owo-ui://` -> `0600` `AF_UNIX` or standalone loopback browser), with static web **`OwO Studio` (`host/web/`)** remaining the public interactive demo and non-Mac Chromium WebSerial/WebHID recovery fallback.
+   - **Pillar 5 100% Agent-User Action Parity (`owo_hardware_*` MCP):** Every hardware, keypad, and macro configuration action exposed in `owo ui hardware` routes through the same core command layer and is invokable by any agent via **`owo_hardware_*` MCP** (`owo-hw-broker` over `0600` `AF_UNIX` Service RPC v1), with trust-boundary mutations (Vial EEPROM keymap writes, OwO Helper macro mutations, firmware flashes, Factory Wipe) gated by `prompt-user` Micro-Approval Cards.
+   - **Lean Headless `OwO Helper` (`host/helper-macos/` — Tiny Native OS Surface #2):** `OwO Helper` stays a lean headless `arm64` global-hotkey daemon & monochrome menu-bar status item with **zero expanded SwiftUI settings UI** (do not grow new native settings windows; future macro/keypad editing lives in `owo ui hardware` + `owo_hardware_*` MCP). It never talks USB CDC/WebSerial/WebHID to OwO hardware and remains strictly optional: Talk (`Right Ctrl`) and Confirm (`Return`) work out of the box without installing OwO Helper.
 2. **Canonical Identity & Non-Destructive Upgrade:**
    - App bundle: `OwO Helper.app` (`OwOHelper`), Bundle ID `dev.constdecimalserrno.owo-helper`, Carbon HotKey signature `"owo!"` (`0x6F77_6F21`), log prefix `owo-helper:`.
    - Config folder: `~/.config/owo/` (`0700`) and `~/.config/owo/actions.json` (`0600`). On first launch, if `~/.config/owo/actions.json` is absent and `~/.config/uwu/actions.json` exists, OwO Helper copies it non-destructively (rewriting unmodified `examples/new-claude-session.sh` -> `examples/new-agent-session.sh`) and retires any running legacy `dev.constdecimalserrno.uwu` process.
@@ -58,6 +59,6 @@ Keeping these capabilities in a separate legacy repository (`constdecimalserrno/
 
 ## Consequences
 
-- Users who only want hardware configuration use **OwO Studio** in Chromium with zero install (`ADR-0004` intact).
-- macOS Apple Silicon users who want one-hand Hop + Macro keys install **OwO Helper** directly from `host/helper-macos/` with zero network calls and automatic migration from legacy `3-key Claude`.
-- Both `OwO Pad` and `Wooting UwU` share one clean, Apache-2.0, agent-agnostic macOS helper tested in CI on `macos-15`.
+- Users who only want hardware configuration use **`owo ui hardware`** (or static web **OwO Studio** in Chromium with zero install, keeping `ADR-0004` intact), and agents drive the exact same capabilities via **`owo_hardware_*` MCP** (Pillar 5 parity).
+- macOS Apple Silicon users who want one-hand Hop + Macro keys install **OwO Helper** directly from `host/helper-macos/` as a lean headless `arm64` global-hotkey daemon (zero expanded SwiftUI settings UI) with zero network calls and automatic migration from legacy `3-key Claude`.
+- Both `OwO Pad` and `Wooting UwU` share one clean, Apache-2.0, agent-agnostic macOS helper tested in CI on `macos-15`, while all ongoing keypad/macro UI unifies in `owo ui hardware`.

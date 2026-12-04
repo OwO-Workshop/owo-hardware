@@ -2,7 +2,7 @@
 
 Optional, zero-network Apple Silicon (`arm64-apple-macos15`) macOS menu-bar companion for **OwO Pad**, **Wooting UwU**, or any macro keypad.
 
-**OwO Studio** (`host/web/`) remains the zero-install WebSerial/WebHID hardware configurator ([`ADR-0004`](../../docs/adr/0004-github-pages-webserial-and-mini-mcp.md)). **OwO Helper** handles only what a browser sandbox cannot ([`ADR-0013`](../../docs/adr/0013-owo-helper-macos-companion.md)): OS-level global hotkeys (`F13` Hop, `F16`–`F18` Macros), **OwO Mux**-first focus hopping, and local user-configured script macros.
+**OwO Studio** (`host/web/`) and the on-demand **`owo ui hardware`** local WebView remain the hardware configurators ([`ADR-0004`](../../docs/adr/0004-github-pages-webserial-and-mini-mcp.md), [`.owo-spec/CHARTER.md`](../../.owo-spec/CHARTER.md)). Under the locked **Unified Local-WebView UI Architecture** and **Pillar 5 MCP Parity**, **OwO Helper** stays a lean, headless Apple Silicon (`arm64`) global-hotkey daemon & monochrome menu-bar status item (zero expanded SwiftUI settings UI) handling only what a browser sandbox cannot ([`ADR-0013`](../../docs/adr/0013-owo-helper-macos-companion.md)): OS-level global hotkeys (`F13` Hop, `F16`–`F18` Macros), **OwO Mux**-first focus hopping, and local user-configured script macros. All future hardware, **OwO Pad**, **Wooting UwU**, and macro configuration unifies into the shared **`owo ui hardware`** local WebView (`.owo-spec/ui-kit/` + `.owo-spec/themes/`) and **`owo_hardware_*` MCP** (`owo-hw-broker`, with `prompt-user` Micro-Approval Cards for trust-boundary actions).
 
 ## What It Does
 
@@ -67,6 +67,7 @@ Run from the repository root (or inside `host/helper-macos/`):
 ## Security & Architecture
 
 - **Zero-network core:** Makes zero outbound or inbound network calls. Communicates strictly over local `AF_UNIX` IPC (`control.sock`), Carbon `HIToolbox` hotkeys, AppleEvents, and user-configured local scripts.
+- **Unified UI & Pillar 5 MCP boundary:** `OwO Helper` stays a tiny headless `arm64` global-hotkey daemon (zero expanded SwiftUI settings windows). Ongoing OwO Terminal, OwO Pad, Wooting UwU, and macro configuration unifies in the shared **`owo ui hardware`** WebView (inside `OwO Mux` over `owo-ui://` -> `0600` `AF_UNIX` or standalone loopback browser, with static web `OwO Studio` as public demo / non-Mac recovery fallback) and **`owo_hardware_*` MCP** for 100% Agent-User Action Parity (`~/.config/owo/hardware.toml` `[helper]` migrating legacy `~/.config/owo/actions.json`).
 - **Fail-closed permissions:** `~/.config/owo/` is created `0700`, `actions.json` is written atomically at `0600`, symlinks and `..` script path traversal are rejected, and `control.sock` is verified via `lstat` as a non-symlink `0600` Unix socket owned by the current UID before connecting.
 - **Pure functional core:** `src/core.swift` has zero disk/socket/AppKit I/O and is unit-tested by `tests/tests.swift` on every PR (`macos-15` CI).
 - **Logging:** View diagnostics with:

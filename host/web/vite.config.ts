@@ -20,6 +20,14 @@ function stripCspInDevServe(): Plugin {
 export default defineConfig({
   base: "./",
   plugins: [stripCspInDevServe()],
+  server: {
+    fs: {
+      allow: [
+        path.resolve(webRootDirectory, ".."),
+        path.resolve(webRootDirectory, "../../.owo-spec"),
+      ],
+    },
+  },
   resolve: {
     alias: {
       "@owo-terminal/protocol": path.resolve(webRootDirectory, "../protocol/src/index.ts"),
