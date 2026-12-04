@@ -330,7 +330,8 @@ pub fn package_bambu_bundle(request: &BambuBundleRequest) -> FabPackResult<Bambu
         });
     }
 
-    // 1. Evaluate hardware/release-gates.toml first so `--production-release` aborts immediately.
+    // Evaluate gates before running Blender or creating output_dir so blocked production releases
+    // leave zero partial artifacts on disk.
     let gates_path = request
         .gates_path
         .clone()
@@ -343,7 +344,6 @@ pub fn package_bambu_bundle(request: &BambuBundleRequest) -> FabPackResult<Bambu
         .to_string();
     let gate_eval = evaluate_release_gates(&gates_config, request.release_mode, gates_label)?;
 
-    // 2. Enforce hard #84 Blender pre-flight gates BEFORE building plate artifacts.
     let blender_report = match &request.blender_gate {
         BambuBlenderGateSource::RunViaBridge { bridge, job_spec } => bridge.run_job(job_spec)?,
         BambuBlenderGateSource::Precomputed(report) => report.clone(),
@@ -352,7 +352,6 @@ pub fn package_bambu_bundle(request: &BambuBundleRequest) -> FabPackResult<Bambu
 
     ensure_private_dir(&request.output_dir)?;
 
-    // 3. Emit multi-part .3mf + paired multi-body .step via #83 bambu_3mf.py (or verify prebuilt).
     let plate_report = match &request.plate_source {
         BambuPlateSource::BuildViaBridge {
             bridge_config,
@@ -372,7 +371,6 @@ pub fn package_bambu_bundle(request: &BambuBundleRequest) -> FabPackResult<Bambu
         }
     };
 
-    // 4. Optional BambuStudio CLI detection & slicing with clean degradation when absent.
     let detected_slicer = match &request.slicer_discovery {
         BambuSlicerDiscovery::AutoDetect => detect_bambu_studio_cli(),
         BambuSlicerDiscovery::Explicit(path) => {
@@ -401,7 +399,6 @@ pub fn package_bambu_bundle(request: &BambuBundleRequest) -> FabPackResult<Bambu
             (false, None, None, None)
         };
 
-    // 5. Atomically write printability-report.json.
     let printability = PrintabilityReport {
         schema_version: 1,
         target: request.target_name.clone(),
@@ -426,7 +423,6 @@ pub fn package_bambu_bundle(request: &BambuBundleRequest) -> FabPackResult<Bambu
         &printability_bytes,
     )?;
 
-    // 6. Write deterministic SHA-256 release-manifest.json covering every bundle artifact.
     let (manifest_path, manifest) = write_release_manifest(
         &request.output_dir,
         BundleKind::BambuLabPrint,

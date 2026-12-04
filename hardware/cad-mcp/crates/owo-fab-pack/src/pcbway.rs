@@ -532,8 +532,6 @@ fn stage_pcb_pcba(
 
     verify_strict_cpl_parity(&pcb.bom_rows, &cam_output.cpl_rows)?;
 
-    // Verify standalone FAB-NOTES.txt written on disk matches the Black & Gold lock and carries
-    // the verbatim hold banner when prototype hold mode is active.
     let final_fab_notes_path = pcb_out_dir.join("FAB-NOTES.txt");
     let final_fab_bytes = read_non_empty_regular_file(
         &final_fab_notes_path,
@@ -688,8 +686,8 @@ pub fn package_pcbway_release(request: &PcbWayPackRequest) -> FabPackResult<PcbW
         });
     }
 
-    // 1. Evaluate hardware/release-gates.toml FIRST so `--production-release` aborts immediately
-    // before any CAM/MCAD tool runs or any output directory is created.
+    // Evaluate gates before any external tool runs or output_dir is created so blocked production
+    // releases leave zero partial directories on disk.
     let gates_path = request
         .gates_path
         .clone()
@@ -702,7 +700,6 @@ pub fn package_pcbway_release(request: &PcbWayPackRequest) -> FabPackResult<PcbW
         .to_string();
     let gate_eval = evaluate_release_gates(&gates_config, request.release_mode, gates_label)?;
 
-    // 2. Validate required inputs per scope before mutating output_dir.
     if matches!(request.scope, PcbWayScope::Full | PcbWayScope::PcbOnly) && request.pcb.is_none() {
         return Err(FabPackError::InvalidRequest {
             reason: "pcb input is required for Full and PcbOnly PCBWay packaging".to_owned(),
@@ -714,8 +711,6 @@ pub fn package_pcbway_release(request: &PcbWayPackRequest) -> FabPackResult<PcbW
         });
     }
 
-    // 3. Run PCB pre-flight checks BEFORE creating output_dir so failed ERC/DRC/lint/MPN/finish
-    // gates abort cleanly without leaving partial release directories behind.
     let ecad_preflight = if let Some(pcb) = &request.pcb
         && matches!(request.scope, PcbWayScope::Full | PcbWayScope::PcbOnly)
     {
@@ -737,8 +732,6 @@ pub fn package_pcbway_release(request: &PcbWayPackRequest) -> FabPackResult<PcbW
         stage_mcad_dirs(mcad, request.scope, &request.repo_root, &request.output_dir)?;
     }
 
-    // 4. Write deterministic SHA-256 release-manifest.json (also enforces zero top-level ZIPs and
-    // zero 0-byte files across the entire output tree).
     let (manifest_path, manifest) = write_release_manifest(
         &request.output_dir,
         BundleKind::PcbWayTurnkey,
@@ -749,7 +742,6 @@ pub fn package_pcbway_release(request: &PcbWayPackRequest) -> FabPackResult<PcbW
         true,
     )?;
 
-    // 5. Run validate_pcbway_package.py as final mandatory GREEN gate.
     let validator_script = request
         .validator_script
         .clone()

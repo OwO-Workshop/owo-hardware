@@ -363,10 +363,13 @@ fn strip_post_negated_clauses(line: &str) -> String {
                 let end_ok =
                     marker_end == lower_bytes.len() || !is_word_byte(lower_bytes[marker_end]);
                 if start_ok && end_ok {
-                    // Locate clause start (after previous delimiter `,`, `.`, `;`, `(`, `)`, `:`, `—`).
-                    let clause_start = lower[..marker_start]
-                        .rfind([',', '.', ';', '(', ')', ':'])
-                        .map_or(0, |idx| idx + 1);
+                    let punct_start = lower[..marker_start]
+                        .rfind([',', '.', ';', '(', ')', ':', '—', '–'])
+                        .map_or(0, |idx| {
+                            idx + lower[idx..].chars().next().map_or(1, char::len_utf8)
+                        });
+                    let dash_start = lower[..marker_start].rfind(" - ").map_or(0, |idx| idx + 3);
+                    let clause_start = punct_start.max(dash_start);
                     let clause_prefix = &lower[clause_start..marker_start];
                     if SUBJECT_KEYWORDS.iter().any(|kw| clause_prefix.contains(kw)) {
                         found_span = Some((clause_start, marker_end));
@@ -407,8 +410,9 @@ fn strip_leading_negated_clauses(line: &str) -> String {
                 let start = search_from + rel;
                 let end = start + marker.len();
                 let start_ok = start == 0 || !is_word_byte(lower_bytes[start - 1]);
-                let end_ok = end == lower_bytes.len() || !is_word_byte(lower_bytes[end]);
-                // Keep contractions/apostrophes intact (e.g., avoid matching `not` inside something else).
+                let end_ok = end == lower_bytes.len()
+                    || (!is_word_byte(lower_bytes[end]) && lower_bytes[end] != b'-');
+                // Keep hyphenated modifiers like `no-clean` from triggering a leading negation.
                 if start_ok && end_ok && is_word_boundary(lower_bytes, start) {
                     earliest = Some(earliest.map_or(start, |cur| cur.min(start)));
                     break;
@@ -446,7 +450,6 @@ fn contains_enig_two_microinch(line: &str) -> bool {
             continue;
         }
         let mut cursor = idx + 1;
-        // Allow optional `.0` / `.00` fractional suffix.
         if cursor < bytes.len() && bytes[cursor] == b'.' {
             let frac_start = cursor + 1;
             let mut frac_end = frac_start;
@@ -463,7 +466,6 @@ fn contains_enig_two_microinch(line: &str) -> bool {
         if cursor < bytes.len() && bytes[cursor].is_ascii_digit() {
             continue;
         }
-        // Skip optional spaces/tabs before the unit token.
         while cursor < bytes.len() && matches!(bytes[cursor], b' ' | b'\t') {
             cursor += 1;
         }

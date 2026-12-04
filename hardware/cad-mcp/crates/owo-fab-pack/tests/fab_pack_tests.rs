@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use owo_blender_bridge::{
-    BlenderJobReport, BoundingBoxMm, CollisionMatrixReport, CollisionPairReport, MeshAuditReport,
+    BlenderJobReport, CollisionMatrixReport, CollisionPairReport, MeshAuditReport,
 };
 use owo_cad_core::connectivity::ConnectivityReport;
 use owo_cad_core::linter::{LintMetrics, LintReport};
@@ -558,6 +558,9 @@ fn negation_aware_black_and_gold_finish_lock_enforces_positive_and_negated_rules
          Silkscreen: White\n\
          LEDs: Red/Green/Blue SK6812MINI-E\n\
          Compliance: RoHS / Green lead-free\n",
+        "Surface Finish: ENIG 2U\" Gold — HASL not allowed\n\
+         Solder Mask: Matte Black LPI (no-clean flux ok)\n\
+         Silkscreen: White\n",
     ];
     for notes in valid_variants {
         validate_black_and_gold_finish(notes, "FAB-NOTES.txt")?;
@@ -1109,14 +1112,6 @@ fn bambu_bundle_degrades_cleanly_without_slicer_and_executes_stub_cli_when_prese
     .ok_or("expected GateBlocked on production Bambu bundle")?;
     assert!(matches!(prod_bambu_err, FabPackError::GateBlocked { .. }));
     assert!(!prod_bambu_out.exists());
-
-    // Avoid unused warning on BoundingBoxMm import while verifying schema linkage.
-    let _bbox_check = BoundingBoxMm {
-        min_mm: [0.0, 0.0, 0.0],
-        max_mm: [1.0, 1.0, 1.0],
-        size_mm: [1.0, 1.0, 1.0],
-        center_mm: [0.5, 0.5, 0.5],
-    };
     Ok(())
 }
 
