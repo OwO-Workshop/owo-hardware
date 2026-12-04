@@ -147,37 +147,88 @@ class TestKiCad10LibraryParity(unittest.TestCase):
         self.assertEqual(missing, [], f"Missing KiCad symbols for EAGLE devicesets: {missing}")
         self.assertIn("POWER_RAIL_FLAG", kicad_syms)
 
-        # Verify 1:1 pin-name and pad-mapped pin-count parity for every EAGLE deviceset
-        eagle_sym_pin_names = {
-            s.attrib["name"]: {p.attrib["name"] for p in s.findall("pin")}
-            for s in self.lbr_root.findall(".//symbols/symbol")
-        }
+        # Verify 1:1 pin-number and pad-mapped pin-count parity for every EAGLE deviceset
+        # (KiCad 10 symbols use concise datasheet pin names per #99 / AGENTS.md Rule 5).
         for ds in self.lbr_root.findall(".//devicesets/deviceset"):
             ds_name = ds.attrib["name"]
             gate = ds.find(".//gate")
             self.assertIsNotNone(gate, f"{ds_name} missing gate")
-            expected_names = eagle_sym_pin_names[gate.attrib["symbol"]]
             self.assertIn(ds_name, sym_blocks, f"Symbol block not found for {ds_name}")
             blk = sym_blocks[ds_name]
-            actual_names = set(re.findall(r'\(pin\s+\S+\s+\S+.*?\(name\s+"([^"]+)"', blk, re.S))
-            self.assertEqual(
-                actual_names,
-                expected_names,
-                f"Pin name set mismatch on {ds_name}",
-            )
-            # In KiCad, multi-pad EAGLE connects (e.g. ESP32 9x EPAD_1..EPAD_9) expand to stacked pins
             connects = ds.findall(".//device/connects/connect")
-            expected_total = (
-                sum(len(c.attrib["pad"].split()) for c in connects)
-                if connects
-                else len(expected_names)
+            expected_pads = sorted(
+                pad_tok
+                for c in connects
+                for pad_tok in c.attrib["pad"].split()
             )
-            actual_total = len(re.findall(r"\(pin\s+\S+\s+\S+", blk))
-            self.assertEqual(
-                actual_total,
-                expected_total,
-                f"Pad-mapped pin count mismatch on {ds_name}: KiCad={actual_total} vs EAGLE={expected_total}",
+            actual_pin_nums = sorted(
+                re.findall(r'\(pin\s+\S+\s+\S+.*?\(number\s+"([^"]+)"', blk, re.S)
             )
+            if expected_pads:
+                self.assertEqual(
+                    actual_pin_nums,
+                    expected_pads,
+                    f"Pin number set mismatch on {ds_name}",
+                )
+            else:
+                expected_sym_pins = len(
+                    self.lbr_root.findall(f".//symbols/symbol[@name='{gate.attrib['symbol']}']/pin")
+                )
+                self.assertEqual(
+                    len(actual_pin_nums),
+                    expected_sym_pins,
+                    f"Pin count mismatch on non-packaged symbol {ds_name}",
+                )
+
+    def test_04_symbol_library_readability_margins_and_label_placement(self) -> None:
+        """Verify every IC/connector symbol has >=12 mm center text clearance and outside Ref/Value."""
+        sym_blocks = _extract_symbol_blocks(self.sym_text)
+        for name, blk in sorted(sym_blocks.items()):
+            if name.startswith(("SUPPLY_", "POWER_RAIL_FLAG", "RESISTOR_", "CAPACITOR_", "TDK_SPM", "MOUNTING_", "OPTICAL_", "BENCH_", "ONSEMI_", "KAILH_")):
+                continue
+            rects = re.findall(
+                r"\(rectangle\s+\(start\s+([^ ]+)\s+([^)]+)\)\s+\(end\s+([^ ]+)\s+([^)]+)\)",
+                blk,
+                re.S,
+            )
+            if not rects:
+                xs = [float(x) for x in re.findall(r"\(xy\s+([^ ]+)\s+[^)]+\)", blk)]
+                ys = [float(y) for y in re.findall(r"\(xy\s+[^ ]+\s+([^)]+)\)", blk)]
+                self.assertTrue(xs and ys, f"{name} missing body geometry")
+                x_min, x_max, y_min, y_max = min(xs), max(xs), min(ys), max(ys)
+            else:
+                x1, y1, x2, y2 = (float(v) for v in rects[0])
+                x_min, x_max = min(x1, x2), max(x1, x2)
+                y_min, y_max = min(y1, y2), max(y1, y2)
+
+            pins = re.findall(
+                r'\(pin\s+\S+\s+\S+\s+\(at\s+([^ ]+)\s+([^ ]+)\s+([^)]+)\).*?\(name\s+"([^"]+)"\s+\(effects\s+\(font\s+\(size\s+([^ ]+)',
+                blk,
+                re.S,
+            )
+            left_w = 0.0
+            right_w = 0.0
+            for px_s, _py_s, ang_s, pname, fsize_s in pins:
+                px, ang, fsize = float(px_s), float(ang_s), float(fsize_s)
+                est_w = len(pname) * fsize * 0.85
+                if abs(ang) < 1.0 and px < 0:
+                    left_w = max(left_w, est_w)
+                elif abs(ang - 180.0) < 1.0 and px > 0:
+                    right_w = max(right_w, est_w)
+            if left_w > 0 and right_w > 0:
+                clear_gap = (x_max - x_min) - 2.032 - left_w - right_w
+                self.assertGreaterEqual(
+                    clear_gap,
+                    12.0,
+                    f"Symbol {name} center gap {clear_gap:.2f} mm < 12.0 mm (box={x_max - x_min:.2f}, L={left_w:.2f}, R={right_w:.2f})",
+                )
+
+            ref_m = re.search(r'\(property\s+"Reference"\s+"[^"]*"\s+\(at\s+([^ ]+)\s+([^ ]+)\s+', blk)
+            val_m = re.search(r'\(property\s+"Value"\s+"[^"]*"\s+\(at\s+([^ ]+)\s+([^ ]+)\s+', blk)
+            self.assertIsNotNone(ref_m, f"{name} missing Reference property")
+            self.assertIsNotNone(val_m, f"{name} missing Value property")
+            self.assertGreater(float(ref_m.group(2)), y_max, f"{name} Reference not above symbol box")
+            self.assertLess(float(val_m.group(2)), y_min, f"{name} Value not below symbol box")
 
     def test_02_footprint_library_covers_all_eagle_packages_and_3d_models(self) -> None:
         eagle_pkgs = {p.attrib["name"]: p for p in self.lbr_root.findall(".//packages/package")}
@@ -484,6 +535,105 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                 data = json.loads(out_json.read_text(encoding="utf-8"))
                 self.assertEqual(len(data.get("violations", [])), 0, f"DRC errors on {name}")
                 self.assertEqual(len(data.get("unconnected_items", [])), 0, f"Unconnected items on {name}")
+
+    def test_08_all_six_schematics_readable_values_labels_and_zones(self) -> None:
+        """Regression guard (#99): clean passive values, proper label angles, zero zone collisions."""
+        sch_files = [
+            TERMINAL_DIR / "OwO-Terminal-S1-Audio-V3.kicad_sch",
+            TERMINAL_DIR / "OwO-Terminal-S1-Audio-V3-Sheet2-MCU.kicad_sch",
+            TERMINAL_DIR / "OwO-Terminal-S1-Audio-V3-Sheet3-Display.kicad_sch",
+            TERMINAL_DIR / "OwO-Terminal-S1-Audio-V3-Sheet4-Audio-RGB.kicad_sch",
+            PAD_DIR / "OwO-Pad-2x1.kicad_sch",
+            PAD_DIR / "OwO-Pad-2x1-Sheet2-MCU-Keys-RGB.kicad_sch",
+        ]
+        paper_dims = {"A3": (420.0, 297.0), "A2": (594.0, 420.0)}
+        for sch_path in sch_files:
+            with self.subTest(sheet=sch_path.name):
+                txt = sch_path.read_text(encoding="utf-8")
+                paper_m = re.search(r'\(paper\s+"(A[23])"\)', txt)
+                self.assertIsNotNone(paper_m, f"{sch_path.name} missing paper size")
+                pw, ph = paper_dims[paper_m.group(1)]
+
+                # 1. Zero verbose symbol-name Values on passives (must be engineering values like 10k, 100nF)
+                bad_vals = re.findall(
+                    r'\(property\s+"Value"\s+"((?:RESISTOR|CAPACITOR|TDK_SPM4020T)[^"]*)"',
+                    txt,
+                )
+                self.assertEqual(bad_vals, [], f"{sch_path.name} has verbose passive Values: {bad_vals[:5]}")
+
+                # 2. Horizontal wire stubs ending on a global_label must point AWAY from the stub
+                wires = [
+                    (float(x1), float(y1), float(x2), float(y2))
+                    for x1, y1, x2, y2 in re.findall(
+                        r"\(wire\s+\(pts\s+\(xy\s+([^ ]+)\s+([^)]+)\)\s+\(xy\s+([^ ]+)\s+([^)]+)\)\)",
+                        txt,
+                        re.S,
+                    )
+                ]
+                for lname, lx_s, ly_s, lang_s in re.findall(
+                    r'\(global_label\s+"([^"]+)"\s+\(shape\s+\S+\)\s+\(at\s+([^ ]+)\s+([^ ]+)\s+([^)]+)\)',
+                    txt,
+                    re.S,
+                ):
+                    lx, ly, lang = float(lx_s), float(ly_s), float(lang_s)
+                    for x1, y1, x2, y2 in wires:
+                        if abs(y1 - y2) < 0.05 and abs(y1 - ly) < 0.05:
+                            if abs(x2 - lx) < 0.05 and x2 < x1 - 0.5:
+                                self.assertEqual(
+                                    lang,
+                                    180.0,
+                                    f"{sch_path.name}: left-side global_label '{lname}' at ({lx},{ly}) must have angle=180",
+                                )
+                            elif abs(x1 - lx) < 0.05 and x1 < x2 - 0.5:
+                                self.assertEqual(
+                                    lang,
+                                    180.0,
+                                    f"{sch_path.name}: left-side global_label '{lname}' at ({lx},{ly}) must have angle=180",
+                                )
+                            elif abs(x2 - lx) < 0.05 and x2 > x1 + 0.5:
+                                self.assertEqual(
+                                    lang,
+                                    0.0,
+                                    f"{sch_path.name}: right-side global_label '{lname}' at ({lx},{ly}) must have angle=0",
+                                )
+
+                # 3. No mechanical/fiducial symbol collides with hierarchical (sheet ...) boxes
+                sheet_boxes = [
+                    (float(sx), float(sy), float(sx) + float(sw), float(sy) + float(sh))
+                    for sx, sy, sw, sh in re.findall(
+                        r"^\t\(sheet\s+\(at\s+([^ ]+)\s+([^)]+)\)\s+\(size\s+([^ ]+)\s+([^)]+)\)",
+                        txt,
+                        re.M | re.S,
+                    )
+                ]
+                for lib_id, mx_s, my_s in re.findall(
+                    r'^\t\(symbol\s+\(lib_id\s+"OwO-Custom-Parts:((?:MOUNTING_HOLE|OPTICAL_FIDUCIAL|POWER_RAIL_FLAG)[^"]*)"\)\s+\(at\s+([^ ]+)\s+([^ ]+)\s+',
+                    txt,
+                    re.M | re.S,
+                ):
+                    mx, my = float(mx_s), float(my_s)
+                    if lib_id == "POWER_RAIL_FLAG":
+                        # Title block occupies bottom-right ~115 x 42 mm corner
+                        in_title = (mx > pw - 125.0) and (my > ph - 52.0)
+                        self.assertFalse(
+                            in_title,
+                            f"{sch_path.name}: POWER_RAIL_FLAG at ({mx},{my}) overlaps title block",
+                        )
+                    else:
+                        for bx1, by1, bx2, by2 in sheet_boxes:
+                            overlaps = (bx1 - 6.0 <= mx <= bx2 + 6.0) and (by1 - 6.0 <= my <= by2 + 6.0)
+                            self.assertFalse(
+                                overlaps,
+                                f"{sch_path.name}: {lib_id} at ({mx},{my}) collides with sheet box {(bx1, by1, bx2, by2)}",
+                            )
+
+                # 4. At least 2 labeled functional block frames per sheet
+                dashed_boxes = re.findall(r"\(rectangle\s+\(start\s+[^)]+\)\s+\(end\s+[^)]+\)", txt, re.S)
+                self.assertGreaterEqual(
+                    len(dashed_boxes),
+                    2,
+                    f"{sch_path.name} missing titled functional block rectangles",
+                )
 
 
 if __name__ == "__main__":
