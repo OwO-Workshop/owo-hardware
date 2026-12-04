@@ -3,7 +3,7 @@
 	(generator "pcbnew")
 	(generator_version "10.0")
 	(layer "F.Cu")
-	(descr "Standard 6-pin SOT-23 (TI DBV/DDC, ST SOT23-6L), 0.95 mm pitch, 2.30 mm row center-to-center.")
+	(descr "Standard 6-pin SOT-23 (TI DBV0006A/DDC0006A, ST SOT23-6L), 0.95 mm pitch, 2.60 mm row center-to-center (±1.30 mm, matching SOT23_5).")
 	(property "Reference" "REF**"
 		(at 0 -2.25 0)
 		(layer "F.SilkS")
@@ -52,8 +52,8 @@
 	)
 	(duplicate_pad_numbers_are_jumpers no)
 	(fp_circle
-		(center -2 -1.65)
-		(end -1.85 -1.65)
+		(center -2.15 -1.65)
+		(end -2 -1.65)
 		(stroke
 			(width 0.15)
 			(type solid)
@@ -63,8 +63,8 @@
 		(uuid "f5b54ab0-2088-408b-884c-6fb6117deb4d")
 	)
 	(fp_line
-		(start -1.95 -1.7)
-		(end -1.95 1.7)
+		(start -2.1 -1.7)
+		(end -2.1 1.7)
 		(stroke
 			(width 0.08)
 			(type solid)
@@ -73,8 +73,8 @@
 		(uuid "798f77b2-234c-445e-af4a-184677ee61d4")
 	)
 	(fp_line
-		(start -1.95 1.7)
-		(end 1.95 1.7)
+		(start -2.1 1.7)
+		(end 2.1 1.7)
 		(stroke
 			(width 0.08)
 			(type solid)
@@ -83,8 +83,8 @@
 		(uuid "5c64debd-5da1-4842-b61d-4ea02c078f83")
 	)
 	(fp_line
-		(start 1.95 -1.7)
-		(end -1.95 -1.7)
+		(start 2.1 -1.7)
+		(end -2.1 -1.7)
 		(stroke
 			(width 0.08)
 			(type solid)
@@ -93,8 +93,8 @@
 		(uuid "f9099536-b2c9-4f29-882e-57330acce4f4")
 	)
 	(fp_line
-		(start 1.95 1.7)
-		(end 1.95 -1.7)
+		(start 2.1 1.7)
+		(end 2.1 -1.7)
 		(stroke
 			(width 0.08)
 			(type solid)
@@ -143,7 +143,7 @@
 		(uuid "cc5c14cc-f816-4d54-82ca-987b2350b40a")
 	)
 	(pad "1" smd roundrect
-		(at -1.15 -0.95)
+		(at -1.3 -0.95)
 		(size 1.1 0.58)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.075)
@@ -153,7 +153,7 @@
 		(uuid "a1681100-9a07-4966-9231-2bb4286f2e64")
 	)
 	(pad "2" smd roundrect
-		(at -1.15 0)
+		(at -1.3 0)
 		(size 1.1 0.58)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.075)
@@ -163,7 +163,7 @@
 		(uuid "04aeca40-2e5f-4223-a958-8bb3fb6920bb")
 	)
 	(pad "3" smd roundrect
-		(at -1.15 0.95)
+		(at -1.3 0.95)
 		(size 1.1 0.58)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.075)
@@ -173,7 +173,7 @@
 		(uuid "211af30f-9a27-483c-b667-d31f6e1d6791")
 	)
 	(pad "4" smd roundrect
-		(at 1.15 0.95)
+		(at 1.3 0.95)
 		(size 1.1 0.58)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.075)
@@ -183,7 +183,7 @@
 		(uuid "e0f86347-8bed-45dc-a6b3-278d0491a5f6")
 	)
 	(pad "5" smd roundrect
-		(at 1.15 0)
+		(at 1.3 0)
 		(size 1.1 0.58)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.075)
@@ -193,7 +193,7 @@
 		(uuid "a42f1321-db2c-4fba-9a0e-c85e6a8e1a27")
 	)
 	(pad "6" smd roundrect
-		(at 1.15 -0.95)
+		(at 1.3 -0.95)
 		(size 1.1 0.58)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.075)
