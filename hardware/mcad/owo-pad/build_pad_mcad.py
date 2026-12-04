@@ -26,10 +26,39 @@ import hashlib
 import html
 import json
 import math
+import os
 import pathlib
 import re
+import sys
 from typing import Any
 import xml.etree.ElementTree as ET
+
+
+def _ensure_macos_cairo_library_path() -> None:
+    """Expose Homebrew's libcairo.2.dylib to uv-managed CPython on Apple Silicon macOS."""
+    if sys.platform != "darwin":
+        return
+    homebrew_lib = pathlib.Path("/opt/homebrew/lib")
+    if not homebrew_lib.is_dir():
+        return
+    existing = os.environ.get("DYLD_FALLBACK_LIBRARY_PATH", "")
+    parts = [part for part in existing.split(":") if part]
+    if str(homebrew_lib) not in parts:
+        os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = ":".join([*parts, str(homebrew_lib)])
+
+
+def _import_cairosvg() -> Any:
+    """Ensure macOS Homebrew Cairo discovery before lazily importing cairosvg."""
+    _ensure_macos_cairo_library_path()
+    try:
+        import cairosvg  # type: ignore[import-not-found]
+    except (ImportError, OSError) as exc:
+        raise RuntimeError(
+            "Failed to load cairosvg / native Cairo library required for 2D CNC PDF/PNG export. "
+            "On macOS arm64, ensure Homebrew cairo is installed and set "
+            "DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib."
+        ) from exc
+    return cairosvg
 
 
 #: Directory containing this MCAD generator and exported artifacts.
@@ -2268,7 +2297,7 @@ def export_part_drawing_pdf(
     pdf_path: pathlib.Path,
 ) -> pathlib.Path:
     """Generate a 4-view A4-landscape 2D CNC engineering drawing PDF via build123d + cairosvg."""
-    import cairosvg  # type: ignore[import-not-found]
+    cairosvg = _import_cairosvg()
 
     bbox = solid.bounding_box()
     dx = bbox.max.X - bbox.min.X
@@ -2333,7 +2362,7 @@ def _export_preview_png(
     png_path: pathlib.Path,
 ) -> pathlib.Path:
     """Render a crisp 1280x960 vector-projected preview PNG from a build123d B-Rep shape."""
-    import cairosvg  # type: ignore[import-not-found]
+    cairosvg = _import_cairosvg()
 
     view_svg = _render_view_group(
         shape,
@@ -2494,7 +2523,7 @@ def build_and_export_pad_cad(
     return signoff
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> int:
     """CLI entry point: run full build123d B-Rep + PDF build (or offline fab pack if --offline)."""
     import argparse
 
@@ -2504,15 +2533,23 @@ def main() -> None:
         action="store_true",
         help="Validate datums, ECAD clearances & DFM and regenerate fab notes/manifest without build123d.",
     )
-    args = parser.parse_args()
+    parser.add_argument(
+        "--output-dir",
+        type=pathlib.Path,
+        default=MCAD_DIR,
+        help="Target output directory (default: hardware/mcad/owo-pad).",
+    )
+    args = parser.parse_args(argv)
+    output_dir = args.output_dir.resolve()
     if args.offline:
-        outputs = generate_manufacturing_pack(out_dir=MCAD_DIR, spec=LOCKED_PAD_MCAD_SPEC)
+        outputs = generate_manufacturing_pack(out_dir=output_dir, spec=LOCKED_PAD_MCAD_SPEC)
         for label, path in outputs.items():
             print(f"Generated {label}: {path}")
-        return
-    signoff = build_and_export_pad_cad(export_dir=MCAD_DIR, spec=LOCKED_PAD_MCAD_SPEC)
+        return 0
+    signoff = build_and_export_pad_cad(export_dir=output_dir, spec=LOCKED_PAD_MCAD_SPEC)
     print(json.dumps(signoff, indent=2))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
