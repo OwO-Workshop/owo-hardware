@@ -382,7 +382,7 @@ def check_pcb_pcba(pcb_dir: Path, errors: list[str], warnings: list[str]) -> Non
 
                         mount_type = cell(col_map["type"]).lower()
                         bom_all_designators.update(desigs)
-                        if not is_dnp and mount_type not in {"tht", "mechanical", "fiducial"}:
+                        if not is_dnp and mount_type not in {"tht", "dnp", "mechanical", "fiducial"}:
                             bom_smt_designators.update(desigs)
 
     cpl_designators: set[str] = set()
@@ -425,13 +425,15 @@ def check_pcb_pcba(pcb_dir: Path, errors: list[str], warnings: list[str]) -> Non
                         if layer not in {"top", "bottom"}:
                             errors.append(f"{cpl_path.name} row {row_num}: Layer '{cell(col_map['layer'])}' must be Top or Bottom")
 
-    if bom_smt_designators and cpl_designators:
+    if (bom_smt_designators or bom_all_designators) and cpl_designators:
         missing_in_cpl = sorted(bom_smt_designators - cpl_designators)
-        extra_in_cpl = sorted(cpl_designators - bom_all_designators)
+        extra_in_cpl = sorted(cpl_designators - bom_smt_designators)
         if missing_in_cpl:
-            errors.append(f"BOM/CPL mismatch: SMT designators missing from CPL: {missing_in_cpl}")
+            errors.append(f"BOM/CPL mismatch: SMT/Hybrid designators missing from CPL: {missing_in_cpl}")
         if extra_in_cpl:
-            errors.append(f"BOM/CPL mismatch: CPL designators missing from BOM: {extra_in_cpl}")
+            errors.append(
+                f"BOM/CPL mismatch: CPL contains DNP/THT/non-SMT or unknown designators: {extra_in_cpl}"
+            )
 
 
 def check_cnc_dir(folder: Path, errors: list[str]) -> None:

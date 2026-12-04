@@ -1,0 +1,31 @@
+# Declarative Hardware Release Gates for OwO Terminal S1-Audio (V3) & OwO Pad (ADR-0011 / ADR-0012 / ADR-0015)
+#
+# While any gate with `blocks_production_release = true` has `status = "open"`:
+# - `owo-fab-pack --production-release` aborts immediately with `FabPackError::GateBlocked`.
+# - Prototype / preliminary spins stamp `hold_banner` verbatim into `FAB-NOTES.txt`
+#   (both standalone and inside the flat Gerber ZIP) and record this gate snapshot in
+#   `release-manifest.json`.
+
+schema_version = 1
+
+[[gates]]
+id = "gate-1-caliper-freeze"
+issue = 22
+title = "Gate 1 physical bench sample kit & caliper/FPC/speaker/magnet audit"
+status = "open"
+blocks_production_release = true
+hold_banner = """================================================================================
+GATE 1 (#22) PRELIMINARY PROTOTYPE HOLD — DO NOT RELEASE FOR PRODUCTION RUNS
+================================================================================
+Blocked by GitHub Issue #22 (physical bench sample kit caliper freeze):
+  1. AMOLED Glass & COF Chin: Confirm bare 2.41" RM690B0 AMOLED glass W x H x T
+     and COF chin asymmetry with digital calipers before freezing bezel pockets.
+  2. Rear-Firing Audio: Confirm Same Sky CES-693118-34L200 outer dimensions and
+     1.0 mm Poron/EPDM perimeter gasket compression fit.
+  3. 0.30 mm FPC Pin-1: Physically dry-fit bare AMOLED FPC into Hirose
+     FH35C-45S-0.3SHW(50) in 35.0 deg fold orientation and lock Pin-1 orientation.
+  4. Magnetic Dock & Pogo: Confirm metric Ø8.0 x 3.0 mm N52 magnet pull through
+     0.50 mm Al + 1.00 mm 1018 steel keeper and Mill-Max Z_pogo = 10.17 mm.
+Authorized for Gate 1 bench fit / EVT prototype spins ONLY.
+================================================================================
+"""

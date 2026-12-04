@@ -442,6 +442,122 @@ class TestCsvEncodingHardening(unittest.TestCase):
             csv.field_size_limit(previous_limit)
 
 
+class TestStrictCplParity(unittest.TestCase):
+    """Verify exact 1:1 cpl_designators == bom_smt_hybrid_designators parity (#85)."""
+
+    def test_exact_smt_and_hybrid_parity_with_excluded_bom_types_passes(self) -> None:
+        bom = (
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n"
+            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,\n"
+            "2,J1,1,GCT,USB4105-GF-A,USB-C Receptacle,USB-C-16P,Hybrid,Paste-in-hole\n"
+            "3,J3,1,Mill-Max,829-22-005-20-001101,5-Pin Pogo Header,Pogo-5P,THT,\n"
+            "4,TP1,1,PCB Feature,DNP_PAD,Recovery Pad,PAD-1P6,SMT,DNP\n"
+            "5,TP2,1,PCB Feature,DNP_PAD2,Extra Test Pad,PAD-1P6,DNP,\n"
+            "6,H1,1,PCB Feature,NPTH_M25,Mounting Hole,NPTH-2P7,Mechanical,\n"
+            "7,FID1,1,PCB Feature,FID_1MM,Optical Fiducial,FID-1MM,Fiducial,\n"
+        )
+        cpl = (
+            "Designator,Mid X,Mid Y,Layer,Rotation\n"
+            "U1,15.0,20.0,Top,0\n"
+            "J1,21.0,48.0,Top,180\n"
+        )
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-strict-cpl-") as tmp:
+            package_root = _write_minimal_pcb_package(Path(tmp), bom_content=bom, cpl_content=cpl)
+            errors: list[str] = []
+            warnings: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+            self.assertEqual(errors, [])
+            self.assertEqual(warnings, [])
+
+    def test_dnp_designator_in_cpl_rejected_red(self) -> None:
+        bom = (
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n"
+            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,\n"
+            "2,TP1,1,PCB Feature,DNP_PAD,Recovery Pad,PAD-1P6,SMT,DNP\n"
+            "3,TP2,1,PCB Feature,DNP_PAD2,Recovery Pad 2,PAD-1P6,DNP,\n"
+        )
+        for bad_desig in ("TP1", "TP2"):
+            with self.subTest(bad_desig=bad_desig):
+                cpl = (
+                    "Designator,Mid X,Mid Y,Layer,Rotation\n"
+                    "U1,15.0,20.0,Top,0\n"
+                    f"{bad_desig},5.0,5.0,Bottom,0\n"
+                )
+                with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-strict-cpl-") as tmp:
+                    package_root = _write_minimal_pcb_package(Path(tmp), bom_content=bom, cpl_content=cpl)
+                    errors: list[str] = []
+                    warnings: list[str] = []
+                    validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+                    self.assertTrue(
+                        any("BOM/CPL mismatch" in err and bad_desig in err for err in errors),
+                        errors,
+                    )
+
+    def test_tht_designator_in_cpl_rejected_red(self) -> None:
+        bom = (
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n"
+            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,\n"
+            "2,J2,1,Mill-Max,399-10-105-10-008000,5-Pin Pogo Target,Pogo-5P,THT,\n"
+        )
+        cpl = (
+            "Designator,Mid X,Mid Y,Layer,Rotation\n"
+            "U1,15.0,20.0,Top,0\n"
+            "J2,36.0,30.8,Top,0\n"
+        )
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-strict-cpl-") as tmp:
+            package_root = _write_minimal_pcb_package(Path(tmp), bom_content=bom, cpl_content=cpl)
+            errors: list[str] = []
+            warnings: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+            self.assertTrue(
+                any("BOM/CPL mismatch" in err and "J2" in err for err in errors),
+                errors,
+            )
+
+    def test_mechanical_and_fiducial_designators_in_cpl_rejected_red(self) -> None:
+        bom = (
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n"
+            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,\n"
+            "2,H1,1,PCB Feature,NPTH_M25,Mounting Hole,NPTH-2P7,Mechanical,\n"
+            "3,FID1,1,PCB Feature,FID_1MM,Optical Fiducial,FID-1MM,Fiducial,\n"
+        )
+        cpl = (
+            "Designator,Mid X,Mid Y,Layer,Rotation\n"
+            "U1,15.0,20.0,Top,0\n"
+            "H1,4.0,4.0,Top,0\n"
+            "FID1,6.0,6.0,Top,0\n"
+        )
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-strict-cpl-") as tmp:
+            package_root = _write_minimal_pcb_package(Path(tmp), bom_content=bom, cpl_content=cpl)
+            errors: list[str] = []
+            warnings: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+            self.assertTrue(
+                any("BOM/CPL mismatch" in err and "H1" in err and "FID1" in err for err in errors),
+                errors,
+            )
+
+    def test_missing_hybrid_designator_in_cpl_rejected_red(self) -> None:
+        bom = (
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n"
+            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,\n"
+            "2,J1,1,GCT,USB4105-GF-A,USB-C Receptacle,USB-C-16P,Hybrid,\n"
+        )
+        cpl = (
+            "Designator,Mid X,Mid Y,Layer,Rotation\n"
+            "U1,15.0,20.0,Top,0\n"
+        )
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-strict-cpl-") as tmp:
+            package_root = _write_minimal_pcb_package(Path(tmp), bom_content=bom, cpl_content=cpl)
+            errors: list[str] = []
+            warnings: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+            self.assertTrue(
+                any("BOM/CPL mismatch" in err and "J1" in err for err in errors),
+                errors,
+            )
+
+
 class TestTmpRootHelper(unittest.TestCase):
     def test_tmp_root_env_precedence_whitespace_and_mkdir(self) -> None:
         base_dir = _test_tmp_root()
