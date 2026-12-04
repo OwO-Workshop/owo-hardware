@@ -32,21 +32,21 @@ if str(MCAD_DIR) not in sys.path:
 import build_terminal_mcad  # noqa: E402
 import terminal_mcad_spec as spec  # noqa: E402
 
-# Frozen Rev A STEP baseline measurements (captured via build123d.import_step from #8 baselines).
+# Locked Rev A + #108 STEP baselines (captured via build123d after #108 magnet X-dogbone & chunky USB-C arch fixes).
 REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
     "OWO-V3-SHL-001": {
         "bbox_min_mm": (-39.0, 0.0, 6.7),
         "bbox_max_mm": (39.0, 67.0, 50.0),
         "size_mm": (78.0, 67.0, 43.3),
-        "volume_cm3": 30.642157,
-        "mass_g": 82.73,
+        "volume_cm3": 30.517,
+        "mass_g": 82.39,
     },
     "OWO-V3-BAS-001": {
         "bbox_min_mm": (-39.0, 0.0, 1.0),
         "bbox_max_mm": (39.0, 67.0, 14.0),
         "size_mm": (78.0, 67.0, 13.0),
-        "volume_cm3": 19.317527,
-        "mass_g": 164.01,
+        "volume_cm3": 19.113,
+        "mass_g": 162.27,
     },
     "OWO-V3-DIF-001": {
         "bbox_min_mm": (-38.4, 0.6, 4.5),
@@ -66,8 +66,8 @@ REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
         "bbox_min_mm": (-27.0, 0.0, 6.7),
         "bbox_max_mm": (27.0, 22.0, 28.7),
         "size_mm": (54.0, 22.0, 22.0),
-        "volume_cm3": 13.668808,
-        "mass_g": round(13.668808 * spec.MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"], 2),
+        "volume_cm3": 13.586,
+        "mass_g": round(13.586 * spec.MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"], 2),
     },
 }
 
@@ -447,6 +447,56 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
         ]
         with self.assertRaisesRegex(RuntimeError, "collision"):
             build_terminal_mcad.check_brep_interferences(overlapping_parts, "Synthetic_Overlap")
+
+    def test_blind_magnet_dogbone_zero_clash_and_usbc_cable_clearances(self) -> None:
+        from build123d import Box, BuildSketch, Locations, Plane, Pos, RectangleRounded, SlotOverall, extrude
+
+        shell = self._parts["OWO-V3-SHL-001"]["shape"]
+        base = self._parts["OWO-V3-BAS-001"]["shape"]
+        diffuser = self._parts["OWO-V3-DIF-001"]["shape"]
+        coupon = self._parts["OWO-V3-COUPON-001"]["shape"]
+
+        # Verify 0.0000 mm^3 clash for flush & DP420 Ø8x3 N52 magnets + full vertical -Z insertion sweep.
+        build_terminal_mcad.check_magnet_seating_and_sweep(shell, "OWO-V3-SHL-001")
+        build_terminal_mcad.check_magnet_seating_and_sweep(coupon, "OWO-V3-COUPON-001")
+
+        # Verify 0.50 mm solid 6061-T6 front skin behind Y=1.00 recess floor is 100% intact across magnet face.
+        for side_sign in (-1.0, +1.0):
+            skin_probe = Pos(side_sign * spec.MAGNET_X_OFFSET_MM, 1.25, spec.MAGNET_Z_CENTER_MM) * Box(
+                spec.MAGNET_DIAMETER_MM, 0.48, 2.00
+            )
+            skin_vol = build_terminal_mcad._intersection_volume_mm3(shell, skin_probe)
+            self.assertAlmostEqual(skin_vol, spec.MAGNET_DIAMETER_MM * 0.48 * 2.00, delta=0.05)
+
+        # Verify BOTH USB-IF R2.3 max (12.35x6.50) and chunky braided (13.00x7.50) plugs clear J1 & J2.
+        y_mouth = spec.PCB_WORLD_Y_MAX_MM
+        y_overmold_front = y_mouth + 1.85
+        for port_x in spec.REAR_USBC_X_OFFSETS_MM:
+            for overmold_w, overmold_h, overmold_len, overmold_r in (
+                (12.35, 6.50, 18.0, 2.0),
+                (13.00, 7.50, 22.0, 2.5),
+            ):
+                xz_tip = Plane(origin=(0.0, y_overmold_front - 6.65, 0.0), x_dir=(1, 0, 0), z_dir=(0, -1, 0))
+                with BuildSketch(xz_tip) as sk_t:
+                    with Locations((port_x, 10.486)):
+                        SlotOverall(8.25, 2.40)
+                tongue = extrude(sk_t.sketch, amount=-6.65)
+                xz_om = Plane(origin=(0.0, y_overmold_front, 0.0), x_dir=(1, 0, 0), z_dir=(0, -1, 0))
+                with BuildSketch(xz_om) as sk_o:
+                    with Locations((port_x, 10.486)):
+                        RectangleRounded(overmold_w, overmold_h, overmold_r)
+                cable = (tongue + extrude(sk_o.sketch, amount=-overmold_len)).clean()
+                for target_name, target_shape in (
+                    ("OWO-V3-SHL-001", shell),
+                    ("OWO-V3-BAS-001", base),
+                    ("OWO-V3-DIF-001", diffuser),
+                ):
+                    vol = build_terminal_mcad._intersection_volume_mm3(cable, target_shape)
+                    self.assertLessEqual(
+                        vol,
+                        1e-4,
+                        msg=f"Terminal USB-C clash at X={port_x} ({overmold_w}x{overmold_h}) vs {target_name}: {vol:.4f} mm^3",
+                    )
 
     def test_step_validation_fails_fast_on_empty_or_wrong_solid_count(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

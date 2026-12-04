@@ -27,6 +27,7 @@ REPO_ROOT = HARDWARE_DIR.parent
 RENDERS_DIR = ASSEMBLY_DIR / "renders"
 
 STEP_PATH = ASSEMBLY_DIR / "OwO-Docked-System-Assembly.step"
+CABLES_STEP_PATH = ASSEMBLY_DIR / "OwO-USBC-Cable-Clearance-Models.step"
 GLB_PATH = ASSEMBLY_DIR / "OwO-Docked-System-Assembly.glb"
 SIGNOFF_PATH = ASSEMBLY_DIR / "assembly-signoff.json"
 REPORT_PATH = ASSEMBLY_DIR / "assembly-verification-report.md"
@@ -36,7 +37,7 @@ GLB_MAGIC = b"glTF"
 MAX_GLB_BYTES = 4 * 1024 * 1024
 AUTODESK_URN_PREFIX = "urn:" + "adsk"
 EXPECTED_RENDER_DIMENSIONS = (1920, 1080)
-EXPECTED_COMPONENT_COUNT = 24
+EXPECTED_COMPONENT_COUNT = 26
 
 EXPECTED_RENDERS = (
     "01-docked-hero-front34.png",
@@ -44,6 +45,9 @@ EXPECTED_RENDERS = (
     "03-docked-xray-cutaway.png",
     "04-docked-exploded-blowout.png",
     "05-docked-side-profile-datum.png",
+    "06-usbc-cables-rear-clearance.png",
+    "07-pad-usbc-cable-clearance.png",
+    "08-pogo-and-magnet-dock-cutaway.png",
 )
 
 EXPECTED_EXPORT_COMPONENTS = (
@@ -71,7 +75,11 @@ EXPECTED_EXPORT_COMPONENTS = (
     "OwO_Pad_Dock_Magnet_Right_N52",
     "OwO_Pad_Cherry_MX2A_Switches",
     "OwO_Pad_XDA_PBT_Keycaps",
+    "USBC_Cable_Terminal_Host_J1",
+    "USBC_Cable_Terminal_Hub1_J2",
 )
+
+STANDALONE_EXPORT_COMPONENTS = ("USBC_Cable_Pad_Standalone_J1",)
 
 FORBIDDEN_AUTODESK_EXTENSIONS = (".f3d", ".fprj", ".fsch", ".fbrd", ".flbr", ".dru")
 
@@ -132,10 +140,39 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         self.assertGreaterEqual(datums["pad_keycap_top_z_mm"], 28.6)
         self.assertLessEqual(datums["pad_keycap_top_z_mm"], 29.0)
         self.assertEqual(data["component_count"], EXPECTED_COMPONENT_COUNT)
-        self.assertEqual(len(data["gate1_dfm_findings"]), 4)
+        self.assertEqual(len(data["gate1_dfm_findings"]), 0, "All 4 blind magnet fillet pinches must be 0.0000 mm^3")
+        self.assertEqual(len(data["intentional_compliant_contacts"]), 3)
         # Switches must be 3 manifold solids (not 6 disconnected solids).
         switches_meta = next(c for c in data["components"] if c["name"] == "OwO_Pad_Cherry_MX2A_Switches")
         self.assertEqual(switches_meta["solid_count"], 3)
+
+        # #108 USB-C cable clearance verification on all 3 ports (both USB-IF max & chunky braided).
+        usbc = data["usbc_cable_clearance"]
+        self.assertTrue(usbc["all_passed"])
+        self.assertGreaterEqual(usbc["terminal_j1_j2_side_by_side_gap_chunky_mm"], 14.0)
+        for port_key in ("terminal_host_j1", "terminal_hub1_j2", "pad_standalone_j1"):
+            port_data = usbc["ports"][port_key]
+            self.assertGreater(port_data["axial_engagement_margin_mm"], 0.0)
+            for prof in ("usb_if_r23_max", "chunky_braided"):
+                pdata = port_data["profiles"][prof]
+                self.assertTrue(pdata["passed"], f"{port_key}/{prof} failed")
+                self.assertAlmostEqual(pdata["max_brep_clash_mm3"], 0.0, places=4)
+        self.assertGreaterEqual(usbc["ports"]["pad_standalone_j1"]["pad_inner_web_to_left_magnet_mm"], 2.05)
+
+        # #108 5-pin pogo 3-state kinematics verification.
+        pogo = data["pogo_kinematics"]
+        self.assertTrue(pogo["all_passed"])
+        self.assertAlmostEqual(pogo["states_mm"]["unmated_compression_mm"], 0.0, places=3)
+        self.assertAlmostEqual(pogo["states_mm"]["nominal_docked_compression_mm"], 0.698, delta=0.02)
+        self.assertGreaterEqual(pogo["states_mm"]["wc_min_compression_mm"], 0.25)
+        self.assertLessEqual(pogo["states_mm"]["wc_max_compression_mm"], 1.30)
+
+        # #108 Magnet force balance & 0.0000 mm^3 clash verification.
+        mag = data["magnet_force_and_clearance"]
+        self.assertTrue(mag["all_passed"])
+        self.assertAlmostEqual(mag["max_brep_clash_mm3"], 0.0, places=4)
+        self.assertGreaterEqual(mag["force_balance"]["worst_case_gap_1p45mm"]["safety_factor_vs_pogo"], 3.5)
+        self.assertGreaterEqual(mag["force_balance"]["nominal_dp420_gap_1p20mm"]["safety_factor_vs_pogo"], 5.0)
 
         # Realistic assembled mass (Terminal + Pad brass bases, CNC shells, PCBs, speaker, magnets)
         self.assertGreater(data["total_assembly_mass_g"], 320.0)
@@ -150,8 +187,10 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         signoff = json.loads(SIGNOFF_PATH.read_text(encoding="utf-8"))
         sha_map = signoff["exported_sha256"]
         self.assertEqual(sha_map[STEP_PATH.name], _sha256(STEP_PATH))
+        self.assertTrue(CABLES_STEP_PATH.is_file(), f"Missing {CABLES_STEP_PATH}")
+        self.assertEqual(sha_map[CABLES_STEP_PATH.name], _sha256(CABLES_STEP_PATH))
 
-        for comp_name in EXPECTED_EXPORT_COMPONENTS:
+        for comp_name in (*EXPECTED_EXPORT_COMPONENTS, *STANDALONE_EXPORT_COMPONENTS):
             obj_rel = f"exports/{comp_name}.obj"
             obj_path = ASSEMBLY_DIR / obj_rel
             self.assertTrue(obj_path.is_file(), f"Missing component OBJ {obj_path}")
@@ -202,13 +241,25 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         for required_node in EXPECTED_EXPORT_COMPONENTS:
             self.assertIn(required_node, node_names, f"GLB missing named node '{required_node}'")
 
-        # Verify assembled unit-scale (meters) glTF bounding envelope (~78 x 107 x 50 mm in glTF Y-up).
-        pos_accessors = [
-            acc for acc in gltf.get("accessors", []) if acc.get("type") == "VEC3" and "min" in acc and "max" in acc
-        ]
-        self.assertGreater(len(pos_accessors), 0, "GLB missing VEC3 position accessors")
+        # Verify docked hardware chassis unit-scale (meters) glTF bounding envelope (~78 x 107 x 50 mm in glTF Y-up),
+        # excluding the rear toggleable USBC_Cable_* tails which protrude past Y = +67.0 mm.
+        meshes = gltf.get("meshes", [])
+        accessors = gltf.get("accessors", [])
+        chassis_pos_accessors = []
+        for node in gltf.get("nodes", []):
+            node_name = node.get("name", "")
+            if node_name.startswith("USBC_Cable_") or "mesh" not in node:
+                continue
+            mesh = meshes[node["mesh"]]
+            for prim in mesh.get("primitives", []):
+                pos_idx = prim.get("attributes", {}).get("POSITION")
+                if pos_idx is not None:
+                    acc = accessors[pos_idx]
+                    if acc.get("type") == "VEC3" and "min" in acc and "max" in acc:
+                        chassis_pos_accessors.append(acc)
+        self.assertGreater(len(chassis_pos_accessors), 0, "GLB missing chassis VEC3 position accessors")
         spans_mm = [
-            (max(a["max"][i] for a in pos_accessors) - min(a["min"][i] for a in pos_accessors)) * 1000.0
+            (max(a["max"][i] for a in chassis_pos_accessors) - min(a["min"][i] for a in chassis_pos_accessors)) * 1000.0
             for i in range(3)
         ]
         # glTF converts Blender Z-up -> Y-up, so sorted spans must match (50.0, 78.0, 107.0 mm).
@@ -305,12 +356,12 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
             0,
             f"Unintended B-Rep interferences detected: {report['unintended_interference_pairs']}",
         )
-        self.assertEqual(len(report["intentional_compliant_contacts"]), 1)
-        self.assertEqual(len(report["gate1_dfm_findings"]), 4)
-        pogo_contact = report["intentional_compliant_contacts"][0]
-        self.assertEqual(
-            set(pogo_contact["pair"]),
-            {"OwO_Terminal_V3_Main_PCB_FR4_ENIG", "OwO_Pad_Main_PCB_FR4_ENIG"},
+        self.assertEqual(len(report["intentional_compliant_contacts"]), 3)
+        self.assertEqual(len(report["gate1_dfm_findings"]), 0)
+        pogo_contact = next(
+            c
+            for c in report["intentional_compliant_contacts"]
+            if set(c["pair"]) == {"OwO_Terminal_V3_Main_PCB_FR4_ENIG", "OwO_Pad_Main_PCB_FR4_ENIG"}
         )
         self.assertGreaterEqual(pogo_contact["bbox_min_mm"][0], -6.4)
         self.assertLessEqual(pogo_contact["bbox_max_mm"][0], 6.4)
@@ -318,6 +369,15 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         self.assertLessEqual(pogo_contact["bbox_max_mm"][1], 0.35)
         self.assertGreaterEqual(pogo_contact["bbox_min_mm"][2], 9.50)
         self.assertLessEqual(pogo_contact["bbox_max_mm"][2], 10.90)
+
+        # Live verification of #108 USB-C, pogo kinematics & magnet clearance/force balance.
+        usbc = asm.verify_usbc_cable_clearances(components)
+        self.assertTrue(usbc["all_passed"])
+        pogo_kin = asm.verify_pogo_kinematics(datums)
+        self.assertTrue(pogo_kin["all_passed"])
+        mag_ver = asm.verify_magnet_force_and_clearance(components)
+        self.assertTrue(mag_ver["all_passed"])
+        self.assertAlmostEqual(mag_ver["max_brep_clash_mm3"], 0.0, places=4)
 
 
 if __name__ == "__main__":

@@ -50,6 +50,7 @@ from build123d import (
     Pos,
     RectangleRounded,
     Shape,
+    SlotOverall,
     export_obj,
     export_step,
     extrude,
@@ -61,9 +62,12 @@ ASSEMBLY_DIR = pathlib.Path(__file__).resolve().parent
 MCAD_DIR = ASSEMBLY_DIR.parent
 HARDWARE_DIR = MCAD_DIR.parent
 TERMINAL_MCAD_DIR = MCAD_DIR / "owo-terminal"
+PAD_MCAD_DIR = MCAD_DIR / "owo-pad"
 
-if str(TERMINAL_MCAD_DIR) not in sys.path:
-    sys.path.insert(0, str(TERMINAL_MCAD_DIR))
+for _mcad_dir in (TERMINAL_MCAD_DIR, PAD_MCAD_DIR):
+    if str(_mcad_dir) not in sys.path:
+        sys.path.insert(0, str(_mcad_dir))
+import build_pad_mcad as pad_mcad  # noqa: E402
 import terminal_mcad_spec as term_spec  # noqa: E402
 
 GATE1_HOLD_BANNER = term_spec.GATE1_HOLD_BANNER
@@ -94,7 +98,39 @@ EXPECTED_COMPONENT_NAMES: tuple[str, ...] = (
     "OwO_Pad_Dock_Magnet_Right_N52",
     "OwO_Pad_Cherry_MX2A_Switches",
     "OwO_Pad_XDA_PBT_Keycaps",
+    "USBC_Cable_Terminal_Host_J1",
+    "USBC_Cable_Terminal_Hub1_J2",
 )
+
+# Standalone Pad rear USB-C cable exported separately (Pad J1 is occluded by Terminal when docked).
+STANDALONE_CABLE_COMPONENT_NAME = "USBC_Cable_Pad_Standalone_J1"
+
+# USB-IF Type-C R2.3 metal plug & GCT USB4105-GF-A datasheet (p. 1 "1.85 Min") mating geometry.
+USBC_PLUG_TONGUE_WIDTH_MM = 8.25
+USBC_PLUG_TONGUE_HEIGHT_MM = 2.40  # R1.20 full stadium ends
+USBC_PLUG_TONGUE_LENGTH_MM = 6.65
+GCT_USB4105_EXPOSED_TONGUE_MIN_MM = 1.85  # Official gct-usb4105-gf-a.pdf p. 1 "Plug and Receptacle Mating View"
+
+USBC_OVERMOLD_PROFILES: dict[str, dict[str, float]] = {
+    "usb_if_r23_max": {
+        "width_mm": 12.35,
+        "height_mm": 6.50,
+        "length_mm": 18.00,
+        "corner_radius_mm": 2.00,
+        "boot_length_mm": 8.00,
+        "tail_length_mm": 30.00,
+        "cable_od_mm": 4.50,
+    },
+    "chunky_braided": {
+        "width_mm": 13.00,
+        "height_mm": 7.50,
+        "length_mm": 22.00,
+        "corner_radius_mm": 2.50,
+        "boot_length_mm": 10.00,
+        "tail_length_mm": 34.00,
+        "cable_od_mm": 4.50,
+    },
+}
 
 # Locked world placement offsets for KiCad 10 PCB & switch-plate STEP models (mm).
 # KiCad exports board bottom face at Z = 0.00 mm (4-layer 1x7628 stackup top = 1.61 mm).
@@ -118,6 +154,7 @@ DENSITY_G_CM3: dict[str, float] = {
     "N52_NEODYMIUM": 7.50,
     "MX_SWITCH_ASM": 1.15,
     "PBT_KEYCAP": 1.32,
+    "USBC_CABLE_ASM": 1.45,
 }
 
 # Intentional compliant mechanical contacts permitted in B-Rep interference analysis.
@@ -132,56 +169,28 @@ INTENTIONAL_COMPLIANT_PAIR_RULES: dict[frozenset[str], dict[str, Any]] = {
         "allowed_y_mm": (-0.90, 0.35),
         "allowed_z_mm": (9.50, 10.90),
     },
+    frozenset({"OwO_Terminal_V3_Main_PCB_FR4_ENIG", "USBC_Cable_Terminal_Host_J1"}): {
+        "reason": (
+            "Intentional USB-IF Type-C R2.3 metal plug tongue (8.25 x 2.40 x 6.65 mm) seated "
+            "4.80 mm inside Terminal Host GCT USB4105-GF-A receptacle J1 (X=-14.0 mm, 1.85 mm exposed)."
+        ),
+        "allowed_x_mm": (-18.50, -9.50),
+        "allowed_y_mm": (47.50, 52.80),
+        "allowed_z_mm": (9.00, 12.10),
+    },
+    frozenset({"OwO_Terminal_V3_Main_PCB_FR4_ENIG", "USBC_Cable_Terminal_Hub1_J2"}): {
+        "reason": (
+            "Intentional USB-IF Type-C R2.3 metal plug tongue (8.25 x 2.40 x 6.65 mm) seated "
+            "4.80 mm inside Terminal Hub Port 1 GCT USB4105-GF-A receptacle J2 (X=+14.0 mm, 1.85 mm exposed)."
+        ),
+        "allowed_x_mm": (9.50, 18.50),
+        "allowed_y_mm": (47.50, 52.80),
+        "allowed_z_mm": (9.00, 12.10),
+    },
 }
 
-# Gate 1 #22 CNC DFM findings discovered by #31 B-Rep assembly check (tracked before CNC tooling release;
-# NOT silently masked by shrinking magnets, and NOT patched here to avoid violating ADR-0011 >=2.05 mm web).
-GATE1_DFM_FINDING_RULES: dict[frozenset[str], dict[str, Any]] = {
-    frozenset({"OwO_Terminal_V3_Aluminum_Top_Shell", "OwO_Terminal_V3_Dock_Magnet_Left_N52"}): {
-        "max_volume_mm3": 2.50,
-        "allowed_x_mm": (-20.65, -12.35),
-        "allowed_y_mm": (1.45, 4.70),
-        "allowed_z_mm": (10.70, 18.95),
-        "reason": (
-            "GATE 1 #22 CNC DFM FINDING: OWO-V3-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R1.50 mm "
-            "XY corner fillets, pinching a full Ø8.0 x 3.0 mm N52 cylinder rim (~0.96 mm axial stand-off). "
-            "Fix in #22 before CNC release (reduce corner R to 0.80 mm + front-corner X-dogbone relief)."
-        ),
-    },
-    frozenset({"OwO_Terminal_V3_Aluminum_Top_Shell", "OwO_Terminal_V3_Dock_Magnet_Right_N52"}): {
-        "max_volume_mm3": 2.50,
-        "allowed_x_mm": (12.35, 20.65),
-        "allowed_y_mm": (1.45, 4.70),
-        "allowed_z_mm": (10.70, 18.95),
-        "reason": (
-            "GATE 1 #22 CNC DFM FINDING: OWO-V3-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R1.50 mm "
-            "XY corner fillets, pinching a full Ø8.0 x 3.0 mm N52 cylinder rim (~0.96 mm axial stand-off). "
-            "Fix in #22 before CNC release (reduce corner R to 0.80 mm + front-corner X-dogbone relief)."
-        ),
-    },
-    frozenset({"OwO_Pad_Aluminum_Top_Shell", "OwO_Pad_Dock_Magnet_Left_N52"}): {
-        "max_volume_mm3": 0.25,
-        "allowed_x_mm": (-20.65, -12.35),
-        "allowed_y_mm": (-2.70, 0.50),
-        "allowed_z_mm": (10.70, 18.95),
-        "reason": (
-            "GATE 1 #22 CNC DFM FINDING: OWO-PAD-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R0.80 mm "
-            "XY corner fillets, pinching a full Ø8.0 x 3.0 mm N52 cylinder rim (~0.39 mm axial stand-off). "
-            "Resolve in #22 while preserving ADR-0011 >= 2.05 mm web to rear USB-C (e.g., broach/EDM corner or coupon test)."
-        ),
-    },
-    frozenset({"OwO_Pad_Aluminum_Top_Shell", "OwO_Pad_Dock_Magnet_Right_N52"}): {
-        "max_volume_mm3": 0.25,
-        "allowed_x_mm": (12.35, 20.65),
-        "allowed_y_mm": (-2.70, 0.50),
-        "allowed_z_mm": (10.70, 18.95),
-        "reason": (
-            "GATE 1 #22 CNC DFM FINDING: OWO-PAD-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R0.80 mm "
-            "XY corner fillets, pinching a full Ø8.0 x 3.0 mm N52 cylinder rim (~0.39 mm axial stand-off). "
-            "Resolve in #22 while preserving ADR-0011 >= 2.05 mm web to rear USB-C (e.g., broach/EDM corner or coupon test)."
-        ),
-    },
-}
+# All 4 #31 magnet corner-fillet pinches are now resolved with swept CNC front X-dogbones (#108 -> 0 findings!).
+GATE1_DFM_FINDING_RULES: dict[frozenset[str], dict[str, Any]] = {}
 
 
 @dataclass(frozen=True)
@@ -290,6 +299,86 @@ def _build_n52_magnet(center_x_mm: float, center_y_mm: float, center_z_mm: float
         height=term_spec.MAGNET_THICKNESS_MM,
         align=(Align.CENTER, Align.CENTER, Align.MIN),
     )
+
+
+def build_usbc_cable_assembly(
+    center_x_mm: float,
+    center_z_mm: float,
+    receptacle_mouth_y_mm: float,
+    profile_name: str = "chunky_braided",
+    use_stadium_overmold: bool = False,
+) -> Shape:
+    """Build parametric 3D USB-C plug + overmold + strain relief + Ø4.5 mm braided cable tail along +Y."""
+    if profile_name not in USBC_OVERMOLD_PROFILES:
+        raise ValueError(f"Unknown USB-C overmold profile: {profile_name!r}")
+    cfg = USBC_OVERMOLD_PROFILES[profile_name]
+    y_overmold_front = receptacle_mouth_y_mm + GCT_USB4105_EXPOSED_TONGUE_MIN_MM
+    y_tongue_tip = y_overmold_front - USBC_PLUG_TONGUE_LENGTH_MM
+    y_overmold_rear = y_overmold_front + cfg["length_mm"]
+    y_boot_rear = y_overmold_rear + cfg["boot_length_mm"]
+
+    # Plane with x_dir=+X, z_dir=-Y has y_dir=+Z; negative extrude extends along +Y.
+    def _xz_plane(y_mm: float) -> Plane:
+        return Plane(origin=(0.0, y_mm, 0.0), x_dir=(1.0, 0.0, 0.0), z_dir=(0.0, -1.0, 0.0))
+
+    with BuildSketch(_xz_plane(y_tongue_tip)) as sk_tongue:
+        with Locations((center_x_mm, center_z_mm)):
+            SlotOverall(USBC_PLUG_TONGUE_WIDTH_MM, USBC_PLUG_TONGUE_HEIGHT_MM)
+    metal_tongue = extrude(sk_tongue.sketch, amount=-(USBC_PLUG_TONGUE_LENGTH_MM + 0.20))
+
+    with BuildSketch(_xz_plane(y_overmold_front)) as sk_overmold:
+        with Locations((center_x_mm, center_z_mm)):
+            if use_stadium_overmold:
+                SlotOverall(cfg["width_mm"], cfg["height_mm"])
+            else:
+                RectangleRounded(cfg["width_mm"], cfg["height_mm"], cfg["corner_radius_mm"])
+    overmold = extrude(sk_overmold.sketch, amount=-cfg["length_mm"])
+
+    # Tapered strain relief boot + Ø4.5 mm braided cable tail.
+    with BuildSketch(_xz_plane(y_overmold_rear - 0.10)) as sk_boot_start:
+        with Locations((center_x_mm, center_z_mm)):
+            RectangleRounded(cfg["width_mm"] * 0.68, cfg["height_mm"] * 0.78, 1.80)
+    with BuildSketch(_xz_plane(y_boot_rear)) as sk_boot_end:
+        with Locations((center_x_mm, center_z_mm)):
+            RectangleRounded(cfg["cable_od_mm"] + 1.10, cfg["cable_od_mm"] + 1.10, (cfg["cable_od_mm"] + 1.10) * 0.45)
+    strain_boot = loft([sk_boot_start.sketch, sk_boot_end.sketch])
+
+    tail_plane = Plane(
+        origin=(center_x_mm, y_boot_rear - 0.15, center_z_mm),
+        x_dir=(1.0, 0.0, 0.0),
+        z_dir=(0.0, 1.0, 0.0),
+    )
+    cable_tail = tail_plane * Cylinder(
+        radius=0.5 * cfg["cable_od_mm"],
+        height=cfg["tail_length_mm"],
+        align=(Align.CENTER, Align.CENTER, Align.MIN),
+    )
+    return (metal_tongue + overmold + strain_boot + cable_tail).clean()
+
+
+def _measure_receptacle_from_pcb(pcb_shape: Shape, target_x_mm: float, min_y_mm: float) -> dict[str, float]:
+    """Measure exact GCT USB4105-GF-A 3D receptacle bounds from a real KiCad 10 PCB STEP."""
+    sols = [
+        s
+        for s in pcb_shape.solids()
+        if abs(0.5 * (s.bounding_box().min.X + s.bounding_box().max.X) - target_x_mm) < 6.0
+        and s.bounding_box().max.Y > min_y_mm
+        and s.bounding_box().max.Z > 9.0
+    ]
+    if not sols:
+        raise RuntimeError(f"Failed to locate KiCad 10 GCT USB4105 receptacle near X={target_x_mm} mm")
+    # Main stainless outer shell is the largest solid at the port (vol ~207 mm^3); front mouth sits at shell max Y.
+    shell_solid = max(sols, key=lambda s: s.volume)
+    sbb = shell_solid.bounding_box()
+    return {
+        "center_x_mm": round(0.5 * (sbb.min.X + sbb.max.X), 3),
+        "width_mm": round(sbb.size.X, 3),
+        "body_y_min_mm": round(sbb.min.Y, 3),
+        "mouth_y_mm": round(sbb.max.Y, 3),
+        "z_min_mm": round(sbb.min.Z, 3),
+        "z_max_mm": round(sbb.max.Z, 3),
+        "center_z_mm": round(0.5 * (sbb.min.Z + sbb.max.Z), 3),
+    }
 
 
 def _build_pad_switches_and_keycaps() -> tuple[Shape, Shape]:
@@ -646,6 +735,40 @@ def assemble_docked_system() -> list[AssemblyComponent]:
             shape=pad_keycaps,
         ),
     ]
+
+    # Seat realistic chunky aftermarket braided USB-C cables (13.0 x 7.5 x 22.0 mm overmold + boot + Ø4.5 tail)
+    # directly onto the real KiCad 10 GCT USB4105-GF-A 3D receptacles on Terminal J1 & J2!
+    term_pcb_shape = next(c.shape for c in components if c.name == "OwO_Terminal_V3_Main_PCB_FR4_ENIG")
+    j1_rec = _measure_receptacle_from_pcb(term_pcb_shape, -14.00, 46.0)
+    j2_rec = _measure_receptacle_from_pcb(term_pcb_shape, +14.00, 46.0)
+    components.extend(
+        [
+            AssemblyComponent(
+                name="USBC_Cable_Terminal_Host_J1",
+                part_number="COTS-USBC-BRAIDED-13X7P5",
+                subsystem="USB-C Cable Clearance Verification",
+                source_kind="cots_parametric",
+                source_relpath=None,
+                material_label="Seated Chunky Braided USB-C Cable (13.0x7.5x22.0 mm Overmold + Ø4.5 Tail, Host J1)",
+                density_key="USBC_CABLE_ASM",
+                shape=build_usbc_cable_assembly(
+                    j1_rec["center_x_mm"], j1_rec["center_z_mm"], j1_rec["mouth_y_mm"], "chunky_braided"
+                ),
+            ),
+            AssemblyComponent(
+                name="USBC_Cable_Terminal_Hub1_J2",
+                part_number="COTS-USBC-BRAIDED-13X7P5",
+                subsystem="USB-C Cable Clearance Verification",
+                source_kind="cots_parametric",
+                source_relpath=None,
+                material_label="Seated Chunky Braided USB-C Cable (13.0x7.5x22.0 mm Overmold + Ø4.5 Tail, Hub Port 1 J2)",
+                density_key="USBC_CABLE_ASM",
+                shape=build_usbc_cable_assembly(
+                    j2_rec["center_x_mm"], j2_rec["center_z_mm"], j2_rec["mouth_y_mm"], "chunky_braided"
+                ),
+            ),
+        ]
+    )
     return components
 
 
@@ -917,6 +1040,340 @@ def _sha256(path: pathlib.Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _solid_intersect_vol_mm3(shape_a: Shape, shape_b: Shape) -> float:
+    """Return exact OpenCASCADE B-Rep boolean intersection volume in mm^3."""
+    if not _bbox_overlaps(shape_a.bounding_box(), shape_b.bounding_box()):
+        return 0.0
+    inter = shape_a.intersect(shape_b)
+    sols = inter.solids() if inter else []
+    return float(sum(s.volume for s in sols))
+
+
+def verify_usbc_cable_clearances(components: list[AssemblyComponent]) -> dict[str, Any]:
+    """Verify exact B-Rep clearances for USB-IF R2.3 max & chunky braided cables on all 3 USB-C ports."""
+    by_name = {c.name: c.shape for c in components}
+    pad_spec = pad_mcad.LOCKED_PAD_MCAD_SPEC
+
+    term_pcb = by_name["OwO_Terminal_V3_Main_PCB_FR4_ENIG"]
+    pad_pcb = by_name["OwO_Pad_Main_PCB_FR4_ENIG"]
+
+    port_defs = [
+        (
+            "terminal_host_j1",
+            "Terminal Host USB-C (J1)",
+            _measure_receptacle_from_pcb(term_pcb, -14.00, 46.0),
+            (
+                ("OWO-V3-SHL-001", by_name["OwO_Terminal_V3_Aluminum_Top_Shell"]),
+                ("OWO-V3-BAS-001", by_name["OwO_Terminal_V3_Weighted_Base_Brass"]),
+                ("OWO-V3-DIF-001", by_name["OwO_Terminal_V3_Diffuser_Rim_Polycarbonate"]),
+                ("CES-693118-34L200", by_name["OwO_Terminal_V3_Speaker_CES693118"]),
+            ),
+            term_spec.REAR_USBC_PORTAL_WIDTH_MM,
+            term_spec.REAR_USBC_PORTAL_TOP_Z_MM,
+            term_spec.BRASS_USBC_CRADLE_FLOOR_Z_MM,
+            term_spec.DIFFUSER_TOP_Z_MM,
+            term_spec.BRASS_USBC_CRADLE_Y_MIN_MM,
+            "terminal",
+        ),
+        (
+            "terminal_hub1_j2",
+            "Terminal Hub Port 1 USB-C (J2)",
+            _measure_receptacle_from_pcb(term_pcb, +14.00, 46.0),
+            (
+                ("OWO-V3-SHL-001", by_name["OwO_Terminal_V3_Aluminum_Top_Shell"]),
+                ("OWO-V3-BAS-001", by_name["OwO_Terminal_V3_Weighted_Base_Brass"]),
+                ("OWO-V3-DIF-001", by_name["OwO_Terminal_V3_Diffuser_Rim_Polycarbonate"]),
+                ("CES-693118-34L200", by_name["OwO_Terminal_V3_Speaker_CES693118"]),
+            ),
+            term_spec.REAR_USBC_PORTAL_WIDTH_MM,
+            term_spec.REAR_USBC_PORTAL_TOP_Z_MM,
+            term_spec.BRASS_USBC_CRADLE_FLOOR_Z_MM,
+            term_spec.DIFFUSER_TOP_Z_MM,
+            term_spec.BRASS_USBC_CRADLE_Y_MIN_MM,
+            "terminal",
+        ),
+        (
+            "pad_standalone_j1",
+            "OwO Pad Standalone Rear USB-C (J1)",
+            _measure_receptacle_from_pcb(pad_pcb, -27.50, -10.0),
+            (
+                ("OWO-PAD-SHL-001", by_name["OwO_Pad_Aluminum_Top_Shell"]),
+                ("OWO-PAD-BAS-001", by_name["OwO_Pad_Weighted_Base_Brass"]),
+                ("OWO-PAD-DIF-001", by_name["OwO_Pad_Diffuser_Rim_Polycarbonate"]),
+                ("OWO-PAD-MAG-001", by_name["OwO_Pad_Steel_Magnet_Keeper"]),
+            ),
+            pad_spec.rear_usbc_overmold_width_mm,
+            pad_spec.rear_usbc_overmold_top_z_mm,
+            pad_spec.z_brass_top_mm,
+            pad_spec.z_diffuser_top_mm,
+            -pad_spec.rear_usbc_overmold_depth_y_mm,
+            "pad",
+        ),
+    ]
+
+    ports_report: dict[str, Any] = {}
+    all_passed = True
+    for (
+        port_key,
+        port_label,
+        rec,
+        check_targets,
+        portal_w_mm,
+        portal_top_z_mm,
+        brass_floor_z_mm,
+        diffuser_top_z_mm,
+        overmold_stop_y_mm,
+        half_kind,
+    ) in port_defs:
+        seated_overmold_front_y = round(rec["mouth_y_mm"] + GCT_USB4105_EXPOSED_TONGUE_MIN_MM, 3)
+        axial_margin_mm = round(seated_overmold_front_y - overmold_stop_y_mm, 3)
+        profiles_out: dict[str, Any] = {}
+        for profile_name, cfg in USBC_OVERMOLD_PROFILES.items():
+            # Verify both rounded-rect and stadium overmold shapes at actual KiCad STEP centerline Z.
+            clash_by_part: dict[str, float] = {}
+            max_clash_mm3 = 0.0
+            for use_stadium in (False, True):
+                cable = build_usbc_cable_assembly(
+                    rec["center_x_mm"],
+                    rec["center_z_mm"],
+                    rec["mouth_y_mm"],
+                    profile_name=profile_name,
+                    use_stadium_overmold=use_stadium,
+                )
+                for target_name, target_shape in check_targets:
+                    vol = _solid_intersect_vol_mm3(cable, target_shape)
+                    prev = clash_by_part.get(target_name, 0.0)
+                    clash_by_part[target_name] = round(max(prev, vol), 4)
+                    max_clash_mm3 = max(max_clash_mm3, vol)
+
+            lateral_per_side_mm = round(0.5 * (portal_w_mm - cfg["width_mm"]), 3)
+            top_clearance_mm = round(portal_top_z_mm - (rec["center_z_mm"] + 0.5 * cfg["height_mm"]), 3)
+            bottom_to_diffuser_mm = round((rec["center_z_mm"] - 0.5 * cfg["height_mm"]) - diffuser_top_z_mm, 3)
+            bottom_to_brass_mm = round((rec["center_z_mm"] - 0.5 * cfg["height_mm"]) - brass_floor_z_mm, 3)
+            profile_passed = (
+                max_clash_mm3 <= 1e-4
+                and axial_margin_mm > 0.0
+                and lateral_per_side_mm > 0.0
+                and top_clearance_mm > 0.0
+                and bottom_to_diffuser_mm > 0.0
+            )
+            if not profile_passed:
+                all_passed = False
+            profiles_out[profile_name] = {
+                "overmold_mm": [cfg["width_mm"], cfg["height_mm"], cfg["length_mm"]],
+                "max_brep_clash_mm3": round(max_clash_mm3, 4),
+                "clash_by_part_mm3": clash_by_part,
+                "radial_clearance_left_mm": lateral_per_side_mm,
+                "radial_clearance_right_mm": lateral_per_side_mm,
+                "radial_clearance_top_mm": top_clearance_mm,
+                "radial_clearance_bottom_to_diffuser_mm": bottom_to_diffuser_mm,
+                "radial_clearance_bottom_to_brass_mm": bottom_to_brass_mm,
+                "axial_engagement_margin_mm": axial_margin_mm,
+                "passed": profile_passed,
+            }
+
+        ports_report[port_key] = {
+            "label": port_label,
+            "kicad_receptacle_mm": rec,
+            "seated_overmold_front_y_mm": seated_overmold_front_y,
+            "casing_overmold_stop_y_mm": round(overmold_stop_y_mm, 3),
+            "axial_engagement_margin_mm": axial_margin_mm,
+            "profiles": profiles_out,
+        }
+        if half_kind == "pad":
+            pad_dfm = pad_mcad.audit_cnc_dfm(pad_spec)
+            ports_report[port_key]["pad_inner_web_to_left_magnet_mm"] = pad_dfm["metrics"][
+                "usbc_to_magnet_inner_web_mm"
+            ]
+            ports_report[port_key]["pad_solid_inner_wall_mm"] = pad_dfm["metrics"]["usbc_inner_wall_thickness_mm"]
+
+    j1_x = ports_report["terminal_host_j1"]["kicad_receptacle_mm"]["center_x_mm"]
+    j2_x = ports_report["terminal_hub1_j2"]["kicad_receptacle_mm"]["center_x_mm"]
+    center_pitch_mm = round(abs(j2_x - j1_x), 3)
+    side_by_side_usb_if_mm = round(center_pitch_mm - USBC_OVERMOLD_PROFILES["usb_if_r23_max"]["width_mm"], 3)
+    side_by_side_chunky_mm = round(center_pitch_mm - USBC_OVERMOLD_PROFILES["chunky_braided"]["width_mm"], 3)
+
+    return {
+        "all_passed": all_passed,
+        "plug_metal_tongue_mm": [
+            USBC_PLUG_TONGUE_WIDTH_MM,
+            USBC_PLUG_TONGUE_HEIGHT_MM,
+            USBC_PLUG_TONGUE_LENGTH_MM,
+        ],
+        "gct_usb4105_exposed_tongue_min_mm": GCT_USB4105_EXPOSED_TONGUE_MIN_MM,
+        "terminal_j1_j2_center_pitch_mm": center_pitch_mm,
+        "terminal_j1_j2_side_by_side_gap_usb_if_mm": side_by_side_usb_if_mm,
+        "terminal_j1_j2_side_by_side_gap_chunky_mm": side_by_side_chunky_mm,
+        "ports": ports_report,
+    }
+
+
+def verify_pogo_kinematics(datums: dict[str, float]) -> dict[str, Any]:
+    """Verify 5-pin Mill-Max 829 <-> 399 3-state stroke, RSS/WC stackups, shell apertures & NPTH holes."""
+    term_stack = term_spec.compute_tolerance_stackups()
+    pad_stack = pad_mcad.compute_tolerance_stackups(pad_mcad.LOCKED_PAD_MCAD_SPEC)
+
+    pogo_axial = term_stack["pogo_axial_compression"]
+    max_stroke_mm = pad_mcad.POGO_MAX_STROKE_MM
+    insulator_w_mm = term_spec.POGO_CONNECTOR_WIDTH_MM
+    insulator_z_min_mm = term_spec.PCB_Z_TOP_MM
+    insulator_z_max_mm = term_spec.POGO_INSULATOR_TOP_Z_MM
+
+    aperture_x_per_side_mm = round(0.5 * (term_spec.POGO_CUTOUT_WIDTH_MM - insulator_w_mm), 3)
+    aperture_z_bottom_mm = round(insulator_z_min_mm - term_spec.POGO_CUTOUT_Z_MIN_MM, 3)
+    aperture_z_top_mm = round(term_spec.POGO_CUTOUT_Z_MAX_MM - insulator_z_max_mm, 3)
+
+    wc_min_mm = min(pogo_axial["wc_min_mm"], pad_stack["pogo_axial_wc_min_mm"])
+    wc_max_mm = max(pogo_axial["wc_max_mm"], pad_stack["pogo_axial_wc_max_mm"])
+    all_passed = (
+        0.25 <= wc_min_mm
+        and wc_max_mm <= 1.30
+        and wc_max_mm < max_stroke_mm
+        and pad_stack["pogo_radial_wc_mm"] < pad_stack["pogo_radial_allowable_mm"]
+        and aperture_x_per_side_mm >= 0.50
+        and aperture_z_bottom_mm >= 0.15
+        and aperture_z_top_mm >= 0.20
+        and datums["terminal_pogo_tail_clearance_mm"] >= 1.40
+        and datums["pad_pogo_tail_clearance_mm"] >= 1.95
+    )
+
+    return {
+        "all_passed": all_passed,
+        "connector_pair": "Mill-Max 829-22-005-20-001101 <-> Mill-Max 399-10-105-10-008000",
+        "pin_count": term_spec.POGO_PIN_COUNT,
+        "contact_centerline_z_mm": datums["pogo_contact_centerline_z_mm"],
+        "insulator_top_z_mm": datums["pogo_insulator_top_z_mm"],
+        "full_stroke_limit_mm": max_stroke_mm,
+        "recommended_mid_stroke_mm": pad_mcad.MILL_MAX_829_MID_STROKE_MM,
+        "states_mm": {
+            "unmated_compression_mm": 0.000,
+            "nominal_docked_compression_mm": datums["pogo_mid_stroke_compression_mm"],
+            "rss_min_compression_mm": round(min(pogo_axial["rss_min_mm"], pad_stack["pogo_axial_nominal_compression_mm"] - pad_stack["pogo_axial_rss_mm"]), 3),
+            "rss_max_compression_mm": round(max(pogo_axial["rss_max_mm"], pad_stack["pogo_axial_nominal_compression_mm"] + pad_stack["pogo_axial_rss_mm"]), 3),
+            "wc_min_compression_mm": round(wc_min_mm, 3),
+            "wc_max_compression_mm": round(wc_max_mm, 3),
+            "anti_bottoming_margin_wc_mm": round(max_stroke_mm - wc_max_mm, 3),
+        },
+        "radial_alignment_mm": {
+            "allowable_mm": pad_stack["pogo_radial_allowable_mm"],
+            "rss_mm": pad_stack["pogo_radial_rss_mm"],
+            "wc_mm": pad_stack["pogo_radial_wc_mm"],
+        },
+        "shell_aperture_clearance_mm": {
+            "insulator_size_mm": [insulator_w_mm, round(insulator_z_max_mm - insulator_z_min_mm, 2)],
+            "cutout_size_mm": [
+                term_spec.POGO_CUTOUT_WIDTH_MM,
+                round(term_spec.POGO_CUTOUT_Z_MAX_MM - term_spec.POGO_CUTOUT_Z_MIN_MM, 2),
+            ],
+            "x_per_side_mm": aperture_x_per_side_mm,
+            "z_bottom_mm": aperture_z_bottom_mm,
+            "z_top_mm": aperture_z_top_mm,
+        },
+        "tail_clearances_over_brass_mm": {
+            "terminal_829_clearance_mm": datums["terminal_pogo_tail_clearance_mm"],
+            "pad_399_clearance_mm": datums["pad_pogo_tail_clearance_mm"],
+        },
+        "npth_alignment_holes": {
+            "count": 2,
+            "min_diameter_mm": 1.45,
+            "x_offsets_mm": [-5.08, 5.08],
+            "forward_of_pth_row_mm": 3.76,
+            "spec_reference": "ADR-0012 / Mill-Max 829-22-005-20-001101",
+        },
+    }
+
+
+def verify_magnet_force_and_clearance(components: list[AssemblyComponent]) -> dict[str, Any]:
+    """Verify 0.0000 mm^3 B-Rep clash for all 4 N52 magnets + sweeps and magnetostatic force balance."""
+    by_name = {c.name: c.shape for c in components}
+    pad_spec = pad_mcad.LOCKED_PAD_MCAD_SPEC
+
+    term_shell = by_name["OwO_Terminal_V3_Aluminum_Top_Shell"]
+    term_keeper = by_name["OwO_Terminal_V3_Steel_Magnet_Keeper"]
+    term_dif = by_name["OwO_Terminal_V3_Diffuser_Rim_Polycarbonate"]
+    pad_shell = by_name["OwO_Pad_Aluminum_Top_Shell"]
+    pad_keeper = by_name["OwO_Pad_Steel_Magnet_Keeper"]
+    pad_dif = by_name["OwO_Pad_Diffuser_Rim_Polycarbonate"]
+
+    def _sweep_solid(cx: float, y_center: float) -> Shape:
+        r = 0.5 * term_spec.MAGNET_DIAMETER_MM
+        mag = _build_n52_magnet(cx, y_center, term_spec.MAGNET_Z_CENTER_MM)
+        stem = Pos(cx, y_center, term_spec.DIFFUSER_TOP_Z_MM) * Box(
+            term_spec.MAGNET_DIAMETER_MM,
+            term_spec.MAGNET_THICKNESS_MM,
+            term_spec.MAGNET_Z_CENTER_MM - term_spec.DIFFUSER_TOP_Z_MM,
+            align=(Align.CENTER, Align.CENTER, Align.MIN),
+        )
+        return (stem + mag).clean()
+
+    magnet_checks: dict[str, dict[str, float]] = {}
+    max_clash_mm3 = 0.0
+
+    term_y_flush = term_spec.MAGNET_CHANNEL_Y_MIN_MM + 0.5 * term_spec.MAGNET_THICKNESS_MM
+    term_y_nom = term_spec.MAGNET_CHANNEL_Y_MIN_MM + 0.06 + 0.5 * term_spec.MAGNET_THICKNESS_MM
+    pad_y_flush = pad_spec.magnet_front_y_mm - 0.5 * pad_spec.magnet_thickness_mm
+    pad_y_nom = pad_spec.magnet_front_y_mm - 0.06 - 0.5 * pad_spec.magnet_thickness_mm
+
+    for label, cx, y_fl, y_nm, shell, keeper, dif in (
+        ("terminal_left", -term_spec.MAGNET_X_OFFSET_MM, term_y_flush, term_y_nom, term_shell, term_keeper, term_dif),
+        ("terminal_right", +term_spec.MAGNET_X_OFFSET_MM, term_y_flush, term_y_nom, term_shell, term_keeper, term_dif),
+        ("pad_left", -pad_spec.magnet_center_x_mm, pad_y_flush, pad_y_nom, pad_shell, pad_keeper, pad_dif),
+        ("pad_right", +pad_spec.magnet_center_x_mm, pad_y_flush, pad_y_nom, pad_shell, pad_keeper, pad_dif),
+    ):
+        mag_fl = _build_n52_magnet(cx, y_fl, term_spec.MAGNET_Z_CENTER_MM)
+        mag_nm = _build_n52_magnet(cx, y_nm, term_spec.MAGNET_Z_CENTER_MM)
+        sw_fl = _sweep_solid(cx, y_fl)
+        entry = {
+            "flush_vs_shell_mm3": round(_solid_intersect_vol_mm3(mag_fl, shell), 4),
+            "dp420_vs_shell_mm3": round(_solid_intersect_vol_mm3(mag_nm, shell), 4),
+            "vertical_sweep_vs_shell_mm3": round(_solid_intersect_vol_mm3(sw_fl, shell), 4),
+            "flush_vs_keeper_mm3": round(_solid_intersect_vol_mm3(mag_fl, keeper), 4),
+            "flush_vs_diffuser_mm3": round(_solid_intersect_vol_mm3(mag_fl, dif), 4),
+        }
+        max_clash_mm3 = max(max_clash_mm3, max(entry.values()))
+        magnet_checks[label] = entry
+
+    # Calibrated 2-pair Ø8.0 x 3.0 mm N52 + 1.00 mm AISI 1018 steel keeper axial magnetostatic pull model.
+    pogo_pushback_n = round(term_spec.POGO_PIN_COUNT * pad_mcad.POGO_SPRING_FORCE_PER_PIN_N, 3)
+
+    def _pull_at_gap(gap_mm: float) -> dict[str, float]:
+        gross_n = pad_mcad.MAGNET_GROSS_PULL_AT_1P20MM_N * math.exp(
+            -pad_mcad.MAGNET_PULL_DECAY_PER_MM * (gap_mm - pad_mcad.MAGNET_PULL_REF_GAP_MM)
+        )
+        net_n = gross_n - pogo_pushback_n
+        return {
+            "gap_mm": round(gap_mm, 3),
+            "gross_pull_n": round(gross_n, 2),
+            "net_pull_after_pogo_n": round(net_n, 2),
+            "net_pull_kgf": round(net_n / pad_mcad.STANDARD_GRAVITY_M_S2, 3),
+            "safety_factor_vs_pogo": round(gross_n / pogo_pushback_n, 2),
+        }
+
+    pull_1p10 = _pull_at_gap(1.10)  # 2x0.50 mm Al skins + 0.10 mm worst-case air gap
+    pull_1p20 = _pull_at_gap(1.20)  # Nominal incl. 0.05 mm tongue relief + 0.15 mm DP420 bondlines
+    pull_1p45 = _pull_at_gap(1.45)  # Worst-case tolerance stackup (1.20 + 0.25 mm)
+
+    all_passed = max_clash_mm3 <= 1e-4 and pull_1p45["safety_factor_vs_pogo"] >= 3.50
+    return {
+        "all_passed": all_passed,
+        "magnet_spec": "4x Ø8.0 x 3.0 mm N52 (Ni-Cu-Ni) + 2x 1.00 mm Ni-plated AISI 1018 Steel Keepers",
+        "max_brep_clash_mm3": round(max_clash_mm3, 4),
+        "pogo_5pin_pushback_n": pogo_pushback_n,
+        "force_balance": {
+            "skin_plus_0p10_gap_1p10mm": pull_1p10,
+            "nominal_dp420_gap_1p20mm": pull_1p20,
+            "worst_case_gap_1p45mm": pull_1p45,
+        },
+        "pull_off_feel": (
+            f"Crisp {pull_1p20['net_pull_kgf']:.2f} kgf ({pull_1p20['net_pull_after_pogo_n']:.2f} N) nominal net snap-detent "
+            f"(SF {pull_1p20['safety_factor_vs_pogo']:.2f}x vs {pogo_pushback_n:.2f} N pogo pushback; "
+            f"{pull_1p45['net_pull_kgf']:.2f} kgf / SF {pull_1p45['safety_factor_vs_pogo']:.2f}x worst-case). "
+            f"Lifts 123 g Pad cleanly when carrying Terminal, while detaching effortlessly one-handed on the desk."
+        ),
+        "per_magnet_brep_checks": magnet_checks,
+    }
+
+
 def _render_verification_report(signoff: dict[str, Any]) -> str:
     datums = signoff["shared_world_datums_mm"]
     comp_rows = "\n".join(
@@ -935,15 +1392,35 @@ def _render_verification_report(signoff: dict[str, Any]) -> str:
         f"`{c['bbox_min_mm']}`..`{c['bbox_max_mm']}` | {c['reason']} |"
         for c in signoff.get("gate1_dfm_findings", [])
     )
-    return f"""# Unified Docked System Assembly Verification Report (`#31`, `ADR-0014`)
+    if not dfm_finding_rows:
+        dfm_finding_rows = "| *(None — all 4 `#31` blind magnet fillet pinches resolved with `0.0000 mm³` B-Rep clash in `#108`!)* | `0.0000 mm³` | `—` | **PASS** |"
+
+    usbc = signoff["usbc_cable_clearance"]
+    usbc_rows_list: list[str] = []
+    for port_data in usbc["ports"].values():
+        rec = port_data["kicad_receptacle_mm"]
+        for prof_name, pdata in port_data["profiles"].items():
+            usbc_rows_list.append(
+                f"| {port_data['label']} | `{prof_name}` (`{pdata['overmold_mm'][0]:.2f}×{pdata['overmold_mm'][1]:.2f}`) | "
+                f"`({rec['center_x_mm']:+.2f}, {rec['mouth_y_mm']:.2f}, {rec['center_z_mm']:.3f})` | "
+                f"`+{pdata['radial_clearance_left_mm']:.2f}` / `+{pdata['radial_clearance_top_mm']:.2f}` / `+{pdata['radial_clearance_bottom_to_diffuser_mm']:.2f}` mm | "
+                f"`+{pdata['axial_engagement_margin_mm']:.2f} mm` | `{pdata['max_brep_clash_mm3']:.4f} mm³` | "
+                f"{'**PASS**' if pdata['passed'] else '**FAIL**'} |"
+            )
+    usbc_rows = "\n".join(usbc_rows_list)
+
+    pogo = signoff["pogo_kinematics"]
+    mag = signoff["magnet_force_and_clearance"]
+    mag_fb = mag["force_balance"]
+    return f"""# Unified Docked System Assembly Verification Report (`#31` / `#108`, `ADR-0014`)
 
 > **⚠️ {GATE1_HOLD_BANNER}**
 
 - **Toolchain:** `100% FOSS` (`build123d {signoff['build123d_version']}` / OpenCASCADE `OCP` + `KiCad 10.0.8` + `Blender 5.2.1 LTS` — **zero** Autodesk Fusion 360 / EAGLE files or cloud URNs)
 - **Assembled Monolith Envelope:** **`{datums['docked_envelope_x_mm']:.2f} × {datums['docked_envelope_y_mm']:.2f} × {datums['docked_envelope_z_mm']:.2f} mm`** (`X ∈ [-39.00, +39.00]`, `Y ∈ [-40.00, +67.00]`, `Z ∈ [0.00, 50.00]`)
 - **Total B-Rep Components / Solids:** `{signoff['component_count']}` components / `{signoff['total_solid_count']}` solids (`{signoff['pairs_checked']}` component pairs verified)
-- **Total Assembled Mass:** **`{signoff['total_assembly_mass_g']:.2f} g`**
-- **Unintended B-Rep Interferences:** **`{signoff['unintended_interference_count']}`** (`PASS`)
+- **Total Hardware Mass (excl. test cables):** **`{signoff['total_assembly_mass_g']:.2f} g`**
+- **Unintended B-Rep Interferences:** **`{signoff['unintended_interference_count']}`** (`PASS`) | **Gate 1 Magnet DFM Findings:** **`{len(signoff.get('gate1_dfm_findings', []))}`** (`0.0000 mm³` clash!)
 
 ## 1. Shared World Datum Verification (`ADR-0011` + `ADR-0012`)
 
@@ -957,37 +1434,59 @@ def _render_verification_report(signoff: dict[str, Any]) -> str:
 | Datum A (Shell-to-Diffuser Plane) | `6.70 mm` on both halves | `{datums['shell_bottom_datum_a_z_mm']:.2f} mm` / `{datums['pad_shell_bottom_datum_a_z_mm']:.2f} mm` | **PASS** |
 | Co-Leveled 4-Layer Black & Gold PCBs | `Z = 7.30–8.90 mm` | `{datums['pcb_z_bottom_mm']:.2f}–{datums['pcb_component_seat_z_mm']:.2f} mm` (core `{datums['pcb_core_z_top_mm']:.2f} mm`, both halves) | **PASS** |
 | 5-Pin Pogo Centerline (`Mill-Max 829↔399`) | `10.17 mm` (`11.44 mm` insulator top) | `{datums['pogo_contact_centerline_z_mm']:.3f} mm` (`{datums['pogo_insulator_top_z_mm']:.3f} mm` top) | **PASS** |
-| Pogo Spring Compression (Mid-Stroke) | `~0.70 mm` nominal | `{datums['pogo_mid_stroke_compression_mm']:.3f} mm` nominal (`{datums['pogo_step_overlap_y_mm']:.3f} mm` w/ `0.40 mm` 399 3D cap) | **PASS** |
+| Pogo Spring Compression (Mid-Stroke) | `~0.70 mm` nominal | `{datums['pogo_mid_stroke_compression_mm']:.3f} mm` nominal (`[{pogo['states_mm']['wc_min_compression_mm']:.3f}, {pogo['states_mm']['wc_max_compression_mm']:.3f}] mm` WC) | **PASS** |
 | Terminal `829` Tail Clearance (`Z = {datums['terminal_pogo_tail_z_mm']:.2f}` vs `{datums['terminal_brass_pogo_floor_z_mm']:.2f}`) | `+1.47 mm` | `+{datums['terminal_pogo_tail_clearance_mm']:.3f} mm` | **PASS** |
 | Pad `399` Tail Clearance (`Z = {datums['pad_pogo_tail_z_mm']:.2f}` vs `{datums['pad_brass_pogo_floor_z_mm']:.2f}`) | `+2.00 mm` | `+{datums['pad_pogo_tail_clearance_mm']:.3f} mm` | **PASS** |
 | OwO Pad XDA PBT Keycap Height | `28.6–29.0 mm` | `{datums['pad_keycap_top_z_mm']:.2f} mm` | **PASS** |
 
-## 2. Exact OpenCASCADE B-Rep Interference Matrix
+## 2. USB-C Cable & Casing Clearance Verification (`#108`, All 3 Ports)
 
-- **Unintended Interferences:** **`0`** (all enclosures, interlocking Pad tongue ↔ Terminal recess, both populated KiCad 10 PCBs, switch plate, steel keepers, N52 magnets, speaker + gasket, AMOLED stack, switches, keycaps, and silicone feet clear cleanly).
+- **Plug Tongue & Receptacle Datum:** `8.25 × 2.40 × 6.65 mm` (`R1.20` stadium) seated `4.80 mm` into real KiCad 10 `GCT USB4105-GF-A` (`1.85 mm` Min exposed metal shoulder per `gct-usb4105-gf-a.pdf` p. 1).
+- **Terminal `J1 ↔ J2` Side-by-Side Gap (`28.00 mm` pitch):** **`+{usbc['terminal_j1_j2_side_by_side_gap_usb_if_mm']:.2f} mm`** (USB-IF R2.3 max) / **`+{usbc['terminal_j1_j2_side_by_side_gap_chunky_mm']:.2f} mm`** (chunky braided).
+- **OwO Pad Inner Aluminum Web (`ADR-0011 >= 2.05 mm`):** **`+{usbc['ports']['pad_standalone_j1']['pad_inner_web_to_left_magnet_mm']:.2f} mm`** across `{usbc['ports']['pad_standalone_j1']['pad_solid_inner_wall_mm']:.2f} mm` solid inner rear wall (`PASS`).
+
+| Port | Cable Profile | KiCad `GCT USB4105` `(X, Y_mouth, Z_cl)` | Radial Clear `(L-R / Top / Bot)` | Axial Margin | Max B-Rep Clash | Status |
+|---|---|---|---:|---:|---:|---|
+{usbc_rows}
+
+## 3. 5-Pin Pogo Kinematics (`Mill-Max 829↔399`) & N52 Magnet Force Balance
+
+- **3-State Pogo Stroke (`0.000..1.397 mm` max):** Unmated `0.000 mm` | Nominal Docked **`{pogo['states_mm']['nominal_docked_compression_mm']:.3f} mm`** | RSS `[{pogo['states_mm']['rss_min_compression_mm']:.3f}, {pogo['states_mm']['rss_max_compression_mm']:.3f}] mm` | Linear WC **`[{pogo['states_mm']['wc_min_compression_mm']:.3f}, {pogo['states_mm']['wc_max_compression_mm']:.3f}] mm`** (`+{pogo['states_mm']['anti_bottoming_margin_wc_mm']:.3f} mm` anti-bottoming margin).
+- **Shell Pogo Aperture Clearances (`13.80 × 3.00 mm` around `12.70 × 2.54 mm` insulator):** `±{pogo['shell_aperture_clearance_mm']['x_per_side_mm']:.2f} mm` X, `+{pogo['shell_aperture_clearance_mm']['z_bottom_mm']:.2f} mm` bottom, `+{pogo['shell_aperture_clearance_mm']['z_top_mm']:.2f} mm` top; `2× Ø1.45 mm` min NPTH alignment holes at `X = ±5.08 mm`, `3.76 mm` forward of PTH row.
+- **Magnetostatic Pull Force (`2× Ø8.0×3.0 mm` N52 pairs + `1.00 mm` `1018` steel keepers vs `{mag['pogo_5pin_pushback_n']:.2f} N` 5-pin pogo pushback):**
+  - `1.10 mm` gap (dual `0.50 mm` Al skin + `0.10 mm` relief): **`{mag_fb['skin_plus_0p10_gap_1p10mm']['gross_pull_n']:.2f} N`** gross / **`{mag_fb['skin_plus_0p10_gap_1p10mm']['net_pull_after_pogo_n']:.2f} N`** (`{mag_fb['skin_plus_0p10_gap_1p10mm']['net_pull_kgf']:.2f} kgf`) net -> **SF `{mag_fb['skin_plus_0p10_gap_1p10mm']['safety_factor_vs_pogo']:.2f}×`**
+  - `1.20 mm` nominal gap (incl. DP420 bondlines): **`{mag_fb['nominal_dp420_gap_1p20mm']['gross_pull_n']:.2f} N`** gross / **`{mag_fb['nominal_dp420_gap_1p20mm']['net_pull_after_pogo_n']:.2f} N`** (`{mag_fb['nominal_dp420_gap_1p20mm']['net_pull_kgf']:.2f} kgf`) net -> **SF `{mag_fb['nominal_dp420_gap_1p20mm']['safety_factor_vs_pogo']:.2f}×`**
+  - `1.45 mm` worst-case tolerance gap: **`{mag_fb['worst_case_gap_1p45mm']['gross_pull_n']:.2f} N`** gross / **`{mag_fb['worst_case_gap_1p45mm']['net_pull_after_pogo_n']:.2f} N`** (`{mag_fb['worst_case_gap_1p45mm']['net_pull_kgf']:.2f} kgf`) net -> **SF `{mag_fb['worst_case_gap_1p45mm']['safety_factor_vs_pogo']:.2f}×`**
+  - **All 4 N52 Magnets + Vertical `-Z` Sweeps Max B-Rep Clash:** **`{mag['max_brep_clash_mm3']:.4f} mm³`** (`PASS`).
+  - **Pull-Off Feel:** {mag['pull_off_feel']}
+
+## 4. Exact OpenCASCADE B-Rep Interference Matrix
+
+- **Unintended Interferences:** **`0`** (all enclosures, interlocking Pad tongue ↔ Terminal recess, both populated KiCad 10 PCBs, switch plate, steel keepers, ALL 4 N52 magnets, speaker + gasket, AMOLED stack, switches, keycaps, silicone feet, and BOTH seated chunky braided USB-C cables clear cleanly).
 - **Documented Intentional Compliant Contacts:**
 
 | Component Pair | Overlap Volume | Solid Pairs | Engineering Justification |
 |---|---:|---:|---|
 {contact_rows}
 
-- **Gate 1 `#22` CNC DFM Findings Caught by `#31` Full-System B-Rep Check (must resolve prior to CNC aluminum tooling release):**
+- **Gate 1 `#22` Blind Magnet DFM Findings Status:**
 
-| Component Pair | Overlap Volume | Overlap BBox (mm) | Finding & Recommended Gate 1 `#22` Action |
+| Component Pair | Overlap Volume | Overlap BBox (mm) | Status |
 |---|---:|---|---|
 {dfm_finding_rows}
 
-## 3. Unified Assembly Bill of Solids (`{signoff['component_count']}` Components)
+## 5. Unified Assembly Bill of Solids (`{signoff['component_count']}` Components)
 
 | Component Name | Part Number | Source | Solids | BBox Size (mm) | Est. Mass |
 |---|---|---|---:|---|---:|
 {comp_rows}
 
-## 4. Exported Artifacts
+## 6. Exported Artifacts
 
-- Complete Docked B-Rep STEP: [`OwO-Docked-System-Assembly.step`](./OwO-Docked-System-Assembly.step)
-- Named Component Blender Bridge OBJs: [`exports/`](./exports/) (`{signoff['component_count']}` files, millimeter `+Y` rearward / `+Z` up)
-- Studio Real-CAD Renders (`Blender 5.2.1 LTS`): [`renders/`](./renders/) (`5` views)
+- Complete Docked Hardware B-Rep STEP (`78.0 × 107.0 × 50.0 mm`): [`OwO-Docked-System-Assembly.step`](./OwO-Docked-System-Assembly.step)
+- 3-Port Parametric USB-C Cable Clearance STEP: [`OwO-USBC-Cable-Clearance-Models.step`](./OwO-USBC-Cable-Clearance-Models.step)
+- Named Component Blender Bridge OBJs: [`exports/`](./exports/) (`{signoff['component_count'] + 1}` files incl. standalone Pad USB-C cable, millimeter `+Y` rearward / `+Z` up)
+- Studio & Close-Up Verification Renders (`Blender 5.2.1 LTS`): [`renders/`](./renders/) (`8` views)
 - Interactive Real-CAD Digital Twin (`OwO Studio` Three.js): [`OwO-Docked-System-Assembly.glb`](./OwO-Docked-System-Assembly.glb)
 - Machine-Readable Sign-Off & SHA-256 Digests: [`assembly-signoff.json`](./assembly-signoff.json)
 """
@@ -998,11 +1497,22 @@ def build_and_export(output_dir: pathlib.Path = ASSEMBLY_DIR, export_files: bool
     components = assemble_docked_system()
     datums = verify_shared_world_datums(components)
     interference = run_brep_interference_analysis(components)
+    usbc_clearance = verify_usbc_cable_clearances(components)
+    pogo_kinematics = verify_pogo_kinematics(datums)
+    magnet_verification = verify_magnet_force_and_clearance(components)
 
     if interference["unintended_interference_count"] != 0:
         raise RuntimeError(
             f"Unintended B-Rep interferences detected: {interference['unintended_interference_pairs']}"
         )
+    if interference["gate1_dfm_findings"]:
+        raise RuntimeError(f"Unresolved magnet DFM findings remain: {interference['gate1_dfm_findings']}")
+    if not usbc_clearance["all_passed"]:
+        raise RuntimeError(f"USB-C cable clearance verification failed: {usbc_clearance}")
+    if not pogo_kinematics["all_passed"]:
+        raise RuntimeError(f"5-pin pogo kinematic verification failed: {pogo_kinematics}")
+    if not magnet_verification["all_passed"]:
+        raise RuntimeError(f"Magnet clearance / force verification failed: {magnet_verification}")
 
     component_summaries: list[dict[str, Any]] = []
     total_mass_g = 0.0
@@ -1011,7 +1521,8 @@ def build_and_export(output_dir: pathlib.Path = ASSEMBLY_DIR, export_files: bool
         solids = comp.shape.solids()
         vol_cm3 = sum(s.volume for s in solids) / 1000.0
         mass_g = vol_cm3 * DENSITY_G_CM3[comp.density_key]
-        total_mass_g += mass_g
+        if not comp.name.startswith("USBC_Cable_"):
+            total_mass_g += mass_g
         component_summaries.append(
             {
                 "name": comp.name,
@@ -1035,12 +1546,14 @@ def build_and_export(output_dir: pathlib.Path = ASSEMBLY_DIR, export_files: bool
         exports_dir = output_dir / "exports"
         exports_dir.mkdir(parents=True, exist_ok=True)
 
-        # Label each component inside the master STEP assembly for clean CAD tree inspection.
-        labeled_children = []
-        for comp in components:
-            child = Compound(children=comp.shape.solids(), label=comp.name)
-            labeled_children.append(child)
-        master_assembly = Compound(children=labeled_children, label="OwO_Docked_System_Assembly")
+        # Export master docked hardware STEP strictly with the 24 hardware components so its
+        # B-Rep bounding box locks to the ADR-0011 78.0 x 107.0 x 50.0 mm monolith envelope.
+        labeled_hardware = [
+            Compound(children=comp.shape.solids(), label=comp.name)
+            for comp in components
+            if not comp.name.startswith("USBC_Cable_")
+        ]
+        master_assembly = Compound(children=labeled_hardware, label="OwO_Docked_System_Assembly")
 
         step_path = output_dir / "OwO-Docked-System-Assembly.step"
         export_step(master_assembly, str(step_path))
@@ -1056,15 +1569,37 @@ def build_and_export(output_dir: pathlib.Path = ASSEMBLY_DIR, export_files: bool
             )
             exported_sha256[f"exports/{comp.name}.obj"] = _sha256(obj_path)
 
+        # Export standalone Pad USB-C chunky braided cable OBJ + combined 3-port USB-C cables STEP.
+        pad_rec = usbc_clearance["ports"]["pad_standalone_j1"]["kicad_receptacle_mm"]
+        pad_cable_shape = build_usbc_cable_assembly(
+            pad_rec["center_x_mm"], pad_rec["center_z_mm"], pad_rec["mouth_y_mm"], "chunky_braided"
+        )
+        pad_cable_obj = exports_dir / f"{STANDALONE_CABLE_COMPONENT_NAME}.obj"
+        export_obj(pad_cable_shape, str(pad_cable_obj), linear_deflection=0.03, angular_deflection=0.35)
+        exported_sha256[f"exports/{STANDALONE_CABLE_COMPONENT_NAME}.obj"] = _sha256(pad_cable_obj)
+
+        cable_children = [
+            Compound(children=comp.shape.solids(), label=comp.name)
+            for comp in components
+            if comp.name.startswith("USBC_Cable_")
+        ]
+        cable_children.append(Compound(children=pad_cable_shape.solids(), label=STANDALONE_CABLE_COMPONENT_NAME))
+        cables_step_path = output_dir / "OwO-USBC-Cable-Clearance-Models.step"
+        export_step(Compound(children=cable_children, label="OwO_USBC_Cable_Clearance_Models"), str(cables_step_path))
+        exported_sha256[cables_step_path.name] = _sha256(cables_step_path)
+
     signoff: dict[str, Any] = {
-        "schema_version": "1.0",
-        "ticket": "#31",
+        "schema_version": "1.1",
+        "ticket": "#108",
         "engine": "build123d + KiCad 10 + Blender 5.2.1 LTS",
         "build123d_version": getattr(build123d, "__version__", "unknown"),
         "gate1_hold": GATE1_HOLD_BANNER,
         "shared_world_datums_mm": datums,
         "total_assembly_mass_g": round(total_mass_g, 2),
         **interference,
+        "usbc_cable_clearance": usbc_clearance,
+        "pogo_kinematics": pogo_kinematics,
+        "magnet_force_and_clearance": magnet_verification,
         "components": component_summaries,
         "exported_sha256": exported_sha256,
     }

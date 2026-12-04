@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""Blender 5.2.1 LTS Real-CAD Studio Renderer & Three.js GLB Exporter for Unified Docked System (#31).
+"""Blender 5.2.1 LTS Real-CAD Studio Renderer & Three.js GLB Exporter for Unified Docked System (#31/#108).
 
 Consumes ONLY the real build123d + KiCad 10 `.obj` exports from `hardware/mcad/assembly/exports/`
 (read-only verification/rendering consumer per ADR-0014) and produces:
-  1. 5 studio Cycles Metal GPU renders under `hardware/mcad/assembly/renders/`:
+  1. 8 studio & close-up Cycles Metal GPU renders under `hardware/mcad/assembly/renders/`:
        - 01-docked-hero-front34.png
        - 02-docked-rear-grille-io.png
        - 03-docked-xray-cutaway.png
        - 04-docked-exploded-blowout.png
        - 05-docked-side-profile-datum.png
+       - 06-usbc-cables-rear-clearance.png
+       - 07-pad-usbc-cable-clearance.png
+       - 08-pogo-and-magnet-dock-cutaway.png
   2. Compact, named-node real-CAD `hardware/mcad/assembly/OwO-Docked-System-Assembly.glb` (<= 4 MB,
-     standard uncompressed glTF 2.0 buffers so any stock Three.js viewer loads it zero-config).
+     standard uncompressed glTF 2.0 buffers including toggleable `USBC_Cable_*` nodes).
 
 Run headlessly:
   /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
@@ -85,7 +88,11 @@ BLOWOUT_OFFSETS_MM: dict[str, tuple[float, float, float]] = {
     "OwO_Pad_Aluminum_Top_Shell": (0.0, -48.0, 96.0),
     "OwO_Pad_Cherry_MX2A_Switches": (0.0, -48.0, 122.0),
     "OwO_Pad_XDA_PBT_Keycaps": (0.0, -48.0, 146.0),
+    "USBC_Cable_Terminal_Host_J1": (0.0, 36.0, 48.0),
+    "USBC_Cable_Terminal_Hub1_J2": (0.0, 36.0, 48.0),
 }
+
+STANDALONE_PAD_CABLE_NAME = "USBC_Cable_Pad_Standalone_J1"
 
 
 def _configure_cycles_metal(samples: int = 64, width: int = 1920, height: int = 1080) -> None:
@@ -318,6 +325,18 @@ def _create_materials(face_png_path: pathlib.Path) -> dict[str, bpy.types.Materi
         "pbt_keycap": _make_pbr_material(
             "Mat_XDA_PBT_Matte_Black", (0.022, 0.024, 0.028, 1.0), metallic=0.0, roughness=0.56
         ),
+        "usbc_plug_metal": _make_pbr_material(
+            "Mat_USBC_Plug_Stainless", (0.76, 0.78, 0.82, 1.0), metallic=0.96, roughness=0.20
+        ),
+        "usbc_overmold": _make_pbr_material(
+            "Mat_USBC_Overmold_Graphite", (0.055, 0.062, 0.075, 1.0), metallic=0.25, roughness=0.40
+        ),
+        "usbc_braid": _make_pbr_material(
+            "Mat_USBC_Braided_Jacket", (0.085, 0.095, 0.115, 1.0), metallic=0.0, roughness=0.78
+        ),
+        "usbc_gold_collar": _make_pbr_material(
+            "Mat_USBC_Gold_Collar", (0.86, 0.66, 0.24, 1.0), metallic=0.95, roughness=0.22
+        ),
     }
 
     # Emissive textured AMOLED display material (OCA-bonded glossy AR cover glass finish).
@@ -387,6 +406,34 @@ def _assign_pcb_black_and_gold_slots(obj: bpy.types.Object, mats: dict[str, bpy.
                 poly.material_index = 3
 
 
+def _assign_usbc_cable_slots(
+    obj: bpy.types.Object,
+    mats: dict[str, bpy.types.Material],
+    y_overmold_front_mm: float,
+    overmold_len_mm: float = 22.0,
+) -> None:
+    """Assign stainless tongue, graphite overmold, gold accent collar & braided jacket materials."""
+    mesh = obj.data
+    mesh.materials.clear()
+    mesh.materials.append(mats["usbc_plug_metal"])   # 0: 8.25x2.40x6.65 mm metal tongue
+    mesh.materials.append(mats["usbc_overmold"])     # 1: 13.0x7.5x22.0 mm overmold body
+    mesh.materials.append(mats["usbc_gold_collar"])  # 2: subtle gold collar ring
+    mesh.materials.append(mats["usbc_braid"])        # 3: strain relief boot & Ø4.5 braided tail
+
+    verts = mesh.vertices
+    y_overmold_rear = y_overmold_front_mm + overmold_len_mm
+    for poly in mesh.polygons:
+        cy = sum(verts[vi].co.y for vi in poly.vertices) / len(poly.vertices) * 1000.0
+        if cy <= y_overmold_front_mm + 0.05:
+            poly.material_index = 0
+        elif cy <= y_overmold_rear - 2.2:
+            poly.material_index = 1
+        elif cy <= y_overmold_rear + 0.05:
+            poly.material_index = 2
+        else:
+            poly.material_index = 3
+
+
 def _uv_map_amoled_surface(obj: bpy.types.Object, mats: dict[str, bpy.types.Material], is_cover_glass: bool) -> None:
     """Project planar UVs onto the 35.0 deg AMOLED ramp front face & bind emissive face to front-facing polys."""
     mesh = obj.data
@@ -452,7 +499,10 @@ def _import_all_real_cad_objs(mats: dict[str, bpy.types.Material]) -> dict[str, 
     }
 
     objects: dict[str, bpy.types.Object] = {}
-    for name in _load_component_order():
+    import_names = list(_load_component_order())
+    if (EXPORTS_DIR / f"{STANDALONE_PAD_CABLE_NAME}.obj").is_file():
+        import_names.append(STANDALONE_PAD_CABLE_NAME)
+    for name in import_names:
         obj_path = EXPORTS_DIR / f"{name}.obj"
         if not obj_path.is_file():
             raise FileNotFoundError(f"Missing real-CAD OBJ export: {obj_path}")
@@ -493,6 +543,10 @@ def _import_all_real_cad_objs(mats: dict[str, bpy.types.Material]) -> dict[str, 
             _assign_pcb_black_and_gold_slots(primary, mats, is_terminal=True)
         elif name == "OwO_Pad_Main_PCB_FR4_ENIG":
             _assign_pcb_black_and_gold_slots(primary, mats, is_terminal=False)
+        elif name in ("USBC_Cable_Terminal_Host_J1", "USBC_Cable_Terminal_Hub1_J2"):
+            _assign_usbc_cable_slots(primary, mats, y_overmold_front_mm=54.53, overmold_len_mm=22.0)
+        elif name == STANDALONE_PAD_CABLE_NAME:
+            _assign_usbc_cable_slots(primary, mats, y_overmold_front_mm=-0.15, overmold_len_mm=22.0)
         else:
             primary.data.materials.clear()
             primary.data.materials.append(mats[mat_map[name]])
@@ -593,12 +647,27 @@ def _set_offsets(objects: dict[str, bpy.types.Object], offsets_mm: dict[str, tup
     bpy.context.view_layer.update()
 
 
-def _export_compact_real_cad_glb(objects: dict[str, bpy.types.Object], out_path: pathlib.Path) -> int:
+def _set_visibility(objects: dict[str, bpy.types.Object], hidden_names: set[str]) -> None:
+    for name, obj in objects.items():
+        hide = name in hidden_names
+        obj.hide_render = hide
+        obj.hide_viewport = hide
+    bpy.context.view_layer.update()
+
+
+def _export_compact_real_cad_glb(
+    objects: dict[str, bpy.types.Object],
+    out_path: pathlib.Path,
+    exclude_names: set[str] | None = None,
+) -> int:
     """Export named-node real-CAD GLB (<= 4 MB) without Draco so stock Three.js viewers load it cleanly."""
+    excluded = exclude_names or set()
+    export_objs = {k: v for k, v in objects.items() if k not in excluded}
+
     # Decimate heavy PCB / grille meshes lightly only if needed to fit <= 4 MB raw GLB budget.
     def _do_export() -> int:
         bpy.ops.object.select_all(action="DESELECT")
-        for obj in objects.values():
+        for obj in export_objs.values():
             obj.select_set(True)
         res = bpy.ops.export_scene.gltf(
             filepath=str(out_path),
@@ -618,7 +687,7 @@ def _export_compact_real_cad_glb(objects: dict[str, bpy.types.Object], out_path:
     if size > MAX_GLB_BYTES:
         # Progressively apply clean planar/collapse decimation on highest-poly parts first.
         for ratio in (0.45, 0.30, 0.20, 0.14):
-            for obj in objects.values():
+            for obj in export_objs.values():
                 poly_count = len(obj.data.polygons)
                 if poly_count < 1500:
                     continue
@@ -658,8 +727,16 @@ def main() -> int:
     objects = _import_all_real_cad_objs(mats)
     cam_obj = _setup_studio_stage_and_lights()
 
-    # 1. Hero Front 3/4 Docked Monolith (78 x 107 x 50 mm).
+    all_cables = {
+        "USBC_Cable_Terminal_Host_J1",
+        "USBC_Cable_Terminal_Hub1_J2",
+        STANDALONE_PAD_CABLE_NAME,
+    }
+    terminal_parts = {k for k in objects if k.startswith("OwO_Terminal_V3_")}
+
+    # 1. Hero Front 3/4 Docked Monolith (78 x 107 x 50 mm, clean sculptural view).
     _set_offsets(objects, None)
+    _set_visibility(objects, all_cables)
     _aim_camera(cam_obj, (-182.0, -196.0, 132.0), (0.0, 12.0, 22.0), lens_mm=62.0)
     _render_to_file(RENDERS_DIR / "01-docked-hero-front34.png")
 
@@ -677,7 +754,7 @@ def main() -> int:
     objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
     objects["OwO_Pad_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
 
-    # 4. Exploded Full-System Blowout (all 24 real-CAD sub-assemblies floating cleanly).
+    # 4. Exploded Full-System Blowout (all 24 real-CAD hardware sub-assemblies floating cleanly).
     _set_offsets(objects, BLOWOUT_OFFSETS_MM)
     _aim_camera(cam_obj, (-365.0, -350.0, 290.0), (0.0, -6.0, 74.0), lens_mm=54.0)
     _render_to_file(RENDERS_DIR / "04-docked-exploded-blowout.png")
@@ -687,9 +764,63 @@ def main() -> int:
     _aim_camera(cam_obj, (-260.0, 13.5, 24.0), (0.0, 13.5, 24.0), ortho_scale_mm=138.0)
     _render_to_file(RENDERS_DIR / "05-docked-side-profile-datum.png")
 
-    # Export optimized real-CAD Three.js GLB (opaque assembled state).
-    glb_bytes = _export_compact_real_cad_glb(objects, GLB_OUT_PATH)
-    print(f"[OK] Rendered 5 studio PNGs & exported {GLB_OUT_PATH.name} ({glb_bytes / (1024 * 1024):.2f} MB)")
+    # 6. Close-Up #108 Proof Shot 1: Terminal Rear USB-C J1 & J2 Seated Chunky Braided Cables + Cutaway.
+    # Ghost the aluminum shell & hide the rear speaker above Z=14.95 so both seated GCT USB4105 plugs,
+    # Z=6.55 satin-brass cradles, and 14.60x7.85 mm arches are crystal-clear with zero occlusion.
+    _set_offsets(objects, None)
+    _set_visibility(
+        objects,
+        {
+            STANDALONE_PAD_CABLE_NAME,
+            "OwO_Terminal_V3_Speaker_CES693118",
+            "OwO_Terminal_V3_Speaker_Poron_Gasket",
+        },
+    )
+    objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_xray"]
+    _aim_camera(cam_obj, (-74.0, 148.0, 56.0), (0.0, 61.0, 11.0), lens_mm=65.0)
+    _render_to_file(RENDERS_DIR / "06-usbc-cables-rear-clearance.png")
+    objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
+
+    # 7. Close-Up #108 Proof Shot 2: Detached OwO Pad Standalone Rear USB-C Seated Braided Cable + Bezel Clearance.
+    _set_offsets(objects, None)
+    _set_visibility(
+        objects,
+        terminal_parts | {"USBC_Cable_Terminal_Host_J1", "USBC_Cable_Terminal_Hub1_J2"},
+    )
+    _aim_camera(cam_obj, (-66.0, 86.0, 44.0), (-16.0, -4.0, 11.5), lens_mm=68.0)
+    _render_to_file(RENDERS_DIR / "07-pad-usbc-cable-clearance.png")
+
+    # 8. Close-Up #108 Proof Shot 3: Dock Seam Cutaway (5-Pin Mill-Max 829<->399 Mid-Stroke + Ø8x3 N52 Magnets Flush
+    #    Against 0.50 mm Al Skin + Swept X-Dogbone Corner Relief + 1018 Steel Keepers).
+    _set_offsets(objects, None)
+    _set_visibility(
+        objects,
+        all_cables
+        | {
+            "OwO_Terminal_V3_AMOLED_Cover_Glass",
+            "OwO_Terminal_V3_AMOLED_Panel_Module",
+            "OwO_Terminal_V3_AMOLED_Poron_Cushion",
+            "OwO_Terminal_V3_Speaker_CES693118",
+            "OwO_Terminal_V3_Speaker_Poron_Gasket",
+            "OwO_Pad_XDA_PBT_Keycaps",
+            "OwO_Pad_Cherry_MX2A_Switches",
+            "OwO_Pad_FR4_Switch_Plate",
+        },
+    )
+    objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_xray"]
+    objects["OwO_Pad_Aluminum_Top_Shell"].data.materials[0] = mats["al_xray"]
+    _aim_camera(cam_obj, (-48.0, -52.0, 54.0), (0.0, 1.0, 11.5), lens_mm=60.0)
+    _render_to_file(RENDERS_DIR / "08-pogo-and-magnet-dock-cutaway.png")
+
+    # Restore opaque state & visibility for GLB export (all 24 hardware parts + 2 toggleable docked USB-C cables).
+    objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
+    objects["OwO_Pad_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
+    _set_visibility(objects, {STANDALONE_PAD_CABLE_NAME})
+
+    glb_bytes = _export_compact_real_cad_glb(
+        objects, GLB_OUT_PATH, exclude_names={STANDALONE_PAD_CABLE_NAME}
+    )
+    print(f"[OK] Rendered 8 studio/close-up PNGs & exported {GLB_OUT_PATH.name} ({glb_bytes / (1024 * 1024):.2f} MB)")
     return 0
 
 

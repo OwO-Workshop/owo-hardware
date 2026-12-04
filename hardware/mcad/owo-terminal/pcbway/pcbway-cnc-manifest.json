@@ -23,7 +23,7 @@
         67.0,
         43.3
       ],
-      "mass_g": 82.73,
+      "mass_g": 82.39,
       "mass_source": "build123d_brep",
       "grille_hole_count": 215,
       "drawing_pdf": "02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf",
@@ -41,7 +41,7 @@
         67.0,
         13.0
       ],
-      "mass_g": 164.01,
+      "mass_g": 162.27,
       "mass_source": "build123d_brep",
       "drawing_pdf": "03-cnc-weighted-base/OWO-V3-BAS-001.pdf",
       "est_unit_usd_qty_10_25": 11.3,
@@ -92,7 +92,7 @@
         22.0,
         22.0
       ],
-      "mass_g": 13.81,
+      "mass_g": 13.72,
       "mass_source": "build123d_brep",
       "drawing_pdf": "06-dock-test-coupon/OWO-V3-COUPON-001.pdf",
       "est_unit_usd_qty_10_25": 0.0,
