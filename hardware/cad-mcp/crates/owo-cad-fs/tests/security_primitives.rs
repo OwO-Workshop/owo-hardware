@@ -249,7 +249,6 @@ fn staged_private_file_enforces_0600_atomic_commit_drop_cleanup_and_symlink_reje
         PRIVATE_FILE_MODE
     );
 
-    // Reject trailing `/` and embedded `.` in filenames.
     for bad_name in ["board.json/", "board.json/.", "./board.json"] {
         let bad_err = atomic_write_private(&dir, bad_name, b"bad");
         assert!(
@@ -258,7 +257,6 @@ fn staged_private_file_enforces_0600_atomic_commit_drop_cleanup_and_symlink_reje
         );
     }
 
-    // Reject writing inside shared system temp directories (`/private/tmp`).
     let forbidden_file = atomic_write_private(
         Path::new("/private/tmp/owo-cad-must-not-create"),
         "board.json",
@@ -363,7 +361,6 @@ fn read_bounded_private_enforces_cap_permissions_symlinks_and_fifos() -> TestRes
         Err(CadFsError::InsecurePermissions { .. })
     ));
 
-    // Reject group/world-writable intermediate directories during `openat` traversal.
     let wide_sub = root.join("wide-sub");
     fs::create_dir(&wide_sub)?;
     atomic_write_private(&wide_sub, "inner.bin", b"secret")?;
