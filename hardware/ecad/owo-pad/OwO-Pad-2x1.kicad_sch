@@ -1174,7 +1174,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "OwO-Custom-Parts:RESISTOR_0603_330K"
+		(symbol "OwO-Custom-Parts:RESISTOR_0603_300K"
 			(pin_numbers (hide yes))
 			(pin_names (offset 0) (hide yes))
 			(exclude_from_sim no)
@@ -1183,7 +1183,7 @@
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
 			(property "Reference" "R" (at 0 2.54 0) (show_name no) (do_not_autoplace no) (effects (font (size 1.143 1.143))))
-			(property "Value" "330k" (at 0 -2.54 0) (show_name no) (do_not_autoplace no) (effects (font (size 1.143 1.143))))
+			(property "Value" "300k" (at 0 -2.54 0) (show_name no) (do_not_autoplace no) (effects (font (size 1.143 1.143))))
 			(property "Footprint" "OwO-Custom-Parts:SMD_0603_METRIC_1608"
 				(at 0 0 0)
 				(show_name no)
@@ -1198,7 +1198,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "Description" "330 kΩ ±1% 1/10W 0603 — Pad: TPS2116 PR1 top divider with 100 kΩ (4.30 V USB-C switchover matching hardware/BOM.md; omit C9 on PR1 in #29 — never place 100 nF on PR1)."
+			(property "Description" "300 kΩ ±1% 1/10W 0603 — Pad: TPS2116 PR1 top divider with 100 kΩ (4.00 V nom / 4.41 V max USB-C switchover < 4.50 V USB droop min; purely resistive, ZERO cap on PR1)."
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1212,7 +1212,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "MPN" "RC0603FR-07330KL"
+			(property "MPN" "RC0603FR-07300KL"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1226,14 +1226,14 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER_PN" "C23003 / 311-330KHRCT-ND"
+			(property "SUPPLIER_PN" "C22980 / 311-300KHRCT-ND"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "ALTERNATE_MPN" "Panasonic ERJ-3EKF3303V"
+			(property "ALTERNATE_MPN" "Panasonic ERJ-3EKF3003V"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1247,13 +1247,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(symbol "RESISTOR_0603_330K_0_1"
+			(symbol "RESISTOR_0603_300K_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-			(symbol "RESISTOR_0603_330K_1_1"
+			(symbol "RESISTOR_0603_300K_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -2189,7 +2189,7 @@
 		(effects (font (size 2.032 2.032) (bold yes) (color 30 60 110 1)) (justify left))
 		(uuid "910bc39d-5252-5520-88f3-df84037b7166")
 	)
-	(text "USB-C priority over Pogo | 330k/100k PR1 (4.30 V, ZERO cap on PR1!)"
+	(text "USB-C priority over Pogo | 300k/100k PR1 (4.00 V, ZERO cap on PR1!)"
 		(at 213.36 24.98 0)
 		(effects (font (size 1.143 1.143) (color 80 90 105 1)) (justify left))
 		(uuid "543ac08a-205c-53ec-8941-5bab6c187c6d")
@@ -2601,7 +2601,7 @@
 	(wire (pts (xy 482.6 236.22) (xy 505.46 236.22))
 		(stroke (width 0) (type default)) (uuid "f8ffef10-788c-516f-b8d5-b5cb7aaa1bfa")
 	)
-	(global_label "USB_TYPE_C_DATA_POSITIVE"
+	(global_label "PAD_USBC_CONN_D_POSITIVE"
 		(shape bidirectional)
 		(at 45.72 53.34 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -2611,7 +2611,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_TYPE_C_DATA_POSITIVE"
+	(global_label "PAD_USBC_CONN_D_POSITIVE"
 		(shape bidirectional)
 		(at 45.72 57.15 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -2621,7 +2621,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_TYPE_C_DATA_NEGATIVE"
+	(global_label "PAD_USBC_CONN_D_NEGATIVE"
 		(shape bidirectional)
 		(at 45.72 60.96 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -2631,7 +2631,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_TYPE_C_DATA_NEGATIVE"
+	(global_label "PAD_USBC_CONN_D_NEGATIVE"
 		(shape bidirectional)
 		(at 45.72 64.77 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -2681,7 +2681,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_TYPE_C_DATA_POSITIVE"
+	(global_label "PAD_USBC_CONN_D_POSITIVE"
 		(shape bidirectional)
 		(at 60.96 124.46 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -2691,7 +2691,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_TYPE_C_DATA_NEGATIVE"
+	(global_label "PAD_USBC_CONN_D_NEGATIVE"
 		(shape bidirectional)
 		(at 60.96 129.54 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -2731,7 +2731,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "POGO_DOCK_USB_D_NEGATIVE"
+	(global_label "PAD_POGO_CONN_D_NEGATIVE"
 		(shape bidirectional)
 		(at 66.04 208.28 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -2741,7 +2741,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "POGO_DOCK_USB_D_POSITIVE"
+	(global_label "PAD_POGO_CONN_D_POSITIVE"
 		(shape bidirectional)
 		(at 66.04 213.36 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -2771,7 +2771,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "POGO_DOCK_USB_D_POSITIVE"
+	(global_label "PAD_POGO_CONN_D_POSITIVE"
 		(shape bidirectional)
 		(at 60.96 281.94 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -2781,7 +2781,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "POGO_DOCK_USB_D_NEGATIVE"
+	(global_label "PAD_POGO_CONN_D_NEGATIVE"
 		(shape bidirectional)
 		(at 60.96 287.02 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -3347,7 +3347,7 @@
 		(instances (project "OwO-Pad-2x1" (path "/4d59094e-4a27-5d70-aad6-e57fb43192f7" (reference "#PWR0211") (unit 1))))
 	)
 	(symbol
-		(lib_id "OwO-Custom-Parts:RESISTOR_0603_330K")
+		(lib_id "OwO-Custom-Parts:RESISTOR_0603_300K")
 		(at 236.22 140.97 270)
 		(unit 1)
 		(exclude_from_sim no)
@@ -3356,13 +3356,13 @@
 		(dnp no)
 		(uuid "1d5dd10a-59bc-561b-9d64-6f2ca5c70177")
 		(property "Reference" "R3" (at 233.934 139.827 90) (effects (font (size 1.27 1.27)) (justify right)))
-		(property "Value" "330k" (at 233.934 142.113 90) (effects (font (size 1.143 1.143)) (justify right)))
+		(property "Value" "300k" (at 233.934 142.113 90) (effects (font (size 1.143 1.143)) (justify right)))
 		(property "Footprint" "OwO-Custom-Parts:SMD_0603_METRIC_1608" (at 236.22 140.97 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "Datasheet" "" (at 236.22 140.97 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MANUFACTURER" "Yageo" (at 236.22 140.97 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "MPN" "RC0603FR-07330KL" (at 236.22 140.97 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "RC0603FR-07300KL" (at 236.22 140.97 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "LCSC / DigiKey" (at 236.22 140.97 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "C23003 / 311-330KHRCT-ND" (at 236.22 140.97 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "C22980 / 311-300KHRCT-ND" (at 236.22 140.97 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "22bc2f09-7a42-5aa3-a8b2-6c339b25fa82"))
 		(pin "2" (uuid "ff3739a6-951b-52e0-ade0-e8367b4049f3"))
 		(instances (project "OwO-Pad-2x1" (path "/4d59094e-4a27-5d70-aad6-e57fb43192f7" (reference "R3") (unit 1))))

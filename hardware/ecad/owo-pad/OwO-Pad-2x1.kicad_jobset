@@ -47,6 +47,21 @@
       "type": "pcb_export_pdf"
     },
     {
+      "description": "Export Vector Assembly Bottom PDF (OwO-Pad-2x1)",
+      "id": "pcbway_assembly_bottom_pdf",
+      "settings": {
+        "layers": [
+          "B.Fab",
+          "B.SilkS",
+          "B.CrtYd",
+          "Edge.Cuts"
+        ],
+        "mirror": true,
+        "output_filename": "OwO-Pad-2x1-Assembly-Bottom.pdf"
+      },
+      "type": "pcb_export_pdf"
+    },
+    {
       "description": "Export Pick-and-Place Position CSV (OwO-Pad-2x1)",
       "id": "pcbway_pos_csv",
       "settings": {
@@ -77,6 +92,7 @@
         "pcbway_gerbers",
         "pcbway_drill",
         "pcbway_assembly_top_pdf",
+        "pcbway_assembly_bottom_pdf",
         "pcbway_pos_csv",
         "sch_pdf"
       ],

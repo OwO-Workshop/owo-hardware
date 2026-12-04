@@ -18,7 +18,7 @@
   "pcbway_validator_status": "GREEN",
   "gate1_issue_22_hold": true,
   "sha256": {
-    "OwO-Custom-Parts.kicad_sym": "fa4e78032576e62cc61857d2cece60d79440f423894113d88abe46c0c1bd1d83",
+    "OwO-Custom-Parts.kicad_sym": "da0a159a5e001e0773fa8c54d9372f72ce219eb6d1d9b2221bea348e33db40d2",
     "OwO-Terminal-S1-Audio-V3.kicad_sch": "607e157a8171e774c407162349d24faf4be38e2f1f5edf51fecb503e7f164256",
     "OwO-Terminal-S1-Audio-V3-Sheet2-MCU.kicad_sch": "7dbcf9ef4e6cf3ee4982592a44d47d1fac29cca7d05d0b8c87587001e3999401",
     "OwO-Terminal-S1-Audio-V3-Sheet3-Display.kicad_sch": "36209b599c17ff3423741fa802571174763a17b5dcc29a4be701057d232895b2",

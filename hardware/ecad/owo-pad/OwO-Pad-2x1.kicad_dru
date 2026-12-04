@@ -20,8 +20,13 @@
 	(constraint solder_mask_min_width (min 0.127mm))
 )
 
-(rule "PCBWay_Board_Edge_Clearance"
-	(constraint edge_clearance (min 0.20mm))
+(rule "PCBWay_Board_And_Cutout_Edge_Clearance"
+	(constraint edge_clearance (min 0.30mm))
+)
+
+(rule "PCBWay_No_Unfilled_Via_In_Pad"
+	(condition "A.Type == 'Via' && B.Type == 'Pad' && B.Pad_Type == 'SMD' && !(B.memberOfFootprint('U1') && B.Pad_Number == '57')")
+	(constraint physical_hole_clearance (min 0.20mm))
 )
 
 (rule "USB2_90Ohm_Diff_Pair_Target"
@@ -30,9 +35,10 @@
 	(constraint diff_pair_gap (min 0.10mm) (opt 0.15mm) (max 0.30mm))
 )
 
-# Intentional Matte Black LPI gang-mask relief on 0.40 mm pitch RP2040 (U1) & TS3USB221A (U4)
+# Intentional Matte Black LPI gang-mask relief on 0.40 mm pitch RP2040 (U1) ONLY.
+# TS3USB221ARSER (U4) is 0.50 mm pitch with individual 0.05 mm NSMD F.Mask (>= 0.150 mm dam).
 (rule "PCBWay_Fine_Pitch_0p40mm_Gang_Mask_Allowance"
-	(condition "A.memberOfFootprint('U1') || A.memberOfFootprint('U4') || B.memberOfFootprint('U1') || B.memberOfFootprint('U4')")
+	(condition "A.memberOfFootprint('U1') || B.memberOfFootprint('U1')")
 	(constraint disallow_solder_mask_bridge (opt false))
 	(severity ignore)
 )
