@@ -353,6 +353,73 @@ pub fn segment_intersects_polygon(a: PointMm, b: PointMm, polygon: &[PointMm]) -
     false
 }
 
+/// Returns `true` if `point` lies strictly inside `polygon` (excluding boundary within epsilon).
+#[must_use]
+pub fn point_strictly_in_polygon(point: PointMm, polygon: &[PointMm]) -> bool {
+    if polygon.len() < 3 {
+        return false;
+    }
+
+    let mut inside = false;
+    let count = polygon.len();
+    for idx in 0..count {
+        let v1 = polygon[idx];
+        let v2 = polygon[(idx + 1) % count];
+        if point_to_segment_distance_mm(point, v1, v2) <= GEOMETRY_EPSILON_MM {
+            return false;
+        }
+        let crosses_y = (v1.y > point.y) != (v2.y > point.y);
+        if crosses_y {
+            let x_intersect = v1.x + (point.y - v1.y) * (v2.x - v1.x) / (v2.y - v1.y);
+            if point.x < x_intersect {
+                inside = !inside;
+            }
+        }
+    }
+    inside
+}
+
+/// Returns `true` if two simple polygons have strictly overlapping interior area (ignoring shared boundary touch).
+#[must_use]
+pub fn polygons_strictly_overlap(poly_a: &[PointMm], poly_b: &[PointMm]) -> bool {
+    if poly_a.len() < 3 || poly_b.len() < 3 {
+        return false;
+    }
+    if poly_a
+        .iter()
+        .any(|&pt| point_strictly_in_polygon(pt, poly_b))
+        || poly_b
+            .iter()
+            .any(|&pt| point_strictly_in_polygon(pt, poly_a))
+    {
+        return true;
+    }
+    for i in 0..poly_a.len() {
+        let a1 = poly_a[i];
+        let a2 = poly_a[(i + 1) % poly_a.len()];
+        let mid_a = PointMm::new((a1.x + a2.x) * 0.5, (a1.y + a2.y) * 0.5);
+        if point_strictly_in_polygon(mid_a, poly_b) {
+            return true;
+        }
+        for j in 0..poly_b.len() {
+            let b1 = poly_b[j];
+            let b2 = poly_b[(j + 1) % poly_b.len()];
+            if segment_strict_intersection(a1, a2, b1, b2).is_some() {
+                return true;
+            }
+        }
+    }
+    for j in 0..poly_b.len() {
+        let b1 = poly_b[j];
+        let b2 = poly_b[(j + 1) % poly_b.len()];
+        let mid_b = PointMm::new((b1.x + b2.x) * 0.5, (b1.y + b2.y) * 0.5);
+        if point_strictly_in_polygon(mid_b, poly_a) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Returns `true` if two simple polygons overlap or share a boundary point.
 #[must_use]
 pub fn polygons_overlap(poly_a: &[PointMm], poly_b: &[PointMm]) -> bool {

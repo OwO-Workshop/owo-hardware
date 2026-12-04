@@ -11,7 +11,8 @@ use crate::ir::{
 };
 use crate::units::{
     PointMm, RectMm, interior_angle_deg, point_in_polygon, point_to_segment_distance_mm,
-    polygons_overlap, segment_intersects_polygon, segment_strict_intersection,
+    polygons_overlap, polygons_strictly_overlap, segment_intersects_polygon,
+    segment_strict_intersection,
 };
 
 /// Coordinate coincidence tolerance in millimeters for trace vertices and junctions.
@@ -259,6 +260,7 @@ pub fn lint_design(design: &DesignIr, config: &LintConfig) -> LintReport {
     lint_rule_3_zero_ninety_degree_bends(
         &grouped_tracks,
         &design.arcs,
+        &design.vias,
         config,
         &mut findings,
         &mut metrics,
@@ -511,10 +513,39 @@ fn arc_tangent_target(arc: &TrackArc, at_start: bool) -> PointMm {
     }
 }
 
+/// Returns `true` if `vertex` falls inside a circular via annular ring on the same net and layer.
+fn vertex_covered_by_via(
+    vertex: PointMm,
+    layer: CopperLayer,
+    net: &str,
+    vias: &[crate::ir::ViaDef],
+) -> bool {
+    let target_idx = layer.stackup_index();
+    vias.iter().any(|via| {
+        if via.net != net {
+            return false;
+        }
+        let lo = via
+            .layers
+            .0
+            .stackup_index()
+            .min(via.layers.1.stackup_index());
+        let hi = via
+            .layers
+            .0
+            .stackup_index()
+            .max(via.layers.1.stackup_index());
+        target_idx >= lo
+            && target_idx <= hi
+            && vertex.distance_to(via.at) <= via.size_mm * 0.5 + VERTEX_MATCH_TOL_MM
+    })
+}
+
 /// Checks Rule 3: rejects `< 130 deg` corners, unchamfered T-junctions, sharp X-crossings, and sharp segment-to-arc corners.
 fn lint_rule_3_zero_ninety_degree_bends(
     grouped: &BTreeMap<(CopperLayer, &str), Vec<&TrackSegment>>,
     arcs: &[TrackArc],
+    vias: &[crate::ir::ViaDef],
     config: &LintConfig,
     findings: &mut Vec<LintFinding>,
     metrics: &mut LintMetrics,
@@ -535,6 +566,10 @@ fn lint_rule_3_zero_ninety_degree_bends(
                 for (va, other_a, vb, other_b) in shared_cases {
                     if va.approx_eq(vb, VERTEX_MATCH_TOL_MM) {
                         matched_endpoint = true;
+                        // Two traces fanning out of a circular via pad form no exposed copper corner.
+                        if vertex_covered_by_via(va, layer, net, vias) {
+                            continue;
+                        }
                         if let Some(angle) = interior_angle_deg(va, other_a, other_b) {
                             record_min_angle(metrics, angle);
                             if angle < config.min_bend_angle_deg - 1e-3 {
@@ -580,10 +615,14 @@ fn lint_rule_3_zero_ninety_degree_bends(
                         )
                     {
                         matched_t = true;
-                        if has_chamfer_fillet(pt, other_pt, seg_s, seg_e, segments) {
+                        let min_ang = ang1.min(ang2);
+                        // Collinear overlapping segments (0/180 deg) form a straight continuation, not a T-junction.
+                        if min_ang <= 1.0
+                            || vertex_covered_by_via(pt, layer, net, vias)
+                            || has_chamfer_fillet(pt, other_pt, seg_s, seg_e, segments)
+                        {
                             continue;
                         }
-                        let min_ang = ang1.min(ang2);
                         record_min_angle(metrics, min_ang);
                         findings.push(LintFinding {
                             rule: OwORule::Rule3ZeroNinetyDegreeBends,
@@ -980,12 +1019,13 @@ fn lint_rule_4_stackup_planes_and_keepouts(
                 if !keepout.layers.contains(&zone.layer) {
                     continue;
                 }
+                // Filled KiCad copper pours are clipped flush to keepout boundaries, so check strict interior overlap.
                 let overlaps = if zone.filled_polygons.is_empty() {
                     polygons_overlap(&zone.polygon, &keepout.polygon)
                 } else {
                     zone.filled_polygons
                         .iter()
-                        .any(|poly| polygons_overlap(poly, &keepout.polygon))
+                        .any(|poly| polygons_strictly_overlap(poly, &keepout.polygon))
                 };
                 if overlaps {
                     findings.push(LintFinding {
@@ -1109,10 +1149,17 @@ fn via_intersects_polygon(center: PointMm, radius_mm: f64, polygon: &[PointMm]) 
     false
 }
 
+/// Terse standalone voltage-rail names banned only on exact match so verbose qualified names
+/// (e.g. `RP2040_CORE_1V1_DVDD`) pass Rule 5 while bare `1V1_DVDD` still fails.
+const EXACT_ONLY_BANNED_NETS: [&str; 3] = ["1V1_DVDD", "3V3_SYS", "5V_SYS"];
+
 /// Returns `true` if `net_upper` equals `banned_upper` or contains it on underscore token boundaries.
 fn contains_banned_token(net_upper: &str, banned_upper: &str) -> bool {
     if net_upper == banned_upper {
         return true;
+    }
+    if EXACT_ONLY_BANNED_NETS.contains(&banned_upper) {
+        return false;
     }
     let bytes = net_upper.as_bytes();
     let mut start = 0;

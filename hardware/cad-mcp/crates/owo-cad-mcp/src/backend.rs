@@ -1,5 +1,6 @@
 //! Production [`CadToolBackend`] wiring all 12 MCP tools across the 7 offline `hardware/cad-mcp` crates.
 
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::Read;
@@ -36,6 +37,10 @@ use owo_route::{LayoutLockfile, route_layout_toml, write_routed_project};
 use serde_json::{Map, Value, json};
 
 use crate::dispatch::{CadToolBackend, ToolDomainError};
+use crate::manifest::{
+    BoardManifest, DEFAULT_BOARD_MANIFEST_RELPATH, default_board_manifest_path,
+    parse_board_manifest_str,
+};
 use crate::schema::find_tool_definition;
 use crate::{SERVER_NAME, ServerConfig};
 
@@ -46,7 +51,7 @@ const MAX_SOURCE_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const PROBE_MAX_OUTPUT_BYTES: usize = 8 * 1024;
 
 /// Timeout for quick `--version` toolchain probes in `cad_status`.
-const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Forbidden shared system temp roots rejected fail-closed (`ADR-0015`).
 const FORBIDDEN_TEMP_ROOTS: [&str; 2] = ["/tmp", "/private/tmp"];
@@ -357,6 +362,149 @@ fn to_json_value<T: serde::Serialize>(value: &T, label: &str) -> Result<Value, T
     })
 }
 
+/// Loads and validates `hardware/owo-board.toml` under `workspace_root`.
+fn load_board_manifest(workspace_root: &Path) -> Result<BoardManifest, ToolDomainError> {
+    let manifest_path = resolve_clean_path(
+        DEFAULT_BOARD_MANIFEST_RELPATH,
+        workspace_root,
+        "board_manifest",
+    )?;
+    let raw = read_bounded_utf8_file(&manifest_path, "hardware/owo-board.toml")?;
+    parse_board_manifest_str(&raw)
+}
+
+/// Reads and parses `initial_paths`, recursively expanding any hierarchical KiCad 10 sub-sheets
+/// declared via `(sheet ... (property "Sheetfile" "..."))` in deterministic order with cycle protection.
+fn load_hierarchical_sch_texts(
+    initial_paths: &[PathBuf],
+    workspace_root: &Path,
+) -> Result<Vec<(PathBuf, String, owo_cad_core::ir::ParsedSchematic)>, ToolDomainError> {
+    let mut visited = BTreeSet::new();
+    let mut queue: Vec<PathBuf> = initial_paths.to_vec();
+    let mut loaded = Vec::new();
+    let mut cursor = 0;
+
+    while cursor < queue.len() {
+        let path = queue[cursor].clone();
+        cursor += 1;
+        let canonical_key = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        if !visited.insert(canonical_key) {
+            continue;
+        }
+        let text = read_bounded_utf8_file(&path, "schematic file")?;
+        let parsed = parse_kicad_sch(&text).map_err(|err| {
+            ToolDomainError::new(
+                "ECAD_PARSE_ERROR",
+                format!("failed to parse schematic `{}`: {err}", path.display()),
+            )
+        })?;
+        if let Some(parent_dir) = path.parent() {
+            for sub in &parsed.sheets {
+                let leaf = validate_safe_leaf_segment(&sub.file, "hierarchical Sheetfile")?;
+                let sub_path = parent_dir.join(leaf);
+                let clean_sub =
+                    resolve_path_buf(&sub_path, workspace_root, "hierarchical sub-sheet")?;
+                queue.push(clean_sub);
+            }
+        }
+        loaded.push((path, text, parsed));
+    }
+
+    Ok(loaded)
+}
+
+/// Probes `build123d` and `cairosvg` versions inside `hardware/.venv` via an isolated offline Python call.
+fn probe_hardware_python_packages(
+    workspace_canonical: &Path,
+    cfg: &McadBridgeConfig,
+) -> (Value, Value) {
+    let venv_python = workspace_canonical.join("hardware/.venv/bin/python");
+    if !venv_python.is_file() {
+        let absent = json!({
+            "available": false,
+            "error": "hardware/.venv is not hydrated",
+        });
+        return (absent.clone(), absent);
+    }
+
+    let mut spec = ProcessSpec::new(&venv_python, PROBE_TIMEOUT);
+    spec.args = vec![
+        OsString::from("-c"),
+        OsString::from(
+            "import importlib.metadata as m, importlib.util as u, cairosvg, json; \
+             assert u.find_spec('build123d') and u.find_spec('OCP'); \
+             print(json.dumps({'build123d': m.version('build123d'), 'cairosvg': m.version('cairosvg')}))",
+        ),
+    ];
+    spec.env_allowlist = vec![
+        (
+            OsString::from("PATH"),
+            OsString::from(owo_mcad_bridge::DEFAULT_ALLOWLIST_PATH),
+        ),
+        (
+            OsString::from("DYLD_FALLBACK_LIBRARY_PATH"),
+            cfg.dyld_fallback_library_path.clone(),
+        ),
+        (OsString::from("PYTHONNOUSERSITE"), OsString::from("1")),
+        (
+            OsString::from("PYTHONDONTWRITEBYTECODE"),
+            OsString::from("1"),
+        ),
+    ];
+    spec.max_stdout_bytes = PROBE_MAX_OUTPUT_BYTES;
+    spec.max_stderr_bytes = PROBE_MAX_OUTPUT_BYTES;
+
+    match run_isolated_process(&spec) {
+        Ok(out) if out.success() => {
+            if let Ok(parsed) = serde_json::from_slice::<Value>(&out.stdout) {
+                let b123d = parsed
+                    .get("build123d")
+                    .and_then(Value::as_str)
+                    .map(|ver| {
+                        json!({
+                            "available": true,
+                            "version": ver,
+                            "venv_python": venv_python.display().to_string(),
+                        })
+                    })
+                    .unwrap_or_else(|| json!({ "available": false, "error": "build123d missing" }));
+                let cairo = parsed
+                    .get("cairosvg")
+                    .and_then(Value::as_str)
+                    .map(|ver| {
+                        json!({
+                            "available": true,
+                            "version": ver,
+                            "venv_python": venv_python.display().to_string(),
+                        })
+                    })
+                    .unwrap_or_else(|| json!({ "available": false, "error": "cairosvg missing" }));
+                (b123d, cairo)
+            } else {
+                let err_val = json!({
+                    "available": false,
+                    "error": "invalid JSON from hardware python probe",
+                });
+                (err_val.clone(), err_val)
+            }
+        }
+        Ok(out) => {
+            let err_val = json!({
+                "available": false,
+                "error": String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+            });
+            (err_val.clone(), err_val)
+        }
+        Err(err) => {
+            let err_val = json!({
+                "available": false,
+                "error": err.to_string(),
+            });
+            (err_val.clone(), err_val)
+        }
+    }
+}
+
 /// Collects ordered schematic file paths from optional `sch_path` and/or `sch_paths`.
 fn collect_sch_paths(args: &Value, workspace_root: &Path) -> Result<Vec<PathBuf>, ToolDomainError> {
     let mut out = Vec::new();
@@ -407,13 +555,13 @@ fn handle_cad_status(config: &ServerConfig) -> Result<Value, ToolDomainError> {
         }),
     };
 
-    let mcad = match McadBridgeConfig::for_repo_root(&workspace_canonical) {
+    let (mcad, build123d, cairosvg) = match McadBridgeConfig::for_repo_root(&workspace_canonical) {
         Ok(cfg) => {
             let mut spec = ProcessSpec::new(&cfg.uv_executable, PROBE_TIMEOUT);
             spec.args = vec![OsString::from("--version")];
             spec.max_stdout_bytes = PROBE_MAX_OUTPUT_BYTES;
             spec.max_stderr_bytes = PROBE_MAX_OUTPUT_BYTES;
-            match run_isolated_process(&spec) {
+            let uv_status = match run_isolated_process(&spec) {
                 Ok(out) if out.success() => json!({
                     "available": true,
                     "uv_path": cfg.uv_executable.display().to_string(),
@@ -429,12 +577,17 @@ fn handle_cad_status(config: &ServerConfig) -> Result<Value, ToolDomainError> {
                     "uv_path": cfg.uv_executable.display().to_string(),
                     "error": err.to_string(),
                 }),
-            }
+            };
+            let (b123d, cairo) = probe_hardware_python_packages(&workspace_canonical, &cfg);
+            (uv_status, b123d, cairo)
         }
-        Err(err) => json!({
-            "available": false,
-            "error": err.to_string(),
-        }),
+        Err(err) => {
+            let unavailable = json!({
+                "available": false,
+                "error": err.to_string(),
+            });
+            (unavailable.clone(), unavailable.clone(), unavailable)
+        }
     };
 
     let blender = match resolve_blender_binary() {
@@ -492,6 +645,34 @@ fn handle_cad_status(config: &ServerConfig) -> Result<Value, ToolDomainError> {
         })
     };
 
+    let manifest_file = default_board_manifest_path(&workspace_canonical);
+    let board_manifest = if manifest_file.is_file() {
+        match load_board_manifest(&workspace_canonical) {
+            Ok(m) => {
+                let target_names: Vec<&str> = m.targets.keys().map(String::as_str).collect();
+                json!({
+                    "loaded": true,
+                    "path": manifest_file.display().to_string(),
+                    "schema_version": m.schema_version,
+                    "family": m.family,
+                    "passive_bom_max_family_skus": m.passive_bom_max_family_skus,
+                    "targets": target_names,
+                    "gate1_hold": m.gate1_hold,
+                })
+            }
+            Err(err) => json!({
+                "loaded": false,
+                "path": manifest_file.display().to_string(),
+                "error": err.message,
+            }),
+        }
+    } else {
+        json!({
+            "loaded": false,
+            "path": manifest_file.display().to_string(),
+        })
+    };
+
     Ok(json!({
         "server": SERVER_NAME,
         "version": config.server_version,
@@ -502,34 +683,51 @@ fn handle_cad_status(config: &ServerConfig) -> Result<Value, ToolDomainError> {
         "toolchains": {
             "kicad_cli": kicad,
             "mcad_uv": mcad,
+            "build123d": build123d,
+            "cairosvg": cairosvg,
             "blender": blender,
             "bambu_studio": bambu_slicer,
         },
         "release_gates": release_gates,
+        "board_manifest": board_manifest,
     }))
 }
 
-/// Tool 2: `ecad_inspect` — parses KiCad 10 schematics/PCB and optionally runs OwO 7-Rule lint.
+/// Tool 2: `ecad_inspect` — parses KiCad 10 schematics/PCB (by `target` or explicit paths) and optionally runs OwO 7-Rule lint.
 fn handle_ecad_inspect(args: &Value, config: &ServerConfig) -> Result<Value, ToolDomainError> {
-    let sch_paths = collect_sch_paths(args, &config.workspace_root)?;
-    let pcb_path = opt_clean_path(args, "pcb_path", &config.workspace_root, "pcb_path")?;
+    let mut sch_paths = collect_sch_paths(args, &config.workspace_root)?;
+    let mut pcb_path = opt_clean_path(args, "pcb_path", &config.workspace_root, "pcb_path")?;
+    if let Some(target_name) = opt_str(args, "target") {
+        let manifest = load_board_manifest(&config.workspace_root)?;
+        let ecad = manifest.ecad_target(target_name)?;
+        if sch_paths.is_empty() {
+            for rel in &ecad.sch_paths {
+                sch_paths.push(resolve_clean_path(
+                    rel,
+                    &config.workspace_root,
+                    "manifest.ecad.sch_paths",
+                )?);
+            }
+        }
+        if pcb_path.is_none() {
+            pcb_path = Some(resolve_clean_path(
+                &ecad.pcb,
+                &config.workspace_root,
+                "manifest.ecad.pcb",
+            )?);
+        }
+    }
     if sch_paths.is_empty() && pcb_path.is_none() {
         return Err(ToolDomainError::new(
             "INVALID_INPUT",
-            "ecad_inspect requires at least one of 'sch_path', 'sch_paths', or 'pcb_path'",
+            "ecad_inspect requires 'target' or at least one of 'sch_path', 'sch_paths', or 'pcb_path'",
         ));
     }
 
-    let mut sch_texts = Vec::with_capacity(sch_paths.len());
-    let mut sch_summaries = Vec::with_capacity(sch_paths.len());
-    for path in &sch_paths {
-        let text = read_bounded_utf8_file(path, "schematic file")?;
-        let parsed = parse_kicad_sch(&text).map_err(|err| {
-            ToolDomainError::new(
-                "ECAD_PARSE_ERROR",
-                format!("failed to parse schematic `{}`: {err}", path.display()),
-            )
-        })?;
+    let loaded_sheets = load_hierarchical_sch_texts(&sch_paths, &config.workspace_root)?;
+    let mut sch_texts = Vec::with_capacity(loaded_sheets.len());
+    let mut sch_summaries = Vec::with_capacity(loaded_sheets.len());
+    for (path, text, parsed) in loaded_sheets {
         sch_summaries.push(json!({
             "path": path.display().to_string(),
             "version": parsed.version,
@@ -593,16 +791,57 @@ fn handle_ecad_inspect(args: &Value, config: &ServerConfig) -> Result<Value, Too
     }))
 }
 
-/// Tool 3: `ecad_test_connections` — evaluates `connectivity-tests.toml` + optional `kicad-cli sch erc`.
+/// Tool 3: `ecad_test_connections` — evaluates `connectivity-tests.toml` + optional `kicad-cli sch erc`
+/// using either a named target from `hardware/owo-board.toml` or explicit paths.
 fn handle_ecad_test_connections(
     args: &Value,
     config: &ServerConfig,
 ) -> Result<Value, ToolDomainError> {
-    let suite_path = resolve_clean_path(
-        req_str(args, "connectivity_tests_path")?,
+    let mut suite_path_opt = opt_clean_path(
+        args,
+        "connectivity_tests_path",
         &config.workspace_root,
         "connectivity_tests_path",
     )?;
+    let mut sch_paths = collect_sch_paths(args, &config.workspace_root)?;
+    let mut pcb_path = opt_clean_path(args, "pcb_path", &config.workspace_root, "pcb_path")?;
+    let netlist_path =
+        opt_clean_path(args, "netlist_path", &config.workspace_root, "netlist_path")?;
+
+    if let Some(target_name) = opt_str(args, "target") {
+        let manifest = load_board_manifest(&config.workspace_root)?;
+        let ecad = manifest.ecad_target(target_name)?;
+        if suite_path_opt.is_none() {
+            suite_path_opt = Some(resolve_clean_path(
+                &ecad.connectivity_tests,
+                &config.workspace_root,
+                "manifest.ecad.connectivity_tests",
+            )?);
+        }
+        if sch_paths.is_empty() && netlist_path.is_none() {
+            for rel in &ecad.sch_paths {
+                sch_paths.push(resolve_clean_path(
+                    rel,
+                    &config.workspace_root,
+                    "manifest.ecad.sch_paths",
+                )?);
+            }
+        }
+        if pcb_path.is_none() && netlist_path.is_none() {
+            pcb_path = Some(resolve_clean_path(
+                &ecad.pcb,
+                &config.workspace_root,
+                "manifest.ecad.pcb",
+            )?);
+        }
+    }
+
+    let suite_path = suite_path_opt.ok_or_else(|| {
+        ToolDomainError::new(
+            "INVALID_INPUT",
+            "ecad_test_connections requires either 'target' or 'connectivity_tests_path'",
+        )
+    })?;
     let suite_toml = read_bounded_utf8_file(&suite_path, "connectivity-tests.toml")?;
     let suite = parse_connectivity_suite(&suite_toml).map_err(|err| {
         ToolDomainError::new(
@@ -610,11 +849,6 @@ fn handle_ecad_test_connections(
             format!("failed to parse `{}`: {err}", suite_path.display()),
         )
     })?;
-
-    let sch_paths = collect_sch_paths(args, &config.workspace_root)?;
-    let pcb_path = opt_clean_path(args, "pcb_path", &config.workspace_root, "pcb_path")?;
-    let netlist_path =
-        opt_clean_path(args, "netlist_path", &config.workspace_root, "netlist_path")?;
 
     let netlist = if let Some(ref net_path) = netlist_path {
         let net_text = read_bounded_utf8_file(net_path, "netlist file")?;
@@ -627,10 +861,8 @@ fn handle_ecad_test_connections(
     } else if !sch_paths.is_empty()
         && let Some(ref pcb) = pcb_path
     {
-        let mut sch_texts = Vec::with_capacity(sch_paths.len());
-        for path in &sch_paths {
-            sch_texts.push(read_bounded_utf8_file(path, "schematic file")?);
-        }
+        let loaded_sheets = load_hierarchical_sch_texts(&sch_paths, &config.workspace_root)?;
+        let sch_texts: Vec<String> = loaded_sheets.into_iter().map(|(_, text, _)| text).collect();
         let pcb_text = read_bounded_utf8_file(pcb, "PCB file")?;
         let refs: Vec<&str> = sch_texts.iter().map(String::as_str).collect();
         let design = DesignIr::from_kicad_sheets(&refs, &pcb_text).map_err(|err| {
@@ -648,7 +880,7 @@ fn handle_ecad_test_connections(
     } else {
         return Err(ToolDomainError::new(
             "INVALID_INPUT",
-            "ecad_test_connections requires either 'netlist_path' or ('sch_path'/'sch_paths' + 'pcb_path')",
+            "ecad_test_connections requires 'target', 'netlist_path', or ('sch_path'/'sch_paths' + 'pcb_path')",
         ));
     };
 
@@ -745,20 +977,43 @@ fn handle_ecad_route(args: &Value, config: &ServerConfig) -> Result<Value, ToolD
 }
 
 /// Tool 5: `ecad_check_drc` — runs `kicad-cli pcb drc` (read-only temp copy by default; mutating
-/// when `save_board: true`) plus optional OwO 7-Rule lint.
+/// when `save_board: true`) plus optional OwO 7-Rule lint (resolving hierarchical sub-sheets).
 fn handle_ecad_check_drc(args: &Value, config: &ServerConfig) -> Result<Value, ToolDomainError> {
-    let pcb_path = resolve_clean_path(
-        req_str(args, "pcb_path")?,
-        &config.workspace_root,
-        "pcb_path",
-    )?;
-    let sch_path = opt_clean_path(args, "sch_path", &config.workspace_root, "sch_path")?;
+    let mut pcb_path_opt = opt_clean_path(args, "pcb_path", &config.workspace_root, "pcb_path")?;
+    let mut sch_paths = collect_sch_paths(args, &config.workspace_root)?;
+    if let Some(target_name) = opt_str(args, "target") {
+        let manifest = load_board_manifest(&config.workspace_root)?;
+        let ecad = manifest.ecad_target(target_name)?;
+        if pcb_path_opt.is_none() {
+            pcb_path_opt = Some(resolve_clean_path(
+                &ecad.pcb,
+                &config.workspace_root,
+                "manifest.ecad.pcb",
+            )?);
+        }
+        if sch_paths.is_empty() {
+            for rel in &ecad.sch_paths {
+                sch_paths.push(resolve_clean_path(
+                    rel,
+                    &config.workspace_root,
+                    "manifest.ecad.sch_paths",
+                )?);
+            }
+        }
+    }
+    let pcb_path = pcb_path_opt.ok_or_else(|| {
+        ToolDomainError::new(
+            "INVALID_INPUT",
+            "ecad_check_drc requires either 'target' or 'pcb_path'",
+        )
+    })?;
     let save_board = opt_bool(args, "save_board", false);
-    let run_linter = opt_bool(args, "run_linter", sch_path.is_some());
+    let run_linter = opt_bool(args, "run_linter", !sch_paths.is_empty());
 
-    // Pre-read schematic before `save_board: true` mutates `pcb_path` on disk (`PROG-064`).
-    let preloaded_sch_text = if run_linter && let Some(ref sch) = sch_path {
-        Some(read_bounded_utf8_file(sch, "schematic file")?)
+    // Pre-read all hierarchical schematics before `save_board: true` mutates `pcb_path` on disk (`PROG-064`).
+    let preloaded_sch_texts: Option<Vec<String>> = if run_linter && !sch_paths.is_empty() {
+        let loaded = load_hierarchical_sch_texts(&sch_paths, &config.workspace_root)?;
+        Some(loaded.into_iter().map(|(_, text, _)| text).collect())
     } else {
         None
     };
@@ -769,9 +1024,10 @@ fn handle_ecad_check_drc(args: &Value, config: &ServerConfig) -> Result<Value, T
         .run_pcb_drc(&pcb_path, save_board)
         .map_err(|err| ToolDomainError::new("KICAD_DRC_ERROR", err.to_string()))?;
 
-    let lint_report = if let Some(sch_text) = preloaded_sch_text {
+    let lint_report = if let Some(sch_texts) = preloaded_sch_texts {
         let pcb_text = read_bounded_utf8_file(&pcb_path, "PCB file")?;
-        let design = DesignIr::from_kicad_files(&sch_text, &pcb_text).map_err(|err| {
+        let refs: Vec<&str> = sch_texts.iter().map(String::as_str).collect();
+        let design = DesignIr::from_kicad_sheets(&refs, &pcb_text).map_err(|err| {
             ToolDomainError::new("ECAD_IR_ERROR", format!("failed to parse DesignIr: {err}"))
         })?;
         Some(lint_design(&design, &LintConfig::owo_defaults()))
@@ -1401,9 +1657,12 @@ fn handle_fab_pack_pcbway(args: &Value, config: &ServerConfig) -> Result<Value, 
         let suite_toml = read_bounded_utf8_file(&conn_path, "pcb.connectivity_tests_path")?;
         let suite = parse_connectivity_suite(&suite_toml)
             .map_err(|err| ToolDomainError::new("CONNECTIVITY_PARSE_ERROR", err.to_string()))?;
-        let sch_text = read_bounded_utf8_file(&sch_path, "pcb.sch_path")?;
+        let loaded_sheets =
+            load_hierarchical_sch_texts(std::slice::from_ref(&sch_path), &config.workspace_root)?;
+        let sch_texts: Vec<String> = loaded_sheets.into_iter().map(|(_, text, _)| text).collect();
         let pcb_text = read_bounded_utf8_file(&pcb_path, "pcb.pcb_path")?;
-        let design = DesignIr::from_kicad_files(&sch_text, &pcb_text)
+        let refs: Vec<&str> = sch_texts.iter().map(String::as_str).collect();
+        let design = DesignIr::from_kicad_sheets(&refs, &pcb_text)
             .map_err(|err| ToolDomainError::new("ECAD_IR_ERROR", err.to_string()))?;
         let netlist = design
             .to_netlist_snapshot()

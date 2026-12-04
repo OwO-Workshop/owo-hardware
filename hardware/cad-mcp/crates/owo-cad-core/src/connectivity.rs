@@ -686,7 +686,8 @@ fn collect_rail_capacitors_from_netlist(
     summary
 }
 
-/// Resolves a pin identifier (either exact pin number or verbose pin name) to the canonical pin number.
+/// Resolves a pin identifier (exact pin number, exact pin name, verbose `<PIN>_...` prefix, or RP2040 `GP<n>` alias)
+/// to the canonical pin number.
 fn resolve_canonical_pin_number(netlist: &NetlistSnapshot, refdes: &str, pin: &str) -> String {
     if netlist.pin_to_net.contains_key(&PinRef::new(refdes, pin)) {
         return pin.to_owned();
@@ -698,6 +699,25 @@ fn resolve_canonical_pin_number(netlist: &NetlistSnapshot, refdes: &str, pin: &s
         for (pin_num, pin_name) in &comp.pin_names {
             if pin_name == pin {
                 return pin_num.clone();
+            }
+        }
+        let verbose_prefix = format!("{pin}_");
+        for (pin_num, pin_name) in &comp.pin_names {
+            if pin_name.starts_with(&verbose_prefix) {
+                return pin_num.clone();
+            }
+        }
+        // Map QMK RP2040 shorthand (`GP2`, `GP16`) to verbose OwO-Custom-Parts names (`GPIO2_...`, `GPIO16_...`).
+        if let Some(gpio_num) = pin
+            .strip_prefix("GP")
+            .filter(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit()))
+        {
+            let gpio_exact = format!("GPIO{gpio_num}");
+            let gpio_prefix = format!("GPIO{gpio_num}_");
+            for (pin_num, pin_name) in &comp.pin_names {
+                if pin_name == &gpio_exact || pin_name.starts_with(&gpio_prefix) {
+                    return pin_num.clone();
+                }
             }
         }
     }
