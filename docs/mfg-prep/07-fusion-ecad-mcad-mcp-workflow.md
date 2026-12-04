@@ -2,7 +2,7 @@
 
 **Document Scope:** Setup, verification, and closed-loop **ECAD↔MCAD workflow** under [`ADR-0014`](../adr/0014-foss-build123d-kicad-blender-hardware-toolchain.md) (superseding legacy Fusion 360 / EAGLE MCP setup from `#6`), locking **`OwO Terminal S1-Audio (V3)`** (`78.0 × 67.0 × 50.0 mm`, `70.0 × 48.0 mm` PCB) and **`OwO Pad`** (`78.0 × 40.0 × 20.0 mm`, `72.0 × 34.5 mm` PCB) per [`ADR-0011`](../adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md) and [`ADR-0012`](../adr/0012-5pin-resistive-pogo-dock-id.md), Git-native plain-text archiving, **PCBWay** export validation, and the **ME-friend collaborative review workflow**. *(Filename `07-fusion-ecad-mcad-mcp-workflow.md` retained for link stability.)*
 
-> **Zero-Cloud, Zero-MCP Policy (`ADR-0014`):** Zero Autodesk accounts, zero Fusion 360 or EAGLE add-ins, zero MCP GUI bridges, and zero telemetry. Every MCAD build, ECAD ERC/DRC/Jobset run, STEP export, 2D CNC PDF render, and Blender BVH collision gate executes **100% locally and offline** via standard CLIs on Apple Silicon (`arm64`) and Linux CI.
+> **Zero-Cloud, Zero-GUI Policy (`ADR-0014` / `ADR-0015`):** Zero Autodesk accounts, zero Fusion 360 or EAGLE add-ins, zero GUI MCP bridges, and zero telemetry. Every MCAD build, ECAD ERC/DRC/Jobset run, STEP export, 2D CNC PDF render, and Blender BVH collision gate executes **100% locally and offline** via standard CLIs on Apple Silicon (`arm64`) and Linux CI, and is also exposed to AI coding agents through the zero-network offline stdio MCP server and CLI at [`hardware/cad-mcp/README.md`](../../hardware/cad-mcp/README.md) (`owo-cad-mcp`, client key `owo-cad`).
 
 ---
 
