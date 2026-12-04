@@ -8,14 +8,44 @@ use owo_cad_fs::{atomic_write_private, ensure_private_dir};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{KicadCompilerError, KicadCompilerResult};
-use crate::ops::{RefilledBoard, validate_prefix};
-use crate::runner::KicadRunner;
+use crate::ops::{
+    RefilledBoard, StagedExportSpec, build_export_pos_args, ensure_input_file, validate_prefix,
+};
+use crate::runner::{
+    DEFAULT_MAX_ARTIFACT_BYTES, KicadRunner, read_bounded_regular_file,
+    reject_forbidden_system_temp_dir,
+};
 use crate::zip::{ZipEntry, build_deterministic_flat_zip};
 
 /// Required PCBWay 4-layer Gerber extensions verified before assembling the release ZIP.
 const REQUIRED_PCBWAY_GERBER_EXTENSIONS: [&str; 10] = [
     ".GTL", ".GL2", ".GL3", ".GBL", ".GTS", ".GBS", ".GTO", ".GBO", ".GTP", ".GKO",
 ];
+/// KiCad `--no-protel-ext` Gerber filename stem suffixes mapped to PCBWay RS-274X extensions.
+const KICAD_GERBER_LAYER_SUFFIXES: [(&str, &str); 13] = [
+    ("-f_cu", ".GTL"),
+    ("-in1_cu", ".GL2"),
+    ("-in2_cu", ".GL3"),
+    ("-b_cu", ".GBL"),
+    ("-f_mask", ".GTS"),
+    ("-b_mask", ".GBS"),
+    ("-f_silkscreen", ".GTO"),
+    ("-f_silks", ".GTO"),
+    ("-b_silkscreen", ".GBO"),
+    ("-b_silks", ".GBO"),
+    ("-f_paste", ".GTP"),
+    ("-b_paste", ".GBP"),
+    ("-edge_cuts", ".GKO"),
+];
+
+/// Expected dimensional unit kind for CPL numeric columns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CplUnitKind {
+    /// Linear millimeter coordinate (`Mid X`, `Mid Y`).
+    Millimeters,
+    /// Angular degree rotation (`Rotation`).
+    Degrees,
+}
 
 /// Component mount classification used by the BOM-driven CPL filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -113,6 +143,9 @@ pub struct FabNotesSpec {
     pub dimensions_mm: String,
     /// Optional RF keepout note.
     pub rf_keepout_note: Option<String>,
+    /// Optional release hold banner prepended verbatim to `FAB-NOTES.txt` (e.g., Gate 1 `#22` prototype hold).
+    #[serde(default)]
+    pub hold_banner: Option<String>,
 }
 
 impl FabNotesSpec {
@@ -126,6 +159,7 @@ impl FabNotesSpec {
                 "Maintain 9.5 x 23.0 mm 4-layer zero-copper keepout at -X ESP32-S3 antenna edge."
                     .to_owned(),
             ),
+            hold_banner: None,
         }
     }
 
@@ -136,6 +170,7 @@ impl FabNotesSpec {
             revision: revision.into(),
             dimensions_mm: "72.0 x 34.5 mm".to_owned(),
             rf_keepout_note: None,
+            hold_banner: None,
         }
     }
 }
@@ -165,7 +200,7 @@ pub struct PcbWayCamRequest {
 }
 
 /// Complete set of PCBWay CAM deliverables emitted by [`KicadRunner::export_pcbway_cam`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PcbWayCamOutput {
     /// Flat sorted Gerber + drill + `FAB-NOTES.txt` archive path.
     pub gerber_zip_path: PathBuf,
@@ -215,65 +250,69 @@ pub fn map_gerber_filename_to_pcbway(raw_filename: &str, prefix: &str) -> Option
     })?;
     let stem_lower = stem.to_ascii_lowercase();
 
-    const LAYER_SUFFIXES: [(&str, &str); 13] = [
-        ("-f_cu", ".GTL"),
-        ("-in1_cu", ".GL2"),
-        ("-in2_cu", ".GL3"),
-        ("-b_cu", ".GBL"),
-        ("-f_mask", ".GTS"),
-        ("-b_mask", ".GBS"),
-        ("-f_silkscreen", ".GTO"),
-        ("-f_silks", ".GTO"),
-        ("-b_silkscreen", ".GBO"),
-        ("-b_silks", ".GBO"),
-        ("-f_paste", ".GTP"),
-        ("-b_paste", ".GBP"),
-        ("-edge_cuts", ".GKO"),
-    ];
-
-    LAYER_SUFFIXES.iter().find_map(|(suffix, target_ext)| {
-        stem_lower
-            .ends_with(suffix)
-            .then(|| format!("{prefix}{target_ext}"))
-    })
+    KICAD_GERBER_LAYER_SUFFIXES
+        .iter()
+        .find_map(|(suffix, target_ext)| {
+            stem_lower
+                .ends_with(suffix)
+                .then(|| format!("{prefix}{target_ext}"))
+        })
 }
 
 /// Normalizes all Gerber and Excellon drill files in `gerber_dir` and `drill_dir` into
-/// deterministically sorted PCBWay filenames, verifying all required 4-layer Gerbers, outline,
-/// and at least one non-empty drill file are present.
+/// deterministically sorted PCBWay filenames using symlink-rejecting bounded reads, verifying all
+/// required 4-layer Gerbers, outline, and at least one non-empty drill file are present.
 pub fn normalize_gerber_and_drill_dir(
     gerber_dir: &Path,
     drill_dir: &Path,
     prefix: &str,
 ) -> KicadCompilerResult<Vec<NormalizedGerberFile>> {
     validate_prefix(prefix)?;
-    let mut normalized: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    let canonical_gerber =
+        fs::canonicalize(gerber_dir).map_err(|source| KicadCompilerError::Io {
+            context: "canonicalize Gerber directory",
+            source,
+        })?;
+    let canonical_drill = fs::canonicalize(drill_dir).map_err(|source| KicadCompilerError::Io {
+        context: "canonicalize Excellon drill directory",
+        source,
+    })?;
 
-    for (dir, context) in [
-        (gerber_dir, "scan raw Gerber directory"),
-        (drill_dir, "scan raw Excellon drill directory"),
-    ] {
-        for entry in
-            fs::read_dir(dir).map_err(|source| KicadCompilerError::Io { context, source })?
-        {
-            let entry = entry.map_err(|source| KicadCompilerError::Io {
+    // Avoid double-scanning files if caller placed Gerbers and drills in the same directory.
+    let mut dirs_to_scan = vec![(canonical_gerber.as_path(), "scan raw Gerber directory")];
+    if canonical_drill != canonical_gerber {
+        dirs_to_scan.push((
+            canonical_drill.as_path(),
+            "scan raw Excellon drill directory",
+        ));
+    }
+
+    let mut normalized: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for (dir, context) in dirs_to_scan {
+        let mut entry_paths: Vec<PathBuf> = fs::read_dir(dir)
+            .map_err(|source| KicadCompilerError::Io { context, source })?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|source| KicadCompilerError::Io {
                 context: "read CAM staging directory entry",
                 source,
-            })?;
-            let path = entry.path();
-            if !path.is_file() {
-                continue;
-            }
+            })?
+            .into_iter()
+            .map(|entry| entry.path())
+            .collect();
+        entry_paths.sort();
+
+        for path in entry_paths {
             let Some(raw_name) = path.file_name().and_then(|n| n.to_str()) else {
                 continue;
             };
             let Some(mapped_name) = map_gerber_filename_to_pcbway(raw_name, prefix) else {
                 continue;
             };
-            let bytes = fs::read(&path).map_err(|source| KicadCompilerError::Io {
-                context: "read raw Gerber or drill file",
-                source,
-            })?;
+            let bytes = read_bounded_regular_file(
+                &path,
+                DEFAULT_MAX_ARTIFACT_BYTES,
+                "read raw Gerber or drill file",
+            )?;
             if bytes.is_empty() {
                 // Skip optional zero-byte NPTH files cleanly, fail closed on empty required layers.
                 if mapped_name.ends_with("-NPTH.DRL") {
@@ -316,15 +355,20 @@ pub fn normalize_gerber_and_drill_dir(
 }
 
 /// Renders deterministic Black & Gold `FAB-NOTES.txt` text locking Matte Black LPI solder mask,
-/// ENIG `2U"` immersion gold surface finish, and White silkscreen (`ADR-0005` / `ADR-0011`).
+/// ENIG `2U"` immersion gold surface finish, and White silkscreen (`ADR-0005` / `ADR-0011`),
+/// prepending `spec.hold_banner` verbatim when configured.
 pub fn render_fab_notes(spec: &FabNotesSpec) -> String {
+    let banner_prefix = match &spec.hold_banner {
+        Some(banner) if !banner.trim().is_empty() => format!("{}\n\n", banner.trim_end()),
+        _ => String::new(),
+    };
     let rf_line = match &spec.rf_keepout_note {
         Some(note) => format!("   - RF Keepout: {note}\n"),
         None => String::new(),
     };
     format!(
         "\
-{title} — FABRICATION & ASSEMBLY NOTES
+{banner_prefix}{title} — FABRICATION & ASSEMBLY NOTES
 Revision: {rev} (Locked ADR-0011 / ADR-0012 / ADR-0014)
 
 1. BOARD STACKUP & DIMENSIONS
@@ -353,6 +397,7 @@ Revision: {rev} (Locked ADR-0011 / ADR-0012 / ADR-0014)
    - Fabrication: IPC-A-600 Class 2, 100% electrical flying-probe test.
    - Assembly: IPC-A-610 Class 2, lead-free RoHS reflow.
 ",
+        banner_prefix = banner_prefix,
         title = spec.board_title,
         rev = spec.revision,
         dims = spec.dimensions_mm,
@@ -360,22 +405,51 @@ Revision: {rev} (Locked ADR-0011 / ADR-0012 / ADR-0014)
     )
 }
 
-/// Escapes a single RFC 4180 CSV field when it contains commas, quotes, or newlines.
-fn escape_csv_field(field: &str) -> String {
-    if field.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", field.replace('"', "\"\""))
+/// Appends one RFC 4180 CSV row directly into `out` without cloning field slices (`RULE-027`).
+fn push_csv_row(out: &mut String, fields: &[&str]) {
+    for (index, field) in fields.iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        if field.contains([',', '"', '\n', '\r']) {
+            out.push('"');
+            for ch in field.chars() {
+                if ch == '"' {
+                    out.push('"');
+                }
+                out.push(ch);
+            }
+            out.push('"');
+        } else {
+            out.push_str(field);
+        }
+    }
+    out.push('\n');
+}
+
+/// Flushes a parsed CSV row into `rows` if at least one cell contains non-whitespace text.
+fn flush_parsed_csv_row(
+    rows: &mut Vec<Vec<String>>,
+    current_row: &mut Vec<String>,
+    current_field: &mut String,
+) {
+    current_row.push(std::mem::take(current_field));
+    if current_row.iter().any(|cell| !cell.trim().is_empty()) {
+        rows.push(std::mem::take(current_row));
     } else {
-        field.to_owned()
+        current_row.clear();
     }
 }
 
-/// Parses RFC 4180 CSV text (supporting quoted fields and escaped `""`) into rows of fields.
+/// Parses RFC 4180 CSV text (supporting quoted fields and escaped `""`) into rows of fields,
+/// rejecting unterminated quotes and trailing garbage after closing quotes.
 fn parse_csv_rows(csv_text: &str, context: &'static str) -> KicadCompilerResult<Vec<Vec<String>>> {
     let text = csv_text.strip_prefix('\u{feff}').unwrap_or(csv_text);
     let mut rows = Vec::new();
     let mut current_row = Vec::new();
     let mut current_field = String::new();
     let mut in_quotes = false;
+    let mut just_closed_quote = false;
     let mut chars = text.chars().peekable();
 
     while let Some(ch) = chars.next() {
@@ -386,39 +460,57 @@ fn parse_csv_rows(csv_text: &str, context: &'static str) -> KicadCompilerResult<
                     current_field.push('"');
                 } else {
                     in_quotes = false;
+                    just_closed_quote = true;
                 }
             } else {
                 current_field.push(ch);
             }
-        } else {
+            continue;
+        }
+
+        if just_closed_quote {
             match ch {
-                '"' if current_field.is_empty() => {
-                    in_quotes = true;
-                }
                 ',' => {
+                    just_closed_quote = false;
                     current_row.push(std::mem::take(&mut current_field));
                 }
-                '\r' => {
-                    if chars.peek() == Some(&'\n') {
+                '\r' | '\n' => {
+                    just_closed_quote = false;
+                    if ch == '\r' && chars.peek() == Some(&'\n') {
                         let _ = chars.next();
                     }
-                    current_row.push(std::mem::take(&mut current_field));
-                    if current_row.iter().any(|cell| !cell.trim().is_empty()) {
-                        rows.push(std::mem::take(&mut current_row));
-                    } else {
-                        current_row.clear();
-                    }
+                    flush_parsed_csv_row(&mut rows, &mut current_row, &mut current_field);
                 }
-                '\n' => {
-                    current_row.push(std::mem::take(&mut current_field));
-                    if current_row.iter().any(|cell| !cell.trim().is_empty()) {
-                        rows.push(std::mem::take(&mut current_row));
-                    } else {
-                        current_row.clear();
-                    }
+                other => {
+                    return Err(KicadCompilerError::CsvParse {
+                        context,
+                        reason: format!("unexpected character `{other}` after closing quote"),
+                    });
                 }
-                other => current_field.push(other),
             }
+            continue;
+        }
+
+        match ch {
+            '"' if current_field.is_empty() => {
+                in_quotes = true;
+            }
+            '"' => {
+                return Err(KicadCompilerError::CsvParse {
+                    context,
+                    reason: "unescaped quote inside unquoted CSV field".to_owned(),
+                });
+            }
+            ',' => {
+                current_row.push(std::mem::take(&mut current_field));
+            }
+            '\r' | '\n' => {
+                if ch == '\r' && chars.peek() == Some(&'\n') {
+                    let _ = chars.next();
+                }
+                flush_parsed_csv_row(&mut rows, &mut current_row, &mut current_field);
+            }
+            other => current_field.push(other),
         }
     }
 
@@ -428,11 +520,8 @@ fn parse_csv_rows(csv_text: &str, context: &'static str) -> KicadCompilerResult<
             reason: "unterminated quoted CSV field".to_owned(),
         });
     }
-    if !current_field.is_empty() || !current_row.is_empty() {
-        current_row.push(current_field);
-        if current_row.iter().any(|cell| !cell.trim().is_empty()) {
-            rows.push(current_row);
-        }
+    if !current_field.is_empty() || !current_row.is_empty() || just_closed_quote {
+        flush_parsed_csv_row(&mut rows, &mut current_row, &mut current_field);
     }
 
     Ok(rows)
@@ -450,73 +539,144 @@ fn normalize_cpl_layer(raw: &str) -> KicadCompilerResult<&'static str> {
     }
 }
 
-/// Parses and formats a finite numeric millimeter/degree CPL coordinate cleanly (`4` decimal places).
-fn normalize_cpl_number(raw: &str, col_name: &'static str) -> KicadCompilerResult<String> {
+/// Parses and formats a finite numeric millimeter/degree CPL coordinate cleanly (`4` decimal places),
+/// stripping only dimension-appropriate case-insensitive suffixes and canonicalizing values that
+/// round to `-0.0000` into `"0.0000"`.
+fn normalize_cpl_number(
+    raw: &str,
+    column_name: &'static str,
+    unit_kind: CplUnitKind,
+) -> KicadCompilerResult<String> {
     let trimmed = raw.trim();
-    let stripped = trimmed
-        .strip_suffix("mm")
-        .or_else(|| trimmed.strip_suffix("MM"))
-        .or_else(|| trimmed.strip_suffix("deg"))
-        .or_else(|| trimmed.strip_suffix("DEG"))
-        .or_else(|| trimmed.strip_suffix('°'))
-        .unwrap_or(trimmed)
-        .trim();
-    let value: f64 = stripped.parse().map_err(|_| KicadCompilerError::CsvParse {
-        context: "kicad pos CSV",
-        reason: format!("non-numeric {col_name} value `{raw}`"),
-    })?;
+    let lower = trimmed.to_ascii_lowercase();
+    let suffix_len = match unit_kind {
+        CplUnitKind::Millimeters if lower.ends_with("mm") => 2,
+        CplUnitKind::Degrees if lower.ends_with("deg") => 3,
+        CplUnitKind::Degrees if trimmed.ends_with('°') => '°'.len_utf8(),
+        _ => 0,
+    };
+    let numeric_str = trimmed[..trimmed.len() - suffix_len].trim();
+    let value: f64 = numeric_str
+        .parse()
+        .map_err(|_| KicadCompilerError::CsvParse {
+            context: "kicad pos CSV",
+            reason: format!("non-numeric {column_name} value `{raw}`"),
+        })?;
     if !value.is_finite() {
         return Err(KicadCompilerError::CsvParse {
             context: "kicad pos CSV",
-            reason: format!("non-finite {col_name} value `{raw}`"),
+            reason: format!("non-finite {column_name} value `{raw}`"),
         });
     }
-    // Canonicalize `-0.0` to `0.0` for deterministic CSV bytes.
-    let clean = if value == 0.0 { 0.0 } else { value };
+    // Round to 4 decimal places BEFORE zero-sign canonicalization so `-0.00001` becomes `"0.0000"`.
+    let rounded = (value * 10_000.0).round() / 10_000.0;
+    let clean = if rounded == 0.0 { 0.0 } else { rounded };
     Ok(format!("{clean:.4}"))
 }
 
-/// Renders a canonical PCBWay BOM CSV passing `validate_pcbway_package.py`.
-pub fn format_pcbway_bom_csv(rows: &[BomRow]) -> KicadCompilerResult<String> {
+/// Validates BOM row invariants matching `validate_pcbway_package.py` and returns the disjoint
+/// `(expected_cpl_designators, excluded_bom_designators)` sets (`RULE-027`).
+fn validate_and_partition_bom_rows(
+    rows: &[BomRow],
+) -> KicadCompilerResult<(BTreeSet<String>, BTreeSet<String>)> {
     if rows.is_empty() {
         return Err(KicadCompilerError::CamNormalization {
             reason: "BOM must contain at least one row".to_owned(),
         });
     }
 
-    let mut out =
-        String::from("Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n");
+    let mut expected_cpl_designators = BTreeSet::new();
+    let mut excluded_bom_designators = BTreeSet::new();
+
     for row in rows {
         if row.designators.is_empty() {
             return Err(KicadCompilerError::CamNormalization {
                 reason: format!("BOM line {} has no designators", row.line_number),
             });
         }
-        let designator_cell = row.designators.join(", ");
-        let remarks =
+        for (column, value) in [
+            ("Manufacturer", row.manufacturer.as_str()),
+            ("MPN", row.mpn.as_str()),
+            ("Description", row.description.as_str()),
+            ("Package", row.package.as_str()),
+        ] {
+            if value.trim().is_empty() {
+                return Err(KicadCompilerError::CamNormalization {
+                    reason: format!("BOM line {} has empty required `{column}`", row.line_number),
+                });
+            }
+        }
+
+        let include_in_cpl = !row.is_effectively_dnp() && row.mount_type.is_cpl_populated();
+        for raw_designator in &row.designators {
+            let designator = raw_designator.trim();
+            if designator.is_empty()
+                || designator.contains([',', ';'])
+                || designator.chars().any(char::is_whitespace)
+            {
+                return Err(KicadCompilerError::CamNormalization {
+                    reason: format!(
+                        "BOM line {} contains invalid designator `{raw_designator}`",
+                        row.line_number
+                    ),
+                });
+            }
+            if expected_cpl_designators.contains(designator)
+                || excluded_bom_designators.contains(designator)
+            {
+                return Err(KicadCompilerError::CamNormalization {
+                    reason: format!("duplicate or conflicting BOM designator `{designator}`"),
+                });
+            }
+            if include_in_cpl {
+                expected_cpl_designators.insert(designator.to_owned());
+            } else {
+                excluded_bom_designators.insert(designator.to_owned());
+            }
+        }
+    }
+
+    Ok((expected_cpl_designators, excluded_bom_designators))
+}
+
+/// Renders a canonical PCBWay BOM CSV passing `validate_pcbway_package.py`.
+pub fn format_pcbway_bom_csv(rows: &[BomRow]) -> KicadCompilerResult<String> {
+    let _ = validate_and_partition_bom_rows(rows)?;
+
+    let mut out =
+        String::from("Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n");
+    for row in rows {
+        let line_number = row.line_number.to_string();
+        let trimmed_designators: Vec<&str> = row.designators.iter().map(|d| d.trim()).collect();
+        let designator_cell = trimmed_designators.join(", ");
+        let quantity = trimmed_designators.len().to_string();
+        let dnp_remarks;
+        let remarks: &str =
             if row.is_effectively_dnp() && !row.remarks.to_ascii_lowercase().contains("dnp") {
-                if row.remarks.is_empty() {
+                dnp_remarks = if row.remarks.trim().is_empty() {
                     "DNP".to_owned()
                 } else {
-                    format!("DNP; {}", row.remarks)
-                }
+                    format!("DNP; {}", row.remarks.trim())
+                };
+                &dnp_remarks
             } else {
-                row.remarks.clone()
+                row.remarks.trim()
             };
-        let fields = [
-            row.line_number.to_string(),
-            designator_cell,
-            row.designators.len().to_string(),
-            row.manufacturer.clone(),
-            row.mpn.clone(),
-            row.description.clone(),
-            row.package.clone(),
-            row.mount_type.as_bom_str().to_owned(),
-            remarks,
-        ];
-        let line: Vec<String> = fields.iter().map(|f| escape_csv_field(f)).collect();
-        out.push_str(&line.join(","));
-        out.push('\n');
+
+        push_csv_row(
+            &mut out,
+            &[
+                &line_number,
+                &designator_cell,
+                &quantity,
+                row.manufacturer.trim(),
+                row.mpn.trim(),
+                row.description.trim(),
+                row.package.trim(),
+                row.mount_type.as_bom_str(),
+                remarks,
+            ],
+        );
     }
     Ok(out)
 }
@@ -528,22 +688,13 @@ pub fn normalize_cpl_from_bom(
     raw_pos_csv: &str,
     bom_rows: &[BomRow],
 ) -> KicadCompilerResult<Vec<CplRow>> {
-    let mut expected_cpl_designators = BTreeSet::new();
-    let mut excluded_bom_designators = BTreeSet::new();
-
-    for row in bom_rows {
-        let include = !row.is_effectively_dnp() && row.mount_type.is_cpl_populated();
-        for raw_desig in &row.designators {
-            let desig = raw_desig.trim();
-            if desig.is_empty() {
-                continue;
-            }
-            if include {
-                expected_cpl_designators.insert(desig.to_owned());
-            } else {
-                excluded_bom_designators.insert(desig.to_owned());
-            }
-        }
+    let (expected_cpl_designators, excluded_bom_designators) =
+        validate_and_partition_bom_rows(bom_rows)?;
+    if expected_cpl_designators.is_empty() {
+        return Err(KicadCompilerError::CamNormalization {
+            reason: "BOM contains zero SMT or Hybrid populated designators for PCBWay CPL"
+                .to_owned(),
+        });
     }
 
     let parsed = parse_csv_rows(raw_pos_csv, "kicad pos CSV")?;
@@ -581,11 +732,14 @@ pub fn normalize_cpl_from_bom(
     let mut duplicate_in_cpl = BTreeSet::new();
     let mut extra_in_cpl = BTreeSet::new();
 
-    for row in data_rows {
+    for (row_offset, row) in data_rows.iter().enumerate() {
         let cell = |idx: usize| row.get(idx).map_or("", String::as_str).trim();
         let designator = cell(ref_idx);
         if designator.is_empty() {
-            continue;
+            return Err(KicadCompilerError::CsvParse {
+                context: "kicad pos CSV",
+                reason: format!("row {} has empty Ref/Designator column", row_offset + 2),
+            });
         }
         if !seen_all_pos.insert(designator.to_owned()) {
             duplicate_in_cpl.insert(designator.to_owned());
@@ -601,9 +755,9 @@ pub fn normalize_cpl_from_bom(
             continue;
         }
 
-        let mid_x_mm = normalize_cpl_number(cell(x_idx), "Mid X")?;
-        let mid_y_mm = normalize_cpl_number(cell(y_idx), "Mid Y")?;
-        let rotation_deg = normalize_cpl_number(cell(rot_idx), "Rotation")?;
+        let mid_x_mm = normalize_cpl_number(cell(x_idx), "Mid X", CplUnitKind::Millimeters)?;
+        let mid_y_mm = normalize_cpl_number(cell(y_idx), "Mid Y", CplUnitKind::Millimeters)?;
+        let rotation_deg = normalize_cpl_number(cell(rot_idx), "Rotation", CplUnitKind::Degrees)?;
         let layer = normalize_cpl_layer(cell(side_idx))?.to_owned();
 
         kept_rows.insert(
@@ -623,14 +777,17 @@ pub fn normalize_cpl_from_bom(
         .difference(&kept_designators)
         .cloned()
         .collect();
-    let extra_vec: Vec<String> = extra_in_cpl.into_iter().collect();
-    let dup_vec: Vec<String> = duplicate_in_cpl.into_iter().collect();
+    let extra_designators: Vec<String> = extra_in_cpl.into_iter().collect();
+    let duplicate_designators: Vec<String> = duplicate_in_cpl.into_iter().collect();
 
-    if !missing_in_cpl.is_empty() || !extra_vec.is_empty() || !dup_vec.is_empty() {
+    if !missing_in_cpl.is_empty()
+        || !extra_designators.is_empty()
+        || !duplicate_designators.is_empty()
+    {
         return Err(KicadCompilerError::CplParityMismatch {
             missing_in_cpl,
-            extra_in_cpl: extra_vec,
-            duplicate_in_cpl: dup_vec,
+            extra_in_cpl: extra_designators,
+            duplicate_in_cpl: duplicate_designators,
         });
     }
 
@@ -641,16 +798,16 @@ pub fn normalize_cpl_from_bom(
 pub fn format_pcbway_cpl_csv(rows: &[CplRow]) -> String {
     let mut out = String::from("Designator,Mid X,Mid Y,Layer,Rotation\n");
     for row in rows {
-        let fields = [
-            row.designator.as_str(),
-            row.mid_x_mm.as_str(),
-            row.mid_y_mm.as_str(),
-            row.layer.as_str(),
-            row.rotation_deg.as_str(),
-        ];
-        let line: Vec<String> = fields.iter().map(|f| escape_csv_field(f)).collect();
-        out.push_str(&line.join(","));
-        out.push('\n');
+        push_csv_row(
+            &mut out,
+            &[
+                row.designator.as_str(),
+                row.mid_x_mm.as_str(),
+                row.mid_y_mm.as_str(),
+                row.layer.as_str(),
+                row.rotation_deg.as_str(),
+            ],
+        );
     }
     out
 }
@@ -660,15 +817,24 @@ impl KicadRunner {
     /// flat sorted Gerber/drill ZIP with byte-identical Black & Gold `FAB-NOTES.txt`, standalone
     /// `FAB-NOTES.txt`, BOM CSV, Hybrid-preserving mm CPL CSV (verified 1:1 against BOM), and
     /// Top/Bottom Assembly PDFs (plus optional Schematic PDF).
+    ///
+    /// Validates all request inputs, builds every artifact in private staging, and verifies 1:1
+    /// BOM/CPL parity BEFORE creating or writing any files into `request.output_dir` (`PROG-064`).
     pub fn export_pcbway_cam(
         &self,
         board: &RefilledBoard,
         request: &PcbWayCamRequest,
     ) -> KicadCompilerResult<PcbWayCamOutput> {
         validate_prefix(&request.prefix)?;
-        let out_dir = ensure_private_dir(&request.output_dir)?;
-        let staged = self.create_staged_dir("kicad-pcbway-cam")?;
+        board.verify_fresh(self.config().max_artifact_bytes)?;
+        reject_forbidden_system_temp_dir(&request.output_dir)?;
+        let bom_csv = format_pcbway_bom_csv(&request.bom_rows)?;
+        let canonical_sch = match request.sch_path.as_deref() {
+            Some(sch) => Some(ensure_input_file(sch, "schematic file")?),
+            None => None,
+        };
 
+        let staged = self.create_staged_dir("kicad-pcbway-cam")?;
         let raw_gerbers_dir = ensure_private_dir(&staged.path().join("raw-gerbers"))?;
         let raw_drills_dir = ensure_private_dir(&staged.path().join("raw-drills"))?;
         let _raw_cam = self.export_gerbers_and_drill(board, &raw_gerbers_dir, &raw_drills_dir)?;
@@ -692,27 +858,31 @@ impl KicadRunner {
         });
         zip_entries.sort_by(|a, b| a.name.cmp(&b.name));
         let zip_entry_names: Vec<String> = zip_entries.iter().map(|e| e.name.clone()).collect();
-
         let zip_bytes = build_deterministic_flat_zip(&zip_entries)?;
 
-        let raw_pos_path = staged.path().join("raw-pos.csv");
-        self.export_pos_raw(board, &raw_pos_path)?;
+        // Read raw KiCad pos CSV directly from staging without an extra disk round-trip.
+        let raw_pos_bytes = self.run_staged_file(
+            &StagedExportSpec {
+                stage_prefix: "kicad-pos",
+                staged_filename: "pos-raw.csv",
+                operation: "pcb export pos",
+                working_dir: board.pcb_path().parent(),
+                max_bytes: self.config().max_report_bytes,
+            },
+            |out| build_export_pos_args(board.pcb_path(), out),
+        )?;
         let raw_pos_text =
-            fs::read_to_string(&raw_pos_path).map_err(|source| KicadCompilerError::Io {
-                context: "read raw KiCad position CSV",
-                source,
+            String::from_utf8(raw_pos_bytes).map_err(|_| KicadCompilerError::CsvParse {
+                context: "kicad pos CSV",
+                reason: "KiCad position CSV is not valid UTF-8".to_owned(),
             })?;
         let cpl_rows = normalize_cpl_from_bom(&raw_pos_text, &request.bom_rows)?;
         let cpl_csv = format_pcbway_cpl_csv(&cpl_rows);
-        let bom_csv = format_pcbway_bom_csv(&request.bom_rows)?;
 
-        let pdfs = self.export_pdfs(
-            board,
-            request.sch_path.as_deref(),
-            &out_dir,
-            &request.prefix,
-        )?;
+        // Stage all PDFs before creating or committing anything inside `request.output_dir`.
+        let pdf_payloads = self.stage_pdfs(board, canonical_sch.as_deref())?;
 
+        let out_dir = ensure_private_dir(&request.output_dir)?;
         let gerber_zip_path = atomic_write_private(
             &out_dir,
             format!("{}-gerbers.zip", request.prefix),
@@ -729,15 +899,33 @@ impl KicadRunner {
             format!("{}-CPL.csv", request.prefix),
             cpl_csv.as_bytes(),
         )?;
+        let assembly_top_pdf_path = atomic_write_private(
+            &out_dir,
+            format!("{}-Assembly-Top.pdf", request.prefix),
+            &pdf_payloads.top_bytes,
+        )?;
+        let assembly_bottom_pdf_path = atomic_write_private(
+            &out_dir,
+            format!("{}-Assembly-Bottom.pdf", request.prefix),
+            &pdf_payloads.bottom_bytes,
+        )?;
+        let schematic_pdf_path = match pdf_payloads.schematic_bytes {
+            Some(bytes) => Some(atomic_write_private(
+                &out_dir,
+                format!("{}-Schematic.pdf", request.prefix),
+                &bytes,
+            )?),
+            None => None,
+        };
 
         Ok(PcbWayCamOutput {
             gerber_zip_path,
             fab_notes_path,
             bom_csv_path,
             cpl_csv_path,
-            assembly_top_pdf_path: pdfs.assembly_top,
-            assembly_bottom_pdf_path: pdfs.assembly_bottom,
-            schematic_pdf_path: pdfs.schematic,
+            assembly_top_pdf_path,
+            assembly_bottom_pdf_path,
+            schematic_pdf_path,
             zip_entries: zip_entry_names,
             cpl_rows,
         })

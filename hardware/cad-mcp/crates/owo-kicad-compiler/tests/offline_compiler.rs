@@ -1,7 +1,8 @@
 //! Offline CI TDD suite for `owo-kicad-compiler`: exact CLI flag vectors, `RefilledBoard` witness
-//! enforcement, `.GL2`/`.GL3` Gerber normalization + deterministic flat ZIP + byte-identical
-//! `FAB-NOTES.txt`, Hybrid `USB4105-GF-A` CPL retention vs THT/DNP exclusion, noisy-stderr mock
-//! executable + exit code `5` parsing, process-wide mutex serialization, and timeout kill.
+//! and SHA-256 freshness enforcement, multi-sheet read-only DRC staging, `.GL2`/`.GL3` Gerber
+//! normalization + deterministic flat ZIP (with CRC-32 parity) + byte-identical `FAB-NOTES.txt`,
+//! Hybrid `USB4105-GF-A` CPL retention vs THT/DNP exclusion, noisy-stderr mock executable + exit
+//! code `5` parsing, process-wide mutex serialization, and timeout kill.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -15,18 +16,19 @@ use std::time::Duration;
 
 use owo_cad_fs::{CadFsError, StagedTempDir, atomic_write_private, resolve_staging_root};
 use owo_kicad_compiler::{
-    AssemblySide, BomExportOptions, BomMountType, BomRow, DEFAULT_MACOS_KICAD_CLI,
-    ENV_OWO_KICAD_CLI, FabNotesSpec, KicadCompilerError, KicadRunner, KicadRunnerConfig,
-    RenderBoardOptions, RenderQuality, RenderSide, ZipEntry, build_deterministic_flat_zip,
-    build_export_bom_args, build_export_drill_args, build_export_gerbers_args,
-    build_export_glb_args, build_export_ipcd356_args, build_export_pcb_assembly_pdf_args,
-    build_export_pos_args, build_export_sch_pdf_args, build_export_stats_args,
-    build_export_step_args, build_pcb_drc_args, build_render_board_args, build_sch_erc_args,
-    build_sch_netlist_args, format_pcbway_bom_csv, format_pcbway_cpl_csv,
+    AssemblySide, BomExportOptions, BomMountType, BomRow, DEFAULT_MACOS_KICAD_CLI, DrcReport,
+    DrcViolation, ENV_OWO_KICAD_CLI, FabNotesSpec, KicadCompilerError, KicadRunner,
+    KicadRunnerConfig, RenderBoardOptions, RenderQuality, RenderSide, ZipEntry,
+    build_deterministic_flat_zip, build_export_bom_args, build_export_drill_args,
+    build_export_gerbers_args, build_export_glb_args, build_export_ipcd356_args,
+    build_export_pcb_assembly_pdf_args, build_export_pos_args, build_export_sch_pdf_args,
+    build_export_stats_args, build_export_step_args, build_pcb_drc_args, build_render_board_args,
+    build_sch_erc_args, build_sch_netlist_args, format_pcbway_bom_csv, format_pcbway_cpl_csv,
     map_gerber_filename_to_pcbway, normalize_cpl_from_bom, normalize_gerber_and_drill_dir,
     parse_kicad_version, render_fab_notes, resolve_kicad_cli_with_seams,
 };
 
+/// Shared result alias for integration tests (`RULE-025`, zero `unwrap`/`expect`).
 type TestResult = Result<(), Box<dyn Error>>;
 
 /// Returns the `hardware/cad-mcp` workspace root derived strictly from `CARGO_MANIFEST_DIR`.
@@ -53,8 +55,35 @@ fn write_mock_script(dir: &Path, filename: &str, body: &str) -> Result<PathBuf, 
     Ok(path)
 }
 
-/// Parses a PKZIP Stored archive's central directory entries into `(name, payload)` for offline verification.
-fn parse_stored_zip_entries(zip_bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, Box<dyn Error>> {
+/// Computes an independent reference IEEE 802.3 CRC-32 checksum for verifying ZIP headers offline.
+fn reference_crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFF_u32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if (crc & 1) != 0 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+/// Parsed ZIP entry verified against both local and central headers and IEEE CRC-32.
+struct VerifiedZipEntry {
+    /// Verified IEEE 802.3 CRC-32 checksum.
+    crc32: u32,
+    /// Extracted payload bytes.
+    bytes: Vec<u8>,
+}
+
+/// Parses a PKZIP Stored archive's central directory entries into verified entries,
+/// checking local-header vs central-directory parity and IEEE CRC-32 checksums.
+fn parse_and_verify_stored_zip(
+    zip_bytes: &[u8],
+) -> Result<BTreeMap<String, VerifiedZipEntry>, Box<dyn Error>> {
     if zip_bytes.len() < 22 {
         return Err("ZIP too short for EOCD".into());
     }
@@ -81,12 +110,27 @@ fn parse_stored_zip_entries(zip_bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>
         if method != 0 {
             return Err(format!("expected Stored method 0, got {method}").into());
         }
+        let cd_crc = u32::from_le_bytes([
+            zip_bytes[cursor + 16],
+            zip_bytes[cursor + 17],
+            zip_bytes[cursor + 18],
+            zip_bytes[cursor + 19],
+        ]);
         let comp_size = u32::from_le_bytes([
             zip_bytes[cursor + 20],
             zip_bytes[cursor + 21],
             zip_bytes[cursor + 22],
             zip_bytes[cursor + 23],
         ]) as usize;
+        let uncomp_size = u32::from_le_bytes([
+            zip_bytes[cursor + 24],
+            zip_bytes[cursor + 25],
+            zip_bytes[cursor + 26],
+            zip_bytes[cursor + 27],
+        ]) as usize;
+        if comp_size != uncomp_size {
+            return Err("Stored entry compressed/uncompressed sizes differ".into());
+        }
         let name_len =
             u16::from_le_bytes([zip_bytes[cursor + 28], zip_bytes[cursor + 29]]) as usize;
         let extra_len =
@@ -105,13 +149,43 @@ fn parse_stored_zip_entries(zip_bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>
         if &zip_bytes[lfh_offset..lfh_offset + 4] != b"PK\x03\x04" {
             return Err("invalid local file header signature".into());
         }
+        let lfh_crc = u32::from_le_bytes([
+            zip_bytes[lfh_offset + 14],
+            zip_bytes[lfh_offset + 15],
+            zip_bytes[lfh_offset + 16],
+            zip_bytes[lfh_offset + 17],
+        ]);
+        let lfh_size = u32::from_le_bytes([
+            zip_bytes[lfh_offset + 18],
+            zip_bytes[lfh_offset + 19],
+            zip_bytes[lfh_offset + 20],
+            zip_bytes[lfh_offset + 21],
+        ]) as usize;
         let lfh_name_len =
             u16::from_le_bytes([zip_bytes[lfh_offset + 26], zip_bytes[lfh_offset + 27]]) as usize;
         let lfh_extra_len =
             u16::from_le_bytes([zip_bytes[lfh_offset + 28], zip_bytes[lfh_offset + 29]]) as usize;
+        let lfh_name =
+            String::from_utf8(zip_bytes[lfh_offset + 30..lfh_offset + 30 + lfh_name_len].to_vec())?;
+        if lfh_name != name || lfh_crc != cd_crc || lfh_size != comp_size {
+            return Err(format!("local vs central header mismatch for {name}").into());
+        }
         let data_start = lfh_offset + 30 + lfh_name_len + lfh_extra_len;
         let payload = zip_bytes[data_start..data_start + comp_size].to_vec();
-        entries.insert(name, payload);
+        let computed_crc = reference_crc32(&payload);
+        if computed_crc != cd_crc {
+            return Err(format!(
+                "CRC-32 mismatch for {name}: header={cd_crc:#x}, computed={computed_crc:#x}"
+            )
+            .into());
+        }
+        entries.insert(
+            name,
+            VerifiedZipEntry {
+                crc32: cd_crc,
+                bytes: payload,
+            },
+        );
     }
 
     Ok(entries)
@@ -208,7 +282,7 @@ fn version_parser_accepts_kicad_10_and_rejects_other_majors() -> TestResult {
 }
 
 #[test]
-fn exact_cli_flag_vectors_enforce_kicad10_and_pcbway_invariants() -> TestResult {
+fn exact_cli_flag_vectors_and_report_helpers_enforce_invariants() -> TestResult {
     let sch = Path::new("board.kicad_sch");
     let pcb = Path::new("board.kicad_pcb");
     let out_json = Path::new("out.json");
@@ -353,6 +427,63 @@ fn exact_cli_flag_vectors_enforce_kicad10_and_pcbway_invariants() -> TestResult 
     assert!(render_args.starts_with(&["pcb".to_owned(), "render".to_owned()]));
     assert!(render_args.contains(&"--use-board-stackup-colors".to_owned()));
 
+    // Render options validation catches zero dimensions, NaN/non-positive zoom, and bad backgrounds.
+    assert!(matches!(
+        RenderBoardOptions {
+            width: 0,
+            ..RenderBoardOptions::default()
+        }
+        .validate(),
+        Err(KicadCompilerError::InvalidInput { .. })
+    ));
+    assert!(matches!(
+        RenderBoardOptions {
+            zoom: Some(f64::NAN),
+            ..RenderBoardOptions::default()
+        }
+        .validate(),
+        Err(KicadCompilerError::InvalidInput { .. })
+    ));
+    assert!(matches!(
+        RenderBoardOptions {
+            background: "neon".to_owned(),
+            ..RenderBoardOptions::default()
+        }
+        .validate(),
+        Err(KicadCompilerError::InvalidInput { .. })
+    ));
+
+    // `unconnected_count` ignores items excluded via `excluded: true` OR `severity: "exclusion"|"ignore"`.
+    let drc_report = DrcReport {
+        source: "board.kicad_pcb".to_owned(),
+        kicad_version: "10.0.8".to_owned(),
+        coordinate_units: "mm".to_owned(),
+        violations: Vec::new(),
+        unconnected_items: vec![
+            DrcViolation {
+                violation_type: "unconnected_items".to_owned(),
+                description: "Real missing connection".to_owned(),
+                severity: "error".to_owned(),
+                excluded: false,
+            },
+            DrcViolation {
+                violation_type: "unconnected_items".to_owned(),
+                description: "Severity-excluded item".to_owned(),
+                severity: "exclusion".to_owned(),
+                excluded: false,
+            },
+            DrcViolation {
+                violation_type: "unconnected_items".to_owned(),
+                description: "Severity-ignored item".to_owned(),
+                severity: "ignore".to_owned(),
+                excluded: false,
+            },
+        ],
+        schematic_parity: Vec::new(),
+    };
+    assert_eq!(drc_report.unconnected_count(), 1);
+    assert_eq!(drc_report.error_count(), 1);
+
     let stats_args = args_to_strings(&build_export_stats_args(pcb, out_json));
     assert!(stats_args.windows(2).any(|w| w == ["--format", "json"]));
     assert!(stats_args.windows(2).any(|w| w == ["--units", "mm"]));
@@ -405,7 +536,7 @@ fn exact_cli_flag_vectors_enforce_kicad10_and_pcbway_invariants() -> TestResult 
 }
 
 #[test]
-fn pcbway_gerber_renamer_flat_zip_and_byte_identical_fab_notes() -> TestResult {
+fn pcbway_gerber_renamer_flat_zip_crc32_and_byte_identical_fab_notes() -> TestResult {
     let expected_mappings = [
         ("owo-mobo-F_Cu.gbr", "owo-mobo-v3.GTL"),
         ("owo-mobo-In1_Cu.gbr", "owo-mobo-v3.GL2"),
@@ -428,6 +559,17 @@ fn pcbway_gerber_renamer_flat_zip_and_byte_identical_fab_notes() -> TestResult {
             "unexpected mapping for {raw}"
         );
     }
+
+    // Verify standard IEEE 802.3 CRC-32 check vector (`"123456789"` -> `0xCBF43926`) inside ZIP header.
+    let crc_zip = build_deterministic_flat_zip(&[ZipEntry {
+        name: "check.txt".to_owned(),
+        bytes: b"123456789".to_vec(),
+    }])?;
+    let crc_parsed = parse_and_verify_stored_zip(&crc_zip)?;
+    assert_eq!(
+        crc_parsed.get("check.txt").map(|entry| entry.crc32),
+        Some(0xCBF4_3926)
+    );
 
     let root = workspace_root()?;
     let staging_root = resolve_staging_root(&root)?;
@@ -456,7 +598,22 @@ fn pcbway_gerber_renamer_flat_zip_and_byte_identical_fab_notes() -> TestResult {
     fs::write(drill_dir.join("board-NPTH.drl"), "M48\nMETRIC\nM30\n")?;
 
     let normalized = normalize_gerber_and_drill_dir(&gerber_dir, &drill_dir, "owo-mobo-v3")?;
-    let fab_notes = render_fab_notes(&FabNotesSpec::owo_terminal_v3("V3-TEST"));
+
+    // Calling with the same directory for both Gerber & drill must NOT fail with duplicate error.
+    let combined_dir = staged.path().join("combined-cam");
+    fs::create_dir(&combined_dir)?;
+    for entry in fs::read_dir(&gerber_dir)?.chain(fs::read_dir(&drill_dir)?) {
+        let entry = entry?;
+        fs::copy(entry.path(), combined_dir.join(entry.file_name()))?;
+    }
+    let combined_normalized =
+        normalize_gerber_and_drill_dir(&combined_dir, &combined_dir, "owo-mobo-v3")?;
+    assert_eq!(combined_normalized, normalized);
+
+    let mut fab_spec = FabNotesSpec::owo_terminal_v3("V3-TEST");
+    fab_spec.hold_banner = Some("HOLD — PRELIMINARY PROTOTYPE ONLY (Gate 1 #22)".to_owned());
+    let fab_notes = render_fab_notes(&fab_spec);
+    assert!(fab_notes.starts_with("HOLD — PRELIMINARY PROTOTYPE ONLY (Gate 1 #22)\n\n"));
     assert!(fab_notes.contains("Matte Black"));
     assert!(fab_notes.contains("ENIG"));
     assert!(fab_notes.contains("2U\""));
@@ -483,13 +640,15 @@ fn pcbway_gerber_renamer_flat_zip_and_byte_identical_fab_notes() -> TestResult {
         "ZIP output must be byte-identical regardless of input order"
     );
 
-    let parsed = parse_stored_zip_entries(&zip_a)?;
+    let parsed = parse_and_verify_stored_zip(&zip_a)?;
     for name in parsed.keys() {
         assert!(!name.contains('/'), "ZIP entry must be flat: {name}");
         assert!(!name.contains('\\'), "ZIP entry must be flat: {name}");
     }
     assert_eq!(
-        parsed.get("FAB-NOTES.txt").map(Vec::as_slice),
+        parsed
+            .get("FAB-NOTES.txt")
+            .map(|entry| entry.bytes.as_slice()),
         Some(fab_notes.as_bytes())
     );
     assert!(parsed.contains_key("owo-mobo-v3.GL2"));
@@ -608,10 +767,11 @@ fn cpl_normalizer_retains_hybrid_usb4105_excludes_tht_dnp_and_enforces_parity() 
         },
     ];
 
+    // Includes `-0.00001` to verify negative-zero rounding canonicalization -> `"0.0000"`.
     let raw_pos_csv = "\
 Ref,Val,Package,PosX,PosY,Rot,Side
-\"R1\",\"10k\",\"0603\",12.5000,8.2500,90.0000,top
-\"J1\",\"USB4105-GF-A\",\"USB-C-16P-HYBRID\",35.0000,2.5000,180.0000,bottom
+\"R1\",\"10k\",\"0603\",12.5000,-0.00001,90.0000,top
+\"J1\",\"USB4105-GF-A\",\"USB-C-16P-HYBRID\",35.0000mm,2.5000Mm,180.0000deg,bottom
 \"J2\",\"829-22-005\",\"PTH-5P\",35.0000,45.0000,0.0000,top
 \"TP1\",\"RECOVERY\",\"TP-1MM\",5.0000,5.0000,0.0000,bottom
 \"H1\",\"M2\",\"NPTH-2.2MM\",3.0000,3.0000,0.0000,top
@@ -623,11 +783,12 @@ Ref,Val,Package,PosX,PosY,Rot,Side
     assert_eq!(designators, vec!["J1", "R1"]);
     assert_eq!(cpl_rows[0].layer, "Bottom");
     assert_eq!(cpl_rows[1].layer, "Top");
+    assert_eq!(cpl_rows[1].mid_y_mm, "0.0000");
 
     let cpl_csv = format_pcbway_cpl_csv(&cpl_rows);
     assert!(cpl_csv.starts_with("Designator,Mid X,Mid Y,Layer,Rotation\n"));
     assert!(cpl_csv.contains("J1,35.0000,2.5000,Bottom,180.0000\n"));
-    assert!(cpl_csv.contains("R1,12.5000,8.2500,Top,90.0000\n"));
+    assert!(cpl_csv.contains("R1,12.5000,0.0000,Top,90.0000\n"));
     assert!(!cpl_csv.contains("J2,"));
     assert!(!cpl_csv.contains("TP1,"));
     assert!(!cpl_csv.contains("H1,"));
@@ -684,23 +845,78 @@ Ref,Val,Package,PosX,PosY,Rot,Side
         }
     }
 
+    // Reject conflicting/duplicate BOM designators and empty required BOM columns.
+    let mut conflicting_bom = bom_rows.clone();
+    conflicting_bom.push(BomRow {
+        line_number: 7,
+        designators: vec!["R1".to_owned()],
+        manufacturer: "Yageo".to_owned(),
+        mpn: "RC0603FR-0710KL".to_owned(),
+        description: "Duplicate R1".to_owned(),
+        package: "0603".to_owned(),
+        mount_type: BomMountType::Dnp,
+        dnp: true,
+        remarks: "DNP".to_owned(),
+    });
+    assert!(matches!(
+        normalize_cpl_from_bom(raw_pos_csv, &conflicting_bom),
+        Err(KicadCompilerError::CamNormalization { .. })
+    ));
+
+    let mut blank_mfr_bom = bom_rows.clone();
+    blank_mfr_bom[0].manufacturer = "   ".to_owned();
+    assert!(matches!(
+        format_pcbway_bom_csv(&blank_mfr_bom),
+        Err(KicadCompilerError::CamNormalization { .. })
+    ));
+
+    // Reject trailing garbage after closing quote, mismatched unit suffixes, and empty Ref cells.
+    let bad_quote_pos = "Ref,Val,Package,PosX,PosY,Rot,Side\n\"R1\"junk,10k,0603,1,2,0,top\n";
+    assert!(matches!(
+        normalize_cpl_from_bom(bad_quote_pos, &bom_rows),
+        Err(KicadCompilerError::CsvParse { .. })
+    ));
+    let wrong_unit_pos = "\
+Ref,Val,Package,PosX,PosY,Rot,Side
+\"R1\",\"10k\",\"0603\",12.5deg,8.25,90,top
+\"J1\",\"USB4105-GF-A\",\"USB-C\",35.0,2.5,180,bottom
+";
+    assert!(matches!(
+        normalize_cpl_from_bom(wrong_unit_pos, &bom_rows),
+        Err(KicadCompilerError::CsvParse { .. })
+    ));
+    let empty_ref_pos = "\
+Ref,Val,Package,PosX,PosY,Rot,Side
+\"\",\"10k\",\"0603\",12.5,8.25,90,top
+";
+    assert!(matches!(
+        normalize_cpl_from_bom(empty_ref_pos, &bom_rows),
+        Err(KicadCompilerError::CsvParse { .. })
+    ));
+
     Ok(())
 }
 
 #[test]
-fn mock_runner_handles_noisy_stderr_exit5_refill_witness_mutex_and_timeout() -> TestResult {
+fn mock_runner_handles_noisy_stderr_exit5_multisheet_stale_witness_mutex_and_timeout() -> TestResult
+{
     let root = workspace_root()?;
     let staging_root = resolve_staging_root(&root)?;
     let staged = StagedTempDir::create(&staging_root, "test-mock-kicad")?;
 
     let pcb_path =
         atomic_write_private(staged.path(), "board.kicad_pcb", b"(kicad_pcb original)\n")?;
-    let sch_path =
-        atomic_write_private(staged.path(), "board.kicad_sch", b"(kicad_sch original)\n")?;
+    let sch_path = atomic_write_private(staged.path(), "board.kicad_sch", b"(kicad_sch root)\n")?;
+    // Hierarchical child sheet that MUST be staged for read-only `--schematic-parity` DRC.
+    let _child_sheet = atomic_write_private(
+        staged.path(),
+        "board-Sheet2-MCU.kicad_sch",
+        b"(kicad_sch child)\n",
+    )?;
     let active_lock_dir = staged.path().join("concurrency-probe");
     let overlap_marker = staged.path().join("overlap-detected");
+    let multisheet_seen_marker = staged.path().join("multisheet-staged-ok");
 
-    // 1. Noisy-stderr + exit-5 ERC/DRC + save-board witness + concurrency mutex probe mock script.
     let mock_script = format!(
         r#"#!/bin/sh
 set -eu
@@ -708,6 +924,7 @@ echo "WARN: KiCad preferences lock busy — NOT VALID JSON {{{{" >&2
 echo "stdout chatter that must never be parsed as JSON"
 LOCKDIR="{lock_dir}"
 OVERLAP="{overlap}"
+MULTISHEET_OK="{multisheet_ok}"
 if ! mkdir "$LOCKDIR" 2>/dev/null; then
   echo "overlap" > "$OVERLAP"
 fi
@@ -735,6 +952,10 @@ if [ "$1" = "sch" ] && [ "$2" = "erc" ]; then
 JSON
   exit 5
 elif [ "$1" = "pcb" ] && [ "$2" = "drc" ]; then
+  BOARD_DIR="$(dirname "$LAST")"
+  if [ "$SAVE_BOARD" = "0" ] && [ -f "$BOARD_DIR/board-Sheet2-MCU.kicad_sch" ]; then
+    echo "ok" > "$MULTISHEET_OK"
+  fi
   if [ "$SAVE_BOARD" = "1" ]; then
     printf '(kicad_pcb refilled)\n' > "$LAST"
   else
@@ -747,11 +968,15 @@ JSON
 elif [ "$1" = "pcb" ] && [ "$2" = "export" ] && [ "$3" = "step" ]; then
   printf 'ISO-10303-21;\nEND-ISO-10303-21;\n' > "$OUT"
   exit 0
+elif [ "$1" = "pcb" ] && [ "$2" = "export" ] && [ "$3" = "glb" ]; then
+  : > "$OUT"
+  exit 0
 fi
 exit 1
 "#,
         lock_dir = active_lock_dir.display(),
         overlap = overlap_marker.display(),
+        multisheet_ok = multisheet_seen_marker.display(),
     );
     let mock_bin = write_mock_script(staged.path(), "mock-kicad-cli", &mock_script)?;
 
@@ -764,22 +989,60 @@ exit 1
     assert_eq!(erc.error_count(), 0);
     assert_eq!(erc.warning_count(), 1);
 
-    // `save_board = false` runs on an isolated staged copy so workspace PCB stays untouched and returns NO witness.
+    // `save_board = false` runs on an isolated staged copy WITH child `*.kicad_sch` sheets and
+    // leaves the workspace PCB completely untouched.
     let drc_readonly = runner.run_pcb_drc(&pcb_path, false)?;
     assert!(drc_readonly.report.is_clean());
     assert!(drc_readonly.refilled_board.is_none());
     assert_eq!(fs::read(&pcb_path)?, b"(kicad_pcb original)\n");
+    assert!(
+        multisheet_seen_marker.is_file(),
+        "read-only DRC staging must copy sibling hierarchical *.kicad_sch sub-sheets"
+    );
 
-    // `save_board = true` refills and saves board, producing the `RefilledBoard` witness required by `export_step`.
-    let drc_saved = runner.run_pcb_drc(&pcb_path, true)?;
-    assert!(drc_saved.report.is_clean());
+    // `refill_board_for_export` refills & saves the board and produces a clean `RefilledBoard` witness.
+    let witness = runner.refill_board_for_export(&pcb_path)?;
+    witness.require_clean_drc()?;
     assert_eq!(fs::read(&pcb_path)?, b"(kicad_pcb refilled)\n");
-    let witness = drc_saved
-        .refilled_board
-        .ok_or("expected RefilledBoard witness when save_board=true")?;
+
     let step_out = staged.path().join("board.step");
     let exported_step = runner.export_step(&witness, &step_out)?;
     assert!(exported_step.is_file());
+
+    // Zero-byte output from mock `export glb` must fail closed with `MissingOutputArtifact`.
+    let empty_glb_out = staged.path().join("board.glb");
+    assert!(matches!(
+        runner.export_glb(&witness, &empty_glb_out),
+        Err(KicadCompilerError::MissingOutputArtifact { .. })
+    ));
+    assert!(!empty_glb_out.exists());
+
+    // Forbidden `/private/tmp` destination must fail closed BEFORE creating any directory on disk.
+    let forbidden_dir = PathBuf::from("/private/tmp/owo-kicad-compiler-must-never-exist");
+    assert!(matches!(
+        runner.export_step(&witness, &forbidden_dir.join("out.step")),
+        Err(KicadCompilerError::CadFs(
+            CadFsError::ForbiddenTempRoot { .. }
+        ))
+    ));
+    assert!(!forbidden_dir.exists());
+
+    // Unsupported render image extension fails closed with `InvalidInput`.
+    assert!(matches!(
+        runner.render_board(
+            &witness,
+            &staged.path().join("board.webp"),
+            &RenderBoardOptions::default(),
+        ),
+        Err(KicadCompilerError::InvalidInput { .. })
+    ));
+
+    // Mutating the PCB on disk invalidates the `RefilledBoard` SHA-256 witness -> fails closed!
+    atomic_write_private(staged.path(), "board.kicad_pcb", b"(kicad_pcb tampered)\n")?;
+    assert!(matches!(
+        runner.export_step(&witness, &staged.path().join("stale.step")),
+        Err(KicadCompilerError::StaleBoardWitness { .. })
+    ));
 
     // Process-wide mutex serialization across 4 concurrent threads: zero overlap!
     let barrier = Arc::new(Barrier::new(4));

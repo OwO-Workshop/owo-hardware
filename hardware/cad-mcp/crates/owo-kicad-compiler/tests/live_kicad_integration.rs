@@ -23,6 +23,7 @@ use owo_kicad_compiler::{
     PcbWayCamRequest, RenderBoardOptions,
 };
 
+/// Shared result alias for live integration tests (`RULE-025`, zero `unwrap`/`expect`).
 type TestResult = Result<(), Box<dyn Error>>;
 
 /// Returns the repository root derived strictly from `CARGO_MANIFEST_DIR`.

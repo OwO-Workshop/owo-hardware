@@ -2,21 +2,48 @@
 
 use std::ffi::OsString;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use owo_cad_fs::{atomic_write_private, ensure_private_dir};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{KicadCompilerError, KicadCompilerResult};
-use crate::runner::KicadRunner;
+use crate::runner::{
+    KicadRunner, compute_sha256, read_bounded_regular_file, reject_forbidden_system_temp_dir,
+    split_target_output_path,
+};
 
-/// Exit codes accepted from `kicad-cli sch erc` and `kicad-cli pcb drc` (`0` = clean, `5` = violations).
+/// Exit codes accepted from `kicad-cli sch erc` and `kicad-cli pcb drc`.
+///
+/// Without `--exit-code-violations`, `kicad-cli` returns `0` even when violations exist;
+/// with `--exit-code-violations` (or mock runners), it returns `5` on violations. Callers MUST
+/// always inspect `report.is_clean()` / `report.error_count()` rather than relying on exit code `0`.
 const CHECK_ALLOWED_EXIT_CODES: [i32; 2] = [0, 5];
 /// Exit code accepted from standard `kicad-cli` export and render operations (`0` only).
 const EXPORT_ALLOWED_EXIT_CODES: [i32; 1] = [0];
 /// Complete 11-layer PCBWay 4-layer Gerber layer list passed to `pcb export gerbers -l`.
 pub const PCBWAY_FOUR_LAYER_GERBER_LIST: &str =
     "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Mask,B.Mask,F.Silkscreen,B.Silkscreen,F.Paste,B.Paste,Edge.Cuts";
+/// Default width in pixels for headless `kicad-cli pcb render`.
+pub const DEFAULT_RENDER_WIDTH_PX: u32 = 1280;
+/// Default height in pixels for headless `kicad-cli pcb render`.
+pub const DEFAULT_RENDER_HEIGHT_PX: u32 = 720;
+/// Shared flags required by both `pcb export step` and `pcb export glb` (`RULE-027`).
+const COMMON_3D_EXPORT_FLAGS: [&str; 7] = [
+    "--force",
+    "--subst-models",
+    "--drill-origin",
+    "--no-dnp",
+    "--include-tracks",
+    "--include-pads",
+    "--include-zones",
+];
+
+/// Converts static string CLI flags into an `OsString` vector (`RULE-027`).
+fn os_args(flags: &[&str]) -> Vec<OsString> {
+    flags.iter().map(OsString::from).collect()
+}
 
 /// Single ERC violation parsed from `kicad-cli sch erc --format json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -154,11 +181,15 @@ impl DrcReport {
             .count()
     }
 
-    /// Returns the count of non-excluded unconnected items.
+    /// Returns the count of non-excluded, non-ignored unconnected items.
     pub fn unconnected_count(&self) -> usize {
         self.unconnected_items
             .iter()
-            .filter(|v| !v.excluded)
+            .filter(|v| {
+                !v.excluded
+                    && !v.severity.eq_ignore_ascii_case("exclusion")
+                    && !v.severity.eq_ignore_ascii_case("ignore")
+            })
             .count()
     }
 
@@ -168,7 +199,8 @@ impl DrcReport {
     }
 }
 
-/// Compile-time witness token proving `pcb drc --refill-zones --save-board` completed on a board.
+/// Compile-time and content-hash witness proving `pcb drc --refill-zones --save-board` completed
+/// on a board and that the board on disk has not been mutated since the refill pass.
 ///
 /// `kicad-cli pcb export step/glb` and `pcb render` do NOT refill copper zones on their own, so
 /// every 3D, render, and PCBWay CAM export requires a [`RefilledBoard`] produced exclusively by
@@ -182,6 +214,7 @@ impl DrcReport {
 ///
 /// let _forged = RefilledBoard {
 ///     pcb_path: PathBuf::from("board.kicad_pcb"),
+///     pcb_sha256: [0_u8; 32],
 ///     drc_report: DrcReport {
 ///         source: String::new(),
 ///         kicad_version: String::new(),
@@ -196,6 +229,8 @@ impl DrcReport {
 pub struct RefilledBoard {
     /// Canonical path to the saved PCB whose copper zones were refilled.
     pcb_path: PathBuf,
+    /// SHA-256 digest of `pcb_path` captured immediately after `--refill-zones --save-board`.
+    pcb_sha256: [u8; 32],
     /// DRC report captured during the `--refill-zones --save-board` pass.
     drc_report: DrcReport,
 }
@@ -204,6 +239,11 @@ impl RefilledBoard {
     /// Returns the path of the board whose zones were refilled and saved.
     pub fn pcb_path(&self) -> &Path {
         &self.pcb_path
+    }
+
+    /// Returns the SHA-256 content digest captured immediately after zone refill.
+    pub fn pcb_sha256(&self) -> &[u8; 32] {
+        &self.pcb_sha256
     }
 
     /// Returns the DRC report captured while refilling zones.
@@ -224,21 +264,41 @@ impl RefilledBoard {
         }
         Ok(())
     }
+
+    /// Verifies that the board on disk is still a non-symlink regular file whose SHA-256 digest
+    /// matches the saved zone-refilled board (`max_bytes` bounded).
+    pub(crate) fn verify_fresh(&self, max_bytes: u64) -> KicadCompilerResult<()> {
+        let bytes =
+            read_bounded_regular_file(&self.pcb_path, max_bytes, "verify refilled board freshness")
+                .map_err(|err| KicadCompilerError::StaleBoardWitness {
+                    path: self.pcb_path.clone(),
+                    reason: err.to_string(),
+                })?;
+        if compute_sha256(&bytes) != self.pcb_sha256 {
+            return Err(KicadCompilerError::StaleBoardWitness {
+                path: self.pcb_path.clone(),
+                reason: "board file changed on disk after zone-refill DRC; re-run run_pcb_drc(..., true)"
+                    .to_owned(),
+            });
+        }
+        Ok(())
+    }
 }
 
 /// Output returned by [`KicadRunner::run_pcb_drc`].
 #[derive(Debug, Clone)]
 pub struct DrcRunOutput {
-    /// Parsed structured JSON DRC report.
+    /// Parsed structured JSON DRC report. Always inspect `report.is_clean()` / `report.error_count()`.
     pub report: DrcReport,
     /// Witness token populated ONLY when `save_board == true`.
     pub refilled_board: Option<RefilledBoard>,
-    /// Actual `kicad-cli` exit code (`0` = clean, `5` = violations).
+    /// Raw process exit code reported by `kicad-cli` (`0` when `--exit-code-violations` is unset,
+    /// or `5` when violations exist under `--exit-code-violations` / mock runners).
     pub exit_code: i32,
 }
 
 /// Raw Gerber and Excellon drill output paths produced before PCBWay normalization.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GerbersAndDrillOutput {
     /// Directory containing raw `--no-protel-ext` Gerber files.
     pub gerber_dir: PathBuf,
@@ -249,7 +309,7 @@ pub struct GerbersAndDrillOutput {
 }
 
 /// Options controlling `kicad-cli sch export bom` fields and grouping.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BomExportOptions {
     /// Comma-separated KiCad symbol fields to export.
     pub fields: String,
@@ -274,7 +334,7 @@ impl Default for BomExportOptions {
 }
 
 /// Board face for Assembly PDF plots.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AssemblySide {
     /// Front assembly plot (`F.Fab,F.Silkscreen,Edge.Cuts`).
     Top,
@@ -283,7 +343,7 @@ pub enum AssemblySide {
 }
 
 /// Paths of exported vector PDFs (`Assembly-Top.pdf`, `Assembly-Bottom.pdf`, optional schematic).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExportedPdfs {
     /// Top-side assembly and polarity drawing PDF.
     pub assembly_top: PathBuf,
@@ -294,7 +354,7 @@ pub struct ExportedPdfs {
 }
 
 /// Camera viewpoint for `kicad-cli pcb render`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RenderSide {
     /// Top face (`+Z`).
     Top,
@@ -325,7 +385,7 @@ impl RenderSide {
 }
 
 /// Quality preset for `kicad-cli pcb render`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RenderQuality {
     /// Fast basic render.
     Basic,
@@ -344,33 +404,63 @@ impl RenderQuality {
 }
 
 /// Options for headless `kicad-cli pcb render`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RenderBoardOptions {
-    /// Output image width in pixels.
+    /// Output image width in pixels (must be `> 0`).
     pub width: u32,
-    /// Output image height in pixels.
+    /// Output image height in pixels (must be `> 0`).
     pub height: u32,
     /// Camera side preset.
     pub side: RenderSide,
     /// Render quality preset.
     pub quality: RenderQuality,
-    /// Background mode (`default`, `transparent`, or `opaque`).
+    /// Background mode (`""`, `"default"`, `"transparent"`, or `"opaque"`).
     pub background: String,
     /// Whether to use perspective projection.
     pub perspective: bool,
     /// Whether to render floor shadows.
     pub floor: bool,
-    /// Optional camera zoom factor.
+    /// Optional camera zoom factor (must be finite and `> 0.0`).
     pub zoom: Option<f64>,
     /// Optional Euler rotation angles (`"X,Y,Z"`).
     pub rotate: Option<String>,
 }
 
+impl RenderBoardOptions {
+    /// Validates all render option fields before invoking `kicad-cli pcb render` (`PROG-064`).
+    pub fn validate(&self) -> KicadCompilerResult<()> {
+        if self.width == 0 || self.height == 0 {
+            return Err(KicadCompilerError::InvalidInput {
+                reason: "render width and height must be greater than zero".to_owned(),
+            });
+        }
+        if !matches!(
+            self.background.as_str(),
+            "" | "default" | "transparent" | "opaque"
+        ) {
+            return Err(KicadCompilerError::InvalidInput {
+                reason: format!(
+                    "unsupported render background `{}`; expected default, transparent, or opaque",
+                    self.background
+                ),
+            });
+        }
+        if let Some(zoom) = self.zoom
+            && (!zoom.is_finite() || zoom <= 0.0)
+        {
+            return Err(KicadCompilerError::InvalidInput {
+                reason: format!("render zoom must be finite and positive, got {zoom}"),
+            });
+        }
+        Ok(())
+    }
+}
+
 impl Default for RenderBoardOptions {
     fn default() -> Self {
         Self {
-            width: 1280,
-            height: 720,
+            width: DEFAULT_RENDER_WIDTH_PX,
+            height: DEFAULT_RENDER_HEIGHT_PX,
             side: RenderSide::Top,
             quality: RenderQuality::Basic,
             background: "transparent".to_owned(),
@@ -391,124 +481,118 @@ pub struct BoardStatsReport {
 
 /// Builds exact CLI args for `kicad-cli sch erc --severity-all --format json --units mm -o <out.json> <sch>`.
 pub fn build_sch_erc_args(sch_path: &Path, output_json: &Path) -> Vec<OsString> {
-    vec![
-        OsString::from("sch"),
-        OsString::from("erc"),
-        OsString::from("--severity-all"),
-        OsString::from("--format"),
-        OsString::from("json"),
-        OsString::from("--units"),
-        OsString::from("mm"),
-        OsString::from("-o"),
-        output_json.as_os_str().to_os_string(),
-        sch_path.as_os_str().to_os_string(),
-    ]
+    let mut args = os_args(&[
+        "sch",
+        "erc",
+        "--severity-all",
+        "--format",
+        "json",
+        "--units",
+        "mm",
+        "-o",
+    ]);
+    args.push(output_json.as_os_str().to_os_string());
+    args.push(sch_path.as_os_str().to_os_string());
+    args
 }
 
 /// Builds exact CLI args for `kicad-cli sch export netlist --format kicadsexpr -o <out.net> <sch>`.
 pub fn build_sch_netlist_args(sch_path: &Path, output_net: &Path) -> Vec<OsString> {
-    vec![
-        OsString::from("sch"),
-        OsString::from("export"),
-        OsString::from("netlist"),
-        OsString::from("--format"),
-        OsString::from("kicadsexpr"),
-        OsString::from("-o"),
-        output_net.as_os_str().to_os_string(),
-        sch_path.as_os_str().to_os_string(),
-    ]
+    let mut args = os_args(&["sch", "export", "netlist", "--format", "kicadsexpr", "-o"]);
+    args.push(output_net.as_os_str().to_os_string());
+    args.push(sch_path.as_os_str().to_os_string());
+    args
 }
 
 /// Builds exact CLI args for `kicad-cli pcb drc --refill-zones [--save-board] --schematic-parity
 /// --all-track-errors --severity-all --format json --units mm -o <out.json> <pcb>`.
 pub fn build_pcb_drc_args(pcb_path: &Path, output_json: &Path, save_board: bool) -> Vec<OsString> {
-    let mut args = vec![
-        OsString::from("pcb"),
-        OsString::from("drc"),
-        OsString::from("--refill-zones"),
-    ];
+    let mut args = os_args(&["pcb", "drc", "--refill-zones"]);
     if save_board {
         args.push(OsString::from("--save-board"));
     }
-    args.extend([
-        OsString::from("--schematic-parity"),
-        OsString::from("--all-track-errors"),
-        OsString::from("--severity-all"),
-        OsString::from("--format"),
-        OsString::from("json"),
-        OsString::from("--units"),
-        OsString::from("mm"),
-        OsString::from("-o"),
-        output_json.as_os_str().to_os_string(),
-        pcb_path.as_os_str().to_os_string(),
-    ]);
+    args.extend(os_args(&[
+        "--schematic-parity",
+        "--all-track-errors",
+        "--severity-all",
+        "--format",
+        "json",
+        "--units",
+        "mm",
+        "-o",
+    ]));
+    args.push(output_json.as_os_str().to_os_string());
+    args.push(pcb_path.as_os_str().to_os_string());
     args
 }
 
 /// Builds exact CLI args for `kicad-cli pcb export gerbers` (`--no-protel-ext` + 11 PCBWay layers).
 pub fn build_export_gerbers_args(pcb_path: &Path, output_dir: &Path) -> Vec<OsString> {
-    vec![
-        OsString::from("pcb"),
-        OsString::from("export"),
-        OsString::from("gerbers"),
-        OsString::from("--no-protel-ext"),
-        OsString::from("--use-drill-file-origin"),
-        OsString::from("--precision"),
-        OsString::from("6"),
-        OsString::from("--subtract-soldermask"),
-        OsString::from("--no-x2"),
-        OsString::from("--check-zones"),
-        OsString::from("-l"),
-        OsString::from(PCBWAY_FOUR_LAYER_GERBER_LIST),
-        OsString::from("-o"),
-        output_dir.as_os_str().to_os_string(),
-        pcb_path.as_os_str().to_os_string(),
-    ]
+    let mut args = os_args(&[
+        "pcb",
+        "export",
+        "gerbers",
+        "--no-protel-ext",
+        "--use-drill-file-origin",
+        "--precision",
+        "6",
+        "--subtract-soldermask",
+        "--no-x2",
+        "--check-zones",
+        "-l",
+        PCBWAY_FOUR_LAYER_GERBER_LIST,
+        "-o",
+    ]);
+    args.push(output_dir.as_os_str().to_os_string());
+    args.push(pcb_path.as_os_str().to_os_string());
+    args
 }
 
 /// Builds exact CLI args for `kicad-cli pcb export drill` (Excellon mm, separate PTH/NPTH, report).
 pub fn build_export_drill_args(pcb_path: &Path, output_dir: &Path) -> Vec<OsString> {
-    vec![
-        OsString::from("pcb"),
-        OsString::from("export"),
-        OsString::from("drill"),
-        OsString::from("--format"),
-        OsString::from("excellon"),
-        OsString::from("--drill-origin"),
-        OsString::from("plot"),
-        OsString::from("--excellon-units"),
-        OsString::from("mm"),
-        OsString::from("--excellon-zeros-format"),
-        OsString::from("decimal"),
-        OsString::from("--excellon-oval-format"),
-        OsString::from("alternate"),
-        OsString::from("--excellon-separate-th"),
-        OsString::from("--generate-report"),
-        OsString::from("-o"),
-        output_dir.as_os_str().to_os_string(),
-        pcb_path.as_os_str().to_os_string(),
-    ]
+    let mut args = os_args(&[
+        "pcb",
+        "export",
+        "drill",
+        "--format",
+        "excellon",
+        "--drill-origin",
+        "plot",
+        "--excellon-units",
+        "mm",
+        "--excellon-zeros-format",
+        "decimal",
+        "--excellon-oval-format",
+        "alternate",
+        "--excellon-separate-th",
+        "--generate-report",
+        "-o",
+    ]);
+    args.push(output_dir.as_os_str().to_os_string());
+    args.push(pcb_path.as_os_str().to_os_string());
+    args
 }
 
 /// Builds exact CLI args for `kicad-cli pcb export pos` (`--units mm`, omitting `--smd-only` so
 /// Hybrid parts such as `GCT USB4105-GF-A` are never dropped).
 pub fn build_export_pos_args(pcb_path: &Path, output_csv: &Path) -> Vec<OsString> {
-    vec![
-        OsString::from("pcb"),
-        OsString::from("export"),
-        OsString::from("pos"),
-        OsString::from("--format"),
-        OsString::from("csv"),
-        OsString::from("--units"),
-        OsString::from("mm"),
-        OsString::from("--side"),
-        OsString::from("both"),
-        OsString::from("--use-drill-file-origin"),
-        OsString::from("--exclude-dnp"),
-        OsString::from("-o"),
-        output_csv.as_os_str().to_os_string(),
-        pcb_path.as_os_str().to_os_string(),
-    ]
+    let mut args = os_args(&[
+        "pcb",
+        "export",
+        "pos",
+        "--format",
+        "csv",
+        "--units",
+        "mm",
+        "--side",
+        "both",
+        "--use-drill-file-origin",
+        "--exclude-dnp",
+        "-o",
+    ]);
+    args.push(output_csv.as_os_str().to_os_string());
+    args.push(pcb_path.as_os_str().to_os_string());
+    args
 }
 
 /// Builds exact CLI args for `kicad-cli sch export bom` with range collapsing disabled.
@@ -517,45 +601,38 @@ pub fn build_export_bom_args(
     output_csv: &Path,
     options: &BomExportOptions,
 ) -> Vec<OsString> {
-    let mut args = vec![
-        OsString::from("sch"),
-        OsString::from("export"),
-        OsString::from("bom"),
-        OsString::from("--fields"),
-        OsString::from(&options.fields),
-        OsString::from("--labels"),
-        OsString::from(&options.labels),
-        OsString::from("--ref-delimiter"),
-        OsString::from(","),
+    let mut args = os_args(&[
+        "sch",
+        "export",
+        "bom",
+        "--fields",
+        &options.fields,
+        "--labels",
+        &options.labels,
+        "--ref-delimiter",
+        ",",
         // Empty range delimiter prevents KiCad from collapsing `R1,R2,R3` into `R1-R3`.
-        OsString::from("--ref-range-delimiter"),
-        OsString::from(""),
-    ];
+        "--ref-range-delimiter",
+        "",
+    ]);
     if !options.group_by.is_empty() {
-        args.push(OsString::from("--group-by"));
-        args.push(OsString::from(&options.group_by));
+        args.extend(os_args(&["--group-by", &options.group_by]));
     }
     if options.exclude_dnp {
         args.push(OsString::from("--exclude-dnp"));
     }
-    args.extend([
-        OsString::from("-o"),
-        output_csv.as_os_str().to_os_string(),
-        sch_path.as_os_str().to_os_string(),
-    ]);
+    args.push(OsString::from("-o"));
+    args.push(output_csv.as_os_str().to_os_string());
+    args.push(sch_path.as_os_str().to_os_string());
     args
 }
 
 /// Builds exact CLI args for `kicad-cli sch export pdf -o <out.pdf> <sch>`.
 pub fn build_export_sch_pdf_args(sch_path: &Path, output_pdf: &Path) -> Vec<OsString> {
-    vec![
-        OsString::from("sch"),
-        OsString::from("export"),
-        OsString::from("pdf"),
-        OsString::from("-o"),
-        output_pdf.as_os_str().to_os_string(),
-        sch_path.as_os_str().to_os_string(),
-    ]
+    let mut args = os_args(&["sch", "export", "pdf", "-o"]);
+    args.push(output_pdf.as_os_str().to_os_string());
+    args.push(sch_path.as_os_str().to_os_string());
+    args
 }
 
 /// Builds exact CLI args for `kicad-cli pcb export pdf` (single-file Top or mirrored Bottom Assembly PDF).
@@ -568,67 +645,49 @@ pub fn build_export_pcb_assembly_pdf_args(
         AssemblySide::Top => "F.Fab,F.Silkscreen,Edge.Cuts",
         AssemblySide::Bottom => "B.Fab,B.Silkscreen,Edge.Cuts",
     };
-    let mut args = vec![
-        OsString::from("pcb"),
-        OsString::from("export"),
-        OsString::from("pdf"),
-        OsString::from("--mode-single"),
-        OsString::from("--layers"),
-        OsString::from(layers),
-        OsString::from("--sketch-pads-on-fab-layers"),
-        OsString::from("--crossout-DNP-footprints-on-fab-layers"),
-        OsString::from("--check-zones"),
-    ];
+    let mut args = os_args(&[
+        "pcb",
+        "export",
+        "pdf",
+        "--mode-single",
+        "--layers",
+        layers,
+        "--sketch-pads-on-fab-layers",
+        "--crossout-DNP-footprints-on-fab-layers",
+        "--check-zones",
+    ]);
     if matches!(side, AssemblySide::Bottom) {
         args.push(OsString::from("--mirror"));
     }
-    args.extend([
-        OsString::from("-o"),
-        output_pdf.as_os_str().to_os_string(),
-        pcb_path.as_os_str().to_os_string(),
-    ]);
+    args.push(OsString::from("-o"));
+    args.push(output_pdf.as_os_str().to_os_string());
+    args.push(pcb_path.as_os_str().to_os_string());
     args
 }
 
 /// Builds exact CLI args for `kicad-cli pcb export step`.
 pub fn build_export_step_args(pcb_path: &Path, output_step: &Path) -> Vec<OsString> {
-    vec![
-        OsString::from("pcb"),
-        OsString::from("export"),
-        OsString::from("step"),
-        OsString::from("--force"),
-        OsString::from("--subst-models"),
-        OsString::from("--drill-origin"),
-        OsString::from("--no-dnp"),
-        OsString::from("--include-tracks"),
-        OsString::from("--include-pads"),
-        OsString::from("--include-zones"),
-        OsString::from("-o"),
-        output_step.as_os_str().to_os_string(),
-        pcb_path.as_os_str().to_os_string(),
-    ]
+    let mut args = os_args(&["pcb", "export", "step"]);
+    args.extend(os_args(&COMMON_3D_EXPORT_FLAGS));
+    args.push(OsString::from("-o"));
+    args.push(output_step.as_os_str().to_os_string());
+    args.push(pcb_path.as_os_str().to_os_string());
+    args
 }
 
 /// Builds exact CLI args for `kicad-cli pcb export glb` (STEP flags + soldermask, silkscreen, via cuts).
 pub fn build_export_glb_args(pcb_path: &Path, output_glb: &Path) -> Vec<OsString> {
-    vec![
-        OsString::from("pcb"),
-        OsString::from("export"),
-        OsString::from("glb"),
-        OsString::from("--force"),
-        OsString::from("--subst-models"),
-        OsString::from("--drill-origin"),
-        OsString::from("--no-dnp"),
-        OsString::from("--include-tracks"),
-        OsString::from("--include-pads"),
-        OsString::from("--include-zones"),
-        OsString::from("--include-soldermask"),
-        OsString::from("--include-silkscreen"),
-        OsString::from("--cut-vias-in-body"),
-        OsString::from("-o"),
-        output_glb.as_os_str().to_os_string(),
-        pcb_path.as_os_str().to_os_string(),
-    ]
+    let mut args = os_args(&["pcb", "export", "glb"]);
+    args.extend(os_args(&COMMON_3D_EXPORT_FLAGS));
+    args.extend(os_args(&[
+        "--include-soldermask",
+        "--include-silkscreen",
+        "--cut-vias-in-body",
+        "-o",
+    ]));
+    args.push(output_glb.as_os_str().to_os_string());
+    args.push(pcb_path.as_os_str().to_os_string());
+    args
 }
 
 /// Builds exact CLI args for `kicad-cli pcb render`.
@@ -637,22 +696,23 @@ pub fn build_render_board_args(
     output_image: &Path,
     options: &RenderBoardOptions,
 ) -> Vec<OsString> {
-    let mut args = vec![
-        OsString::from("pcb"),
-        OsString::from("render"),
-        OsString::from("--width"),
-        OsString::from(options.width.to_string()),
-        OsString::from("--height"),
-        OsString::from(options.height.to_string()),
-        OsString::from("--side"),
-        OsString::from(options.side.as_cli_str()),
-        OsString::from("--quality"),
-        OsString::from(options.quality.as_cli_str()),
-        OsString::from("--use-board-stackup-colors"),
-    ];
+    let width_str = options.width.to_string();
+    let height_str = options.height.to_string();
+    let mut args = os_args(&[
+        "pcb",
+        "render",
+        "--width",
+        &width_str,
+        "--height",
+        &height_str,
+        "--side",
+        options.side.as_cli_str(),
+        "--quality",
+        options.quality.as_cli_str(),
+        "--use-board-stackup-colors",
+    ]);
     if !options.background.is_empty() {
-        args.push(OsString::from("--background"));
-        args.push(OsString::from(&options.background));
+        args.extend(os_args(&["--background", &options.background]));
     }
     if options.perspective {
         args.push(OsString::from("--perspective"));
@@ -661,70 +721,85 @@ pub fn build_render_board_args(
         args.push(OsString::from("--floor"));
     }
     if let Some(zoom) = options.zoom {
-        args.push(OsString::from("--zoom"));
-        args.push(OsString::from(zoom.to_string()));
+        let zoom_str = zoom.to_string();
+        args.extend(os_args(&["--zoom", &zoom_str]));
     }
     if let Some(rotate) = &options.rotate {
-        args.push(OsString::from("--rotate"));
-        args.push(OsString::from(rotate));
+        args.extend(os_args(&["--rotate", rotate]));
     }
-    args.extend([
-        OsString::from("-o"),
-        output_image.as_os_str().to_os_string(),
-        pcb_path.as_os_str().to_os_string(),
-    ]);
+    args.push(OsString::from("-o"));
+    args.push(output_image.as_os_str().to_os_string());
+    args.push(pcb_path.as_os_str().to_os_string());
     args
 }
 
 /// Builds exact CLI args for `kicad-cli pcb export stats --format json --units mm -o <out.json> <pcb>`.
 pub fn build_export_stats_args(pcb_path: &Path, output_json: &Path) -> Vec<OsString> {
-    vec![
-        OsString::from("pcb"),
-        OsString::from("export"),
-        OsString::from("stats"),
-        OsString::from("--format"),
-        OsString::from("json"),
-        OsString::from("--units"),
-        OsString::from("mm"),
-        OsString::from("-o"),
-        output_json.as_os_str().to_os_string(),
-        pcb_path.as_os_str().to_os_string(),
-    ]
+    let mut args = os_args(&[
+        "pcb", "export", "stats", "--format", "json", "--units", "mm", "-o",
+    ]);
+    args.push(output_json.as_os_str().to_os_string());
+    args.push(pcb_path.as_os_str().to_os_string());
+    args
 }
 
 /// Builds exact CLI args for `kicad-cli pcb export ipcd356 -o <out.d356> <pcb>`.
 pub fn build_export_ipcd356_args(pcb_path: &Path, output_d356: &Path) -> Vec<OsString> {
-    vec![
-        OsString::from("pcb"),
-        OsString::from("export"),
-        OsString::from("ipcd356"),
-        OsString::from("-o"),
-        output_d356.as_os_str().to_os_string(),
-        pcb_path.as_os_str().to_os_string(),
-    ]
+    let mut args = os_args(&["pcb", "export", "ipcd356", "-o"]);
+    args.push(output_d356.as_os_str().to_os_string());
+    args.push(pcb_path.as_os_str().to_os_string());
+    args
 }
 
-/// Validates that an input KiCad file exists as a regular file and returns its canonical path.
-fn ensure_input_file(path: &Path, label: &str) -> KicadCompilerResult<PathBuf> {
-    if !path.is_file() {
+/// Canonicalizes `path` first and verifies it resolves to a regular file.
+pub(crate) fn ensure_input_file(path: &Path, label: &str) -> KicadCompilerResult<PathBuf> {
+    let canonical = match fs::canonicalize(path) {
+        Ok(canonical) => canonical,
+        Err(err) if err.kind() == ErrorKind::NotFound => {
+            return Err(KicadCompilerError::InvalidInput {
+                reason: format!("{label} does not exist: `{}`", path.display()),
+            });
+        }
+        Err(source) => {
+            return Err(KicadCompilerError::Io {
+                context: "canonicalize KiCad input file",
+                source,
+            });
+        }
+    };
+    let meta = fs::metadata(&canonical).map_err(|source| KicadCompilerError::Io {
+        context: "inspect canonical KiCad input file",
+        source,
+    })?;
+    if !meta.is_file() {
         return Err(KicadCompilerError::InvalidInput {
-            reason: format!(
-                "{label} does not exist or is not a regular file: `{}`",
-                path.display()
-            ),
+            reason: format!("{label} is not a regular file: `{}`", path.display()),
         });
     }
-    fs::canonicalize(path).map_err(|source| KicadCompilerError::Io {
-        context: "canonicalize KiCad input file",
-        source,
-    })
+    Ok(canonical)
 }
 
-/// Stages an isolated read-only copy of `pcb_path` and its sibling project files (`.kicad_sch`,
-/// `.kicad_pro`, `.kicad_dru`, and `${KIPRJMOD}`-resolved library tables) inside `stage_dir` so
-/// `run_pcb_drc(..., save_board = false)` never touches workspace files while preserving
-/// `--schematic-parity` and custom `.kicad_dru` rule checks.
-fn stage_readonly_pcb_copy(pcb_path: &Path, stage_dir: &Path) -> KicadCompilerResult<PathBuf> {
+/// Escapes `\` and `"` so a canonical directory path can be substituted safely inside a KiCad S-expression URI string.
+fn escape_sexpr_string(raw: &str) -> String {
+    let mut escaped = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '\\' => escaped.push_str("\\\\"),
+            '"' => escaped.push_str("\\\""),
+            other => escaped.push(other),
+        }
+    }
+    escaped
+}
+
+/// Stages an isolated read-only copy of `pcb_path`, ALL sibling `*.kicad_sch` sheets (supporting
+/// multi-sheet hierarchical designs), `{stem}.kicad_pro`, `{stem}.kicad_dru`, and `${KIPRJMOD}`-resolved
+/// library tables inside `stage_dir` using symlink-rejecting bounded reads.
+fn stage_readonly_pcb_copy(
+    pcb_path: &Path,
+    stage_dir: &Path,
+    max_file_bytes: u64,
+) -> KicadCompilerResult<PathBuf> {
     let filename = pcb_path
         .file_name()
         .ok_or_else(|| KicadCompilerError::InvalidInput {
@@ -742,35 +817,96 @@ fn stage_readonly_pcb_copy(pcb_path: &Path, stage_dir: &Path) -> KicadCompilerRe
             reason: format!("PCB path `{}` has no parent directory", pcb_path.display()),
         })?;
 
-    let pcb_bytes = fs::read(pcb_path).map_err(|source| KicadCompilerError::Io {
-        context: "read PCB for isolated read-only DRC copy",
-        source,
-    })?;
+    let pcb_bytes = read_bounded_regular_file(
+        pcb_path,
+        max_file_bytes,
+        "read PCB for isolated read-only DRC copy",
+    )?;
     let staged_pcb = atomic_write_private(stage_dir, Path::new(filename), &pcb_bytes)?;
 
-    for ext in ["kicad_sch", "kicad_pro", "kicad_dru"] {
+    // Copy ALL regular non-symlink `*.kicad_sch` files in `parent_dir` so hierarchical sub-sheets
+    // resolve cleanly under `pcb drc --schematic-parity`.
+    let mut sibling_entries: Vec<PathBuf> = fs::read_dir(parent_dir)
+        .map_err(|source| KicadCompilerError::Io {
+            context: "scan PCB project directory for schematic sheets",
+            source,
+        })?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|source| KicadCompilerError::Io {
+            context: "read PCB project directory entry",
+            source,
+        })?
+        .into_iter()
+        .map(|entry| entry.path())
+        .collect();
+    sibling_entries.sort();
+
+    for entry_path in sibling_entries {
+        let Some(entry_name) = entry_path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !entry_name.ends_with(".kicad_sch") {
+            continue;
+        }
+        let meta = fs::symlink_metadata(&entry_path).map_err(|source| KicadCompilerError::Io {
+            context: "inspect sibling schematic metadata",
+            source,
+        })?;
+        if !meta.file_type().is_file() {
+            continue;
+        }
+        let bytes = read_bounded_regular_file(
+            &entry_path,
+            max_file_bytes,
+            "read sibling KiCad schematic for isolated DRC copy",
+        )?;
+        atomic_write_private(stage_dir, Path::new(entry_name), &bytes)?;
+    }
+
+    for ext in ["kicad_pro", "kicad_dru"] {
         let sibling_name = format!("{stem}.{ext}");
         let sibling_src = parent_dir.join(&sibling_name);
-        if sibling_src.is_file() {
-            let bytes = fs::read(&sibling_src).map_err(|source| KicadCompilerError::Io {
-                context: "read sibling KiCad project file for isolated DRC copy",
-                source,
-            })?;
+        if let Ok(meta) = fs::symlink_metadata(&sibling_src)
+            && meta.file_type().is_file()
+        {
+            let bytes = read_bounded_regular_file(
+                &sibling_src,
+                max_file_bytes,
+                "read sibling KiCad project file for isolated DRC copy",
+            )?;
             atomic_write_private(stage_dir, Path::new(&sibling_name), &bytes)?;
         }
     }
 
-    let parent_str = parent_dir.to_string_lossy();
+    let parent_utf8 = parent_dir
+        .to_str()
+        .ok_or_else(|| KicadCompilerError::InvalidInput {
+            reason: format!(
+                "project directory path `{}` must be valid UTF-8 for library table resolution",
+                parent_dir.display()
+            ),
+        })?;
+    let escaped_parent = escape_sexpr_string(parent_utf8);
     for table_name in ["sym-lib-table", "fp-lib-table"] {
         let table_src = parent_dir.join(table_name);
-        if table_src.is_file() {
-            let text = fs::read_to_string(&table_src).map_err(|source| KicadCompilerError::Io {
-                context: "read KiCad library table for isolated DRC copy",
-                source,
-            })?;
+        if let Ok(meta) = fs::symlink_metadata(&table_src)
+            && meta.file_type().is_file()
+        {
+            let raw_bytes = read_bounded_regular_file(
+                &table_src,
+                max_file_bytes,
+                "read KiCad library table for isolated DRC copy",
+            )?;
+            let text =
+                String::from_utf8(raw_bytes).map_err(|_| KicadCompilerError::InvalidInput {
+                    reason: format!(
+                        "KiCad library table `{}` is not valid UTF-8",
+                        table_src.display()
+                    ),
+                })?;
             // Resolve `${KIPRJMOD}` against the canonical source project directory so read-only
-            // staged DRC still finds custom symbols/footprints without copying large libraries.
-            let rewritten = text.replace("${KIPRJMOD}", &parent_str);
+            // staged DRC finds custom symbols/footprints without copying large libraries.
+            let rewritten = text.replace("${KIPRJMOD}", &escaped_parent);
             atomic_write_private(stage_dir, Path::new(table_name), rewritten.as_bytes())?;
         }
     }
@@ -778,7 +914,96 @@ fn stage_readonly_pcb_copy(pcb_path: &Path, stage_dir: &Path) -> KicadCompilerRe
     Ok(staged_pcb)
 }
 
+/// Validates and extracts a supported render output image extension (`png`, `jpg`, or `jpeg`).
+fn validate_render_image_extension(output_image: &Path) -> KicadCompilerResult<&'static str> {
+    match output_image
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("png") => Ok("png"),
+        Some("jpg") => Ok("jpg"),
+        Some("jpeg") => Ok("jpeg"),
+        _ => Err(KicadCompilerError::InvalidInput {
+            reason: format!(
+                "unsupported render image extension for `{}`; expected .png, .jpg, or .jpeg",
+                output_image.display()
+            ),
+        }),
+    }
+}
+
+/// Staged Assembly and optional Schematic PDF bytes awaiting final atomic commit.
+pub(crate) struct StagedPdfPayloads {
+    /// Top assembly PDF bytes.
+    pub top_bytes: Vec<u8>,
+    /// Mirrored bottom assembly PDF bytes.
+    pub bottom_bytes: Vec<u8>,
+    /// Optional schematic PDF bytes.
+    pub schematic_bytes: Option<Vec<u8>>,
+}
+
+/// Metadata describing a single-file staged `kicad-cli` export (`RULE-027`).
+pub(crate) struct StagedExportSpec<'a> {
+    /// Staging directory prefix passed to `StagedTempDir::create`.
+    pub stage_prefix: &'a str,
+    /// Leaf filename written by `kicad-cli -o` inside the staging directory.
+    pub staged_filename: &'a str,
+    /// Logical operation label used in diagnostics.
+    pub operation: &'static str,
+    /// Optional working directory for `kicad-cli`.
+    pub working_dir: Option<&'a Path>,
+    /// Maximum byte size permitted when reading back the staged artifact.
+    pub max_bytes: u64,
+}
+
 impl KicadRunner {
+    /// Runs a single-file `kicad-cli` export inside a `0o700` staging directory and returns the
+    /// bounded non-empty output bytes (`RULE-027`).
+    pub(crate) fn run_staged_file<F>(
+        &self,
+        spec: &StagedExportSpec<'_>,
+        build_args: F,
+    ) -> KicadCompilerResult<Vec<u8>>
+    where
+        F: FnOnce(&Path) -> Vec<OsString>,
+    {
+        let staged = self.create_staged_dir(spec.stage_prefix)?;
+        let staged_rel = Path::new(spec.staged_filename);
+        let staged_out = staged.path().join(staged_rel);
+        let args = build_args(&staged_out);
+
+        self.run_serialized(
+            spec.operation,
+            &args,
+            spec.working_dir,
+            &EXPORT_ALLOWED_EXIT_CODES,
+        )?;
+        self.read_staged_output_bytes_with_limit(
+            staged.path(),
+            staged_rel,
+            spec.operation,
+            spec.max_bytes,
+        )
+    }
+
+    /// Validates `output_path` up front (rejecting `/tmp` & `/private/tmp`), runs a single-file
+    /// staged export, and atomically commits the non-empty bytes to `output_path` (`RULE-027`).
+    fn run_staged_export<F>(
+        &self,
+        spec: &StagedExportSpec<'_>,
+        output_path: &Path,
+        build_args: F,
+    ) -> KicadCompilerResult<PathBuf>
+    where
+        F: FnOnce(&Path) -> Vec<OsString>,
+    {
+        let _ = split_target_output_path(output_path)?;
+        let bytes = self.run_staged_file(spec, build_args)?;
+        self.commit_output_file(output_path, &bytes)
+    }
+
     /// Runs `kicad-cli sch erc` and parses structured JSON strictly from `-o <staged.json>`,
     /// cleanly handling exit code `5` (violations present) and ignoring stderr noise.
     pub fn run_sch_erc(&self, sch_path: &Path) -> KicadCompilerResult<ErcReport> {
@@ -804,28 +1029,26 @@ impl KicadRunner {
         output_net: &Path,
     ) -> KicadCompilerResult<PathBuf> {
         let canonical_sch = ensure_input_file(sch_path, "schematic file")?;
-        let staged = self.create_staged_dir("kicad-netlist")?;
-        let staged_name = Path::new("netlist.net");
-        let staged_out = staged.path().join(staged_name);
-        let args = build_sch_netlist_args(&canonical_sch, &staged_out);
-
-        self.run_serialized(
-            "sch export netlist",
-            &args,
-            canonical_sch.parent(),
-            &EXPORT_ALLOWED_EXIT_CODES,
-        )?;
-        let bytes =
-            self.read_staged_output_bytes(staged.path(), staged_name, "sch export netlist")?;
-        self.commit_output_file(output_net, &bytes)
+        self.run_staged_export(
+            &StagedExportSpec {
+                stage_prefix: "kicad-netlist",
+                staged_filename: "netlist.net",
+                operation: "sch export netlist",
+                working_dir: canonical_sch.parent(),
+                max_bytes: self.config().max_report_bytes,
+            },
+            output_net,
+            |out| build_sch_netlist_args(&canonical_sch, out),
+        )
     }
 
     /// Runs `kicad-cli pcb drc --refill-zones [--save-board] --schematic-parity --all-track-errors
     /// --severity-all --format json --units mm`.
     ///
-    /// When `save_board == false`, runs on an isolated staged copy so workspace files remain
-    /// untouched and returns `refilled_board: None`.
-    /// When `save_board == true`, refills and saves `pcb_path` and returns `refilled_board: Some(RefilledBoard)`.
+    /// When `save_board == false`, runs on an isolated staged copy (including all sibling
+    /// `*.kicad_sch` sub-sheets) so workspace files remain untouched and returns `refilled_board: None`.
+    /// When `save_board == true`, refills and saves `pcb_path` and returns `refilled_board: Some(RefilledBoard)`
+    /// bound to the saved board's SHA-256 digest.
     pub fn run_pcb_drc(
         &self,
         pcb_path: &Path,
@@ -840,7 +1063,7 @@ impl KicadRunner {
             canonical_pcb.clone()
         } else {
             let copy_dir = ensure_private_dir(&staged.path().join("readonly-board"))?;
-            stage_readonly_pcb_copy(&canonical_pcb, &copy_dir)?
+            stage_readonly_pcb_copy(&canonical_pcb, &copy_dir, self.config().max_artifact_bytes)?
         };
 
         let args = build_pcb_drc_args(&target_pcb, &report_path, save_board);
@@ -853,8 +1076,14 @@ impl KicadRunner {
         let report: DrcReport = self.read_staged_json(staged.path(), report_filename, "pcb drc")?;
 
         let refilled_board = if save_board {
+            let saved_bytes = read_bounded_regular_file(
+                &canonical_pcb,
+                self.config().max_artifact_bytes,
+                "hash saved zone-refilled PCB",
+            )?;
             Some(RefilledBoard {
                 pcb_path: canonical_pcb,
+                pcb_sha256: compute_sha256(&saved_bytes),
                 drc_report: report.clone(),
             })
         } else {
@@ -871,24 +1100,50 @@ impl KicadRunner {
     /// Convenience wrapper running `pcb drc --refill-zones --save-board` and returning the
     /// [`RefilledBoard`] witness required by 3D, render, and CAM exports.
     pub fn refill_board_for_export(&self, pcb_path: &Path) -> KicadCompilerResult<RefilledBoard> {
-        let run = self.run_pcb_drc(pcb_path, true)?;
-        run.refilled_board
-            .ok_or_else(|| KicadCompilerError::InvalidInput {
-                reason: "save_board=true did not produce a RefilledBoard witness".to_owned(),
-            })
+        let canonical_pcb = ensure_input_file(pcb_path, "PCB file")?;
+        let staged = self.create_staged_dir("kicad-drc")?;
+        let report_filename = Path::new("drc-report.json");
+        let report_path = staged.path().join(report_filename);
+        let args = build_pcb_drc_args(&canonical_pcb, &report_path, true);
+
+        self.run_serialized(
+            "pcb drc",
+            &args,
+            canonical_pcb.parent(),
+            &CHECK_ALLOWED_EXIT_CODES,
+        )?;
+        let report: DrcReport = self.read_staged_json(staged.path(), report_filename, "pcb drc")?;
+        let saved_bytes = read_bounded_regular_file(
+            &canonical_pcb,
+            self.config().max_artifact_bytes,
+            "hash saved zone-refilled PCB",
+        )?;
+
+        Ok(RefilledBoard {
+            pcb_path: canonical_pcb,
+            pcb_sha256: compute_sha256(&saved_bytes),
+            drc_report: report,
+        })
     }
 
-    /// Exports raw `--no-protel-ext` Gerbers and Excellon drill files for a [`RefilledBoard`].
+    /// Exports raw `--no-protel-ext` Gerbers and Excellon drill files into private staging first,
+    /// then commits each non-empty artifact atomically into `gerber_dir` / `drill_dir` (rejecting
+    /// `/tmp` and `/private/tmp` destinations before creating directories).
     pub fn export_gerbers_and_drill(
         &self,
         board: &RefilledBoard,
         gerber_dir: &Path,
         drill_dir: &Path,
     ) -> KicadCompilerResult<GerbersAndDrillOutput> {
-        let canonical_gerber_dir = ensure_private_dir(gerber_dir)?;
-        let canonical_drill_dir = ensure_private_dir(drill_dir)?;
+        board.verify_fresh(self.config().max_artifact_bytes)?;
+        reject_forbidden_system_temp_dir(gerber_dir)?;
+        reject_forbidden_system_temp_dir(drill_dir)?;
 
-        let gerber_args = build_export_gerbers_args(board.pcb_path(), &canonical_gerber_dir);
+        let staged = self.create_staged_dir("kicad-gerbers-drill")?;
+        let staged_gerbers = ensure_private_dir(&staged.path().join("gerbers"))?;
+        let staged_drills = ensure_private_dir(&staged.path().join("drills"))?;
+
+        let gerber_args = build_export_gerbers_args(board.pcb_path(), &staged_gerbers);
         self.run_serialized(
             "pcb export gerbers",
             &gerber_args,
@@ -896,7 +1151,7 @@ impl KicadRunner {
             &EXPORT_ALLOWED_EXIT_CODES,
         )?;
 
-        let drill_args = build_export_drill_args(board.pcb_path(), &canonical_drill_dir);
+        let drill_args = build_export_drill_args(board.pcb_path(), &staged_drills);
         self.run_serialized(
             "pcb export drill",
             &drill_args,
@@ -904,28 +1159,25 @@ impl KicadRunner {
             &EXPORT_ALLOWED_EXIT_CODES,
         )?;
 
-        let mut drill_report_path = None;
-        for entry in
-            fs::read_dir(&canonical_drill_dir).map_err(|source| KicadCompilerError::Io {
-                context: "scan drill export directory",
-                source,
-            })?
-        {
-            let entry = entry.map_err(|source| KicadCompilerError::Io {
-                context: "read drill export directory entry",
-                source,
-            })?;
-            let path = entry.path();
-            if path.is_file()
-                && path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|name| name.to_ascii_lowercase().ends_with("-drl_rpt.txt"))
-            {
-                drill_report_path = Some(path);
-                break;
-            }
-        }
+        let canonical_gerber_dir = ensure_private_dir(gerber_dir)?;
+        let canonical_drill_dir = ensure_private_dir(drill_dir)?;
+
+        commit_staged_dir_files(
+            &staged_gerbers,
+            &canonical_gerber_dir,
+            self.config().max_artifact_bytes,
+        )?;
+        let committed_drills = commit_staged_dir_files(
+            &staged_drills,
+            &canonical_drill_dir,
+            self.config().max_artifact_bytes,
+        )?;
+
+        let drill_report_path = committed_drills.into_iter().find(|path| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|name| name.to_ascii_lowercase().ends_with("-drl_rpt.txt"))
+        });
 
         Ok(GerbersAndDrillOutput {
             gerber_dir: canonical_gerber_dir,
@@ -940,19 +1192,18 @@ impl KicadRunner {
         board: &RefilledBoard,
         output_csv: &Path,
     ) -> KicadCompilerResult<PathBuf> {
-        let staged = self.create_staged_dir("kicad-pos")?;
-        let staged_name = Path::new("pos-raw.csv");
-        let staged_out = staged.path().join(staged_name);
-        let args = build_export_pos_args(board.pcb_path(), &staged_out);
-
-        self.run_serialized(
-            "pcb export pos",
-            &args,
-            board.pcb_path().parent(),
-            &EXPORT_ALLOWED_EXIT_CODES,
-        )?;
-        let bytes = self.read_staged_output_bytes(staged.path(), staged_name, "pcb export pos")?;
-        self.commit_output_file(output_csv, &bytes)
+        board.verify_fresh(self.config().max_artifact_bytes)?;
+        self.run_staged_export(
+            &StagedExportSpec {
+                stage_prefix: "kicad-pos",
+                staged_filename: "pos-raw.csv",
+                operation: "pcb export pos",
+                working_dir: board.pcb_path().parent(),
+                max_bytes: self.config().max_report_bytes,
+            },
+            output_csv,
+            |out| build_export_pos_args(board.pcb_path(), out),
+        )
     }
 
     /// Exports a raw CSV BOM from `sch_path` using `options`.
@@ -963,22 +1214,69 @@ impl KicadRunner {
         options: &BomExportOptions,
     ) -> KicadCompilerResult<PathBuf> {
         let canonical_sch = ensure_input_file(sch_path, "schematic file")?;
-        let staged = self.create_staged_dir("kicad-bom")?;
-        let staged_name = Path::new("bom-raw.csv");
-        let staged_out = staged.path().join(staged_name);
-        let args = build_export_bom_args(&canonical_sch, &staged_out, options);
+        self.run_staged_export(
+            &StagedExportSpec {
+                stage_prefix: "kicad-bom",
+                staged_filename: "bom-raw.csv",
+                operation: "sch export bom",
+                working_dir: canonical_sch.parent(),
+                max_bytes: self.config().max_report_bytes,
+            },
+            output_csv,
+            |out| build_export_bom_args(&canonical_sch, out, options),
+        )
+    }
 
-        self.run_serialized(
-            "sch export bom",
-            &args,
-            canonical_sch.parent(),
-            &EXPORT_ALLOWED_EXIT_CODES,
+    /// Generates Top/Bottom Assembly PDFs (and optional Schematic PDF) into memory from a `0o700`
+    /// staging directory without touching any caller destination directory (`PROG-064`).
+    pub(crate) fn stage_pdfs(
+        &self,
+        board: &RefilledBoard,
+        canonical_sch: Option<&Path>,
+    ) -> KicadCompilerResult<StagedPdfPayloads> {
+        let max_bytes = self.config().max_artifact_bytes;
+        let top_bytes = self.run_staged_file(
+            &StagedExportSpec {
+                stage_prefix: "kicad-pdf-top",
+                staged_filename: "assembly-top.pdf",
+                operation: "pcb export pdf (top)",
+                working_dir: board.pcb_path().parent(),
+                max_bytes,
+            },
+            |out| build_export_pcb_assembly_pdf_args(board.pcb_path(), out, AssemblySide::Top),
         )?;
-        let bytes = self.read_staged_output_bytes(staged.path(), staged_name, "sch export bom")?;
-        self.commit_output_file(output_csv, &bytes)
+        let bottom_bytes = self.run_staged_file(
+            &StagedExportSpec {
+                stage_prefix: "kicad-pdf-bottom",
+                staged_filename: "assembly-bottom.pdf",
+                operation: "pcb export pdf (bottom)",
+                working_dir: board.pcb_path().parent(),
+                max_bytes,
+            },
+            |out| build_export_pcb_assembly_pdf_args(board.pcb_path(), out, AssemblySide::Bottom),
+        )?;
+        let schematic_bytes = match canonical_sch {
+            Some(sch) => Some(self.run_staged_file(
+                &StagedExportSpec {
+                    stage_prefix: "kicad-pdf-sch",
+                    staged_filename: "schematic.pdf",
+                    operation: "sch export pdf",
+                    working_dir: sch.parent(),
+                    max_bytes,
+                },
+                |out| build_export_sch_pdf_args(sch, out),
+            )?),
+            None => None,
+        };
+        Ok(StagedPdfPayloads {
+            top_bytes,
+            bottom_bytes,
+            schematic_bytes,
+        })
     }
 
     /// Exports Top and mirrored Bottom Assembly PDFs (plus optional Schematic PDF) for a [`RefilledBoard`].
+    /// Validates all inputs and stages every PDF before creating or committing into `out_dir`.
     pub fn export_pdfs(
         &self,
         board: &RefilledBoard,
@@ -987,71 +1285,32 @@ impl KicadRunner {
         prefix: &str,
     ) -> KicadCompilerResult<ExportedPdfs> {
         validate_prefix(prefix)?;
-        let canonical_out = ensure_private_dir(out_dir)?;
-        let staged = self.create_staged_dir("kicad-pdfs")?;
+        board.verify_fresh(self.config().max_artifact_bytes)?;
+        reject_forbidden_system_temp_dir(out_dir)?;
+        let canonical_sch = match sch_path {
+            Some(sch) => Some(ensure_input_file(sch, "schematic file")?),
+            None => None,
+        };
 
-        let top_staged_name = Path::new("assembly-top.pdf");
-        let top_staged = staged.path().join(top_staged_name);
-        let top_args =
-            build_export_pcb_assembly_pdf_args(board.pcb_path(), &top_staged, AssemblySide::Top);
-        self.run_serialized(
-            "pcb export pdf (top)",
-            &top_args,
-            board.pcb_path().parent(),
-            &EXPORT_ALLOWED_EXIT_CODES,
-        )?;
-        let top_bytes =
-            self.read_staged_output_bytes(staged.path(), top_staged_name, "pcb export pdf (top)")?;
+        let payloads = self.stage_pdfs(board, canonical_sch.as_deref())?;
+        let canonical_out = ensure_private_dir(out_dir)?;
+
         let assembly_top = atomic_write_private(
             &canonical_out,
             format!("{prefix}-Assembly-Top.pdf"),
-            &top_bytes,
-        )?;
-
-        let bot_staged_name = Path::new("assembly-bottom.pdf");
-        let bot_staged = staged.path().join(bot_staged_name);
-        let bot_args =
-            build_export_pcb_assembly_pdf_args(board.pcb_path(), &bot_staged, AssemblySide::Bottom);
-        self.run_serialized(
-            "pcb export pdf (bottom)",
-            &bot_args,
-            board.pcb_path().parent(),
-            &EXPORT_ALLOWED_EXIT_CODES,
-        )?;
-        let bot_bytes = self.read_staged_output_bytes(
-            staged.path(),
-            bot_staged_name,
-            "pcb export pdf (bottom)",
+            &payloads.top_bytes,
         )?;
         let assembly_bottom = atomic_write_private(
             &canonical_out,
             format!("{prefix}-Assembly-Bottom.pdf"),
-            &bot_bytes,
+            &payloads.bottom_bytes,
         )?;
-
-        let schematic = match sch_path {
-            Some(sch) => {
-                let canonical_sch = ensure_input_file(sch, "schematic file")?;
-                let sch_staged_name = Path::new("schematic.pdf");
-                let sch_staged = staged.path().join(sch_staged_name);
-                let sch_args = build_export_sch_pdf_args(&canonical_sch, &sch_staged);
-                self.run_serialized(
-                    "sch export pdf",
-                    &sch_args,
-                    canonical_sch.parent(),
-                    &EXPORT_ALLOWED_EXIT_CODES,
-                )?;
-                let sch_bytes = self.read_staged_output_bytes(
-                    staged.path(),
-                    sch_staged_name,
-                    "sch export pdf",
-                )?;
-                Some(atomic_write_private(
-                    &canonical_out,
-                    format!("{prefix}-Schematic.pdf"),
-                    &sch_bytes,
-                )?)
-            }
+        let schematic = match payloads.schematic_bytes {
+            Some(bytes) => Some(atomic_write_private(
+                &canonical_out,
+                format!("{prefix}-Schematic.pdf"),
+                &bytes,
+            )?),
             None => None,
         };
 
@@ -1068,19 +1327,18 @@ impl KicadRunner {
         board: &RefilledBoard,
         output_step: &Path,
     ) -> KicadCompilerResult<PathBuf> {
-        let staged = self.create_staged_dir("kicad-step")?;
-        let staged_name = Path::new("board.step");
-        let staged_out = staged.path().join(staged_name);
-        let args = build_export_step_args(board.pcb_path(), &staged_out);
-
-        self.run_serialized(
-            "pcb export step",
-            &args,
-            board.pcb_path().parent(),
-            &EXPORT_ALLOWED_EXIT_CODES,
-        )?;
-        let bytes = self.read_staged_output_bytes(staged.path(), staged_name, "pcb export step")?;
-        self.commit_output_file(output_step, &bytes)
+        board.verify_fresh(self.config().max_artifact_bytes)?;
+        self.run_staged_export(
+            &StagedExportSpec {
+                stage_prefix: "kicad-step",
+                staged_filename: "board.step",
+                operation: "pcb export step",
+                working_dir: board.pcb_path().parent(),
+                max_bytes: self.config().max_artifact_bytes,
+            },
+            output_step,
+            |out| build_export_step_args(board.pcb_path(), out),
+        )
     }
 
     /// Exports a 3D GLB model from a [`RefilledBoard`] and commits it atomically to `output_glb`.
@@ -1089,19 +1347,18 @@ impl KicadRunner {
         board: &RefilledBoard,
         output_glb: &Path,
     ) -> KicadCompilerResult<PathBuf> {
-        let staged = self.create_staged_dir("kicad-glb")?;
-        let staged_name = Path::new("board.glb");
-        let staged_out = staged.path().join(staged_name);
-        let args = build_export_glb_args(board.pcb_path(), &staged_out);
-
-        self.run_serialized(
-            "pcb export glb",
-            &args,
-            board.pcb_path().parent(),
-            &EXPORT_ALLOWED_EXIT_CODES,
-        )?;
-        let bytes = self.read_staged_output_bytes(staged.path(), staged_name, "pcb export glb")?;
-        self.commit_output_file(output_glb, &bytes)
+        board.verify_fresh(self.config().max_artifact_bytes)?;
+        self.run_staged_export(
+            &StagedExportSpec {
+                stage_prefix: "kicad-glb",
+                staged_filename: "board.glb",
+                operation: "pcb export glb",
+                working_dir: board.pcb_path().parent(),
+                max_bytes: self.config().max_artifact_bytes,
+            },
+            output_glb,
+            |out| build_export_glb_args(board.pcb_path(), out),
+        )
     }
 
     /// Renders a 3D PNG/JPEG image from a [`RefilledBoard`] and commits it atomically to `output_image`.
@@ -1111,29 +1368,21 @@ impl KicadRunner {
         output_image: &Path,
         options: &RenderBoardOptions,
     ) -> KicadCompilerResult<PathBuf> {
-        let staged = self.create_staged_dir("kicad-render")?;
-        let ext = output_image
-            .extension()
-            .and_then(|e| e.to_str())
-            .filter(|e| {
-                e.eq_ignore_ascii_case("png")
-                    || e.eq_ignore_ascii_case("jpg")
-                    || e.eq_ignore_ascii_case("jpeg")
-            })
-            .unwrap_or("png");
+        options.validate()?;
+        let ext = validate_render_image_extension(output_image)?;
+        board.verify_fresh(self.config().max_artifact_bytes)?;
         let staged_filename = format!("render.{ext}");
-        let staged_name = Path::new(&staged_filename);
-        let staged_out = staged.path().join(staged_name);
-        let args = build_render_board_args(board.pcb_path(), &staged_out, options);
-
-        self.run_serialized(
-            "pcb render",
-            &args,
-            board.pcb_path().parent(),
-            &EXPORT_ALLOWED_EXIT_CODES,
-        )?;
-        let bytes = self.read_staged_output_bytes(staged.path(), staged_name, "pcb render")?;
-        self.commit_output_file(output_image, &bytes)
+        self.run_staged_export(
+            &StagedExportSpec {
+                stage_prefix: "kicad-render",
+                staged_filename: &staged_filename,
+                operation: "pcb render",
+                working_dir: board.pcb_path().parent(),
+                max_bytes: self.config().max_artifact_bytes,
+            },
+            output_image,
+            |out| build_render_board_args(board.pcb_path(), out, options),
+        )
     }
 
     /// Exports structured JSON board statistics from `-o <staged.json>`.
@@ -1162,21 +1411,62 @@ impl KicadRunner {
         output_d356: &Path,
     ) -> KicadCompilerResult<PathBuf> {
         let canonical_pcb = ensure_input_file(pcb_path, "PCB file")?;
-        let staged = self.create_staged_dir("kicad-ipcd356")?;
-        let staged_name = Path::new("board.d356");
-        let staged_out = staged.path().join(staged_name);
-        let args = build_export_ipcd356_args(&canonical_pcb, &staged_out);
-
-        self.run_serialized(
-            "pcb export ipcd356",
-            &args,
-            canonical_pcb.parent(),
-            &EXPORT_ALLOWED_EXIT_CODES,
-        )?;
-        let bytes =
-            self.read_staged_output_bytes(staged.path(), staged_name, "pcb export ipcd356")?;
-        self.commit_output_file(output_d356, &bytes)
+        self.run_staged_export(
+            &StagedExportSpec {
+                stage_prefix: "kicad-ipcd356",
+                staged_filename: "board.d356",
+                operation: "pcb export ipcd356",
+                working_dir: canonical_pcb.parent(),
+                max_bytes: self.config().max_report_bytes,
+            },
+            output_d356,
+            |out| build_export_ipcd356_args(&canonical_pcb, out),
+        )
     }
+}
+
+/// Deterministically reads every regular non-symlink file in `staged_dir` (sorted by name) and
+/// commits it atomically into `target_dir`, returning the sorted committed paths.
+fn commit_staged_dir_files(
+    staged_dir: &Path,
+    target_dir: &Path,
+    max_file_bytes: u64,
+) -> KicadCompilerResult<Vec<PathBuf>> {
+    let mut entries: Vec<PathBuf> = fs::read_dir(staged_dir)
+        .map_err(|source| KicadCompilerError::Io {
+            context: "scan staged CAM directory",
+            source,
+        })?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|source| KicadCompilerError::Io {
+            context: "read staged CAM directory entry",
+            source,
+        })?
+        .into_iter()
+        .map(|entry| entry.path())
+        .collect();
+    entries.sort();
+
+    let mut committed = Vec::new();
+    for path in entries {
+        let meta = fs::symlink_metadata(&path).map_err(|source| KicadCompilerError::Io {
+            context: "inspect staged CAM file metadata",
+            source,
+        })?;
+        if !meta.file_type().is_file() {
+            continue;
+        }
+        let Some(filename) = path.file_name() else {
+            continue;
+        };
+        let bytes = read_bounded_regular_file(&path, max_file_bytes, "read staged CAM file")?;
+        committed.push(atomic_write_private(
+            target_dir,
+            Path::new(filename),
+            &bytes,
+        )?);
+    }
+    Ok(committed)
 }
 
 /// Validates that a release filename prefix is a non-empty safe single path fragment.

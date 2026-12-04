@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-use owo_cad_core::CadCoreError;
 use owo_cad_fs::CadFsError;
 use thiserror::Error;
 
@@ -15,10 +14,6 @@ pub enum KicadCompilerError {
     /// Underlying fail-closed staging, path-hygiene, or subprocess isolation failure.
     #[error(transparent)]
     CadFs(#[from] CadFsError),
-
-    /// Underlying `owo-cad-core` IR or serialization failure.
-    #[error(transparent)]
-    CadCore(#[from] CadCoreError),
 
     /// `kicad-cli` executable could not be found in any configured location.
     #[error("kicad-cli executable not found; searched: {}", searched_locations.join(", "))]
@@ -68,13 +63,22 @@ pub enum KicadCompilerError {
         reason: String,
     },
 
-    /// Expected output file was not produced by `kicad-cli` or was empty.
-    #[error("kicad-cli `{operation}` did not produce expected output `{}`", expected.display())]
+    /// Expected output file was not produced by `kicad-cli` or was empty (zero bytes).
+    #[error("kicad-cli `{operation}` did not produce non-empty output `{}`", expected.display())]
     MissingOutputArtifact {
         /// Logical operation name.
         operation: &'static str,
         /// Expected artifact path.
         expected: PathBuf,
+    },
+
+    /// Board file changed, vanished, or became a symlink after `pcb drc --refill-zones --save-board`.
+    #[error("refilled board witness is stale for `{}`: {reason}", path.display())]
+    StaleBoardWitness {
+        /// Path of the board referenced by the stale witness.
+        path: PathBuf,
+        /// Plain-English reason why the witness no longer matches disk state.
+        reason: String,
     },
 
     /// PCBWay Gerber/drill/FAB-NOTES normalization encountered a missing layer, empty file, or bad name.
