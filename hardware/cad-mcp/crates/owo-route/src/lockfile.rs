@@ -27,11 +27,36 @@ pub struct LockedPlacement {
     pub locked: bool,
 }
 
+/// Deterministic world-space pad anchor signature recorded per net for fail-closed lockfile replay.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LockedPadAnchor {
+    /// Component reference designator owning this pad.
+    pub refdes: String,
+    /// Pad number on the component.
+    pub pad_number: String,
+    /// World-space pad center in millimeters.
+    pub center: PointMm,
+    /// Copper layers on which this pad accepts copper connections.
+    pub connectable_layers: Vec<CopperLayer>,
+}
+
 /// Deterministic routed copper record for one electrical net.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LockedNetRoute {
     /// Routing stage that produced and owns this net's copper.
     pub stage: RoutingStage,
+    /// Nominal trace width in millimeters used when routing this net.
+    #[serde(default)]
+    pub width_mm: f64,
+    /// Nominal via pad outer diameter in millimeters configured for this net.
+    #[serde(default)]
+    pub via_size_mm: f64,
+    /// Nominal via drill diameter in millimeters configured for this net.
+    #[serde(default)]
+    pub via_drill_mm: f64,
+    /// Sorted world-space pad anchors belonging to this net at lock time.
+    #[serde(default)]
+    pub pad_anchors: Vec<LockedPadAnchor>,
     /// Ordered copper track segments for this net.
     pub segments: Vec<TrackSegment>,
     /// Ordered copper vias for this net.

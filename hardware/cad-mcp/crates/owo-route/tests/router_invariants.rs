@@ -4,7 +4,7 @@ use std::error::Error;
 
 use owo_cad_core::ir::CopperLayer;
 use owo_cad_core::linter::{LintConfig, lint_design};
-use owo_cad_core::units::{PointMm, RectMm, point_in_polygon, segment_intersects_polygon};
+use owo_cad_core::units::{RectMm, point_in_polygon, segment_intersects_polygon};
 use owo_route::{
     LOCKFILE_SCHEMA_VERSION, LayoutLockfile, LayoutSpec, RouteError, RoutingStage,
     emit_routed_artifacts, route_layout_toml,
@@ -15,8 +15,8 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 /// Builds a rich multi-stage 4-layer `layout.toml` fixture containing:
 /// - Stage 1: `In1.Cu` `GND` plane, `In2.Cu` `SYSTEM_3V3_POWER` zone, decoupling caps (`C1`, `C2`), return vias
-/// - Stage 2: coupled `90 Ohm` USB 2.0 diff pair (`USB2_HOST_DATA_P` / `USB2_HOST_DATA_N`) with intentional initial skew
-/// - Stage 3: crossing low-speed IO nets (`GPIO_STATUS_LED_DATA`, `POGO_DOCK_POWER_ENABLE`, `AUDIO_AMPLIFIER_ENABLE`)
+/// - Stage 2: coupled `90 Ohm` USB 2.0 diff pair (`USB2_HOST_DATA_P` / `USB2_HOST_DATA_N`)
+/// - Stage 3: crossing low-speed IO nets (`GPIO_STATUS_LED_DATA`, `POGO_DOCK_POWER_ENABLE`)
 /// - All-layer `-X` RF keepout zone (`RF_ANTENNA_KEEPOUT`)
 fn multi_stage_fixture_toml(extra_stage3_net: bool) -> String {
     let extra_component_and_net = if extra_stage3_net {
@@ -359,7 +359,7 @@ stage = 3
 [[components]]
 refdes = "R1"
 value = "10k"
-footprint_name = "SMD_0603"
+footprint_name = "SMD_0603_A"
 at = { x = 10.0, y = 10.0 }
 courtyard = { x_min = -2.0, y_min = -1.0, x_max = 2.0, y_max = 1.0 }
   [[components.pads]]
@@ -371,7 +371,7 @@ courtyard = { x_min = -2.0, y_min = -1.0, x_max = 2.0, y_max = 1.0 }
 [[components]]
 refdes = "R2"
 value = "10k"
-footprint_name = "SMD_0603"
+footprint_name = "SMD_0603_B"
 at = { x = 12.5, y = 10.0 }
 courtyard = { x_min = -2.0, y_min = -1.0, x_max = 2.0, y_max = 1.0 }
   [[components.pads]]
@@ -547,7 +547,7 @@ fn multi_stage_routing_enforces_angle_invariant_zero_lint_errors_diff_skew_and_d
     let art1 = emit_routed_artifacts(&run1)?;
     let art2 = emit_routed_artifacts(&run2)?;
     assert_eq!(art1.lockfile_json, art2.lockfile_json);
-    assert_eq!(art1.kicad_pcb, art2.kicad_pcb);
+    assert_eq!(art1.bundle.pcb, art2.bundle.pcb);
     assert_eq!(run1.lockfile.schema_version, LOCKFILE_SCHEMA_VERSION);
     assert_eq!(run1.lockfile.layout_toml_sha256.len(), 64);
 
@@ -813,7 +813,6 @@ courtyard = { x_min = -1.6, y_min = -0.9, x_max = 1.6, y_max = 0.9 }
         ),
         "expected RouteError::Unroutable for BLOCKED_SIGNAL_NET, got {result:?}"
     );
-    let _ = PointMm::new(0.0, 0.0);
 
     Ok(())
 }
@@ -947,6 +946,379 @@ courtyard = { x_min = -2.4, y_min = -2.2, x_max = 2.4, y_max = 2.2 }
         p_segs.len() >= 5,
         "expected 45-degree trombone bump to add segments to shorter P leg, got {} segments",
         p_segs.len()
+    );
+
+    Ok(())
+}
+
+#[test]
+fn schema_validation_rejects_unknown_fields_nan_bad_names_and_footprint_mismatch() -> TestResult {
+    // 1. Unknown TOML field typo fails closed (`deny_unknown_fields`).
+    let typo_toml = r#"
+[board]
+project_name = "bad-typo"
+width_mm = 30.0
+height_mm = 20.0
+edge_clearence_mm = 0.35
+"#;
+    assert!(matches!(
+        LayoutSpec::from_toml_str(typo_toml),
+        Err(RouteError::TomlParse { .. })
+    ));
+
+    // 2. Path traversal in project_name fails closed.
+    let bad_name = r#"
+[board]
+project_name = "../escape"
+width_mm = 30.0
+height_mm = 20.0
+"#;
+    assert!(matches!(
+        LayoutSpec::from_toml_str(bad_name),
+        Err(RouteError::SchemaValidation { .. })
+    ));
+
+    // 3. NaN courtyard fails closed.
+    let nan_courtyard = r#"
+[board]
+project_name = "bad-nan"
+width_mm = 30.0
+height_mm = 20.0
+
+[[components]]
+refdes = "R1"
+value = "10k"
+footprint_name = "SMD_0603"
+at = { x = 10.0, y = 10.0 }
+courtyard = { x_min = nan, y_min = -1.0, x_max = 1.0, y_max = 1.0 }
+  [[components.pads]]
+  number = "1"
+  at = { x = 0.0, y = 0.0 }
+  size_x_mm = 0.8
+  size_y_mm = 0.8
+"#;
+    assert!(matches!(
+        LayoutSpec::from_toml_str(nan_courtyard),
+        Err(RouteError::SchemaValidation { .. })
+    ));
+
+    // 4. Conflicting pad geometry on two components sharing footprint_name fails closed.
+    let mismatch_fp = r#"
+[board]
+project_name = "bad-fp-mismatch"
+width_mm = 30.0
+height_mm = 20.0
+
+[[components]]
+refdes = "R1"
+value = "10k"
+footprint_name = "SHARED_FP"
+at = { x = 8.0, y = 10.0 }
+courtyard = { x_min = -1.5, y_min = -0.8, x_max = 1.5, y_max = 0.8 }
+  [[components.pads]]
+  number = "1"
+  at = { x = -0.8, y = 0.0 }
+  size_x_mm = 0.8
+  size_y_mm = 0.8
+
+[[components]]
+refdes = "R2"
+value = "10k"
+footprint_name = "SHARED_FP"
+at = { x = 20.0, y = 10.0 }
+courtyard = { x_min = -1.5, y_min = -0.8, x_max = 1.5, y_max = 0.8 }
+  [[components.pads]]
+  number = "1"
+  at = { x = 0.8, y = 0.0 }
+  size_x_mm = 0.8
+  size_y_mm = 0.8
+"#;
+    assert!(matches!(
+        LayoutSpec::from_toml_str(mismatch_fp),
+        Err(RouteError::SchemaValidation { .. })
+    ));
+
+    // 5. Excessively huge board fails grid bound check fail-closed.
+    let huge_board = r#"
+[board]
+project_name = "huge-board"
+width_mm = 900.0
+height_mm = 900.0
+"#;
+    assert!(matches!(
+        LayoutSpec::from_toml_str(huge_board),
+        Err(RouteError::SchemaValidation { .. })
+    ));
+
+    Ok(())
+}
+
+#[test]
+fn lockfile_replay_invalidates_changed_stage1_net_while_preserving_unaffected_stage2() -> TestResult
+{
+    let base_toml = multi_stage_fixture_toml(false);
+    let base = route_layout_toml(&base_toml, None)?;
+
+    // Widen POWER_RAIL from 0.30 mm to 0.35 mm while leaving Stage 2 diff pair untouched.
+    let widened_power = base_toml.replace("width_mm = 0.30", "width_mm = 0.35");
+    let replayed = route_layout_toml(&widened_power, Some(&base.lockfile))?;
+
+    assert!(replayed.lint_report.passed);
+    assert!(
+        !replayed.replayed_stage12_nets.contains("GND")
+            && !replayed.replayed_stage12_nets.contains("SYSTEM_3V3_POWER"),
+        "expected widened Stage 1 power nets to re-route rather than replay stale 0.30 mm tracks"
+    );
+    assert!(
+        replayed.replayed_stage12_nets.contains("USB2_HOST_DATA_P")
+            && replayed.replayed_stage12_nets.contains("USB2_HOST_DATA_N"),
+        "expected unaffected Stage 2 diff pair to still replay verbatim"
+    );
+    assert_eq!(
+        replayed.lockfile.routes["USB2_HOST_DATA_P"],
+        base.lockfile.routes["USB2_HOST_DATA_P"]
+    );
+    assert!(
+        replayed.lockfile.routes["GND"]
+            .segments
+            .iter()
+            .all(|s| (s.width_mm - 0.35).abs() <= 1e-6),
+        "expected re-routed GND segments to adopt updated 0.35 mm width"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn polygon_power_zone_clips_keepout_and_stage2_bus_records_skew_metrics() -> TestResult {
+    let bus_and_poly_toml = r#"
+[board]
+project_name = "owo-bus-and-poly-zone"
+width_mm = 46.0
+height_mm = 30.0
+edge_clearance_mm = 0.35
+grid_pitch_mm = 0.25
+
+[stackup]
+ground_net = "GND"
+in2_ground_fill = true
+
+# Explicit polygon power zone intentionally overlapping the RF keepout: must be clipped cleanly.
+[[stackup.power_zones]]
+name = "L3_POLY_POWER"
+net = "SYSTEM_3V3_POWER"
+layer = "Inner2Cu"
+priority = 1
+polygon = [
+  { x = 2.0, y = 2.0 },
+  { x = 44.0, y = 2.0 },
+  { x = 44.0, y = 28.0 },
+  { x = 2.0, y = 28.0 },
+]
+
+[[keepouts]]
+name = "RF_ANTENNA_KEEPOUT"
+rect = { x_min = 0.0, y_min = 8.0, x_max = 9.5, y_max = 22.0 }
+disallow_tracks = true
+disallow_vias = true
+disallow_pads = true
+disallow_copperpour = true
+disallow_footprints = true
+
+[[net_classes]]
+name = "POWER_RAIL"
+width_mm = 0.25
+clearance_mm = 0.15
+via_size_mm = 0.60
+via_drill_mm = 0.30
+stage = 1
+
+[[net_classes]]
+name = "QSPI_BUS"
+width_mm = 0.16
+clearance_mm = 0.15
+via_size_mm = 0.60
+via_drill_mm = 0.30
+stage = 2
+allowed_layers = ["FrontCu", "BackCu"]
+
+[[nets]]
+name = "GND"
+net_class = "POWER_RAIL"
+is_power = true
+stage = 1
+
+[[nets]]
+name = "SYSTEM_3V3_POWER"
+net_class = "POWER_RAIL"
+is_power = true
+stage = 1
+
+[[nets]]
+name = "DISPLAY_QSPI_CLOCK"
+net_class = "QSPI_BUS"
+stage = 2
+
+[[nets]]
+name = "DISPLAY_QSPI_DATA0"
+net_class = "QSPI_BUS"
+stage = 2
+
+[[buses]]
+name = "DISPLAY_QSPI_BUS"
+nets = ["DISPLAY_QSPI_CLOCK", "DISPLAY_QSPI_DATA0"]
+max_skew_mm = 0.60
+stage = 2
+
+[[components]]
+refdes = "U1"
+value = "MCU_QSPI"
+footprint_name = "QSPI_END_2P"
+at = { x = 15.0, y = 15.0 }
+courtyard = { x_min = -1.6, y_min = -2.2, x_max = 1.6, y_max = 2.2 }
+  [[components.pads]]
+  number = "1"
+  at = { x = 0.8, y = -0.8 }
+  size_x_mm = 0.8
+  size_y_mm = 0.8
+  net = "DISPLAY_QSPI_CLOCK"
+  [[components.pads]]
+  number = "2"
+  at = { x = 0.8, y = 0.8 }
+  size_x_mm = 0.8
+  size_y_mm = 0.8
+  net = "DISPLAY_QSPI_DATA0"
+
+[[components]]
+refdes = "J1"
+value = "DISP_CONN"
+footprint_name = "QSPI_END_2P"
+at = { x = 36.0, y = 15.0 }
+courtyard = { x_min = -1.6, y_min = -2.2, x_max = 1.6, y_max = 2.2 }
+  [[components.pads]]
+  number = "1"
+  at = { x = 0.8, y = -0.8 }
+  size_x_mm = 0.8
+  size_y_mm = 0.8
+  net = "DISPLAY_QSPI_CLOCK"
+  [[components.pads]]
+  number = "2"
+  at = { x = 0.8, y = 0.8 }
+  size_x_mm = 0.8
+  size_y_mm = 0.8
+  net = "DISPLAY_QSPI_DATA0"
+"#;
+
+    let routed = route_layout_toml(bus_and_poly_toml, None)?;
+    assert!(
+        routed.lint_report.passed,
+        "expected clipped polygon power zone & QSPI bus to pass 7-Rule lint: {:?}",
+        routed.lint_report.findings
+    );
+    let bus_skew = *routed
+        .lockfile
+        .metrics
+        .bus_skews_mm
+        .get("DISPLAY_QSPI_BUS")
+        .ok_or("missing DISPLAY_QSPI_BUS skew metric")?;
+    assert!(
+        bus_skew <= 0.60 + 1e-6,
+        "expected DISPLAY_QSPI_BUS skew <= 0.60 mm, got {bus_skew:.4} mm"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn diff_pair_impossible_skew_budget_fails_closed_with_skew_exceeded() -> TestResult {
+    // Tight 20 mm x 10 mm board with 3.0 mm staggered pads and impossible 0.01 mm skew budget.
+    let tight_toml = r#"
+[board]
+project_name = "owo-diff-skew-fail"
+width_mm = 22.0
+height_mm = 8.0
+edge_clearance_mm = 0.35
+grid_pitch_mm = 0.25
+
+[stackup]
+ground_net = "GND"
+in2_ground_fill = false
+
+[[net_classes]]
+name = "USB2_90OHM_DIFF"
+width_mm = 0.24
+clearance_mm = 0.15
+via_size_mm = 0.60
+via_drill_mm = 0.30
+stage = 2
+allowed_layers = ["FrontCu"]
+
+[[nets]]
+name = "USB2_HOST_DATA_P"
+net_class = "USB2_90OHM_DIFF"
+stage = 2
+
+[[nets]]
+name = "USB2_HOST_DATA_N"
+net_class = "USB2_90OHM_DIFF"
+stage = 2
+
+[[diff_pairs]]
+name = "USB2_IMPOSSIBLE"
+pos_net = "USB2_HOST_DATA_P"
+neg_net = "USB2_HOST_DATA_N"
+width_mm = 0.24
+gap_mm = 0.15
+max_skew_mm = 0.01
+layer = "FrontCu"
+net_class = "USB2_90OHM_DIFF"
+
+[[components]]
+refdes = "U1"
+value = "TX"
+footprint_name = "TX_2P"
+at = { x = 4.0, y = 4.0 }
+courtyard = { x_min = -1.5, y_min = -1.8, x_max = 1.5, y_max = 1.8 }
+  [[components.pads]]
+  number = "1"
+  at = { x = 0.5, y = -0.8 }
+  size_x_mm = 0.8
+  size_y_mm = 0.8
+  net = "USB2_HOST_DATA_P"
+  [[components.pads]]
+  number = "2"
+  at = { x = 0.5, y = 0.8 }
+  size_x_mm = 0.8
+  size_y_mm = 0.8
+  net = "USB2_HOST_DATA_N"
+
+[[components]]
+refdes = "J1"
+value = "RX"
+footprint_name = "RX_2P"
+at = { x = 16.0, y = 4.0 }
+courtyard = { x_min = -2.8, y_min = -1.8, x_max = 2.8, y_max = 1.8 }
+  [[components.pads]]
+  number = "1"
+  at = { x = -2.0, y = -0.8 }
+  size_x_mm = 0.8
+  size_y_mm = 0.8
+  net = "USB2_HOST_DATA_P"
+  [[components.pads]]
+  number = "2"
+  at = { x = 1.5, y = 0.8 }
+  size_x_mm = 0.8
+  size_y_mm = 0.8
+  net = "USB2_HOST_DATA_N"
+"#;
+
+    let result = route_layout_toml(tight_toml, None);
+    assert!(
+        matches!(
+            result,
+            Err(RouteError::DiffPairSkewExceeded { ref pair_name, .. }) if pair_name == "USB2_IMPOSSIBLE"
+        ),
+        "expected RouteError::DiffPairSkewExceeded, got {result:?}"
     );
 
     Ok(())

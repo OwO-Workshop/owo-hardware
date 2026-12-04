@@ -10,10 +10,18 @@ use owo_cad_core::units::{
 
 /// Geometric tolerance in millimeters for coincident vertices and zero-length guards.
 pub const COINCIDENT_EPS_MM: f64 = 1e-4;
+/// Minimum allowed interior bend angle in degrees (`135 deg` minus floating-point tolerance).
+pub const MIN_VALID_BEND_ANGLE_DEG: f64 = 135.0 - 1e-2;
+/// Maximum angular deviation in degrees from `180 deg` for merging consecutive collinear segments.
+pub const COLLINEAR_MERGE_TOL_DEG: f64 = 0.005;
+/// Scale factor for rounding millimeter coordinates to `0.1 um` (4 decimal places).
+pub const COORD_ROUND_SCALE: f64 = 10_000.0;
+/// Scale factor for rounding lockfile scalar metrics to 6 decimal places.
+pub const METRIC_ROUND_SCALE: f64 = 1_000_000.0;
+/// Minimum width or height in millimeters for a clipped copper pour sub-rectangle.
+pub const MIN_CLIPPED_ZONE_DIM_MM: f64 = 0.50;
 /// Number of chord segments used to approximate each 90-degree rounded board corner.
 const CORNER_ARC_SUBDIVISIONS: usize = 4;
-/// Minimum width or height in millimeters for a clipped copper pour sub-rectangle.
-const MIN_CLIPPED_ZONE_DIM_MM: f64 = 0.50;
 /// Minimum overlap in millimeters along interior seams of decomposed multi-rect zones so KiCad merges them cleanly.
 const ZONE_SEAM_OVERLAP_MM: f64 = 0.20;
 
@@ -84,13 +92,9 @@ pub fn rounded_rect_polygon(width_mm: f64, height_mm: f64, corner_radius_mm: f64
     }
     let r = corner_radius_mm;
     let corners = [
-        // Top-left (PI -> 1.5*PI in Y-down coordinates -> (-r, 0) to (0, -r))
         (PointMm::new(r, r), std::f64::consts::PI),
-        // Top-right (1.5*PI -> 2*PI)
         (PointMm::new(width_mm - r, r), 1.5 * std::f64::consts::PI),
-        // Bottom-right (0 -> 0.5*PI)
         (PointMm::new(width_mm - r, height_mm - r), 0.0),
-        // Bottom-left (0.5*PI -> PI)
         (PointMm::new(r, height_mm - r), FRAC_PI_2),
     ];
     let mut pts = Vec::with_capacity(corners.len() * (CORNER_ARC_SUBDIVISIONS + 1));
@@ -107,11 +111,23 @@ pub fn rounded_rect_polygon(width_mm: f64, height_mm: f64, corner_radius_mm: f64
     pts
 }
 
+/// Rounds `value` to the decimal precision given by `scale` and normalizes `-0.0` to `+0.0`.
+#[must_use]
+pub fn round_scaled(value: f64, scale: f64) -> f64 {
+    let rounded = (value * scale).round() / scale;
+    if rounded == 0.0 { 0.0 } else { rounded }
+}
+
 /// Rounds a millimeter coordinate to 4 decimal places (`0.1 um`) to eliminate floating-point drift.
 #[must_use]
 pub fn round_coord_mm(value: f64) -> f64 {
-    let rounded = (value * 10_000.0).round() / 10_000.0;
-    if rounded == 0.0 { 0.0 } else { rounded }
+    round_scaled(value, COORD_ROUND_SCALE)
+}
+
+/// Rounds a scalar metric to 6 decimal places so JSON serialization round-trips bit-identically.
+#[must_use]
+pub fn round_metric_6(value: f64) -> f64 {
+    round_scaled(value, METRIC_ROUND_SCALE)
 }
 
 /// Rounds both coordinates of `point` to 4 decimal places (`0.1 um`).
@@ -132,7 +148,7 @@ pub fn segment_to_segment_distance_mm(a: PointMm, b: PointMm, c: PointMm, d: Poi
         .min(point_to_segment_distance_mm(d, a, b))
 }
 
-/// Computes the shortest Euclidean distance in millimeters from `point` to a closed polygon (0 if inside).
+/// Computes the shortest Euclidean distance in millimeters from `point` to a closed polygon (`0` if inside).
 #[must_use]
 pub fn point_to_polygon_distance_mm(point: PointMm, polygon: &[PointMm]) -> f64 {
     if polygon.len() < 3 {
@@ -162,7 +178,7 @@ pub fn point_to_polygon_boundary_distance_mm(point: PointMm, polygon: &[PointMm]
     best
 }
 
-/// Computes the shortest Euclidean distance in millimeters from segment `a..b` to closed `polygon` (0 if intersecting).
+/// Computes the shortest Euclidean distance in millimeters from segment `a..b` to closed `polygon` (`0` if intersecting).
 #[must_use]
 pub fn segment_to_polygon_distance_mm(a: PointMm, b: PointMm, polygon: &[PointMm]) -> f64 {
     if polygon.len() < 3 {
@@ -229,12 +245,21 @@ pub fn expand_rect(rect: RectMm, margin_mm: f64) -> RectMm {
     )
 }
 
+/// Intersects two rectangles only when the overlap spans at least `min_dim_mm` along both axes.
+#[must_use]
+pub fn intersect_rects_checked(a: RectMm, b: RectMm, min_dim_mm: f64) -> Option<RectMm> {
+    let x_lo = a.x_min.max(b.x_min);
+    let y_lo = a.y_min.max(b.y_min);
+    let x_hi = a.x_max.min(b.x_max);
+    let y_hi = a.y_max.min(b.y_max);
+    if x_hi > x_lo + min_dim_mm && y_hi > y_lo + min_dim_mm {
+        Some(RectMm::new(x_lo, y_lo, x_hi, y_hi))
+    } else {
+        None
+    }
+}
+
 /// Clips an axis-aligned copper zone rectangle so that NO output polygon overlaps any keepout polygon.
-///
-/// For a single edge-touching keepout (such as the `-X` ESP32-S3 RF keepout), emits one unbroken
-/// concave C-shaped polygon. For general or multiple keepouts, decomposes into non-overlapping
-/// rectangles strictly outside every expanded keepout and slightly overlapping on safe interior seams
-/// so KiCad merges them into one contiguous copper plane during `--refill-zones`.
 #[must_use]
 pub fn clip_zone_rect_against_keepouts(
     zone_rect: RectMm,
@@ -251,7 +276,6 @@ pub fn clip_zone_rect_against_keepouts(
         return vec![zone_rect.to_polygon()];
     }
 
-    // Fast path: single edge-touching keepout produces one clean concave C-shaped polygon.
     if expanded_keepouts.len() == 1
         && let Some(notched) = try_single_edge_notch_polygon(zone_rect, expanded_keepouts[0])
         && keepout_polygons
@@ -261,7 +285,6 @@ pub fn clip_zone_rect_against_keepouts(
         return vec![notched];
     }
 
-    // General path: split zone_rect around every overlapping expanded keepout rectangle.
     let mut rects = vec![zone_rect];
     for cut in &expanded_keepouts {
         let mut next = Vec::with_capacity(rects.len() * 2);
@@ -272,22 +295,18 @@ pub fn clip_zone_rect_against_keepouts(
             }
             let cx1 = r.x_min.max(cut.x_min);
             let cx2 = r.x_max.min(cut.x_max);
-            // Left strip
             if cut.x_min > r.x_min + MIN_CLIPPED_ZONE_DIM_MM {
                 next.push(RectMm::new(r.x_min, r.y_min, cut.x_min, r.y_max));
             }
-            // Right strip
             if r.x_max > cut.x_max + MIN_CLIPPED_ZONE_DIM_MM {
                 next.push(RectMm::new(cut.x_max, r.y_min, r.x_max, r.y_max));
             }
-            // Top strip between left/right bounds (extended slightly along safe seam for plane continuity)
-            if cut.y_min > r.y_min + MIN_CLIPPED_ZONE_DIM_MM && cx2 > cx1 + 1e-4 {
+            if cut.y_min > r.y_min + MIN_CLIPPED_ZONE_DIM_MM && cx2 > cx1 + COINCIDENT_EPS_MM {
                 let left_ext = (cx1 - ZONE_SEAM_OVERLAP_MM).max(r.x_min);
                 let right_ext = (cx2 + ZONE_SEAM_OVERLAP_MM).min(r.x_max);
                 next.push(RectMm::new(left_ext, r.y_min, right_ext, cut.y_min));
             }
-            // Bottom strip between left/right bounds
-            if r.y_max > cut.y_max + MIN_CLIPPED_ZONE_DIM_MM && cx2 > cx1 + 1e-4 {
+            if r.y_max > cut.y_max + MIN_CLIPPED_ZONE_DIM_MM && cx2 > cx1 + COINCIDENT_EPS_MM {
                 let left_ext = (cx1 - ZONE_SEAM_OVERLAP_MM).max(r.x_min);
                 let right_ext = (cx2 + ZONE_SEAM_OVERLAP_MM).min(r.x_max);
                 next.push(RectMm::new(left_ext, cut.y_max, right_ext, r.y_max));
@@ -309,7 +328,6 @@ pub fn clip_zone_rect_against_keepouts(
 
 /// Builds a single 8-vertex concave C-shaped polygon when a keepout touches one side of `z`.
 fn try_single_edge_notch_polygon(z: RectMm, k: RectMm) -> Option<Vec<PointMm>> {
-    // Left-edge notch (matches `-X` ESP32-S3 RF antenna keepout).
     if k.x_min <= z.x_min
         && k.x_max < z.x_max - MIN_CLIPPED_ZONE_DIM_MM
         && k.y_min > z.y_min + MIN_CLIPPED_ZONE_DIM_MM
@@ -326,7 +344,6 @@ fn try_single_edge_notch_polygon(z: RectMm, k: RectMm) -> Option<Vec<PointMm>> {
             PointMm::new(z.x_min, k.y_min),
         ]);
     }
-    // Right-edge notch.
     if k.x_max >= z.x_max
         && k.x_min > z.x_min + MIN_CLIPPED_ZONE_DIM_MM
         && k.y_min > z.y_min + MIN_CLIPPED_ZONE_DIM_MM
@@ -427,7 +444,7 @@ pub fn simplify_collinear_polyline(points: &[PointMm]) -> Vec<PointMm> {
         let curr = deduped[idx];
         let next = deduped[idx + 1];
         if let Some(angle) = interior_angle_deg(curr, prev, next)
-            && (180.0 - angle).abs() <= 0.05
+            && (180.0 - angle).abs() <= COLLINEAR_MERGE_TOL_DEG
         {
             continue;
         }

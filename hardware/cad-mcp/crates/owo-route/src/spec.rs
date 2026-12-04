@@ -8,8 +8,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::error::{RouteError, RouteResult};
 use crate::geom::{
-    courtyard_world_polygon, pad_occupies_copper_layer, pad_world_polygon,
-    point_to_polygon_boundary_distance_mm, rounded_rect_polygon, transform_pcb_point,
+    courtyard_world_polygon, pad_occupies_copper_layer, pad_world_polygon, polygon_bounds,
+    rounded_rect_polygon, segment_to_polygon_boundary_distance_mm, transform_pcb_point,
 };
 
 /// Minimum PCBWay copper track width in millimeters (`ADR-0011`).
@@ -30,6 +30,26 @@ pub const MAX_GRID_PITCH_MM: f64 = 1.00;
 pub const DEFAULT_GRID_PITCH_MM: f64 = 0.20;
 /// Default PathFinder negotiated-congestion rip-up iteration ceiling.
 pub const DEFAULT_MAX_PATHFINDER_ITERATIONS: u32 = 40;
+/// Maximum board extent along either axis in millimeters to prevent unbounded grid allocations (`PROG-072`).
+pub const MAX_BOARD_DIMENSION_MM: f64 = 500.0;
+/// Maximum total routing grid cells (`cols * rows`) permitted per layer to prevent OOM (`PROG-072`).
+pub const MAX_ROUTING_GRID_CELLS: usize = 500_000;
+/// Default 4-layer FR-4 finished board thickness in millimeters (`ADR-0011`).
+pub const DEFAULT_BOARD_THICKNESS_MM: f64 = 1.6;
+/// Required OwO 4-layer PCB copper count (`ADR-0011`).
+pub const REQUIRED_COPPER_LAYER_COUNT: u8 = 4;
+/// Default via outer pad diameter in millimeters (`0.60 mm` -> `0.15 mm` annular ring on `0.30 mm` drill).
+pub const DEFAULT_VIA_SIZE_MM: f64 = 0.60;
+/// Default USB 2.0 `90 Ohm` differential pair trace width in millimeters (`ADR-0011`).
+pub const DEFAULT_DIFF_PAIR_WIDTH_MM: f64 = 0.24;
+/// Default USB 2.0 `90 Ohm` differential pair intra-pair gap in millimeters (`ADR-0011`).
+pub const DEFAULT_DIFF_PAIR_GAP_MM: f64 = 0.15;
+/// Default maximum intra-pair differential skew in millimeters.
+pub const DEFAULT_DIFF_PAIR_MAX_SKEW_MM: f64 = 0.50;
+/// Default copper pour zone clearance in millimeters.
+pub const DEFAULT_ZONE_CLEARANCE_MM: f64 = 0.20;
+/// Default copper pour zone minimum copper thickness in millimeters.
+pub const DEFAULT_ZONE_MIN_THICKNESS_MM: f64 = 0.15;
 /// Numerical epsilon in millimeters when checking DFM minimum boundaries (`PROG-020`).
 const DFM_TOL_MM: f64 = 1e-6;
 
@@ -84,140 +104,115 @@ impl<'de> Deserialize<'de> for RoutingStage {
     }
 }
 
-/// Default `true` serde helper.
 const fn default_true() -> bool {
     true
 }
 
-/// Default revision string (`"V1"`).
 fn default_revision() -> String {
     "V1".to_owned()
 }
 
-/// Default company/license string (`"OwO Workshop (CERN-OHL-P-2.0)"`).
 fn default_company() -> String {
     "OwO Workshop (CERN-OHL-P-2.0)".to_owned()
 }
 
-/// Default ground net name (`"GND"`).
 fn default_ground_net() -> String {
     "GND".to_owned()
 }
 
-/// Default PCBWay edge clearance (`0.30 mm`).
 const fn default_edge_clearance_mm() -> f64 {
     PCBWAY_MIN_EDGE_CLEARANCE_MM
 }
 
-/// Default octilinear grid pitch (`0.20 mm`).
 const fn default_grid_pitch_mm() -> f64 {
     DEFAULT_GRID_PITCH_MM
 }
 
-/// Default PathFinder iteration ceiling (`40`).
 const fn default_max_iterations() -> u32 {
     DEFAULT_MAX_PATHFINDER_ITERATIONS
 }
 
-/// Default Black & Gold solder mask color (`"Black"`).
 fn default_mask_color() -> String {
     "Black".to_owned()
 }
 
-/// Default Black & Gold silkscreen color (`"White"`).
 fn default_silk_color() -> String {
     "White".to_owned()
 }
 
-/// Default Black & Gold surface finish (`"ENIG"`).
 fn default_copper_finish() -> String {
     "ENIG".to_owned()
 }
 
-/// Default 4-layer board thickness (`1.6 mm`).
 const fn default_thickness_mm() -> f64 {
-    1.6
+    DEFAULT_BOARD_THICKNESS_MM
 }
 
-/// Default copper layer count (`4`).
 const fn default_layer_count() -> u8 {
-    4
+    REQUIRED_COPPER_LAYER_COUNT
 }
 
-/// Default via outer diameter (`0.60 mm` for `0.30 mm` drill -> `0.15 mm` annular ring).
 const fn default_via_size_mm() -> f64 {
-    0.60
+    DEFAULT_VIA_SIZE_MM
 }
 
-/// Default via drill diameter (`0.30 mm`).
 const fn default_via_drill_mm() -> f64 {
     PCBWAY_MIN_DRILL_MM
 }
 
-/// Default signal routing layers (`F.Cu` and `B.Cu`; `In1.Cu` is strictly excluded).
 fn default_signal_layers() -> Vec<CopperLayer> {
     vec![CopperLayer::FrontCu, CopperLayer::BackCu]
 }
 
-/// Default USB 2.0 `90 Ohm` differential pair width (`0.24 mm`).
 const fn default_diff_width_mm() -> f64 {
-    0.24
+    DEFAULT_DIFF_PAIR_WIDTH_MM
 }
 
-/// Default USB 2.0 `90 Ohm` differential pair gap (`0.15 mm`).
 const fn default_diff_gap_mm() -> f64 {
-    0.15
+    DEFAULT_DIFF_PAIR_GAP_MM
 }
 
-/// Default maximum intra-pair skew (`0.50 mm`).
 const fn default_diff_max_skew_mm() -> f64 {
-    0.50
+    DEFAULT_DIFF_PAIR_MAX_SKEW_MM
 }
 
-/// Default front copper layer.
 const fn default_front_cu() -> CopperLayer {
     CopperLayer::FrontCu
 }
 
-/// Default inner power layer (`In2.Cu`).
 const fn default_in2_cu() -> CopperLayer {
     CopperLayer::Inner2Cu
 }
 
-/// Default Stage 3 routing priority.
 const fn default_stage_3() -> RoutingStage {
     RoutingStage::Stage3
 }
 
-/// Default Stage 2 routing priority for buses.
 const fn default_stage_2() -> RoutingStage {
     RoutingStage::Stage2
 }
 
-/// Default zone clearance (`0.20 mm`).
 const fn default_zone_clearance_mm() -> f64 {
-    0.20
+    DEFAULT_ZONE_CLEARANCE_MM
 }
 
-/// Default zone minimum copper thickness (`0.15 mm`).
 const fn default_zone_min_thickness_mm() -> f64 {
-    0.15
+    DEFAULT_ZONE_MIN_THICKNESS_MM
 }
 
-/// Default pad technology (`PadKind::Smd`).
 const fn default_pad_kind() -> PadKind {
     PadKind::Smd
 }
 
-/// Default pad shape (`PadShape::RoundRect`).
 const fn default_pad_shape() -> PadShape {
     PadShape::RoundRect
 }
 
 /// Top-level board geometry, finish, grid pitch, and DFM parameters.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BoardSpec {
-    /// KiCad project name.
+    /// KiCad project name (must be a safe single filename without path separators).
     pub project_name: String,
     /// Hardware revision string.
     #[serde(default = "default_revision")]
@@ -286,6 +281,7 @@ impl BoardSpec {
 
 /// Declared inner-layer power pour zone (typically on `In2.Cu`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PowerZoneSpec {
     /// Human-readable zone name.
     pub name: String,
@@ -325,6 +321,7 @@ impl PowerZoneSpec {
 
 /// Four-layer stackup and plane pour configuration.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct StackupSpec {
     /// Reference ground net assigned to the unbroken `In1.Cu` (`L2`) plane (default `"GND"`).
     #[serde(default = "default_ground_net")]
@@ -349,6 +346,7 @@ impl Default for StackupSpec {
 
 /// Rule-area keepout specification (all-layer RF keepout or per-layer mechanical keepout).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct KeepoutSpec {
     /// Keepout zone name (referenced by `.kicad_dru` and `DesignIr`).
     pub name: String,
@@ -402,8 +400,9 @@ impl KeepoutSpec {
 
 /// Electrical net-class geometry and stage rules.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NetClassSpec {
-    /// Net-class identifier (for example `"DEFAULT"`, `"POWER"`, `"USB2_90OHM_DIFF"`).
+    /// Net-class identifier (for example `"DEFAULT"`, `"POWER_RAIL"`, `"USB2_90OHM_DIFF"`).
     pub name: String,
     /// Trace width in millimeters (`>= 0.10`).
     pub width_mm: f64,
@@ -425,6 +424,7 @@ pub struct NetClassSpec {
 
 /// Coupled differential-pair routing constraint (Stage 2 locked).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DiffPairSpec {
     /// Differential pair identifier (for example `"USB2_HOST_DIFF"`).
     pub name: String,
@@ -444,13 +444,14 @@ pub struct DiffPairSpec {
     /// Copper layer for the coupled differential trunk (default `F.Cu`, never `In1.Cu`).
     #[serde(default = "default_front_cu")]
     pub layer: CopperLayer,
-    /// Optional KiCad net-class name applied to both pair nets.
+    /// Optional KiCad net-class name applied to both pair nets (validated against `net_classes`).
     #[serde(default)]
     pub net_class: Option<String>,
 }
 
 /// Parallel bus group routing constraint (such as `DISPLAY_QSPI_*` or `AUDIO_I2S_*`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BusGroupSpec {
     /// Bus group identifier.
     pub name: String,
@@ -466,6 +467,7 @@ pub struct BusGroupSpec {
 
 /// Electrical net declaration binding a net name to its net class and stage.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NetSpec {
     /// Verbose plain-English net name (`RULE-029`).
     pub name: String,
@@ -481,6 +483,7 @@ pub struct NetSpec {
 
 /// Pad specification inside a placed component.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ComponentPadSpec {
     /// Pad number matching schematic symbol pin number.
     pub number: String,
@@ -519,8 +522,9 @@ impl ComponentPadSpec {
         }
         match self.kind {
             PadKind::Smd => vec!["F.Cu".to_owned(), "F.Mask".to_owned(), "F.Paste".to_owned()],
-            PadKind::ThruHole => vec!["*.Cu".to_owned(), "*.Mask".to_owned()],
-            PadKind::NpThruHole => vec!["*.Cu".to_owned(), "*.Mask".to_owned()],
+            PadKind::ThruHole | PadKind::NpThruHole => {
+                vec!["*.Cu".to_owned(), "*.Mask".to_owned()]
+            }
         }
     }
 
@@ -543,6 +547,7 @@ impl ComponentPadSpec {
 
 /// Placed component specification in `layout.toml`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ComponentSpec {
     /// Reference designator (for example `"U1"`, `"C1"`, `"R1"`).
     pub refdes: String,
@@ -551,7 +556,7 @@ pub struct ComponentSpec {
     /// Optional schematic symbol name (defaults to `footprint_name`).
     #[serde(default)]
     pub symbol_name: Option<String>,
-    /// Footprint name in `OwO-Custom-Parts`.
+    /// Footprint name in `OwO-Custom-Parts` (must be a safe single filename).
     pub footprint_name: String,
     /// Optional manufacturer part number.
     #[serde(default)]
@@ -602,6 +607,7 @@ impl ComponentSpec {
 
 /// Root declarative `layout.toml` schema.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LayoutSpec {
     /// Board outline, stackup finish, grid pitch, and DFM settings.
     pub board: BoardSpec,
@@ -628,9 +634,77 @@ pub struct LayoutSpec {
     pub components: Vec<ComponentSpec>,
 }
 
-/// Returns `true` when `v` is finite and strictly greater than zero.
-fn is_positive_finite(v: f64) -> bool {
-    v.is_finite() && v > 0.0
+/// Returns `true` when `value` is finite and strictly greater than zero.
+fn is_positive_finite(value: f64) -> bool {
+    value.is_finite() && value > 0.0
+}
+
+/// Returns `true` when both coordinates of `point` are finite.
+fn is_finite_point(point: PointMm) -> bool {
+    point.x.is_finite() && point.y.is_finite()
+}
+
+/// Validates that a rectangle has strictly finite coordinates and positive width/height (`x_max > x_min && y_max > y_min`).
+fn validate_positive_rect(rect: RectMm, field: &str) -> RouteResult<()> {
+    let finite = rect.x_min.is_finite()
+        && rect.y_min.is_finite()
+        && rect.x_max.is_finite()
+        && rect.y_max.is_finite();
+    if !finite || !(rect.x_max > rect.x_min && rect.y_max > rect.y_min) {
+        return Err(RouteError::SchemaValidation {
+            field: field.to_owned(),
+            reason: "rectangle must have finite coordinates with x_max > x_min and y_max > y_min"
+                .to_owned(),
+        });
+    }
+    Ok(())
+}
+
+/// Validates that a polygon has at least 3 strictly finite vertices.
+fn validate_polygon(polygon: &[PointMm], field: &str) -> RouteResult<()> {
+    if polygon.len() < 3 {
+        return Err(RouteError::SchemaValidation {
+            field: field.to_owned(),
+            reason: "polygon must have at least 3 vertices".to_owned(),
+        });
+    }
+    if !polygon.iter().all(|&pt| is_finite_point(pt)) {
+        return Err(RouteError::SchemaValidation {
+            field: field.to_owned(),
+            reason: "polygon vertices must all be finite".to_owned(),
+        });
+    }
+    Ok(())
+}
+
+/// Validates that `name` is a non-empty single path-safe identifier (no `/`, `\`, `..`, or control chars).
+pub(crate) fn validate_safe_leaf_name(name: &str, field: &str) -> RouteResult<()> {
+    let trimmed = name.trim();
+    if trimmed.is_empty()
+        || trimmed != name
+        || trimmed == "."
+        || trimmed == ".."
+        || trimmed.contains("..")
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.chars().any(|ch| ch.is_control())
+    {
+        return Err(RouteError::SchemaValidation {
+            field: field.to_owned(),
+            reason: format!("`{name}` must be a safe single filename without path separators"),
+        });
+    }
+    Ok(())
+}
+
+/// Canonical footprint pad signature used to verify components sharing `footprint_name` agree on pad geometry.
+fn canonical_footprint_signature(comp: &ComponentSpec) -> (RectMm, BTreeMap<String, PadDef>) {
+    let pads = comp
+        .pads
+        .iter()
+        .map(|p| (p.number.clone(), p.to_pad_def()))
+        .collect();
+    (comp.courtyard, pads)
 }
 
 impl LayoutSpec {
@@ -650,83 +724,118 @@ impl LayoutSpec {
         let class_map = self.validate_net_classes()?;
         let net_map = self.validate_nets(&class_map)?;
         let keepout_polys = self.validate_keepouts()?;
-        self.validate_stackup()?;
+        self.validate_stackup(&net_map)?;
         self.validate_components(&net_map, &keepout_polys)?;
-        self.validate_diff_pairs(&net_map)?;
+        self.validate_diff_pairs(&net_map, &class_map)?;
         self.validate_buses(&net_map)?;
         Ok(())
     }
 
-    /// Validates `[board]` dimensions, corner radius, DFM edge clearance, grid pitch, and 4-layer stackup.
+    /// Validates `[board]` dimensions, corner radius, DFM edge clearance, grid pitch, bounded grid size, and 4-layer stackup.
     fn validate_board(&self) -> RouteResult<()> {
-        let b = &self.board;
-        if b.project_name.trim().is_empty() {
-            return Err(RouteError::SchemaValidation {
-                field: "board.project_name".to_owned(),
-                reason: "project_name must not be empty".to_owned(),
-            });
-        }
-        if !is_positive_finite(b.width_mm) || !is_positive_finite(b.height_mm) {
+        let board = &self.board;
+        validate_safe_leaf_name(&board.project_name, "board.project_name")?;
+        if !is_positive_finite(board.width_mm)
+            || !is_positive_finite(board.height_mm)
+            || board.width_mm > MAX_BOARD_DIMENSION_MM
+            || board.height_mm > MAX_BOARD_DIMENSION_MM
+        {
             return Err(RouteError::SchemaValidation {
                 field: "board.width_mm/height_mm".to_owned(),
-                reason: "board width and height must be finite and positive".to_owned(),
+                reason: format!(
+                    "board dimensions must be finite and within (0, {MAX_BOARD_DIMENSION_MM:.0}] mm"
+                ),
             });
         }
-        if !b.corner_radius_mm.is_finite()
-            || b.corner_radius_mm < 0.0
-            || b.corner_radius_mm >= b.width_mm.min(b.height_mm) * 0.5
+        if !is_positive_finite(board.thickness_mm) {
+            return Err(RouteError::SchemaValidation {
+                field: "board.thickness_mm".to_owned(),
+                reason: "board thickness_mm must be finite and positive".to_owned(),
+            });
+        }
+        if !board.corner_radius_mm.is_finite()
+            || board.corner_radius_mm < 0.0
+            || board.corner_radius_mm >= board.width_mm.min(board.height_mm) * 0.5
         {
             return Err(RouteError::SchemaValidation {
                 field: "board.corner_radius_mm".to_owned(),
                 reason: format!(
                     "corner_radius_mm ({}) must be in [0, min(width, height)/2)",
-                    b.corner_radius_mm
+                    board.corner_radius_mm
                 ),
             });
         }
-        if let Some(outline) = &b.outline
-            && outline.len() < 3
-        {
-            return Err(RouteError::SchemaValidation {
-                field: "board.outline".to_owned(),
-                reason: "explicit board outline must have at least 3 vertices".to_owned(),
-            });
+        if let Some(outline) = &board.outline {
+            validate_polygon(outline, "board.outline")?;
         }
-        if !b.edge_clearance_mm.is_finite()
-            || b.edge_clearance_mm < PCBWAY_MIN_EDGE_CLEARANCE_MM - DFM_TOL_MM
+        if !board.edge_clearance_mm.is_finite()
+            || board.edge_clearance_mm < PCBWAY_MIN_EDGE_CLEARANCE_MM - DFM_TOL_MM
         {
             return Err(RouteError::DfmViolation {
                 rule: "edge_clearance_mm".to_owned(),
                 detail: format!(
                     "board.edge_clearance_mm ({:.3} mm) is below PCBWay minimum {:.2} mm",
-                    b.edge_clearance_mm, PCBWAY_MIN_EDGE_CLEARANCE_MM
+                    board.edge_clearance_mm, PCBWAY_MIN_EDGE_CLEARANCE_MM
                 ),
             });
         }
-        if !b.grid_pitch_mm.is_finite()
-            || b.grid_pitch_mm < MIN_GRID_PITCH_MM - DFM_TOL_MM
-            || b.grid_pitch_mm > MAX_GRID_PITCH_MM + DFM_TOL_MM
+        if !board.grid_pitch_mm.is_finite()
+            || board.grid_pitch_mm < MIN_GRID_PITCH_MM - DFM_TOL_MM
+            || board.grid_pitch_mm > MAX_GRID_PITCH_MM + DFM_TOL_MM
         {
             return Err(RouteError::SchemaValidation {
                 field: "board.grid_pitch_mm".to_owned(),
                 reason: format!(
                     "grid_pitch_mm ({:.3} mm) must be within [{MIN_GRID_PITCH_MM:.2}, {MAX_GRID_PITCH_MM:.2}] mm",
-                    b.grid_pitch_mm
+                    board.grid_pitch_mm
                 ),
             });
         }
-        if b.max_pathfinder_iterations == 0 {
+        let outline = board.outline_polygon();
+        if let Some(bounds) = polygon_bounds(&outline) {
+            let span_x = bounds.x_max - bounds.x_min;
+            let span_y = bounds.y_max - bounds.y_min;
+            if !span_x.is_finite()
+                || !span_y.is_finite()
+                || span_x > MAX_BOARD_DIMENSION_MM
+                || span_y > MAX_BOARD_DIMENSION_MM
+            {
+                return Err(RouteError::SchemaValidation {
+                    field: "board.outline".to_owned(),
+                    reason: format!(
+                        "board outline span ({span_x:.1} x {span_y:.1} mm) exceeds {MAX_BOARD_DIMENSION_MM:.0} mm limit"
+                    ),
+                });
+            }
+            let cols = ((span_x / board.grid_pitch_mm).floor() as usize).saturating_add(1);
+            let rows = ((span_y / board.grid_pitch_mm).floor() as usize).saturating_add(1);
+            let total_cells =
+                cols.checked_mul(rows)
+                    .ok_or_else(|| RouteError::SchemaValidation {
+                        field: "board.grid_pitch_mm".to_owned(),
+                        reason: "routing grid dimensions overflowed usize".to_owned(),
+                    })?;
+            if total_cells > MAX_ROUTING_GRID_CELLS {
+                return Err(RouteError::SchemaValidation {
+                    field: "board.grid_pitch_mm".to_owned(),
+                    reason: format!(
+                        "routing grid size ({cols}x{rows} = {total_cells} cells) exceeds cap {MAX_ROUTING_GRID_CELLS}"
+                    ),
+                });
+            }
+        }
+        if board.max_pathfinder_iterations == 0 {
             return Err(RouteError::SchemaValidation {
                 field: "board.max_pathfinder_iterations".to_owned(),
                 reason: "max_pathfinder_iterations must be >= 1".to_owned(),
             });
         }
-        if b.layer_count != 4 {
+        if board.layer_count != REQUIRED_COPPER_LAYER_COUNT {
             return Err(RouteError::SchemaValidation {
                 field: "board.layer_count".to_owned(),
                 reason: format!(
-                    "OwO 4-layer stackup requires layer_count == 4, got {}",
-                    b.layer_count
+                    "OwO 4-layer stackup requires layer_count == {REQUIRED_COPPER_LAYER_COUNT}, got {}",
+                    board.layer_count
                 ),
             });
         }
@@ -736,67 +845,73 @@ impl LayoutSpec {
     /// Validates all `[[net_classes]]`, rejecting sub-DFM minimums and `In1.Cu` signal routing.
     fn validate_net_classes(&self) -> RouteResult<BTreeMap<String, &NetClassSpec>> {
         let mut map = BTreeMap::new();
-        for nc in &self.net_classes {
-            if nc.name.trim().is_empty() {
+        for net_class in &self.net_classes {
+            if net_class.name.trim().is_empty() {
                 return Err(RouteError::SchemaValidation {
                     field: "net_classes.name".to_owned(),
                     reason: "net class name must not be empty".to_owned(),
                 });
             }
-            if map.insert(nc.name.clone(), nc).is_some() {
+            if map.insert(net_class.name.clone(), net_class).is_some() {
                 return Err(RouteError::SchemaValidation {
-                    field: format!("net_classes.{}", nc.name),
+                    field: format!("net_classes.{}", net_class.name),
                     reason: "duplicate net class name".to_owned(),
                 });
             }
-            if !nc.width_mm.is_finite() || nc.width_mm < PCBWAY_MIN_TRACK_WIDTH_MM - DFM_TOL_MM {
+            if !net_class.width_mm.is_finite()
+                || net_class.width_mm < PCBWAY_MIN_TRACK_WIDTH_MM - DFM_TOL_MM
+            {
                 return Err(RouteError::DfmViolation {
                     rule: "min_track_width".to_owned(),
                     detail: format!(
                         "net class `{}` width_mm ({:.3}) is below PCBWay minimum {:.2} mm",
-                        nc.name, nc.width_mm, PCBWAY_MIN_TRACK_WIDTH_MM
+                        net_class.name, net_class.width_mm, PCBWAY_MIN_TRACK_WIDTH_MM
                     ),
                 });
             }
-            if !nc.clearance_mm.is_finite()
-                || nc.clearance_mm < PCBWAY_MIN_CLEARANCE_MM - DFM_TOL_MM
+            if !net_class.clearance_mm.is_finite()
+                || net_class.clearance_mm < PCBWAY_MIN_CLEARANCE_MM - DFM_TOL_MM
             {
                 return Err(RouteError::DfmViolation {
                     rule: "min_clearance".to_owned(),
                     detail: format!(
                         "net class `{}` clearance_mm ({:.3}) is below PCBWay minimum {:.2} mm",
-                        nc.name, nc.clearance_mm, PCBWAY_MIN_CLEARANCE_MM
+                        net_class.name, net_class.clearance_mm, PCBWAY_MIN_CLEARANCE_MM
                     ),
                 });
             }
-            if !nc.via_drill_mm.is_finite() || nc.via_drill_mm < PCBWAY_MIN_DRILL_MM - DFM_TOL_MM {
+            if !net_class.via_drill_mm.is_finite()
+                || net_class.via_drill_mm < PCBWAY_MIN_DRILL_MM - DFM_TOL_MM
+            {
                 return Err(RouteError::DfmViolation {
                     rule: "min_via_drill".to_owned(),
                     detail: format!(
                         "net class `{}` via_drill_mm ({:.3}) is below PCBWay minimum {:.2} mm",
-                        nc.name, nc.via_drill_mm, PCBWAY_MIN_DRILL_MM
+                        net_class.name, net_class.via_drill_mm, PCBWAY_MIN_DRILL_MM
                     ),
                 });
             }
-            let annular = (nc.via_size_mm - nc.via_drill_mm) * 0.5;
-            if !nc.via_size_mm.is_finite() || annular < PCBWAY_MIN_ANNULAR_RING_MM - DFM_TOL_MM {
+            let annular = (net_class.via_size_mm - net_class.via_drill_mm) * 0.5;
+            if !net_class.via_size_mm.is_finite()
+                || annular < PCBWAY_MIN_ANNULAR_RING_MM - DFM_TOL_MM
+            {
                 return Err(RouteError::DfmViolation {
                     rule: "min_annular_ring".to_owned(),
                     detail: format!(
                         "net class `{}` via annular ring ({annular:.3} mm) is below PCBWay minimum {:.2} mm",
-                        nc.name, PCBWAY_MIN_ANNULAR_RING_MM
+                        net_class.name, PCBWAY_MIN_ANNULAR_RING_MM
                     ),
                 });
             }
-            if nc.allowed_layers.is_empty() {
+            if net_class.allowed_layers.is_empty() {
                 return Err(RouteError::SchemaValidation {
-                    field: format!("net_classes.{}.allowed_layers", nc.name),
+                    field: format!("net_classes.{}.allowed_layers", net_class.name),
                     reason: "allowed_layers must contain at least one copper layer".to_owned(),
                 });
             }
-            if nc.allowed_layers.contains(&CopperLayer::Inner1Cu) {
+            if net_class.allowed_layers.contains(&CopperLayer::Inner1Cu) {
                 return Err(RouteError::SchemaValidation {
-                    field: format!("net_classes.{}.allowed_layers", nc.name),
+                    field: format!("net_classes.{}.allowed_layers", net_class.name),
                     reason: "In1.Cu (L2) is reserved strictly for the unbroken GND reference plane and excluded from signal routing".to_owned(),
                 });
             }
@@ -837,97 +952,107 @@ impl LayoutSpec {
     fn validate_keepouts(&self) -> RouteResult<Vec<(&KeepoutSpec, Vec<PointMm>)>> {
         let mut seen = BTreeSet::new();
         let mut resolved = Vec::with_capacity(self.keepouts.len());
-        for ko in &self.keepouts {
-            if ko.name.trim().is_empty() {
+        for keepout in &self.keepouts {
+            if keepout.name.trim().is_empty() {
                 return Err(RouteError::SchemaValidation {
                     field: "keepouts.name".to_owned(),
                     reason: "keepout name must not be empty".to_owned(),
                 });
             }
-            if !seen.insert(ko.name.clone()) {
+            if !seen.insert(keepout.name.clone()) {
                 return Err(RouteError::SchemaValidation {
-                    field: format!("keepouts.{}", ko.name),
+                    field: format!("keepouts.{}", keepout.name),
                     reason: "duplicate keepout name".to_owned(),
                 });
             }
-            let Some(poly) = ko.resolved_polygon() else {
+            if let Some(rect) = keepout.rect {
+                validate_positive_rect(rect, &format!("keepouts.{}.rect", keepout.name))?;
+            }
+            let Some(poly) = keepout.resolved_polygon() else {
                 return Err(RouteError::SchemaValidation {
-                    field: format!("keepouts.{}", ko.name),
+                    field: format!("keepouts.{}", keepout.name),
                     reason: "keepout must define either `rect` or `polygon`".to_owned(),
                 });
             };
-            if poly.len() < 3 {
-                return Err(RouteError::SchemaValidation {
-                    field: format!("keepouts.{}", ko.name),
-                    reason: "keepout polygon must have at least 3 vertices".to_owned(),
-                });
-            }
-            resolved.push((ko, poly));
+            validate_polygon(&poly, &format!("keepouts.{}.polygon", keepout.name))?;
+            resolved.push((keepout, poly));
         }
         Ok(resolved)
     }
 
     /// Validates `[stackup]` ground net and `[[stackup.power_zones]]`.
-    fn validate_stackup(&self) -> RouteResult<()> {
+    fn validate_stackup(&self, net_map: &BTreeMap<String, &NetSpec>) -> RouteResult<()> {
         if self.stackup.ground_net.trim().is_empty() {
             return Err(RouteError::SchemaValidation {
                 field: "stackup.ground_net".to_owned(),
                 reason: "ground_net must not be empty".to_owned(),
             });
         }
-        for pz in &self.stackup.power_zones {
-            if pz.name.trim().is_empty() || pz.net.trim().is_empty() {
+        for power_zone in &self.stackup.power_zones {
+            if power_zone.name.trim().is_empty() || power_zone.net.trim().is_empty() {
                 return Err(RouteError::SchemaValidation {
                     field: "stackup.power_zones".to_owned(),
                     reason: "power zone name and net must not be empty".to_owned(),
                 });
             }
-            if pz.layer == CopperLayer::Inner1Cu && pz.net != self.stackup.ground_net {
+            if power_zone.net != self.stackup.ground_net && !net_map.contains_key(&power_zone.net) {
                 return Err(RouteError::SchemaValidation {
-                    field: format!("stackup.power_zones.{}.layer", pz.name),
+                    field: format!("stackup.power_zones.{}.net", power_zone.name),
+                    reason: format!("references undeclared net `{}`", power_zone.net),
+                });
+            }
+            if power_zone.layer == CopperLayer::Inner1Cu
+                && power_zone.net != self.stackup.ground_net
+            {
+                return Err(RouteError::SchemaValidation {
+                    field: format!("stackup.power_zones.{}.layer", power_zone.name),
                     reason: "non-ground power zones cannot be placed on In1.Cu (L2 GND plane)"
                         .to_owned(),
                 });
             }
-            if !pz.clearance_mm.is_finite()
-                || pz.clearance_mm < PCBWAY_MIN_CLEARANCE_MM - DFM_TOL_MM
+            if !power_zone.clearance_mm.is_finite()
+                || power_zone.clearance_mm < PCBWAY_MIN_CLEARANCE_MM - DFM_TOL_MM
             {
                 return Err(RouteError::DfmViolation {
                     rule: "zone_clearance".to_owned(),
                     detail: format!(
                         "power zone `{}` clearance_mm ({:.3}) is below {:.2} mm",
-                        pz.name, pz.clearance_mm, PCBWAY_MIN_CLEARANCE_MM
+                        power_zone.name, power_zone.clearance_mm, PCBWAY_MIN_CLEARANCE_MM
                     ),
                 });
             }
-            if !pz.min_thickness_mm.is_finite()
-                || pz.min_thickness_mm < PCBWAY_MIN_TRACK_WIDTH_MM - DFM_TOL_MM
+            if !power_zone.min_thickness_mm.is_finite()
+                || power_zone.min_thickness_mm < PCBWAY_MIN_TRACK_WIDTH_MM - DFM_TOL_MM
             {
                 return Err(RouteError::DfmViolation {
                     rule: "zone_min_thickness".to_owned(),
                     detail: format!(
                         "power zone `{}` min_thickness_mm ({:.3}) is below {:.2} mm",
-                        pz.name, pz.min_thickness_mm, PCBWAY_MIN_TRACK_WIDTH_MM
+                        power_zone.name, power_zone.min_thickness_mm, PCBWAY_MIN_TRACK_WIDTH_MM
                     ),
                 });
             }
-            let Some(poly) = pz.resolved_polygon() else {
+            if let Some(rect) = power_zone.rect {
+                validate_positive_rect(
+                    rect,
+                    &format!("stackup.power_zones.{}.rect", power_zone.name),
+                )?;
+            }
+            let Some(poly) = power_zone.resolved_polygon() else {
                 return Err(RouteError::SchemaValidation {
-                    field: format!("stackup.power_zones.{}", pz.name),
+                    field: format!("stackup.power_zones.{}", power_zone.name),
                     reason: "power zone must define `rect` or `polygon`".to_owned(),
                 });
             };
-            if poly.len() < 3 {
-                return Err(RouteError::SchemaValidation {
-                    field: format!("stackup.power_zones.{}", pz.name),
-                    reason: "power zone polygon must have at least 3 vertices".to_owned(),
-                });
-            }
+            validate_polygon(
+                &poly,
+                &format!("stackup.power_zones.{}.polygon", power_zone.name),
+            )?;
         }
         Ok(())
     }
 
-    /// Validates all components, locked courtyards, pad bounds, pad DFM, and keepout clearances.
+    /// Validates all components, locked courtyards, shared footprint consistency, pad bounds, pad DFM, and keepout clearances.
     fn validate_components(
         &self,
         net_map: &BTreeMap<String, &NetSpec>,
@@ -936,6 +1061,9 @@ impl LayoutSpec {
         let board_poly = self.board.outline_polygon();
         let mut seen_refdes = BTreeSet::new();
         let mut locked_courtyards: Vec<(&str, CopperLayer, Vec<PointMm>)> = Vec::new();
+        let mut footprint_signatures: BTreeMap<String, (RectMm, BTreeMap<String, PadDef>)> =
+            BTreeMap::new();
+        let mut symbol_pin_sets: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
         for comp in &self.components {
             if comp.refdes.trim().is_empty() {
@@ -950,50 +1078,53 @@ impl LayoutSpec {
                     reason: "duplicate component refdes".to_owned(),
                 });
             }
+            validate_safe_leaf_name(
+                &comp.footprint_name,
+                &format!("components.{}.footprint_name", comp.refdes),
+            )?;
+            let sym_name = comp.symbol_name.as_deref().unwrap_or(&comp.footprint_name);
+            validate_safe_leaf_name(sym_name, &format!("components.{}.symbol_name", comp.refdes))?;
+
             if !matches!(comp.layer, CopperLayer::FrontCu | CopperLayer::BackCu) {
                 return Err(RouteError::SchemaValidation {
                     field: format!("components.{}.layer", comp.refdes),
                     reason: "component mounting layer must be FrontCu or BackCu".to_owned(),
                 });
             }
-            if !comp.at.x.is_finite() || !comp.at.y.is_finite() || !comp.angle_deg.is_finite() {
+            if !is_finite_point(comp.at) || !comp.angle_deg.is_finite() {
                 return Err(RouteError::SchemaValidation {
                     field: format!("components.{}.at", comp.refdes),
                     reason: "component coordinates and rotation must be finite".to_owned(),
                 });
             }
-            if comp.courtyard.x_max <= comp.courtyard.x_min
-                || comp.courtyard.y_max <= comp.courtyard.y_min
-            {
-                return Err(RouteError::SchemaValidation {
-                    field: format!("components.{}.courtyard", comp.refdes),
-                    reason: "component courtyard must have positive width and height".to_owned(),
-                });
-            }
+            validate_positive_rect(
+                comp.courtyard,
+                &format!("components.{}.courtyard", comp.refdes),
+            )?;
 
-            let crtyd_poly = comp.world_courtyard();
+            let courtyard_poly = comp.world_courtyard();
             if comp.locked {
                 for (other_ref, other_layer, other_poly) in &locked_courtyards {
-                    if *other_layer == comp.layer && polygons_overlap(&crtyd_poly, other_poly) {
+                    if *other_layer == comp.layer && polygons_overlap(&courtyard_poly, other_poly) {
                         return Err(RouteError::CourtyardOverlap {
-                            comp_a: (*other_ref).to_owned(),
-                            comp_b: comp.refdes.clone(),
+                            component_a: (*other_ref).to_owned(),
+                            component_b: comp.refdes.clone(),
                         });
                     }
                 }
-                locked_courtyards.push((comp.refdes.as_str(), comp.layer, crtyd_poly.clone()));
+                locked_courtyards.push((comp.refdes.as_str(), comp.layer, courtyard_poly.clone()));
             }
 
-            for (ko, ko_poly) in keepouts {
-                if ko.disallow_footprints
-                    && ko.effective_layers().contains(&comp.layer)
-                    && polygons_overlap(&crtyd_poly, ko_poly)
+            for (keepout, keepout_poly) in keepouts {
+                if keepout.disallow_footprints
+                    && keepout.effective_layers().contains(&comp.layer)
+                    && polygons_overlap(&courtyard_poly, keepout_poly)
                 {
                     return Err(RouteError::SchemaValidation {
                         field: format!("components.{}", comp.refdes),
                         reason: format!(
                             "component `{}` courtyard intrudes into keepout `{}`",
-                            comp.refdes, ko.name
+                            comp.refdes, keepout.name
                         ),
                     });
                 }
@@ -1005,6 +1136,12 @@ impl LayoutSpec {
                     return Err(RouteError::SchemaValidation {
                         field: format!("components.{}.pads", comp.refdes),
                         reason: format!("invalid or duplicate pad number `{}`", pad.number),
+                    });
+                }
+                if !is_finite_point(pad.at) || !pad.angle_deg.is_finite() {
+                    return Err(RouteError::SchemaValidation {
+                        field: format!("components.{}.pads.{}", comp.refdes, pad.number),
+                        reason: "pad coordinates and rotation must be finite".to_owned(),
                     });
                 }
                 if !is_positive_finite(pad.size_x_mm) || !is_positive_finite(pad.size_y_mm) {
@@ -1045,13 +1182,14 @@ impl LayoutSpec {
 
                 let world_center = comp.world_pad_center(pad);
                 let pad_poly = comp.world_pad_polygon(pad);
-                let pad_in_board = point_in_polygon(world_center, &board_poly)
-                    && pad_poly.iter().all(|&corner| {
-                        point_in_polygon(corner, &board_poly)
-                            && point_to_polygon_boundary_distance_mm(corner, &board_poly)
-                                >= self.board.edge_clearance_mm - DFM_TOL_MM
-                    });
-                if !pad_in_board {
+                let pad_edges_clear = (0..pad_poly.len()).all(|idx| {
+                    let a = pad_poly[idx];
+                    let b = pad_poly[(idx + 1) % pad_poly.len()];
+                    point_in_polygon(a, &board_poly)
+                        && segment_to_polygon_boundary_distance_mm(a, b, &board_poly)
+                            >= self.board.edge_clearance_mm - DFM_TOL_MM
+                });
+                if !point_in_polygon(world_center, &board_poly) || !pad_edges_clear {
                     return Err(RouteError::PadOutOfBounds {
                         refdes: comp.refdes.clone(),
                         pad: pad.number.clone(),
@@ -1060,20 +1198,20 @@ impl LayoutSpec {
                 }
 
                 let pad_layers = pad.resolved_layers();
-                for (ko, ko_poly) in keepouts {
-                    if !ko.disallow_pads {
+                for (keepout, keepout_poly) in keepouts {
+                    if !keepout.disallow_pads {
                         continue;
                     }
-                    let ko_layers = ko.effective_layers();
-                    let touches = ko_layers.iter().any(|&layer| {
+                    let keepout_layers = keepout.effective_layers();
+                    let touches = keepout_layers.iter().any(|&layer| {
                         pad_occupies_copper_layer(pad.kind, &pad_layers, comp.layer, layer)
                     });
-                    if touches && polygons_overlap(&pad_poly, ko_poly) {
+                    if touches && polygons_overlap(&pad_poly, keepout_poly) {
                         return Err(RouteError::SchemaValidation {
                             field: format!("components.{}.pads.{}", comp.refdes, pad.number),
                             reason: format!(
                                 "pad `{}.{}` intrudes into keepout `{}`",
-                                comp.refdes, pad.number, ko.name
+                                comp.refdes, pad.number, keepout.name
                             ),
                         });
                     }
@@ -1089,61 +1227,115 @@ impl LayoutSpec {
                     });
                 }
             }
+
+            let fp_sig = canonical_footprint_signature(comp);
+            if let Some(existing_sig) = footprint_signatures.get(&comp.footprint_name) {
+                if *existing_sig != fp_sig {
+                    return Err(RouteError::SchemaValidation {
+                        field: format!("components.{}.footprint_name", comp.refdes),
+                        reason: format!(
+                            "footprint `{}` pad geometry/courtyard conflicts with another component sharing the same footprint_name",
+                            comp.footprint_name
+                        ),
+                    });
+                }
+            } else {
+                footprint_signatures.insert(comp.footprint_name.clone(), fp_sig);
+            }
+
+            if let Some(existing_pins) = symbol_pin_sets.get(sym_name) {
+                if *existing_pins != seen_pads {
+                    return Err(RouteError::SchemaValidation {
+                        field: format!("components.{}.symbol_name", comp.refdes),
+                        reason: format!(
+                            "symbol `{sym_name}` pin set conflicts with another component sharing the same symbol_name"
+                        ),
+                    });
+                }
+            } else {
+                symbol_pin_sets.insert(sym_name.to_owned(), seen_pads);
+            }
         }
         Ok(())
     }
 
-    /// Validates all `[[diff_pairs]]` against DFM constraints, layers, and declared nets.
-    fn validate_diff_pairs(&self, net_map: &BTreeMap<String, &NetSpec>) -> RouteResult<()> {
-        let mut seen = BTreeSet::new();
-        for dp in &self.diff_pairs {
-            if dp.name.trim().is_empty() || !seen.insert(dp.name.clone()) {
+    /// Validates all `[[diff_pairs]]` against DFM constraints, layers, net classes, and declared nets.
+    fn validate_diff_pairs(
+        &self,
+        net_map: &BTreeMap<String, &NetSpec>,
+        class_map: &BTreeMap<String, &NetClassSpec>,
+    ) -> RouteResult<()> {
+        let mut seen_names = BTreeSet::new();
+        let mut seen_pair_nets = BTreeSet::new();
+        for diff_pair in &self.diff_pairs {
+            if diff_pair.name.trim().is_empty() || !seen_names.insert(diff_pair.name.clone()) {
                 return Err(RouteError::SchemaValidation {
                     field: "diff_pairs.name".to_owned(),
-                    reason: format!("invalid or duplicate diff_pair name `{}`", dp.name),
+                    reason: format!("invalid or duplicate diff_pair name `{}`", diff_pair.name),
                 });
             }
-            if dp.pos_net == dp.neg_net {
+            if diff_pair.pos_net == diff_pair.neg_net {
                 return Err(RouteError::SchemaValidation {
-                    field: format!("diff_pairs.{}", dp.name),
+                    field: format!("diff_pairs.{}", diff_pair.name),
                     reason: "pos_net and neg_net must be distinct nets".to_owned(),
                 });
             }
-            for (label, net_name) in [("pos_net", &dp.pos_net), ("neg_net", &dp.neg_net)] {
+            for (label, net_name) in [
+                ("pos_net", &diff_pair.pos_net),
+                ("neg_net", &diff_pair.neg_net),
+            ] {
                 if !net_map.contains_key(net_name) {
                     return Err(RouteError::SchemaValidation {
-                        field: format!("diff_pairs.{}.{label}", dp.name),
+                        field: format!("diff_pairs.{}.{label}", diff_pair.name),
                         reason: format!("references undeclared net `{net_name}`"),
                     });
                 }
+                if !seen_pair_nets.insert(net_name.clone()) {
+                    return Err(RouteError::SchemaValidation {
+                        field: format!("diff_pairs.{}.{label}", diff_pair.name),
+                        reason: format!("net `{net_name}` belongs to more than one diff_pair"),
+                    });
+                }
             }
-            if !dp.width_mm.is_finite() || dp.width_mm < PCBWAY_MIN_TRACK_WIDTH_MM - DFM_TOL_MM {
+            if let Some(net_class_name) = &diff_pair.net_class
+                && !class_map.contains_key(net_class_name)
+            {
+                return Err(RouteError::SchemaValidation {
+                    field: format!("diff_pairs.{}.net_class", diff_pair.name),
+                    reason: format!("references unknown net_class `{net_class_name}`"),
+                });
+            }
+            if !diff_pair.width_mm.is_finite()
+                || diff_pair.width_mm < PCBWAY_MIN_TRACK_WIDTH_MM - DFM_TOL_MM
+            {
                 return Err(RouteError::DfmViolation {
                     rule: "diff_pair_width".to_owned(),
                     detail: format!(
                         "diff pair `{}` width_mm ({:.3}) is below {:.2} mm",
-                        dp.name, dp.width_mm, PCBWAY_MIN_TRACK_WIDTH_MM
+                        diff_pair.name, diff_pair.width_mm, PCBWAY_MIN_TRACK_WIDTH_MM
                     ),
                 });
             }
-            if !dp.gap_mm.is_finite() || dp.gap_mm < PCBWAY_MIN_CLEARANCE_MM - DFM_TOL_MM {
+            if !diff_pair.gap_mm.is_finite()
+                || diff_pair.gap_mm < PCBWAY_MIN_CLEARANCE_MM - DFM_TOL_MM
+            {
                 return Err(RouteError::DfmViolation {
                     rule: "diff_pair_gap".to_owned(),
                     detail: format!(
                         "diff pair `{}` gap_mm ({:.3}) is below {:.2} mm",
-                        dp.name, dp.gap_mm, PCBWAY_MIN_CLEARANCE_MM
+                        diff_pair.name, diff_pair.gap_mm, PCBWAY_MIN_CLEARANCE_MM
                     ),
                 });
             }
-            if !is_positive_finite(dp.max_skew_mm) {
+            if !is_positive_finite(diff_pair.max_skew_mm) {
                 return Err(RouteError::SchemaValidation {
-                    field: format!("diff_pairs.{}.max_skew_mm", dp.name),
+                    field: format!("diff_pairs.{}.max_skew_mm", diff_pair.name),
                     reason: "max_skew_mm must be finite and positive".to_owned(),
                 });
             }
-            if dp.layer == CopperLayer::Inner1Cu {
+            if diff_pair.layer == CopperLayer::Inner1Cu {
                 return Err(RouteError::SchemaValidation {
-                    field: format!("diff_pairs.{}.layer", dp.name),
+                    field: format!("diff_pairs.{}.layer", diff_pair.name),
                     reason: "differential pairs cannot be routed on In1.Cu (L2 GND plane)"
                         .to_owned(),
                 });
@@ -1195,11 +1387,5 @@ impl LayoutSpec {
             .iter()
             .map(|nc| (nc.name.clone(), nc))
             .collect()
-    }
-
-    /// Returns a deterministic map of net name to specification.
-    #[must_use]
-    pub fn net_map(&self) -> BTreeMap<String, &NetSpec> {
-        self.nets.iter().map(|n| (n.name.clone(), n)).collect()
     }
 }

@@ -4,29 +4,37 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use owo_cad_core::ir::{CopperLayer, CopperZone, DesignIr, PadKind, TrackSegment, ViaDef};
 use owo_cad_core::linter::{LintConfig, LintReport, LintSeverity, lint_design};
-use owo_cad_core::units::{PointMm, RectMm, interior_angle_deg, point_to_segment_distance_mm};
+use owo_cad_core::units::{
+    PointMm, RectMm, interior_angle_deg, point_in_polygon, point_to_segment_distance_mm,
+    polygons_overlap,
+};
 
 use crate::design_builder::build_design_ir;
 use crate::diff_pair::{
-    lengthen_polyline_with_45deg_trombone, route_diff_pair, segments_to_polyline,
+    DIFF_PAIR_GAP_TOL_MM, lengthen_polyline_with_45deg_trombone, route_diff_pair,
+    segments_to_polyline,
 };
 use crate::error::{RouteError, RouteResult};
 use crate::geom::{
-    COINCIDENT_EPS_MM, clip_zone_rect_against_keepouts, polygon_bounds, polyline_length_mm,
+    COINCIDENT_EPS_MM, COLLINEAR_MERGE_TOL_DEG, COORD_ROUND_SCALE, MIN_CLIPPED_ZONE_DIM_MM,
+    MIN_VALID_BEND_ANGLE_DEG, clip_zone_rect_against_keepouts, intersect_rects_checked,
+    point_to_polygon_boundary_distance_mm, polygon_bounds, polyline_length_mm, round_metric_6,
     round_point_mm, segment_to_segment_distance_mm,
 };
 use crate::lockfile::{
-    LOCKFILE_SCHEMA_VERSION, LayoutLockfile, LockedNetRoute, LockedPlacement, RoutingMetrics,
+    LOCKFILE_SCHEMA_VERSION, LayoutLockfile, LockedNetRoute, LockedPadAnchor, LockedPlacement,
+    RoutingMetrics,
 };
 use crate::obstacles::{
     AStarRequest, BoardModel, CLEARANCE_SAFETY_EPS_MM, CommittedTrack, CommittedVia,
-    CongestionField, HardObstacles, KICAD_MIN_HOLE_CLEARANCE_MM, KICAD_MIN_HOLE_TO_HOLE_MM,
-    SegmentCheck, ViaCheck, collect_occupied_cells, octilinear_astar, octilinear_doglegs,
-    polyline_to_segments,
+    CongestionField, HardObstacles, SegmentCheck, ViaCheck, clears_same_net_segments,
+    collect_occupied_cells, octilinear_astar, octilinear_doglegs, polyline_to_segments,
+    via_to_segment_required_distance_mm, via_to_via_required_distance_mm,
 };
 use crate::sha256::sha256_hex;
 use crate::spec::{
-    DiffPairSpec, LayoutSpec, NetClassSpec, PCBWAY_MIN_CLEARANCE_MM, PCBWAY_MIN_DRILL_MM,
+    DEFAULT_VIA_SIZE_MM, DEFAULT_ZONE_CLEARANCE_MM, DEFAULT_ZONE_MIN_THICKNESS_MM, DiffPairSpec,
+    LayoutSpec, NetClassSpec, PCBWAY_MIN_CLEARANCE_MM, PCBWAY_MIN_DRILL_MM,
     PCBWAY_MIN_TRACK_WIDTH_MM, RoutingStage,
 };
 
@@ -36,6 +44,12 @@ const ZONE_KEEPOUT_MARGIN_MM: f64 = 0.25;
 const ZONE_EDGE_EXTRA_INSET_MM: f64 = 0.20;
 /// Corner-radius diagonal inset factor `1 - 1/sqrt(2)` (rounded up to `0.30`) for rectangular planes in rounded boards.
 const ROUNDED_CORNER_INSET_FACTOR: f64 = 0.30;
+/// Extra inward margin in millimeters beyond via radius required when dropping a Stage 1 plane via inside a zone.
+const STAGE1_ZONE_VIA_MARGIN_EXTRA_MM: f64 = 0.15;
+/// Inward zone margin in millimeters required for a through-hole pad to count as directly connected to an inner plane.
+const STAGE1_THT_ZONE_MARGIN_MM: f64 = 0.25;
+/// Minimum offset in millimeters from an SMD pad center to a Stage 1 return/power via site.
+const STAGE1_VIA_MIN_OFFSET_MM: f64 = 0.60;
 /// Maximum search radius in millimeters when placing a Stage 1 return/power via beside an SMD pad.
 const STAGE1_VIA_SEARCH_MAX_MM: f64 = 5.0;
 /// Base PathFinder present-congestion multiplier on iteration 1.
@@ -44,14 +58,10 @@ const PATHFINDER_BASE_PRESENT_FACTOR: f64 = 0.65;
 const PATHFINDER_PRESENT_GROWTH: f64 = 1.40;
 /// Per-conflict PathFinder historical penalty increment in grid pitches.
 const PATHFINDER_HISTORY_STEP_PITCHES: f64 = 2.50;
-/// Minimum allowed interior bend angle in degrees (`135 deg` minus floating-point epsilon).
-const MIN_ALLOWED_BEND_DEG: f64 = 135.0 - 1e-2;
 /// Default Stage 1 fallback trace width in millimeters when no explicit net class is declared for ground.
 const DEFAULT_POWER_WIDTH_MM: f64 = 0.25;
 /// Default Stage 1 fallback clearance in millimeters when no explicit net class is declared for ground.
 const DEFAULT_POWER_CLEARANCE_MM: f64 = 0.15;
-/// Default via outer diameter in millimeters when no explicit net class is declared for ground.
-const DEFAULT_VIA_SIZE_MM: f64 = 0.60;
 
 /// Complete output of a deterministic 3-stage routing run.
 #[derive(Debug, Clone)]
@@ -60,6 +70,8 @@ pub struct RouteOutput {
     pub lockfile: LayoutLockfile,
     /// Complete 4-layer KiCad 10 `DesignIr` ready for emission and DRC.
     pub design: DesignIr,
+    /// Declared net classes carried forward into `.kicad_pro` `net_settings`.
+    pub net_classes: Vec<NetClassSpec>,
     /// OwO 7-Rule lint report verifying `0` errors on the routed board.
     pub lint_report: LintReport,
     /// Net names whose Stage 1 or Stage 2 routes were replayed verbatim from an input lockfile.
@@ -125,12 +137,10 @@ pub fn route_layout(
         });
     }
 
-    // 1. Synthesize locked Stage 1 copper pour zones (`In1.Cu` GND + `In2.Cu` power/GND fill).
     let zones = build_stage1_zones(spec);
     let board = BoardModel::from_spec(spec, zones.clone());
     let net_params = resolve_net_params(spec);
 
-    // Deterministic placement map for lockfile output and replay checks.
     let placements: BTreeMap<String, LockedPlacement> = spec
         .components
         .iter()
@@ -155,7 +165,7 @@ pub fn route_layout(
     let mut diff_pair_skews_mm: BTreeMap<String, f64> = BTreeMap::new();
     let mut bus_skews_mm: BTreeMap<String, f64> = BTreeMap::new();
 
-    // 2. Lockfile replay for unchanged Stage 1 and Stage 2 nets (preserves frozen copper verbatim).
+    // Replay unchanged Stage 1 and Stage 2 routes verbatim before routing remaining nets.
     if let Some(lock) = existing_lock {
         replay_unchanged_stage12_routes(
             spec,
@@ -170,7 +180,7 @@ pub fn route_layout(
         );
     }
 
-    // 3. Stage 1: Route remaining power/ground/decoupling nets and freeze Stage 1 copper.
+    // Stage 1: Route remaining power/ground/decoupling nets and freeze Stage 1 copper.
     let stage1_nets: Vec<String> = net_params
         .values()
         .filter(|p| p.stage == RoutingStage::Stage1 && !routes.contains_key(&p.name))
@@ -178,8 +188,10 @@ pub fn route_layout(
         .collect();
     for net_name in stage1_nets {
         let params = &net_params[&net_name];
-        let (segments, vias) = route_stage1_net(&board, params, &frozen_tracks, &frozen_vias)?;
+        let (raw_segs, raw_vias) = route_stage1_net(&board, params, &frozen_tracks, &frozen_vias)?;
+        let (segments, vias) = post_route_cleanup(&board, &net_name, raw_segs, raw_vias);
         commit_frozen_route(
+            &board,
             params,
             segments,
             vias,
@@ -189,36 +201,37 @@ pub fn route_layout(
         );
     }
 
-    // 4. Stage 2: Route coupled differential pairs, then remaining Stage 2 high-speed/bus nets, and freeze.
+    // Stage 2: Route coupled differential pairs, then remaining Stage 2 high-speed/bus nets, and freeze.
     let mut sorted_diff_pairs: Vec<&DiffPairSpec> = spec.diff_pairs.iter().collect();
     sorted_diff_pairs.sort_by(|a, b| a.name.cmp(&b.name));
     let mut diff_pair_nets: BTreeSet<String> = BTreeSet::new();
 
-    for dp in sorted_diff_pairs {
-        diff_pair_nets.insert(dp.pos_net.clone());
-        diff_pair_nets.insert(dp.neg_net.clone());
+    for diff_pair in sorted_diff_pairs {
+        diff_pair_nets.insert(diff_pair.pos_net.clone());
+        diff_pair_nets.insert(diff_pair.neg_net.clone());
 
-        if routes.contains_key(&dp.pos_net) && routes.contains_key(&dp.neg_net) {
-            let len_p = routes[&dp.pos_net].length_mm;
-            let len_n = routes[&dp.neg_net].length_mm;
-            diff_pair_skews_mm.insert(dp.name.clone(), (len_p - len_n).abs());
+        if routes.contains_key(&diff_pair.pos_net) && routes.contains_key(&diff_pair.neg_net) {
+            let len_p = routes[&diff_pair.pos_net].length_mm;
+            let len_n = routes[&diff_pair.neg_net].length_mm;
+            diff_pair_skews_mm.insert(diff_pair.name.clone(), (len_p - len_n).abs());
             continue;
         }
 
-        let pos_params = &net_params[&dp.pos_net];
-        let neg_params = &net_params[&dp.neg_net];
+        let pos_params = &net_params[&diff_pair.pos_net];
+        let neg_params = &net_params[&diff_pair.neg_net];
         let clearance = pos_params.clearance_mm.max(neg_params.clearance_mm);
         let dp_route = route_diff_pair(
             &board,
-            dp,
+            diff_pair,
             clearance,
             pos_params.via_size_mm,
             pos_params.via_drill_mm,
             &frozen_tracks,
             &frozen_vias,
         )?;
-        diff_pair_skews_mm.insert(dp.name.clone(), dp_route.skew_mm);
+        diff_pair_skews_mm.insert(diff_pair.name.clone(), dp_route.skew_mm);
         commit_frozen_route(
+            &board,
             pos_params,
             dp_route.pos_segments,
             Vec::new(),
@@ -227,6 +240,7 @@ pub fn route_layout(
             &mut routes,
         );
         commit_frozen_route(
+            &board,
             neg_params,
             dp_route.neg_segments,
             Vec::new(),
@@ -236,13 +250,15 @@ pub fn route_layout(
         );
     }
 
-    // Route Stage 2 bus nets in declared order, then any remaining Stage 2 nets in sorted order.
     let mut stage2_order: Vec<String> = Vec::new();
     let mut stage2_seen: BTreeSet<String> = BTreeSet::new();
     for bus in &spec.buses {
         if bus.stage == RoutingStage::Stage2 {
             for net_name in &bus.nets {
-                if !diff_pair_nets.contains(net_name)
+                if net_params
+                    .get(net_name)
+                    .is_some_and(|p| p.stage == RoutingStage::Stage2)
+                    && !diff_pair_nets.contains(net_name)
                     && !routes.contains_key(net_name)
                     && stage2_seen.insert(net_name.clone())
                 {
@@ -263,9 +279,11 @@ pub fn route_layout(
 
     for net_name in stage2_order {
         let params = &net_params[&net_name];
-        let (segments, vias) =
+        let (raw_segs, raw_vias) =
             route_multipin_net(&board, params, &frozen_tracks, &frozen_vias, None)?;
+        let (segments, vias) = post_route_cleanup(&board, &net_name, raw_segs, raw_vias);
         commit_frozen_route(
+            &board,
             params,
             segments,
             vias,
@@ -275,79 +293,26 @@ pub fn route_layout(
         );
     }
 
-    // Optional Stage 2 bus skew tuning and measurement.
-    for bus in &spec.buses {
-        let mut member_lengths: Vec<(String, f64)> = Vec::new();
-        for net_name in &bus.nets {
-            if let Some(route) = routes.get(net_name) {
-                member_lengths.push((net_name.clone(), route.length_mm));
-            }
-        }
-        if member_lengths.len() >= 2 {
-            let max_len = member_lengths
-                .iter()
-                .map(|(_, l)| *l)
-                .fold(0.0_f64, f64::max);
-            if let Some(max_skew) = bus.max_skew_mm {
-                for (net_name, len) in &mut member_lengths {
-                    if max_len - *len > max_skew
-                        && !replayed_stage12_nets.contains(net_name)
-                        && let Some(route) = routes.get_mut(net_name)
-                        && route.vias.is_empty()
-                        && let Some(first_seg) = route.segments.first()
-                    {
-                        let layer = first_seg.layer;
-                        let width = first_seg.width_mm;
-                        let params = &net_params[net_name];
-                        let other_frozen: Vec<CommittedTrack> = frozen_tracks
-                            .iter()
-                            .filter(|t| t.segment.net != *net_name)
-                            .cloned()
-                            .collect();
-                        let poly = segments_to_polyline(&route.segments);
-                        let tuned = lengthen_polyline_with_45deg_trombone(
-                            &board,
-                            net_name,
-                            layer,
-                            width,
-                            params.clearance_mm,
-                            &poly,
-                            max_len - *len,
-                            None,
-                            &other_frozen,
-                            &frozen_vias,
-                        );
-                        let new_segs = polyline_to_segments(&tuned, width, layer, net_name);
-                        let new_len = polyline_length_mm(&tuned);
-                        if new_len > *len {
-                            frozen_tracks.retain(|t| t.segment.net != *net_name);
-                            for seg in &new_segs {
-                                frozen_tracks
-                                    .push(CommittedTrack::new(seg.clone(), params.clearance_mm));
-                            }
-                            route.segments = new_segs;
-                            route.length_mm = new_len;
-                            *len = new_len;
-                        }
-                    }
-                }
-            }
-            let min_l = member_lengths
-                .iter()
-                .map(|(_, l)| *l)
-                .fold(f64::INFINITY, f64::min);
-            let max_l = member_lengths
-                .iter()
-                .map(|(_, l)| *l)
-                .fold(0.0_f64, f64::max);
-            bus_skews_mm.insert(bus.name.clone(), (max_l - min_l).max(0.0));
-        }
-    }
+    tune_stage2_buses(
+        spec,
+        &board,
+        &net_params,
+        &diff_pair_nets,
+        &replayed_stage12_nets,
+        &mut frozen_tracks,
+        &frozen_vias,
+        &mut routes,
+        &mut bus_skews_mm,
+    );
 
-    // 5. Stage 3: Deterministic negotiated-congestion PathFinder rip-up and reroute.
+    // Stage 3: Deterministic negotiated-congestion PathFinder rip-up and reroute.
     let stage3_nets: Vec<&NetParams> = net_params
         .values()
-        .filter(|p| p.stage == RoutingStage::Stage3 && board.pads_for_net(&p.name).len() >= 2)
+        .filter(|p| {
+            p.stage == RoutingStage::Stage3
+                && !routes.contains_key(&p.name)
+                && board.pads_for_net(&p.name).len() >= 2
+        })
         .collect();
 
     let (stage3_routes, pathfinder_iterations) = run_stage3_pathfinder(
@@ -364,9 +329,13 @@ pub fn route_layout(
             post_route_cleanup(&board, &net_name, state.segments, state.vias);
         let length_mm = total_segments_length(&merged_segs);
         routes.insert(
-            net_name,
+            net_name.clone(),
             LockedNetRoute {
                 stage: params.stage,
+                width_mm: params.width_mm,
+                via_size_mm: params.via_size_mm,
+                via_drill_mm: params.via_drill_mm,
+                pad_anchors: pad_anchors_for_net(&board, &net_name),
                 segments: merged_segs,
                 vias: pruned_vias,
                 length_mm,
@@ -374,7 +343,7 @@ pub fn route_layout(
         );
     }
 
-    // 6. Flatten all routed copper in canonical deterministic net order and verify angle invariant.
+    // Flatten routed copper in canonical deterministic net order and verify angle invariant.
     let mut all_tracks = Vec::new();
     let mut all_vias = Vec::new();
     let mut stage1_segments = 0_usize;
@@ -395,18 +364,14 @@ pub fn route_layout(
 
     let min_bend_angle_deg = compute_board_min_bend_angle_deg(&all_tracks);
     if let Some(min_ang) = min_bend_angle_deg
-        && min_ang < MIN_ALLOWED_BEND_DEG
+        && min_ang < MIN_VALID_BEND_ANGLE_DEG
     {
-        return Err(RouteError::Unroutable {
-            net: "<angle-invariant>".to_owned(),
-            stage: RoutingStage::Stage3,
-            reason: format!(
-                "internal angle invariant violated: min_bend_angle_deg = {min_ang:.2} < 135.0"
-            ),
+        return Err(RouteError::AngleInvariantViolated {
+            min_angle_deg: min_ang,
         });
     }
 
-    // 7. Synthesize KiCad 10 DesignIr and fail-closed on OwO 7-Rule lint errors.
+    // Synthesize KiCad 10 DesignIr and fail-closed on OwO 7-Rule lint errors.
     let design = build_design_ir(spec, zones.clone(), all_tracks, all_vias)?;
     let lint_report = lint_design(&design, &LintConfig::owo_defaults());
     if !lint_report.passed {
@@ -462,9 +427,54 @@ pub fn route_layout(
     Ok(RouteOutput {
         lockfile,
         design,
+        net_classes: spec.net_classes.clone(),
         lint_report,
         replayed_stage12_nets,
     })
+}
+
+/// Computes the deterministic sorted pad anchor list for `net_name`.
+fn pad_anchors_for_net(board: &BoardModel, net_name: &str) -> Vec<LockedPadAnchor> {
+    board
+        .pads_for_net(net_name)
+        .into_iter()
+        .map(|pad| LockedPadAnchor {
+            refdes: pad.refdes.clone(),
+            pad_number: pad.number.clone(),
+            center: pad.center,
+            connectable_layers: pad.connectable_layers(),
+        })
+        .collect()
+}
+
+/// Appends keepout-clipped ground copper pour zones for `layer` (`RULE-027`).
+fn push_ground_plane_zones(
+    zones: &mut Vec<CopperZone>,
+    inner_rect: RectMm,
+    keepout_polys: &[Vec<PointMm>],
+    ground_net: &str,
+    layer: CopperLayer,
+    base_name: &str,
+) {
+    let clipped =
+        clip_zone_rect_against_keepouts(inner_rect, keepout_polys, ZONE_KEEPOUT_MARGIN_MM);
+    for (idx, poly) in clipped.into_iter().enumerate() {
+        let name = if idx == 0 {
+            base_name.to_owned()
+        } else {
+            format!("{base_name}_{}", idx + 1)
+        };
+        zones.push(CopperZone {
+            name: Some(name),
+            net: ground_net.to_owned(),
+            layer,
+            priority: 0,
+            clearance_mm: DEFAULT_ZONE_CLEARANCE_MM,
+            min_thickness_mm: DEFAULT_ZONE_MIN_THICKNESS_MM,
+            polygon: poly,
+            filled_polygons: Vec::new(),
+        });
+    }
 }
 
 /// Builds sorted Stage 1 copper pour zones (`In1.Cu` solid `GND` plane + `In2.Cu` power/GND fill), clipped outside keepouts.
@@ -472,17 +482,27 @@ fn build_stage1_zones(spec: &LayoutSpec) -> Vec<CopperZone> {
     let board_poly = spec.board.outline_polygon();
     let bounds = polygon_bounds(&board_poly)
         .unwrap_or_else(|| RectMm::new(0.0, 0.0, spec.board.width_mm, spec.board.height_mm));
-    let inset = (spec.board.edge_clearance_mm + ZONE_EDGE_EXTRA_INSET_MM).max(
-        spec.board.corner_radius_mm * ROUNDED_CORNER_INSET_FACTOR
-            + spec.board.edge_clearance_mm
-            + ZONE_EDGE_EXTRA_INSET_MM,
-    );
-    let inner_rect = RectMm::new(
-        bounds.x_min + inset,
-        bounds.y_min + inset,
-        bounds.x_max - inset,
-        bounds.y_max - inset,
-    );
+    let inset = spec.board.edge_clearance_mm
+        + ZONE_EDGE_EXTRA_INSET_MM
+        + spec.board.corner_radius_mm * ROUNDED_CORNER_INSET_FACTOR;
+
+    let Some(inner_rect) = intersect_rects_checked(
+        bounds,
+        RectMm::new(
+            bounds.x_min + inset,
+            bounds.y_min + inset,
+            bounds.x_max - inset,
+            bounds.y_max - inset,
+        ),
+        MIN_CLIPPED_ZONE_DIM_MM,
+    ) else {
+        return Vec::new();
+    };
+    if !(bounds.x_max - inset > bounds.x_min + inset + MIN_CLIPPED_ZONE_DIM_MM
+        && bounds.y_max - inset > bounds.y_min + inset + MIN_CLIPPED_ZONE_DIM_MM)
+    {
+        return Vec::new();
+    }
 
     let keepouts_on = |layer: CopperLayer| -> Vec<Vec<PointMm>> {
         spec.keepouts
@@ -494,29 +514,16 @@ fn build_stage1_zones(spec: &LayoutSpec) -> Vec<CopperZone> {
 
     let mut zones = Vec::new();
 
-    // 1. Unbroken `In1.Cu` (`L2`) solid GND reference plane clipped strictly outside all keepouts.
     let in1_keepouts = keepouts_on(CopperLayer::Inner1Cu);
-    let in1_polys =
-        clip_zone_rect_against_keepouts(inner_rect, &in1_keepouts, ZONE_KEEPOUT_MARGIN_MM);
-    for (idx, poly) in in1_polys.into_iter().enumerate() {
-        let name = if idx == 0 {
-            "L2_GND_REFERENCE_PLANE".to_owned()
-        } else {
-            format!("L2_GND_REFERENCE_PLANE_{}", idx + 1)
-        };
-        zones.push(CopperZone {
-            name: Some(name),
-            net: spec.stackup.ground_net.clone(),
-            layer: CopperLayer::Inner1Cu,
-            priority: 0,
-            clearance_mm: 0.20,
-            min_thickness_mm: 0.15,
-            polygon: poly,
-            filled_polygons: Vec::new(),
-        });
-    }
+    push_ground_plane_zones(
+        &mut zones,
+        inner_rect,
+        &in1_keepouts,
+        &spec.stackup.ground_net,
+        CopperLayer::Inner1Cu,
+        "L2_GND_REFERENCE_PLANE",
+    );
 
-    // 2. Declared `In2.Cu` power zones clipped to board interior and outside keepouts.
     let mut sorted_pzs = spec.stackup.power_zones.clone();
     sorted_pzs.sort_by(|a, b| {
         a.layer
@@ -525,67 +532,65 @@ fn build_stage1_zones(spec: &LayoutSpec) -> Vec<CopperZone> {
             .then_with(|| a.net.cmp(&b.net))
             .then_with(|| a.name.cmp(&b.name))
     });
-    for pz in sorted_pzs {
-        let ko_polys = keepouts_on(pz.layer);
-        let clipped_polys = if let Some(rect) = pz.rect {
-            let clamped = RectMm::new(
-                rect.x_min.max(inner_rect.x_min),
-                rect.y_min.max(inner_rect.y_min),
-                rect.x_max.min(inner_rect.x_max),
-                rect.y_max.min(inner_rect.y_max),
-            );
-            if clamped.x_max > clamped.x_min + 0.5 && clamped.y_max > clamped.y_min + 0.5 {
+    for power_zone in sorted_pzs {
+        let ko_polys = keepouts_on(power_zone.layer);
+        let clipped_polys = if let Some(rect) = power_zone.rect {
+            match intersect_rects_checked(rect, inner_rect, MIN_CLIPPED_ZONE_DIM_MM) {
+                Some(clamped) => {
+                    clip_zone_rect_against_keepouts(clamped, &ko_polys, ZONE_KEEPOUT_MARGIN_MM)
+                }
+                None => Vec::new(),
+            }
+        } else if let Some(poly) = power_zone.polygon {
+            let safe_inside_board = poly.iter().all(|&pt| {
+                point_in_polygon(pt, &board_poly)
+                    && point_to_polygon_boundary_distance_mm(pt, &board_poly)
+                        >= spec.board.edge_clearance_mm + ZONE_EDGE_EXTRA_INSET_MM - 1e-4
+            });
+            let clear_of_keepouts = ko_polys.iter().all(|kp| !polygons_overlap(&poly, kp));
+            if safe_inside_board && clear_of_keepouts {
+                vec![poly]
+            } else if let Some(poly_bounds) = polygon_bounds(&poly)
+                && let Some(clamped) =
+                    intersect_rects_checked(poly_bounds, inner_rect, MIN_CLIPPED_ZONE_DIM_MM)
+            {
                 clip_zone_rect_against_keepouts(clamped, &ko_polys, ZONE_KEEPOUT_MARGIN_MM)
             } else {
                 Vec::new()
             }
-        } else if let Some(poly) = pz.polygon {
-            vec![poly]
         } else {
             Vec::new()
         };
 
         for (idx, poly) in clipped_polys.into_iter().enumerate() {
             let name = if idx == 0 {
-                pz.name.clone()
+                power_zone.name.clone()
             } else {
-                format!("{}_{}", pz.name, idx + 1)
+                format!("{}_{}", power_zone.name, idx + 1)
             };
             zones.push(CopperZone {
                 name: Some(name),
-                net: pz.net.clone(),
-                layer: pz.layer,
-                priority: pz.priority.max(1),
-                clearance_mm: pz.clearance_mm,
-                min_thickness_mm: pz.min_thickness_mm,
+                net: power_zone.net.clone(),
+                layer: power_zone.layer,
+                priority: power_zone.priority.max(1),
+                clearance_mm: power_zone.clearance_mm,
+                min_thickness_mm: power_zone.min_thickness_mm,
                 polygon: poly,
                 filled_polygons: Vec::new(),
             });
         }
     }
 
-    // 3. Optional low-priority `In2.Cu` GND fill outside declared power zones and keepouts.
     if spec.stackup.in2_ground_fill {
         let in2_keepouts = keepouts_on(CopperLayer::Inner2Cu);
-        let in2_polys =
-            clip_zone_rect_against_keepouts(inner_rect, &in2_keepouts, ZONE_KEEPOUT_MARGIN_MM);
-        for (idx, poly) in in2_polys.into_iter().enumerate() {
-            let name = if idx == 0 {
-                "L3_GND_COMPLEMENT_FILL".to_owned()
-            } else {
-                format!("L3_GND_COMPLEMENT_FILL_{}", idx + 1)
-            };
-            zones.push(CopperZone {
-                name: Some(name),
-                net: spec.stackup.ground_net.clone(),
-                layer: CopperLayer::Inner2Cu,
-                priority: 0,
-                clearance_mm: 0.20,
-                min_thickness_mm: 0.15,
-                polygon: poly,
-                filled_polygons: Vec::new(),
-            });
-        }
+        push_ground_plane_zones(
+            &mut zones,
+            inner_rect,
+            &in2_keepouts,
+            &spec.stackup.ground_net,
+            CopperLayer::Inner2Cu,
+            "L3_GND_COMPLEMENT_FILL",
+        );
     }
 
     zones.sort_by(|a, b| {
@@ -614,7 +619,11 @@ fn resolve_net_params(spec: &LayoutSpec) -> BTreeMap<String, NetParams> {
 
     let mut params = BTreeMap::new();
     for net in &spec.nets {
-        let nc = classes.get(&net.net_class).copied();
+        let dp_class = diff_pair_nets
+            .get(&net.name)
+            .and_then(|dp| dp.net_class.as_deref())
+            .and_then(|name| classes.get(name).copied());
+        let nc = dp_class.or_else(|| classes.get(&net.net_class).copied());
         let stage = if diff_pair_nets.contains_key(&net.name) {
             RoutingStage::Stage2
         } else if let Some(override_stage) = net.stage {
@@ -673,7 +682,8 @@ fn resolve_net_params(spec: &LayoutSpec) -> BTreeMap<String, NetParams> {
     params
 }
 
-/// Replays unchanged Stage 1 and Stage 2 routes verbatim from `existing_lock` after verifying geometry and placements.
+/// Replays unchanged Stage 1 and Stage 2 routes verbatim from `existing_lock` after verifying pad signatures,
+/// net-class geometry, plane containment, diff-pair skew budgets, and current obstacle clearance.
 #[allow(clippy::too_many_arguments)]
 fn replay_unchanged_stage12_routes(
     spec: &LayoutSpec,
@@ -686,7 +696,6 @@ fn replay_unchanged_stage12_routes(
     routes: &mut BTreeMap<String, LockedNetRoute>,
     replayed_stage12_nets: &mut BTreeSet<String>,
 ) {
-    // Helper checking whether a single Stage 1/2 net's owning placements are unchanged and copper still clears obstacles.
     let can_replay_net = |net_name: &str,
                           locked_route: &LockedNetRoute,
                           cur_tracks: &[CommittedTrack],
@@ -703,60 +712,81 @@ fn replay_unchanged_stage12_routes(
         {
             return false;
         }
-        // Check every component touching this net still matches its locked placement.
-        let pads = board.pads_for_net(net_name);
-        for pad in &pads {
-            let cur = current_placements.get(&pad.refdes);
-            let old = existing_lock.placements.get(&pad.refdes);
+        // Verify exact pad anchor list (refdes, pad number, world center, connectable layers) matches.
+        let current_anchors = pad_anchors_for_net(board, net_name);
+        if locked_route.pad_anchors != current_anchors {
+            return false;
+        }
+        // Verify trace width & via dimensions match current net-class specification.
+        if (locked_route.width_mm - params.width_mm).abs() > 1e-6
+            || (locked_route.via_size_mm - params.via_size_mm).abs() > 1e-6
+            || (locked_route.via_drill_mm - params.via_drill_mm).abs() > 1e-6
+        {
+            return false;
+        }
+        for anchor in &current_anchors {
+            let cur = current_placements.get(&anchor.refdes);
+            let old = existing_lock.placements.get(&anchor.refdes);
             if cur.is_none() || cur != old {
                 return false;
             }
         }
-        // Verify every replayed segment and via clears current board/keepout/pad/frozen obstacles.
         let hard = HardObstacles {
             tracks: cur_tracks,
             vias: cur_vias,
         };
         for seg in &locked_route.segments {
-            if !board.segment_clears_hard_obstacles(
-                SegmentCheck {
-                    net: net_name,
-                    layer: seg.layer,
-                    start: seg.start,
-                    end: seg.end,
-                    width_mm: seg.width_mm,
-                    clearance_mm: params.clearance_mm,
-                },
-                hard,
-            ) {
+            if seg.net != net_name
+                || (seg.width_mm - params.width_mm).abs() > 1e-6
+                || !params.allowed_layers.contains(&seg.layer)
+                || !board.segment_clears_hard_obstacles(
+                    SegmentCheck {
+                        net: net_name,
+                        layer: seg.layer,
+                        start: seg.start,
+                        end: seg.end,
+                        width_mm: seg.width_mm,
+                        clearance_mm: params.clearance_mm,
+                    },
+                    hard,
+                )
+            {
                 return false;
             }
         }
+        let is_plane_backed =
+            locked_route.stage == RoutingStage::Stage1 && board.net_zones_connected(net_name);
+        let zone_margin = params.via_size_mm * 0.5 + STAGE1_ZONE_VIA_MARGIN_EXTRA_MM;
         for via in &locked_route.vias {
-            if !board.via_clears_hard_obstacles(
-                ViaCheck {
-                    net: net_name,
-                    at: via.at,
-                    size_mm: via.size_mm,
-                    drill_mm: via.drill_mm,
-                    clearance_mm: params.clearance_mm,
-                },
-                hard,
-            ) {
+            if via.net != net_name
+                || (via.size_mm - params.via_size_mm).abs() > 1e-6
+                || (via.drill_mm - params.via_drill_mm).abs() > 1e-6
+                || !board.via_clears_hard_obstacles(
+                    ViaCheck {
+                        net: net_name,
+                        at: via.at,
+                        size_mm: via.size_mm,
+                        drill_mm: via.drill_mm,
+                        clearance_mm: params.clearance_mm,
+                    },
+                    hard,
+                )
+            {
+                return false;
+            }
+            if is_plane_backed && !board.point_inside_net_zone(net_name, via.at, zone_margin) {
                 return false;
             }
         }
         true
     };
 
-    // Group diff-pair partners with their spec so both legs replay together with exact intra-pair gap checks.
     let mut pair_partner: BTreeMap<&str, (&str, &DiffPairSpec)> = BTreeMap::new();
     for dp in &spec.diff_pairs {
         pair_partner.insert(dp.pos_net.as_str(), (dp.neg_net.as_str(), dp));
         pair_partner.insert(dp.neg_net.as_str(), (dp.pos_net.as_str(), dp));
     }
 
-    // Replay Stage 1 first, then Stage 2, preserving strict stage hierarchy.
     for target_stage in [RoutingStage::Stage1, RoutingStage::Stage2] {
         for (net_name, locked_route) in &existing_lock.routes {
             if locked_route.stage != target_stage || routes.contains_key(net_name) {
@@ -766,22 +796,33 @@ fn replay_unchanged_stage12_routes(
                 let Some(partner_route) = existing_lock.routes.get(partner) else {
                     continue;
                 };
-                if !can_replay_net(net_name, locked_route, frozen_tracks, frozen_vias)
+                if !locked_route.vias.is_empty()
+                    || !partner_route.vias.is_empty()
+                    || !can_replay_net(net_name, locked_route, frozen_tracks, frozen_vias)
                     || !can_replay_net(partner, partner_route, frozen_tracks, frozen_vias)
                 {
                     continue;
                 }
-                let min_pair_center_sep = dp_spec.width_mm + dp_spec.gap_mm - 0.005;
+                let skew = (total_segments_length(&locked_route.segments)
+                    - total_segments_length(&partner_route.segments))
+                .abs();
+                if skew > dp_spec.max_skew_mm + 1e-6 {
+                    continue;
+                }
+                let min_pair_center_sep = dp_spec.width_mm + dp_spec.gap_mm - DIFF_PAIR_GAP_TOL_MM;
                 let pair_clear = locked_route.segments.iter().all(|sa| {
-                    partner_route.segments.iter().all(|sb| {
-                        sa.layer != sb.layer
-                            || segment_to_segment_distance_mm(sa.start, sa.end, sb.start, sb.end)
-                                >= min_pair_center_sep
-                    })
+                    sa.layer == dp_spec.layer
+                        && partner_route.segments.iter().all(|sb| {
+                            sb.layer == dp_spec.layer
+                                && segment_to_segment_distance_mm(
+                                    sa.start, sa.end, sb.start, sb.end,
+                                ) >= min_pair_center_sep
+                        })
                 });
                 if pair_clear {
                     let p1 = &net_params[net_name];
                     commit_frozen_route(
+                        board,
                         p1,
                         locked_route.segments.clone(),
                         locked_route.vias.clone(),
@@ -791,6 +832,7 @@ fn replay_unchanged_stage12_routes(
                     );
                     let p2 = &net_params[partner];
                     commit_frozen_route(
+                        board,
                         p2,
                         partner_route.segments.clone(),
                         partner_route.vias.clone(),
@@ -804,6 +846,7 @@ fn replay_unchanged_stage12_routes(
             } else if can_replay_net(net_name, locked_route, frozen_tracks, frozen_vias) {
                 let params = &net_params[net_name];
                 commit_frozen_route(
+                    board,
                     params,
                     locked_route.segments.clone(),
                     locked_route.vias.clone(),
@@ -817,8 +860,9 @@ fn replay_unchanged_stage12_routes(
     }
 }
 
-/// Commits a Stage 1 or Stage 2 net into the immutable frozen copper vectors and lockfile routes map.
+/// Commits a Stage 1 or Stage 2 net into immutable frozen copper and the lockfile routes map.
 fn commit_frozen_route(
+    board: &BoardModel,
     params: &NetParams,
     segments: Vec<TrackSegment>,
     vias: Vec<ViaDef>,
@@ -840,11 +884,115 @@ fn commit_frozen_route(
         params.name.clone(),
         LockedNetRoute {
             stage: params.stage,
+            width_mm: params.width_mm,
+            via_size_mm: params.via_size_mm,
+            via_drill_mm: params.via_drill_mm,
+            pad_anchors: pad_anchors_for_net(board, &params.name),
             segments,
             vias,
             length_mm,
         },
     );
+}
+
+/// Applies safe 45-degree trombone length tuning on 2-pin single-layer non-diff-pair Stage 2 bus members.
+#[allow(clippy::too_many_arguments)]
+fn tune_stage2_buses(
+    spec: &LayoutSpec,
+    board: &BoardModel,
+    net_params: &BTreeMap<String, NetParams>,
+    diff_pair_nets: &BTreeSet<String>,
+    replayed_stage12_nets: &BTreeSet<String>,
+    frozen_tracks: &mut Vec<CommittedTrack>,
+    frozen_vias: &[CommittedVia],
+    routes: &mut BTreeMap<String, LockedNetRoute>,
+    bus_skews_mm: &mut BTreeMap<String, f64>,
+) {
+    for bus in &spec.buses {
+        let mut member_lengths: Vec<(String, f64)> = Vec::new();
+        for net_name in &bus.nets {
+            if let Some(route) = routes.get(net_name) {
+                member_lengths.push((net_name.clone(), route.length_mm));
+            }
+        }
+        if member_lengths.len() < 2 {
+            continue;
+        }
+        let max_len = member_lengths
+            .iter()
+            .map(|(_, l)| *l)
+            .fold(0.0_f64, f64::max);
+        if let Some(max_skew) = bus.max_skew_mm {
+            for (net_name, len) in &mut member_lengths {
+                let current_delta = max_len - *len;
+                let eligible = current_delta > max_skew
+                    && !replayed_stage12_nets.contains(net_name)
+                    && !diff_pair_nets.contains(net_name)
+                    && board.pads_for_net(net_name).len() == 2;
+                if !eligible {
+                    continue;
+                }
+                let Some(route) = routes.get_mut(net_name) else {
+                    continue;
+                };
+                if !route.vias.is_empty() || route.segments.is_empty() {
+                    continue;
+                }
+                let layer = route.segments[0].layer;
+                let width = route.segments[0].width_mm;
+                let contiguous = route.segments.iter().all(|s| s.layer == layer)
+                    && route
+                        .segments
+                        .windows(2)
+                        .all(|w| w[0].end.approx_eq(w[1].start, COINCIDENT_EPS_MM));
+                if !contiguous {
+                    continue;
+                }
+                let params = &net_params[net_name];
+                let other_frozen: Vec<CommittedTrack> = frozen_tracks
+                    .iter()
+                    .filter(|t| t.segment.net != *net_name)
+                    .cloned()
+                    .collect();
+                let poly = segments_to_polyline(&route.segments);
+                let tuned = lengthen_polyline_with_45deg_trombone(
+                    board,
+                    net_name,
+                    layer,
+                    width,
+                    params.clearance_mm,
+                    &poly,
+                    current_delta,
+                    max_skew,
+                    None,
+                    HardObstacles {
+                        tracks: &other_frozen,
+                        vias: frozen_vias,
+                    },
+                );
+                let new_segs = polyline_to_segments(&tuned, width, layer, net_name);
+                let new_len = round_metric_6(polyline_length_mm(&tuned));
+                if (max_len - new_len).abs() < current_delta {
+                    frozen_tracks.retain(|t| t.segment.net != *net_name);
+                    for seg in &new_segs {
+                        frozen_tracks.push(CommittedTrack::new(seg.clone(), params.clearance_mm));
+                    }
+                    route.segments = new_segs;
+                    route.length_mm = new_len;
+                    *len = new_len;
+                }
+            }
+        }
+        let min_l = member_lengths
+            .iter()
+            .map(|(_, l)| *l)
+            .fold(f64::INFINITY, f64::min);
+        let max_l = member_lengths
+            .iter()
+            .map(|(_, l)| *l)
+            .fold(0.0_f64, f64::max);
+        bus_skews_mm.insert(bus.name.clone(), (max_l - min_l).max(0.0));
+    }
 }
 
 /// Routes a Stage 1 net (plane return/power vias for zone-backed SMD pads, or direct decoupling tracks).
@@ -859,10 +1007,7 @@ fn route_stage1_net(
         return Ok((Vec::new(), Vec::new()));
     }
 
-    let has_plane_zone = board.zones.iter().any(|z| z.net == params.name);
-    let zones_connected = has_plane_zone && board.net_zones_connected(&params.name);
-
-    if !zones_connected {
+    if !board.net_zones_connected(&params.name) {
         return route_multipin_net(board, params, frozen_tracks, frozen_vias, None);
     }
 
@@ -873,21 +1018,25 @@ fn route_stage1_net(
     let mut uncovered_pad_indices: Vec<usize> = Vec::new();
     let mut covered_anchors: Vec<(PointMm, Vec<CopperLayer>)> = Vec::new();
 
-    let zone_margin = params.via_size_mm * 0.5 + 0.15;
+    let zone_margin = params.via_size_mm * 0.5 + STAGE1_ZONE_VIA_MARGIN_EXTRA_MM;
 
     for (idx, pad) in pads.iter().enumerate() {
-        // Plated through-hole pad strictly inside a zone of this net connects directly to the plane.
         if pad.kind == PadKind::ThruHole
-            && board.point_inside_net_zone(&params.name, pad.center, 0.25)
+            && board.point_inside_net_zone(&params.name, pad.center, STAGE1_THT_ZONE_MARGIN_MM)
         {
             covered_anchors.push((pad.center, pad.connectable_layers()));
             continue;
         }
 
-        // For an SMD pad, search nearby concentric grid points for a clean return/power via inside the zone.
-        if let Some((stub_segs, via)) =
-            find_stage1_plane_via_stub(board, pad, params, zone_margin, &local_tracks, &local_vias)
-        {
+        if let Some((stub_segs, via)) = find_stage1_plane_via_stub(
+            board,
+            pad,
+            params,
+            zone_margin,
+            &local_tracks,
+            &local_vias,
+            &out_segments,
+        ) {
             for seg in &stub_segs {
                 local_tracks.push(CommittedTrack::new(seg.clone(), params.clearance_mm));
             }
@@ -903,7 +1052,6 @@ fn route_stage1_net(
         }
     }
 
-    // Route any pad that could not drop a local plane via directly to the nearest plane anchor or pad.
     for pad_idx in uncovered_pad_indices {
         let pad = pads[pad_idx];
         let target = covered_anchors
@@ -931,7 +1079,7 @@ fn route_stage1_net(
             goal_layers: &goal_layers,
             goal_forced_dir: None,
             start_incident_neighbors: BTreeMap::new(),
-            goal_incident_neighbors: BTreeMap::new(),
+            goal_incident_neighbors: collect_incident_neighbors(goal_pt, &out_segments),
             same_net_tracks: &out_segments,
         };
         let path =
@@ -970,39 +1118,43 @@ fn find_stage1_plane_via_stub(
     zone_margin_mm: f64,
     hard_tracks: &[CommittedTrack],
     hard_vias: &[CommittedVia],
+    same_net_segments: &[TrackSegment],
 ) -> Option<(Vec<TrackSegment>, ViaDef)> {
-    let layer = pad.comp_layer;
+    let stub_layers: Vec<CopperLayer> = pad
+        .connectable_layers()
+        .into_iter()
+        .filter(|l| params.allowed_layers.contains(l))
+        .collect();
+    let layer = *stub_layers.first()?;
+
     let (cx, cy) = board.world_to_nearest_grid(pad.center);
     let max_steps = (STAGE1_VIA_SEARCH_MAX_MM / board.grid_pitch_mm).ceil() as i32;
 
     let mut candidates: Vec<(u64, usize, usize, PointMm)> = Vec::new();
     for dy in -max_steps..=max_steps {
         for dx in -max_steps..=max_steps {
-            let gx_i = cx as isize + dx as isize;
-            let gy_i = cy as isize + dy as isize;
-            if gx_i < 0 || gy_i < 0 || gx_i >= board.cols as isize || gy_i >= board.rows as isize {
+            let Some((gx, gy)) = board.offset_grid_cell(cx, cy, dx, dy) else {
                 continue;
-            }
-            let gx = gx_i as usize;
-            let gy = gy_i as usize;
+            };
             let pt = board.grid_to_world(gx, gy);
             let dist = pad.center.distance_to(pt);
-            if dist < 0.60 || dist > STAGE1_VIA_SEARCH_MAX_MM {
+            if !(STAGE1_VIA_MIN_OFFSET_MM..=STAGE1_VIA_SEARCH_MAX_MM).contains(&dist) {
                 continue;
             }
-            candidates.push(((dist * 10_000.0).round() as u64, gx, gy, pt));
+            candidates.push(((dist * COORD_ROUND_SCALE).round() as u64, gx, gy, pt));
         }
     }
     candidates.sort_by_key(|&(d, gx, gy, _)| (d, gx, gy));
+
+    let hard = HardObstacles {
+        tracks: hard_tracks,
+        vias: hard_vias,
+    };
 
     for (_, _, _, via_pt) in candidates {
         if !board.point_inside_net_zone(&params.name, via_pt, zone_margin_mm) {
             continue;
         }
-        let hard = HardObstacles {
-            tracks: hard_tracks,
-            vias: hard_vias,
-        };
         if !board.via_clears_hard_obstacles(
             ViaCheck {
                 net: &params.name,
@@ -1015,6 +1167,7 @@ fn find_stage1_plane_via_stub(
         ) {
             continue;
         }
+        let allowed_endpoints = [pad.center, via_pt];
         for leg in octilinear_doglegs(pad.center, via_pt) {
             if leg.len() < 2 {
                 continue;
@@ -1030,6 +1183,12 @@ fn find_stage1_plane_via_stub(
                         clearance_mm: params.clearance_mm,
                     },
                     hard,
+                ) && clears_same_net_segments(
+                    w[0],
+                    w[1],
+                    layer,
+                    same_net_segments,
+                    &allowed_endpoints,
                 )
             });
             if clear {
@@ -1063,7 +1222,6 @@ fn route_multipin_net(
         return Ok((Vec::new(), Vec::new()));
     }
 
-    // Order pins deterministically as a greedy nearest-neighbor chain (minimizes trace length & avoids T-junctions).
     let mut remaining: Vec<usize> = (1..pads.len()).collect();
     let mut order = vec![0_usize];
     while !remaining.is_empty() {
@@ -1169,7 +1327,14 @@ fn run_stage3_pathfinder(
     }
     let layers: Vec<CopperLayer> = layer_set.into_iter().collect();
     let num_cells = board.num_cells();
-    let total_grid = layers.len() * num_cells;
+    let total_grid =
+        layers
+            .len()
+            .checked_mul(num_cells)
+            .ok_or_else(|| RouteError::SchemaValidation {
+                field: "board.grid_pitch_mm".to_owned(),
+                reason: "PathFinder congestion grid allocation overflowed usize".to_owned(),
+            })?;
 
     let mut present_count = vec![0_u16; total_grid];
     let mut history_cost = vec![0.0_f64; total_grid];
@@ -1209,8 +1374,6 @@ fn run_stage3_pathfinder(
                 num_cells,
             };
 
-            // On rip-up iterations >= 2, also try a clean hard-obstacle pass against non-conflicting Stage 3 copper first,
-            // falling back to soft PathFinder congestion if full negotiation is still needed.
             let (segments, vias) = if iter >= 2 {
                 let mut combined_tracks = frozen_tracks.to_vec();
                 let mut combined_vias = frozen_vias.to_vec();
@@ -1257,7 +1420,6 @@ fn run_stage3_pathfinder(
             );
         }
 
-        // Exact geometric conflict check across all Stage 3 net pairs.
         let (next_conflicts, conflict_cells) =
             detect_stage3_conflicts(board, &layers, &current, &params_by_name);
 
@@ -1265,7 +1427,6 @@ fn run_stage3_pathfinder(
             return Ok((current, iter));
         }
 
-        // Accumulate PathFinder history cost on every conflicting cell.
         let hist_inc = PATHFINDER_HISTORY_STEP_PITCHES * board.grid_pitch_mm;
         for (lidx, cell) in conflict_cells {
             let flat = lidx * num_cells + cell;
@@ -1279,7 +1440,8 @@ fn run_stage3_pathfinder(
     let first_failed = conflicting_nets
         .into_iter()
         .next()
-        .unwrap_or_else(|| "<stage3>".to_owned());
+        .or_else(|| stage3_nets.first().map(|p| p.name.clone()))
+        .unwrap_or_default();
     Err(RouteError::Unroutable {
         net: first_failed,
         stage: RoutingStage::Stage3,
@@ -1287,6 +1449,47 @@ fn run_stage3_pathfinder(
             "Stage 3 PathFinder failed to resolve congestion within {max_iterations} iterations"
         ),
     })
+}
+
+/// Marks the grid cell containing `via_at` across all Stage 3 routing layers (`RULE-027`).
+fn mark_via_cells(
+    board: &BoardModel,
+    layers: &[CopperLayer],
+    via_at: PointMm,
+    out: &mut BTreeSet<(usize, usize)>,
+) {
+    let (gx, gy) = board.world_to_nearest_grid(via_at);
+    let cell = board.cell_index(gx, gy);
+    for (lidx, _) in layers.iter().enumerate() {
+        out.insert((lidx, cell));
+    }
+}
+
+/// Checks via-to-segment clearance between `vias` and `segments`, recording contested cells (`RULE-027`).
+fn check_vias_vs_segments(
+    board: &BoardModel,
+    layers: &[CopperLayer],
+    vias: &[ViaDef],
+    segments: &[TrackSegment],
+    clearance_mm: f64,
+    conflict_cells: &mut BTreeSet<(usize, usize)>,
+) -> bool {
+    let mut hit = false;
+    for via in vias {
+        for seg in segments {
+            let req = via_to_segment_required_distance_mm(
+                via.size_mm,
+                via.drill_mm,
+                seg.width_mm,
+                clearance_mm,
+            );
+            if point_to_segment_distance_mm(via.at, seg.start, seg.end) < req {
+                hit = true;
+                mark_via_cells(board, layers, via.at, conflict_cells);
+            }
+        }
+    }
+    hit
 }
 
 /// Detects all exact geometric clearance conflicts among Stage 3 nets and collects contested cells.
@@ -1312,7 +1515,6 @@ fn detect_stage3_conflicts(
 
             let mut pair_hit = false;
 
-            // Segment-to-segment exact clearance check.
             for ta in &sa.segments {
                 for tb in &sb.segments {
                     if ta.layer != tb.layer {
@@ -1329,61 +1531,40 @@ fn detect_stage3_conflicts(
                 }
             }
 
-            // Via-to-segment and segment-to-via exact clearance checks.
-            for via in &sa.vias {
-                for tb in &sb.segments {
-                    let pad_req =
-                        via.size_mm * 0.5 + tb.width_mm * 0.5 + clr + CLEARANCE_SAFETY_EPS_MM;
-                    let hole_req = via.drill_mm * 0.5
-                        + tb.width_mm * 0.5
-                        + clr.max(KICAD_MIN_HOLE_CLEARANCE_MM)
-                        + CLEARANCE_SAFETY_EPS_MM;
-                    if point_to_segment_distance_mm(via.at, tb.start, tb.end)
-                        < pad_req.max(hole_req)
-                    {
-                        pair_hit = true;
-                        let (gx, gy) = board.world_to_nearest_grid(via.at);
-                        for (lidx, _) in layers.iter().enumerate() {
-                            conflict_cells.insert((lidx, board.cell_index(gx, gy)));
-                        }
-                    }
-                }
+            if check_vias_vs_segments(
+                board,
+                layers,
+                &sa.vias,
+                &sb.segments,
+                clr,
+                &mut conflict_cells,
+            ) {
+                pair_hit = true;
             }
-            for via in &sb.vias {
-                for ta in &sa.segments {
-                    let pad_req =
-                        via.size_mm * 0.5 + ta.width_mm * 0.5 + clr + CLEARANCE_SAFETY_EPS_MM;
-                    let hole_req = via.drill_mm * 0.5
-                        + ta.width_mm * 0.5
-                        + clr.max(KICAD_MIN_HOLE_CLEARANCE_MM)
-                        + CLEARANCE_SAFETY_EPS_MM;
-                    if point_to_segment_distance_mm(via.at, ta.start, ta.end)
-                        < pad_req.max(hole_req)
-                    {
-                        pair_hit = true;
-                        let (gx, gy) = board.world_to_nearest_grid(via.at);
-                        for (lidx, _) in layers.iter().enumerate() {
-                            conflict_cells.insert((lidx, board.cell_index(gx, gy)));
-                        }
-                    }
-                }
+            if check_vias_vs_segments(
+                board,
+                layers,
+                &sb.vias,
+                &sa.segments,
+                clr,
+                &mut conflict_cells,
+            ) {
+                pair_hit = true;
             }
 
-            // Via-to-via exact clearance check.
             for va in &sa.vias {
                 for vb in &sb.vias {
-                    let pad_req =
-                        va.size_mm * 0.5 + vb.size_mm * 0.5 + clr + CLEARANCE_SAFETY_EPS_MM;
-                    let hole_req = va.drill_mm * 0.5
-                        + vb.drill_mm * 0.5
-                        + KICAD_MIN_HOLE_TO_HOLE_MM
-                        + CLEARANCE_SAFETY_EPS_MM;
-                    if va.at.distance_to(vb.at) < pad_req.max(hole_req) {
+                    let req = via_to_via_required_distance_mm(
+                        va.size_mm,
+                        va.drill_mm,
+                        vb.size_mm,
+                        vb.drill_mm,
+                        false,
+                        clr,
+                    );
+                    if va.at.distance_to(vb.at) < req {
                         pair_hit = true;
-                        let (gx, gy) = board.world_to_nearest_grid(va.at);
-                        for (lidx, _) in layers.iter().enumerate() {
-                            conflict_cells.insert((lidx, board.cell_index(gx, gy)));
-                        }
+                        mark_via_cells(board, layers, va.at, &mut conflict_cells);
                     }
                 }
             }
@@ -1420,7 +1601,7 @@ fn mark_segment_midpoint_cells(
     }
 }
 
-/// Merges consecutive collinear segments and prunes any redundant vias on a routed net.
+/// Merges consecutive collinear segments, deduplicates coincident vias, and prunes redundant vias.
 fn post_route_cleanup(
     board: &BoardModel,
     net_name: &str,
@@ -1429,9 +1610,14 @@ fn post_route_cleanup(
 ) -> (Vec<TrackSegment>, Vec<ViaDef>) {
     let has_zone = board.zones.iter().any(|z| z.net == net_name);
 
-    // Prune vias that are not plane-backed and do not bridge tracks on >= 2 distinct layers.
-    let mut kept_vias = Vec::with_capacity(vias.len());
+    let mut kept_vias: Vec<ViaDef> = Vec::with_capacity(vias.len());
     for via in vias {
+        if kept_vias
+            .iter()
+            .any(|existing| existing.at.approx_eq(via.at, COINCIDENT_EPS_MM))
+        {
+            continue;
+        }
         if has_zone {
             kept_vias.push(via);
             continue;
@@ -1449,7 +1635,6 @@ fn post_route_cleanup(
         }
     }
 
-    // Preserve pad centers and kept via coordinates as non-mergeable anchor vertices.
     let mut anchors: Vec<PointMm> = board
         .pads_for_net(net_name)
         .into_iter()
@@ -1496,8 +1681,7 @@ fn merge_collinear_segments(
                 {
                     continue;
                 }
-                // Only merge if vertex has degree 2 on this layer and angle is 180 deg.
-                let deg = segments
+                let degree = segments
                     .iter()
                     .filter(|s| {
                         s.layer == a.layer
@@ -1505,9 +1689,9 @@ fn merge_collinear_segments(
                                 || s.end.approx_eq(vertex, COINCIDENT_EPS_MM))
                     })
                     .count();
-                if deg == 2
+                if degree == 2
                     && interior_angle_deg(vertex, end1, end2)
-                        .is_some_and(|ang| (180.0 - ang).abs() <= 0.05)
+                        .is_some_and(|ang| (180.0 - ang).abs() <= COLLINEAR_MERGE_TOL_DEG)
                 {
                     let merged = TrackSegment {
                         start: round_point_mm(end1),
@@ -1525,13 +1709,6 @@ fn merge_collinear_segments(
         }
     }
     segments
-}
-
-/// Rounds a metric scalar to 6 decimal places so JSON serialization round-trips bit-identically.
-#[must_use]
-fn round_metric_6(value: f64) -> f64 {
-    let rounded = (value * 1_000_000.0).round() / 1_000_000.0;
-    if rounded == 0.0 { 0.0 } else { rounded }
 }
 
 /// Computes total Euclidean trace length in millimeters across `segments`, rounded to 6 decimal places.

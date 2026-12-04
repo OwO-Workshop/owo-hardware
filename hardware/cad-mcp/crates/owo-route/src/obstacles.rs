@@ -6,12 +6,13 @@ use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use owo_cad_core::ir::{CopperLayer, CopperZone, PadKind, TrackSegment, ViaDef};
 use owo_cad_core::units::{
     PointMm, RectMm, interior_angle_deg, point_in_polygon, point_to_segment_distance_mm,
-    polygons_overlap, segment_intersects_polygon,
+    polygons_overlap,
 };
 
 use crate::geom::{
-    COINCIDENT_EPS_MM, pad_occupies_copper_layer, point_to_polygon_boundary_distance_mm,
-    point_to_polygon_distance_mm, polygon_bounds, rects_strictly_overlap, round_point_mm,
+    COINCIDENT_EPS_MM, MIN_VALID_BEND_ANGLE_DEG, expand_rect, pad_occupies_copper_layer,
+    point_to_polygon_boundary_distance_mm, point_to_polygon_distance_mm, polygon_bounds,
+    polyline_length_mm, rects_strictly_overlap, round_point_mm,
     segment_to_polygon_boundary_distance_mm, segment_to_polygon_distance_mm,
     segment_to_segment_distance_mm, simplify_collinear_polyline,
 };
@@ -27,25 +28,33 @@ pub const KICAD_MIN_HOLE_TO_HOLE_MM: f64 = 0.25;
 const MIN_DOGLEG_SEG_MM: f64 = 0.04;
 /// Grid search radius (in grid cells) around an off-grid pad center for entry/exit doglegs.
 const PAD_ENTRY_GRID_RADIUS: i32 = 6;
+/// Reduced grid search radius (in grid cells) when a forced heading constrains the anchor.
+const FORCED_DIR_GRID_RADIUS: i32 = 2;
 /// Fixed-point cost scale (10,000 units = 1 mm) for exact deterministic `BinaryHeap` ordering.
 const COST_SCALE: f64 = 10_000.0;
 /// Turn penalty in grid pitches for a 45-degree bend (encourages straight runs per `AGENTS.md` Rule 2).
 const TURN_45_PENALTY_PITCHES: f64 = 0.35;
 /// Layer-change via penalty in grid pitches (avoids unnecessary vias per `AGENTS.md` Rule 2).
 const VIA_PENALTY_PITCHES: f64 = 8.0;
+/// Minimum cosine alignment for matching a segment vector to one of the 8 octilinear headings.
+const OCTILINEAR_UNIT_COS_MIN: f64 = 0.9995;
+/// Minimum standoff in millimeters from a same-net SMD pad edge when dropping a via (avoids via-in-pad).
+const SAME_NET_SMD_VIA_STANDOFF_MM: f64 = 0.10;
+/// Minimum clearance in millimeters between non-adjacent same-net segments to prevent accidental T-junctions.
+const SAME_NET_SEPARATION_TOL_MM: f64 = 0.05;
 /// Maximum A* node expansions per single pin-to-pin search to guarantee bounded runtime.
 const MAX_ASTAR_EXPANSIONS: usize = 250_000;
 
 /// Eight canonical octilinear grid step vectors `(dx, dy)` in KiCad Y-down coordinates.
 pub const DIR8_DELTA: [(i32, i32); 8] = [
-    (1, 0),   // 0: E
-    (1, 1),   // 1: SE
-    (0, 1),   // 2: S
-    (-1, 1),  // 3: SW
-    (-1, 0),  // 4: W
-    (-1, -1), // 5: NW
-    (0, -1),  // 6: N
-    (1, -1),  // 7: NE
+    (1, 0),
+    (1, 1),
+    (0, 1),
+    (-1, 1),
+    (-1, 0),
+    (-1, -1),
+    (0, -1),
+    (1, -1),
 ];
 
 /// Unit direction vectors corresponding to [`DIR8_DELTA`].
@@ -101,7 +110,7 @@ pub fn octilinear_dir(a: PointMm, b: PointMm) -> Option<u8> {
     let ux = dx / len;
     let uy = dy / len;
     for (idx, &(tx, ty)) in DIR8_UNIT.iter().enumerate() {
-        if (ux * tx + uy * ty) >= 0.9995 {
+        if (ux * tx + uy * ty) >= OCTILINEAR_UNIT_COS_MIN {
             return Some(idx as u8);
         }
     }
@@ -121,7 +130,6 @@ pub fn octilinear_doglegs(from: PointMm, to: PointMm) -> Vec<Vec<PointMm>> {
     if ax <= COINCIDENT_EPS_MM && ay <= COINCIDENT_EPS_MM {
         return vec![vec![from]];
     }
-    // Single straight octilinear segment (horizontal, vertical, or exact 45-degree diagonal).
     if ax <= COINCIDENT_EPS_MM || ay <= COINCIDENT_EPS_MM || (ax - ay).abs() <= COINCIDENT_EPS_MM {
         if ax.hypot(ay) >= MIN_DOGLEG_SEG_MM {
             return vec![vec![from, to]];
@@ -138,9 +146,7 @@ pub fn octilinear_doglegs(from: PointMm, to: PointMm) -> Vec<Vec<PointMm>> {
     let sx = dx.signum();
     let sy = dy.signum();
 
-    // Option 1: 45-degree diagonal first, then cardinal straight -> exact 135 deg bend.
     let mid_diag_first = round_point_mm(PointMm::new(from.x + sx * diag, from.y + sy * diag));
-    // Option 2: cardinal straight first, then 45-degree diagonal -> exact 135 deg bend.
     let mid_cardinal_first = if ax > ay {
         round_point_mm(PointMm::new(from.x + sx * straight, from.y))
     } else {
@@ -185,22 +191,26 @@ impl WorldPad {
         pad_occupies_copper_layer(self.kind, &self.layers, self.comp_layer, layer)
     }
 
-    /// Returns the copper layer(s) on which a trace may legally connect to this pad.
+    /// Returns the non-`In1.Cu` copper layers on which a trace may legally connect to this pad.
     #[must_use]
     pub fn connectable_layers(&self) -> Vec<CopperLayer> {
-        match self.kind {
-            PadKind::ThruHole => vec![CopperLayer::FrontCu, CopperLayer::BackCu],
-            PadKind::Smd => vec![self.comp_layer],
-            PadKind::NpThruHole => Vec::new(),
+        if self.kind == PadKind::NpThruHole {
+            return Vec::new();
         }
+        [
+            CopperLayer::FrontCu,
+            CopperLayer::Inner2Cu,
+            CopperLayer::BackCu,
+        ]
+        .into_iter()
+        .filter(|&layer| self.occupies_layer(layer))
+        .collect()
     }
 }
 
 /// Resolved rule-area keepout zone cached with bounding box for fast rejection.
 #[derive(Debug, Clone)]
 pub struct ResolvedKeepout {
-    /// Keepout identifier.
-    pub name: String,
     /// Copper layers restricted by this keepout.
     pub layers: BTreeSet<CopperLayer>,
     /// Keepout boundary polygon vertices.
@@ -211,8 +221,6 @@ pub struct ResolvedKeepout {
     pub disallow_tracks: bool,
     /// Whether vias are forbidden inside this keepout.
     pub disallow_vias: bool,
-    /// Whether copper pours are forbidden inside this keepout.
-    pub disallow_copperpour: bool,
 }
 
 /// Committed copper track segment with clearance metadata and cached bounding box.
@@ -318,7 +326,7 @@ pub struct BoardModel {
     pub cols: usize,
     /// Grid row count along `+Y`.
     pub rows: usize,
-    /// All placed world pads across all components.
+    /// All placed world pads across all components in deterministic `(refdes, pad_number)` order.
     pub pads: Vec<WorldPad>,
     /// All resolved keepout zones.
     pub keepouts: Vec<ResolvedKeepout>,
@@ -334,14 +342,18 @@ impl BoardModel {
         let board_bounds = polygon_bounds(&board_outline)
             .unwrap_or_else(|| RectMm::new(0.0, 0.0, spec.board.width_mm, spec.board.height_mm));
         let pitch = spec.board.grid_pitch_mm;
-        let cols = (((board_bounds.x_max - board_bounds.x_min) / pitch).floor() as usize) + 1;
-        let rows = (((board_bounds.y_max - board_bounds.y_min) / pitch).floor() as usize) + 1;
+        let cols = (((board_bounds.x_max - board_bounds.x_min) / pitch).floor() as usize)
+            .saturating_add(1);
+        let rows = (((board_bounds.y_max - board_bounds.y_min) / pitch).floor() as usize)
+            .saturating_add(1);
 
         let mut pads = Vec::new();
         let mut sorted_comps: Vec<_> = spec.components.iter().collect();
         sorted_comps.sort_by(|a, b| a.refdes.cmp(&b.refdes));
         for comp in sorted_comps {
-            for pad in &comp.pads {
+            let mut sorted_pads: Vec<_> = comp.pads.iter().collect();
+            sorted_pads.sort_by(|a, b| a.number.cmp(&b.number));
+            for pad in sorted_pads {
                 let center = round_point_mm(comp.world_pad_center(pad));
                 let polygon = comp.world_pad_polygon(pad);
                 let bbox = polygon_bounds(&polygon)
@@ -367,13 +379,11 @@ impl BoardModel {
                 let bbox =
                     polygon_bounds(&polygon).unwrap_or_else(|| RectMm::new(0.0, 0.0, 0.0, 0.0));
                 keepouts.push(ResolvedKeepout {
-                    name: ko.name.clone(),
                     layers: ko.effective_layers(),
                     polygon,
                     bbox,
                     disallow_tracks: ko.disallow_tracks,
                     disallow_vias: ko.disallow_vias,
-                    disallow_copperpour: ko.disallow_copperpour,
                 });
             }
         }
@@ -398,6 +408,24 @@ impl BoardModel {
             self.board_bounds.x_min + (gx as f64) * self.grid_pitch_mm,
             self.board_bounds.y_min + (gy as f64) * self.grid_pitch_mm,
         ))
+    }
+
+    /// Returns the offset grid cell `(gx + dx, gy + dy)` if it lies within board grid bounds (`RULE-027`).
+    #[must_use]
+    pub fn offset_grid_cell(
+        &self,
+        gx: usize,
+        gy: usize,
+        dx: i32,
+        dy: i32,
+    ) -> Option<(usize, usize)> {
+        let nx = gx.checked_add_signed(dx as isize)?;
+        let ny = gy.checked_add_signed(dy as isize)?;
+        if nx < self.cols && ny < self.rows {
+            Some((nx, ny))
+        } else {
+            None
+        }
     }
 
     /// Converts a world coordinate to the nearest clamped grid cell `(gx, gy)`.
@@ -431,7 +459,7 @@ impl BoardModel {
             .collect()
     }
 
-    /// Verifies whether a candidate track segment clears all static obstacles and `hard` copper.
+    /// Verifies whether a candidate track segment clears all static obstacles, inner power zones, and `hard` copper.
     #[must_use]
     pub fn segment_clears_hard_obstacles(
         &self,
@@ -444,8 +472,6 @@ impl BoardModel {
         let b = seg.end;
         let width_mm = seg.width_mm;
         let clearance_mm = seg.clearance_mm;
-        let hard_tracks = hard.tracks;
-        let hard_vias = hard.vias;
         if layer == CopperLayer::Inner1Cu {
             return false;
         }
@@ -460,31 +486,41 @@ impl BoardModel {
 
         let seg_bbox = RectMm::new(a.x, a.y, b.x, b.y);
 
-        // Keepout check.
         let ko_req = half_w + CLEARANCE_SAFETY_EPS_MM;
-        for ko in &self.keepouts {
-            if !ko.disallow_tracks || !ko.layers.contains(&layer) {
+        for keepout in &self.keepouts {
+            if !keepout.disallow_tracks || !keepout.layers.contains(&layer) {
                 continue;
             }
-            let expanded = expand_aabb(seg_bbox, ko_req);
-            if rects_strictly_overlap(expanded, ko.bbox)
-                && segment_to_polygon_distance_mm(a, b, &ko.polygon) < ko_req
+            if rects_strictly_overlap(expand_rect(seg_bbox, ko_req), keepout.bbox)
+                && segment_to_polygon_distance_mm(a, b, &keepout.polygon) < ko_req
             {
                 return false;
             }
         }
 
-        // Pad & drill clearance check (other-net pads and NPTH holes).
+        // Reject routing non-zone signals through other-net copper pours on Inner2Cu.
+        if layer == CopperLayer::Inner2Cu {
+            for zone in &self.zones {
+                if zone.layer != CopperLayer::Inner2Cu || zone.net == net {
+                    continue;
+                }
+                let zone_req =
+                    half_w + clearance_mm.max(zone.clearance_mm) + CLEARANCE_SAFETY_EPS_MM;
+                if segment_to_polygon_distance_mm(a, b, &zone.polygon) < zone_req {
+                    return false;
+                }
+            }
+        }
+
         let pad_req = half_w + clearance_mm + CLEARANCE_SAFETY_EPS_MM;
         for pad in &self.pads {
             let same_net = pad.net.as_deref() == Some(net);
-            if !same_net && pad.occupies_layer(layer) {
-                let expanded = expand_aabb(seg_bbox, pad_req);
-                if rects_strictly_overlap(expanded, pad.bbox)
-                    && segment_to_polygon_distance_mm(a, b, &pad.polygon) < pad_req
-                {
-                    return false;
-                }
+            if !same_net
+                && pad.occupies_layer(layer)
+                && rects_strictly_overlap(expand_rect(seg_bbox, pad_req), pad.bbox)
+                && segment_to_polygon_distance_mm(a, b, &pad.polygon) < pad_req
+            {
+                return false;
             }
             if !same_net && let Some(drill) = pad.drill_mm {
                 let hole_req = half_w
@@ -497,37 +533,33 @@ impl BoardModel {
             }
         }
 
-        // Hard committed tracks (frozen Stage 1/2 copper or other-net tracks).
-        for tr in hard_tracks {
-            if tr.segment.layer != layer || tr.segment.net == net {
+        for track in hard.tracks {
+            if track.segment.layer != layer || track.segment.net == net {
                 continue;
             }
             let req = half_w
-                + tr.segment.width_mm * 0.5
-                + clearance_mm.max(tr.clearance_mm)
+                + track.segment.width_mm * 0.5
+                + clearance_mm.max(track.clearance_mm)
                 + CLEARANCE_SAFETY_EPS_MM;
-            if rects_strictly_overlap(expand_aabb(seg_bbox, req), tr.bbox)
-                && segment_to_segment_distance_mm(a, b, tr.segment.start, tr.segment.end) < req
+            if rects_strictly_overlap(expand_rect(seg_bbox, req), track.bbox)
+                && segment_to_segment_distance_mm(a, b, track.segment.start, track.segment.end)
+                    < req
             {
                 return false;
             }
         }
 
-        // Hard committed vias (other-net via annular rings & drills).
-        for v in hard_vias {
-            if v.via.net == net {
+        for via in hard.vias {
+            if via.via.net == net {
                 continue;
             }
-            let via_pad_req = half_w
-                + v.via.size_mm * 0.5
-                + clearance_mm.max(v.clearance_mm)
-                + CLEARANCE_SAFETY_EPS_MM;
-            let via_hole_req = half_w
-                + v.via.drill_mm * 0.5
-                + clearance_mm.max(KICAD_MIN_HOLE_CLEARANCE_MM)
-                + CLEARANCE_SAFETY_EPS_MM;
-            let req = via_pad_req.max(via_hole_req);
-            if point_to_segment_distance_mm(v.via.at, a, b) < req {
+            let req = via_to_segment_required_distance_mm(
+                via.via.size_mm,
+                via.via.drill_mm,
+                width_mm,
+                clearance_mm.max(via.clearance_mm),
+            );
+            if point_to_segment_distance_mm(via.via.at, a, b) < req {
                 return false;
             }
         }
@@ -543,8 +575,6 @@ impl BoardModel {
         let size_mm = via.size_mm;
         let drill_mm = via.drill_mm;
         let clearance_mm = via.clearance_mm;
-        let hard_tracks = hard.tracks;
-        let hard_vias = hard.vias;
         let radius = size_mm * 0.5;
         let drill_r = drill_mm * 0.5;
         let edge_req = self.edge_clearance_mm + radius + CLEARANCE_SAFETY_EPS_MM;
@@ -555,11 +585,11 @@ impl BoardModel {
         }
 
         let ko_req = radius + CLEARANCE_SAFETY_EPS_MM;
-        for ko in &self.keepouts {
-            if !ko.disallow_vias || ko.layers.is_empty() {
+        for keepout in &self.keepouts {
+            if !keepout.disallow_vias || keepout.layers.is_empty() {
                 continue;
             }
-            if point_to_polygon_distance_mm(at, &ko.polygon) < ko_req {
+            if point_to_polygon_distance_mm(at, &keepout.polygon) < ko_req {
                 return false;
             }
         }
@@ -570,7 +600,7 @@ impl BoardModel {
             if !same_net && point_to_polygon_distance_mm(at, &pad.polygon) < pad_req {
                 return false;
             }
-            // Hole-to-hole spacing applies to ALL drills, including same-net THT holes!
+            // Hole-to-hole spacing applies to ALL drills, including same-net THT holes.
             if let Some(pad_drill) = pad.drill_mm {
                 let hole_req =
                     drill_r + pad_drill * 0.5 + KICAD_MIN_HOLE_TO_HOLE_MM + CLEARANCE_SAFETY_EPS_MM;
@@ -578,49 +608,41 @@ impl BoardModel {
                     return false;
                 }
             }
-            // Also avoid placing a via directly on top of a same-net SMD pad (via-in-pad needs filled/capped).
+            // Avoid placing a via directly on a same-net SMD pad (requires capped/filled via-in-pad).
             if same_net
                 && pad.kind == PadKind::Smd
-                && point_to_polygon_distance_mm(at, &pad.polygon) < radius + 0.10
+                && point_to_polygon_distance_mm(at, &pad.polygon)
+                    < radius + SAME_NET_SMD_VIA_STANDOFF_MM
             {
                 return false;
             }
         }
 
-        for tr in hard_tracks {
-            if tr.segment.net == net {
+        for track in hard.tracks {
+            if track.segment.net == net {
                 continue;
             }
-            let pad_tr_req = radius
-                + tr.segment.width_mm * 0.5
-                + clearance_mm.max(tr.clearance_mm)
-                + CLEARANCE_SAFETY_EPS_MM;
-            let hole_tr_req = drill_r
-                + tr.segment.width_mm * 0.5
-                + clearance_mm.max(KICAD_MIN_HOLE_CLEARANCE_MM)
-                + CLEARANCE_SAFETY_EPS_MM;
-            if point_to_segment_distance_mm(at, tr.segment.start, tr.segment.end)
-                < pad_tr_req.max(hole_tr_req)
-            {
+            let req = via_to_segment_required_distance_mm(
+                size_mm,
+                drill_mm,
+                track.segment.width_mm,
+                clearance_mm.max(track.clearance_mm),
+            );
+            if point_to_segment_distance_mm(at, track.segment.start, track.segment.end) < req {
                 return false;
             }
         }
 
-        for v in hard_vias {
-            let hole_req = drill_r
-                + v.via.drill_mm * 0.5
-                + KICAD_MIN_HOLE_TO_HOLE_MM
-                + CLEARANCE_SAFETY_EPS_MM;
-            let req = if v.via.net == net {
-                hole_req
-            } else {
-                let copper_req = radius
-                    + v.via.size_mm * 0.5
-                    + clearance_mm.max(v.clearance_mm)
-                    + CLEARANCE_SAFETY_EPS_MM;
-                copper_req.max(hole_req)
-            };
-            if at.distance_to(v.via.at) < req {
+        for existing_via in hard.vias {
+            let req = via_to_via_required_distance_mm(
+                size_mm,
+                drill_mm,
+                existing_via.via.size_mm,
+                existing_via.via.drill_mm,
+                existing_via.via.net == net,
+                clearance_mm.max(existing_via.clearance_mm),
+            );
+            if at.distance_to(existing_via.via.at) < req {
                 return false;
             }
         }
@@ -628,63 +650,105 @@ impl BoardModel {
         true
     }
 
-    /// Returns `true` if `pt` lies strictly inside any copper zone for `net` with `margin_mm` inward inset.
+    /// Returns `true` if `pt` lies strictly inside a copper zone for `net` with `margin_mm` inward inset
+    /// and is NOT subtracted by any higher-priority zone of a different net on the same layer.
     #[must_use]
     pub fn point_inside_net_zone(&self, net: &str, pt: PointMm, margin_mm: f64) -> bool {
-        self.zones.iter().any(|z| {
-            z.net == net
-                && point_in_polygon(pt, &z.polygon)
-                && point_to_polygon_boundary_distance_mm(pt, &z.polygon) >= margin_mm
+        self.zones.iter().any(|zone| {
+            if zone.net != net
+                || !point_in_polygon(pt, &zone.polygon)
+                || point_to_polygon_boundary_distance_mm(pt, &zone.polygon) < margin_mm
+            {
+                return false;
+            }
+            let shadowed_by_higher_priority = self.zones.iter().any(|other| {
+                other.layer == zone.layer
+                    && other.net != net
+                    && other.priority >= zone.priority
+                    && point_to_polygon_distance_mm(pt, &other.polygon)
+                        < other.clearance_mm + margin_mm
+            });
+            !shadowed_by_higher_priority
         })
     }
 
-    /// Returns `true` if a polygon overlaps any `In2.Cu` zone belonging to a DIFFERENT net.
+    /// Returns `true` if `pt` lies inside or within `margin_mm` of any `In2.Cu` zone belonging to a different net.
     #[must_use]
     pub fn point_in_other_in2_zone(&self, net: &str, pt: PointMm, margin_mm: f64) -> bool {
-        self.zones.iter().any(|z| {
-            z.layer == CopperLayer::Inner2Cu
-                && z.net != net
-                && (point_in_polygon(pt, &z.polygon)
-                    || point_to_polygon_boundary_distance_mm(pt, &z.polygon) < margin_mm)
+        self.zones.iter().any(|zone| {
+            zone.layer == CopperLayer::Inner2Cu
+                && zone.net != net
+                && point_to_polygon_distance_mm(pt, &zone.polygon) < margin_mm
         })
     }
 
-    /// Checks whether all copper zone polygons belonging to `net` form a single connected region.
+    /// Returns `true` if at least one copper layer carries a single connected plane covering all zones of `net` on that layer.
     #[must_use]
     pub fn net_zones_connected(&self, net: &str) -> bool {
-        let polys: Vec<&Vec<PointMm>> = self
-            .zones
-            .iter()
-            .filter(|z| z.net == net)
-            .map(|z| &z.polygon)
-            .collect();
-        if polys.len() <= 1 {
-            return true;
-        }
-        let mut visited = vec![false; polys.len()];
-        let mut stack = vec![0_usize];
-        visited[0] = true;
-        while let Some(u) = stack.pop() {
-            for v in 0..polys.len() {
-                if !visited[v] && polygons_overlap(polys[u], polys[v]) {
-                    visited[v] = true;
-                    stack.push(v);
-                }
+        let mut by_layer: BTreeMap<CopperLayer, Vec<&Vec<PointMm>>> = BTreeMap::new();
+        for zone in &self.zones {
+            if zone.net == net {
+                by_layer.entry(zone.layer).or_default().push(&zone.polygon);
             }
         }
-        visited.into_iter().all(|v| v)
+        if by_layer.is_empty() {
+            return false;
+        }
+        by_layer.values().all(|polys| {
+            if polys.len() <= 1 {
+                return true;
+            }
+            let mut visited = vec![false; polys.len()];
+            let mut stack = vec![0_usize];
+            visited[0] = true;
+            while let Some(u) = stack.pop() {
+                for v in 0..polys.len() {
+                    if !visited[v] && polygons_overlap(polys[u], polys[v]) {
+                        visited[v] = true;
+                        stack.push(v);
+                    }
+                }
+            }
+            visited.into_iter().all(|v| v)
+        })
     }
 }
 
-/// Expands an AABB outward on all four sides by `margin`.
+/// Computes the required center-to-segment clearance between a through-via and an other-net track (`RULE-027`).
 #[must_use]
-fn expand_aabb(r: RectMm, margin: f64) -> RectMm {
-    RectMm::new(
-        r.x_min - margin,
-        r.y_min - margin,
-        r.x_max + margin,
-        r.y_max + margin,
-    )
+pub fn via_to_segment_required_distance_mm(
+    via_size_mm: f64,
+    via_drill_mm: f64,
+    track_width_mm: f64,
+    clearance_mm: f64,
+) -> f64 {
+    let half_w = track_width_mm * 0.5;
+    let pad_req = via_size_mm * 0.5 + half_w + clearance_mm + CLEARANCE_SAFETY_EPS_MM;
+    let hole_req = via_drill_mm * 0.5
+        + half_w
+        + clearance_mm.max(KICAD_MIN_HOLE_CLEARANCE_MM)
+        + CLEARANCE_SAFETY_EPS_MM;
+    pad_req.max(hole_req)
+}
+
+/// Computes the required center-to-center distance between two through-vias (`RULE-027`).
+#[must_use]
+pub fn via_to_via_required_distance_mm(
+    size_a_mm: f64,
+    drill_a_mm: f64,
+    size_b_mm: f64,
+    drill_b_mm: f64,
+    same_net: bool,
+    clearance_mm: f64,
+) -> f64 {
+    let hole_req =
+        drill_a_mm * 0.5 + drill_b_mm * 0.5 + KICAD_MIN_HOLE_TO_HOLE_MM + CLEARANCE_SAFETY_EPS_MM;
+    if same_net {
+        hole_req
+    } else {
+        let copper_req = size_a_mm * 0.5 + size_b_mm * 0.5 + clearance_mm + CLEARANCE_SAFETY_EPS_MM;
+        copper_req.max(hole_req)
+    }
 }
 
 /// Soft negotiated-congestion cost surface used by Stage 3 PathFinder.
@@ -740,7 +804,7 @@ pub struct AStarRequest<'a> {
     pub goal_layers: &'a [CopperLayer],
     /// Optional forced arrival heading at `goal`.
     pub goal_forced_dir: Option<u8>,
-    /// Optional existing same-net segment neighbor points incident to `start` per layer (prevents `< 135 deg` junctions).
+    /// Optional existing same-net segment neighbor points incident to `start` per layer.
     pub start_incident_neighbors: BTreeMap<CopperLayer, Vec<PointMm>>,
     /// Optional existing same-net segment neighbor points incident to `goal` per layer.
     pub goal_incident_neighbors: BTreeMap<CopperLayer, Vec<PointMm>>,
@@ -757,15 +821,17 @@ pub struct AStarPath {
     pub vias: Vec<ViaDef>,
 }
 
-/// Returns `true` if a new segment leaving `anchor` toward `next_pt` forms `>= 134.5 deg` with all existing neighbors.
+/// Returns `true` if a new segment leaving `anchor` toward `next_pt` forms `>= 135 deg` with all existing neighbors.
 fn respects_incident_angles(anchor: PointMm, next_pt: PointMm, existing: &[PointMm]) -> bool {
-    existing
-        .iter()
-        .all(|&other| interior_angle_deg(anchor, other, next_pt).is_some_and(|ang| ang >= 134.5))
+    existing.iter().all(|&other| {
+        interior_angle_deg(anchor, other, next_pt)
+            .is_some_and(|ang| ang >= MIN_VALID_BEND_ANGLE_DEG)
+    })
 }
 
 /// Returns `true` if segment `a..b` on `layer` avoids creating illegal T-junctions or sharp crossings with `same_net_tracks`.
-fn clears_same_net_segments(
+#[must_use]
+pub fn clears_same_net_segments(
     a: PointMm,
     b: PointMm,
     layer: CopperLayer,
@@ -776,7 +842,6 @@ fn clears_same_net_segments(
         if existing.layer != layer {
             continue;
         }
-        // Reject duplicate overlapping segments.
         if (a.approx_eq(existing.start, COINCIDENT_EPS_MM)
             && b.approx_eq(existing.end, COINCIDENT_EPS_MM))
             || (a.approx_eq(existing.end, COINCIDENT_EPS_MM)
@@ -784,7 +849,6 @@ fn clears_same_net_segments(
         {
             return false;
         }
-        // Check shared endpoint: only legal at explicit pad anchor endpoints with >= 135 deg angle.
         let mut shared_anchor = false;
         for (va, other_a, vb, other_b) in [
             (a, b, existing.start, existing.end),
@@ -799,7 +863,9 @@ fn clears_same_net_segments(
                 {
                     return false;
                 }
-                if !interior_angle_deg(va, other_a, other_b).is_some_and(|ang| ang >= 134.5) {
+                if !interior_angle_deg(va, other_a, other_b)
+                    .is_some_and(|ang| ang >= MIN_VALID_BEND_ANGLE_DEG)
+                {
                     return false;
                 }
                 shared_anchor = true;
@@ -808,8 +874,9 @@ fn clears_same_net_segments(
         if shared_anchor {
             continue;
         }
-        // Reject any touching, T-junction, or crossing with an existing same-net segment.
-        if segment_to_segment_distance_mm(a, b, existing.start, existing.end) <= 0.05 {
+        if segment_to_segment_distance_mm(a, b, existing.start, existing.end)
+            <= SAME_NET_SEPARATION_TOL_MM
+        {
             return false;
         }
     }
@@ -836,13 +903,46 @@ fn to_cost_units(cost_mm: f64) -> u64 {
     }
 }
 
+/// Checks whether a candidate via at `(gx, gy)` is stacked on an immediate parent via or violates intra-path hole-to-hole spacing.
+fn via_clears_ancestor_chain(
+    board: &BoardModel,
+    parent: &[Option<usize>],
+    sid: usize,
+    curr_pt: PointMm,
+    num_cells: usize,
+    min_same_net_via_sep: f64,
+) -> bool {
+    let decode = |state: usize| -> (usize, usize, usize) {
+        let rem = state / 8;
+        let lidx = rem / num_cells;
+        let cell = rem % num_cells;
+        (lidx, cell % board.cols, cell / board.cols)
+    };
+    let (mut cur_lidx, mut cur_gx, mut cur_gy) = decode(sid);
+    let mut cursor = parent[sid];
+    let mut first_step = true;
+    while let Some(prev_sid) = cursor {
+        let (prev_lidx, prev_gx, prev_gy) = decode(prev_sid);
+        if prev_lidx != cur_lidx {
+            // Immediately forbid consecutive stacked vias at the same cell.
+            if first_step && prev_gx == cur_gx && prev_gy == cur_gy {
+                return false;
+            }
+            let via_pt = board.grid_to_world(cur_gx, cur_gy);
+            if curr_pt.distance_to(via_pt) < min_same_net_via_sep {
+                return false;
+            }
+        }
+        cur_lidx = prev_lidx;
+        cur_gx = prev_gx;
+        cur_gy = prev_gy;
+        first_step = false;
+        cursor = parent[prev_sid];
+    }
+    true
+}
+
 /// Runs deterministic zero-`90 deg`-bend octilinear A* routing from `req.start` to `req.goal`.
-///
-/// Enforces:
-/// - State `(layer_idx, gx, gy, incoming_dir)` permits ONLY `0 deg` or `+-45 deg` turns (`>= 135 deg`).
-/// - Off-grid start and goal pads connect via verified `135 deg` octilinear doglegs.
-/// - All segments and vias strictly clear `hard_tracks`, `hard_vias`, keepouts, board edges, and other-net pads.
-/// - Optional Stage 3 `congestion` field adds deterministic PathFinder present + historical congestion penalties.
 #[must_use]
 pub fn octilinear_astar(
     board: &BoardModel,
@@ -856,10 +956,29 @@ pub fn octilinear_astar(
         return None;
     }
 
+    let hard = HardObstacles {
+        tracks: hard_tracks,
+        vias: hard_vias,
+    };
     let allowed_anchors = [req.start, req.goal];
+    let dogleg_clears = |layer: CopperLayer, leg: &[PointMm]| -> bool {
+        leg.windows(2).all(|w| {
+            board.segment_clears_hard_obstacles(
+                SegmentCheck {
+                    net: req.net,
+                    layer,
+                    start: w[0],
+                    end: w[1],
+                    width_mm: req.width_mm,
+                    clearance_mm: req.clearance_mm,
+                },
+                hard,
+            ) && clears_same_net_segments(w[0], w[1], layer, req.same_net_tracks, &allowed_anchors)
+        })
+    };
 
-    // Fast direct-dogleg check if start and goal share a layer and have a clean unobstructed 1- or 2-hop dogleg.
-    if req.start_forced_dir.is_none() && req.goal_forced_dir.is_none() {
+    // Fast direct-dogleg path when unconstrained by forced headings or Stage 3 congestion.
+    if req.start_forced_dir.is_none() && req.goal_forced_dir.is_none() && congestion.is_none() {
         for &layer in req.allowed_layers {
             if !req.start_layers.contains(&layer) || !req.goal_layers.contains(&layer) {
                 continue;
@@ -876,32 +995,7 @@ pub fn octilinear_astar(
                     .goal_incident_neighbors
                     .get(&layer)
                     .is_none_or(|n| respects_incident_angles(req.goal, leg[leg.len() - 2], n));
-                if !start_ok || !goal_ok {
-                    continue;
-                }
-                let all_clear = leg.windows(2).all(|w| {
-                    board.segment_clears_hard_obstacles(
-                        SegmentCheck {
-                            net: req.net,
-                            layer,
-                            start: w[0],
-                            end: w[1],
-                            width_mm: req.width_mm,
-                            clearance_mm: req.clearance_mm,
-                        },
-                        HardObstacles {
-                            tracks: hard_tracks,
-                            vias: hard_vias,
-                        },
-                    ) && clears_same_net_segments(
-                        w[0],
-                        w[1],
-                        layer,
-                        req.same_net_tracks,
-                        &allowed_anchors,
-                    )
-                });
-                if all_clear && congestion.is_none() {
+                if start_ok && goal_ok && dogleg_clears(layer, &leg) {
                     let simplified = simplify_collinear_polyline(&leg);
                     let segments = polyline_to_segments(&simplified, req.width_mm, layer, req.net);
                     if !segments.is_empty() {
@@ -915,40 +1009,30 @@ pub fn octilinear_astar(
         }
     }
 
-    let num_cells = board.num_cells();
-    let total_states = num_layers * num_cells * 8;
+    let num_cells = board.cols.checked_mul(board.rows)?;
+    let total_states = num_layers.checked_mul(num_cells)?.checked_mul(8)?;
     let state_id = |layer_idx: usize, gx: usize, gy: usize, dir: u8| -> usize {
         ((layer_idx * num_cells) + board.cell_index(gx, gy)) * 8 + usize::from(dir)
     };
 
-    // Precompute valid goal grid entry states: (layer_idx, gx, gy, first_leg_dir) -> best dogleg to goal.
     let mut goal_entries: GoalEntryMap = BTreeMap::new();
     let (goal_cx, goal_cy) = board.world_to_nearest_grid(req.goal);
+    let goal_radius = if req.goal_forced_dir.is_some() {
+        FORCED_DIR_GRID_RADIUS
+    } else {
+        PAD_ENTRY_GRID_RADIUS
+    };
     for (layer_idx, &layer) in req.allowed_layers.iter().enumerate() {
         if !req.goal_layers.contains(&layer) {
             continue;
         }
-        let radius = if req.goal_forced_dir.is_some() {
-            2
-        } else {
-            PAD_ENTRY_GRID_RADIUS
-        };
-        for dy in -radius..=radius {
-            for dx in -radius..=radius {
-                let gx_i = goal_cx as isize + dx as isize;
-                let gy_i = goal_cy as isize + dy as isize;
-                if gx_i < 0
-                    || gy_i < 0
-                    || gx_i >= board.cols as isize
-                    || gy_i >= board.rows as isize
-                {
+        for dy in -goal_radius..=goal_radius {
+            for dx in -goal_radius..=goal_radius {
+                let Some((gx, gy)) = board.offset_grid_cell(goal_cx, goal_cy, dx, dy) else {
                     continue;
-                }
-                let gx = gx_i as usize;
-                let gy = gy_i as usize;
+                };
                 let grid_pt = board.grid_to_world(gx, gy);
 
-                // On-grid goal directly coincides with grid_pt.
                 if grid_pt.approx_eq(req.goal, COINCIDENT_EPS_MM) {
                     if let Some(forced) = req.goal_forced_dir {
                         goal_entries
@@ -981,32 +1065,10 @@ pub fn octilinear_astar(
                     {
                         continue;
                     }
-                    let clear = leg.windows(2).all(|w| {
-                        board.segment_clears_hard_obstacles(
-                            SegmentCheck {
-                                net: req.net,
-                                layer,
-                                start: w[0],
-                                end: w[1],
-                                width_mm: req.width_mm,
-                                clearance_mm: req.clearance_mm,
-                            },
-                            HardObstacles {
-                                tracks: hard_tracks,
-                                vias: hard_vias,
-                            },
-                        ) && clears_same_net_segments(
-                            w[0],
-                            w[1],
-                            layer,
-                            req.same_net_tracks,
-                            &allowed_anchors,
-                        )
-                    });
-                    if !clear {
+                    if !dogleg_clears(layer, &leg) {
                         continue;
                     }
-                    let leg_len: f64 = leg.windows(2).map(|w| w[0].distance_to(w[1])).sum();
+                    let leg_len = polyline_length_mm(&leg);
                     let entry = goal_entries
                         .entry((layer_idx, gx, gy, first_dir))
                         .or_insert_with(|| (f64::INFINITY, Vec::new()));
@@ -1022,7 +1084,6 @@ pub fn octilinear_astar(
         return None;
     }
 
-    // Fast lookup of whether cell (layer_idx, gx, gy) has any goal entry.
     let mut goal_cells: GoalCellEntries = BTreeMap::new();
     for ((layer_idx, gx, gy, first_dir), (cost, leg)) in goal_entries {
         goal_cells
@@ -1031,37 +1092,27 @@ pub fn octilinear_astar(
             .push((first_dir, cost, leg));
     }
 
-    // A* tables.
     let mut g_cost = vec![u64::MAX; total_states];
     let mut parent: Vec<Option<usize>> = vec![None; total_states];
     let mut start_doglegs: BTreeMap<usize, Vec<PointMm>> = BTreeMap::new();
-    // Min-heap of (f, g, layer_idx, gx, gy, dir).
+    let mut forced_on_grid_starts: BTreeSet<usize> = BTreeSet::new();
     let mut open: BinaryHeap<OpenHeapNode> = BinaryHeap::new();
 
-    // Seed start grid entry states.
     let (start_cx, start_cy) = board.world_to_nearest_grid(req.start);
+    let start_radius = if req.start_forced_dir.is_some() {
+        FORCED_DIR_GRID_RADIUS
+    } else {
+        PAD_ENTRY_GRID_RADIUS
+    };
     for (layer_idx, &layer) in req.allowed_layers.iter().enumerate() {
         if !req.start_layers.contains(&layer) {
             continue;
         }
-        let radius = if req.start_forced_dir.is_some() {
-            2
-        } else {
-            PAD_ENTRY_GRID_RADIUS
-        };
-        for dy in -radius..=radius {
-            for dx in -radius..=radius {
-                let gx_i = start_cx as isize + dx as isize;
-                let gy_i = start_cy as isize + dy as isize;
-                if gx_i < 0
-                    || gy_i < 0
-                    || gx_i >= board.cols as isize
-                    || gy_i >= board.rows as isize
-                {
+        for dy in -start_radius..=start_radius {
+            for dx in -start_radius..=start_radius {
+                let Some((gx, gy)) = board.offset_grid_cell(start_cx, start_cy, dx, dy) else {
                     continue;
-                }
-                let gx = gx_i as usize;
-                let gy = gy_i as usize;
+                };
                 let grid_pt = board.grid_to_world(gx, gy);
 
                 if grid_pt.approx_eq(req.start, COINCIDENT_EPS_MM) {
@@ -1085,6 +1136,9 @@ pub fn octilinear_astar(
                         if 0 < g_cost[sid] {
                             g_cost[sid] = 0;
                             start_doglegs.insert(sid, vec![req.start]);
+                            if req.start_forced_dir.is_some() {
+                                forced_on_grid_starts.insert(sid);
+                            }
                             open.push(Reverse((h, 0, layer_idx, gx, gy, dir)));
                         }
                     }
@@ -1109,38 +1163,16 @@ pub fn octilinear_astar(
                     {
                         continue;
                     }
-                    let clear = leg.windows(2).all(|w| {
-                        board.segment_clears_hard_obstacles(
-                            SegmentCheck {
-                                net: req.net,
-                                layer,
-                                start: w[0],
-                                end: w[1],
-                                width_mm: req.width_mm,
-                                clearance_mm: req.clearance_mm,
-                            },
-                            HardObstacles {
-                                tracks: hard_tracks,
-                                vias: hard_vias,
-                            },
-                        ) && clears_same_net_segments(
-                            w[0],
-                            w[1],
-                            layer,
-                            req.same_net_tracks,
-                            &allowed_anchors,
-                        )
-                    });
-                    if !clear {
+                    if !dogleg_clears(layer, &leg) {
                         continue;
                     }
-                    let leg_len: f64 = leg.windows(2).map(|w| w[0].distance_to(w[1])).sum();
-                    let g = to_cost_units(leg_len);
+                    let g = to_cost_units(polyline_length_mm(&leg));
                     let sid = state_id(layer_idx, gx, gy, arrive_dir);
                     if g < g_cost[sid] {
                         g_cost[sid] = g;
                         start_doglegs.insert(sid, leg);
                         let h = to_cost_units(octile_distance_mm(grid_pt, req.goal));
+                        // saturating_add - A* f-score saturates at u64::MAX rather than wrapping.
                         open.push(Reverse((
                             g.saturating_add(h),
                             g,
@@ -1155,6 +1187,8 @@ pub fn octilinear_astar(
         }
     }
 
+    let min_same_net_via_sep =
+        req.via_drill_mm + KICAD_MIN_HOLE_TO_HOLE_MM + CLEARANCE_SAFETY_EPS_MM;
     let mut expansions = 0_usize;
     let mut best_goal: Option<(u64, usize, Vec<PointMm>)> = None;
 
@@ -1176,7 +1210,6 @@ pub fn octilinear_astar(
         let curr_pt = board.grid_to_world(gx, gy);
         let curr_layer = req.allowed_layers[layer_idx];
 
-        // Check goal termination at this grid node.
         if let Some(candidates) = goal_cells.get(&(layer_idx, gx, gy)) {
             for (first_leg_dir, leg_cost_mm, leg) in candidates {
                 let valid_turn = if leg.len() <= 1 {
@@ -1192,6 +1225,7 @@ pub fn octilinear_astar(
                 } else {
                     0.0
                 };
+                // saturating_add - cost accumulation saturates safely at u64::MAX.
                 let total = g_curr.saturating_add(to_cost_units(*leg_cost_mm + turn_pen));
                 let better = best_goal.as_ref().is_none_or(|(b, _, _)| total < *b);
                 if better {
@@ -1201,16 +1235,17 @@ pub fn octilinear_astar(
         }
 
         // Same-layer octilinear neighbors: ONLY 0 deg or +-45 deg turns (strict zero 90-deg invariant!).
-        let next_dirs = [dir, (dir + 1) % 8, (dir + 7) % 8];
-        for ndir in next_dirs {
+        // When departing directly from an on-grid `start_forced_dir`, the very first hop must hold `dir`.
+        let next_dirs_buf: &[u8] = if forced_on_grid_starts.contains(&sid) {
+            &[dir]
+        } else {
+            &[dir, (dir + 1) % 8, (dir + 7) % 8]
+        };
+        for &ndir in next_dirs_buf {
             let (ddx, ddy) = DIR8_DELTA[usize::from(ndir)];
-            let nx_i = gx as isize + ddx as isize;
-            let ny_i = gy as isize + ddy as isize;
-            if nx_i < 0 || ny_i < 0 || nx_i >= board.cols as isize || ny_i >= board.rows as isize {
+            let Some((nx, ny)) = board.offset_grid_cell(gx, gy, ddx, ddy) else {
                 continue;
-            }
-            let nx = nx_i as usize;
-            let ny = ny_i as usize;
+            };
             let next_pt = board.grid_to_world(nx, ny);
 
             let mut step_mm = dir8_step_multiplier(ndir) * board.grid_pitch_mm;
@@ -1223,6 +1258,7 @@ pub fn octilinear_astar(
                 step_mm +=
                     cf.cell_penalty_mm(cf_lidx, board.cell_index(nx, ny), board.grid_pitch_mm);
             }
+            // saturating_add - A* g-score saturates cleanly at u64::MAX.
             let ng = g_curr.saturating_add(to_cost_units(step_mm));
             let nsid = state_id(layer_idx, nx, ny, ndir);
             if ng >= g_cost[nsid] {
@@ -1238,14 +1274,8 @@ pub fn octilinear_astar(
                     width_mm: req.width_mm,
                     clearance_mm: req.clearance_mm,
                 },
-                HardObstacles {
-                    tracks: hard_tracks,
-                    vias: hard_vias,
-                },
-            ) {
-                continue;
-            }
-            if !clears_same_net_segments(
+                hard,
+            ) || !clears_same_net_segments(
                 curr_pt,
                 next_pt,
                 curr_layer,
@@ -1258,10 +1288,10 @@ pub fn octilinear_astar(
             g_cost[nsid] = ng;
             parent[nsid] = Some(sid);
             let h = to_cost_units(octile_distance_mm(next_pt, req.goal));
+            // saturating_add - A* f-score saturates cleanly at u64::MAX.
             open.push(Reverse((ng.saturating_add(h), ng, layer_idx, nx, ny, ndir)));
         }
 
-        // Layer-change via transitions (only if multiple routing layers are allowed).
         if num_layers > 1
             && board.via_clears_hard_obstacles(
                 ViaCheck {
@@ -1271,15 +1301,19 @@ pub fn octilinear_astar(
                     drill_mm: req.via_drill_mm,
                     clearance_mm: req.clearance_mm,
                 },
-                HardObstacles {
-                    tracks: hard_tracks,
-                    vias: hard_vias,
-                },
+                hard,
+            )
+            && via_clears_ancestor_chain(
+                board,
+                &parent,
+                sid,
+                curr_pt,
+                num_cells,
+                min_same_net_via_sep,
             )
         {
             let mut via_step_mm = VIA_PENALTY_PITCHES * board.grid_pitch_mm;
             if let Some(cf) = congestion {
-                // Penalize placing a via into a cell congested on any target layer.
                 for (cf_lidx, _) in cf.layers.iter().enumerate() {
                     via_step_mm += 0.5
                         * cf.cell_penalty_mm(
@@ -1289,23 +1323,28 @@ pub fn octilinear_astar(
                         );
                 }
             }
+            // saturating_add - A* via transition cost saturates cleanly at u64::MAX.
             let ng = g_curr.saturating_add(to_cost_units(via_step_mm));
             for (next_lidx, &next_layer) in req.allowed_layers.iter().enumerate() {
                 if next_lidx == layer_idx {
                     continue;
                 }
                 if next_layer == CopperLayer::Inner2Cu
-                    && board.point_in_other_in2_zone(req.net, curr_pt, req.via_size_mm * 0.5 + 0.15)
+                    && board.point_in_other_in2_zone(
+                        req.net,
+                        curr_pt,
+                        req.via_size_mm * 0.5 + req.clearance_mm + CLEARANCE_SAFETY_EPS_MM,
+                    )
                 {
                     continue;
                 }
-                // After a via onto a fresh copper layer, continuing in any octilinear direction forms no same-layer corner.
                 for ndir in 0..8_u8 {
                     let nsid = state_id(next_lidx, gx, gy, ndir);
                     if ng < g_cost[nsid] {
                         g_cost[nsid] = ng;
                         parent[nsid] = Some(sid);
                         let h = to_cost_units(octile_distance_mm(curr_pt, req.goal));
+                        // saturating_add - A* f-score saturates cleanly at u64::MAX.
                         open.push(Reverse((ng.saturating_add(h), ng, next_lidx, gx, gy, ndir)));
                     }
                 }
@@ -1315,7 +1354,6 @@ pub fn octilinear_astar(
 
     let (_, final_sid, goal_leg) = best_goal?;
 
-    // Reconstruct state chain from final_sid back to start.
     let mut chain = Vec::new();
     let mut cursor = final_sid;
     loop {
@@ -1353,7 +1391,6 @@ pub fn octilinear_astar(
         let (lidx, gx, gy) = decode(sid);
         let pt = board.grid_to_world(gx, gy);
         if lidx != active_lidx {
-            // Flush current layer polyline and insert through-via.
             let simplified = simplify_collinear_polyline(&current_poly);
             segments.extend(polyline_to_segments(
                 &simplified,
@@ -1464,21 +1501,6 @@ pub fn collect_occupied_cells(
         }
     }
     cells
-}
-
-/// Checks whether a segment intersects any keepout on `layer`.
-#[must_use]
-pub fn segment_hits_any_keepout(
-    board: &BoardModel,
-    layer: CopperLayer,
-    a: PointMm,
-    b: PointMm,
-) -> bool {
-    board.keepouts.iter().any(|ko| {
-        ko.disallow_tracks
-            && ko.layers.contains(&layer)
-            && segment_intersects_polygon(a, b, &ko.polygon)
-    })
 }
 
 #[cfg(test)]

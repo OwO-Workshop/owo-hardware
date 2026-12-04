@@ -43,16 +43,20 @@ pub enum RouteError {
     },
 
     /// Two locked component courtyards overlap on the same board face.
-    #[error("overlapping locked courtyards between `{comp_a}` and `{comp_b}`")]
+    #[error("overlapping locked courtyards between `{component_a}` and `{component_b}`")]
     CourtyardOverlap {
         /// Reference designator of the first component.
-        comp_a: String,
+        component_a: String,
         /// Reference designator of the second component.
-        comp_b: String,
+        component_b: String,
     },
 
     /// A component pad falls outside the board outline or violates edge clearance.
-    #[error("pad `{refdes}.{pad}` at ({:.3}, {:.3}) is out of bounds or violates edge clearance", at.x, at.y)]
+    #[error(
+        "pad `{refdes}.{pad}` at ({:.3}, {:.3}) is out of bounds or violates edge clearance",
+        at.x,
+        at.y
+    )]
     PadOutOfBounds {
         /// Component reference designator.
         refdes: String,
@@ -95,6 +99,15 @@ pub enum RouteError {
         max_skew_mm: f64,
     },
 
+    /// A routed board breached the mandatory `>= 135 deg` octilinear corner invariant.
+    #[error(
+        "routed board violated zero-90-deg invariant: min_bend_angle_deg={min_angle_deg:.3} < 135.0"
+    )]
+    AngleInvariantViolated {
+        /// Smallest interior bend angle observed in degrees.
+        min_angle_deg: f64,
+    },
+
     /// The routed board failed the `owo-cad-core` 7-Rule schematic & PCB lint gate.
     #[error("routed board failed OwO 7-Rule lint with {error_count} error(s): {summary}")]
     LintFailed {
@@ -118,14 +131,4 @@ pub enum RouteError {
     /// Upstream `owo-cad-fs` atomic filesystem staging error.
     #[error(transparent)]
     Fs(#[from] CadFsError),
-
-    /// Filesystem I/O failure.
-    #[error("I/O error while {context}: {source}")]
-    Io {
-        /// Operation description.
-        context: &'static str,
-        /// Underlying OS I/O error.
-        #[source]
-        source: std::io::Error,
-    },
 }

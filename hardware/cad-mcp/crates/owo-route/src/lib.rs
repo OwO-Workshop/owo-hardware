@@ -10,24 +10,24 @@
 
 #![forbid(unsafe_code)]
 
-pub mod design_builder;
-pub mod diff_pair;
+pub(crate) mod design_builder;
+pub(crate) mod diff_pair;
 pub mod emit;
 pub mod error;
-pub mod geom;
+pub(crate) mod geom;
 pub mod lockfile;
-pub mod obstacles;
+pub(crate) mod obstacles;
 pub mod router;
-pub mod sha256;
+pub(crate) mod sha256;
 pub mod spec;
 
 pub use emit::{RoutedArtifacts, WrittenProjectPaths, emit_routed_artifacts, write_routed_project};
 pub use error::{RouteError, RouteResult};
 pub use lockfile::{
-    LOCKFILE_SCHEMA_VERSION, LayoutLockfile, LockedNetRoute, LockedPlacement, RoutingMetrics,
+    LOCKFILE_SCHEMA_VERSION, LayoutLockfile, LockedNetRoute, LockedPadAnchor, LockedPlacement,
+    RoutingMetrics,
 };
 pub use router::{RouteOutput, route_layout, route_layout_toml};
-pub use sha256::{sha256_bytes, sha256_hex};
 pub use spec::{
     BoardSpec, BusGroupSpec, ComponentPadSpec, ComponentSpec, DiffPairSpec, KeepoutSpec,
     LayoutSpec, NetClassSpec, NetSpec, PowerZoneSpec, RoutingStage, StackupSpec,

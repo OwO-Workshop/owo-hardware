@@ -27,6 +27,8 @@ const SCHEMATIC_ORIGIN_MM: f64 = 38.1;
 const SCHEMATIC_PIN_PITCH_MM: f64 = 2.54;
 /// Standard KiCad schematic pin stem length in millimeters (`2.54 mm` = 100 mil).
 const SCHEMATIC_PIN_LENGTH_MM: f64 = 2.54;
+/// Horizontal pin tip offset from synthesized schematic symbol origin (`5.08 mm` = 200 mil).
+const SCHEMATIC_PIN_OFFSET_X_MM: f64 = 5.08;
 
 /// Infers a clean single-letter reference prefix (`"R"`, `"C"`, `"U"`, `"J"`, etc.) from `refdes`.
 fn reference_prefix_for(refdes: &str) -> String {
@@ -50,7 +52,11 @@ fn synthesize_symbol_def(comp: &ComponentSpec, symbol_name: &str) -> SymbolDef {
     for (idx, pad) in comp.pads.iter().enumerate() {
         let on_left = idx < left_count;
         let row = if on_left { idx } else { idx - left_count };
-        let x = if on_left { -5.08 } else { 5.08 };
+        let x = if on_left {
+            -SCHEMATIC_PIN_OFFSET_X_MM
+        } else {
+            SCHEMATIC_PIN_OFFSET_X_MM
+        };
         let y = -((row as f64) * SCHEMATIC_PIN_PITCH_MM);
         let angle_deg = if on_left { 0.0 } else { 180.0 };
         pins.insert(
