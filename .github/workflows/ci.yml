@@ -109,3 +109,31 @@ jobs:
           ! grep -rnE "3-key Claude|3KeyClaude|dev\.constdecimalserrno\.uwu|new-claude-session" host/helper-macos/src/ host/helper-macos/Info.plist host/helper-macos/actions.json host/helper-macos/examples/ | grep -v -E "migrate|legacy|retire"
           ! grep -rnE "URLSession|NSURLConnection|CFNetwork|import Network|AF_INET|AF_INET6|curl |wget " host/helper-macos/src/ host/helper-macos/install.sh host/helper-macos/examples/
           ! grep -rnE "/Users/[^/]+|100\.(6[4-9]|[7-9][0-9]|1[0-1][0-9]|12[0-7])\." host/helper-macos/ docs/adr/0013-owo-helper-macos-companion.md README.md
+
+  cad-mcp-tests:
+    name: OwO CAD MCP Rust (arm64) Tests & Zero-Network Gate
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install Rust toolchain (1.98.0 arm64)
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: "1.98.0"
+          targets: aarch64-apple-darwin
+          components: rustfmt, clippy
+
+      - name: Install cargo-deny (0.22.3)
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2
+        with:
+          tool: cargo-deny@0.22.3
+
+      - name: Lint CAD MCP CI script
+        run: bash -n hardware/cad-mcp/scripts/ci.sh
+
+      - name: Run hardware/cad-mcp CI gate
+        run: ./hardware/cad-mcp/scripts/ci.sh
