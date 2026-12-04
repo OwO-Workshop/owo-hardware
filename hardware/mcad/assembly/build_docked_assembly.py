@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified Docked OwO Terminal S1-Audio (V3) + 2x1 OwO Pad System Assembly (#31, ADR-0014).
+"""Unified Docked OwO Terminal S1-Audio (V3) + 2x1 OwO Pad System Assembly (#31/#108, ADR-0014).
 
 Loads ALL real, fabrication-grade FOSS CAD solids into one shared ADR-0011 / ADR-0012 world
 coordinate frame (78.0 x 107.0 x 50.0 mm docked monolith, desk plane Z = 0.00 mm):
@@ -22,6 +22,7 @@ Runs exact AABB-pruned OpenCASCADE B-Rep `.intersect()` interference analysis ac
 components, verifies locked ADR-0011/ADR-0012 world datums (0.00 mm nominal coplanar
 Diffuser Rim step at Z = 4.50-6.70 mm), and exports:
   - hardware/mcad/assembly/OwO-Docked-System-Assembly.step
+  - hardware/mcad/assembly/OwO-USBC-Cable-Clearance-Models.step
   - hardware/mcad/assembly/exports/<ComponentName>.obj
   - hardware/mcad/assembly/assembly-signoff.json
   - hardware/mcad/assembly/assembly-verification-report.md
@@ -189,9 +190,6 @@ INTENTIONAL_COMPLIANT_PAIR_RULES: dict[frozenset[str], dict[str, Any]] = {
     },
 }
 
-# All 4 #31 magnet corner-fillet pinches are now resolved with swept CNC front X-dogbones (#108 -> 0 findings!).
-GATE1_DFM_FINDING_RULES: dict[frozenset[str], dict[str, Any]] = {}
-
 
 @dataclass(frozen=True)
 class AssemblyComponent:
@@ -260,10 +258,12 @@ def _build_speaker_and_gasket() -> tuple[Shape, Shape]:
         x_dir=(1.0, 0.0, 0.0),
         z_dir=(0.0, 1.0, 0.0),
     )
+    # Inner window 50.0 x 24.5 mm (Z in [18.20, 42.70]) leaves 100% of rear micro-dot grille holes
+    # (Z in [18.50, 38.50]) unobstructed while keeping >= 3.25 mm Poron perimeter seal on the 31.0 mm housing.
     with BuildSketch(gasket_plane) as g_outer:
         RectangleRounded(68.80, term_spec.SPEAKER_HEIGHT_MM, 2.0)
     with BuildSketch(gasket_plane) as g_inner:
-        RectangleRounded(50.0, 22.0, 1.5)
+        RectangleRounded(50.0, 24.5, 1.5)
     gasket = extrude(g_outer.sketch, amount=gasket_thickness) - extrude(
         g_inner.sketch, amount=gasket_thickness + 0.2
     )
@@ -834,7 +834,6 @@ def run_brep_interference_analysis(
 
             pair_key = frozenset({comp_a.name, comp_b.name})
             rule = INTENTIONAL_COMPLIANT_PAIR_RULES.get(pair_key)
-            dfm_rule = GATE1_DFM_FINDING_RULES.get(pair_key)
             if rule is not None and (
                 ibb.min.X >= rule["allowed_x_mm"][0]
                 and ibb.max.X <= rule["allowed_x_mm"][1]
@@ -846,19 +845,6 @@ def run_brep_interference_analysis(
                 entry["classification"] = "intentional_compliant_contact"
                 entry["reason"] = rule["reason"]
                 intentional.append(entry)
-            elif (
-                dfm_rule is not None
-                and total_vol <= dfm_rule["max_volume_mm3"]
-                and ibb.min.X >= dfm_rule["allowed_x_mm"][0]
-                and ibb.max.X <= dfm_rule["allowed_x_mm"][1]
-                and ibb.min.Y >= dfm_rule["allowed_y_mm"][0]
-                and ibb.max.Y <= dfm_rule["allowed_y_mm"][1]
-                and ibb.min.Z >= dfm_rule["allowed_z_mm"][0]
-                and ibb.max.Z <= dfm_rule["allowed_z_mm"][1]
-            ):
-                entry["classification"] = "gate1_dfm_finding"
-                entry["reason"] = dfm_rule["reason"]
-                gate1_dfm_findings.append(entry)
             else:
                 entry["classification"] = "unintended_interference"
                 unintended.append(entry)
@@ -1069,6 +1055,7 @@ def verify_usbc_cable_clearances(components: list[AssemblyComponent]) -> dict[st
                 ("CES-693118-34L200", by_name["OwO_Terminal_V3_Speaker_CES693118"]),
             ),
             term_spec.REAR_USBC_PORTAL_WIDTH_MM,
+            term_spec.REAR_USBC_X_OFFSETS_MM[0],
             term_spec.REAR_USBC_PORTAL_TOP_Z_MM,
             term_spec.BRASS_USBC_CRADLE_FLOOR_Z_MM,
             term_spec.DIFFUSER_TOP_Z_MM,
@@ -1086,6 +1073,7 @@ def verify_usbc_cable_clearances(components: list[AssemblyComponent]) -> dict[st
                 ("CES-693118-34L200", by_name["OwO_Terminal_V3_Speaker_CES693118"]),
             ),
             term_spec.REAR_USBC_PORTAL_WIDTH_MM,
+            term_spec.REAR_USBC_X_OFFSETS_MM[1],
             term_spec.REAR_USBC_PORTAL_TOP_Z_MM,
             term_spec.BRASS_USBC_CRADLE_FLOOR_Z_MM,
             term_spec.DIFFUSER_TOP_Z_MM,
@@ -1103,6 +1091,7 @@ def verify_usbc_cable_clearances(components: list[AssemblyComponent]) -> dict[st
                 ("OWO-PAD-MAG-001", by_name["OwO_Pad_Steel_Magnet_Keeper"]),
             ),
             pad_spec.rear_usbc_overmold_width_mm,
+            pad_spec.rear_usbc_center_x_mm,
             pad_spec.rear_usbc_overmold_top_z_mm,
             pad_spec.z_brass_top_mm,
             pad_spec.z_diffuser_top_mm,
@@ -1119,6 +1108,7 @@ def verify_usbc_cable_clearances(components: list[AssemblyComponent]) -> dict[st
         rec,
         check_targets,
         portal_w_mm,
+        portal_center_x_mm,
         portal_top_z_mm,
         brass_floor_z_mm,
         diffuser_top_z_mm,
@@ -1146,16 +1136,21 @@ def verify_usbc_cable_clearances(components: list[AssemblyComponent]) -> dict[st
                     clash_by_part[target_name] = round(max(prev, vol), 4)
                     max_clash_mm3 = max(max_clash_mm3, vol)
 
-            lateral_per_side_mm = round(0.5 * (portal_w_mm - cfg["width_mm"]), 3)
+            portal_x_min = portal_center_x_mm - 0.5 * portal_w_mm
+            portal_x_max = portal_center_x_mm + 0.5 * portal_w_mm
+            left_clearance_mm = round((rec["center_x_mm"] - 0.5 * cfg["width_mm"]) - portal_x_min, 3)
+            right_clearance_mm = round(portal_x_max - (rec["center_x_mm"] + 0.5 * cfg["width_mm"]), 3)
             top_clearance_mm = round(portal_top_z_mm - (rec["center_z_mm"] + 0.5 * cfg["height_mm"]), 3)
             bottom_to_diffuser_mm = round((rec["center_z_mm"] - 0.5 * cfg["height_mm"]) - diffuser_top_z_mm, 3)
             bottom_to_brass_mm = round((rec["center_z_mm"] - 0.5 * cfg["height_mm"]) - brass_floor_z_mm, 3)
             profile_passed = (
                 max_clash_mm3 <= 1e-4
                 and axial_margin_mm > 0.0
-                and lateral_per_side_mm > 0.0
+                and left_clearance_mm > 0.0
+                and right_clearance_mm > 0.0
                 and top_clearance_mm > 0.0
                 and bottom_to_diffuser_mm > 0.0
+                and bottom_to_brass_mm > 0.0
             )
             if not profile_passed:
                 all_passed = False
@@ -1163,8 +1158,8 @@ def verify_usbc_cable_clearances(components: list[AssemblyComponent]) -> dict[st
                 "overmold_mm": [cfg["width_mm"], cfg["height_mm"], cfg["length_mm"]],
                 "max_brep_clash_mm3": round(max_clash_mm3, 4),
                 "clash_by_part_mm3": clash_by_part,
-                "radial_clearance_left_mm": lateral_per_side_mm,
-                "radial_clearance_right_mm": lateral_per_side_mm,
+                "radial_clearance_left_mm": left_clearance_mm,
+                "radial_clearance_right_mm": right_clearance_mm,
                 "radial_clearance_top_mm": top_clearance_mm,
                 "radial_clearance_bottom_to_diffuser_mm": bottom_to_diffuser_mm,
                 "radial_clearance_bottom_to_brass_mm": bottom_to_brass_mm,
@@ -1185,6 +1180,9 @@ def verify_usbc_cable_clearances(components: list[AssemblyComponent]) -> dict[st
             ports_report[port_key]["pad_inner_web_to_left_magnet_mm"] = pad_dfm["metrics"][
                 "usbc_to_magnet_inner_web_mm"
             ]
+            ports_report[port_key]["pad_outer_web_to_left_magnet_mm"] = pad_dfm["metrics"][
+                "usbc_to_magnet_outer_web_mm"
+            ]
             ports_report[port_key]["pad_solid_inner_wall_mm"] = pad_dfm["metrics"]["usbc_inner_wall_thickness_mm"]
 
     j1_x = ports_report["terminal_host_j1"]["kicad_receptacle_mm"]["center_x_mm"]
@@ -1201,6 +1199,11 @@ def verify_usbc_cable_clearances(components: list[AssemblyComponent]) -> dict[st
             USBC_PLUG_TONGUE_LENGTH_MM,
         ],
         "gct_usb4105_exposed_tongue_min_mm": GCT_USB4105_EXPOSED_TONGUE_MIN_MM,
+        "gate1_diffuser_margin_note": (
+            "At KiCad STEP GCT USB4105 centerline Z=10.486 mm, chunky 7.50 mm-tall braided boots clear "
+            "the Z=6.700 mm Diffuser Rim by +0.036 mm (+0.180 mm at datasheet nominal Z=10.630 mm; "
+            "+0.536 mm for USB-IF R2.3 max 6.50 mm boots) — confirm physical boot clearance in Gate 1 #22."
+        ),
         "terminal_j1_j2_center_pitch_mm": center_pitch_mm,
         "terminal_j1_j2_side_by_side_gap_usb_if_mm": side_by_side_usb_if_mm,
         "terminal_j1_j2_side_by_side_gap_chunky_mm": side_by_side_chunky_mm,
@@ -1296,7 +1299,6 @@ def verify_magnet_force_and_clearance(components: list[AssemblyComponent]) -> di
     pad_dif = by_name["OwO_Pad_Diffuser_Rim_Polycarbonate"]
 
     def _sweep_solid(cx: float, y_center: float) -> Shape:
-        r = 0.5 * term_spec.MAGNET_DIAMETER_MM
         mag = _build_n52_magnet(cx, y_center, term_spec.MAGNET_Z_CENTER_MM)
         stem = Pos(cx, y_center, term_spec.DIFFUSER_TOP_Z_MM) * Box(
             term_spec.MAGNET_DIAMETER_MM,
@@ -1353,6 +1355,11 @@ def verify_magnet_force_and_clearance(components: list[AssemblyComponent]) -> di
     pull_1p20 = _pull_at_gap(1.20)  # Nominal incl. 0.05 mm tongue relief + 0.15 mm DP420 bondlines
     pull_1p45 = _pull_at_gap(1.45)  # Worst-case tolerance stackup (1.20 + 0.25 mm)
 
+    pad_mass_g = sum(
+        (sum(s.volume for s in c.shape.solids()) / 1000.0) * DENSITY_G_CM3[c.density_key]
+        for c in components
+        if c.name.startswith("OwO_Pad_")
+    )
     all_passed = max_clash_mm3 <= 1e-4 and pull_1p45["safety_factor_vs_pogo"] >= 3.50
     return {
         "all_passed": all_passed,
@@ -1368,7 +1375,7 @@ def verify_magnet_force_and_clearance(components: list[AssemblyComponent]) -> di
             f"Crisp {pull_1p20['net_pull_kgf']:.2f} kgf ({pull_1p20['net_pull_after_pogo_n']:.2f} N) nominal net snap-detent "
             f"(SF {pull_1p20['safety_factor_vs_pogo']:.2f}x vs {pogo_pushback_n:.2f} N pogo pushback; "
             f"{pull_1p45['net_pull_kgf']:.2f} kgf / SF {pull_1p45['safety_factor_vs_pogo']:.2f}x worst-case). "
-            f"Lifts 123 g Pad cleanly when carrying Terminal, while detaching effortlessly one-handed on the desk."
+            f"Lifts {pad_mass_g:.0f} g Pad cleanly when carrying Terminal, while detaching effortlessly one-handed on the desk."
         ),
         "per_magnet_brep_checks": magnet_checks,
     }
@@ -1614,7 +1621,7 @@ def build_and_export(output_dir: pathlib.Path = ASSEMBLY_DIR, export_files: bool
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build & verify Unified OwO Docked System Assembly (#31).")
+    parser = argparse.ArgumentParser(description="Build & verify Unified OwO Docked System Assembly (#31/#108).")
     parser.add_argument("--output-dir", type=pathlib.Path, default=ASSEMBLY_DIR)
     parser.add_argument("--check-only", action="store_true", help="Verify datums & interference without writing files.")
     args = parser.parse_args()

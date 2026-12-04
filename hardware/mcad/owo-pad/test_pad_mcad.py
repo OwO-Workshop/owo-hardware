@@ -163,6 +163,7 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
         dfm = pad_mcad.audit_cnc_dfm(self.spec)
         self.assertTrue(dfm["passed"], msg=f"DFM failures: {dfm['failures']}")
         self.assertGreaterEqual(dfm["metrics"]["usbc_to_magnet_inner_web_mm"], 2.05)
+        self.assertGreaterEqual(dfm["metrics"]["usbc_to_magnet_outer_web_mm"], 0.30)
         self.assertGreaterEqual(dfm["metrics"]["usbc_inner_wall_thickness_mm"], 1.20)
         self.assertGreaterEqual(dfm["metrics"]["usbc_overmold_axial_margin_mm"], 0.25)
         self.assertGreaterEqual(dfm["metrics"]["diffuser_radial_thermal_slip_x_mm"], 0.12)
@@ -181,6 +182,14 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
 
         narrow_overmold = dataclasses.replace(self.spec, rear_usbc_overmold_width_mm=11.80)
         self.assertTrue(any("usbc_overmold_clears_chunky_braided" in f for f in pad_mcad.audit_cnc_dfm(narrow_overmold)["failures"]))
+
+        breaching_overmold = dataclasses.replace(self.spec, rear_usbc_overmold_width_mm=13.60)
+        self.assertTrue(any("usbc_to_magnet_outer_web" in f for f in pad_mcad.audit_cnc_dfm(breaching_overmold)["failures"]))
+
+        with self.assertRaises(ValueError):
+            pad_mcad._bottom_open_arch_xz(-27.50, 13.20, 6.70, 14.55, 0.0, -0.45, 1.45)
+
+        self.assertEqual(pad_mcad._shape_volume_mm3(None), 0.0)
 
         sharp_tongue = dataclasses.replace(self.spec, tongue_corner_radius_mm=0.00)
         self.assertTrue(any("tongue_corner" in f for f in pad_mcad.audit_cnc_dfm(sharp_tongue)["failures"]))

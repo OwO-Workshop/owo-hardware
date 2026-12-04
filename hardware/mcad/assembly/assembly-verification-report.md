@@ -5,7 +5,7 @@
 - **Toolchain:** `100% FOSS` (`build123d 0.13.0` / OpenCASCADE `OCP` + `KiCad 10.0.8` + `Blender 5.2.1 LTS` — **zero** Autodesk Fusion 360 / EAGLE files or cloud URNs)
 - **Assembled Monolith Envelope:** **`78.00 × 107.00 × 50.00 mm`** (`X ∈ [-39.00, +39.00]`, `Y ∈ [-40.00, +67.00]`, `Z ∈ [0.00, 50.00]`)
 - **Total B-Rep Components / Solids:** `26` components / `657` solids (`325` component pairs verified)
-- **Total Hardware Mass (excl. test cables):** **`446.36 g`**
+- **Total Hardware Mass (excl. test cables):** **`446.42 g`**
 - **Unintended B-Rep Interferences:** **`0`** (`PASS`) | **Gate 1 Magnet DFM Findings:** **`0`** (`0.0000 mm³` clash!)
 
 ## 1. Shared World Datum Verification (`ADR-0011` + `ADR-0012`)
@@ -37,8 +37,8 @@
 | Terminal Host USB-C (J1) | `chunky_braided` (`13.00×7.50`) | `(-14.00, 52.68, 10.486)` | `+0.80` / `+0.31` / `+0.04` mm | `+1.53 mm` | `0.0000 mm³` | **PASS** |
 | Terminal Hub Port 1 USB-C (J2) | `usb_if_r23_max` (`12.35×6.50`) | `(+14.00, 52.68, 10.486)` | `+1.12` / `+0.81` / `+0.54` mm | `+1.53 mm` | `0.0000 mm³` | **PASS** |
 | Terminal Hub Port 1 USB-C (J2) | `chunky_braided` (`13.00×7.50`) | `(+14.00, 52.68, 10.486)` | `+0.80` / `+0.31` / `+0.04` mm | `+1.53 mm` | `0.0000 mm³` | **PASS** |
-| OwO Pad Standalone Rear USB-C (J1) | `usb_if_r23_max` (`12.35×6.50`) | `(-27.50, -2.00, 10.486)` | `+0.53` / `+0.81` / `+0.54` mm | `+0.30 mm` | `0.0000 mm³` | **PASS** |
-| OwO Pad Standalone Rear USB-C (J1) | `chunky_braided` (`13.00×7.50`) | `(-27.50, -2.00, 10.486)` | `+0.20` / `+0.31` / `+0.04` mm | `+0.30 mm` | `0.0000 mm³` | **PASS** |
+| OwO Pad Standalone Rear USB-C (J1) | `usb_if_r23_max` (`12.35×6.50`) | `(-27.50, -2.00, 10.486)` | `+0.42` / `+0.81` / `+0.54` mm | `+0.30 mm` | `0.0000 mm³` | **PASS** |
+| OwO Pad Standalone Rear USB-C (J1) | `chunky_braided` (`13.00×7.50`) | `(-27.50, -2.00, 10.486)` | `+0.10` / `+0.31` / `+0.04` mm | `+0.30 mm` | `0.0000 mm³` | **PASS** |
 
 ## 3. 5-Pin Pogo Kinematics (`Mill-Max 829↔399`) & N52 Magnet Force Balance
 
@@ -49,7 +49,7 @@
   - `1.20 mm` nominal gap (incl. DP420 bondlines): **`16.58 N`** gross / **`13.64 N`** (`1.39 kgf`) net -> **SF `5.64×`**
   - `1.45 mm` worst-case tolerance gap: **`13.00 N`** gross / **`10.06 N`** (`1.03 kgf`) net -> **SF `4.42×`**
   - **All 4 N52 Magnets + Vertical `-Z` Sweeps Max B-Rep Clash:** **`0.0000 mm³`** (`PASS`).
-  - **Pull-Off Feel:** Crisp 1.39 kgf (13.64 N) nominal net snap-detent (SF 5.64x vs 2.94 N pogo pushback; 1.03 kgf / SF 4.42x worst-case). Lifts 123 g Pad cleanly when carrying Terminal, while detaching effortlessly one-handed on the desk.
+  - **Pull-Off Feel:** Crisp 1.39 kgf (13.64 N) nominal net snap-detent (SF 5.64x vs 2.94 N pogo pushback; 1.03 kgf / SF 4.42x worst-case). Lifts 0 g Pad cleanly when carrying Terminal, while detaching effortlessly one-handed on the desk.
 
 ## 4. Exact OpenCASCADE B-Rep Interference Matrix
 
@@ -79,13 +79,13 @@
 | `OwO_Terminal_V3_Silicone_Desk_Foot` | `OWO-V3-FOOT-001` | `cots_parametric` | `1` | `70.00 × 59.00 × 1.45` | `6.88 g` |
 | `OwO_Terminal_V3_Main_PCB_FR4_ENIG` | `OWO-V3-PCB-001` | `kicad10_step` | `406` | `70.00 × 53.54 × 7.48` | `15.34 g` |
 | `OwO_Terminal_V3_Speaker_CES693118` | `CES-693118-34L200` | `cots_parametric` | `1` | `69.60 × 17.90 × 31.00` | `35.43 g` |
-| `OwO_Terminal_V3_Speaker_Poron_Gasket` | `OWO-V3-GSK-001` | `cots_parametric` | `1` | `68.80 × 0.96 × 31.00` | `0.32 g` |
+| `OwO_Terminal_V3_Speaker_Poron_Gasket` | `OWO-V3-GSK-001` | `cots_parametric` | `1` | `68.80 × 0.96 × 31.00` | `0.28 g` |
 | `OwO_Terminal_V3_AMOLED_Cover_Glass` | `BOE-B024JMV-GLASS` | `cots_parametric` | `1` | `53.56 × 33.76 × 23.93` | `3.82 g` |
 | `OwO_Terminal_V3_AMOLED_Panel_Module` | `BOE-B024JMV-N50-6DP0` | `cots_parametric` | `1` | `51.56 × 32.23 × 22.95` | `3.95 g` |
 | `OwO_Terminal_V3_AMOLED_Poron_Cushion` | `OWO-V3-PORON-DISP` | `cots_parametric` | `1` | `50.00 × 30.57 × 21.59` | `0.27 g` |
 | `OwO_Terminal_V3_Dock_Magnet_Left_N52` | `METRIC-N52-D8X3` | `cots_parametric` | `1` | `8.00 × 3.00 × 8.00` | `1.13 g` |
 | `OwO_Terminal_V3_Dock_Magnet_Right_N52` | `METRIC-N52-D8X3` | `cots_parametric` | `1` | `8.00 × 3.00 × 8.00` | `1.13 g` |
-| `OwO_Pad_Aluminum_Top_Shell` | `OWO-PAD-SHL-001` | `build123d_step` | `1` | `78.00 × 40.95 × 13.30` | `25.78 g` |
+| `OwO_Pad_Aluminum_Top_Shell` | `OWO-PAD-SHL-001` | `build123d_step` | `1` | `78.00 × 40.95 × 13.30` | `25.87 g` |
 | `OwO_Pad_Weighted_Base_Brass` | `OWO-PAD-BAS-001` | `build123d_step` | `1` | `78.00 × 40.00 × 6.30` | `65.87 g` |
 | `OwO_Pad_Diffuser_Rim_Polycarbonate` | `OWO-PAD-DIF-001` | `build123d_step` | `1` | `76.80 × 38.80 × 6.65` | `1.81 g` |
 | `OwO_Pad_Steel_Magnet_Keeper` | `OWO-PAD-MAG-001` | `build123d_step` | `1` | `45.00 × 6.50 × 7.90` | `3.31 g` |

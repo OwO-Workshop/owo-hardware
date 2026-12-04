@@ -1650,9 +1650,9 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       5-Pin Pogo Cutout       : {spec.POGO_CUTOUT_WIDTH_MM:.2f} +/- 0.05 mm W (X in [-6.90, +6.90]) x Z in [{spec.POGO_CUTOUT_Z_MIN_MM:.2f}, {spec.POGO_CUTOUT_Z_MAX_MM:.2f}]
                                 Centered on Mill-Max 829-22-005 contact CL Z_pogo = {spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f} mm (insulator top {spec.POGO_INSULATOR_TOP_Z_MM:.2f} mm).
       Axial Mated Stroke      : Terminal PTH Y={pogo_comp['terminal_pth_world_y_mm']:.3f} <-> Pad 399 target Y={pogo_comp['pad_target_world_y_mm']:.3f} -> {pogo_comp['nominal_compression_mm']:.3f} mm nom (RSS [{pogo_comp['rss_min_mm']:.3f}, {pogo_comp['rss_max_mm']:.3f}] mm).
-      Captive Magnet Channels : 2x at X = +/-{spec.MAGNET_X_OFFSET_MM:.2f} +/- 0.05 mm, Z_center = {spec.MAGNET_Z_CENTER_MM:.2f} mm (milled from -Z, R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f} corners)
+      Captive Magnet Channels : 2x at X = +/-{spec.MAGNET_X_OFFSET_MM:.2f} +/- 0.05 mm, Z_center = {spec.MAGNET_Z_CENTER_MM:.2f} mm (milled from -Z, R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f} corners + swept R{spec.MAGNET_CHANNEL_DOGBONE_RADIUS_MM:.2f} front X-dogbones)
                                 Width {spec.MAGNET_CHANNEL_WIDTH_MM:.2f} +0.05/-0.00 mm, Depth {spec.MAGNET_CHANNEL_DEPTH_MM:.2f} +/- 0.05 mm, Ceiling Z = {spec.MAGNET_CHANNEL_TOP_Z_MM:.2f} +/- 0.05 mm
-                                Front solid 6061-T6 skin: {spec.MAGNET_FRONT_SKIN_MM:.2f} +/- 0.05 mm (climb-mill finish pass!).
+                                Front solid 6061-T6 skin: {spec.MAGNET_FRONT_SKIN_MM:.2f} +/- 0.05 mm (climb-mill finish pass; 0.0000 mm^3 flush N52 seating!).
       Radial Pogo Alignment   : +/-{stackups['pogo_radial_alignment']['wc_mm']:.3f} mm WC / +/-{stackups['pogo_radial_alignment']['rss_mm']:.3f} mm RSS (allowable +/-0.381 mm).
   - Rear Micro-Dot Speaker Grille & Same Sky CES-693118-34L200:
       Grille zone             : X in [-24.0, +24.0], Z in [18.5, 38.5], {grille_count}x Ø{spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} +/- 0.05 mm

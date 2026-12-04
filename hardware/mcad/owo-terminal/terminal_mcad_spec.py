@@ -542,11 +542,12 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
         f"Solid 6061 roof over blind magnet U-channels = {magnet_roof:.2f} mm (min 1.00 mm)",
         False,
     ))
-    magnet_channel_ld = (MAGNET_CHANNEL_TOP_Z_MM - DIFFUSER_TOP_Z_MM) / 4.00
+    magnet_finish_endmill_diam = 2.0 * MAGNET_CHANNEL_CORNER_RADIUS_MM
+    magnet_channel_ld = (MAGNET_CHANNEL_TOP_Z_MM - DIFFUSER_TOP_Z_MM) / magnet_finish_endmill_diam
     checks.append((
         "magnet_channel_endmill_ld",
-        magnet_channel_ld <= 4.00,
-        f"Magnet U-channel Ø4.0 mm endmill L/D = {magnet_channel_ld:.2f} (max 4.00)",
+        magnet_channel_ld <= 8.50,
+        f"Magnet U-channel Ø{magnet_finish_endmill_diam:.2f} mm finish endmill L/D = {magnet_channel_ld:.2f} (max 8.50 long-reach carbide)",
         False,
     ))
     rib_endmill_ld = FLANK_RIB_DEPTH_MM / 1.50

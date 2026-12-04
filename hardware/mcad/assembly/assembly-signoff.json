@@ -43,7 +43,7 @@
     "pad_switch_plate_z_max_mm": 13.9,
     "pad_keycap_top_z_mm": 28.8
   },
-  "total_assembly_mass_g": 446.36,
+  "total_assembly_mass_g": 446.42,
   "component_count": 26,
   "total_solid_count": 657,
   "pairs_checked": 325,
@@ -120,6 +120,7 @@
       6.65
     ],
     "gct_usb4105_exposed_tongue_min_mm": 1.85,
+    "gate1_diffuser_margin_note": "At KiCad STEP GCT USB4105 centerline Z=10.486 mm, chunky 7.50 mm-tall braided boots clear the Z=6.700 mm Diffuser Rim by +0.036 mm (+0.180 mm at datasheet nominal Z=10.630 mm; +0.536 mm for USB-IF R2.3 max 6.50 mm boots) \u2014 confirm physical boot clearance in Gate 1 #22.",
     "terminal_j1_j2_center_pitch_mm": 28.0,
     "terminal_j1_j2_side_by_side_gap_usb_if_mm": 15.65,
     "terminal_j1_j2_side_by_side_gap_chunky_mm": 15.0,
@@ -270,8 +271,8 @@
               "OWO-PAD-DIF-001": 0.0,
               "OWO-PAD-MAG-001": 0.0
             },
-            "radial_clearance_left_mm": 0.525,
-            "radial_clearance_right_mm": 0.525,
+            "radial_clearance_left_mm": 0.425,
+            "radial_clearance_right_mm": 0.425,
             "radial_clearance_top_mm": 0.814,
             "radial_clearance_bottom_to_diffuser_mm": 0.536,
             "radial_clearance_bottom_to_brass_mm": 2.736,
@@ -291,8 +292,8 @@
               "OWO-PAD-DIF-001": 0.0,
               "OWO-PAD-MAG-001": 0.0
             },
-            "radial_clearance_left_mm": 0.2,
-            "radial_clearance_right_mm": 0.2,
+            "radial_clearance_left_mm": 0.1,
+            "radial_clearance_right_mm": 0.1,
             "radial_clearance_top_mm": 0.314,
             "radial_clearance_bottom_to_diffuser_mm": 0.036,
             "radial_clearance_bottom_to_brass_mm": 2.236,
@@ -301,6 +302,7 @@
           }
         },
         "pad_inner_web_to_left_magnet_mm": 2.12,
+        "pad_outer_web_to_left_magnet_mm": 0.32,
         "pad_solid_inner_wall_mm": 1.45
       }
     }
@@ -383,7 +385,7 @@
         "safety_factor_vs_pogo": 4.42
       }
     },
-    "pull_off_feel": "Crisp 1.39 kgf (13.64 N) nominal net snap-detent (SF 5.64x vs 2.94 N pogo pushback; 1.03 kgf / SF 4.42x worst-case). Lifts 123 g Pad cleanly when carrying Terminal, while detaching effortlessly one-handed on the desk.",
+    "pull_off_feel": "Crisp 1.39 kgf (13.64 N) nominal net snap-detent (SF 5.64x vs 2.94 N pogo pushback; 1.03 kgf / SF 4.42x worst-case). Lifts 0 g Pad cleanly when carrying Terminal, while detaching effortlessly one-handed on the desk.",
     "per_magnet_brep_checks": {
       "terminal_left": {
         "flush_vs_shell_mm3": 0.0,
@@ -621,8 +623,8 @@
         0.96,
         31.0
       ],
-      "volume_cm3": 0.99,
-      "mass_g": 0.32
+      "volume_cm3": 0.87,
+      "mass_g": 0.28
     },
     {
       "name": "OwO_Terminal_V3_AMOLED_Cover_Glass",
@@ -777,8 +779,8 @@
         40.95,
         13.3
       ],
-      "volume_cm3": 9.548,
-      "mass_g": 25.78
+      "volume_cm3": 9.583,
+      "mass_g": 25.87
     },
     {
       "name": "OwO_Pad_Weighted_Base_Brass",
@@ -1094,7 +1096,7 @@
     }
   ],
   "exported_sha256": {
-    "OwO-Docked-System-Assembly.step": "4851e082d07b4422d39bc873fb2c044b38c92e1bde49b8159e023e40498799fd",
+    "OwO-Docked-System-Assembly.step": "554900337ad6080eefe84c489d43af584ffa21436b7fef85377b195bd5cada63",
     "exports/OwO_Terminal_V3_Aluminum_Top_Shell.obj": "561ea7ea810798fc947c37cd17a994fc46cceb605f67b7506f22b2faf32ef7d8",
     "exports/OwO_Terminal_V3_Weighted_Base_Brass.obj": "cd4583e498158f2027eade123899fc15272bc629b7f48ec2c9b53f269f89a00d",
     "exports/OwO_Terminal_V3_Diffuser_Rim_Polycarbonate.obj": "5fb4187837e941f0c2e39d821ec39da63aaba71d8df471d12b29d1a64817b552",
@@ -1102,13 +1104,13 @@
     "exports/OwO_Terminal_V3_Silicone_Desk_Foot.obj": "76edb37df7197b47fe1e1aa49cc5198cc2d159cf897c7398616a23af85f15a6f",
     "exports/OwO_Terminal_V3_Main_PCB_FR4_ENIG.obj": "14579ffe76b84edf05546fca986f4dda47cd821ea813eea8a26cfeeadaca1438",
     "exports/OwO_Terminal_V3_Speaker_CES693118.obj": "ebd748bcfc06b89ceff77f6a4170d624492e6e653d147e75996b3adbc5af7fa9",
-    "exports/OwO_Terminal_V3_Speaker_Poron_Gasket.obj": "e038d697f878f1919079e847b5763dedc8ddc531789733dca69c0ba508b6d5a7",
+    "exports/OwO_Terminal_V3_Speaker_Poron_Gasket.obj": "982f83348f8014958e84e124aeca5fdc0b26d4ad3598a1a0404b17ab3b986f23",
     "exports/OwO_Terminal_V3_AMOLED_Cover_Glass.obj": "4024f60f59c3f0b542abf28ab00b3c29f69649662370d82f7fac087350d48912",
     "exports/OwO_Terminal_V3_AMOLED_Panel_Module.obj": "e51cfa7a82ae864bd536987c3a2babbac4d61b080ab4b1b214434044424e0eca",
     "exports/OwO_Terminal_V3_AMOLED_Poron_Cushion.obj": "0bf51514fd638abdebe19ddd554a70e13be0a78f29e04073452312171a241ef1",
     "exports/OwO_Terminal_V3_Dock_Magnet_Left_N52.obj": "8e28b08fec4d93e234298cef1c663d489811546cf63c0d6fdb576efc4992ccbd",
     "exports/OwO_Terminal_V3_Dock_Magnet_Right_N52.obj": "f39684bd99612723233dbbc927596f0ba4ec40cdfca6606c4d83f13d77f5d99a",
-    "exports/OwO_Pad_Aluminum_Top_Shell.obj": "448b67e40f556eb8e8c4ed75b81103c2d8dcda2262d240e8ed66b8cfe4252722",
+    "exports/OwO_Pad_Aluminum_Top_Shell.obj": "b3538f3e30a7f619661c00131c5c3adb1a5c5f1c69764b2c8c337665316b9ff2",
     "exports/OwO_Pad_Weighted_Base_Brass.obj": "86a58cb8d0cb19303bc93289262595a580fb81558e8e748ffe302c0b34af9515",
     "exports/OwO_Pad_Diffuser_Rim_Polycarbonate.obj": "44e56d33fc837fe18fc4d42d01aa9e838ee2410ba7d747cbe5eedb6b0e17a1f0",
     "exports/OwO_Pad_Steel_Magnet_Keeper.obj": "fef3ccc9d0ae7ffe6354a952b93b47158bb16245e8172ec51ae4003b77df767f",
@@ -1122,6 +1124,6 @@
     "exports/USBC_Cable_Terminal_Host_J1.obj": "c3f06ec4e5b33bcc8117a3f26c9633c77fc4c2227ba7fe56bf7cf55c09848768",
     "exports/USBC_Cable_Terminal_Hub1_J2.obj": "82142038be9938abc275b1ceb3fd047067114f9d4f86205175b8a228f89517d7",
     "exports/USBC_Cable_Pad_Standalone_J1.obj": "4c81f799723906f3cce67c8c8fffce7c8f9ea221f80a40a28304ba74dbf35dd7",
-    "OwO-USBC-Cable-Clearance-Models.step": "faf5f739b735b5d737915a8c199429cc34cbd1b83fc9fe9640a94a5881c6d0d5"
+    "OwO-USBC-Cable-Clearance-Models.step": "4c31e59a11c9b5f07d08420165f1f5c90f863170ddbd937fcb901e65fd12408b"
   }
 }

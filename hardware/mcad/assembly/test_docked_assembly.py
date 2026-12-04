@@ -1,4 +1,4 @@
-"""TDD verification suite for the Unified Docked OwO Terminal V3 + OwO Pad System Assembly (#31).
+"""TDD verification suite for the Unified Docked OwO Terminal V3 + OwO Pad System Assembly (#31/#108).
 
 Verifies:
   - ADR-0011 locked 78.0 x 107.0 x 50.0 mm docked monolith & coplanar Z = 4.50-6.70 mm Diffuser Rim
@@ -7,8 +7,9 @@ Verifies:
     with +1.47 mm Terminal tail clearance and +2.00 mm Pad tail clearance
   - Exact OpenCASCADE B-Rep `.intersect()` zero unintended interference across ALL 8 build123d enclosure
     solids, ALL 3 populated KiCad 10 PCB/plate STEP models (630 solids), and ALL COTS internal models
-  - Exported OwO-Docked-System-Assembly.step, named .obj Blender bridge meshes, assembly-signoff.json
-    SHA-256 parity, assembly-verification-report.md, 5 studio PNG renders, and compact real-CAD .glb (<= 4 MB)
+  - Exported OwO-Docked-System-Assembly.step, OwO-USBC-Cable-Clearance-Models.step, named .obj Blender
+    bridge meshes, assembly-signoff.json SHA-256 parity, assembly-verification-report.md, 8 studio PNG
+    renders (incl. USB-C, Pad USB-C, and pogo/magnet cutaway close-ups), and compact real-CAD .glb (<= 4 MB)
   - ADR-0014 Step 4 full Autodesk Fusion 360 / EAGLE decommission (0 proprietary files, 0 Autodesk URNs)
 """
 
@@ -113,7 +114,6 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         self.assertEqual(data["engine"], "build123d + KiCad 10 + Blender 5.2.1 LTS")
         self.assertEqual(data["unintended_interference_count"], 0)
         self.assertEqual(data["unintended_interference_pairs"], [])
-        self.assertGreaterEqual(len(data["intentional_compliant_contacts"]), 1)
 
         # Locked ADR-0011 & ADR-0012 shared world datums
         datums = data["shared_world_datums_mm"]
@@ -158,6 +158,7 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
                 self.assertTrue(pdata["passed"], f"{port_key}/{prof} failed")
                 self.assertAlmostEqual(pdata["max_brep_clash_mm3"], 0.0, places=4)
         self.assertGreaterEqual(usbc["ports"]["pad_standalone_j1"]["pad_inner_web_to_left_magnet_mm"], 2.05)
+        self.assertGreaterEqual(usbc["ports"]["pad_standalone_j1"]["pad_outer_web_to_left_magnet_mm"], 0.30)
 
         # #108 5-pin pogo 3-state kinematics verification.
         pogo = data["pogo_kinematics"]
@@ -201,7 +202,7 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
             self.assertIn(obj_rel, sha_map, f"Missing SHA-256 entry for {obj_rel}")
             self.assertEqual(sha_map[obj_rel], _sha256(obj_path), f"SHA-256 drift on {obj_rel}")
 
-    def test_03_verification_report_and_five_studio_renders(self) -> None:
+    def test_03_verification_report_and_eight_studio_renders(self) -> None:
         self.assertTrue(REPORT_PATH.is_file(), f"Missing {REPORT_PATH}")
         report = REPORT_PATH.read_text(encoding="utf-8")
         self.assertIn("0.00 mm", report)

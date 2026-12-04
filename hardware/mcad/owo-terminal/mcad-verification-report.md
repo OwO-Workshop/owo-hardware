@@ -50,7 +50,7 @@
 | `flank_rib_remaining_wall` | Remaining side wall behind 6x ribs = 1.35 mm (min 1.35 mm) | **PASS** |
 | `amoled_tier2_remaining_floor` | Solid 6061 floor under Tier-2 AMOLED cradle = 1.30 mm (min 1.20 mm) | **PASS** |
 | `magnet_channel_roof` | Solid 6061 roof over blind magnet U-channels = 1.12 mm (min 1.00 mm) | **PASS** |
-| `magnet_channel_endmill_ld` | Magnet U-channel Ø4.0 mm endmill L/D = 3.04 (max 4.00) | **PASS** |
+| `magnet_channel_endmill_ld` | Magnet U-channel Ø1.60 mm finish endmill L/D = 7.61 (max 8.50 long-reach carbide) | **PASS** |
 | `flank_rib_endmill_ld` | Flank rib Ø1.5 mm endmill L/D = 0.77 (max 2.00) | **PASS** |
 | `pogo_to_magnet_web` | Solid 6061 web between pogo recess notch & magnet X-dogbone = 4.46 mm (min 3.70 mm) | **PASS** |
 | `magnet_channel_dogbone_flush_relief` | Blind magnet channel R0.80 + X-dogbone +/-4.04 mm clears Ø8.0 N52 flush | **PASS** |

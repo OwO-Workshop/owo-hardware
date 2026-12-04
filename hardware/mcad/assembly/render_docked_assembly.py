@@ -88,8 +88,6 @@ BLOWOUT_OFFSETS_MM: dict[str, tuple[float, float, float]] = {
     "OwO_Pad_Aluminum_Top_Shell": (0.0, -48.0, 96.0),
     "OwO_Pad_Cherry_MX2A_Switches": (0.0, -48.0, 122.0),
     "OwO_Pad_XDA_PBT_Keycaps": (0.0, -48.0, 146.0),
-    "USBC_Cable_Terminal_Host_J1": (0.0, 36.0, 48.0),
-    "USBC_Cable_Terminal_Hub1_J2": (0.0, 36.0, 48.0),
 }
 
 STANDALONE_PAD_CABLE_NAME = "USBC_Cable_Pad_Standalone_J1"
@@ -498,10 +496,25 @@ def _import_all_real_cad_objs(mats: dict[str, bpy.types.Material]) -> dict[str, 
         "OwO_Pad_XDA_PBT_Keycaps": "pbt_keycap",
     }
 
+    signoff_data = json.loads(SIGNOFF_PATH.read_text(encoding="utf-8"))
+    usbc_ports = signoff_data["usbc_cable_clearance"]["ports"]
+    cable_overmold_datums = {
+        "USBC_Cable_Terminal_Host_J1": (
+            float(usbc_ports["terminal_host_j1"]["seated_overmold_front_y_mm"]),
+            float(usbc_ports["terminal_host_j1"]["profiles"]["chunky_braided"]["overmold_mm"][2]),
+        ),
+        "USBC_Cable_Terminal_Hub1_J2": (
+            float(usbc_ports["terminal_hub1_j2"]["seated_overmold_front_y_mm"]),
+            float(usbc_ports["terminal_hub1_j2"]["profiles"]["chunky_braided"]["overmold_mm"][2]),
+        ),
+        STANDALONE_PAD_CABLE_NAME: (
+            float(usbc_ports["pad_standalone_j1"]["seated_overmold_front_y_mm"]),
+            float(usbc_ports["pad_standalone_j1"]["profiles"]["chunky_braided"]["overmold_mm"][2]),
+        ),
+    }
+
     objects: dict[str, bpy.types.Object] = {}
-    import_names = list(_load_component_order())
-    if (EXPORTS_DIR / f"{STANDALONE_PAD_CABLE_NAME}.obj").is_file():
-        import_names.append(STANDALONE_PAD_CABLE_NAME)
+    import_names = [*_load_component_order(), STANDALONE_PAD_CABLE_NAME]
     for name in import_names:
         obj_path = EXPORTS_DIR / f"{name}.obj"
         if not obj_path.is_file():
@@ -543,10 +556,9 @@ def _import_all_real_cad_objs(mats: dict[str, bpy.types.Material]) -> dict[str, 
             _assign_pcb_black_and_gold_slots(primary, mats, is_terminal=True)
         elif name == "OwO_Pad_Main_PCB_FR4_ENIG":
             _assign_pcb_black_and_gold_slots(primary, mats, is_terminal=False)
-        elif name in ("USBC_Cable_Terminal_Host_J1", "USBC_Cable_Terminal_Hub1_J2"):
-            _assign_usbc_cable_slots(primary, mats, y_overmold_front_mm=54.53, overmold_len_mm=22.0)
-        elif name == STANDALONE_PAD_CABLE_NAME:
-            _assign_usbc_cable_slots(primary, mats, y_overmold_front_mm=-0.15, overmold_len_mm=22.0)
+        elif name in cable_overmold_datums:
+            y_front_mm, om_len_mm = cable_overmold_datums[name]
+            _assign_usbc_cable_slots(primary, mats, y_overmold_front_mm=y_front_mm, overmold_len_mm=om_len_mm)
         else:
             primary.data.materials.clear()
             primary.data.materials.append(mats[mat_map[name]])
