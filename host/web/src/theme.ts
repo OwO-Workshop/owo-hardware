@@ -1,45 +1,24 @@
 import themesSpec from "../../../.owo-spec/themes/themes.json";
 
-export type OwoThemeAppearance = "dark" | "light";
+const CANONICAL_PRESET_IDS = [
+  "owo_brass",
+  "midnight",
+  "nord",
+  "gruvbox",
+  "catppuccin",
+  "tokyo_night",
+  "monochrome_dark",
+  "slate_light",
+  "monochrome_light",
+] as const;
 
-export interface OwoThemePreset {
+export type OwoThemePresetId = (typeof CANONICAL_PRESET_IDS)[number];
+type OwoThemeAppearance = "dark" | "light";
+
+interface OwoThemePreset {
   readonly id: OwoThemePresetId;
   readonly label: string;
   readonly appearance: OwoThemeAppearance;
-  readonly aliases: readonly string[];
-}
-
-export type OwoThemePresetId = (typeof themesSpec.presets)[number]["id"];
-
-export const DEFAULT_OWO_THEME: OwoThemePresetId = themesSpec.defaultPreset as OwoThemePresetId;
-
-export const OWO_THEME_STORAGE_KEY = "owo-studio-theme";
-
-const MAX_THEME_INPUT_LENGTH = 64;
-
-export const OWO_THEME_PRESETS: readonly OwoThemePreset[] = Object.freeze(
-  themesSpec.presets.map((preset) =>
-    Object.freeze({
-      id: preset.id as OwoThemePresetId,
-      label: preset.label,
-      appearance: (preset.appearance === "light" ? "light" : "dark") as OwoThemeAppearance,
-      aliases: Object.freeze([...preset.aliases]),
-    }),
-  ),
-);
-
-const PRESET_LOOKUP = new Map<string, OwoThemePresetId>();
-const PRESET_BY_ID = new Map<OwoThemePresetId, OwoThemePreset>();
-
-for (const preset of OWO_THEME_PRESETS) {
-  PRESET_BY_ID.set(preset.id, preset);
-  PRESET_LOOKUP.set(preset.id.toLowerCase(), preset.id);
-  PRESET_LOOKUP.set(preset.label.toLowerCase().replace(/\s+/g, "_"), preset.id);
-  for (const alias of preset.aliases) {
-    const lowerAlias = alias.toLowerCase();
-    PRESET_LOOKUP.set(lowerAlias, preset.id);
-    PRESET_LOOKUP.set(lowerAlias.replace(/-/g, "_"), preset.id);
-  }
 }
 
 export interface ThemeSelectElementLike {
@@ -49,34 +28,64 @@ export interface ThemeSelectElementLike {
   removeEventListener(type: string, listener: () => void): void;
 }
 
-export interface ThemeOptionElementLike {
-  value: string;
-  textContent: string | null;
-}
-
-export interface ThemeMetaElementLike {
-  setAttribute(name: string, value: string): void;
-}
-
 export interface ThemeDocumentLike {
   readonly documentElement: {
     readonly dataset: Record<string, string | undefined>;
+    dispatchEvent?: (event: Event) => boolean;
   };
   getElementById(id: string): unknown;
-  createElement(tagName: "option"): ThemeOptionElementLike;
-  querySelector(selector: string): ThemeMetaElementLike | null;
+  createElement(tagName: "option"): { value: string; textContent: string | null };
+  querySelector(selector: string): { setAttribute(name: string, value: string): void } | null;
 }
 
-export interface ThemeStorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
+export type ThemeStorageLike = Pick<Storage, "getItem" | "setItem">;
 
-export interface ThemeSwitcherOptions {
+interface ThemeSwitcherOptions {
   readonly doc?: ThemeDocumentLike;
   readonly search?: string;
   readonly storage?: ThemeStorageLike | null;
-  readonly selectId?: string;
+}
+
+export const OWO_THEME_STORAGE_KEY = "owo-studio-theme";
+
+const MAX_THEME_INPUT_LENGTH = 64;
+const CANONICAL_ID_SET = new Set<string>(CANONICAL_PRESET_IDS);
+
+function assertCanonicalPresetId(id: string): OwoThemePresetId {
+  if (!CANONICAL_ID_SET.has(id)) {
+    throw new Error(`Unknown preset id in .owo-spec/themes/themes.json: ${id}`);
+  }
+  return id as OwoThemePresetId;
+}
+
+export const DEFAULT_OWO_THEME: OwoThemePresetId = assertCanonicalPresetId(themesSpec.defaultPreset);
+
+export const OWO_THEME_PRESETS: readonly OwoThemePreset[] = Object.freeze(
+  themesSpec.presets.map((preset) =>
+    Object.freeze({
+      id: assertCanonicalPresetId(preset.id),
+      label: preset.label,
+      appearance: preset.appearance === "light" ? "light" : "dark",
+    }),
+  ),
+);
+
+const PRESET_LOOKUP = new Map<string, OwoThemePresetId>();
+const PRESET_BY_ID = new Map<OwoThemePresetId, OwoThemePreset>();
+
+for (const preset of themesSpec.presets) {
+  const id = assertCanonicalPresetId(preset.id);
+  const entry = OWO_THEME_PRESETS.find((item) => item.id === id);
+  if (entry) {
+    PRESET_BY_ID.set(id, entry);
+  }
+  PRESET_LOOKUP.set(id.toLowerCase(), id);
+  PRESET_LOOKUP.set(preset.label.toLowerCase().replace(/\s+/g, "_"), id);
+  for (const alias of preset.aliases) {
+    const lowerAlias = alias.toLowerCase();
+    PRESET_LOOKUP.set(lowerAlias, id);
+    PRESET_LOOKUP.set(lowerAlias.replace(/-/g, "_"), id);
+  }
 }
 
 export function parseThemePreset(raw: string | null | undefined): OwoThemePresetId | null {
@@ -94,26 +103,14 @@ export function parseThemePreset(raw: string | null | undefined): OwoThemePreset
 }
 
 export function parseThemeFromSearch(search: string): OwoThemePresetId | null {
-  if (typeof search !== "string" || search.length === 0) {
-    return null;
-  }
-  const params = new URLSearchParams(search);
-  return parseThemePreset(params.get("theme"));
+  return search ? parseThemePreset(new URLSearchParams(search).get("theme")) : null;
 }
 
 export function resolveInitialTheme(
   search: string,
   storedTheme?: string | null,
 ): OwoThemePresetId {
-  const fromQuery = parseThemeFromSearch(search);
-  if (fromQuery !== null) {
-    return fromQuery;
-  }
-  const fromStorage = parseThemePreset(storedTheme);
-  if (fromStorage !== null) {
-    return fromStorage;
-  }
-  return DEFAULT_OWO_THEME;
+  return parseThemeFromSearch(search) ?? parseThemePreset(storedTheme) ?? DEFAULT_OWO_THEME;
 }
 
 export function applyOwoTheme(
@@ -121,85 +118,72 @@ export function applyOwoTheme(
   doc: ThemeDocumentLike | undefined = typeof document !== "undefined" ? document : undefined,
 ): OwoThemePresetId {
   const presetId = parseThemePreset(rawPreset) ?? DEFAULT_OWO_THEME;
-  const preset = PRESET_BY_ID.get(presetId);
+  const appearance: OwoThemeAppearance = PRESET_BY_ID.get(presetId)?.appearance ?? "dark";
   if (doc) {
     doc.documentElement.dataset.owoTheme = presetId;
-    const schemeMeta = doc.querySelector('meta[name="color-scheme"]');
-    if (schemeMeta && preset) {
-      schemeMeta.setAttribute("content", preset.appearance);
+    doc.querySelector('meta[name="color-scheme"]')?.setAttribute("content", appearance);
+    if (typeof CustomEvent === "function" && typeof doc.documentElement.dispatchEvent === "function") {
+      doc.documentElement.dispatchEvent(
+        new CustomEvent("owo:theme-change", { detail: { preset: presetId, appearance } }),
+      );
     }
   }
   return presetId;
-}
-
-function readStoredTheme(storage: ThemeStorageLike | null | undefined): string | null {
-  if (!storage) {
-    return null;
-  }
-  try {
-    return storage.getItem(OWO_THEME_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredTheme(
-  storage: ThemeStorageLike | null | undefined,
-  presetId: OwoThemePresetId,
-): void {
-  if (!storage) {
-    return;
-  }
-  try {
-    storage.setItem(OWO_THEME_STORAGE_KEY, presetId);
-  } catch {
-    // Ignore storage write failures in sandboxed WebViews or private browsing modes.
-  }
-}
-
-function resolveDefaultStorage(): ThemeStorageLike | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
 }
 
 export function initializeThemeSwitcher(options: ThemeSwitcherOptions = {}): () => void {
   const doc: ThemeDocumentLike | undefined =
     options.doc ?? (typeof document !== "undefined" ? document : undefined);
   const search = options.search ?? (typeof window !== "undefined" ? window.location.search : "");
-  const storage = options.storage !== undefined ? options.storage : resolveDefaultStorage();
-  const selectId = options.selectId ?? "theme-select";
 
-  const initialPreset = resolveInitialTheme(search, readStoredTheme(storage));
+  let storage: ThemeStorageLike | null = null;
+  if (options.storage !== undefined) {
+    storage = options.storage;
+  } else if (typeof window !== "undefined") {
+    try {
+      storage = window.localStorage;
+    } catch (err) {
+      console.warn("OwO Studio: localStorage unavailable, theme selection will not persist:", err);
+    }
+  }
+
+  let storedTheme: string | null = null;
+  if (storage) {
+    try {
+      storedTheme = storage.getItem(OWO_THEME_STORAGE_KEY);
+    } catch (err) {
+      console.warn("OwO Studio: failed to read saved theme preset:", err);
+    }
+  }
+
+  const initialPreset = resolveInitialTheme(search, storedTheme);
   applyOwoTheme(initialPreset, doc);
 
-  if (!doc) {
+  const selectEl = doc?.getElementById("theme-select") as ThemeSelectElementLike | null | undefined;
+  if (!doc || !selectEl) {
     return () => undefined;
   }
 
-  const selectEl = doc.getElementById(selectId) as ThemeSelectElementLike | null;
-  if (!selectEl) {
-    return () => undefined;
-  }
-
-  const optionNodes = OWO_THEME_PRESETS.map((preset) => {
-    const option = doc.createElement("option");
-    option.value = preset.id;
-    option.textContent = preset.label;
-    return option;
-  });
-  selectEl.replaceChildren(...optionNodes);
+  selectEl.replaceChildren(
+    ...OWO_THEME_PRESETS.map((preset) => {
+      const option = doc.createElement("option");
+      option.value = preset.id;
+      option.textContent = preset.label;
+      return option;
+    }),
+  );
   selectEl.value = initialPreset;
 
   const onChange = (): void => {
     const applied = applyOwoTheme(selectEl.value, doc);
     selectEl.value = applied;
-    writeStoredTheme(storage, applied);
+    if (storage) {
+      try {
+        storage.setItem(OWO_THEME_STORAGE_KEY, applied);
+      } catch (err) {
+        console.warn("OwO Studio: failed to persist theme preset:", err);
+      }
+    }
   };
 
   selectEl.addEventListener("change", onChange);

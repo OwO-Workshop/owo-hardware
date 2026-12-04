@@ -84,8 +84,15 @@ function createFakeThemeDom(initialSelectValue: string = "") {
   };
 
   const dataset: Record<string, string | undefined> = {};
+  const dispatchedEvents: CustomEvent<{ preset: string; appearance: string }>[] = [];
   const doc: ThemeDocumentLike = {
-    documentElement: { dataset },
+    documentElement: {
+      dataset,
+      dispatchEvent(event: Event) {
+        dispatchedEvents.push(event as CustomEvent<{ preset: string; appearance: string }>);
+        return true;
+      },
+    },
     getElementById(id: string) {
       return id === "theme-select" ? selectEl : null;
     },
@@ -101,6 +108,7 @@ function createFakeThemeDom(initialSelectValue: string = "") {
     doc,
     selectEl,
     dataset,
+    dispatchedEvents,
     getColorScheme: () => colorSchemeContent,
   };
 }
@@ -174,20 +182,24 @@ describe("OwO Studio shared theme presets (.owo-spec/themes/)", () => {
     expect(resolveInitialTheme("", "monochrome_dark")).toBe("monochrome_dark");
   });
 
-  it("applies validated data-owo-theme and color-scheme on documentElement without leaking untrusted strings", () => {
-    const { doc, dataset, getColorScheme } = createFakeThemeDom();
+  it("applies validated data-owo-theme, color-scheme, and owo:theme-change event without leaking untrusted strings", () => {
+    const { doc, dataset, dispatchedEvents, getColorScheme } = createFakeThemeDom();
 
     expect(applyOwoTheme("slate_light", doc)).toBe("slate_light");
     expect(dataset.owoTheme).toBe("slate_light");
     expect(getColorScheme()).toBe("light");
+    expect(dispatchedEvents.at(-1)?.type).toBe("owo:theme-change");
+    expect(dispatchedEvents.at(-1)?.detail).toEqual({ preset: "slate_light", appearance: "light" });
 
     expect(applyOwoTheme("tokyo-night", doc)).toBe("tokyo_night");
     expect(dataset.owoTheme).toBe("tokyo_night");
     expect(getColorScheme()).toBe("dark");
+    expect(dispatchedEvents.at(-1)?.detail).toEqual({ preset: "tokyo_night", appearance: "dark" });
 
     expect(applyOwoTheme('" onclick="evil()', doc)).toBe("owo_brass");
     expect(dataset.owoTheme).toBe("owo_brass");
     expect(getColorScheme()).toBe("dark");
+    expect(dispatchedEvents.at(-1)?.detail).toEqual({ preset: "owo_brass", appearance: "dark" });
   });
 
   it("mounts compact theme switcher, honors ?theme=, persists valid changes, rejects tampered values, and survives storage errors", () => {
@@ -232,7 +244,8 @@ describe("OwO Studio shared theme presets (.owo-spec/themes/)", () => {
     dispose();
     expect(selectEl.listenerCount("change")).toBe(0);
 
-    // Storage throwing (e.g. sandboxed WKWebView / private mode) must not crash initialization or switching
+    // Storage throwing (e.g. sandboxed WKWebView / private mode) logs a warning and recovers cleanly
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const throwingDom = createFakeThemeDom();
     const throwingStorage: ThemeStorageLike = {
       getItem: vi.fn(() => {
@@ -251,7 +264,9 @@ describe("OwO Studio shared theme presets (.owo-spec/themes/)", () => {
     throwingDom.selectEl.value = "gruvbox";
     throwingDom.selectEl.dispatch("change");
     expect(throwingDom.dataset.owoTheme).toBe("gruvbox");
+    expect(warnSpy).toHaveBeenCalledTimes(2);
     disposeThrowing();
+    warnSpy.mockRestore();
   });
 
   it("wires .owo-spec/themes/themes.css directly into Studio and covers all 9 presets + CSS custom properties", () => {
@@ -276,6 +291,7 @@ describe("OwO Studio shared theme presets (.owo-spec/themes/)", () => {
       "--owo-accent-primary",
       "--owo-accent-primary-hover",
       "--owo-accent-ink",
+      "--owo-border-accent",
       "--owo-text-primary",
       "--owo-text-muted",
       "--owo-border-subtle",
@@ -285,6 +301,13 @@ describe("OwO Studio shared theme presets (.owo-spec/themes/)", () => {
     ]) {
       expect(stylesCss, `styles.css must consume ${token}`).toContain(token);
     }
+
+    // High-contrast --accent-focus / --ink-primary must back focus rings, power meter, and active pills across all 9 themes
+    expect(stylesCss).toMatch(/\.power-meter-fill\s*\{[^}]*background:\s*var\(--accent-focus\)/);
+    expect(stylesCss).toMatch(/:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--accent-focus\)/);
+    expect(stylesCss).toMatch(/\.segmented-btn\.is-active\s*\{[^}]*color:\s*var\(--ink-primary\)/);
+    expect(stylesCss).toMatch(/\.hardware-tag\s*\{[^}]*color:\s*var\(--accent-focus\)/);
+    expect(stylesCss).toMatch(/\.status-pill--virtual\s*\{[^}]*color:\s*var\(--accent-focus\)/);
 
     expect(indexHtml).toMatch(/<html[^>]+data-owo-theme="owo_brass"/);
     expect(indexHtml).toMatch(/<meta\s+name="color-scheme"\s+content="dark"\s*\/>/);

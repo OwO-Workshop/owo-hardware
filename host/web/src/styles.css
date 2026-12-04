@@ -21,6 +21,7 @@
   --surface-elevated: var(--owo-bg-surface-active, #1f2228);
   --brass-satin: var(--owo-accent-primary, #c8a86b);
   --brass-satin-bright: var(--owo-accent-primary-hover, #dec084);
+  --accent-focus: var(--owo-border-accent, #8db4ff);
   --accent-ink: var(--owo-accent-ink, #101113);
   --ink-primary: var(--owo-text-primary, #eceae4);
   --ink-muted: var(--owo-text-muted, #8c8f96);
@@ -76,9 +77,10 @@ body {
 /* Top machined instrument bar */
 .topbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
   padding: 12px 20px;
   background: var(--surface-milled);
   border-bottom: 1px solid var(--hairline);
@@ -110,14 +112,15 @@ body {
 .hardware-tag {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--brass-satin);
+  color: var(--accent-focus);
   padding: 2px 7px;
-  border: 1px solid rgb(var(--owo-accent-primary-rgb, 200 168 107) / 0.34);
+  border: 1px solid rgb(var(--owo-border-accent-rgb, 141 180 255) / 0.38);
   border-radius: 4px;
 }
 
 .topbar-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
@@ -128,10 +131,6 @@ body {
   padding: 5px 10px;
   font-size: 12px;
   font-weight: 500;
-  background: var(--surface-recessed);
-  color: var(--ink-primary);
-  border: 1px solid var(--hairline-strong);
-  border-radius: 5px;
   cursor: pointer;
 }
 
@@ -145,8 +144,8 @@ body {
 }
 
 .status-pill--virtual {
-  color: var(--brass-satin);
-  border-color: rgb(var(--owo-accent-primary-rgb, 200 168 107) / 0.35);
+  color: var(--accent-focus);
+  border-color: rgb(var(--owo-border-accent-rgb, 141 180 255) / 0.38);
 }
 
 .status-pill--connected {
@@ -236,7 +235,7 @@ body {
 
 .segmented-btn.is-active {
   background: var(--surface-elevated);
-  color: var(--brass-satin-bright);
+  color: var(--ink-primary);
 }
 
 .telemetry-strip {
@@ -305,7 +304,7 @@ body {
 
 .tab-btn.is-active {
   color: var(--ink-primary);
-  border-bottom-color: var(--brass-satin);
+  border-bottom-color: var(--accent-focus);
   background: var(--surface-milled);
 }
 
@@ -389,7 +388,7 @@ input[type="color"] {
 
 input[type="range"] {
   width: 100%;
-  accent-color: var(--brass-satin);
+  accent-color: var(--accent-focus);
   cursor: pointer;
 }
 
@@ -398,7 +397,7 @@ select:focus-visible,
 textarea:focus-visible,
 button:focus-visible,
 a:focus-visible {
-  outline: 2px solid var(--brass-satin);
+  outline: 2px solid var(--accent-focus);
   outline-offset: 2px;
 }
 
@@ -439,7 +438,7 @@ a:focus-visible {
 }
 
 .btn--surface:hover:not(:disabled) {
-  border-color: var(--brass-satin);
+  border-color: var(--accent-focus);
 }
 
 .btn--ghost {
@@ -508,7 +507,7 @@ a:focus-visible {
 }
 
 .tile-btn.is-active {
-  border-color: var(--brass-satin);
+  border-color: var(--accent-focus);
   background: var(--surface-elevated);
 }
 
@@ -544,7 +543,7 @@ a:focus-visible {
 .power-meter-fill {
   height: 100%;
   width: 45%;
-  background: var(--brass-satin);
+  background: var(--accent-focus);
   transition: width 150ms ease;
 }
 
@@ -576,7 +575,7 @@ a:focus-visible {
 }
 
 .xda-key-btn.is-selected {
-  border-color: var(--brass-satin);
+  border-color: var(--accent-focus);
 }
 
 .xda-key-btn.is-pressed {
@@ -698,7 +697,7 @@ a:focus-visible {
 
 .toast {
   background: var(--surface-elevated);
-  border: 1px solid var(--brass-satin);
+  border: 1px solid var(--accent-focus);
   color: var(--ink-primary);
   padding: 9px 14px;
   border-radius: 5px;
