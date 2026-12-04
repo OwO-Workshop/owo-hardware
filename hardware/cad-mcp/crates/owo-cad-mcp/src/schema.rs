@@ -435,6 +435,11 @@ pub(crate) fn all_tool_definitions() -> Vec<ToolDefinition> {
                     "target": { "type": "string", "minLength": 1 },
                     "pcb_path": { "type": "string", "minLength": 1 },
                     "sch_path": { "type": "string", "minLength": 1 },
+                    "sch_paths": {
+                        "type": "array",
+                        "items": { "type": "string", "minLength": 1 },
+                        "minItems": 1
+                    },
                     "save_board": { "type": "boolean" },
                     "run_linter": { "type": "boolean" }
                 },

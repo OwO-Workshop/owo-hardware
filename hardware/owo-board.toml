@@ -118,6 +118,7 @@ diffuser_step = "hardware/mcad/owo-pad/pcbway/04-diffuser-rim/OWO-PAD-DIF-001.st
 keeper_step = "hardware/mcad/owo-pad/pcbway/05-steel-keeper/OWO-PAD-MAG-001.step"
 mjf_stl = "hardware/mcad/owo-pad/pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001-MJF.stl"
 coupon_step = "hardware/mcad/owo-pad/pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.step"
+signoff_json = "hardware/mcad/owo-pad/mcad-signoff.json"
 
 [targets.owo-pad.blender]
 scene_script = "hardware/blender/owo-pad/build_owo_pad.py"

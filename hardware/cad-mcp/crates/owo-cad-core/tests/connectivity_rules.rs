@@ -538,5 +538,32 @@ pin_prefix = ""
         "expected verbose GPIO and QMK GP aliases to pass: {:?}",
         report.results
     );
+
+    // Ambiguous prefix ("DISP") matching two pins (`DISP_CLOCK` and `DISP_CS`)
+    // must NOT silently pick the first BTreeMap entry.
+    if let Some(u1_sym) = design.symbols.get_mut("OwO-Custom-Parts:ESP32_S3_MCU") {
+        if let Some(pin12) = u1_sym.pins.get_mut("12") {
+            pin12.name = "DISP_CLOCK".to_owned();
+        }
+        if let Some(pin10) = u1_sym.pins.get_mut("10") {
+            pin10.name = "DISP_CS".to_owned();
+        }
+    }
+    let ambig_toml = r#"
+board = "Ambiguous-Pin-Prefix-Rejected"
+
+[[rules]]
+id = "ambiguous_disp_prefix"
+kind = "pin_assert"
+refdes = "U1"
+pin = "DISP"
+expected_net = "DISPLAY_QSPI_CLOCK"
+"#;
+    let ambig_suite = parse_connectivity_suite(ambig_toml)?;
+    let ambig_report = evaluate_connectivity_design(&ambig_suite, &design)?;
+    assert!(
+        !ambig_report.passed,
+        "ambiguous pin prefix must not silently match the first BTreeMap entry"
+    );
     Ok(())
 }

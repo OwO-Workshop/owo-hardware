@@ -515,14 +515,22 @@ pub(crate) enum PassiveKind {
 }
 
 /// Shared summary of unique passive R/C/L SKUs collected across a design or netlist (`RULE-027`).
-#[derive(Debug, Default)]
-pub(crate) struct PassiveSkuSummary {
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct PassiveSkuSummary {
     /// Unique resistor SKU keys.
     pub resistors: BTreeSet<String>,
     /// Unique capacitor SKU keys.
     pub capacitors: BTreeSet<String>,
     /// Unique inductor SKU keys.
     pub inductors: BTreeSet<String>,
+}
+
+impl PassiveSkuSummary {
+    /// Returns the total count of unique passive R/C/L SKUs across all three families.
+    #[must_use]
+    pub fn total(&self) -> usize {
+        self.resistors.len() + self.capacitors.len() + self.inductors.len()
+    }
 }
 
 /// Shared capacitor collection between a power rail and ground (`RULE-027`).
@@ -624,6 +632,21 @@ pub(crate) fn collect_passive_skus<'a>(
     summary
 }
 
+/// Collects unique non-DNP, in-BOM passive R/C/L SKU keys from a parsed [`DesignIr`] (`RULE-027`).
+#[must_use]
+pub fn collect_design_passive_skus(design: &DesignIr) -> PassiveSkuSummary {
+    collect_passive_skus(design.components.values().map(|comp| {
+        (
+            comp.refdes.as_str(),
+            comp.symbol_name.as_str(),
+            comp.value.as_str(),
+            comp.mpn.as_deref(),
+            comp.dnp,
+            comp.in_bom,
+        )
+    }))
+}
+
 /// Extracts capacitance in microfarads from symbol name first, then display value.
 pub(crate) fn parse_component_capacitance_uf(symbol_name: &str, value: &str) -> Option<f64> {
     parse_capacitance_uf(symbol_name).or_else(|| parse_capacitance_uf(value))
@@ -686,9 +709,12 @@ fn collect_rail_capacitors_from_netlist(
     summary
 }
 
-/// Resolves a pin identifier (exact pin number, exact pin name, verbose `<PIN>_...` prefix, or RP2040 `GP<n>` alias)
-/// to the canonical pin number.
+/// Resolves a pin identifier (exact pin number, exact pin name, unique verbose `<PIN>_...` prefix,
+/// or unique RP2040 `GP<n>` alias) to the canonical pin number.
 fn resolve_canonical_pin_number(netlist: &NetlistSnapshot, refdes: &str, pin: &str) -> String {
+    if pin.is_empty() {
+        return String::new();
+    }
     if netlist.pin_to_net.contains_key(&PinRef::new(refdes, pin)) {
         return pin.to_owned();
     }
@@ -696,16 +722,26 @@ fn resolve_canonical_pin_number(netlist: &NetlistSnapshot, refdes: &str, pin: &s
         if comp.pin_names.contains_key(pin) || comp.no_connect_pins.contains(pin) {
             return pin.to_owned();
         }
-        for (pin_num, pin_name) in &comp.pin_names {
-            if pin_name == pin {
-                return pin_num.clone();
-            }
+        let exact_matches: Vec<&str> = comp
+            .pin_names
+            .iter()
+            .filter_map(|(pin_num, pin_name)| (pin_name == pin).then_some(pin_num.as_str()))
+            .collect();
+        if exact_matches.len() == 1 {
+            return exact_matches[0].to_owned();
         }
         let verbose_prefix = format!("{pin}_");
-        for (pin_num, pin_name) in &comp.pin_names {
-            if pin_name.starts_with(&verbose_prefix) {
-                return pin_num.clone();
-            }
+        let prefix_matches: Vec<&str> = comp
+            .pin_names
+            .iter()
+            .filter_map(|(pin_num, pin_name)| {
+                pin_name
+                    .starts_with(&verbose_prefix)
+                    .then_some(pin_num.as_str())
+            })
+            .collect();
+        if prefix_matches.len() == 1 {
+            return prefix_matches[0].to_owned();
         }
         // Map QMK RP2040 shorthand (`GP2`, `GP16`) to verbose OwO-Custom-Parts names (`GPIO2_...`, `GPIO16_...`).
         if let Some(gpio_num) = pin
@@ -714,10 +750,16 @@ fn resolve_canonical_pin_number(netlist: &NetlistSnapshot, refdes: &str, pin: &s
         {
             let gpio_exact = format!("GPIO{gpio_num}");
             let gpio_prefix = format!("GPIO{gpio_num}_");
-            for (pin_num, pin_name) in &comp.pin_names {
-                if pin_name == &gpio_exact || pin_name.starts_with(&gpio_prefix) {
-                    return pin_num.clone();
-                }
+            let gpio_matches: Vec<&str> = comp
+                .pin_names
+                .iter()
+                .filter_map(|(pin_num, pin_name)| {
+                    (pin_name == &gpio_exact || pin_name.starts_with(&gpio_prefix))
+                        .then_some(pin_num.as_str())
+                })
+                .collect();
+            if gpio_matches.len() == 1 {
+                return gpio_matches[0].to_owned();
             }
         }
     }

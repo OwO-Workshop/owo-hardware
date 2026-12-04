@@ -1,7 +1,7 @@
 //! Canonical `hardware/owo-board.toml` workspace manifest loader and target path resolver.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -205,6 +205,190 @@ impl BoardManifest {
             )
         })
     }
+
+    /// Returns every workspace-relative path declared in this manifest as `(field_label, relpath)`.
+    #[must_use]
+    pub fn all_declared_paths(&self) -> Vec<(String, &str)> {
+        let mut out = vec![
+            (
+                "custom_symbol_library".to_owned(),
+                self.custom_symbol_library.as_str(),
+            ),
+            (
+                "custom_footprint_library".to_owned(),
+                self.custom_footprint_library.as_str(),
+            ),
+            (
+                "custom_3dshapes_dir".to_owned(),
+                self.custom_3dshapes_dir.as_str(),
+            ),
+            (
+                "release_gates_path".to_owned(),
+                self.release_gates_path.as_str(),
+            ),
+            (
+                "pcbway_validator".to_owned(),
+                self.pcbway_validator.as_str(),
+            ),
+            (
+                "gate1_hold.release_gates_path".to_owned(),
+                self.gate1_hold.release_gates_path.as_str(),
+            ),
+        ];
+
+        for (coupon_id, coupon) in &self.coupons {
+            out.push((format!("coupons.{coupon_id}.step"), coupon.step.as_str()));
+            out.push((format!("coupons.{coupon_id}.stl"), coupon.stl.as_str()));
+            out.push((format!("coupons.{coupon_id}.pdf"), coupon.pdf.as_str()));
+        }
+
+        for (name, target) in &self.targets {
+            if let Some(ecad) = &target.ecad {
+                out.push((
+                    format!("targets.{name}.ecad.project"),
+                    ecad.project.as_str(),
+                ));
+                out.push((
+                    format!("targets.{name}.ecad.root_sch"),
+                    ecad.root_sch.as_str(),
+                ));
+                for (idx, sch) in ecad.sch_paths.iter().enumerate() {
+                    out.push((
+                        format!("targets.{name}.ecad.sch_paths[{idx}]"),
+                        sch.as_str(),
+                    ));
+                }
+                out.push((format!("targets.{name}.ecad.pcb"), ecad.pcb.as_str()));
+                out.push((format!("targets.{name}.ecad.dru"), ecad.dru.as_str()));
+                out.push((format!("targets.{name}.ecad.jobset"), ecad.jobset.as_str()));
+                out.push((
+                    format!("targets.{name}.ecad.pcb_step"),
+                    ecad.pcb_step.as_str(),
+                ));
+                if let Some(p) = ecad.switch_plate_pcb.as_deref() {
+                    out.push((format!("targets.{name}.ecad.switch_plate_pcb"), p));
+                }
+                if let Some(p) = ecad.switch_plate_step.as_deref() {
+                    out.push((format!("targets.{name}.ecad.switch_plate_step"), p));
+                }
+                out.push((
+                    format!("targets.{name}.ecad.connectivity_tests"),
+                    ecad.connectivity_tests.as_str(),
+                ));
+                out.push((
+                    format!("targets.{name}.ecad.bom_csv"),
+                    ecad.bom_csv.as_str(),
+                ));
+                out.push((
+                    format!("targets.{name}.ecad.signoff_json"),
+                    ecad.signoff_json.as_str(),
+                ));
+                out.push((
+                    format!("targets.{name}.ecad.firmware_pin_header"),
+                    ecad.firmware_pin_header.as_str(),
+                ));
+                if let Some(p) = ecad.qmk_keyboard_json.as_deref() {
+                    out.push((format!("targets.{name}.ecad.qmk_keyboard_json"), p));
+                }
+            }
+
+            if let Some(mcad) = &target.mcad {
+                out.push((
+                    format!("targets.{name}.mcad.builder"),
+                    mcad.builder.as_str(),
+                ));
+                out.push((
+                    format!("targets.{name}.mcad.assembly_step"),
+                    mcad.assembly_step.as_str(),
+                ));
+                for (field, opt) in [
+                    ("assembly_glb", mcad.assembly_glb.as_deref()),
+                    ("pcbway_dir", mcad.pcbway_dir.as_deref()),
+                    ("shell_step", mcad.shell_step.as_deref()),
+                    ("base_step", mcad.base_step.as_deref()),
+                    ("diffuser_step", mcad.diffuser_step.as_deref()),
+                    ("keeper_step", mcad.keeper_step.as_deref()),
+                    ("mjf_stl", mcad.mjf_stl.as_deref()),
+                    ("coupon_step", mcad.coupon_step.as_deref()),
+                    ("signoff_json", mcad.signoff_json.as_deref()),
+                    ("exports_dir", mcad.exports_dir.as_deref()),
+                ] {
+                    if let Some(p) = opt {
+                        out.push((format!("targets.{name}.mcad.{field}"), p));
+                    }
+                }
+            }
+
+            if let Some(blender) = &target.blender {
+                out.push((
+                    format!("targets.{name}.blender.scene_script"),
+                    blender.scene_script.as_str(),
+                ));
+                if let Some(p) = blender.render_script.as_deref() {
+                    out.push((format!("targets.{name}.blender.render_script"), p));
+                }
+                out.push((
+                    format!("targets.{name}.blender.headless_runner"),
+                    blender.headless_runner.as_str(),
+                ));
+                if let Some(p) = blender.cad_import_bridge.as_deref() {
+                    out.push((format!("targets.{name}.blender.cad_import_bridge"), p));
+                }
+                out.push((
+                    format!("targets.{name}.blender.components_glb"),
+                    blender.components_glb.as_str(),
+                ));
+                out.push((
+                    format!("targets.{name}.blender.components_manifest"),
+                    blender.components_manifest.as_str(),
+                ));
+            }
+        }
+
+        out
+    }
+}
+
+/// Validates that a manifest path string is strictly workspace-relative with normal components only.
+pub(crate) fn validate_manifest_relpath(label: &str, raw: &str) -> Result<(), ToolDomainError> {
+    if raw.is_empty()
+        || raw.contains('\0')
+        || raw.contains('\\')
+        || raw.chars().any(char::is_control)
+    {
+        return Err(ToolDomainError::new(
+            "MANIFEST_INVALID_PATH",
+            format!("{DEFAULT_BOARD_MANIFEST_RELPATH} field '{label}' contains illegal characters"),
+        ));
+    }
+    let path = Path::new(raw);
+    if path.is_absolute() {
+        return Err(ToolDomainError::new(
+            "MANIFEST_INVALID_PATH",
+            format!(
+                "{DEFAULT_BOARD_MANIFEST_RELPATH} field '{label}' must be workspace-relative, got `{raw}`"
+            ),
+        ));
+    }
+    let mut saw_component = false;
+    for comp in path.components() {
+        if !matches!(comp, Component::Normal(_)) {
+            return Err(ToolDomainError::new(
+                "MANIFEST_INVALID_PATH",
+                format!(
+                    "{DEFAULT_BOARD_MANIFEST_RELPATH} field '{label}' must use normalized relative segments only, got `{raw}`"
+                ),
+            ));
+        }
+        saw_component = true;
+    }
+    if !saw_component {
+        return Err(ToolDomainError::new(
+            "MANIFEST_INVALID_PATH",
+            format!("{DEFAULT_BOARD_MANIFEST_RELPATH} field '{label}' must not be empty"),
+        ));
+    }
+    Ok(())
 }
 
 /// Returns the default `hardware/owo-board.toml` path under `workspace_root`.
@@ -229,6 +413,9 @@ pub fn parse_board_manifest_str(toml_text: &str) -> Result<BoardManifest, ToolDo
                 manifest.schema_version
             ),
         ));
+    }
+    for (label, rel) in manifest.all_declared_paths() {
+        validate_manifest_relpath(&label, rel)?;
     }
     Ok(manifest)
 }

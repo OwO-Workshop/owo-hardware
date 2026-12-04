@@ -510,7 +510,7 @@ max_count = 1
 [[rules]]
 id = "terminal_forbidden_hall_sensor_and_banned_mpns"
 kind = "forbidden"
-description = "ADR-0012 strictly forbids Hall sensors (DRV5032), 4-pin pogo headers, Q3 third MMBT3904, and banned/superseded MPNs"
+description = "ADR-0012 strictly forbids Hall sensors (DRV5032), 4-pin pogo headers, legacy Hall detect nets, and banned/superseded MPNs"
 mpns = [
   "DRV5032",
   "DRV5032FADBZR",
