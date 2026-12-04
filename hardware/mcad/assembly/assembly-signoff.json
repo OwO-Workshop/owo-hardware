@@ -43,7 +43,7 @@
     "pad_switch_plate_z_max_mm": 13.9,
     "pad_keycap_top_z_mm": 28.8
   },
-  "total_assembly_mass_g": 446.42,
+  "total_assembly_mass_g": 446.5,
   "component_count": 26,
   "total_solid_count": 657,
   "pairs_checked": 325,
@@ -385,7 +385,7 @@
         "safety_factor_vs_pogo": 4.42
       }
     },
-    "pull_off_feel": "Crisp 1.39 kgf (13.64 N) nominal net snap-detent (SF 5.64x vs 2.94 N pogo pushback; 1.03 kgf / SF 4.42x worst-case). Lifts 0 g Pad cleanly when carrying Terminal, while detaching effortlessly one-handed on the desk.",
+    "pull_off_feel": "Crisp 1.39 kgf (13.64 N) nominal net snap-detent (SF 5.64x vs 2.94 N pogo pushback; 1.03 kgf / SF 4.42x worst-case). Lifts 127 g Pad cleanly when carrying Terminal, while detaching effortlessly one-handed on the desk.",
     "per_magnet_brep_checks": {
       "terminal_left": {
         "flush_vs_shell_mm3": 0.0,
@@ -571,8 +571,8 @@
         53.54,
         7.48
       ],
-      "volume_cm3": 7.135,
-      "mass_g": 15.34
+      "volume_cm3": 7.172,
+      "mass_g": 15.42
     },
     {
       "name": "OwO_Terminal_V3_Speaker_CES693118",
@@ -1096,13 +1096,13 @@
     }
   ],
   "exported_sha256": {
-    "OwO-Docked-System-Assembly.step": "554900337ad6080eefe84c489d43af584ffa21436b7fef85377b195bd5cada63",
+    "OwO-Docked-System-Assembly.step": "696c6695e1c63d0cb21678b333714b8c911d0a34971460b6293055fe67917e34",
     "exports/OwO_Terminal_V3_Aluminum_Top_Shell.obj": "561ea7ea810798fc947c37cd17a994fc46cceb605f67b7506f22b2faf32ef7d8",
     "exports/OwO_Terminal_V3_Weighted_Base_Brass.obj": "cd4583e498158f2027eade123899fc15272bc629b7f48ec2c9b53f269f89a00d",
     "exports/OwO_Terminal_V3_Diffuser_Rim_Polycarbonate.obj": "5fb4187837e941f0c2e39d821ec39da63aaba71d8df471d12b29d1a64817b552",
     "exports/OwO_Terminal_V3_Steel_Magnet_Keeper.obj": "16a9bebb613deb84b197e4388859057dde8e332b8a2c605355e3cbedece66348",
     "exports/OwO_Terminal_V3_Silicone_Desk_Foot.obj": "76edb37df7197b47fe1e1aa49cc5198cc2d159cf897c7398616a23af85f15a6f",
-    "exports/OwO_Terminal_V3_Main_PCB_FR4_ENIG.obj": "14579ffe76b84edf05546fca986f4dda47cd821ea813eea8a26cfeeadaca1438",
+    "exports/OwO_Terminal_V3_Main_PCB_FR4_ENIG.obj": "56cfb58fac4b589f26f952978533045c55e2e5827e78062ab4de9d3405c49f60",
     "exports/OwO_Terminal_V3_Speaker_CES693118.obj": "ebd748bcfc06b89ceff77f6a4170d624492e6e653d147e75996b3adbc5af7fa9",
     "exports/OwO_Terminal_V3_Speaker_Poron_Gasket.obj": "982f83348f8014958e84e124aeca5fdc0b26d4ad3598a1a0404b17ab3b986f23",
     "exports/OwO_Terminal_V3_AMOLED_Cover_Glass.obj": "4024f60f59c3f0b542abf28ab00b3c29f69649662370d82f7fac087350d48912",
@@ -1124,6 +1124,6 @@
     "exports/USBC_Cable_Terminal_Host_J1.obj": "c3f06ec4e5b33bcc8117a3f26c9633c77fc4c2227ba7fe56bf7cf55c09848768",
     "exports/USBC_Cable_Terminal_Hub1_J2.obj": "82142038be9938abc275b1ceb3fd047067114f9d4f86205175b8a228f89517d7",
     "exports/USBC_Cable_Pad_Standalone_J1.obj": "4c81f799723906f3cce67c8c8fffce7c8f9ea221f80a40a28304ba74dbf35dd7",
-    "OwO-USBC-Cable-Clearance-Models.step": "4c31e59a11c9b5f07d08420165f1f5c90f863170ddbd937fcb901e65fd12408b"
+    "OwO-USBC-Cable-Clearance-Models.step": "6921d4dc0155a1267d2a58e8a71c2e82ad3d9ee014d8f26d1c952f323c55a68a"
   }
 }
