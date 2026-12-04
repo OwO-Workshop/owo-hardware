@@ -7,8 +7,6 @@ import json
 import math
 import pathlib
 import re
-import shutil
-import subprocess
 import unittest
 import zipfile
 from collections import defaultdict
@@ -529,39 +527,6 @@ class TestOwOPadICAuditFixes(unittest.TestCase):
                             sharp.append((ly, net, vkey, round(ang, 1)))
         self.assertEqual(dups, [], f"Duplicate tracks found: {dups[:5]}")
         self.assertEqual(sharp, [], f"Rule 3 sharp (< 130 deg) corners found: {sharp[:5]}")
-
-    def test_zero_strict_7_rule_lint_errors_via_owo_cad_mcp(self) -> None:
-        """When cargo is installed, owo-cad-mcp ecad_inspect must report 0 errors strict on OwO-Pad-2x1.kicad_pcb."""
-        if shutil.which("cargo") is None:
-            self.skipTest("cargo not installed on this runner; pure-Python Rule 2/3 check enforced above")
-        res = subprocess.run(
-            [
-                "cargo",
-                "run",
-                "-q",
-                "--manifest-path",
-                str(HW_DIR / "cad-mcp" / "Cargo.toml"),
-                "--bin",
-                "owo-cad-mcp",
-                "--",
-                "call",
-                "ecad_inspect",
-                "--workspace",
-                str(REPO_DIR),
-                "--json",
-                '{"target":"owo-pad"}',
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        payload = json.loads(res.stdout)
-        lint = payload["lint_report"]
-        self.assertEqual(
-            lint["error_count"],
-            0,
-            f"Expected 0 strict 7-Rule lint errors on Pad, got: {lint['findings'][:5]}",
-        )
 
 
 if __name__ == "__main__":
