@@ -454,6 +454,10 @@
       {
         "netclass": "USB2_90OHM_DIFF",
         "pattern": "*POGO*_D_*"
+      },
+      {
+        "netclass": "USB2_90OHM_DIFF",
+        "pattern": "*USBC*_D_*"
       }
     ]
   },
