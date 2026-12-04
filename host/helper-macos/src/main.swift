@@ -19,6 +19,11 @@ let maxHotkeysFileBytes = 65_536
 // Prevent broken local Unix sockets from terminating the process with SIGPIPE.
 _ = signal(SIGPIPE, SIG_IGN)
 
+// Dispatch `dock-window` early before single-instance guard, SMAppService, or Carbon hotkey startup.
+if CommandLine.arguments.count > 1 && CommandLine.arguments[1] == "dock-window" {
+    exit(runDockWindowCLI(Array(CommandLine.arguments.dropFirst(2))))
+}
+
 func log(_ line: String) { NSLog("owo-helper: %@", line) }
 
 /// Typed result for reading a bounded user config file so missing files and unreadable/rejected files stay distinct.
@@ -428,16 +433,18 @@ func saveAndReloadHotkeys(_ config: HotkeyConfig) -> Result<HotkeyRegistrationRe
     return .success(report)
 }
 
-/// Verifies `path` is a non-symlink Unix domain socket owned by the current UID in a non-group/world-writable owned directory.
-func isSafeLocalSocket(_ path: String) -> Bool {
+/// Verifies `path` is a non-symlink `0600` Unix domain socket owned by the current UID in a safe owned directory.
+/// When `requirePrivateParent` is `true`, the parent directory must also be `0700` (no group/other bits).
+func isSafeLocalSocket(_ path: String, requirePrivateParent: Bool = false) -> Bool {
     let sunPathCapacity = MemoryLayout.size(ofValue: sockaddr_un().sun_path)
     guard path.utf8.count < sunPathCapacity else { return false }
     let parent = (path as NSString).deletingLastPathComponent
     var parentStat = stat()
+    let forbiddenParentBits: mode_t = requirePrivateParent ? 0o077 : 0o022
     guard lstat(parent, &parentStat) == 0,
           (parentStat.st_mode & S_IFMT) == S_IFDIR,
           parentStat.st_uid == getuid(),
-          (parentStat.st_mode & 0o022) == 0 else {
+          (parentStat.st_mode & forbiddenParentBits) == 0 else {
         return false
     }
     var sockStat = stat()
@@ -559,7 +566,7 @@ func probeOwoMux() -> (live: Bool, hasAttention: Bool) {
     return parseOwoMuxSessionsResponse(reply, expectedId: 1)
 }
 
-func dispatchOwoMuxNextAttention() {
+func dispatchOwoMuxNextAttention(fallbackToCycle: Bool = true) {
     let req = #"{"jsonrpc":"2.0","id":1,"method":"ctl/call","params":{"name":"focus_next_attention","arguments":{}}}"#
     guard let reply = owoMuxRequest(req) else {
         log("owo-mux focus_next_attention request did not complete")
@@ -568,8 +575,12 @@ func dispatchOwoMuxNextAttention() {
     if parseOwoMuxFocusResult(reply, expectedId: 1) {
         return
     }
-    // Attention cleared between probe and dispatch; cycle to the next OwO Mux session.
-    dispatchOwoMuxCycleNext()
+    if fallbackToCycle {
+        // Attention cleared between probe and dispatch; cycle to the next OwO Mux session.
+        dispatchOwoMuxCycleNext()
+    } else {
+        log("owo-mux focus_next_attention found no attention/error session to focus")
+    }
 }
 
 func dispatchOwoMuxCycleNext() {
@@ -712,7 +723,7 @@ func act(_ effect: Effect, _ key: Key) {
         if let runner { launch(runner, [path]) } else { launch(path, []) }
     case .owoMuxNextAttention:
         log("\(key): focusing next-attention session in OwO Mux")
-        dispatchOwoMuxNextAttention()
+        dispatchOwoMuxNextAttention(fallbackToCycle: key == .cycle)
     case .owoMuxCycleNext:
         log("\(key): cycling to next session in OwO Mux")
         dispatchOwoMuxCycleNext()

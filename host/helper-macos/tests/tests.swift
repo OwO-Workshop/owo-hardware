@@ -193,6 +193,14 @@ enum Tests {
         let parsedAttention = parseOwoMuxSessionsResponse(muxWithAttention)
         expect("owo-mux probe detects live with attention", parsedAttention.live && parsedAttention.hasAttention, true)
 
+        let muxWithError = Data(#"{"jsonrpc":"2.0","id":1,"result":{"active_session_id":"s1","sessions":[{"session_id":"s1","status":"running"},{"session_id":"s2","status":"error"}]}}"#.utf8)
+        let parsedRedError = parseOwoMuxSessionsResponse(muxWithError)
+        expect("owo-mux probe detects live with error (red) attention", parsedRedError.live && parsedRedError.hasAttention, true)
+
+        let muxRunningAndStopped = Data(#"{"jsonrpc":"2.0","id":1,"result":{"active_session_id":"s1","sessions":[{"session_id":"s1","status":"running"},{"session_id":"s2","status":"stopped"}]}}"#.utf8)
+        let parsedRunningStopped = parseOwoMuxSessionsResponse(muxRunningAndStopped)
+        expect("owo-mux probe flags false attention for running/stopped only", parsedRunningStopped.live && !parsedRunningStopped.hasAttention, true)
+
         let muxRunningOnly = Data(#"{"jsonrpc":"2.0","id":1,"result":{"active_session_id":"s1","sessions":[{"session_id":"s1","status":"running"}]}}"#.utf8)
         let parsedRunning = parseOwoMuxSessionsResponse(muxRunningOnly)
         expect("owo-mux probe detects live without attention", parsedRunning.live && !parsedRunning.hasAttention, true)
@@ -384,6 +392,187 @@ enum Tests {
         expect("resolveCarbonHotkeys maps default Macro 3 to kVK_F18 (79)", resolvedDefault?[3].code, UInt32(79))
         expect("resolveCarbonHotkeys rejects duplicate config",
                resolveCarbonHotkeys(HotkeyConfig(hop: "F13", macros: ["F13", "F17", "F18"])) == nil, true)
+
+        // Built-in mux.focus_next_attention action in actions.json
+        let builtInActionJSON = "[\n  {\"action\": \"mux.focus_next_attention\"},\n  {\"type\": \"yes\"},\n  {\"type\": \"no\"}\n]\n"
+        let parsedBuiltIn = entries(builtInActionJSON)
+        expect("actions.json parses mux.focus_next_attention into .action",
+               parsedBuiltIn,
+               [Entry(kind: .action, text: "mux.focus_next_attention"), type("yes"), type("no")])
+        expect("mux.focus_next_attention round-trips byte for byte via json(_:)",
+               parsedBuiltIn.map(json), builtInActionJSON)
+        expect("decide(.action(1)) returns .owoMuxNextAttention for mux.focus_next_attention",
+               decide(.action(1), World(actions: builtInActionJSON)),
+               .owoMuxNextAttention)
+        let unknownActionJSON = #"[{"action": "mux.unknown_action"}]"#
+        expect("unknown built-in action parses as .odd",
+               entries(unknownActionJSON)?.first,
+               odd(#"{"action":"mux.unknown_action"}"#))
+        expect("unknown built-in action survives round-trip",
+               entries(entries(unknownActionJSON).map(json))?.first,
+               odd(#"{"action":"mux.unknown_action"}"#))
+        expect("unknown built-in action does nothing on decide",
+               decide(.action(1), World(actions: unknownActionJSON)),
+               nothing)
+
+        // dock-window CLI argument parser
+        expect("parseDockWindowArgs accepts --pid and --session-id",
+               parseDockWindowArgs(["--pid", "4242", "--session-id", "7"]),
+               .success(DockWindowArgs(pid: 4242, sessionId: "7", muxSocket: nil)))
+        expect("parseDockWindowArgs accepts equals syntax and optional --mux-socket",
+               parseDockWindowArgs(["--pid=101", "--session-id=session-12", "--mux-socket=/opt/owo/control.sock"]),
+               .success(DockWindowArgs(pid: 101, sessionId: "session-12", muxSocket: "/opt/owo/control.sock")))
+        expect("parseDockWindowArgs rejects missing --pid",
+               parseDockWindowArgs(["--session-id", "7"]),
+               .failure(.missingPid))
+        expect("parseDockWindowArgs rejects missing --session-id",
+               parseDockWindowArgs(["--pid", "42"]),
+               .failure(.missingSessionId))
+        expect("parseDockWindowArgs rejects pid == 0",
+               parseDockWindowArgs(["--pid", "0", "--session-id", "7"]),
+               .failure(.invalidPid("0")))
+        expect("parseDockWindowArgs rejects negative pid",
+               parseDockWindowArgs(["--pid", "-5", "--session-id", "7"]),
+               .failure(.invalidPid("-5")))
+        expect("parseDockWindowArgs rejects non-numeric pid",
+               parseDockWindowArgs(["--pid", "abc", "--session-id", "7"]),
+               .failure(.invalidPid("abc")))
+        expect("parseDockWindowArgs rejects whitespace in --session-id",
+               parseDockWindowArgs(["--pid", "42", "--session-id", "bad id"]),
+               .failure(.invalidSessionId("bad id")))
+        expect("parseDockWindowArgs rejects control char in --session-id",
+               parseDockWindowArgs(["--pid", "42", "--session-id", "s1\n2"]),
+               .failure(.invalidSessionId("s1\n2")))
+        expect("parseDockWindowArgs rejects path traversal in --mux-socket",
+               parseDockWindowArgs(["--pid", "42", "--session-id", "7", "--mux-socket", "/opt/../etc/control.sock"]),
+               .failure(.invalidMuxSocket("/opt/../etc/control.sock")))
+        let overlongSocket = "/" + String(repeating: "a", count: 104)
+        expect("parseDockWindowArgs rejects oversized sun_path --mux-socket",
+               parseDockWindowArgs(["--pid", "42", "--session-id", "7", "--mux-socket", overlongSocket]),
+               .failure(.invalidMuxSocket(overlongSocket)))
+        expect("parseDockWindowArgs rejects unknown flag",
+               parseDockWindowArgs(["--pid", "42", "--session-id", "7", "--bogus"]),
+               .failure(.unknownArgument("--bogus")))
+
+        // ctl/watch_stage JSON-RPC request encoding
+        expect("encodeWatchStageRequest encodes numeric session id as integer",
+               encodeWatchStageRequest(sessionId: "42"),
+               #"{"id":1,"jsonrpc":"2.0","method":"ctl/watch_stage","params":{"session_id":42}}"#)
+        expect("encodeWatchStageRequest encodes prefixed session id as string",
+               encodeWatchStageRequest(sessionId: "session-42"),
+               #"{"id":1,"jsonrpc":"2.0","method":"ctl/watch_stage","params":{"session_id":"session-42"}}"#)
+
+        // StageEvent NDJSON parsing & AppKit -> AX coordinate conversion
+        let muxWireLine = #"{"height":720,"mux_frontmost":true,"mux_visible":true,"native_fullscreen":false,"selected":true,"session_id":42,"width":960,"x":240,"y":28}"#
+        expect("parseStageEvent parses canonical OwO Mux StageRectSnapshot",
+               parseStageEvent(muxWireLine),
+               .success(StageEvent(
+                   rect: StageRect(x: 240, y: 28, width: 960, height: 720),
+                   visible: true,
+                   focused: true,
+                   nativeFullscreen: false
+               )))
+
+        let muxUnselected = #"{"height":720,"mux_frontmost":true,"mux_visible":true,"native_fullscreen":false,"selected":false,"session_id":42,"width":960,"x":240,"y":28}"#
+        expect("parseStageEvent maps unselected OwO Mux session to visible=false",
+               parseStageEvent(muxUnselected),
+               .success(StageEvent(
+                   rect: StageRect(x: 240, y: 28, width: 960, height: 720),
+                   visible: false,
+                   focused: false,
+                   nativeFullscreen: false
+               )))
+
+        let muxBackground = #"{"height":720,"mux_frontmost":false,"mux_visible":true,"native_fullscreen":false,"selected":true,"session_id":42,"width":960,"x":240,"y":28}"#
+        expect("parseStageEvent maps non-frontmost OwO Mux to visible=true, focused=false",
+               parseStageEvent(muxBackground),
+               .success(StageEvent(
+                   rect: StageRect(x: 240, y: 28, width: 960, height: 720),
+                   visible: true,
+                   focused: false,
+                   nativeFullscreen: false
+               )))
+
+        let appKitLine = #"{"x":240,"y":152,"width":960,"height":720,"screen_height":900,"visible":true,"focused":true,"native_fullscreen":false}"#
+        expect("parseStageEvent converts AppKit bottom-left rect via screen_height to AX top-left",
+               parseStageEvent(appKitLine),
+               .success(StageEvent(
+                   rect: StageRect(x: 240, y: 28, width: 960, height: 720),
+                   visible: true,
+                   focused: true,
+                   nativeFullscreen: false
+               )))
+
+        let scaledAppKitLine = #"{"x":480,"y":304,"width":1920,"height":1440,"screen_height":1800,"scale":2,"visible":true,"focused":false}"#
+        expect("parseStageEvent applies scale and screen_height for AppKit -> AX conversion",
+               parseStageEvent(scaledAppKitLine),
+               .success(StageEvent(
+                   rect: StageRect(x: 240, y: 28, width: 960, height: 720),
+                   visible: true,
+                   focused: false,
+                   nativeFullscreen: false
+               )))
+
+        expect("appKitRectToAXTopLeft rejects NaN",
+               appKitRectToAXTopLeft(x: .nan, y: 10, width: 100, height: 100, screenHeight: 900), nil)
+        expect("appKitRectToAXTopLeft rejects infinity",
+               appKitRectToAXTopLeft(x: 10, y: .infinity, width: 100, height: 100, screenHeight: 900), nil)
+        expect("appKitRectToAXTopLeft rejects non-positive width",
+               appKitRectToAXTopLeft(x: 10, y: 10, width: 0, height: 100, screenHeight: 900), nil)
+
+        expect("parseStageEvent rejects malformed JSON", parseStageEvent("{not-json"), .failure(.invalidJSON))
+        expect("parseStageEvent surfaces JSON-RPC error envelope",
+               parseStageEvent(#"{"jsonrpc":"2.0","id":1,"error":{"code":-32004,"message":"unknown session 99"}}"#),
+               .failure(.rpcError("unknown session 99")))
+        expect("parseStageEvent rejects zero width",
+               parseStageEvent(#"{"x":0,"y":0,"width":0,"height":400,"visible":true}"#),
+               .failure(.invalidDimensions))
+        expect("parseStageEvent rejects negative height",
+               parseStageEvent(#"{"x":0,"y":0,"width":400,"height":-10,"visible":true}"#),
+               .failure(.invalidDimensions))
+        expect("parseStageEvent rejects boolean masquerading as number",
+               parseStageEvent(#"{"x":true,"y":0,"width":400,"height":300}"#),
+               .failure(.missingOrInvalidField("x")))
+        expect("parseStageEvent rejects scale overflow to infinity",
+               parseStageEvent(#"{"x":1e308,"y":0,"width":1e308,"height":100,"scale":1e-308}"#),
+               .failure(.invalidDimensions))
+
+        // StageDockerPlanner reducer, deduplicator, and native_fullscreen fallback
+        var planner = StageDockerPlanner()
+        let rectA = StageRect(x: 240, y: 28, width: 960, height: 720)
+        let rectB = StageRect(x: 260, y: 28, width: 1000, height: 720)
+        let frameA = StageEvent(rect: rectA, visible: true, focused: true, nativeFullscreen: false)
+        let frameAUnfocused = StageEvent(rect: rectA, visible: true, focused: false, nativeFullscreen: false)
+        let frameB = StageEvent(rect: rectB, visible: true, focused: true, nativeFullscreen: false)
+        let frameHidden = StageEvent(rect: rectB, visible: false, focused: false, nativeFullscreen: false)
+        let frameFullscreen = StageEvent(rect: rectA, visible: true, focused: true, nativeFullscreen: true)
+
+        expect("planner emits .applyFrame(raise: true) on first visible+focused frame",
+               planner.plan(next: frameA), .applyFrame(rectA, raise: true))
+        expect("planner deduplicates identical consecutive frame to .noop",
+               planner.plan(next: frameA), .noop)
+        expect("planner does not rewrite frame or steal focus when focus drops",
+               planner.plan(next: frameAUnfocused), .noop)
+        expect("planner emits .raise when focus returns on unchanged rect",
+               planner.plan(next: frameA), .raise)
+        expect("planner emits .applyFrame on rect change",
+               planner.plan(next: frameB), .applyFrame(rectB, raise: true))
+        expect("planner emits .hide when visibility turns false",
+               planner.plan(next: frameHidden), .hide)
+        expect("planner deduplicates repeated hidden frames to .noop",
+               planner.plan(next: StageEvent(rect: rectA, visible: false, focused: false, nativeFullscreen: false)), .noop)
+        expect("planner restores frame when visibility returns",
+               planner.plan(next: frameA), .applyFrame(rectA, raise: true))
+        expect("planner emits one-shot .fallbackNativeFullscreen on native_fullscreen=true",
+               planner.plan(next: frameFullscreen), .fallbackNativeFullscreen)
+        expect("planner suppresses repeat fallback notices and AX writes while native_fullscreen stays true",
+               planner.plan(next: StageEvent(rect: rectB, visible: true, focused: true, nativeFullscreen: true)), .noop)
+        expect("planner resumes normal positioning when native_fullscreen returns to false",
+               planner.plan(next: frameA), .applyFrame(rectA, raise: true))
+        expect("planner also honors target window AXFullScreen fallback",
+               planner.plan(next: frameA, targetWindowFullScreen: true), .fallbackNativeFullscreen)
+        expect("planner resumes after target window exits AXFullScreen",
+               planner.plan(next: frameA, targetWindowFullScreen: false), .applyFrame(rectA, raise: true))
 
         print(failed == 0 ? "all good" : "\(failed) FAILED")
         exit(failed == 0 ? 0 : 1)

@@ -77,7 +77,7 @@ build() {
     iconutil -c icns "$BUILD/AppIcon.iconset" -o "$BUILT/Contents/Resources/AppIcon.icns"
 
     swiftc -O -whole-module-optimization -swift-version 5 -target arm64-apple-macos15.0 \
-        src/core.swift src/setup.swift src/menubar.swift src/main.swift \
+        src/core.swift src/stage_docker.swift src/setup.swift src/menubar.swift src/main.swift \
         -o "$BUILT/Contents/MacOS/$EXE"
 
     xattr -cr -- "$BUILT"

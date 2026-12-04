@@ -165,7 +165,11 @@ final class MenuBar: NSObject, ObservableObject, NSWindowDelegate {
     func pick(_ kind: Entry.Kind, _ i: Int) {
         guard rows.indices.contains(i) else { return }
         if kind == .odd, let old = saved, old.indices.contains(i) { rows[i] = old[i] }
-        else if rows[i].kind == .odd { rows[i] = Entry(kind: kind, text: "") }
+        else if kind == .action {
+            let value = BuiltInAction(rawValue: rows[i].text)?.rawValue ?? BuiltInAction.focusNextAttention.rawValue
+            rows[i] = Entry(kind: .action, text: value)
+        }
+        else if rows[i].kind == .odd || rows[i].kind == .action { rows[i] = Entry(kind: kind, text: "") }
         else { rows[i].kind = kind }
     }
 
@@ -437,6 +441,7 @@ struct MenuBarWindow: View {
                 Text("Type").tag(Entry.Kind.type)
                 Text("Run").tag(Entry.Kind.run)
                 Text("Script").tag(Entry.Kind.script)
+                Text("Action").tag(Entry.Kind.action)
                 if let saved = bar.saved, saved.indices.contains(i), saved[i].kind == .odd {
                     Text("As is").tag(Entry.Kind.odd)
                 }
@@ -444,15 +449,31 @@ struct MenuBarWindow: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
-            TextField(hint(kind), text: Binding(
-                get: { bar.rows.indices.contains(i) ? bar.rows[i].text : "" },
-                set: { if bar.rows.indices.contains(i) { bar.rows[i].text = $0 } }
-            ))
-                .textFieldStyle(.roundedBorder)
-                .font(kind == .type ? .body : .callout.monospaced())
-                .truncationMode(.head)
-                .disabled(kind == .odd)
-                .help(kind == .odd ? "Unknown entry shape; preserved verbatim on save" : "")
+            if kind == .action {
+                Picker("", selection: Binding(
+                    get: {
+                        let current = bar.rows.indices.contains(i) ? bar.rows[i].text : ""
+                        return BuiltInAction(rawValue: current)?.rawValue ?? BuiltInAction.focusNextAttention.rawValue
+                    },
+                    set: { if bar.rows.indices.contains(i) { bar.rows[i].text = $0 } }
+                )) {
+                    ForEach(BuiltInAction.allCases, id: \.rawValue) { builtIn in
+                        Text(builtIn.title).tag(builtIn.rawValue)
+                    }
+                }
+                .labelsHidden()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                TextField(hint(kind), text: Binding(
+                    get: { bar.rows.indices.contains(i) ? bar.rows[i].text : "" },
+                    set: { if bar.rows.indices.contains(i) { bar.rows[i].text = $0 } }
+                ))
+                    .textFieldStyle(.roundedBorder)
+                    .font(kind == .type ? .body : .callout.monospaced())
+                    .truncationMode(.head)
+                    .disabled(kind == .odd)
+                    .help(kind == .odd ? "Unknown entry shape; preserved verbatim on save" : "")
+            }
             if kind == .script { Button("Choose…") { bar.choose(i) } }
             Button(testLabel) { bar.test(i) }
                 .frame(minWidth: 52)
@@ -465,6 +486,7 @@ struct MenuBarWindow: View {
         case .type: return "text to type, never a Return"
         case .run: return "a shell command"
         case .script: return "a bash or AppleScript file"
+        case .action: return "built-in OwO Helper action"
         case .odd: return ""
         }
     }

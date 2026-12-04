@@ -17,6 +17,37 @@ export interface PadKeyBinding {
   readonly macroText: string;
 }
 
+/** Bindable OwO Helper built-in action metadata surfaced in OwO Studio for 1-tap OwO Pad keys. */
+export interface PadHelperActionPreset {
+  readonly actionId: string;
+  readonly label: string;
+  readonly keyLabel: string;
+  readonly recommendedKeycode: string;
+  readonly supportedKeycodes: readonly string[];
+  readonly helperActionJson: string;
+  readonly description: string;
+}
+
+export const OWO_HELPER_FOCUS_NEXT_ATTENTION_ACTION_ID = "mux.focus_next_attention";
+
+export const OWO_HELPER_ACTION_PRESETS: readonly PadHelperActionPreset[] = [
+  {
+    actionId: OWO_HELPER_FOCUS_NEXT_ATTENTION_ACTION_ID,
+    label: "Focus Next Attention (OwO Mux)",
+    keyLabel: "Next Attn",
+    recommendedKeycode: "KC_F16",
+    supportedKeycodes: ["KC_F13", "KC_F16", "KC_F17", "KC_F18"],
+    helperActionJson: '{"action": "mux.focus_next_attention"}',
+    description:
+      "Bind an OwO Pad key to F16-F18 (or F13 Hop) and select Focus Next Attention (OwO Mux) in OwO Helper to jump to any yellow or red session in one tap.",
+  },
+] as const;
+
+/** Looks up a built-in OwO Helper action preset by canonical action ID (`null` when unknown). */
+export function findHelperActionPreset(actionId: string): PadHelperActionPreset | null {
+  return OWO_HELPER_ACTION_PRESETS.find((preset) => preset.actionId === actionId) ?? null;
+}
+
 export interface OwOPadState {
   readonly connectedMode: "virtual" | "webhid";
   readonly deviceName: string;
@@ -1076,6 +1107,32 @@ export class OwOPadController {
       });
       return { ok: true };
     });
+  }
+
+  public async bindHelperActionPreset(
+    layerIndex: number,
+    keyIndex: 0 | 1 | 2,
+    actionId: string,
+  ): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
+    const preset = findHelperActionPreset(actionId);
+    if (!preset) {
+      return {
+        ok: false,
+        message: `Unknown OwO Helper action "${actionId}".`,
+      };
+    }
+    const result = await this.updateKeyBinding(layerIndex, keyIndex, {
+      label: preset.keyLabel,
+      keycode: preset.recommendedKeycode,
+      macroText: "",
+    });
+    if (!result.ok) {
+      return result;
+    }
+    this.updateState({
+      lastEventNote: `Bound L${layerIndex} Key ${keyIndex + 1} to ${preset.recommendedKeycode} for OwO Helper ${preset.actionId} (${preset.helperActionJson})`,
+    });
+    return { ok: true };
   }
 
   public async resetDefaults(): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
