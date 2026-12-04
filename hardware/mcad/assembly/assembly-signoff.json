@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0",
-  "ticket": "#31",
+  "schema_version": "1.1",
+  "ticket": "#108",
   "engine": "build123d + KiCad 10 + Blender 5.2.1 LTS",
   "build123d_version": "0.13.0",
   "gate1_hold": "GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms bare AMOLED glass/COF chin, CES-693118, and \u00d88\u00d73 mm magnet pull calipers",
@@ -43,10 +43,10 @@
     "pad_switch_plate_z_max_mm": 13.9,
     "pad_keycap_top_z_mm": 28.8
   },
-  "total_assembly_mass_g": 448.46,
-  "component_count": 24,
-  "total_solid_count": 655,
-  "pairs_checked": 276,
+  "total_assembly_mass_g": 446.5,
+  "component_count": 26,
+  "total_solid_count": 657,
+  "pairs_checked": 325,
   "unintended_interference_count": 0,
   "unintended_interference_pairs": [],
   "intentional_compliant_contacts": [
@@ -69,90 +69,354 @@
       ],
       "classification": "intentional_compliant_contact",
       "reason": "Intentional Mill-Max 829-22-005-20-001101 spring pogo plunger mid-stroke compression (0.699 mm nominal stroke) mating against Mill-Max 399-10-105-10-008000 flat gold targets at Z_pogo = 10.17 mm (ADR-0012)."
-    }
-  ],
-  "gate1_dfm_findings": [
-    {
-      "pair": [
-        "OwO_Terminal_V3_Aluminum_Top_Shell",
-        "OwO_Terminal_V3_Dock_Magnet_Left_N52"
-      ],
-      "intersection_volume_mm3": 2.4005,
-      "solid_pair_count": 4,
-      "bbox_min_mm": [
-        -20.5,
-        1.56,
-        12.154
-      ],
-      "bbox_max_mm": [
-        -12.5,
-        4.56,
-        17.446
-      ],
-      "classification": "gate1_dfm_finding",
-      "reason": "GATE 1 #22 CNC DFM FINDING: OWO-V3-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R1.50 mm XY corner fillets, pinching a full \u00d88.0 x 3.0 mm N52 cylinder rim (~0.96 mm axial stand-off). Fix in #22 before CNC release (reduce corner R to 0.80 mm + front-corner X-dogbone relief)."
     },
     {
       "pair": [
-        "OwO_Terminal_V3_Aluminum_Top_Shell",
-        "OwO_Terminal_V3_Dock_Magnet_Right_N52"
+        "OwO_Terminal_V3_Main_PCB_FR4_ENIG",
+        "USBC_Cable_Terminal_Host_J1"
       ],
-      "intersection_volume_mm3": 2.4005,
-      "solid_pair_count": 4,
-      "bbox_min_mm": [
-        12.5,
-        1.56,
-        12.154
-      ],
-      "bbox_max_mm": [
-        20.5,
-        4.56,
-        17.446
-      ],
-      "classification": "gate1_dfm_finding",
-      "reason": "GATE 1 #22 CNC DFM FINDING: OWO-V3-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R1.50 mm XY corner fillets, pinching a full \u00d88.0 x 3.0 mm N52 cylinder rim (~0.96 mm axial stand-off). Fix in #22 before CNC release (reduce corner R to 0.80 mm + front-corner X-dogbone relief)."
-    },
-    {
-      "pair": [
-        "OwO_Pad_Aluminum_Top_Shell",
-        "OwO_Pad_Dock_Magnet_Left_N52"
-      ],
-      "intersection_volume_mm3": 0.2175,
+      "intersection_volume_mm3": 107.263,
       "solid_pair_count": 2,
       "bbox_min_mm": [
-        -20.5,
-        -0.001,
-        13.024
+        -18.125,
+        47.88,
+        9.286
       ],
       "bbox_max_mm": [
-        -12.5,
-        0.39,
-        16.576
+        -9.875,
+        52.73,
+        11.686
       ],
-      "classification": "gate1_dfm_finding",
-      "reason": "GATE 1 #22 CNC DFM FINDING: OWO-PAD-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R0.80 mm XY corner fillets, pinching a full \u00d88.0 x 3.0 mm N52 cylinder rim (~0.39 mm axial stand-off). Resolve in #22 while preserving ADR-0011 >= 2.05 mm web to rear USB-C (e.g., broach/EDM corner or coupon test)."
+      "classification": "intentional_compliant_contact",
+      "reason": "Intentional USB-IF Type-C R2.3 metal plug tongue (8.25 x 2.40 x 6.65 mm) seated 4.80 mm inside Terminal Host GCT USB4105-GF-A receptacle J1 (X=-14.0 mm, 1.85 mm exposed)."
     },
     {
       "pair": [
-        "OwO_Pad_Aluminum_Top_Shell",
-        "OwO_Pad_Dock_Magnet_Right_N52"
+        "OwO_Terminal_V3_Main_PCB_FR4_ENIG",
+        "USBC_Cable_Terminal_Hub1_J2"
       ],
-      "intersection_volume_mm3": 0.2175,
+      "intersection_volume_mm3": 107.263,
       "solid_pair_count": 2,
       "bbox_min_mm": [
-        12.5,
-        -0.001,
-        13.024
+        9.875,
+        47.88,
+        9.286
       ],
       "bbox_max_mm": [
-        20.5,
-        0.39,
-        16.576
+        18.125,
+        52.73,
+        11.686
       ],
-      "classification": "gate1_dfm_finding",
-      "reason": "GATE 1 #22 CNC DFM FINDING: OWO-PAD-SHL-001 magnet U-channel (8.16 x 3.12 mm) uses R0.80 mm XY corner fillets, pinching a full \u00d88.0 x 3.0 mm N52 cylinder rim (~0.39 mm axial stand-off). Resolve in #22 while preserving ADR-0011 >= 2.05 mm web to rear USB-C (e.g., broach/EDM corner or coupon test)."
+      "classification": "intentional_compliant_contact",
+      "reason": "Intentional USB-IF Type-C R2.3 metal plug tongue (8.25 x 2.40 x 6.65 mm) seated 4.80 mm inside Terminal Hub Port 1 GCT USB4105-GF-A receptacle J2 (X=+14.0 mm, 1.85 mm exposed)."
     }
   ],
+  "gate1_dfm_findings": [],
+  "usbc_cable_clearance": {
+    "all_passed": true,
+    "plug_metal_tongue_mm": [
+      8.25,
+      2.4,
+      6.65
+    ],
+    "gct_usb4105_exposed_tongue_min_mm": 1.85,
+    "gate1_diffuser_margin_note": "At KiCad STEP GCT USB4105 centerline Z=10.486 mm, chunky 7.50 mm-tall braided boots clear the Z=6.700 mm Diffuser Rim by +0.036 mm (+0.180 mm at datasheet nominal Z=10.630 mm; +0.536 mm for USB-IF R2.3 max 6.50 mm boots) \u2014 confirm physical boot clearance in Gate 1 #22.",
+    "terminal_j1_j2_center_pitch_mm": 28.0,
+    "terminal_j1_j2_side_by_side_gap_usb_if_mm": 15.65,
+    "terminal_j1_j2_side_by_side_gap_chunky_mm": 15.0,
+    "ports": {
+      "terminal_host_j1": {
+        "label": "Terminal Host USB-C (J1)",
+        "kicad_receptacle_mm": {
+          "center_x_mm": -14.0,
+          "width_mm": 8.94,
+          "body_y_min_mm": 45.33,
+          "mouth_y_mm": 52.68,
+          "z_min_mm": 8.906,
+          "z_max_mm": 12.066,
+          "center_z_mm": 10.486
+        },
+        "seated_overmold_front_y_mm": 54.53,
+        "casing_overmold_stop_y_mm": 53.0,
+        "axial_engagement_margin_mm": 1.53,
+        "profiles": {
+          "usb_if_r23_max": {
+            "overmold_mm": [
+              12.35,
+              6.5,
+              18.0
+            ],
+            "max_brep_clash_mm3": 0.0,
+            "clash_by_part_mm3": {
+              "OWO-V3-SHL-001": 0.0,
+              "OWO-V3-BAS-001": 0.0,
+              "OWO-V3-DIF-001": 0.0,
+              "CES-693118-34L200": 0.0
+            },
+            "radial_clearance_left_mm": 1.125,
+            "radial_clearance_right_mm": 1.125,
+            "radial_clearance_top_mm": 0.814,
+            "radial_clearance_bottom_to_diffuser_mm": 0.536,
+            "radial_clearance_bottom_to_brass_mm": 0.686,
+            "axial_engagement_margin_mm": 1.53,
+            "passed": true
+          },
+          "chunky_braided": {
+            "overmold_mm": [
+              13.0,
+              7.5,
+              22.0
+            ],
+            "max_brep_clash_mm3": 0.0,
+            "clash_by_part_mm3": {
+              "OWO-V3-SHL-001": 0.0,
+              "OWO-V3-BAS-001": 0.0,
+              "OWO-V3-DIF-001": 0.0,
+              "CES-693118-34L200": 0.0
+            },
+            "radial_clearance_left_mm": 0.8,
+            "radial_clearance_right_mm": 0.8,
+            "radial_clearance_top_mm": 0.314,
+            "radial_clearance_bottom_to_diffuser_mm": 0.036,
+            "radial_clearance_bottom_to_brass_mm": 0.186,
+            "axial_engagement_margin_mm": 1.53,
+            "passed": true
+          }
+        }
+      },
+      "terminal_hub1_j2": {
+        "label": "Terminal Hub Port 1 USB-C (J2)",
+        "kicad_receptacle_mm": {
+          "center_x_mm": 14.0,
+          "width_mm": 8.94,
+          "body_y_min_mm": 45.33,
+          "mouth_y_mm": 52.68,
+          "z_min_mm": 8.906,
+          "z_max_mm": 12.066,
+          "center_z_mm": 10.486
+        },
+        "seated_overmold_front_y_mm": 54.53,
+        "casing_overmold_stop_y_mm": 53.0,
+        "axial_engagement_margin_mm": 1.53,
+        "profiles": {
+          "usb_if_r23_max": {
+            "overmold_mm": [
+              12.35,
+              6.5,
+              18.0
+            ],
+            "max_brep_clash_mm3": 0.0,
+            "clash_by_part_mm3": {
+              "OWO-V3-SHL-001": 0.0,
+              "OWO-V3-BAS-001": 0.0,
+              "OWO-V3-DIF-001": 0.0,
+              "CES-693118-34L200": 0.0
+            },
+            "radial_clearance_left_mm": 1.125,
+            "radial_clearance_right_mm": 1.125,
+            "radial_clearance_top_mm": 0.814,
+            "radial_clearance_bottom_to_diffuser_mm": 0.536,
+            "radial_clearance_bottom_to_brass_mm": 0.686,
+            "axial_engagement_margin_mm": 1.53,
+            "passed": true
+          },
+          "chunky_braided": {
+            "overmold_mm": [
+              13.0,
+              7.5,
+              22.0
+            ],
+            "max_brep_clash_mm3": 0.0,
+            "clash_by_part_mm3": {
+              "OWO-V3-SHL-001": 0.0,
+              "OWO-V3-BAS-001": 0.0,
+              "OWO-V3-DIF-001": 0.0,
+              "CES-693118-34L200": 0.0
+            },
+            "radial_clearance_left_mm": 0.8,
+            "radial_clearance_right_mm": 0.8,
+            "radial_clearance_top_mm": 0.314,
+            "radial_clearance_bottom_to_diffuser_mm": 0.036,
+            "radial_clearance_bottom_to_brass_mm": 0.186,
+            "axial_engagement_margin_mm": 1.53,
+            "passed": true
+          }
+        }
+      },
+      "pad_standalone_j1": {
+        "label": "OwO Pad Standalone Rear USB-C (J1)",
+        "kicad_receptacle_mm": {
+          "center_x_mm": -27.5,
+          "width_mm": 8.94,
+          "body_y_min_mm": -9.35,
+          "mouth_y_mm": -2.0,
+          "z_min_mm": 8.906,
+          "z_max_mm": 12.066,
+          "center_z_mm": 10.486
+        },
+        "seated_overmold_front_y_mm": -0.15,
+        "casing_overmold_stop_y_mm": -0.45,
+        "axial_engagement_margin_mm": 0.3,
+        "profiles": {
+          "usb_if_r23_max": {
+            "overmold_mm": [
+              12.35,
+              6.5,
+              18.0
+            ],
+            "max_brep_clash_mm3": 0.0,
+            "clash_by_part_mm3": {
+              "OWO-PAD-SHL-001": 0.0,
+              "OWO-PAD-BAS-001": 0.0,
+              "OWO-PAD-DIF-001": 0.0,
+              "OWO-PAD-MAG-001": 0.0
+            },
+            "radial_clearance_left_mm": 0.425,
+            "radial_clearance_right_mm": 0.425,
+            "radial_clearance_top_mm": 0.814,
+            "radial_clearance_bottom_to_diffuser_mm": 0.536,
+            "radial_clearance_bottom_to_brass_mm": 2.736,
+            "axial_engagement_margin_mm": 0.3,
+            "passed": true
+          },
+          "chunky_braided": {
+            "overmold_mm": [
+              13.0,
+              7.5,
+              22.0
+            ],
+            "max_brep_clash_mm3": 0.0,
+            "clash_by_part_mm3": {
+              "OWO-PAD-SHL-001": 0.0,
+              "OWO-PAD-BAS-001": 0.0,
+              "OWO-PAD-DIF-001": 0.0,
+              "OWO-PAD-MAG-001": 0.0
+            },
+            "radial_clearance_left_mm": 0.1,
+            "radial_clearance_right_mm": 0.1,
+            "radial_clearance_top_mm": 0.314,
+            "radial_clearance_bottom_to_diffuser_mm": 0.036,
+            "radial_clearance_bottom_to_brass_mm": 2.236,
+            "axial_engagement_margin_mm": 0.3,
+            "passed": true
+          }
+        },
+        "pad_inner_web_to_left_magnet_mm": 2.12,
+        "pad_outer_web_to_left_magnet_mm": 0.32,
+        "pad_solid_inner_wall_mm": 1.45
+      }
+    }
+  },
+  "pogo_kinematics": {
+    "all_passed": true,
+    "connector_pair": "Mill-Max 829-22-005-20-001101 <-> Mill-Max 399-10-105-10-008000",
+    "pin_count": 5,
+    "contact_centerline_z_mm": 10.176,
+    "insulator_top_z_mm": 11.446,
+    "full_stroke_limit_mm": 1.397,
+    "recommended_mid_stroke_mm": 0.699,
+    "states_mm": {
+      "unmated_compression_mm": 0.0,
+      "nominal_docked_compression_mm": 0.698,
+      "rss_min_compression_mm": 0.54,
+      "rss_max_compression_mm": 0.858,
+      "wc_min_compression_mm": 0.349,
+      "wc_max_compression_mm": 1.049,
+      "anti_bottoming_margin_wc_mm": 0.348
+    },
+    "radial_alignment_mm": {
+      "allowable_mm": 0.381,
+      "rss_mm": 0.1449,
+      "wc_mm": 0.33
+    },
+    "shell_aperture_clearance_mm": {
+      "insulator_size_mm": [
+        12.7,
+        2.54
+      ],
+      "cutout_size_mm": [
+        13.8,
+        3.0
+      ],
+      "x_per_side_mm": 0.55,
+      "z_bottom_mm": 0.2,
+      "z_top_mm": 0.26
+    },
+    "tail_clearances_over_brass_mm": {
+      "terminal_829_clearance_mm": 1.476,
+      "pad_399_clearance_mm": 1.976
+    },
+    "npth_alignment_holes": {
+      "count": 2,
+      "min_diameter_mm": 1.45,
+      "x_offsets_mm": [
+        -5.08,
+        5.08
+      ],
+      "forward_of_pth_row_mm": 3.76,
+      "spec_reference": "ADR-0012 / Mill-Max 829-22-005-20-001101"
+    }
+  },
+  "magnet_force_and_clearance": {
+    "all_passed": true,
+    "magnet_spec": "4x \u00d88.0 x 3.0 mm N52 (Ni-Cu-Ni) + 2x 1.00 mm Ni-plated AISI 1018 Steel Keepers",
+    "max_brep_clash_mm3": 0.0,
+    "pogo_5pin_pushback_n": 2.942,
+    "force_balance": {
+      "skin_plus_0p10_gap_1p10mm": {
+        "gap_mm": 1.1,
+        "gross_pull_n": 18.27,
+        "net_pull_after_pogo_n": 15.33,
+        "net_pull_kgf": 1.563,
+        "safety_factor_vs_pogo": 6.21
+      },
+      "nominal_dp420_gap_1p20mm": {
+        "gap_mm": 1.2,
+        "gross_pull_n": 16.58,
+        "net_pull_after_pogo_n": 13.64,
+        "net_pull_kgf": 1.391,
+        "safety_factor_vs_pogo": 5.64
+      },
+      "worst_case_gap_1p45mm": {
+        "gap_mm": 1.45,
+        "gross_pull_n": 13.0,
+        "net_pull_after_pogo_n": 10.06,
+        "net_pull_kgf": 1.026,
+        "safety_factor_vs_pogo": 4.42
+      }
+    },
+    "pull_off_feel": "Crisp 1.39 kgf (13.64 N) nominal net snap-detent (SF 5.64x vs 2.94 N pogo pushback; 1.03 kgf / SF 4.42x worst-case). Lifts 127 g Pad cleanly when carrying Terminal, while detaching effortlessly one-handed on the desk.",
+    "per_magnet_brep_checks": {
+      "terminal_left": {
+        "flush_vs_shell_mm3": 0.0,
+        "dp420_vs_shell_mm3": 0.0,
+        "vertical_sweep_vs_shell_mm3": 0.0,
+        "flush_vs_keeper_mm3": 0.0,
+        "flush_vs_diffuser_mm3": 0.0
+      },
+      "terminal_right": {
+        "flush_vs_shell_mm3": 0.0,
+        "dp420_vs_shell_mm3": 0.0,
+        "vertical_sweep_vs_shell_mm3": 0.0,
+        "flush_vs_keeper_mm3": 0.0,
+        "flush_vs_diffuser_mm3": 0.0
+      },
+      "pad_left": {
+        "flush_vs_shell_mm3": 0.0,
+        "dp420_vs_shell_mm3": 0.0,
+        "vertical_sweep_vs_shell_mm3": 0.0,
+        "flush_vs_keeper_mm3": 0.0,
+        "flush_vs_diffuser_mm3": 0.0
+      },
+      "pad_right": {
+        "flush_vs_shell_mm3": 0.0,
+        "dp420_vs_shell_mm3": 0.0,
+        "vertical_sweep_vs_shell_mm3": 0.0,
+        "flush_vs_keeper_mm3": 0.0,
+        "flush_vs_diffuser_mm3": 0.0
+      }
+    }
+  },
   "components": [
     {
       "name": "OwO_Terminal_V3_Aluminum_Top_Shell",
@@ -177,8 +441,8 @@
         67.0,
         43.3
       ],
-      "volume_cm3": 30.642,
-      "mass_g": 82.73
+      "volume_cm3": 30.517,
+      "mass_g": 82.39
     },
     {
       "name": "OwO_Terminal_V3_Weighted_Base_Brass",
@@ -203,8 +467,8 @@
         67.0,
         13.0
       ],
-      "volume_cm3": 19.318,
-      "mass_g": 164.01
+      "volume_cm3": 19.113,
+      "mass_g": 162.27
     },
     {
       "name": "OwO_Terminal_V3_Diffuser_Rim_Polycarbonate",
@@ -307,8 +571,8 @@
         53.54,
         7.48
       ],
-      "volume_cm3": 7.135,
-      "mass_g": 15.34
+      "volume_cm3": 7.172,
+      "mass_g": 15.42
     },
     {
       "name": "OwO_Terminal_V3_Speaker_CES693118",
@@ -321,12 +585,12 @@
       "bbox_min_mm": [
         -34.8,
         46.6,
-        14.5
+        14.95
       ],
       "bbox_max_mm": [
         34.8,
         64.5,
-        45.5
+        45.95
       ],
       "size_mm": [
         69.6,
@@ -347,20 +611,20 @@
       "bbox_min_mm": [
         -34.4,
         64.52,
-        14.5
+        14.95
       ],
       "bbox_max_mm": [
         34.4,
         65.48,
-        45.5
+        45.95
       ],
       "size_mm": [
         68.8,
         0.96,
         31.0
       ],
-      "volume_cm3": 0.99,
-      "mass_g": 0.32
+      "volume_cm3": 0.87,
+      "mass_g": 0.28
     },
     {
       "name": "OwO_Terminal_V3_AMOLED_Cover_Glass",
@@ -515,8 +779,8 @@
         40.95,
         13.3
       ],
-      "volume_cm3": 9.586,
-      "mass_g": 25.88
+      "volume_cm3": 9.583,
+      "mass_g": 25.87
     },
     {
       "name": "OwO_Pad_Weighted_Base_Brass",
@@ -645,8 +909,8 @@
         36.788,
         6.61
       ],
-      "volume_cm3": 4.382,
-      "mass_g": 9.42
+      "volume_cm3": 4.424,
+      "mass_g": 9.51
     },
     {
       "name": "OwO_Pad_FR4_Switch_Plate",
@@ -777,33 +1041,89 @@
       ],
       "volume_cm3": 4.23,
       "mass_g": 5.58
+    },
+    {
+      "name": "USBC_Cable_Terminal_Host_J1",
+      "part_number": "COTS-USBC-BRAIDED-13X7P5",
+      "subsystem": "USB-C Cable Clearance Verification",
+      "source_kind": "cots_parametric",
+      "source_relpath": null,
+      "material": "Seated Chunky Braided USB-C Cable (13.0x7.5x22.0 mm Overmold + \u00d84.5 Tail, Host J1)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        -20.5,
+        47.88,
+        6.736
+      ],
+      "bbox_max_mm": [
+        -7.5,
+        120.38,
+        14.236
+      ],
+      "size_mm": [
+        13.0,
+        72.5,
+        7.5
+      ],
+      "volume_cm3": 3.061,
+      "mass_g": 4.44
+    },
+    {
+      "name": "USBC_Cable_Terminal_Hub1_J2",
+      "part_number": "COTS-USBC-BRAIDED-13X7P5",
+      "subsystem": "USB-C Cable Clearance Verification",
+      "source_kind": "cots_parametric",
+      "source_relpath": null,
+      "material": "Seated Chunky Braided USB-C Cable (13.0x7.5x22.0 mm Overmold + \u00d84.5 Tail, Hub Port 1 J2)",
+      "solid_count": 1,
+      "bbox_min_mm": [
+        7.5,
+        47.88,
+        6.736
+      ],
+      "bbox_max_mm": [
+        20.5,
+        120.38,
+        14.236
+      ],
+      "size_mm": [
+        13.0,
+        72.5,
+        7.5
+      ],
+      "volume_cm3": 3.061,
+      "mass_g": 4.44
     }
   ],
   "exported_sha256": {
-    "OwO-Docked-System-Assembly.step": "366150bdbc1b12672aa88f628e6b2574d7a76fe4885b1e5e594c8eaf7cce4155",
-    "exports/OwO_Terminal_V3_Aluminum_Top_Shell.obj": "2260542ed378c140fdd63ecdd6fb5eadfee0b97691479701908a5c2afcaed222",
-    "exports/OwO_Terminal_V3_Weighted_Base_Brass.obj": "736eb556e021ce95d923bb1c38923212db1bf5fcdd1b75ed466f004aa3300a42",
+    "OwO-Docked-System-Assembly.step": "696c6695e1c63d0cb21678b333714b8c911d0a34971460b6293055fe67917e34",
+    "exports/OwO_Terminal_V3_Aluminum_Top_Shell.obj": "561ea7ea810798fc947c37cd17a994fc46cceb605f67b7506f22b2faf32ef7d8",
+    "exports/OwO_Terminal_V3_Weighted_Base_Brass.obj": "cd4583e498158f2027eade123899fc15272bc629b7f48ec2c9b53f269f89a00d",
     "exports/OwO_Terminal_V3_Diffuser_Rim_Polycarbonate.obj": "5fb4187837e941f0c2e39d821ec39da63aaba71d8df471d12b29d1a64817b552",
     "exports/OwO_Terminal_V3_Steel_Magnet_Keeper.obj": "16a9bebb613deb84b197e4388859057dde8e332b8a2c605355e3cbedece66348",
     "exports/OwO_Terminal_V3_Silicone_Desk_Foot.obj": "76edb37df7197b47fe1e1aa49cc5198cc2d159cf897c7398616a23af85f15a6f",
-    "exports/OwO_Terminal_V3_Main_PCB_FR4_ENIG.obj": "14579ffe76b84edf05546fca986f4dda47cd821ea813eea8a26cfeeadaca1438",
-    "exports/OwO_Terminal_V3_Speaker_CES693118.obj": "3efd95df860807bd80ea81e1cf7a3598c3060db992a8ea265095cc21d9f82b37",
-    "exports/OwO_Terminal_V3_Speaker_Poron_Gasket.obj": "949f6675cc54005c7791ee072a35908b081fdbe13a569cc08dc62c441f16c348",
+    "exports/OwO_Terminal_V3_Main_PCB_FR4_ENIG.obj": "56cfb58fac4b589f26f952978533045c55e2e5827e78062ab4de9d3405c49f60",
+    "exports/OwO_Terminal_V3_Speaker_CES693118.obj": "ebd748bcfc06b89ceff77f6a4170d624492e6e653d147e75996b3adbc5af7fa9",
+    "exports/OwO_Terminal_V3_Speaker_Poron_Gasket.obj": "982f83348f8014958e84e124aeca5fdc0b26d4ad3598a1a0404b17ab3b986f23",
     "exports/OwO_Terminal_V3_AMOLED_Cover_Glass.obj": "4024f60f59c3f0b542abf28ab00b3c29f69649662370d82f7fac087350d48912",
     "exports/OwO_Terminal_V3_AMOLED_Panel_Module.obj": "e51cfa7a82ae864bd536987c3a2babbac4d61b080ab4b1b214434044424e0eca",
     "exports/OwO_Terminal_V3_AMOLED_Poron_Cushion.obj": "0bf51514fd638abdebe19ddd554a70e13be0a78f29e04073452312171a241ef1",
     "exports/OwO_Terminal_V3_Dock_Magnet_Left_N52.obj": "8e28b08fec4d93e234298cef1c663d489811546cf63c0d6fdb576efc4992ccbd",
     "exports/OwO_Terminal_V3_Dock_Magnet_Right_N52.obj": "f39684bd99612723233dbbc927596f0ba4ec40cdfca6606c4d83f13d77f5d99a",
-    "exports/OwO_Pad_Aluminum_Top_Shell.obj": "b381d8a43488c87de2a49fb92f5b561de0a17285df6bcc46c40fdcf43ba669da",
+    "exports/OwO_Pad_Aluminum_Top_Shell.obj": "b3538f3e30a7f619661c00131c5c3adb1a5c5f1c69764b2c8c337665316b9ff2",
     "exports/OwO_Pad_Weighted_Base_Brass.obj": "86a58cb8d0cb19303bc93289262595a580fb81558e8e748ffe302c0b34af9515",
     "exports/OwO_Pad_Diffuser_Rim_Polycarbonate.obj": "44e56d33fc837fe18fc4d42d01aa9e838ee2410ba7d747cbe5eedb6b0e17a1f0",
     "exports/OwO_Pad_Steel_Magnet_Keeper.obj": "fef3ccc9d0ae7ffe6354a952b93b47158bb16245e8172ec51ae4003b77df767f",
     "exports/OwO_Pad_Silicone_Desk_Foot.obj": "f1e873fcb168ff6b107f00a1bdbcac8fe04ec0b65c43d8cec5e124ae10d97edb",
-    "exports/OwO_Pad_Main_PCB_FR4_ENIG.obj": "7bbeec9a58cc5b34b81bcfb098115075abc86e6576e7d3f32d9aa0ce98a570ef",
+    "exports/OwO_Pad_Main_PCB_FR4_ENIG.obj": "42519fc341b0d60b7476f30dce80806c44f34b9155f762941eb3b61b07cd83a1",
     "exports/OwO_Pad_FR4_Switch_Plate.obj": "b1df637ca39b9645eb65d7c5835e8c012b0e2ddfed550acec17b6355e77bed4d",
     "exports/OwO_Pad_Dock_Magnet_Left_N52.obj": "f92e71775ab494fa3a87ef20c48c82708e519692d903dfe6a400b5449f06a2e8",
     "exports/OwO_Pad_Dock_Magnet_Right_N52.obj": "e91fa73351307c2a2f72f3b4790ec915221cd998e3faf42f782d23d09c38e5b2",
     "exports/OwO_Pad_Cherry_MX2A_Switches.obj": "4b96feacf7162c0dbac11f6698af27d8dc163bc6667a743a908f527726ad87bf",
-    "exports/OwO_Pad_XDA_PBT_Keycaps.obj": "071228ceff40e70748140cbbc0c4031e4eaab67f4c2c3071a5c2f3f05eb0e752"
+    "exports/OwO_Pad_XDA_PBT_Keycaps.obj": "071228ceff40e70748140cbbc0c4031e4eaab67f4c2c3071a5c2f3f05eb0e752",
+    "exports/USBC_Cable_Terminal_Host_J1.obj": "c3f06ec4e5b33bcc8117a3f26c9633c77fc4c2227ba7fe56bf7cf55c09848768",
+    "exports/USBC_Cable_Terminal_Hub1_J2.obj": "82142038be9938abc275b1ceb3fd047067114f9d4f86205175b8a228f89517d7",
+    "exports/USBC_Cable_Pad_Standalone_J1.obj": "4c81f799723906f3cce67c8c8fffce7c8f9ea221f80a40a28304ba74dbf35dd7",
+    "OwO-USBC-Cable-Clearance-Models.step": "6921d4dc0155a1267d2a58e8a71c2e82ad3d9ee014d8f26d1c952f323c55a68a"
   }
 }

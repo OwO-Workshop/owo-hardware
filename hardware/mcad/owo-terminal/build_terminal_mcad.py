@@ -333,18 +333,30 @@ def _cut_front_dock_features(
     result = result - pogo_cutter
 
     magnet_half_width_mm = spec.MAGNET_CHANNEL_WIDTH_MM * 0.5
-    magnet_cutters = [
-        _make_rounded_rect_prism_xy(
-            side_sign * spec.MAGNET_X_OFFSET_MM - magnet_half_width_mm,
+    dogbone_radius_mm = spec.MAGNET_CHANNEL_DOGBONE_RADIUS_MM
+    dogbone_center_y_mm = spec.MAGNET_CHANNEL_Y_MIN_MM + dogbone_radius_mm
+    dogbone_overall_width_mm = 2.0 * (spec.MAGNET_CHANNEL_DOGBONE_HALF_FLAT_X_MM + dogbone_radius_mm)
+    magnet_cut_z_min = base_z_mm - 0.10
+    magnet_cut_height = spec.MAGNET_CHANNEL_TOP_Z_MM - magnet_cut_z_min
+    magnet_cutters: list[Shape] = []
+    for side_sign in (-1.0, +1.0):
+        magnet_cx = side_sign * spec.MAGNET_X_OFFSET_MM
+        # Extend rear of channel cleanly into the open cavity (+1.00 mm) so rear corner fillets never pinch.
+        main_channel = _make_rounded_rect_prism_xy(
+            magnet_cx - magnet_half_width_mm,
             spec.MAGNET_CHANNEL_Y_MIN_MM,
-            side_sign * spec.MAGNET_X_OFFSET_MM + magnet_half_width_mm,
-            spec.MAGNET_CHANNEL_Y_MAX_MM + 0.20,
+            magnet_cx + magnet_half_width_mm,
+            spec.MAGNET_CHANNEL_Y_MAX_MM + 1.00,
             spec.MAGNET_CHANNEL_CORNER_RADIUS_MM,
-            base_z_mm - 0.10,
+            magnet_cut_z_min,
             spec.MAGNET_CHANNEL_TOP_Z_MM,
         )
-        for side_sign in (-1.0, +1.0)
-    ]
+        # Swept front X-dogbone endmill pass tangent to Y_min keeps the 0.50 mm Al front skin 100% untouched.
+        with BuildSketch(Plane.XY.offset(magnet_cut_z_min)) as dogbone_sketch:
+            with Locations((magnet_cx, dogbone_center_y_mm)):
+                SlotOverall(dogbone_overall_width_mm, 2.0 * dogbone_radius_mm)
+        dogbone_relief = extrude(dogbone_sketch.sketch, amount=magnet_cut_height)
+        magnet_cutters.append(main_channel + dogbone_relief)
     result = result - Compound(children=magnet_cutters)
 
     keeper_boss_bottom_z = spec.KEEPER_BOTTOM_Z_MM + spec.KEEPER_THICKNESS_MM
@@ -557,7 +569,7 @@ def build_top_shell() -> Shape:
             spec.REAR_USBC_PORTAL_WIDTH_MM,
             spec.DIFFUSER_TOP_Z_MM - 0.10,
             spec.REAR_USBC_PORTAL_TOP_Z_MM,
-            3.50,
+            spec.REAR_USBC_PORTAL_TOP_RADIUS_MM,
             spec.TERMINAL_DEPTH_MM + 0.10,
             rear_cut_depth,
         )
@@ -954,6 +966,50 @@ def _intersection_volume_mm3(shape_a: Shape, shape_b: Shape) -> float:
     return float(sum(solid.volume for solid in solids))
 
 
+def _make_n52_magnet_and_sweep(magnet_cx_mm: float, y_front_mm: float) -> tuple[Shape, Shape]:
+    """Create a Ø8.0 x 3.0 mm N52 magnet cylinder and its full vertical -Z insertion sweep."""
+    radius_mm = spec.MAGNET_DIAMETER_MM * 0.5
+    magnet_plane = Plane(
+        origin=(magnet_cx_mm, y_front_mm, spec.MAGNET_Z_CENTER_MM),
+        x_dir=(1.0, 0.0, 0.0),
+        z_dir=(0.0, 1.0, 0.0),
+    )
+    magnet = magnet_plane * Cylinder(
+        radius=radius_mm,
+        height=spec.MAGNET_THICKNESS_MM,
+        align=(Align.CENTER, Align.CENTER, Align.MIN),
+    )
+    sweep_stem = _make_box_bounds(
+        magnet_cx_mm - radius_mm,
+        y_front_mm,
+        spec.DIFFUSER_TOP_Z_MM,
+        magnet_cx_mm + radius_mm,
+        y_front_mm + spec.MAGNET_THICKNESS_MM,
+        spec.MAGNET_Z_CENTER_MM,
+    )
+    return magnet, (sweep_stem + magnet).clean()
+
+
+def check_magnet_seating_and_sweep(shell_shape: Shape, label: str) -> None:
+    """Verify 0.0000 mm^3 B-Rep clash for flush & DP420-bonded Ø8x3 N52 discs + vertical -Z sweep."""
+    collisions: list[str] = []
+    for side_label, side_sign in (("left", -1.0), ("right", +1.0)):
+        magnet_cx = side_sign * spec.MAGNET_X_OFFSET_MM
+        for pose_label, y_front in (
+            ("flush", spec.MAGNET_CHANNEL_Y_MIN_MM),
+            ("dp420_nominal", spec.MAGNET_CHANNEL_Y_MIN_MM + 0.06),
+        ):
+            magnet, sweep = _make_n52_magnet_and_sweep(magnet_cx, y_front)
+            mag_vol = _intersection_volume_mm3(shell_shape, magnet)
+            sweep_vol = _intersection_volume_mm3(shell_shape, sweep)
+            if mag_vol > INTERFERENCE_VOLUME_TOLERANCE_MM3:
+                collisions.append(f"{label}_{side_label}_{pose_label}_magnet={mag_vol:.4f}mm3")
+            if sweep_vol > INTERFERENCE_VOLUME_TOLERANCE_MM3:
+                collisions.append(f"{label}_{side_label}_{pose_label}_sweep={sweep_vol:.4f}mm3")
+    if collisions:
+        raise RuntimeError(f"Magnet seating/sweep B-Rep collision(s) in '{label}': {collisions}")
+
+
 def check_brep_interferences(parts: list[dict[str, Any]], label: str) -> list[dict[str, Any]]:
     """Pairwise OpenCASCADE B-Rep .intersect() check; raises RuntimeError on any solid overlap."""
     pairs: list[dict[str, Any]] = []
@@ -1109,9 +1165,9 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
                 f"AMOLED T2: {spec.DISPLAY_INNER_CRADLE_WIDTH_MM:.2f}x{spec.DISPLAY_INNER_CRADLE_HEIGHT_MM:.2f}x{spec.DISPLAY_INNER_CRADLE_DEPTH_MM:.2f} +/-0.05 ({amoled_floor:.2f} floor)",
                 f"DOCK RECESS: {spec.DOCK_RECESS_WIDTH_MM:.2f} +0.05/-0 x {spec.DOCK_RECESS_HEIGHT_MM:.2f} +0.05/-0 x {spec.DOCK_RECESS_DEPTH_MM:.2f} +0.05/-0",
                 f"5-PIN POGO SLOT: {spec.POGO_CUTOUT_WIDTH_MM:.2f} +/-0.05 x {pogo_cutout_h:.2f} (CL Z={spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f})",
-                f"MAGNET CHANNELS: 2x X=+/-{spec.MAGNET_X_OFFSET_MM:.2f}, {spec.MAGNET_CHANNEL_WIDTH_MM:.2f}x{spec.MAGNET_CHANNEL_DEPTH_MM:.2f}, SKIN {spec.MAGNET_FRONT_SKIN_MM:.2f} +/-0.05",
+                f"MAGNET CHANNELS: 2x X=+/-{spec.MAGNET_X_OFFSET_MM:.2f}, {spec.MAGNET_CHANNEL_WIDTH_MM:.2f}x{spec.MAGNET_CHANNEL_DEPTH_MM:.2f}, R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f}+X-DOGBONE, SKIN {spec.MAGNET_FRONT_SKIN_MM:.2f} +/-0.05",
                 f"REAR GRILLE: {grille_count}x Ø{spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} +/-0.05 HEX PITCH {spec.REAR_GRILLE_HEX_PITCH_MM:.2f} ({spec.REAR_LOCAL_WEB_THICKNESS_MM:.2f} WEB)",
-                f"REAR USB-C ARCHES: 2x X=+/-{usbc_x:.2f}, W={spec.REAR_USBC_PORTAL_WIDTH_MM:.2f}, Z={spec.DIFFUSER_TOP_Z_MM:.2f}..{spec.REAR_USBC_PORTAL_TOP_Z_MM:.2f} (R3.5)",
+                f"REAR USB-C ARCHES: 2x X=+/-{usbc_x:.2f}, W={spec.REAR_USBC_PORTAL_WIDTH_MM:.2f}, Z={spec.DIFFUSER_TOP_Z_MM:.2f}..{spec.REAR_USBC_PORTAL_TOP_Z_MM:.2f} (R{spec.REAR_USBC_PORTAL_TOP_RADIUS_MM:.1f})",
                 f"THREADS: 2x M2.5-6H (+/-{abs(h1_x):.2f},{h1_y:.2f}) | 2x M2.0 (+/-{abs(rear_screw_x):.2f},{rear_screw_y:.2f})",
                 f"KEEPER/DOWELS: 2x M2.0 (+/-{keeper_screw_x:.2f},{spec.KEEPER_SCREW_Y_MM:.2f}) | 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 (+/-{abs(dowel_x):.2f},{dowel_y:.2f})",
                 "ANODIZE: Same tank lot as OWO-PAD-SHL-001. RACK IN TAPPED HOLES ONLY.",
@@ -1382,6 +1438,8 @@ def build_and_export_assembly(
     # Fail-fast OpenCASCADE B-Rep interference checks.
     interference_pairs = check_brep_interferences(assembled_parts, "Terminal_4Part_Assembly")
     coupon_pairs = check_brep_interferences([coupon_info, keeper_info], "Coupon_Plus_Steel_Keeper")
+    check_magnet_seating_and_sweep(parts["OWO-V3-SHL-001"]["shape"], "OWO-V3-SHL-001")
+    check_magnet_seating_and_sweep(coupon_info["shape"], "OWO-V3-COUPON-001")
 
     pcbway_dir = output_dir / "pcbway"
     exports_dir = output_dir / "exports"
@@ -1592,9 +1650,9 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       5-Pin Pogo Cutout       : {spec.POGO_CUTOUT_WIDTH_MM:.2f} +/- 0.05 mm W (X in [-6.90, +6.90]) x Z in [{spec.POGO_CUTOUT_Z_MIN_MM:.2f}, {spec.POGO_CUTOUT_Z_MAX_MM:.2f}]
                                 Centered on Mill-Max 829-22-005 contact CL Z_pogo = {spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f} mm (insulator top {spec.POGO_INSULATOR_TOP_Z_MM:.2f} mm).
       Axial Mated Stroke      : Terminal PTH Y={pogo_comp['terminal_pth_world_y_mm']:.3f} <-> Pad 399 target Y={pogo_comp['pad_target_world_y_mm']:.3f} -> {pogo_comp['nominal_compression_mm']:.3f} mm nom (RSS [{pogo_comp['rss_min_mm']:.3f}, {pogo_comp['rss_max_mm']:.3f}] mm).
-      Captive Magnet Channels : 2x at X = +/-{spec.MAGNET_X_OFFSET_MM:.2f} +/- 0.05 mm, Z_center = {spec.MAGNET_Z_CENTER_MM:.2f} mm (milled from -Z, R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f} corners)
+      Captive Magnet Channels : 2x at X = +/-{spec.MAGNET_X_OFFSET_MM:.2f} +/- 0.05 mm, Z_center = {spec.MAGNET_Z_CENTER_MM:.2f} mm (milled from -Z, R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f} corners + swept R{spec.MAGNET_CHANNEL_DOGBONE_RADIUS_MM:.2f} front X-dogbones)
                                 Width {spec.MAGNET_CHANNEL_WIDTH_MM:.2f} +0.05/-0.00 mm, Depth {spec.MAGNET_CHANNEL_DEPTH_MM:.2f} +/- 0.05 mm, Ceiling Z = {spec.MAGNET_CHANNEL_TOP_Z_MM:.2f} +/- 0.05 mm
-                                Front solid 6061-T6 skin: {spec.MAGNET_FRONT_SKIN_MM:.2f} +/- 0.05 mm (climb-mill finish pass!).
+                                Front solid 6061-T6 skin: {spec.MAGNET_FRONT_SKIN_MM:.2f} +/- 0.05 mm (climb-mill finish pass; 0.0000 mm^3 flush N52 seating!).
       Radial Pogo Alignment   : +/-{stackups['pogo_radial_alignment']['wc_mm']:.3f} mm WC / +/-{stackups['pogo_radial_alignment']['rss_mm']:.3f} mm RSS (allowable +/-0.381 mm).
   - Rear Micro-Dot Speaker Grille & Same Sky CES-693118-34L200:
       Grille zone             : X in [-24.0, +24.0], Z in [18.5, 38.5], {grille_count}x Ø{spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} +/- 0.05 mm
@@ -1604,7 +1662,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
                                 +{clearances['side_x_per_side_mm']:.2f} mm/side X, +{clearances['above_usbc_overmold_portal_mm']:.2f} mm above USB-C arches,
                                 +{clearances['above_mated_jst_gh_mm']:.2f} mm above mated JST SM02B-GHS-TB.
   - Dual Rear USB-C Ports (X = +/-14.00 +/- 0.05 mm, GCT USB4105 true Z = {spec.REAR_USBC_Z_CENTER_MM:.2f} +/- 0.05 mm):
-      Overmold arches         : 2x {spec.REAR_USBC_PORTAL_WIDTH_MM:.2f} mm W bottom-open arches (Z={spec.DIFFUSER_TOP_Z_MM:.2f}..{spec.REAR_USBC_PORTAL_TOP_Z_MM:.2f} mm, R3.50 top corners) aligned to split open-top Brass Base U-cradles.
+      Overmold arches         : 2x {spec.REAR_USBC_PORTAL_WIDTH_MM:.2f} mm W bottom-open arches (Z={spec.DIFFUSER_TOP_Z_MM:.2f}..{spec.REAR_USBC_PORTAL_TOP_Z_MM:.2f} mm, R{spec.REAR_USBC_PORTAL_TOP_RADIUS_MM:.2f} top corners) aligned to split open-top Brass Base U-cradles.
 """
 
 
@@ -1829,7 +1887,7 @@ def _build_verification_report_md(
 | **Coplanar Plinth Stack** | `1.0` foot → `3.5` brass (`1.0–4.5`) → `2.2` PC (`4.5–6.7`) | Exact `Z = 0.00 / 1.00 / 4.50 / 6.70 mm` (`0.50 mm` brass centering lip -> `0.15 mm/side` CTE slip) | **PASS** |
 | **Front 5-Pin Pogo Cutout** | `13.80 mm` W (`X ∈ [-6.90, +6.90]`), `Z ∈ [8.70, 11.70]` | Centered on `Z_pogo = 10.17 mm` CL (`11.44 mm` insulator top); `J3` PTH `Y = +9.730 mm` (`0.000 mm` match to `#11`) | **PASS** |
 | **Front Alignment Recess** | `48.00 × 9.60 × 1.00 mm` (`0.05 mm` relief vs `#11` tongue) | `R2.00` top corners, notched at `X ∈ [-7.20, +7.20]` down to `Z = 8.70 mm` (zero pogo clip) | **PASS** |
-| **Captive Blind Magnets** | `2× Ø8.0×3.0 mm` N52 at `X = ±16.50, Z = 14.80 mm` | `8.16 × 3.12 mm` `-Z` U-channels (`R1.50` corners) behind `0.50 mm` skin (`0` Hall pocket) | **PASS** |
+| **Captive Blind Magnets** | `2× Ø8.0×3.0 mm` N52 at `X = ±16.50, Z = 14.80 mm` | `8.16 × 3.12 mm` `-Z` U-channels (`R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f}` + front X-dogbone relief) behind `0.50 mm` skin (`0` Hall pocket, `0.0000 mm³` flush clash) | **PASS** |
 | **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `46.0 × 9.2 mm` + `6.5 mm` flange | True `R1.0` inside bend modeled, `16.60 × 6.20 mm` notch, `2× M2.0` at `(±11.00, 8.80)` (`+9.2 mm` clear of `D1/D2`) | **PASS** |
 | **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.10 mm` cradle + `0.45 mm` Poron | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `18.5×4.8` FPC (`R1.50`, `1.30 mm` floor) | **PASS** |
 | **Rear Micro-Dot Grille** | `X ∈ [-24, +24], Z ∈ [18.5, 38.5]`, `Ø1.50` hex `2.20 mm` | `{grille_count}` holes through `1.50 mm` open rear web (`0.70 mm` ligament) | **PASS** |
@@ -1845,7 +1903,7 @@ def _build_verification_report_md(
 | Normal to inner `35.0°` AMOLED ramp (`3.40 mm` wall) | `+{clearances['normal_to_inner_ramp_mm']:.2f} mm` (`+{clearances['horizontal_to_inner_ramp_mm']:.2f} mm` H) | `≥ +2.00 mm` | **PASS** |
 | Below CNC inner ceiling (`Z = 47.50 mm`) | `+{clearances['to_inner_ceiling_mm']:.2f} mm` | `≥ +1.50 mm` | **PASS** |
 | Left/Right inner side walls (`±36.50 mm`) | `+{clearances['side_x_per_side_mm']:.2f} mm / side` | `≥ +1.50 mm` | **PASS** |
-| Above rear USB-C arches (`Z = 14.00 mm`) | `+{clearances['above_usbc_overmold_portal_mm']:.2f} mm` | `≥ +0.40 mm` | **PASS** |
+| Above rear USB-C arches (`Z = {spec.REAR_USBC_PORTAL_TOP_Z_MM:.2f} mm`) | `+{clearances['above_usbc_overmold_portal_mm']:.2f} mm` | `≥ +0.40 mm` | **PASS** |
 | Above mated right-angle `JST SM02B-GHS-TB` (`Z = 13.15 mm`) | `+{clearances['above_mated_jst_gh_mm']:.2f} mm` | `≥ +1.25 mm` | **PASS** |
 
 ## 3. Critical 1D/2D Tolerance Stackups

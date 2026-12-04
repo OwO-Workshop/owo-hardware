@@ -25,11 +25,11 @@ General Tolerances   : ISO 2768-m (Metals) | ISO 2768-c (Polycarbonate) | Units:
                        Rear 5-pin pogo cutout 13.80 x 3.00 mm (Z in [8.70, 11.70], Z_pogo=10.17 mm, R0.50).
                        Straight -Z blind magnet U-channels at X=+/-16.50, Z=6.70..18.88 mm (ZERO T-slot undercut):
                        width 8.16 +0.05/-0.00 mm, depth 3.12 +/-0.05 mm behind 0.50 +/-0.05 mm solid Al tongue skin,
-                       R0.80 mm corners (confirm Ø8x3 magnet seating depth in Gate 1 #22 coupon). ZERO Ø4x2 Hall pocket.
+                       Ø1.60 mm CNC roughing + R0.08 mm sinker-EDM/broach front corner finish (0.0000 mm^3 flush N52 seating, 0.50 mm skin intact, zero lateral overhang into USB-C web). ZERO Ø4x2 Hall pocket.
                        Full-height vertical PCB X-datum ribs at X=+/-36.10 mm (Z=7.20..17.80 mm, zero undercut).
                        Key well 59.00 +/-0.05 x 19.60 +/-0.05 mm (R1.50 corners) centered at Y=-22.50 mm.
-                       Shifted rear USB-C at X=-27.50 +/-0.05 mm, Z=10.63 +/-0.05 mm (relieves lower-left tongue corner cleanly
-                       with zero overhang; preserves +2.12 mm inner web to left magnet channel + 1.40 mm plug recess).
+                       Shifted rear USB-C at X=-27.50 +/-0.05 mm, Z=10.63 +/-0.05 mm (bottom-open 13.20 x Z_top=14.55 R2.40 x 0.45 mm
+                       arch recess clears USB-IF max & 13.0x7.5 mm braided plugs with +0.30 mm axial margin; preserves +2.12 mm inner web & +0.32 mm solid outer arch wall).
 
 2. OWO-PAD-BAS-001 — Weighted Base (C36000 Free-Machining Brass, 3-Axis CNC)
    - Finish          : #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer.

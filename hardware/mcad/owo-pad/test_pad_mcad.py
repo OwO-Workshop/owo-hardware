@@ -163,6 +163,9 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
         dfm = pad_mcad.audit_cnc_dfm(self.spec)
         self.assertTrue(dfm["passed"], msg=f"DFM failures: {dfm['failures']}")
         self.assertGreaterEqual(dfm["metrics"]["usbc_to_magnet_inner_web_mm"], 2.05)
+        self.assertGreaterEqual(dfm["metrics"]["usbc_to_magnet_outer_web_mm"], 0.30)
+        self.assertGreaterEqual(dfm["metrics"]["usbc_inner_wall_thickness_mm"], 1.20)
+        self.assertGreaterEqual(dfm["metrics"]["usbc_overmold_axial_margin_mm"], 0.25)
         self.assertGreaterEqual(dfm["metrics"]["diffuser_radial_thermal_slip_x_mm"], 0.12)
         self.assertGreaterEqual(dfm["metrics"]["diffuser_radial_thermal_slip_y_mm"], 0.12)
         self.assertGreaterEqual(dfm["metrics"]["kailh_to_brass_floor_clearance_mm"], 1.75)
@@ -173,6 +176,20 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
 
         bad_usbc = dataclasses.replace(self.spec, rear_usbc_center_x_mm=-26.00)
         self.assertTrue(any("usbc_to_magnet_inner_web" in f for f in pad_mcad.audit_cnc_dfm(bad_usbc)["failures"]))
+
+        shallow_usbc = dataclasses.replace(self.spec, rear_usbc_overmold_depth_y_mm=0.20)
+        self.assertTrue(any("usbc_overmold_axial_margin" in f for f in pad_mcad.audit_cnc_dfm(shallow_usbc)["failures"]))
+
+        narrow_overmold = dataclasses.replace(self.spec, rear_usbc_overmold_width_mm=11.80)
+        self.assertTrue(any("usbc_overmold_clears_chunky_braided" in f for f in pad_mcad.audit_cnc_dfm(narrow_overmold)["failures"]))
+
+        breaching_overmold = dataclasses.replace(self.spec, rear_usbc_overmold_width_mm=13.60)
+        self.assertTrue(any("usbc_to_magnet_outer_web" in f for f in pad_mcad.audit_cnc_dfm(breaching_overmold)["failures"]))
+
+        with self.assertRaises(ValueError):
+            pad_mcad._bottom_open_arch_xz(-27.50, 13.20, 6.70, 14.55, 0.0, -0.45, 1.45)
+
+        self.assertEqual(pad_mcad._shape_volume_mm3(None), 0.0)
 
         sharp_tongue = dataclasses.replace(self.spec, tongue_corner_radius_mm=0.00)
         self.assertTrue(any("tongue_corner" in f for f in pad_mcad.audit_cnc_dfm(sharp_tongue)["failures"]))
@@ -431,6 +448,34 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
             and abs(0.5 * (edge.bounding_box().min.X + edge.bounding_box().max.X)) < 36.0
         ]
         self.assertGreater(len(foot_edges), 0, "Brass foot pocket bottom edge at Z=1.00 was erroneously chamfered")
+
+        # Verify BOTH USB-IF R2.3 max (12.35x6.50) and chunky braided (13.00x7.50) seated USB-C cables
+        # clear OWO-PAD-SHL-001, OWO-PAD-BAS-001, OWO-PAD-DIF-001 & OWO-PAD-MAG-001 with 0.0000 mm^3 clash.
+        import build123d as b3d
+
+        y_overmold_front = -2.00 + 1.85  # GCT USB4105-GF-A datasheet p.1 1.85 Min exposed metal tongue
+        for overmold_w, overmold_h, overmold_len, overmold_r in (
+            (12.35, 6.50, 18.0, 2.0),
+            (13.00, 7.50, 22.0, 2.5),
+        ):
+            xz_tip = b3d.Plane(origin=(0.0, y_overmold_front - 6.65, 0.0), x_dir=(1, 0, 0), z_dir=(0, -1, 0))
+            with b3d.BuildSketch(xz_tip) as sk_t:
+                with b3d.Locations((self.spec.rear_usbc_center_x_mm, 10.486)):
+                    b3d.SlotOverall(8.25, 2.40)
+            tongue = b3d.extrude(sk_t.sketch, amount=-6.65)
+            xz_om = b3d.Plane(origin=(0.0, y_overmold_front, 0.0), x_dir=(1, 0, 0), z_dir=(0, -1, 0))
+            with b3d.BuildSketch(xz_om) as sk_o:
+                with b3d.Locations((self.spec.rear_usbc_center_x_mm, 10.486)):
+                    b3d.RectangleRounded(overmold_w, overmold_h, overmold_r)
+            cable = (tongue + b3d.extrude(sk_o.sketch, amount=-overmold_len)).clean()
+            for pname in ("OWO-PAD-SHL-001", "OWO-PAD-BAS-001", "OWO-PAD-DIF-001", "OWO-PAD-MAG-001"):
+                common = cable.intersect(solids[pname])
+                vol = sum(s.volume for s in common.solids()) if common else 0.0
+                self.assertLessEqual(
+                    vol,
+                    1e-4,
+                    msg=f"Pad USB-C clash ({overmold_w}x{overmold_h}) vs {pname}: {vol:.4f} mm^3",
+                )
 
     def test_ensure_macos_cairo_library_path_appends_homebrew_without_duplicates(self) -> None:
         self.assertTrue(

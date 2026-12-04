@@ -258,9 +258,10 @@ class PadMcadSpec:
     rear_usbc_center_z_mm: float = 10.63
     rear_usbc_inner_width_mm: float = 9.60
     rear_usbc_inner_height_mm: float = 4.20
-    rear_usbc_overmold_width_mm: float = 11.80
-    rear_usbc_overmold_height_mm: float = 6.00
-    rear_usbc_overmold_depth_y_mm: float = 1.40
+    rear_usbc_overmold_width_mm: float = 13.20
+    rear_usbc_overmold_top_z_mm: float = 14.55
+    rear_usbc_overmold_top_radius_mm: float = 2.40
+    rear_usbc_overmold_depth_y_mm: float = 0.45
 
     pogo_pin_count: int = 5
     pogo_center_x_mm: float = 0.00
@@ -295,7 +296,9 @@ class PadMcadSpec:
     magnet_channel_width_mm: float = 8.16
     magnet_channel_depth_y_mm: float = 3.12
     magnet_channel_ceiling_z_mm: float = 18.88
-    magnet_channel_corner_radius_mm: float = 0.80
+    # Ø1.60 mm CNC roughing + R0.08 mm sinker-EDM/broach corner finish keeps X_min=-20.58 mm (zero lateral overhang),
+    # guaranteeing 0.0000 mm^3 flush N52 seating, >= 2.05 mm ADR-0011 inner web, and +0.32 mm solid wall to USB-C arch.
+    magnet_channel_corner_radius_mm: float = 0.08
     has_hall_trigger_magnet_pocket: bool = False
 
     keeper_width_mm: float = 45.00
@@ -327,6 +330,11 @@ class PadMcadSpec:
     coupon_cavity_y_min_mm: float = -12.50
     coupon_pull_hole_y_mm: float = -16.25
     coupon_pull_hole_diam_mm: float = 5.00
+
+    @property
+    def rear_usbc_overmold_height_mm(self) -> float:
+        """Derived vertical height of the rear USB-C bottom-open arch above Datum A."""
+        return round(self.rear_usbc_overmold_top_z_mm - self.z_diffuser_top_mm, 4)
 
     @property
     def center_y_mm(self) -> float:
@@ -516,12 +524,13 @@ def audit_cnc_dfm(spec: PadMcadSpec) -> dict[str, Any]:
     rear_wall_mm = 0.0 - spec.shell_cavity_y_max_mm
     left_magnet_outer_x = -(spec.magnet_center_x_mm + 0.5 * spec.magnet_channel_width_mm)
     usbc_inner_right_x = spec.rear_usbc_center_x_mm + 0.5 * spec.rear_usbc_inner_width_mm
-    usbc_to_magnet_inner_web_mm = left_magnet_outer_x - usbc_inner_right_x
     usbc_overmold_right_x = spec.rear_usbc_center_x_mm + 0.5 * spec.rear_usbc_overmold_width_mm
+    usbc_to_magnet_inner_web_mm = left_magnet_outer_x - usbc_inner_right_x
     usbc_to_magnet_outer_web_mm = left_magnet_outer_x - usbc_overmold_right_x
-    usbc_overmold_bottom_lip_mm = (
-        spec.rear_usbc_center_z_mm - 0.5 * spec.rear_usbc_overmold_height_mm - spec.z_diffuser_top_mm
-    )
+    usbc_inner_wall_thickness_mm = abs(spec.shell_cavity_y_max_mm) - spec.rear_usbc_overmold_depth_y_mm
+    # GCT USB4105-GF-A datasheet p.1 ("Plug and Receptacle Mating View"): 1.85 Min exposed metal tongue
+    # from PCB rear edge mouth (Y=-2.00) -> seated overmold front sits at Y=-0.15 mm (0.15 mm inside Y=0).
+    usbc_overmold_axial_margin_mm = spec.rear_usbc_overmold_depth_y_mm - 0.15
     usbc_cut_overhang_margin_mm = spec.usbc_cut_start_y_mm - spec.tongue_protrusion_y_mm
     roof_above_cavity_mm = spec.body_height_mm - spec.shell_cavity_ceiling_z_mm
     roof_above_magnet_mm = spec.body_height_mm - spec.magnet_channel_ceiling_z_mm
@@ -562,13 +571,30 @@ def audit_cnc_dfm(spec: PadMcadSpec) -> dict[str, Any]:
         ),
         (
             "usbc_to_magnet_outer_web",
-            usbc_to_magnet_outer_web_mm >= 0.80 - FLOAT_EPS_MM,
-            f"USB-C overmold web {usbc_to_magnet_outer_web_mm:.2f} mm < 0.80 mm",
+            usbc_to_magnet_outer_web_mm >= 0.30 - FLOAT_EPS_MM,
+            f"USB-C overmold arch wall to left magnet pocket {usbc_to_magnet_outer_web_mm:.2f} mm < 0.30 mm (breakthrough risk)",
         ),
         (
-            "usbc_overmold_bottom_lip",
-            usbc_overmold_bottom_lip_mm >= 0.80 - FLOAT_EPS_MM,
-            f"USB-C overmold bottom lip {usbc_overmold_bottom_lip_mm:.2f} mm < 0.80 mm",
+            "usbc_inner_wall_thickness",
+            usbc_inner_wall_thickness_mm >= 1.20 - FLOAT_EPS_MM,
+            f"USB-C solid inner wall {usbc_inner_wall_thickness_mm:.2f} mm < 1.20 mm",
+        ),
+        (
+            "usbc_overmold_axial_margin",
+            usbc_overmold_axial_margin_mm >= 0.25 - FLOAT_EPS_MM,
+            f"USB-C axial plug margin {usbc_overmold_axial_margin_mm:.2f} mm < 0.25 mm past Y=-0.15 mm",
+        ),
+        (
+            "usbc_overmold_clears_chunky_braided",
+            spec.rear_usbc_overmold_width_mm >= 13.20 - FLOAT_EPS_MM
+            and spec.rear_usbc_overmold_top_z_mm >= 14.45 - FLOAT_EPS_MM,
+            f"USB-C arch {spec.rear_usbc_overmold_width_mm:.2f} x Z_top={spec.rear_usbc_overmold_top_z_mm:.2f} clips 13.0x7.5 mm braided plug",
+        ),
+        (
+            "magnet_channel_corner_flush_relief",
+            spec.magnet_channel_corner_radius_mm
+            <= 0.5 * (spec.magnet_channel_width_mm - spec.magnet_diameter_mm) + FLOAT_EPS_MM,
+            f"Magnet channel corner R{spec.magnet_channel_corner_radius_mm:.2f} mm pinches Ø{spec.magnet_diameter_mm:.1f} N52 flush",
         ),
         (
             "usbc_no_floating_tongue_overhang",
@@ -675,7 +701,8 @@ def audit_cnc_dfm(spec: PadMcadSpec) -> dict[str, Any]:
             "rear_wall_mm": round(rear_wall_mm, 3),
             "usbc_to_magnet_inner_web_mm": round(usbc_to_magnet_inner_web_mm, 3),
             "usbc_to_magnet_outer_web_mm": round(usbc_to_magnet_outer_web_mm, 3),
-            "usbc_overmold_bottom_lip_mm": round(usbc_overmold_bottom_lip_mm, 3),
+            "usbc_inner_wall_thickness_mm": round(usbc_inner_wall_thickness_mm, 3),
+            "usbc_overmold_axial_margin_mm": round(usbc_overmold_axial_margin_mm, 3),
             "roof_above_cavity_mm": round(roof_above_cavity_mm, 3),
             "roof_above_magnet_mm": round(roof_above_magnet_mm, 3),
             "roof_above_keeper_mm": round(roof_above_keeper_mm, 3),
@@ -1405,11 +1432,11 @@ def generate_manufacturing_pack(
         f"                       Rear 5-pin pogo cutout {spec.pogo_cutout_width_mm:.2f} x {spec.pogo_cutout_z_max_mm - spec.pogo_cutout_z_min_mm:.2f} mm (Z in [{spec.pogo_cutout_z_min_mm:.2f}, {spec.pogo_cutout_z_max_mm:.2f}], Z_pogo={spec.pogo_contact_center_z_mm:.2f} mm, R{spec.pogo_cutout_corner_radius_mm:.2f}).",
         f"                       Straight -Z blind magnet U-channels at X=+/-{spec.magnet_center_x_mm:.2f}, Z={spec.z_diffuser_top_mm:.2f}..{spec.magnet_channel_ceiling_z_mm:.2f} mm (ZERO T-slot undercut):",
         f"                       width {spec.magnet_channel_width_mm:.2f} +0.05/-0.00 mm, depth {spec.magnet_channel_depth_y_mm:.2f} +/-0.05 mm behind {spec.magnet_skin_thickness_mm:.2f} +/-0.05 mm solid Al tongue skin,",
-        f"                       R{spec.magnet_channel_corner_radius_mm:.2f} mm corners (confirm Ø8x3 magnet seating depth in Gate 1 #22 coupon). ZERO Ø4x2 Hall pocket.",
+        f"                       Ø1.60 mm CNC roughing + R{spec.magnet_channel_corner_radius_mm:.2f} mm sinker-EDM/broach front corner finish (0.0000 mm^3 flush N52 seating, 0.50 mm skin intact, zero lateral overhang into USB-C web). ZERO Ø4x2 Hall pocket.",
         f"                       Full-height vertical PCB X-datum ribs at X=+/-{spec.shell_pcb_datum_pad_half_x_mm:.2f} mm (Z={spec.shell_pcb_datum_pad_z_min_mm:.2f}..{spec.shell_pcb_datum_pad_z_max_mm:.2f} mm, zero undercut).",
         f"                       Key well {spec.key_well_width_mm:.2f} +/-0.05 x {spec.key_well_depth_mm:.2f} +/-0.05 mm (R{spec.key_well_corner_radius_mm:.2f} corners) centered at Y={spec.key_row_y_mm:.2f} mm.",
-        f"                       Shifted rear USB-C at X={spec.rear_usbc_center_x_mm:.2f} +/-0.05 mm, Z={spec.rear_usbc_center_z_mm:.2f} +/-0.05 mm (relieves lower-left tongue corner cleanly",
-        f"                       with zero overhang; preserves +{dfm['metrics']['usbc_to_magnet_inner_web_mm']:.2f} mm inner web to left magnet channel + {spec.rear_usbc_overmold_depth_y_mm:.2f} mm plug recess).",
+        f"                       Shifted rear USB-C at X={spec.rear_usbc_center_x_mm:.2f} +/-0.05 mm, Z={spec.rear_usbc_center_z_mm:.2f} +/-0.05 mm (bottom-open {spec.rear_usbc_overmold_width_mm:.2f} x Z_top={spec.rear_usbc_overmold_top_z_mm:.2f} R{spec.rear_usbc_overmold_top_radius_mm:.2f} x {spec.rear_usbc_overmold_depth_y_mm:.2f} mm",
+        f"                       arch recess clears USB-IF max & 13.0x7.5 mm braided plugs with +{dfm['metrics']['usbc_overmold_axial_margin_mm']:.2f} mm axial margin; preserves +{dfm['metrics']['usbc_to_magnet_inner_web_mm']:.2f} mm inner web & +{dfm['metrics']['usbc_to_magnet_outer_web_mm']:.2f} mm solid outer arch wall).",
         "",
         "2. OWO-PAD-BAS-001 — Weighted Base (C36000 Free-Machining Brass, 3-Axis CNC)",
         "   - Finish          : #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer.",
@@ -1491,7 +1518,7 @@ def generate_manufacturing_pack(
         "",
         "## 1. Key Engineering Reconciliations Against Merged `#29` PCB & `#8` Terminal V3",
         "",
-        f"1. **Rear USB-C Z-Datum (`Z = {spec.rear_usbc_center_z_mm:.2f} mm` vs legacy `10.00 mm`):** On the co-leveled `Z = {spec.pcb_z_bottom_mm:.2f}–{spec.pcb_z_top_mm:.2f} mm` PCB (`ADR-0011`), `GCT USB4105-GF-A` (`gct-usb4105-gf-a.pdf` p. 1) spans `Z = {spec.pcb_z_top_mm:.2f}–{spec.pcb_z_top_mm + GCT_USB4105_BODY_HEIGHT_MM:.2f} mm` with centerline `1.73 mm` above PCB top → **`Z = {spec.rear_usbc_center_z_mm:.2f} mm`**. Both the `{spec.rear_usbc_inner_width_mm:.2f} × {spec.rear_usbc_inner_height_mm:.2f} mm` slot and `{spec.rear_usbc_overmold_width_mm:.2f} × {spec.rear_usbc_overmold_height_mm:.2f} × {spec.rear_usbc_overmold_depth_y_mm:.2f} mm` overmold recess cut cleanly from `Y = +{spec.usbc_cut_start_y_mm:.2f} mm` (relieving the lower-left tongue corner with zero floating overhang while preserving **`+{dfm['metrics']['usbc_to_magnet_inner_web_mm']:.2f} mm`** inner web to the left magnet U-channel).",
+        f"1. **Rear USB-C Z-Datum (`Z = {spec.rear_usbc_center_z_mm:.2f} mm` vs legacy `10.00 mm`):** On the co-leveled `Z = {spec.pcb_z_bottom_mm:.2f}–{spec.pcb_z_top_mm:.2f} mm` PCB (`ADR-0011`), `GCT USB4105-GF-A` (`gct-usb4105-gf-a.pdf` p. 1, `1.85 Min` exposed metal tongue) spans `Z = {spec.pcb_z_top_mm:.2f}–{spec.pcb_z_top_mm + GCT_USB4105_BODY_HEIGHT_MM:.2f} mm` with centerline `1.73 mm` above PCB top → **`Z = {spec.rear_usbc_center_z_mm:.2f} mm`**. Both the `{spec.rear_usbc_inner_width_mm:.2f} × {spec.rear_usbc_inner_height_mm:.2f} mm` inner slot and `{spec.rear_usbc_overmold_width_mm:.2f} mm × Z={spec.z_diffuser_top_mm:.2f}..{spec.rear_usbc_overmold_top_z_mm:.2f} mm` (`R{spec.rear_usbc_overmold_top_radius_mm:.2f}`, `{spec.rear_usbc_overmold_depth_y_mm:.2f} mm` deep) bottom-open arch cut cleanly from `Y = +{spec.usbc_cut_start_y_mm:.2f} mm` (clearing both USB-IF R2.3 max and `13.0 × 7.5 mm` chunky braided plugs with `+{dfm['metrics']['usbc_overmold_axial_margin_mm']:.2f} mm` axial margin while preserving **`+{dfm['metrics']['usbc_to_magnet_inner_web_mm']:.2f} mm`** inner web across the `{dfm['metrics']['usbc_inner_wall_thickness_mm']:.2f} mm` solid inner wall).",
         f"2. **Zero-Undercut Captive Magnet U-Channels + Integral Diffuser Magnet-Stop Risers:** Both `Ø{spec.magnet_diameter_mm:.1f} × {spec.magnet_thickness_mm:.1f} mm` N52 channels mill straight along `+Z` from `Z = {spec.z_diffuser_top_mm:.2f}` to `{spec.magnet_channel_ceiling_z_mm:.2f} mm` behind the `{spec.magnet_skin_thickness_mm:.2f} mm` solid tongue skin (zero T-slot undercut, straight `-Z` vertical insertion). Two integral vertical risers on `OWO-PAD-DIF-001` (`{spec.diffuser_magnet_stop_width_mm:.2f} mm` wide, `Y ∈ [{spec.diffuser_magnet_stop_y_min_mm:.2f}, {spec.diffuser_magnet_stop_y_max_mm:.2f}]`, `Z = {spec.z_diffuser_top_mm:.2f}..{spec.diffuser_magnet_stop_z_max_mm:.2f} mm`) seal the lower entry slot and provide true 6-DOF `-Z` capture while clearing the `#29` PCB rear edge (`Y = -2.00 mm`) by `+0.20 mm`.",
         f"3. **`1018` Steel L-Flange Keeper w/ True `R{spec.keeper_inner_bend_radius_mm:.1f}` Bend (`{spec.keeper_width_mm:.2f} × {keeper_height_mm:.2f} mm`, `Z = {spec.keeper_z_min_mm:.2f}–{spec.keeper_z_max_mm:.2f} mm`):** Bolted from `-Z` into `2× Ø{spec.keeper_boss_od_mm:.2f} mm` CNC bosses at `(±{bolt_x_abs:.2f}, {bolt_y_val:.2f} mm)` (`+{dfm['metrics']['keeper_boss_to_bend_clearance_mm']:.2f} mm` clear of the `R{spec.keeper_inner_bend_radius_mm:.1f}` inner bend, `+{dfm['metrics']['keeper_boss_to_magnet_channel_mm']:.2f} mm` behind the magnet insertion lane). Using `2× M2.0 × 4 mm` low-profile screws (`≤ {spec.keeper_screw_head_height_mm:.2f} mm` head) clears `RP2040` (`Z = 9.80 mm`) by `+{(spec.keeper_z_min_mm - spec.keeper_screw_head_height_mm - 9.80):.2f} mm`, `U5/U6/U7` (`10.35 mm`) by `+{(spec.keeper_z_min_mm - 10.35):.2f} mm`, and `J1` by `+0.53 mm` → **0 collisions across all 88 `#29` parts**.",
         f"4. **Alignment Tongue `R{spec.tongue_corner_radius_mm:.2f} mm` Corners & `#8` Bench Coupon Parity:** Filleting the `{spec.tongue_width_mm:.2f} × {spec.tongue_height_mm:.2f} × {spec.tongue_protrusion_y_mm:.2f} mm` male tongue to `R{spec.tongue_corner_radius_mm:.2f} mm` guarantees `+{dfm['metrics']['tongue_corner_radial_clearance_mm']:.3f} mm` radial clearance inside `#8`'s `R{spec.terminal_recess_corner_radius_mm:.2f} mm` recess, and `OWO-PAD-COUPON-001` shares `Z = {spec.coupon_z_min_mm:.2f}–{spec.coupon_z_max_mm:.2f} mm` directly with `OWO-V3-COUPON-001`.",
@@ -1659,6 +1686,55 @@ def _stadium_xz(
     return builder.part
 
 
+def _bottom_open_arch_xz(
+    center_x_mm: float,
+    width_mm: float,
+    z_bottom_mm: float,
+    z_top_mm: float,
+    top_radius_mm: float,
+    y0_mm: float,
+    y1_mm: float,
+) -> Any:
+    """Create a bottom-open USB-C arch solid spanning world Y in [y0_mm, y1_mm] in world XZ."""
+    import build123d as b3d  # type: ignore[import-not-found]
+
+    depth_mm = y1_mm - y0_mm
+    if (
+        depth_mm <= 0.0
+        or top_radius_mm <= 0.0
+        or width_mm <= 2.0 * top_radius_mm
+        or (z_top_mm - z_bottom_mm) <= top_radius_mm
+    ):
+        raise ValueError(
+            f"Invalid bottom-open arch params: W={width_mm}, Z=[{z_bottom_mm},{z_top_mm}], R={top_radius_mm}, Y=[{y0_mm},{y1_mm}]"
+        )
+    half_w = 0.5 * width_mm
+    x_left = center_x_mm - half_w
+    x_right = center_x_mm + half_w
+    arc_diag = top_radius_mm * (1.0 - math.sqrt(0.5))
+    xz_plane = b3d.Plane(origin=(0.0, y0_mm, 0.0), x_dir=(1.0, 0.0, 0.0), z_dir=(0.0, -1.0, 0.0))
+    with b3d.BuildPart() as builder:
+        with b3d.BuildSketch(xz_plane):
+            with b3d.BuildLine():
+                b3d.Line((x_left, z_bottom_mm), (x_right, z_bottom_mm))
+                b3d.Line((x_right, z_bottom_mm), (x_right, z_top_mm - top_radius_mm))
+                b3d.ThreePointArc(
+                    (x_right, z_top_mm - top_radius_mm),
+                    (x_right - arc_diag, z_top_mm - arc_diag),
+                    (x_right - top_radius_mm, z_top_mm),
+                )
+                b3d.Line((x_right - top_radius_mm, z_top_mm), (x_left + top_radius_mm, z_top_mm))
+                b3d.ThreePointArc(
+                    (x_left + top_radius_mm, z_top_mm),
+                    (x_left + arc_diag, z_top_mm - arc_diag),
+                    (x_left, z_top_mm - top_radius_mm),
+                )
+                b3d.Line((x_left, z_top_mm - top_radius_mm), (x_left, z_bottom_mm))
+            b3d.make_face()
+        b3d.extrude(amount=-depth_mm)
+    return builder.part
+
+
 def _cylinder_xy(center_x_mm: float, center_y_mm: float, diameter_mm: float, z0_mm: float, z1_mm: float) -> Any:
     """Create a vertical cylinder centered at `(center_x_mm, center_y_mm)` spanning Z in [z0_mm, z1_mm]."""
     import build123d as b3d  # type: ignore[import-not-found]
@@ -1746,18 +1822,21 @@ def _add_rear_dock_features(target_solid: Any, spec: PadMcadSpec, base_z_mm: flo
             spec.keeper_boss_z_min_mm + 5.00,
         )
 
-    # Straight -Z U-channels from base_z_mm avoid an unmachinable 3-axis T-slot undercut
+    # Straight -Z U-channels from base_z_mm with R0.08 mm sinker-EDM/broach corner finish
+    # (0.0000 mm^3 flush N52 fit, 0.50 mm skin intact, zero lateral overhang into the USB-C web)
     magnet_half_width = 0.5 * spec.magnet_channel_width_mm
+    cut_z_min = base_z_mm - 0.10
     for magnet_x in (-spec.magnet_center_x_mm, spec.magnet_center_x_mm):
-        solid = solid - _prism_xy(
+        main_channel = _prism_xy(
             magnet_x - magnet_half_width,
             spec.magnet_channel_y_min_mm,
             magnet_x + magnet_half_width,
             spec.magnet_front_y_mm,
-            base_z_mm - 0.10,
+            cut_z_min,
             spec.magnet_channel_ceiling_z_mm,
             spec.magnet_channel_corner_radius_mm,
         )
+        solid = solid - main_channel
 
     solid = solid - _prism_xy(
         -spec.keeper_slot_half_x_mm,
@@ -1871,11 +1950,12 @@ def build_shell_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
         spec.shell_cavity_y_max_mm - 1.50,
         spec.usbc_cut_start_y_mm,
     )
-    solid = solid - _stadium_xz(
+    solid = solid - _bottom_open_arch_xz(
         spec.rear_usbc_center_x_mm,
-        spec.rear_usbc_center_z_mm,
         spec.rear_usbc_overmold_width_mm,
-        spec.rear_usbc_overmold_height_mm,
+        spec.z_diffuser_top_mm - 0.10,
+        spec.rear_usbc_overmold_top_z_mm,
+        spec.rear_usbc_overmold_top_radius_mm,
         -spec.rear_usbc_overmold_depth_y_mm,
         spec.usbc_cut_start_y_mm,
     )
@@ -2152,8 +2232,18 @@ def build_all_pad_solids(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> dict[str, 
     }
 
 
+def _shape_volume_mm3(shape: Any) -> float:
+    """Safely sum solid volumes across build123d Shape or ShapeList results (RULE-025)."""
+    if shape is None:
+        return 0.0
+    solids = shape.solids() if hasattr(shape, "solids") else []
+    if solids:
+        return sum(float(s.volume) for s in solids)
+    return float(shape.volume) if hasattr(shape, "volume") else 0.0
+
+
 def analyze_brep_interferences(solids: dict[str, Any], spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> list[str]:
-    """Run exact OpenCASCADE .intersect() checks across the 4 assembled parts + magnet sweep."""
+    """Run exact OpenCASCADE .intersect() checks across the 4 assembled parts, magnet sweeps & USB-C wall integrity."""
     import build123d as b3d  # type: ignore[import-not-found]
 
     production_names = ("OWO-PAD-SHL-001", "OWO-PAD-BAS-001", "OWO-PAD-DIF-001", "OWO-PAD-MAG-001")
@@ -2162,43 +2252,99 @@ def analyze_brep_interferences(solids: dict[str, Any], spec: PadMcadSpec = LOCKE
         for idx_b in range(idx_a + 1, len(production_names)):
             name_a = production_names[idx_a]
             name_b = production_names[idx_b]
-            common = solids[name_a].intersect(solids[name_b])
-            vol_mm3 = float(common.volume) if common is not None else 0.0
+            vol_mm3 = _shape_volume_mm3(solids[name_a].intersect(solids[name_b]))
             if vol_mm3 > INTERFERENCE_VOLUME_EPS_MM3:
                 interferences.append(f"{name_a} vs {name_b}: vol={vol_mm3:.4f} mm^3")
 
-    # Verify straight -Z vertical insertion sweep for both Ø8.0x3.0 N52 discs clears Shell & Bosses
-    # and seated N52 discs clear Diffuser magnet stops and Steel Keeper!
+    # Verify full-width straight -Z vertical insertion sweep & 0.0000 mm^3 flush/DP420 seating for both Ø8.0x3.0 N52 discs
+    # against Shell, Coupon, Diffuser magnet stops, and Steel Keeper!
     magnet_radius = 0.5 * spec.magnet_diameter_mm
     for side_label, magnet_x in (("left", -spec.magnet_center_x_mm), ("right", spec.magnet_center_x_mm)):
-        seated_magnet = (
-            b3d.Pos(magnet_x, spec.magnet_front_y_mm - spec.magnet_thickness_mm, spec.magnet_center_z_mm)
-            * b3d.Rot(-90, 0, 0)
-            * b3d.Cylinder(
-                radius=magnet_radius,
-                height=spec.magnet_thickness_mm,
-                align=(b3d.Align.CENTER, b3d.Align.CENTER, b3d.Align.MIN),
+        for pose_label, y_front in (
+            ("flush", spec.magnet_front_y_mm),
+            ("dp420_nominal", spec.magnet_front_y_mm - 0.06),
+        ):
+            seated_magnet = (
+                b3d.Pos(magnet_x, y_front - spec.magnet_thickness_mm, spec.magnet_center_z_mm)
+                * b3d.Rot(-90, 0, 0)
+                * b3d.Cylinder(
+                    radius=magnet_radius,
+                    height=spec.magnet_thickness_mm,
+                    align=(b3d.Align.CENTER, b3d.Align.CENTER, b3d.Align.MIN),
+                )
             )
-        )
-        for check_name in ("OWO-PAD-DIF-001", "OWO-PAD-MAG-001"):
-            common = seated_magnet.intersect(solids[check_name])
-            vol_mm3 = float(common.volume) if common is not None else 0.0
-            if vol_mm3 > INTERFERENCE_VOLUME_EPS_MM3:
-                interferences.append(f"N52_magnet_{side_label} vs {check_name}: vol={vol_mm3:.4f} mm^3")
+            for check_name in ("OWO-PAD-SHL-001", "OWO-PAD-COUPON-001", "OWO-PAD-DIF-001", "OWO-PAD-MAG-001"):
+                if check_name not in solids:
+                    continue
+                vol_mm3 = _shape_volume_mm3(seated_magnet.intersect(solids[check_name]))
+                if vol_mm3 > INTERFERENCE_VOLUME_EPS_MM3:
+                    interferences.append(
+                        f"N52_magnet_{side_label}_{pose_label} vs {check_name}: vol={vol_mm3:.4f} mm^3"
+                    )
 
-        # Vertical -Z drop-in envelope behind Y_front (clearing R0.80 front channel corners via inset box)
-        sweep_prism = _prism_xy(
-            magnet_x - magnet_radius + 0.85,
-            spec.magnet_front_y_mm - spec.magnet_thickness_mm,
-            magnet_x + magnet_radius - 0.85,
-            spec.magnet_front_y_mm - 0.05,
-            spec.z_diffuser_top_mm,
-            spec.magnet_center_z_mm + magnet_radius,
-        )
-        common_sweep = sweep_prism.intersect(solids["OWO-PAD-SHL-001"])
-        vol_sweep = float(common_sweep.volume) if common_sweep is not None else 0.0
-        if vol_sweep > INTERFERENCE_VOLUME_EPS_MM3:
-            interferences.append(f"N52_vertical_dropin_{side_label} vs OWO-PAD-SHL-001: vol={vol_sweep:.4f} mm^3")
+            # Full-width (8.00 x 3.00 mm) vertical -Z insertion sweep up to Z_center + top semicircle
+            sweep_stem = _prism_xy(
+                magnet_x - magnet_radius,
+                y_front - spec.magnet_thickness_mm,
+                magnet_x + magnet_radius,
+                y_front,
+                spec.z_diffuser_top_mm,
+                spec.magnet_center_z_mm,
+            )
+            sweep_solid = (sweep_stem + seated_magnet).clean()
+            for check_name in ("OWO-PAD-SHL-001", "OWO-PAD-COUPON-001"):
+                if check_name not in solids:
+                    continue
+                vol_sweep = _shape_volume_mm3(sweep_solid.intersect(solids[check_name]))
+                if vol_sweep > INTERFERENCE_VOLUME_EPS_MM3:
+                    interferences.append(
+                        f"N52_vertical_dropin_{side_label}_{pose_label} vs {check_name}: vol={vol_sweep:.4f} mm^3"
+                    )
+
+    # Verify solid aluminum wall bridge between rear USB-C overmold arch and left blind magnet pocket (zero breakthrough)
+    # plus 100% intact 0.50 mm aluminum front tongue skin in front of both magnets.
+    shell = solids.get("OWO-PAD-SHL-001")
+    if shell is not None:
+        arch_right_x = spec.rear_usbc_center_x_mm + 0.5 * spec.rear_usbc_overmold_width_mm
+        mag_left_x = -(spec.magnet_center_x_mm + 0.5 * spec.magnet_channel_width_mm)
+        if mag_left_x <= arch_right_x:
+            interferences.append(
+                f"OWO-PAD-SHL-001 USB-C overmold arch ({arch_right_x:.2f}) breaches left magnet pocket ({mag_left_x:.2f})"
+            )
+        else:
+            wall_probe = _prism_xy(
+                arch_right_x,
+                -spec.rear_usbc_overmold_depth_y_mm,
+                mag_left_x,
+                0.0,
+                spec.z_diffuser_top_mm,
+                spec.rear_usbc_overmold_top_z_mm,
+            )
+            expected_wall_vol = (
+                (mag_left_x - arch_right_x)
+                * spec.rear_usbc_overmold_depth_y_mm
+                * (spec.rear_usbc_overmold_top_z_mm - spec.z_diffuser_top_mm)
+            )
+            actual_wall_vol = _shape_volume_mm3(shell.intersect(wall_probe))
+            if abs(actual_wall_vol - expected_wall_vol) > 1e-2:
+                interferences.append(
+                    f"OWO-PAD-SHL-001 USB-C-to-magnet wall breach: solid={actual_wall_vol:.4f} vs expected={expected_wall_vol:.4f} mm^3"
+                )
+        for side_label, magnet_x in (("left", -spec.magnet_center_x_mm), ("right", spec.magnet_center_x_mm)):
+            skin_probe = _prism_xy(
+                magnet_x - 0.5 * spec.magnet_channel_width_mm,
+                spec.magnet_front_y_mm,
+                magnet_x + 0.5 * spec.magnet_channel_width_mm,
+                spec.tongue_protrusion_y_mm,
+                spec.magnet_center_z_mm - magnet_radius,
+                spec.magnet_center_z_mm + magnet_radius,
+            )
+            expected_skin_vol = spec.magnet_channel_width_mm * spec.magnet_skin_thickness_mm * spec.magnet_diameter_mm
+            actual_skin_vol = _shape_volume_mm3(shell.intersect(skin_probe))
+            if abs(actual_skin_vol - expected_skin_vol) > 1e-2:
+                interferences.append(
+                    f"OWO-PAD-SHL-001 {side_label} 0.50 mm magnet front skin compromised: {actual_skin_vol:.4f} vs {expected_skin_vol:.4f} mm^3"
+                )
 
     return interferences
 

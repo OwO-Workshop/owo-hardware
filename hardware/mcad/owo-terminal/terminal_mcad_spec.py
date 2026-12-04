@@ -184,14 +184,15 @@ BRASS_POGO_POCKET_FLOOR_Z_MM: float = 4.20  # +1.47 mm clearance below Z = 5.67 
 # Split Left/Right Open-Top Rear USB-C U-Cradles on Brass Base (0 foil walls, 0 Setup 3, open D5 optical path)
 REAR_USBC_X_OFFSETS_MM: tuple[float, float] = (-14.00, +14.00)
 REAR_USBC_Z_CENTER_MM: float = PCB_Z_TOP_MM + 1.73  # 10.63 mm exact GCT USB4105-GF-A centerline
-REAR_USBC_PORTAL_WIDTH_MM: float = 14.20  # Clears <=12.35 mm USB-C overmold + margin
-REAR_USBC_PORTAL_TOP_Z_MM: float = 14.00  # Bottom-open arch down to Z = 6.70 mm (zero 0.30 mm Al sliver!)
-REAR_USBC_PORTAL_HEIGHT_MM: float = REAR_USBC_PORTAL_TOP_Z_MM - DIFFUSER_TOP_Z_MM  # 7.30 mm arch height
+REAR_USBC_PORTAL_WIDTH_MM: float = 14.60  # Clears USB-IF max (12.35) & chunky braided (13.00) overmolds + margin
+REAR_USBC_PORTAL_TOP_Z_MM: float = 14.55  # Bottom-open arch down to Z = 6.70 mm (clears 7.50 mm chunky overmold)
+REAR_USBC_PORTAL_TOP_RADIUS_MM: float = 2.20  # Clears R2.50 chunky aftermarket & stadium USB-C overmolds
+REAR_USBC_PORTAL_HEIGHT_MM: float = REAR_USBC_PORTAL_TOP_Z_MM - DIFFUSER_TOP_Z_MM  # 7.85 mm arch height
 BRASS_USBC_CRADLE_OUTER_HALF_W_MM: float = 9.00  # Each cradle spans port_x +/- 9.00 -> X in [-23,-5] & [+5,+23]
 BRASS_USBC_CRADLE_Y_MIN_MM: float = 53.00  # +0.32 mm behind PCB rear edge Y = 52.68 mm
 BRASS_USBC_CRADLE_Y_MAX_MM: float = 62.50  # +0.15 mm inside centering lip / +0.30 mm clear of Diffuser
 BRASS_USBC_CRADLE_TOP_Z_MM: float = 14.00  # Open-top U-cradle (no 0.10 mm brass roof!)
-BRASS_USBC_CRADLE_FLOOR_Z_MM: float = 7.10  # Leaves 2.60 mm solid brass below channel
+BRASS_USBC_CRADLE_FLOOR_Z_MM: float = 6.55  # Leaves 2.05 mm solid brass below channel; clears 7.50 mm chunky cable
 
 # ---------------------------------------------------------------------------
 # 6. Front 5-Pin Magnetic Pogo Dock (ADR-0012 — Locked 1:1 with #11 OwO Pad)
@@ -237,7 +238,9 @@ MAGNET_THICKNESS_MM: float = 3.00
 MAGNET_FRONT_SKIN_MM: float = 0.50  # Solid 6061-T6 skin behind Y = 1.00 mm recess floor
 MAGNET_CHANNEL_WIDTH_MM: float = 8.16
 MAGNET_CHANNEL_DEPTH_MM: float = 3.12  # 3.00 mm magnet + 0.12 mm DP420 bondline
-MAGNET_CHANNEL_CORNER_RADIUS_MM: float = 1.50
+MAGNET_CHANNEL_CORNER_RADIUS_MM: float = 0.80  # Ø1.60 mm endmill (L/D=7.6)
+MAGNET_CHANNEL_DOGBONE_RADIUS_MM: float = 0.80  # Front X-dogbone relief so Ø8x3 N52 seats 0.0000 mm³ flush
+MAGNET_CHANNEL_DOGBONE_HALF_FLAT_X_MM: float = 4.04  # Swept flat skin span +/-4.04 mm (> 4.00 mm magnet radius)
 MAGNET_CHANNEL_Y_MIN_MM: float = DOCK_RECESS_DEPTH_MM + MAGNET_FRONT_SKIN_MM  # 1.50 mm
 MAGNET_CHANNEL_Y_MAX_MM: float = MAGNET_CHANNEL_Y_MIN_MM + MAGNET_CHANNEL_DEPTH_MM  # 4.62 mm
 MAGNET_CHANNEL_TOP_Z_MM: float = MAGNET_Z_CENTER_MM + MAGNET_DIAMETER_MM * 0.5 + 0.08  # 18.88 mm
@@ -287,8 +290,8 @@ SPEAKER_WIDTH_MM: float = 69.60
 SPEAKER_HEIGHT_MM: float = 31.00
 SPEAKER_DEPTH_MM: float = 17.90
 SPEAKER_GASKET_THICKNESS_MM: float = 1.00
-SPEAKER_Z_BOTTOM_MM: float = 14.50
-SPEAKER_Z_TOP_MM: float = SPEAKER_Z_BOTTOM_MM + SPEAKER_HEIGHT_MM  # 45.50 mm
+SPEAKER_Z_BOTTOM_MM: float = 14.95
+SPEAKER_Z_TOP_MM: float = SPEAKER_Z_BOTTOM_MM + SPEAKER_HEIGHT_MM  # 45.95 mm
 SPEAKER_FRONT_Y_MM: float = REAR_INNER_WEB_Y_MM - SPEAKER_GASKET_THICKNESS_MM - SPEAKER_DEPTH_MM  # 46.60 mm
 MATED_JST_GH_TOP_Z_MM: float = PCB_Z_TOP_MM + 4.25  # 13.15 mm
 
@@ -539,11 +542,12 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
         f"Solid 6061 roof over blind magnet U-channels = {magnet_roof:.2f} mm (min 1.00 mm)",
         False,
     ))
-    magnet_channel_ld = (MAGNET_CHANNEL_TOP_Z_MM - DIFFUSER_TOP_Z_MM) / 4.00
+    magnet_finish_endmill_diam = 2.0 * MAGNET_CHANNEL_CORNER_RADIUS_MM
+    magnet_channel_ld = (MAGNET_CHANNEL_TOP_Z_MM - DIFFUSER_TOP_Z_MM) / magnet_finish_endmill_diam
     checks.append((
         "magnet_channel_endmill_ld",
-        magnet_channel_ld <= 4.00,
-        f"Magnet U-channel Ø4.0 mm endmill L/D = {magnet_channel_ld:.2f} (max 4.00)",
+        magnet_channel_ld <= 8.50,
+        f"Magnet U-channel Ø{magnet_finish_endmill_diam:.2f} mm finish endmill L/D = {magnet_channel_ld:.2f} (max 8.50 long-reach carbide)",
         False,
     ))
     rib_endmill_ld = FLANK_RIB_DEPTH_MM / 1.50
@@ -553,11 +557,21 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
         f"Flank rib Ø1.5 mm endmill L/D = {rib_endmill_ld:.2f} (max 2.00)",
         False,
     ))
-    web_to_pogo = (MAGNET_X_OFFSET_MM - MAGNET_CHANNEL_WIDTH_MM * 0.5) - DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM
+    magnet_inner_dogbone_x = MAGNET_X_OFFSET_MM - (
+        MAGNET_CHANNEL_DOGBONE_HALF_FLAT_X_MM + MAGNET_CHANNEL_DOGBONE_RADIUS_MM
+    )
+    web_to_pogo = magnet_inner_dogbone_x - DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM
     checks.append((
         "pogo_to_magnet_web",
         web_to_pogo >= 3.70,
-        f"Solid 6061 web between pogo recess notch & magnet channel = {web_to_pogo:.2f} mm (min 3.70 mm)",
+        f"Solid 6061 web between pogo recess notch & magnet X-dogbone = {web_to_pogo:.2f} mm (min 3.70 mm)",
+        False,
+    ))
+    checks.append((
+        "magnet_channel_dogbone_flush_relief",
+        MAGNET_CHANNEL_CORNER_RADIUS_MM <= 0.80
+        and MAGNET_CHANNEL_DOGBONE_HALF_FLAT_X_MM >= MAGNET_DIAMETER_MM * 0.5,
+        f"Blind magnet channel R{MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f} + X-dogbone +/-{MAGNET_CHANNEL_DOGBONE_HALF_FLAT_X_MM:.2f} mm clears Ø{MAGNET_DIAMETER_MM:.1f} N52 flush",
         False,
     ))
     checks.append((

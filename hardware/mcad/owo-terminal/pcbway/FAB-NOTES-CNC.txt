@@ -72,16 +72,16 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       5-Pin Pogo Cutout       : 13.80 +/- 0.05 mm W (X in [-6.90, +6.90]) x Z in [8.70, 11.70]
                                 Centered on Mill-Max 829-22-005 contact CL Z_pogo = 10.17 mm (insulator top 11.44 mm).
       Axial Mated Stroke      : Terminal PTH Y=9.730 <-> Pad 399 target Y=-0.112 -> 0.699 mm nom (RSS [0.554, 0.844] mm).
-      Captive Magnet Channels : 2x at X = +/-16.50 +/- 0.05 mm, Z_center = 14.80 mm (milled from -Z, R1.50 corners)
+      Captive Magnet Channels : 2x at X = +/-16.50 +/- 0.05 mm, Z_center = 14.80 mm (milled from -Z, R0.80 corners + swept R0.80 front X-dogbones)
                                 Width 8.16 +0.05/-0.00 mm, Depth 3.12 +/- 0.05 mm, Ceiling Z = 18.88 +/- 0.05 mm
-                                Front solid 6061-T6 skin: 0.50 +/- 0.05 mm (climb-mill finish pass!).
+                                Front solid 6061-T6 skin: 0.50 +/- 0.05 mm (climb-mill finish pass; 0.0000 mm^3 flush N52 seating!).
       Radial Pogo Alignment   : +/-0.310 mm WC / +/-0.139 mm RSS (allowable +/-0.381 mm).
   - Rear Micro-Dot Speaker Grille & Same Sky CES-693118-34L200:
       Grille zone             : X in [-24.0, +24.0], Z in [18.5, 38.5], 215x Ø1.50 +/- 0.05 mm
                                 staggered hex pitch 2.20 mm (min ligament 0.70 mm).
       Local rear web          : 1.50 +/- 0.10 mm (Y_inner = 65.50 mm open to Z=6.70 mm -> 0 undercuts).
-      Speaker clearances      : +2.44 mm normal to 35 deg ramp, +2.00 mm ceiling,
-                                +1.70 mm/side X, +0.50 mm above USB-C arches,
-                                +1.35 mm above mated JST SM02B-GHS-TB.
+      Speaker clearances      : +2.07 mm normal to 35 deg ramp, +1.55 mm ceiling,
+                                +1.70 mm/side X, +0.40 mm above USB-C arches,
+                                +1.80 mm above mated JST SM02B-GHS-TB.
   - Dual Rear USB-C Ports (X = +/-14.00 +/- 0.05 mm, GCT USB4105 true Z = 10.63 +/- 0.05 mm):
-      Overmold arches         : 2x 14.20 mm W bottom-open arches (Z=6.70..14.00 mm, R3.50 top corners) aligned to split open-top Brass Base U-cradles.
+      Overmold arches         : 2x 14.60 mm W bottom-open arches (Z=6.70..14.55 mm, R2.20 top corners) aligned to split open-top Brass Base U-cradles.
