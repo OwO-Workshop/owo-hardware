@@ -93,7 +93,7 @@
         "max_error": 0.005,
         "min_clearance": 0.1,
         "min_connection": 0.0,
-        "min_copper_edge_clearance": 0.2,
+        "min_copper_edge_clearance": 0.3,
         "min_groove_width": 0.0,
         "min_hole_clearance": 0.15,
         "min_hole_to_hole": 0.25,
@@ -450,6 +450,10 @@
       {
         "netclass": "USB2_90OHM_DIFF",
         "pattern": "*USB*_DATA_*"
+      },
+      {
+        "netclass": "USB2_90OHM_DIFF",
+        "pattern": "*POGO*_D_*"
       }
     ]
   },

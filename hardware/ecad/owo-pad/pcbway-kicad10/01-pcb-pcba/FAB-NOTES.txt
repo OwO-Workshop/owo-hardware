@@ -16,13 +16,20 @@ Aesthetic Finish     : BLACK & GOLD
   - Solder Mask      : Matte Black LPI (both sides)
   - Surface Finish   : ENIG 2U" Immersion Gold (2 micro-inch Au over Ni)
   - Silkscreen       : Crisp White LPI
-Fine-Pitch & Mask    : Gang-opened tStop windows on 0.40 mm pitch RP2040 & TS3USB221ARSER
-                       (Matte Black LPI minimum solder mask dam >= 0.127 mm)
+Fine-Pitch & Mask    : Gang-opened F.Mask windows ONLY on 0.40 mm pitch RP2040 (U1, 4x perimeter
+                       windows + EPAD). 0.50 mm pitch TS3USB221ARSER (U4) uses individual NSMD
+                       pad mask openings with >= 0.127 mm Matte Black LPI dam (NOT gang-masked).
+                       All other fine-pitch pads (TPS2116 U3, GCT USB4105 J1) >= 0.127 mm dam.
 SMT Stencil & MSL    : 0.10 mm electropolished laser-cut stainless steel stencil;
-                       55-60% windowpane paste on RP2040 QFN-56 EPAD over 3x3 tented 0.30 mm vias.
-                       Bake MSL-3 SK6812MINI-E LEDs (60 C / 24 h) prior to lead-free reflow.
+                       55-60% 2x2 windowpane paste on RP2040 QFN-56 EPAD over 9x paste-clear
+                       tented 0.40/0.20 mm thermal vias. ZERO unfilled via-in-pad on SMD pads.
+                       SK6812MINI-E LEDs are MSL-5a (24 h floor life @ <=30 C / 60% RH):
+                       mandatory bake at 70 C +/- 5 C for >= 12 h prior to lead-free reflow;
+                       240 C max peak reflow temperature (<= 10 s at peak); mandatory secondary-
+                       reflow bake between bottom-side (D1-D3) and top-side (D4-D7) reflow passes.
 Dual-Side SMT Notes  : TOP = U1-U8, Y1, J1, J2 (THT), D4-D7 (underglow -Z), R1-R15, C23-C24, C32-C35
                        BOTTOM = SW1-SW3 (Kailh CPG151101S11), D1-D3 (per-key +Z), C1-C8/C10-C22/C25-C31/C36-C39, TP1-TP5 (DNP)
+                       Assembly drawings supplied for BOTH sides: Assembly-Top.pdf & Assembly-Bottom.pdf.
 Milling Cutouts      : 7x 3.60 x 3.20 mm (R0.40) NPTH SK6812MINI-E cutouts + 4x plated J1 USB4105 slots
 Companion Plate      : Order switch-plate/gerbers/ as 2-layer 1.50 mm FR-4 Matte Black + ENIG 2U"
 KiCad 10 Signoff     : Headless kicad-cli 10.0.8 ERC = 0 errors, DRC = 0 errors, 0 unconnected items (ADR-0014).

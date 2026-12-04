@@ -43,6 +43,28 @@ connections = [
   { refdes = "U5", pin = "5", other_refdes = "U6", other_pin = "5" },
 ]
 
+[[rules]]
+id = "pad_usbc_esd_flow_through_diff_pair"
+kind = "diff_pair"
+description = "Rear USB-C (J1 A6/A7) -> USBLC6-2SC6 (U5 1->6, 3->4) -> TS3USB221A (U4 3/4) split flow-through differential pair"
+source_pos = { refdes = "J1", pin = "A6" }
+source_neg = { refdes = "J1", pin = "A7" }
+target_pos = { refdes = "U4", pin = "3" }
+target_neg = { refdes = "U4", pin = "4" }
+allowed_series_refdes = ["U5"]
+forbid_single_ended_stubs = false
+
+[[rules]]
+id = "pad_pogo_esd_flow_through_diff_pair"
+kind = "diff_pair"
+description = "Rear 5-pin Pogo (J2 3/2) -> USBLC6-2SC6 (U6 1->6, 3->4) -> TS3USB221A (U4 1/2) split flow-through differential pair with zero stubs"
+source_pos = { refdes = "J2", pin = "3" }
+source_neg = { refdes = "J2", pin = "2" }
+target_pos = { refdes = "U4", pin = "1" }
+target_neg = { refdes = "U4", pin = "2" }
+allowed_series_refdes = ["U6"]
+forbid_single_ended_stubs = true
+
 # ---------------------------------------------------------------------------
 # 2. TPS2116 Priority Power Mux (Purely Resistive PR1 — ZERO Cap!) & TS3USB221A
 # ---------------------------------------------------------------------------
@@ -50,14 +72,14 @@ connections = [
 [[rules]]
 id = "pad_tps2116_pr1_purely_resistive_divider"
 kind = "voltage_divider"
-description = "TPS2116DRLR (U3) PR1 threshold divider (R3 330 kOhm / R4 100 kOhm) must be purely resistive with ZERO capacitor on PR1 (4.30 V switchover)"
+description = "TPS2116DRLR (U3) PR1 threshold divider (R3 300 kOhm / R4 100 kOhm) must be purely resistive with ZERO capacitor on PR1 (4.00 V nom / 4.41 V max switchover < 4.50 V USB droop min)"
 top_net = "PAD_USBC_5V_VBUS"
 tap_net = "POWER_MUX_PRIORITY_THRESHOLD_PR1"
 bottom_net = "GND"
 input_voltage_v = 5.0
 resistor_tolerance_pct = 1.0
-min_v = 1.12
-max_v = 1.20
+min_v = 1.22
+max_v = 1.28
 top_refdes = "R3"
 bottom_refdes = "R4"
 forbid_cap_on_tap = true
