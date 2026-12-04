@@ -92,13 +92,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "ANALOG_DEVICES_MAX98357A_CLASS_D_I2S_AMPLIFIER_0_1"
+			(symbol "ANALOG_DEVICES_MAX98357A_CLASS_D_I2S_AMPLIFIER_0_1"
 				(rectangle (start -17.78 21.59) (end 17.78 -21.59)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "ANALOG_DEVICES_MAX98357A_CLASS_D_I2S_AMPLIFIER_1_1"
+			(symbol "ANALOG_DEVICES_MAX98357A_CLASS_D_I2S_AMPLIFIER_1_1"
 				(pin power_in line
 					(at -22.86 17.78 0)
 					(length 5.08)
@@ -277,11 +277,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "CAPACITOR_0603_100NF_0_1"
+			(symbol "CAPACITOR_0603_100NF_0_1"
 				(polyline (pts (xy -0.635 2.032) (xy -0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 			)
-		(symbol "CAPACITOR_0603_100NF_1_1"
+			(symbol "CAPACITOR_0603_100NF_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 4.445)
@@ -370,11 +370,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "CAPACITOR_0805_22UF_0_1"
+			(symbol "CAPACITOR_0805_22UF_0_1"
 				(polyline (pts (xy -0.635 2.032) (xy -0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 			)
-		(symbol "CAPACITOR_0805_22UF_1_1"
+			(symbol "CAPACITOR_0805_22UF_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 4.445)
@@ -472,13 +472,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "JST_SM02B_GHS_TB_SPEAKER_HEADER_0_1"
+			(symbol "JST_SM02B_GHS_TB_SPEAKER_HEADER_0_1"
 				(rectangle (start -12.7 6.35) (end 12.7 -6.35)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "JST_SM02B_GHS_TB_SPEAKER_HEADER_1_1"
+			(symbol "JST_SM02B_GHS_TB_SPEAKER_HEADER_1_1"
 				(pin passive line
 					(at -17.78 2.54 0)
 					(length 5.08)
@@ -588,13 +588,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED_0_1"
+			(symbol "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED_0_1"
 				(rectangle (start -12.7 6.35) (end 12.7 -6.35)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED_1_1"
+			(symbol "OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED_1_1"
 				(pin power_in line
 					(at -17.78 2.54 0)
 					(length 5.08)
@@ -690,7 +690,7 @@
 					)
 				)
 			)
-		(symbol "POWER_RAIL_FLAG_0_0"
+			(symbol "POWER_RAIL_FLAG_0_0"
 				(pin power_out line
 					(at 0 0 90)
 					(length 0)
@@ -710,7 +710,7 @@
 					)
 				)
 			)
-		(symbol "POWER_RAIL_FLAG_0_1"
+			(symbol "POWER_RAIL_FLAG_0_1"
 				(polyline
 					(pts
 						(xy 0 0) (xy 0 1.27) (xy -1.016 2.032) (xy 0 2.794) (xy 1.016 2.032) (xy 0 1.27)
@@ -799,13 +799,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_0R_0_1"
+			(symbol "RESISTOR_0603_0R_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_0R_1_1"
+			(symbol "RESISTOR_0603_0R_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -894,13 +894,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_10K_0_1"
+			(symbol "RESISTOR_0603_10K_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_10K_1_1"
+			(symbol "RESISTOR_0603_10K_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -989,13 +989,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_1K0_0_1"
+			(symbol "RESISTOR_0603_1K0_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_1K0_1_1"
+			(symbol "RESISTOR_0603_1K0_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1084,13 +1084,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_220R_0_1"
+			(symbol "RESISTOR_0603_220R_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_220R_1_1"
+			(symbol "RESISTOR_0603_220R_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1179,13 +1179,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_49K9_0_1"
+			(symbol "RESISTOR_0603_49K9_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_49K9_1_1"
+			(symbol "RESISTOR_0603_49K9_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1233,11 +1233,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_AUDIO_AMPLIFIER_5V_0_1"
+			(symbol "SUPPLY_AUDIO_AMPLIFIER_5V_0_1"
 				(polyline (pts (xy -1.016 2.54) (xy 1.016 2.54) (xy 0 3.556) (xy -1.016 2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "AUDIO_AMPLIFIER_5V" (at 0 4.064 0) (effects (font (size 1.016 1.016)) (justify bottom)))
 			)
-		(symbol "SUPPLY_AUDIO_AMPLIFIER_5V_1_1"
+			(symbol "SUPPLY_AUDIO_AMPLIFIER_5V_1_1"
 				(pin power_in line
 					(at 0 0 90)
 					(length 2.54)
@@ -1279,13 +1279,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_GROUND_GND_0_1"
+			(symbol "SUPPLY_GROUND_GND_0_1"
 				(polyline (pts (xy -1.905 -2.54) (xy 1.905 -2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(polyline (pts (xy -1.27 -3.175) (xy 1.27 -3.175)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(polyline (pts (xy -0.635 -3.81) (xy 0.635 -3.81)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "GND" (at 0 -4.826 0) (effects (font (size 1.016 1.016)) (justify top)))
 			)
-		(symbol "SUPPLY_GROUND_GND_1_1"
+			(symbol "SUPPLY_GROUND_GND_1_1"
 				(pin power_in line
 					(at 0 0 270)
 					(length 2.54)
@@ -1327,11 +1327,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_USB_HOST_5V_VBUS_0_1"
+			(symbol "SUPPLY_USB_HOST_5V_VBUS_0_1"
 				(polyline (pts (xy -1.016 2.54) (xy 1.016 2.54) (xy 0 3.556) (xy -1.016 2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "USB_HOST_5V_VBUS" (at 0 4.064 0) (effects (font (size 1.016 1.016)) (justify bottom)))
 			)
-		(symbol "SUPPLY_USB_HOST_5V_VBUS_1_1"
+			(symbol "SUPPLY_USB_HOST_5V_VBUS_1_1"
 				(pin power_in line
 					(at 0 0 90)
 					(length 2.54)
@@ -1423,13 +1423,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "TI_SN74LV1T34_LOGIC_LEVEL_SHIFTER_0_1"
+			(symbol "TI_SN74LV1T34_LOGIC_LEVEL_SHIFTER_0_1"
 				(rectangle (start -12.7 8.89) (end 12.7 -8.89)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "TI_SN74LV1T34_LOGIC_LEVEL_SHIFTER_1_1"
+			(symbol "TI_SN74LV1T34_LOGIC_LEVEL_SHIFTER_1_1"
 				(pin input line
 					(at -17.78 5.08 0)
 					(length 5.08)
@@ -1545,13 +1545,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "TI_TPS2553_CURRENT_LIMITED_POWER_SWITCH_0_1"
+			(symbol "TI_TPS2553_CURRENT_LIMITED_POWER_SWITCH_0_1"
 				(rectangle (start -12.7 8.89) (end 12.7 -8.89)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "TI_TPS2553_CURRENT_LIMITED_POWER_SWITCH_1_1"
+			(symbol "TI_TPS2553_CURRENT_LIMITED_POWER_SWITCH_1_1"
 				(pin power_in line
 					(at -17.78 5.08 0)
 					(length 5.08)
@@ -1650,34 +1650,32 @@
 	(junction (at 151.13 142.24) (diameter 0) (color 0 0 0 0) (uuid "fe768884-b9e5-54f5-a232-f957cb8d01c9"))
 	(junction (at 214.63 60.96) (diameter 0) (color 0 0 0 0) (uuid "8a7e97a5-8f72-5542-a238-a900944c7e56"))
 	(junction (at 214.63 76.2) (diameter 0) (color 0 0 0 0) (uuid "d5b6ae34-e722-500b-b755-d613b8695004"))
-	(junction (at 214.63 60.96) (diameter 0) (color 0 0 0 0) (uuid "2f3b24a2-2a34-5d66-905c-eedf713be7b3"))
-	(junction (at 214.63 76.2) (diameter 0) (color 0 0 0 0) (uuid "949e09aa-d2ca-5b11-abb4-46ce7e78cf4d"))
-	(junction (at 340.36 63.5) (diameter 0) (color 0 0 0 0) (uuid "be276f2f-2e51-5716-8ac2-072e6533ed48"))
-	(junction (at 340.36 99.06) (diameter 0) (color 0 0 0 0) (uuid "b1ab4f21-f905-56fd-be2f-a897d3a8b8b4"))
-	(junction (at 396.24 95.25) (diameter 0) (color 0 0 0 0) (uuid "cbc26c32-366a-5329-bb68-170b4092b84e"))
-	(junction (at 525.78 78.74) (diameter 0) (color 0 0 0 0) (uuid "bcbf3c2b-8f1a-5a5d-aa3e-0f1794fb108e"))
-	(junction (at 266.7 220.98) (diameter 0) (color 0 0 0 0) (uuid "6e687c19-3e4f-5329-89f7-bf7f7fa51a52"))
-	(junction (at 373.38 220.98) (diameter 0) (color 0 0 0 0) (uuid "1df6829f-687c-5097-bf3a-cb111fa802d7"))
-	(junction (at 321.31 210.82) (diameter 0) (color 0 0 0 0) (uuid "b651a22c-323c-597c-af2e-def6de4c00c8"))
-	(junction (at 427.99 210.82) (diameter 0) (color 0 0 0 0) (uuid "e8d1c514-5249-54c2-8a67-3c71dda0e41a"))
-	(junction (at 264.16 210.82) (diameter 0) (color 0 0 0 0) (uuid "4b0fc9b8-5036-56d4-a64a-43c19ffe6e76"))
-	(junction (at 370.84 210.82) (diameter 0) (color 0 0 0 0) (uuid "4baf450a-30ed-50eb-a672-e390ed2eb17b"))
-	(junction (at 257.81 246.38) (diameter 0) (color 0 0 0 0) (uuid "f4263be3-b19f-54b7-9320-a71a223e6038"))
-	(junction (at 364.49 246.38) (diameter 0) (color 0 0 0 0) (uuid "d190ec58-dce2-5ac6-b732-12933bf1a0ae"))
-	(junction (at 471.17 246.38) (diameter 0) (color 0 0 0 0) (uuid "b347724a-935d-54b0-b082-ffd2cddee393"))
-	(junction (at 264.16 246.38) (diameter 0) (color 0 0 0 0) (uuid "826ef45c-81ce-5e41-95f9-5d08752d79c7"))
-	(junction (at 370.84 246.38) (diameter 0) (color 0 0 0 0) (uuid "be61f831-c3d0-5d48-956e-38875fb0117d"))
-	(junction (at 266.7 302.26) (diameter 0) (color 0 0 0 0) (uuid "18e4f192-0401-5e9a-b12f-3988e63a6bc5"))
-	(junction (at 373.38 302.26) (diameter 0) (color 0 0 0 0) (uuid "08090dc8-4c86-581b-a5c0-3fe29aad82e9"))
-	(junction (at 321.31 292.1) (diameter 0) (color 0 0 0 0) (uuid "8f8627a9-76aa-5d76-9787-a11c20f6826d"))
-	(junction (at 427.99 292.1) (diameter 0) (color 0 0 0 0) (uuid "b83634c1-c078-519c-ad58-2b75a10892f8"))
-	(junction (at 264.16 292.1) (diameter 0) (color 0 0 0 0) (uuid "52343338-4f73-5823-9813-03f51f0ea626"))
-	(junction (at 370.84 292.1) (diameter 0) (color 0 0 0 0) (uuid "8c77c5c4-d61d-5ce7-a13f-edd2986e7267"))
-	(junction (at 257.81 327.66) (diameter 0) (color 0 0 0 0) (uuid "a7be6c72-47e6-5148-8907-ca5cc5dfd605"))
-	(junction (at 364.49 327.66) (diameter 0) (color 0 0 0 0) (uuid "e25fba5d-a768-5c9b-962a-e4aba7061b28"))
-	(junction (at 471.17 327.66) (diameter 0) (color 0 0 0 0) (uuid "15df166f-3aab-5512-8aa9-008914273db1"))
-	(junction (at 264.16 327.66) (diameter 0) (color 0 0 0 0) (uuid "14f95fe7-78fa-532a-ac70-020d941929df"))
-	(junction (at 370.84 327.66) (diameter 0) (color 0 0 0 0) (uuid "5555c59a-cd39-5ef5-a565-e76afe3ece1d"))
+	(junction (at 340.36 63.5) (diameter 0) (color 0 0 0 0) (uuid "8551bdfd-7ee2-53b2-95ad-50d4fd3d35ee"))
+	(junction (at 340.36 99.06) (diameter 0) (color 0 0 0 0) (uuid "f07bf538-a8ad-5478-902b-a4050a42c6e2"))
+	(junction (at 396.24 95.25) (diameter 0) (color 0 0 0 0) (uuid "4fb4723d-3be7-5c10-9bc7-4ed037b475c2"))
+	(junction (at 525.78 78.74) (diameter 0) (color 0 0 0 0) (uuid "1e14e223-dffb-5ca7-a553-15c29ad5d747"))
+	(junction (at 266.7 220.98) (diameter 0) (color 0 0 0 0) (uuid "482db70f-c376-5fc4-9cb0-42fdf584a5d9"))
+	(junction (at 373.38 220.98) (diameter 0) (color 0 0 0 0) (uuid "b62e2bf3-30a3-5ad1-8d79-26707747afff"))
+	(junction (at 321.31 210.82) (diameter 0) (color 0 0 0 0) (uuid "33a479e6-c455-57b8-9c47-bae3bf5028bf"))
+	(junction (at 427.99 210.82) (diameter 0) (color 0 0 0 0) (uuid "a6725e18-1d8a-5995-93a6-ccf6b62c571f"))
+	(junction (at 264.16 210.82) (diameter 0) (color 0 0 0 0) (uuid "d9a7aeb0-36a3-5c92-97c3-d2c9b6c27527"))
+	(junction (at 370.84 210.82) (diameter 0) (color 0 0 0 0) (uuid "8dadee98-be5f-52e0-b07d-c71786b2e586"))
+	(junction (at 257.81 246.38) (diameter 0) (color 0 0 0 0) (uuid "f48d01a9-6530-5c5d-8ba3-4efe51144aff"))
+	(junction (at 364.49 246.38) (diameter 0) (color 0 0 0 0) (uuid "fe8f7542-3cb5-588b-b75e-ac17832c8500"))
+	(junction (at 471.17 246.38) (diameter 0) (color 0 0 0 0) (uuid "0eccaf6b-e8a8-5e0d-9911-cd970ed0383a"))
+	(junction (at 264.16 246.38) (diameter 0) (color 0 0 0 0) (uuid "30ff31c7-37e2-5390-b928-7dd3884e7015"))
+	(junction (at 370.84 246.38) (diameter 0) (color 0 0 0 0) (uuid "99f00555-ac0c-5b83-b9cb-dcabba6b3697"))
+	(junction (at 266.7 302.26) (diameter 0) (color 0 0 0 0) (uuid "4296c609-de49-5b16-8dd5-92f6645026b3"))
+	(junction (at 373.38 302.26) (diameter 0) (color 0 0 0 0) (uuid "18f293c8-3bd1-5a37-b46d-78c62209fa2b"))
+	(junction (at 321.31 292.1) (diameter 0) (color 0 0 0 0) (uuid "56e85a50-e0b3-5079-a570-29c2bf54fdf2"))
+	(junction (at 427.99 292.1) (diameter 0) (color 0 0 0 0) (uuid "274f1026-57cf-55bd-8683-f2e87482601d"))
+	(junction (at 264.16 292.1) (diameter 0) (color 0 0 0 0) (uuid "3eafd732-f0d7-5ed4-af52-7e852313ae1b"))
+	(junction (at 370.84 292.1) (diameter 0) (color 0 0 0 0) (uuid "8360e475-0969-5e9d-8b46-8a222fc10728"))
+	(junction (at 257.81 327.66) (diameter 0) (color 0 0 0 0) (uuid "07090d98-eae3-5b0a-8fa0-48d677a207ce"))
+	(junction (at 364.49 327.66) (diameter 0) (color 0 0 0 0) (uuid "8ec8b731-35a6-506d-b244-001a63ed67e7"))
+	(junction (at 471.17 327.66) (diameter 0) (color 0 0 0 0) (uuid "2a958601-4981-5fa3-b92b-a6a92514ab0b"))
+	(junction (at 264.16 327.66) (diameter 0) (color 0 0 0 0) (uuid "2c159011-fa7d-5cf6-bc7f-111cd391c4a0"))
+	(junction (at 370.84 327.66) (diameter 0) (color 0 0 0 0) (uuid "9da25f90-b498-5180-878f-59aea1c7090c"))
 	(no_connect (at 134.62 68.58) (uuid "e449f0fa-53c8-54e9-b969-0ff9863a1758"))
 	(no_connect (at 391.16 73.66) (uuid "26c2cf55-79c3-5f70-833e-c182971fc64e"))
 	(no_connect (at 391.16 77.47) (uuid "8dd1793e-24db-5255-8c12-87a967890f98"))
@@ -1913,8 +1911,8 @@
 	(wire (pts (xy 266.7 220.98) (xy 266.7 215.9))
 		(stroke (width 0) (type default)) (uuid "b6c6d5a7-c9c3-58ba-92d6-17078a7ff8bb")
 	)
-	(wire (pts (xy 266.7 215.9) (xy 269.24 215.9))
-		(stroke (width 0) (type default)) (uuid "d9a5ca9e-3cb0-5bbf-8342-37d39576a648")
+	(wire (pts (xy 266.7 215.9) (xy 267.97 215.9))
+		(stroke (width 0) (type default)) (uuid "67bc3b7e-f9c4-5ead-9011-51aec7bac5e4")
 	)
 	(wire (pts (xy 325.12 220.98) (xy 321.31 220.98))
 		(stroke (width 0) (type default)) (uuid "70492729-6b54-54d5-9c34-1eb216d26491")
@@ -1946,8 +1944,8 @@
 	(wire (pts (xy 373.38 220.98) (xy 373.38 215.9))
 		(stroke (width 0) (type default)) (uuid "ead731e1-eb87-506f-8c07-ebdc1c7af7af")
 	)
-	(wire (pts (xy 373.38 215.9) (xy 375.92 215.9))
-		(stroke (width 0) (type default)) (uuid "91044f2c-a95f-58f1-81e9-4f5c0e9f4425")
+	(wire (pts (xy 373.38 215.9) (xy 374.65 215.9))
+		(stroke (width 0) (type default)) (uuid "bb075a69-6554-503e-9cc2-7cbcbb7caa16")
 	)
 	(wire (pts (xy 431.8 220.98) (xy 427.99 220.98))
 		(stroke (width 0) (type default)) (uuid "82744f98-9739-5b46-aab4-558e7dfa7f0c")
@@ -1967,8 +1965,8 @@
 	(wire (pts (xy 477.52 240.03) (xy 477.52 246.38))
 		(stroke (width 0) (type default)) (uuid "9a87241c-f489-5ff2-b725-84793246a728")
 	)
-	(wire (pts (xy 467.36 220.98) (xy 472.44 220.98))
-		(stroke (width 0) (type default)) (uuid "1a8b5f18-8844-51de-ae96-8c1811c50834")
+	(wire (pts (xy 467.36 220.98) (xy 481.33 220.98))
+		(stroke (width 0) (type default)) (uuid "ec0ad7f6-93b3-5e97-9cf6-8262dab101b8")
 	)
 	(wire (pts (xy 214.63 210.82) (xy 477.52 210.82))
 		(stroke (width 0) (type default)) (uuid "42dcf2ba-7f05-5d2f-824c-b3d87f456ad8")
@@ -2009,8 +2007,8 @@
 	(wire (pts (xy 266.7 302.26) (xy 266.7 297.18))
 		(stroke (width 0) (type default)) (uuid "91d816e9-937a-5837-b272-bc5553674963")
 	)
-	(wire (pts (xy 266.7 297.18) (xy 269.24 297.18))
-		(stroke (width 0) (type default)) (uuid "7cf6106c-a695-599c-bbe5-2959476c1ae7")
+	(wire (pts (xy 266.7 297.18) (xy 267.97 297.18))
+		(stroke (width 0) (type default)) (uuid "f58eb012-df47-50f1-b051-8edce4710b70")
 	)
 	(wire (pts (xy 325.12 302.26) (xy 321.31 302.26))
 		(stroke (width 0) (type default)) (uuid "f58ac1f9-5f5b-511e-9d9a-c48c496e171b")
@@ -2042,8 +2040,8 @@
 	(wire (pts (xy 373.38 302.26) (xy 373.38 297.18))
 		(stroke (width 0) (type default)) (uuid "e2870317-6b36-5901-b36c-27b4ef9d485e")
 	)
-	(wire (pts (xy 373.38 297.18) (xy 375.92 297.18))
-		(stroke (width 0) (type default)) (uuid "306735a0-73ac-50e5-afbe-4b47753fa39c")
+	(wire (pts (xy 373.38 297.18) (xy 374.65 297.18))
+		(stroke (width 0) (type default)) (uuid "330f71ab-702f-5903-9eb6-1ac69a27dc66")
 	)
 	(wire (pts (xy 431.8 302.26) (xy 427.99 302.26))
 		(stroke (width 0) (type default)) (uuid "fe2965a2-112b-5111-aa4f-188d7affb668")
@@ -2304,31 +2302,31 @@
 	)
 	(global_label "AMBIENT_RGB_CHAIN_LED1_TO_LED2"
 		(shape bidirectional)
-		(at 269.24 215.9 0)
+		(at 267.97 215.9 0)
 		(effects (font (size 0.889 0.889)) (justify left))
 		(uuid "85766436-93b3-5466-8d39-29c2158c39ec")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 269.24 215.9 0)
+			(at 267.97 215.9 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
 	(global_label "AMBIENT_RGB_CHAIN_LED2_TO_LED3"
 		(shape bidirectional)
-		(at 375.92 215.9 0)
+		(at 374.65 215.9 0)
 		(effects (font (size 0.889 0.889)) (justify left))
 		(uuid "bbc5b79e-bfa5-56a1-94b1-70e9e58b7853")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 375.92 215.9 0)
+			(at 374.65 215.9 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
 	(global_label "AMBIENT_RGB_CHAIN_LED3_TO_LED4"
 		(shape bidirectional)
-		(at 472.44 220.98 0)
-		(effects (font (size 1.016 1.016)) (justify left))
+		(at 481.33 220.98 0)
+		(effects (font (size 0.889 0.889)) (justify left))
 		(uuid "859ee608-1f7a-5755-835c-aa246215446b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 472.44 220.98 0)
+			(at 481.33 220.98 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
@@ -2344,21 +2342,21 @@
 	)
 	(global_label "AMBIENT_RGB_CHAIN_LED4_TO_LED5"
 		(shape bidirectional)
-		(at 269.24 297.18 0)
+		(at 267.97 297.18 0)
 		(effects (font (size 0.889 0.889)) (justify left))
 		(uuid "f46c38ce-7b0e-5f6e-8528-2e960654839e")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 269.24 297.18 0)
+			(at 267.97 297.18 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
 	(global_label "AMBIENT_RGB_CHAIN_LED5_TO_LED6"
 		(shape bidirectional)
-		(at 375.92 297.18 0)
+		(at 374.65 297.18 0)
 		(effects (font (size 0.889 0.889)) (justify left))
 		(uuid "b0fc99c4-9d36-527e-aa51-d2a847851ca6")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 375.92 297.18 0)
+			(at 374.65 297.18 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)

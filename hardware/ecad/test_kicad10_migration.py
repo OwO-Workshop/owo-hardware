@@ -191,15 +191,10 @@ class TestKiCad10LibraryParity(unittest.TestCase):
                 blk,
                 re.S,
             )
-            if not rects:
-                xs = [float(x) for x in re.findall(r"\(xy\s+([^ ]+)\s+[^)]+\)", blk)]
-                ys = [float(y) for y in re.findall(r"\(xy\s+[^ ]+\s+([^)]+)\)", blk)]
-                self.assertTrue(xs and ys, f"{name} missing body geometry")
-                x_min, x_max, y_min, y_max = min(xs), max(xs), min(ys), max(ys)
-            else:
-                x1, y1, x2, y2 = (float(v) for v in rects[0])
-                x_min, x_max = min(x1, x2), max(x1, x2)
-                y_min, y_max = min(y1, y2), max(y1, y2)
+            self.assertTrue(rects, f"{name} missing body rectangle")
+            x1, y1, x2, y2 = (float(v) for v in rects[0])
+            x_min, x_max = min(x1, x2), max(x1, x2)
+            y_min, y_max = min(y1, y2), max(y1, y2)
 
             pins = re.findall(
                 r'\(pin\s+\S+\s+\S+\s+\(at\s+([^ ]+)\s+([^ ]+)\s+([^)]+)\).*?\(name\s+"([^"]+)"\s+\(effects\s+\(font\s+\(size\s+([^ ]+)',
@@ -514,30 +509,59 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                 ("plate", PLATE_DIR / "OwO-Pad-Switch-Plate-1p5mm.kicad_pcb"),
             ):
                 out_json = tmp_dir / f"{name}_drc.json"
-                res = subprocess.run(
-                    [
-                        kicad_cli,
-                        "pcb",
-                        "drc",
-                        "--refill-zones",
-                        "--format",
-                        "json",
-                        "--severity-error",
-                        "--exit-code-violations",
-                        "-o",
-                        str(out_json),
-                        str(pcb_path),
-                    ],
-                    text=True,
-                    capture_output=True,
-                )
+                drc_cmd = [
+                    kicad_cli,
+                    "pcb",
+                    "drc",
+                    "--refill-zones",
+                    "--format",
+                    "json",
+                    "--severity-error",
+                    "--exit-code-violations",
+                ]
+                if name in ("terminal", "pad"):
+                    drc_cmd.append("--schematic-parity")
+                drc_cmd.extend(["-o", str(out_json), str(pcb_path)])
+                res = subprocess.run(drc_cmd, text=True, capture_output=True)
                 self.assertEqual(res.returncode, 0, f"Live DRC failed on {name}:\n{res.stdout}\n{res.stderr}")
                 data = json.loads(out_json.read_text(encoding="utf-8"))
                 self.assertEqual(len(data.get("violations", [])), 0, f"DRC errors on {name}")
                 self.assertEqual(len(data.get("unconnected_items", [])), 0, f"Unconnected items on {name}")
+                self.assertEqual(len(data.get("schematic_parity", [])), 0, f"Schematic parity errors on {name}")
+                if name in ("terminal", "pad"):
+                    # Also verify 0 connected-pad net_conflict warnings (e.g., dropped net labels)
+                    parity_all = tmp_dir / f"{name}_drc_all.json"
+                    subprocess.run(
+                        [
+                            kicad_cli,
+                            "pcb",
+                            "drc",
+                            "--schematic-parity",
+                            "--format",
+                            "json",
+                            "--severity-all",
+                            "-o",
+                            str(parity_all),
+                            str(pcb_path),
+                        ],
+                        text=True,
+                        capture_output=True,
+                        check=True,
+                    )
+                    pdata = json.loads(parity_all.read_text(encoding="utf-8"))
+                    net_mismatches = [
+                        p
+                        for p in pdata.get("schematic_parity", [])
+                        if p.get("type") == "net_conflict" and "doesn't match net" in p.get("description", "")
+                    ]
+                    self.assertEqual(
+                        net_mismatches,
+                        [],
+                        f"{name} has connected-pad net_conflict mismatches: {net_mismatches[:5]}",
+                    )
 
     def test_08_all_six_schematics_readable_values_labels_and_zones(self) -> None:
-        """Regression guard (#99): clean passive values, proper label angles, zero zone collisions."""
+        """Regression guard (#99): clean passive values, proper label angles, zero overlaps or duplicate junctions."""
         sch_files = [
             TERMINAL_DIR / "OwO-Terminal-S1-Audio-V3.kicad_sch",
             TERMINAL_DIR / "OwO-Terminal-S1-Audio-V3-Sheet2-MCU.kicad_sch",
@@ -561,7 +585,7 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                 )
                 self.assertEqual(bad_vals, [], f"{sch_path.name} has verbose passive Values: {bad_vals[:5]}")
 
-                # 2. Horizontal wire stubs ending on a global_label must point AWAY from the stub
+                # 2. Horizontal wire stubs ending on a global_label must point AWAY from the stub (all 4 symmetric cases)
                 wires = [
                     (float(x1), float(y1), float(x2), float(y2))
                     for x1, y1, x2, y2 in re.findall(
@@ -570,34 +594,53 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                         re.S,
                     )
                 ]
-                for lname, lx_s, ly_s, lang_s in re.findall(
-                    r'\(global_label\s+"([^"]+)"\s+\(shape\s+\S+\)\s+\(at\s+([^ ]+)\s+([^ ]+)\s+([^)]+)\)',
+                label_boxes: list[tuple[str, float, float, float, float]] = []
+                for lname, lx_s, ly_s, lang_s, fsize_s in re.findall(
+                    r'\(global_label\s+"([^"]+)"\s+\(shape\s+\S+\)\s+\(at\s+([^ ]+)\s+([^ ]+)\s+([^)]+)\)\s+\(effects\s+\(font\s+\(size\s+([^ ]+)',
                     txt,
                     re.S,
                 ):
-                    lx, ly, lang = float(lx_s), float(ly_s), float(lang_s)
+                    lx, ly, lang, fsize = float(lx_s), float(ly_s), float(lang_s), float(fsize_s)
                     for x1, y1, x2, y2 in wires:
                         if abs(y1 - y2) < 0.05 and abs(y1 - ly) < 0.05:
-                            if abs(x2 - lx) < 0.05 and x2 < x1 - 0.5:
+                            if abs(x2 - lx) < 0.05:
+                                other_x = x1
+                            elif abs(x1 - lx) < 0.05:
+                                other_x = x2
+                            else:
+                                continue
+                            if abs(lx - other_x) > 0.5:
+                                expected_ang = 180.0 if lx < other_x else 0.0
                                 self.assertEqual(
                                     lang,
-                                    180.0,
-                                    f"{sch_path.name}: left-side global_label '{lname}' at ({lx},{ly}) must have angle=180",
+                                    expected_ang,
+                                    f"{sch_path.name}: global_label '{lname}' at ({lx},{ly}) must have angle={expected_ang}",
                                 )
-                            elif abs(x1 - lx) < 0.05 and x1 < x2 - 0.5:
-                                self.assertEqual(
-                                    lang,
-                                    180.0,
-                                    f"{sch_path.name}: left-side global_label '{lname}' at ({lx},{ly}) must have angle=180",
-                                )
-                            elif abs(x2 - lx) < 0.05 and x2 > x1 + 0.5:
-                                self.assertEqual(
-                                    lang,
-                                    0.0,
-                                    f"{sch_path.name}: right-side global_label '{lname}' at ({lx},{ly}) must have angle=0",
-                                )
+                    w_est = len(lname) * fsize * 0.78 + 2.0
+                    h_half = fsize * 0.80
+                    bx1, bx2 = (lx - w_est, lx) if abs(lang - 180.0) < 1.0 else (lx, lx + w_est)
+                    label_boxes.append((lname, bx1, ly - h_half, bx2, ly + h_half))
 
-                # 3. No mechanical/fiducial symbol collides with hierarchical (sheet ...) boxes
+                # 3. Zero overlapping global_label bounding boxes
+                for i in range(len(label_boxes)):
+                    n1, a1, b1, c1, d1 = label_boxes[i]
+                    for j in range(i + 1, len(label_boxes)):
+                        n2, a2, b2, c2, d2 = label_boxes[j]
+                        overlaps = (a1 < c2 - 0.2) and (c1 > a2 + 0.2) and (b1 < d2 - 0.1) and (d1 > b2 + 0.1)
+                        self.assertFalse(
+                            overlaps,
+                            f"{sch_path.name}: colliding global_labels '{n1}' ({a1:.1f}..{c1:.1f}, y={b1:.1f}..{d1:.1f}) and '{n2}' ({a2:.1f}..{c2:.1f}, y={b2:.1f}..{d2:.1f})",
+                        )
+
+                # 4. Zero duplicate (junction ...) coordinates
+                juncs = re.findall(r"\(junction\s+\(at\s+([^ ]+)\s+([^)]+)\)", txt)
+                self.assertEqual(
+                    len(juncs),
+                    len(set(juncs)),
+                    f"{sch_path.name} contains duplicate junction coordinates",
+                )
+
+                # 5. No mechanical/fiducial symbol collides with hierarchical (sheet ...) boxes or title block
                 sheet_boxes = [
                     (float(sx), float(sy), float(sx) + float(sw), float(sy) + float(sh))
                     for sx, sy, sw, sh in re.findall(
@@ -613,7 +656,6 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                 ):
                     mx, my = float(mx_s), float(my_s)
                     if lib_id == "POWER_RAIL_FLAG":
-                        # Title block occupies bottom-right ~115 x 42 mm corner
                         in_title = (mx > pw - 125.0) and (my > ph - 52.0)
                         self.assertFalse(
                             in_title,
@@ -627,13 +669,33 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                                 f"{sch_path.name}: {lib_id} at ({mx},{my}) collides with sheet box {(bx1, by1, bx2, by2)}",
                             )
 
-                # 4. At least 2 labeled functional block frames per sheet
-                dashed_boxes = re.findall(r"\(rectangle\s+\(start\s+[^)]+\)\s+\(end\s+[^)]+\)", txt, re.S)
+                # 6. At least 2 sheet-level dashed functional block frames (outside lib_symbols)
+                dashed_boxes = re.findall(
+                    r"^\t\(rectangle\s+\(start\s+[^)]+\)\s+\(end\s+[^)]+\)\s+\(stroke\s+\(width\s+[^)]+\)\s+\(type dash\)",
+                    txt,
+                    re.M | re.S,
+                )
                 self.assertGreaterEqual(
                     len(dashed_boxes),
                     2,
-                    f"{sch_path.name} missing titled functional block rectangles",
+                    f"{sch_path.name} missing titled sheet-level dashed functional block frames",
                 )
+
+    def test_09_redraw_helper_escaping_and_sexpr_error_handling(self) -> None:
+        """Verify redraw_kicad10_schematics esc/unesc round-trip and fail-closed S-expr parsing."""
+        sys.path.insert(0, str(ECAD_DIR))
+        try:
+            import redraw_kicad10_schematics as redraw
+        finally:
+            sys.path.pop(0)
+        sample = 'Line1\n"Quoted" \\ path'
+        self.assertEqual(redraw.unesc(redraw.esc(sample)), sample)
+        with self.assertRaises(ValueError):
+            redraw.split_top_level_sexprs("(unclosed (foo)")
+        with self.assertRaises(ValueError):
+            redraw.split_top_level_sexprs('(unterminated "str)')
+        with self.assertRaises(ValueError):
+            redraw.unwrap_root_sexpr("(wrong_root)", "kicad_sch")
 
 
 if __name__ == "__main__":

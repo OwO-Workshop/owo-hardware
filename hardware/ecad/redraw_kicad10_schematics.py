@@ -6,7 +6,7 @@ plus existing component UUIDs, footprints, and hidden BOM properties before rewr
   - hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3*.kicad_sch (4 sheets)
   - hardware/ecad/owo-pad/OwO-Pad-2x1*.kicad_sch (2 sheets)
 
-Guarantees 100% electrical equivalence (0 ERC errors, 0 --schematic-parity DRC issues,
+Guarantees 100% electrical equivalence (0 ERC errors, 0 net_conflict parity mismatches,
 94/94 connectivity-tests.toml rules PASS, <=23 family passive BOM SKUs) while producing
 clean, spacious A2 engineering schematics with zero overlapping text.
 """
@@ -23,7 +23,7 @@ import subprocess
 import tempfile
 import uuid
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 ECAD_DIR = pathlib.Path(__file__).resolve().parent
 LIBRARIES_DIR = ECAD_DIR / "libraries"
@@ -31,7 +31,7 @@ TERMINAL_DIR = ECAD_DIR / "owo-terminal"
 PAD_DIR = ECAD_DIR / "owo-pad"
 SYM_PATH = LIBRARIES_DIR / "OwO-Custom-Parts.kicad_sym"
 
-GRID = 2.54
+_UNESC_RE = re.compile(r"\\(.)")
 
 
 def snap(val: float, step: float = 1.27) -> float:
@@ -52,6 +52,12 @@ def esc(text: str) -> str:
     return text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
+def unesc(text: str) -> str:
+    """Unescape a KiCad S-expression double-quoted literal in a single pass."""
+    mapping = {"n": "\n", '"': '"', "\\": "\\"}
+    return _UNESC_RE.sub(lambda m: mapping.get(m.group(1), m.group(1)), text)
+
+
 def det_uuid(seed: str) -> str:
     """Return deterministic UUIDv5 for clean git diffs."""
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"owo-hardware:readable-sch-v1:{seed}"))
@@ -69,13 +75,18 @@ def find_kicad_cli() -> str:
 
 
 def split_top_level_sexprs(body: str) -> list[str]:
-    """Split balanced S-expression children."""
+    """Split balanced S-expression children and raise ValueError on malformed syntax."""
     blocks: list[str] = []
     depth = 0
     in_str = False
     escape = False
+    in_comment = False
     start = -1
     for i, ch in enumerate(body):
+        if in_comment:
+            if ch == "\n":
+                in_comment = False
+            continue
         if in_str:
             if escape:
                 escape = False
@@ -84,7 +95,9 @@ def split_top_level_sexprs(body: str) -> list[str]:
             elif ch == '"':
                 in_str = False
             continue
-        if ch == '"':
+        if ch == "#":
+            in_comment = True
+        elif ch == '"':
             in_str = True
         elif ch == "(":
             if depth == 0:
@@ -92,20 +105,38 @@ def split_top_level_sexprs(body: str) -> list[str]:
             depth += 1
         elif ch == ")":
             depth -= 1
+            if depth < 0:
+                raise ValueError(f"Unexpected ')' at offset {i}")
             if depth == 0 and start >= 0:
                 blocks.append(body[start : i + 1])
                 start = -1
+    if in_str:
+        raise ValueError("Unterminated string literal in S-expression")
+    if depth != 0:
+        raise ValueError(f"Unbalanced S-expression (remaining depth={depth})")
     return blocks
+
+
+def unwrap_root_sexpr(text: str, expected_tag: str) -> str:
+    """Verify root S-expression tag and return its inner body."""
+    stripped = text.strip()
+    prefix = f"({expected_tag}"
+    if not stripped.startswith(prefix) or not stripped.endswith(")"):
+        raise ValueError(f"Expected root ({expected_tag} ...), got {stripped[:40]!r}")
+    rest = stripped[len(prefix) : -1]
+    if rest and not rest[0].isspace():
+        raise ValueError(f"Expected root tag {expected_tag}, got malformed header")
+    return rest
 
 
 def extract_symbol_blocks(sym_text: str) -> dict[str, str]:
     """Return mapping of symbol name -> raw balanced (symbol ...) block."""
-    inner = sym_text[sym_text.find("(") + 1 : sym_text.rfind(")")][len("kicad_symbol_lib") :]
+    inner = unwrap_root_sexpr(sym_text, "kicad_symbol_lib")
     out: dict[str, str] = {}
     for blk in split_top_level_sexprs(inner):
-        m = re.match(r'\(symbol\s+"([^"]+)"', blk)
+        m = re.match(r'\(symbol\s+"((?:[^"\\]|\\.)*)"', blk)
         if m:
-            out[m.group(1)] = blk
+            out[unesc(m.group(1))] = blk
     return out
 
 
@@ -114,7 +145,6 @@ def extract_symbol_blocks(sym_text: str) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 CLEAN_VALUE_MAP: dict[str, str] = {
-    # Resistors
     "RESISTOR_0603_0R": "0R",
     "RESISTOR_0603_27R4": "27.4R",
     "RESISTOR_0603_33R": "33R",
@@ -129,7 +159,6 @@ CLEAN_VALUE_MAP: dict[str, str] = {
     "RESISTOR_0603_100K": "100k",
     "RESISTOR_0603_200K": "200k",
     "RESISTOR_0603_330K": "330k",
-    # Capacitors
     "CAPACITOR_0603_15PF": "15pF",
     "CAPACITOR_0603_27PF": "27pF",
     "CAPACITOR_0603_100NF": "100nF",
@@ -138,9 +167,7 @@ CLEAN_VALUE_MAP: dict[str, str] = {
     "CAPACITOR_0603_4UF7": "4.7uF",
     "CAPACITOR_0603_10UF": "10uF",
     "CAPACITOR_0805_22UF": "22uF",
-    # Inductor
     "TDK_SPM4020T_3R3M_POWER_INDUCTOR": "3.3uH",
-    # Actives & Connectors
     "ESP32_S3_WROOM_1_N16R8_MCU": "ESP32-S3-WROOM-1-N16R8",
     "MICROCHIP_USB2514B_FOUR_PORT_USB2_HUB": "USB2514B-AEZC",
     "SILICON_LABS_CP2102N_QFN24_USB_UART_BRIDGE": "CP2102N-A02-GQFN24R",
@@ -174,9 +201,6 @@ CLEAN_VALUE_MAP: dict[str, str] = {
 
 # ---------------------------------------------------------------------------
 # Datasheet-Standard Functional Pin Layouts for Every IC & Connector Symbol
-# Each entry: (left_groups, right_groups, pitch_mm, min_half_w_mm)
-# Groups are lists of (pin_number_or_tuple_of_stacked_nums, concise_pin_name).
-# A blank None separator between groups inserts an extra 2.54 mm visual gap.
 # ---------------------------------------------------------------------------
 
 IC_SYMBOL_SPECS: dict[str, dict[str, object]] = {
@@ -646,11 +670,10 @@ class SymPin:
 
 @dataclass
 class SymGeom:
-    name: str
     half_w: float
     top_y: float
     bot_y: float
-    pins: dict[str, SymPin]  # keyed by pin number
+    pins: dict[str, SymPin]
 
 
 def _extract_properties_and_flags(blk: str) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
@@ -662,18 +685,16 @@ def _extract_properties_and_flags(blk: str) -> tuple[dict[str, str], dict[str, s
             flags[key] = m.group(1)
 
     props: dict[str, str] = {}
-    for m in re.finditer(r'\(property\s+"([^"]+)"\s+"((?:[^"\\]|\\.)*)"', blk):
-        k, v = m.groups()
-        props[k] = v.replace('\\"', '"').replace("\\\\", "\\")
+    for m in re.finditer(r'\(property\s+"((?:[^"\\]|\\.)*)"\s+"((?:[^"\\]|\\.)*)"', blk):
+        props[unesc(m.group(1))] = unesc(m.group(2))
 
     pin_dirs: dict[str, str] = {}
     for m in re.finditer(
-        r'\(pin\s+(\S+)\s+\S+\s+\(at\s+[^)]+\).*?\(number\s+"([^"]+)"',
+        r'\(pin\s+(\S+)\s+\S+\s+\(at\s+[^)]+\).*?\(number\s+"((?:[^"\\]|\\.)*)"',
         blk,
         re.S,
     ):
-        pdir, pnum = m.groups()
-        pin_dirs[pnum] = pdir
+        pin_dirs[unesc(m.group(2))] = m.group(1)
 
     return flags, props, pin_dirs
 
@@ -744,14 +765,11 @@ def _build_ic_symbol(name: str, old_blk: str, spec: dict[str, object]) -> tuple[
     l_rows = layout_side(left_spec)
     r_rows = layout_side(right_spec)
 
-    # Center vertically on 1.27 mm grid
     all_ys = [r[2] for r in l_rows] + [r[2] for r in r_rows]
-    mid_y = (max(all_ys) + min(all_ys)) / 2.0
-    shift_y = snap(-mid_y, 1.27)
+    shift_y = snap(-(max(all_ys) + min(all_ys)) / 2.0, 1.27)
     l_rows = [(t, n, round(y + shift_y, 4)) for t, n, y in l_rows]
     r_rows = [(t, n, round(y + shift_y, 4)) for t, n, y in r_rows]
 
-    # Align shorter side's top to taller side's top for crisp visual balance
     if l_rows and r_rows:
         top_max = max(l_rows[0][2], r_rows[0][2])
         if l_rows[0][2] < top_max:
@@ -771,7 +789,6 @@ def _build_ic_symbol(name: str, old_blk: str, spec: dict[str, object]) -> tuple[
     left_txt_w = max_l * pin_font * 0.90
     right_txt_w = max_r * pin_font * 0.90
     if l_rows and r_rows:
-        # >= 15.5 mm guaranteed empty white gap between left and right pin names
         min_box_w = left_txt_w + right_txt_w + 16.0 + 2.54
     else:
         min_box_w = max(left_txt_w, right_txt_w) + 10.16
@@ -781,19 +798,18 @@ def _build_ic_symbol(name: str, old_blk: str, spec: dict[str, object]) -> tuple[
     pins_map: dict[str, SymPin] = {}
     pin_lines: list[str] = []
 
-    for tup, pname, py in l_rows:
-        for idx, pnum in enumerate(tup):
-            pdir = pin_dirs.get(pnum, "passive")
-            sp = SymPin(pnum, pname, pdir, round(-half_w - pin_len, 4), py, 0.0, pin_len, hide_text=(idx > 0))
-            pins_map[pnum] = sp
-            pin_lines.append(_render_pin(sp, font_size=pin_font))
+    for side_rows, x_pos, ang in ((l_rows, round(-half_w - pin_len, 4), 0.0), (r_rows, round(half_w + pin_len, 4), 180.0)):
+        for tup, pname, py in side_rows:
+            for idx, pnum in enumerate(tup):
+                if pnum not in pin_dirs:
+                    raise ValueError(f"{name}: spec references unknown pin number {pnum!r}")
+                sp = SymPin(pnum, pname, pin_dirs[pnum], x_pos, py, ang, pin_len, hide_text=(idx > 0))
+                pins_map[pnum] = sp
+                pin_lines.append(_render_pin(sp, font_size=pin_font))
 
-    for tup, pname, py in r_rows:
-        for idx, pnum in enumerate(tup):
-            pdir = pin_dirs.get(pnum, "passive")
-            sp = SymPin(pnum, pname, pdir, round(half_w + pin_len, 4), py, 180.0, pin_len, hide_text=(idx > 0))
-            pins_map[pnum] = sp
-            pin_lines.append(_render_pin(sp, font_size=pin_font))
+    if set(pins_map) != set(pin_dirs):
+        missing = sorted(set(pin_dirs) - set(pins_map))
+        raise ValueError(f"{name}: IC_SYMBOL_SPECS omitted pins {missing}")
 
     ref_prefix = props.get("Reference", "U")
     clean_val = CLEAN_VALUE_MAP.get(name, name)
@@ -831,13 +847,15 @@ def _build_ic_symbol(name: str, old_blk: str, spec: dict[str, object]) -> tuple[
         "\t\t(embedded_fonts no)",
         "\t)",
     ]
-    return "\n".join(lines), SymGeom(name, half_w, top_y, bot_y, pins_map)
+    return "\n".join(lines), SymGeom(half_w, top_y, bot_y, pins_map)
 
 
 def _build_passive_symbol(name: str, old_blk: str) -> tuple[str, SymGeom]:
     """Build clean schematic symbols for resistors, capacitors, and the power inductor."""
-    flags, props, _ = _extract_properties_and_flags(old_blk)
+    flags, props, pin_dirs = _extract_properties_and_flags(old_blk)
     clean_val = CLEAN_VALUE_MAP.get(name, name)
+    if set(pin_dirs) != {"1", "2"}:
+        raise ValueError(f"{name}: expected passive pins {{'1', '2'}}, got {sorted(pin_dirs)}")
 
     if name.startswith("RESISTOR_"):
         ref_p = "R"
@@ -848,8 +866,8 @@ def _build_passive_symbol(name: str, old_blk: str) -> tuple[str, SymGeom]:
             "\t\t\t)",
         ]
         pins = [
-            SymPin("1", "~", "passive", -5.08, 0.0, 0.0, 2.54, hide_text=True),
-            SymPin("2", "~", "passive", 5.08, 0.0, 180.0, 2.54, hide_text=True),
+            SymPin("1", "~", pin_dirs["1"], -5.08, 0.0, 0.0, 2.54, hide_text=True),
+            SymPin("2", "~", pin_dirs["2"], 5.08, 0.0, 180.0, 2.54, hide_text=True),
         ]
         half_w, top_y, bot_y = 2.54, 0.889, -0.889
     elif name.startswith("CAPACITOR_"):
@@ -859,11 +877,11 @@ def _build_passive_symbol(name: str, old_blk: str) -> tuple[str, SymGeom]:
             "\t\t\t(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))",
         ]
         pins = [
-            SymPin("1", "~", "passive", -5.08, 0.0, 0.0, 4.445, hide_text=True),
-            SymPin("2", "~", "passive", 5.08, 0.0, 180.0, 4.445, hide_text=True),
+            SymPin("1", "~", pin_dirs["1"], -5.08, 0.0, 0.0, 4.445, hide_text=True),
+            SymPin("2", "~", pin_dirs["2"], 5.08, 0.0, 180.0, 4.445, hide_text=True),
         ]
         half_w, top_y, bot_y = 0.635, 2.032, -2.032
-    else:  # TDK_SPM4020T_3R3M_POWER_INDUCTOR
+    else:
         ref_p = "L"
         graphics = [
             "\t\t\t(arc (start -2.54 0) (mid -1.905 0.635) (end -1.27 0) (stroke (width 0.254) (type default)) (fill (type none)))",
@@ -872,8 +890,8 @@ def _build_passive_symbol(name: str, old_blk: str) -> tuple[str, SymGeom]:
             "\t\t\t(arc (start 1.27 0) (mid 1.905 0.635) (end 2.54 0) (stroke (width 0.254) (type default)) (fill (type none)))",
         ]
         pins = [
-            SymPin("1", "~", "passive", -5.08, 0.0, 0.0, 2.54, hide_text=True),
-            SymPin("2", "~", "passive", 5.08, 0.0, 180.0, 2.54, hide_text=True),
+            SymPin("1", "~", pin_dirs["1"], -5.08, 0.0, 0.0, 2.54, hide_text=True),
+            SymPin("2", "~", pin_dirs["2"], 5.08, 0.0, 180.0, 2.54, hide_text=True),
         ]
         half_w, top_y, bot_y = 2.54, 1.0, -1.0
 
@@ -898,7 +916,7 @@ def _build_passive_symbol(name: str, old_blk: str) -> tuple[str, SymGeom]:
         "\t\t(embedded_fonts no)",
         "\t)",
     ]
-    return "\n".join(lines), SymGeom(name, half_w, top_y, bot_y, {p.number: p for p in pins})
+    return "\n".join(lines), SymGeom(half_w, top_y, bot_y, {p.number: p for p in pins})
 
 
 def _build_special_symbol(name: str, old_blk: str) -> tuple[str, SymGeom]:
@@ -908,9 +926,9 @@ def _build_special_symbol(name: str, old_blk: str) -> tuple[str, SymGeom]:
 
     if name == "ONSEMI_MMBT3904_NPN_TRANSISTOR":
         pins = [
-            SymPin("1", "B", pin_dirs.get("1", "input"), -5.08, 0.0, 0.0, 3.81, hide_text=False),
-            SymPin("3", "C", pin_dirs.get("3", "passive"), 2.54, 5.08, 270.0, 2.54, hide_text=False),
-            SymPin("2", "E", pin_dirs.get("2", "passive"), 2.54, -5.08, 90.0, 2.54, hide_text=False),
+            SymPin("1", "B", pin_dirs["1"], -5.08, 0.0, 0.0, 3.81, hide_text=False),
+            SymPin("3", "C", pin_dirs["3"], 2.54, 5.08, 270.0, 2.54, hide_text=False),
+            SymPin("2", "E", pin_dirs["2"], 2.54, -5.08, 90.0, 2.54, hide_text=False),
         ]
         graphics = [
             "\t\t\t(circle (center 0.635 0) (radius 3.175) (stroke (width 0.254) (type default)) (fill (type background)))",
@@ -924,8 +942,8 @@ def _build_special_symbol(name: str, old_blk: str) -> tuple[str, SymGeom]:
         pin_opts = "\t\t(pin_names (offset 0.508) (hide yes))"
     elif name == "KAILH_CPG151101S11_MX_HOTSWAP_SOCKET":
         pins = [
-            SymPin("1", "SW1", "passive", -5.08, 0.0, 0.0, 2.54, hide_text=True),
-            SymPin("2", "SW2", "passive", 5.08, 0.0, 180.0, 2.54, hide_text=True),
+            SymPin("1", "SW1", pin_dirs["1"], -5.08, 0.0, 0.0, 2.54, hide_text=True),
+            SymPin("2", "SW2", pin_dirs["2"], 5.08, 0.0, 180.0, 2.54, hide_text=True),
         ]
         graphics = [
             "\t\t\t(circle (center -2.032 0) (radius 0.508) (stroke (width 0.254) (type default)) (fill (type none)))",
@@ -938,7 +956,7 @@ def _build_special_symbol(name: str, old_blk: str) -> tuple[str, SymGeom]:
         ref_p = "SW"
         pin_opts = "\t\t(pin_numbers (hide yes))\n\t\t(pin_names (offset 0) (hide yes))"
     elif name == "BENCH_RECOVERY_TEST_PAD_DNP":
-        pins = [SymPin("1", "TP", "passive", -2.54, 0.0, 0.0, 1.524, hide_text=True)]
+        pins = [SymPin("1", "TP", pin_dirs["1"], -2.54, 0.0, 0.0, 1.524, hide_text=True)]
         graphics = [
             "\t\t\t(circle (center 0 0) (radius 1.016) (stroke (width 0.254) (type default)) (fill (type background)))",
         ]
@@ -954,7 +972,7 @@ def _build_special_symbol(name: str, old_blk: str) -> tuple[str, SymGeom]:
         half_w, top_y, bot_y = 2.54, 2.54, -2.54
         ref_p = "H"
         pin_opts = ""
-    else:  # OPTICAL_FIDUCIAL_MARK_1MM
+    elif name == "OPTICAL_FIDUCIAL_MARK_1MM":
         pins = []
         graphics = [
             "\t\t\t(circle (center 0 0) (radius 1.905) (stroke (width 0.254) (type default)) (fill (type none)))",
@@ -965,10 +983,15 @@ def _build_special_symbol(name: str, old_blk: str) -> tuple[str, SymGeom]:
         half_w, top_y, bot_y = 2.54, 2.54, -2.54
         ref_p = "FID"
         pin_opts = ""
+    else:
+        raise ValueError(f"Unsupported symbol in _build_special_symbol: {name}")
+
+    if {p.number for p in pins} != set(pin_dirs):
+        raise ValueError(f"{name}: pin mismatch {sorted(p.number for p in pins)} vs {sorted(pin_dirs)}")
 
     lines = [
         f'\t(symbol "{name}"',
-        *( [pin_opts] if pin_opts else [] ),
+        *([pin_opts] if pin_opts else []),
         f'\t\t(exclude_from_sim {flags.get("exclude_from_sim", "no")})',
         f'\t\t(in_bom {flags.get("in_bom", "yes")})',
         f'\t\t(on_board {flags.get("on_board", "yes")})',
@@ -992,11 +1015,11 @@ def _build_special_symbol(name: str, old_blk: str) -> tuple[str, SymGeom]:
         "\t\t(embedded_fonts no)",
         "\t)",
     ]
-    return "\n".join(lines), SymGeom(name, half_w, top_y, bot_y, {p.number: p for p in pins})
+    return "\n".join(lines), SymGeom(half_w, top_y, bot_y, {p.number: p for p in pins})
 
 
 def _build_supply_symbol(name: str, old_blk: str) -> tuple[str, SymGeom]:
-    """Rebuild sleek power/GND supply symbols with crisp 1.143 mm text."""
+    """Rebuild sleek power/GND supply symbols with crisp 1.016 mm text."""
     _, props, _ = _extract_properties_and_flags(old_blk)
     rail = props.get("Value", name.removeprefix("SUPPLY_"))
     is_gnd = rail == "GND"
@@ -1045,7 +1068,7 @@ def _build_supply_symbol(name: str, old_blk: str) -> tuple[str, SymGeom]:
         "\t\t(embedded_fonts no)",
         "\t)",
     ]
-    return "\n".join(lines), SymGeom(name, 1.5, 4.5, -4.5, {"1": pin})
+    return "\n".join(lines), SymGeom(1.5, 4.5, -4.5, {"1": pin})
 
 
 def rebuild_symbol_library() -> tuple[dict[str, str], dict[str, SymGeom], dict[str, str]]:
@@ -1061,18 +1084,15 @@ def rebuild_symbol_library() -> tuple[dict[str, str], dict[str, SymGeom], dict[s
         old_blk = old_blocks[name]
         if name == "POWER_RAIL_FLAG":
             dedented = "\n".join(line[1:] if line.startswith("\t") else line for line in old_blk.splitlines())
-            indented = "\n".join(f"\t{line}" if line else "" for line in dedented.splitlines())
-            new_blocks[name] = indented
+            new_blocks[name] = "\n".join(f"\t{line}" if line else "" for line in dedented.splitlines())
             geoms[name] = SymGeom(
-                name, 1.5, 3.0, 0.0, {"1": SymPin("1", "pwr", "power_out", 0.0, 0.0, 90.0, 0.0, hide_text=True)}
+                1.5, 3.0, 0.0, {"1": SymPin("1", "pwr", "power_out", 0.0, 0.0, 90.0, 0.0, hide_text=True)}
             )
         elif name.startswith("SUPPLY_"):
             blk, g = _build_supply_symbol(name, old_blk)
             new_blocks[name] = blk
             geoms[name] = g
-            _, props, _ = _extract_properties_and_flags(old_blk)
-            rail = props.get("Value", name.removeprefix("SUPPLY_"))
-            rail_to_supply_ds[rail] = name
+            rail_to_supply_ds[g.pins["1"].name] = name
         elif name in IC_SYMBOL_SPECS:
             blk, g = _build_ic_symbol(name, old_blk, IC_SYMBOL_SPECS[name])
             new_blocks[name] = blk
@@ -1104,17 +1124,15 @@ def rebuild_symbol_library() -> tuple[dict[str, str], dict[str, SymGeom], dict[s
 
 @dataclass
 class CompRecord:
-    ref: str
     lib_id: str
     ds_name: str
     uuid: str
-    sheet_path: str
     footprint: str
     in_bom: str
     on_board: str
     dnp: str
     extra_props: dict[str, str]
-    pin_nets: dict[str, str]  # pin_num -> net_name (excluding unconnected-*)
+    pin_nets: dict[str, str]
     pin_uuids: dict[str, str]
 
 
@@ -1122,12 +1140,17 @@ class CompRecord:
 class BoardSnapshot:
     project_name: str
     root_uuid: str
-    sheet_uuids: dict[str, str]  # filename -> uuid
-    sheet_titles: dict[str, str]  # filename -> title
-    subsheets: list[tuple[str, str, str, str]]  # (title, fname, uuid, page)
+    sheet_uuids: dict[str, str]
+    sheet_instance_uuids: dict[str, str]
+    sheet_titles: dict[str, str]
+    subsheets: list[tuple[str, str, str, str]]
     comps: dict[str, CompRecord]
-    sheet_comps: dict[str, list[str]]  # filename -> list[ref]
-    sheet_rails: dict[str, list[str]]  # filename -> list of rails needing POWER_RAIL_FLAG
+    sheet_comps: dict[str, list[str]]
+
+
+def _extract_quoted_field(block: str, pattern: str) -> str | None:
+    m = re.search(pattern, block, re.M)
+    return unesc(m.group(1)) if m else None
 
 
 def snapshot_board(kicad_cli: str, board_dir: pathlib.Path, sheet_files: list[str]) -> BoardSnapshot:
@@ -1153,78 +1176,71 @@ def snapshot_board(kicad_cli: str, board_dir: pathlib.Path, sheet_files: list[st
             pin_nets_all[(node.attrib["ref"], node.attrib["pin"])] = nname
 
     sheet_uuids: dict[str, str] = {}
+    sheet_instance_uuids: dict[str, str] = {}
     sheet_titles: dict[str, str] = {}
     subsheets: list[tuple[str, str, str, str]] = []
     comps: dict[str, CompRecord] = {}
     sheet_comps: dict[str, list[str]] = {}
-    sheet_rails: dict[str, list[str]] = {}
     project_name = ""
 
     for idx, fname in enumerate(sheet_files):
         txt = (board_dir / fname).read_text(encoding="utf-8")
-        u_m = re.search(r'^\t\(uuid "([^"]+)"\)', txt, re.M)
-        if not u_m:
-            raise ValueError(f"Missing sheet uuid in {fname}")
-        sheet_uuids[fname] = u_m.group(1)
-        t_m = re.search(r'\(title "([^"]+)"\)', txt)
-        sheet_titles[fname] = t_m.group(1) if t_m else fname
-
-        if idx == 0:
-            for sm in re.finditer(
-                r'^\t\(sheet\b.*?\(uuid "([^"]+)"\).*?\(property "Sheetname" "([^"]+)".*?\(property "Sheetfile" "([^"]+)".*?\(page "([^"]+)"\)',
-                txt,
-                re.M | re.S,
-            ):
-                su, sname, sfile, spage = sm.groups()
-                subsheets.append((sname, sfile, su, spage))
-
-        inner = txt[txt.find("(") + 1 : txt.rfind(")")][len("kicad_sch") :]
+        inner = unwrap_root_sexpr(txt, "kicad_sch")
         top_blocks = split_top_level_sexprs(inner)
+
+        su_val = _extract_quoted_field(txt, r'^\t\(uuid "((?:[^"\\]|\\.)*)"\)' )
+        if not su_val:
+            raise ValueError(f"Missing sheet uuid in {fname}")
+        sheet_uuids[fname] = su_val
+        sheet_titles[fname] = _extract_quoted_field(txt, r'\(title "((?:[^"\\]|\\.)*)"\)') or fname
+
         refs_here: list[str] = []
-        rails_here: list[str] = []
-        # Detect existing POWER_RAIL_FLAG rails per sheet by reading supply symbols wired to flags
-        # (more robustly, compute first-appearance rails across sheets below)
         for blk in top_blocks:
+            if idx == 0 and blk.startswith("(sheet"):
+                if blk.startswith("(sheet_instances"):
+                    continue
+                s_uuid = _extract_quoted_field(blk, r'\(uuid "((?:[^"\\]|\\.)*)"\)')
+                s_name = _extract_quoted_field(blk, r'\(property "Sheetname" "((?:[^"\\]|\\.)*)"')
+                s_file = _extract_quoted_field(blk, r'\(property "Sheetfile" "((?:[^"\\]|\\.)*)"')
+                s_page = _extract_quoted_field(blk, r'\(page "((?:[^"\\]|\\.)*)"\)')
+                if not (s_uuid and s_name and s_file and s_page):
+                    raise ValueError(f"Malformed (sheet ...) block in {fname}")
+                subsheets.append((s_name, s_file, s_uuid, s_page))
+                sheet_instance_uuids[s_file] = s_uuid
+                continue
+
             if not blk.startswith("(symbol\n") and not blk.startswith("(symbol "):
                 continue
-            lib_m = re.search(r'\(lib_id "([^"]+)"\)', blk)
-            ref_m = re.search(r'\(property "Reference" "([^"]+)"', blk)
-            if not lib_m or not ref_m:
-                continue
-            lib_id = lib_m.group(1)
-            ref = ref_m.group(1)
-            if ref.startswith("#"):
+            lib_id = _extract_quoted_field(blk, r'\(lib_id "((?:[^"\\]|\\.)*)"\)')
+            ref = _extract_quoted_field(blk, r'\(property "Reference" "((?:[^"\\]|\\.)*)"')
+            if not lib_id or not ref or ref.startswith("#"):
                 continue
             ds_name = lib_id.split(":")[-1]
-            cu_m = re.search(r'\n\t\t\(uuid "([^"]+)"\)', blk)
-            comp_uuid = cu_m.group(1) if cu_m else det_uuid(f"comp:{fname}:{ref}")
-            proj_m = re.search(r'\(project "([^"]+)"\s+\(path "([^"]+)"', blk, re.S)
-            if proj_m:
-                project_name = proj_m.group(1)
-                spath = proj_m.group(2)
-            else:
-                spath = f"/{sheet_uuids[sheet_files[0]]}"
-            fp_m = re.search(r'\(property "Footprint" "([^"]*)"', blk)
+            comp_uuid = _extract_quoted_field(blk, r'\n\t\t\(uuid "((?:[^"\\]|\\.)*)"\)') or det_uuid(
+                f"comp:{fname}:{ref}"
+            )
+            proj_name = _extract_quoted_field(blk, r'\(project "((?:[^"\\]|\\.)*)"')
+            if proj_name:
+                project_name = proj_name
+            fp_val = _extract_quoted_field(blk, r'\(property "Footprint" "((?:[^"\\]|\\.)*)"') or ""
             in_bom_m = re.search(r"\(in_bom (\S+)\)", blk)
             on_brd_m = re.search(r"\(on_board (\S+)\)", blk)
             dnp_m = re.search(r"\(dnp (\S+)\)", blk)
             extra: dict[str, str] = {}
             for pk in ("MANUFACTURER", "MPN", "SUPPLIER", "SUPPLIER_PN"):
-                pm = re.search(rf'\(property "{pk}" "((?:[^"\\]|\\.)*)"', blk)
-                if pm:
-                    extra[pk] = pm.group(1).replace('\\"', '"').replace("\\\\", "\\")
+                pv = _extract_quoted_field(blk, rf'\(property "{pk}" "((?:[^"\\]|\\.)*)"')
+                if pv is not None:
+                    extra[pk] = pv
             pu_map = {
-                m.group(1): m.group(2)
-                for m in re.finditer(r'\(pin "([^"]+)"\s+\(uuid "([^"]+)"\)\)', blk, re.S)
+                unesc(m.group(1)): unesc(m.group(2))
+                for m in re.finditer(r'\(pin "((?:[^"\\]|\\.)*)"\s+\(uuid "((?:[^"\\]|\\.)*)"\)\)', blk, re.S)
             }
             p_nets = {pnum: nname for (r, pnum), nname in pin_nets_all.items() if r == ref}
             comps[ref] = CompRecord(
-                ref=ref,
                 lib_id=lib_id,
                 ds_name=ds_name,
                 uuid=comp_uuid,
-                sheet_path=spath,
-                footprint=fp_m.group(1) if fp_m else "",
+                footprint=fp_val,
                 in_bom=in_bom_m.group(1) if in_bom_m else "yes",
                 on_board=on_brd_m.group(1) if on_brd_m else "yes",
                 dnp=dnp_m.group(1) if dnp_m else "no",
@@ -1234,17 +1250,21 @@ def snapshot_board(kicad_cli: str, board_dir: pathlib.Path, sheet_files: list[st
             )
             refs_here.append(ref)
         sheet_comps[fname] = refs_here
-        sheet_rails[fname] = rails_here
+
+    if len(subsheets) != len(sheet_files) - 1:
+        raise ValueError(f"{sheet_files[0]}: expected {len(sheet_files) - 1} subsheets, parsed {len(subsheets)}")
+    if not project_name:
+        raise ValueError(f"{sheet_files[0]}: failed to extract KiCad project name from component instances")
 
     return BoardSnapshot(
         project_name=project_name,
         root_uuid=sheet_uuids[sheet_files[0]],
         sheet_uuids=sheet_uuids,
+        sheet_instance_uuids=sheet_instance_uuids,
         sheet_titles=sheet_titles,
         subsheets=subsheets,
         comps=comps,
         sheet_comps=sheet_comps,
-        sheet_rails=sheet_rails,
     )
 
 
@@ -1280,14 +1300,16 @@ class SheetBuilder:
         self.sym_geoms = sym_geoms
         self.rail_to_supply_ds = rail_to_supply_ds
         self.sheet_uuid = snap_data.sheet_uuids[filename]
+        inst_uuid = snap_data.sheet_instance_uuids.get(filename, self.sheet_uuid)
         self.sheet_path = (
-            f"/{snap_data.root_uuid}" if page_num == 1 else f"/{snap_data.root_uuid}/{self.sheet_uuid}"
+            f"/{snap_data.root_uuid}" if page_num == 1 else f"/{snap_data.root_uuid}/{inst_uuid}"
         )
 
         self.used_symbols: set[str] = set()
         self.placed_refs: set[str] = set()
         self.wires: list[str] = []
         self.junctions: list[str] = []
+        self._junction_coords: set[tuple[str, str]] = set()
         self.no_connects: list[str] = []
         self.labels: list[str] = []
         self.symbols: list[str] = []
@@ -1312,10 +1334,14 @@ class SheetBuilder:
         )
 
     def junction(self, x: float, y: float) -> None:
+        key = (fmt(x), fmt(y))
+        if key in self._junction_coords:
+            return
+        self._junction_coords.add(key)
         self._junc_idx += 1
-        u = det_uuid(f"j:{self.filename}:{self._junc_idx}:{fmt(x)},{fmt(y)}")
+        u = det_uuid(f"j:{self.filename}:{self._junc_idx}:{key[0]},{key[1]}")
         self.junctions.append(
-            f'\t(junction (at {fmt(x)} {fmt(y)}) (diameter 0) (color 0 0 0 0) (uuid "{u}"))'
+            f'\t(junction (at {key[0]} {key[1]}) (diameter 0) (color 0 0 0 0) (uuid "{u}"))'
         )
 
     def no_connect(self, x: float, y: float, tag: str) -> None:
@@ -1336,17 +1362,6 @@ class SheetBuilder:
             f"\t\t\t(at {fmt(x)} {fmt(y)} 0)\n"
             "\t\t\t(effects (font (size 1.016 1.016)) (hide yes))\n"
             "\t\t)\n"
-            "\t)"
-        )
-
-    def net_label(self, name: str, x: float, y: float, angle: float = 0.0, size: float = 1.016) -> None:
-        self._lbl_idx += 1
-        u = det_uuid(f"nl:{self.filename}:{self._lbl_idx}:{name}")
-        self.labels.append(
-            f'\t(label "{esc(name)}"\n'
-            f"\t\t(at {fmt(x)} {fmt(y)} {fmt(angle)})\n"
-            f"\t\t(effects (font (size {fmt(size)} {fmt(size)})) (justify bottom))\n"
-            f'\t\t(uuid "{u}")\n'
             "\t)"
         )
 
@@ -1380,18 +1395,18 @@ class SheetBuilder:
                 "\t)"
             )
 
-    def note(self, x: float, y: float, text: str, size: float = 1.143) -> None:
+    def note(self, x: float, y: float, text: str) -> None:
         self._gfx_idx += 1
         u = det_uuid(f"note:{self.filename}:{self._gfx_idx}:{text[:20]}")
         self.graphics.append(
             f'\t(text "{esc(text)}"\n'
             f"\t\t(at {fmt(x)} {fmt(y)} 0)\n"
-            f"\t\t(effects (font (size {fmt(size)} {fmt(size)}) (color 90 60 20 1)) (justify left))\n"
+            "\t\t(effects (font (size 1.143 1.143) (color 90 60 20 1)) (justify left))\n"
             f'\t\t(uuid "{u}")\n'
             "\t)"
         )
 
-    def power_symbol(self, rail: str, x: float, y: float, angle: float = 0.0) -> None:
+    def power_symbol(self, rail: str, x: float, y: float) -> None:
         """Place a SUPPLY_* global power/GND symbol anchored at (x, y)."""
         ds = self.rail_to_supply_ds[rail]
         self.used_symbols.add(ds)
@@ -1402,7 +1417,7 @@ class SheetBuilder:
         self.symbols.append(
             "\t(symbol\n"
             f'\t\t(lib_id "OwO-Custom-Parts:{ds}")\n'
-            f"\t\t(at {fmt(x)} {fmt(y)} {fmt(angle)})\n"
+            f"\t\t(at {fmt(x)} {fmt(y)} 0)\n"
             "\t\t(unit 1)\n\t\t(exclude_from_sim no)\n\t\t(in_bom no)\n\t\t(on_board no)\n\t\t(dnp no)\n"
             f'\t\t(uuid "{u}")\n'
             f'\t\t(property "Reference" "{ref}" (at {fmt(x)} {fmt(y)} 0) (effects (font (size 1.27 1.27)) (hide yes)))\n'
@@ -1435,16 +1450,14 @@ class SheetBuilder:
 
         val_str = value_override if value_override is not None else CLEAN_VALUE_MAP.get(comp.ds_name, comp.ds_name)
 
-        # Default clean non-overlapping Reference / Value placement
-        # In KiCad 10 .kicad_sch, text rotation combines with 90/270 symbol rotation:
-        # prop_angle=90 cancels 90/270 to render crisp horizontal upright text.
+        # In KiCad 10 .kicad_sch, text rotation combines with 90/270 symbol rotation;
+        # prop_angle=90 cancels 90/270 to render upright horizontal text.
         is_vert_passive = comp.ds_name.startswith(("RESISTOR_", "CAPACITOR_", "TDK_SPM")) and (
             abs(angle - 270.0) < 1.0 or abs(angle - 90.0) < 1.0
         )
         prop_ang = 90 if is_vert_passive else 0
         if ref_pos is None or val_pos is None:
             if comp.ds_name in IC_SYMBOL_SPECS:
-                # Strictly ABOVE and strictly BELOW the IC rectangle, left-aligned
                 rx = cx - geom.half_w
                 ry = cy - geom.top_y - 1.778
                 vx = cx - geom.half_w
@@ -1455,12 +1468,10 @@ class SheetBuilder:
                 val_size = 1.27
             elif comp.ds_name.startswith(("RESISTOR_", "CAPACITOR_", "TDK_SPM")):
                 if is_vert_passive:
-                    # Vertical passive: upright Ref & Value cleanly offset horizontally to the right
                     off = 2.794 if comp.ds_name.startswith("CAPACITOR_") else 2.286
                     ref_pos = ref_pos or (cx + off, cy - 1.143, "left")
                     val_pos = val_pos or (cx + off, cy + 1.143, "left")
                 else:
-                    # Horizontal passive: plain centered Ref above, Value below (no top/bottom flip at 180 deg)
                     off_y = 3.048 if comp.ds_name.startswith("CAPACITOR_") else 2.413
                     ref_pos = ref_pos or (cx, cy - off_y, "center")
                     val_pos = val_pos or (cx, cy + off_y, "center")
@@ -1508,33 +1519,17 @@ class SheetBuilder:
         )
         return pin_world
 
-    def place_ic_auto(
-        self,
-        ref: str,
-        cx: float,
-        cy: float,
-        *,
-        stub_len: float = 6.35,
-        skip_pins: set[str] | None = None,
-        bus_power_rails: bool = True,
-    ) -> dict[str, tuple[float, float]]:
+    def place_ic_auto(self, ref: str, cx: float, cy: float, *, stub_len: float = 6.35) -> dict[str, tuple[float, float]]:
         """Place an IC/connector and cleanly wire power buses, outward labels, and NC markers."""
-        skip = skip_pins or set()
         comp = self.snap.comps[ref]
         geom = self.sym_geoms[comp.ds_name]
         pw = self.place_comp(ref, cx, cy, 0.0)
 
-        # Group pins by side (left vs right), deduplicating stacked pin coordinates
         left_coords: dict[tuple[float, float], list[str]] = {}
         right_coords: dict[tuple[float, float], list[str]] = {}
         for pnum, sp in geom.pins.items():
-            if pnum in skip:
-                continue
             xy = pw[pnum]
-            if sp.x < 0:
-                left_coords.setdefault(xy, []).append(pnum)
-            else:
-                right_coords.setdefault(xy, []).append(pnum)
+            (left_coords if sp.x < 0 else right_coords).setdefault(xy, []).append(pnum)
 
         box_top_y = cy - geom.top_y
         box_bot_y = cy - geom.bot_y
@@ -1542,16 +1537,18 @@ class SheetBuilder:
         def wire_side(coord_map: dict[tuple[float, float], list[str]], is_left: bool) -> None:
             sign = -1.0 if is_left else 1.0
             lbl_ang = 180.0 if is_left else 0.0
-            # Sort top-to-bottom (increasing schematic Y)
             entries = sorted(coord_map.items(), key=lambda kv: kv[0][1])
 
-            # Identify top positive power bus and bottom GND bus on this side
+            for _xy, pnums in entries:
+                stacked_nets = {comp.pin_nets.get(p) for p in pnums}
+                if len(stacked_nets) > 1:
+                    raise ValueError(f"{ref}: stacked pins {pnums} have conflicting nets {stacked_nets}")
+
             top_pwr_net: str | None = None
             top_pwr_pts: list[tuple[float, float]] = []
             bot_gnd_pts: list[tuple[float, float]] = []
 
-            if bus_power_rails and entries:
-                # Contiguous positive power pins at top
+            if entries:
                 first_net = comp.pin_nets.get(entries[0][1][0])
                 if first_net and first_net in self.rail_to_supply_ds and first_net != "GND" and "NEGATIVE" not in first_net:
                     top_pwr_net = first_net
@@ -1560,7 +1557,6 @@ class SheetBuilder:
                             top_pwr_pts.append((px, py))
                         else:
                             break
-                # Contiguous GND pins at bottom
                 for (px, py), pnums in reversed(entries):
                     if comp.pin_nets.get(pnums[0]) == "GND":
                         bot_gnd_pts.append((px, py))
@@ -1606,16 +1602,7 @@ class SheetBuilder:
         wire_side(right_coords, is_left=False)
         return pw
 
-    def place_cap_bank(
-        self,
-        refs: list[str],
-        rail_net: str,
-        x0: float,
-        y_center: float,
-        pitch: float = 17.78,
-        *,
-        ground_net: str = "GND",
-    ) -> None:
+    def place_cap_bank(self, refs: list[str], rail_net: str, x0: float, y_center: float, pitch: float = 17.78) -> None:
         """Draw a textbook parallel decoupling capacitor bank sharing top rail and bottom GND bus."""
         if not refs:
             return
@@ -1624,10 +1611,10 @@ class SheetBuilder:
         xs = [round(x0 + i * pitch, 4) for i in range(len(refs))]
         for idx, (ref, cx) in enumerate(zip(refs, xs)):
             comp = self.snap.comps[ref]
-            # Orient so rail_net is pin at top, ground_net at bottom
+            if set(comp.pin_nets.values()) != {rail_net, "GND"}:
+                raise ValueError(f"{ref}: expected nets {{{rail_net}, GND}}, got {comp.pin_nets}")
             ang = 270.0 if comp.pin_nets.get("1") == rail_net else 90.0
             pw = self.place_comp(ref, cx, y_center, ang)
-            # Top & bottom stub wires to bus
             p_top = pw["1"] if ang == 270.0 else pw["2"]
             p_bot = pw["2"] if ang == 270.0 else pw["1"]
             self.wire(p_top[0], p_top[1], cx, y_top)
@@ -1639,16 +1626,12 @@ class SheetBuilder:
             self.wire(xs[0], y_top, xs[-1], y_top)
             self.wire(xs[0], y_bot, xs[-1], y_bot)
         mid_x = xs[len(xs) // 2]
-        if len(xs) > 2:
-            self.junction(mid_x, y_top)
-            self.junction(mid_x, y_bot)
-        # Attach power symbol above (or global_label if negative rail)
         if "NEGATIVE" in rail_net or "ELVSS" in rail_net:
             self.wire(xs[0], y_top, xs[0] - 5.08, y_top)
             self.global_label(rail_net, xs[0] - 5.08, y_top, angle=180.0)
         else:
             self.power_symbol(rail_net, mid_x, y_top)
-        self.power_symbol(ground_net, mid_x, y_bot)
+        self.power_symbol("GND", mid_x, y_bot)
 
     def place_pull_stack(
         self,
@@ -1658,39 +1641,29 @@ class SheetBuilder:
         y0: float,
         dy: float = 10.16,
         *,
-        rail_on_right: bool = True,
         stub_len: float = 5.08,
     ) -> None:
-        """Stack horizontal pull-up/pull-down resistors vertically so long net labels NEVER collide."""
+        """Stack horizontal pull-up/pull-down passives vertically with left labels and right rail bus."""
         if not refs:
             return
-        bus_x = round(x_center + (8.89 if rail_on_right else -8.89), 4)
+        bus_x = round(x_center + 8.89, 4)
         ys = [round(y0 + i * dy, 4) for i in range(len(refs))]
         for idx, (ref, cy) in enumerate(zip(refs, ys)):
             comp = self.snap.comps[ref]
             n1 = comp.pin_nets.get("1", "")
             n2 = comp.pin_nets.get("2", "")
-            # Pin connected to rail_net goes toward bus_x; signal pin goes to opposite side
-            if rail_on_right:
-                ang = 0.0 if n2 == rail_net else 180.0
-                sig_net = n1 if n2 == rail_net else n2
-            else:
-                ang = 0.0 if n1 == rail_net else 180.0
-                sig_net = n2 if n1 == rail_net else n1
+            if rail_net not in (n1, n2):
+                raise ValueError(f"{ref}: expected rail {rail_net!r} in pin_nets {comp.pin_nets}")
+            ang = 0.0 if n2 == rail_net else 180.0
+            sig_net = n1 if n2 == rail_net else n2
             self.place_comp(ref, x_center, cy, ang)
-            if rail_on_right:
-                self.wire(x_center + 5.08, cy, bus_x, cy)
-                self.wire(x_center - 5.08, cy, x_center - 5.08 - stub_len, cy)
-                self.global_label(sig_net, x_center - 5.08 - stub_len, cy, angle=180.0)
-            else:
-                self.wire(x_center - 5.08, cy, bus_x, cy)
-                self.wire(x_center + 5.08, cy, x_center + 5.08 + stub_len, cy)
-                self.global_label(sig_net, x_center + 5.08 + stub_len, cy, angle=0.0)
+            self.wire(x_center + 5.08, cy, bus_x, cy)
+            self.wire(x_center - 5.08, cy, x_center - 5.08 - stub_len, cy)
+            self.global_label(sig_net, x_center - 5.08 - stub_len, cy, angle=180.0)
             if 0 < idx < len(refs) - 1:
                 self.junction(bus_x, cy)
 
-        is_gnd = rail_net == "GND"
-        if is_gnd:
+        if rail_net == "GND":
             y_end = round(ys[-1] + 5.08, 4)
             self.wire(bus_x, ys[0], bus_x, y_end)
             if len(ys) > 1:
@@ -1733,98 +1706,49 @@ class SheetBuilder:
             self.global_label(left_n, lx, cy, angle=180.0)
             self.global_label(right_n, rx, cy, angle=0.0)
 
-    def place_divider(
-        self,
-        r_top: str,
-        r_bot: str,
-        top_net: str,
-        tap_net: str,
-        cx: float,
-        cy: float,
-        *,
-        bot_net: str = "GND",
-        tap_right: bool = True,
-    ) -> None:
-        """Draw a textbook vertical voltage divider (r_top over r_bot, tap extending cleanly)."""
+    def place_divider(self, top_ref: str, bot_ref: str, top_net: str, tap_net: str, cx: float, cy: float) -> None:
+        """Draw a textbook vertical divider or RC network (top_ref over bot_ref, tap extending right)."""
         y_top_c = round(cy - 8.89, 4)
         y_bot_c = round(cy + 8.89, 4)
-        ct = self.snap.comps[r_top]
-        cb = self.snap.comps[r_bot]
+        ct = self.snap.comps[top_ref]
+        cb = self.snap.comps[bot_ref]
+        if set(ct.pin_nets.values()) != {top_net, tap_net}:
+            raise ValueError(f"{top_ref}: expected nets {{{top_net}, {tap_net}}}, got {ct.pin_nets}")
+        if set(cb.pin_nets.values()) != {tap_net, "GND"}:
+            raise ValueError(f"{bot_ref}: expected nets {{{tap_net}, GND}}, got {cb.pin_nets}")
         ang_t = 270.0 if ct.pin_nets.get("1") == top_net else 90.0
         ang_b = 270.0 if cb.pin_nets.get("1") == tap_net else 90.0
 
-        # Offset labels to the opposite side of the tap wire so nothing collides
-        side_sign = -1.0 if tap_right else 1.0
-        just = "right" if tap_right else "left"
+        off_t = 2.794 if ct.ds_name.startswith("CAPACITOR_") else 2.286
+        off_b = 2.794 if cb.ds_name.startswith("CAPACITOR_") else 2.286
         self.place_comp(
-            r_top, cx, y_top_c, ang_t,
-            ref_pos=(cx + side_sign * 2.286, y_top_c - 1.143, just),
-            val_pos=(cx + side_sign * 2.286, y_top_c + 1.143, just),
+            top_ref, cx, y_top_c, ang_t,
+            ref_pos=(cx - off_t, y_top_c - 1.143, "right"),
+            val_pos=(cx - off_t, y_top_c + 1.143, "right"),
         )
         self.place_comp(
-            r_bot, cx, y_bot_c, ang_b,
-            ref_pos=(cx + side_sign * 2.286, y_bot_c - 1.143, just),
-            val_pos=(cx + side_sign * 2.286, y_bot_c + 1.143, just),
+            bot_ref, cx, y_bot_c, ang_b,
+            ref_pos=(cx - off_b, y_bot_c - 1.143, "right"),
+            val_pos=(cx - off_b, y_bot_c + 1.143, "right"),
         )
-        # Connect top -> rail, mid junction -> tap, bottom -> GND
         self.wire(cx, y_top_c + 5.08, cx, y_bot_c - 5.08)
         self.junction(cx, cy)
-        tap_x = round(cx + (7.62 if tap_right else -7.62), 4)
+        tap_x = round(cx + 7.62, 4)
         self.wire(cx, cy, tap_x, cy)
-        self.global_label(tap_net, tap_x, cy, angle=(0.0 if tap_right else 180.0))
+        self.global_label(tap_net, tap_x, cy, angle=0.0)
 
         y_rail = round(y_top_c - 7.62, 4)
         self.wire(cx, y_top_c - 5.08, cx, y_rail)
         if top_net in self.rail_to_supply_ds and "NEGATIVE" not in top_net:
             self.power_symbol(top_net, cx, y_rail)
         else:
-            tx = round(cx + (7.62 if tap_right else -7.62), 4)
+            tx = round(cx + 7.62, 4)
             self.wire(cx, y_rail, tx, y_rail)
-            self.global_label(top_net, tx, y_rail, angle=(0.0 if tap_right else 180.0))
+            self.global_label(top_net, tx, y_rail, angle=0.0)
 
         y_gnd = round(y_bot_c + 7.62, 4)
         self.wire(cx, y_bot_c + 5.08, cx, y_gnd)
-        self.power_symbol(bot_net, cx, y_gnd)
-
-    def place_rc_reset(
-        self,
-        r_pullup: str,
-        c_gnd: str,
-        rail_net: str,
-        node_net: str,
-        cx: float,
-        cy: float,
-        *,
-        tap_right: bool = True,
-    ) -> None:
-        """Draw a vertical pull-up resistor over a shunt cap to GND (RC reset delay)."""
-        y_top_c = round(cy - 8.89, 4)
-        y_bot_c = round(cy + 8.89, 4)
-        ct = self.snap.comps[r_pullup]
-        cb = self.snap.comps[c_gnd]
-        ang_t = 270.0 if ct.pin_nets.get("1") == rail_net else 90.0
-        ang_b = 270.0 if cb.pin_nets.get("1") == node_net else 90.0
-        side_sign = -1.0 if tap_right else 1.0
-        just = "right" if tap_right else "left"
-        self.place_comp(
-            r_pullup, cx, y_top_c, ang_t,
-            ref_pos=(cx + side_sign * 2.54, y_top_c - 1.143, just),
-            val_pos=(cx + side_sign * 2.54, y_top_c + 1.143, just),
-        )
-        self.place_comp(
-            c_gnd, cx, y_bot_c, ang_b,
-            ref_pos=(cx + side_sign * 2.794, y_bot_c - 1.143, just),
-            val_pos=(cx + side_sign * 2.794, y_bot_c + 1.143, just),
-        )
-        self.wire(cx, y_top_c + 5.08, cx, y_bot_c - 5.08)
-        self.junction(cx, cy)
-        tap_x = round(cx + (7.62 if tap_right else -7.62), 4)
-        self.wire(cx, cy, tap_x, cy)
-        self.global_label(node_net, tap_x, cy, angle=(0.0 if tap_right else 180.0))
-        self.wire(cx, y_top_c - 5.08, cx, y_top_c - 7.62)
-        self.power_symbol(rail_net, cx, y_top_c - 7.62)
-        self.wire(cx, y_bot_c + 5.08, cx, y_bot_c + 7.62)
-        self.power_symbol("GND", cx, y_bot_c + 7.62)
+        self.power_symbol("GND", cx, y_gnd)
 
     def place_crystal(
         self,
@@ -1839,14 +1763,10 @@ class SheetBuilder:
         """Draw crystal oscillator with directly wired load caps to GND and optional XOUT damping resistor."""
         y_comp = self.snap.comps[y_ref]
         pw = self.place_comp(y_ref, cx, cy, 0.0)
-        p1 = pw["1"]  # XTAL1 left-top
-        p2 = pw["2"]  # GND left-bot
-        p3 = pw["3"]  # XTAL2 right-top
-        p4 = pw["4"]  # GND right-bot
+        p1, p2, p3, p4 = pw["1"], pw["2"], pw["3"], pw["4"]
         net_in = y_comp.pin_nets["1"]
         net_out = y_comp.pin_nets["3"]
 
-        # Load cap left (c_in)
         c1_x = round(p1[0] - 5.08, 4)
         c_y = round(cy + 16.51, 4)
         c1_comp = self.snap.comps[c_in]
@@ -1862,7 +1782,6 @@ class SheetBuilder:
         self.global_label(net_in, c1_x - 5.08, p1[1], angle=180.0)
         self.wire(c1_x, c_y + 5.08, c1_x, c_y + 7.62)
 
-        # Load cap right (c_out)
         c2_x = round(p3[0] + 5.08, 4)
         c2_comp = self.snap.comps[c_out]
         self.place_comp(
@@ -1882,7 +1801,6 @@ class SheetBuilder:
             self.wire(c2_x, p3[1], rx_c - 5.08, p3[1])
             self.wire(rx_c + 5.08, p3[1], rx_c + 10.16, p3[1])
             self.global_label(out_mcu, rx_c + 10.16, p3[1], angle=0.0)
-            # Clean upward global_label tap on the crystal-to-resistor node so net stays global & unobstructed
             tap_x = round(c2_x + 6.35, 4)
             self.junction(tap_x, p3[1])
             self.wire(tap_x, p3[1], tap_x, round(p3[1] - 7.62, 4))
@@ -1893,7 +1811,6 @@ class SheetBuilder:
             self.global_label(net_out, c2_x + 5.08, p3[1], angle=0.0)
         self.wire(c2_x, c_y + 5.08, c2_x, c_y + 7.62)
 
-        # Tie crystal GND pins 2 & 4 down to shared GND bus
         y_gnd = round(c_y + 7.62, 4)
         self.wire(p2[0], p2[1], p2[0] - 2.54, p2[1])
         self.wire(p2[0] - 2.54, p2[1], p2[0] - 2.54, y_gnd)
@@ -1911,10 +1828,7 @@ class SheetBuilder:
         rail_net: str,
         x0: float,
         y_led: float,
-        pitch: float = 76.20,
-        *,
-        is_first_row: bool = True,
-        is_last_row: bool = True,
+        pitch: float = 81.28,
     ) -> None:
         """Draw a clean horizontal row of SK6812MINI-E LEDs wired DOUT->DIN with local 100nF caps."""
         y_vdd_bus = round(y_led - 12.70, 4)
@@ -1927,68 +1841,64 @@ class SheetBuilder:
         for idx, ((d_ref, c_ref), cx) in enumerate(zip(led_cap_pairs, xs)):
             d_comp = self.snap.comps[d_ref]
             pw = self.place_comp(d_ref, cx, y_led, 0.0)
-            p_vdd = pw["1"]   # left top
-            p_din = pw["4"]   # left bot
-            p_dout = pw["2"]  # right top
-            p_gnd = pw["3"]   # right bot
+            p_vdd, p_din, p_dout, p_gnd = pw["1"], pw["4"], pw["2"], pw["3"]
 
-            # VDD up to bus
             vx = round(p_vdd[0] - 3.81, 4)
             v_xs.append(vx)
             self.wire(p_vdd[0], p_vdd[1], vx, p_vdd[1])
             self.wire(vx, p_vdd[1], vx, y_vdd_bus)
 
-            # GND down to bus
             gx = round(p_gnd[0] + 3.81, 4)
             g_xs.append(gx)
             self.wire(p_gnd[0], p_gnd[1], gx, p_gnd[1])
             self.wire(gx, p_gnd[1], gx, y_gnd_bus)
 
-            # Local 100nF decoupling cap cleanly to the RIGHT of GND (strictly below DOUT, never blocking DIN)
             cap_x = round(gx + 6.35, 4)
             cap_xs.append(cap_x)
             cap_y = round(y_led + 11.43, 4)
             c_comp = self.snap.comps[c_ref]
+            if set(c_comp.pin_nets.values()) != {rail_net, "GND"}:
+                raise ValueError(f"{c_ref}: expected nets {{{rail_net}, GND}}, got {c_comp.pin_nets}")
             self.place_comp(
                 c_ref, cap_x, cap_y, 270.0 if c_comp.pin_nets.get("1") == rail_net else 90.0,
                 ref_pos=(cap_x + 2.794, cap_y - 1.143, "left"),
                 val_pos=(cap_x + 2.794, cap_y + 1.143, "left"),
             )
-            # Route cap top over to VDD bus without crossing DOUT (short left jog to vx or straight up via top bus)
             self.wire(cap_x, y_vdd_bus, cap_x, cap_y - 5.08)
             self.wire(cap_x, cap_y + 5.08, cap_x, y_gnd_bus)
 
-            # DIN on first LED of row (100% clear on the left!)
             if idx == 0:
                 din_net = d_comp.pin_nets["4"]
                 self.wire(p_din[0], p_din[1], p_din[0] - 5.08, p_din[1])
                 self.global_label(din_net, p_din[0] - 5.08, p_din[1], angle=180.0)
 
-            # DOUT: connect directly to next LED in row (clear of next VDD drop), or global_label at row end, or NC
             dout_net = d_comp.pin_nets.get("2")
             if not dout_net:
                 self.no_connect(p_dout[0], p_dout[1], f"{d_ref}_2")
             elif idx < len(led_cap_pairs) - 1:
+                next_ref = led_cap_pairs[idx + 1][0]
+                if self.snap.comps[next_ref].pin_nets.get("4") != dout_net:
+                    raise ValueError(f"{d_ref}.2 ({dout_net}) != {next_ref}.4 ({self.snap.comps[next_ref].pin_nets.get('4')})")
                 next_x = xs[idx + 1]
                 next_din_x = round(next_x - (self.sym_geoms[d_comp.ds_name].half_w + 5.08), 4)
                 next_din_y = p_din[1]
-                # Step down cleanly LEFT of next LED's VDD vertical drop (vx = next_din_x - 3.81)
                 step_x = round(next_din_x - 10.16, 4)
                 self.wire(p_dout[0], p_dout[1], step_x, p_dout[1])
                 self.wire(step_x, p_dout[1], step_x, next_din_y)
                 self.wire(step_x, next_din_y, next_din_x, next_din_y)
-                # Attach global_label on a short stub cleanly right of cap_x so net keeps exact global name
+                # Place chain label cleanly between cap_x and next vx (zero wire-through-label!)
                 lbl_x = round(cap_x + 2.54, 4)
                 lbl_y = round(p_dout[1] - 5.08, 4)
                 self.junction(lbl_x, p_dout[1])
                 self.wire(lbl_x, p_dout[1], lbl_x, lbl_y)
-                self.wire(lbl_x, lbl_y, round(lbl_x + 2.54, 4), lbl_y)
-                self.global_label(dout_net, round(lbl_x + 2.54, 4), lbl_y, angle=0.0, size=0.889)
+                self.wire(lbl_x, lbl_y, round(lbl_x + 1.27, 4), lbl_y)
+                self.global_label(dout_net, round(lbl_x + 1.27, 4), lbl_y, angle=0.0, size=0.889)
             else:
-                self.wire(p_dout[0], p_dout[1], p_dout[0] + 5.08, p_dout[1])
-                self.global_label(dout_net, p_dout[0] + 5.08, p_dout[1], angle=0.0)
+                # Route past cap_x so vertical VDD drop never slices through the end-of-row label
+                end_x = round(cap_x + 3.81, 4)
+                self.wire(p_dout[0], p_dout[1], end_x, p_dout[1])
+                self.global_label(dout_net, end_x, p_dout[1], angle=0.0, size=0.889)
 
-        # Continuous horizontal VDD and GND bus rails across entire row with exact interior junctions
         left_bus_x = v_xs[0]
         right_bus_x = cap_xs[-1]
         self.wire(left_bus_x, y_vdd_bus, right_bus_x, y_vdd_bus)
@@ -2030,27 +1940,25 @@ class SheetBuilder:
                 "\t)"
             )
 
-    def place_power_flags(self, rails: list[str], x0: float, y0: float, pitch_x: float = 38.1, cols: int = 5, pitch_y: float = 17.78) -> None:
-        """Place POWER_RAIL_FLAG + SUPPLY_* pairs cleanly in a dedicated ERC Power Flags block."""
+    def place_power_flags(self, rails: list[str], x0: float, y0: float, pitch_x: float = 38.1) -> None:
+        """Place a clean horizontal row of POWER_RAIL_FLAG + SUPPLY_* pairs well clear of title block."""
         if not rails:
             return
         self.used_symbols.add("POWER_RAIL_FLAG")
         for idx, rail in enumerate(rails):
-            fx = round(x0 + (idx % cols) * pitch_x, 4)
-            fy = round(y0 + (idx // cols) * pitch_y, 4)
+            fx = round(x0 + idx * pitch_x, 4)
+            fy = round(y0, 4)
             self._flg_idx += 1
             flg_ref = f"#FLG{self._flg_idx:03d}"
             flg_u = det_uuid(f"flg:{self.filename}:{rail}")
             flg_pu = det_uuid(f"flg_p:{self.filename}:{rail}")
             is_down = rail == "GND" or "NEGATIVE" in rail or "ELVSS" in rail
             if is_down:
-                # Power symbol pointing down at fy + 2.54, flag above at fy
                 self.power_symbol(rail, fx, round(fy + 2.54, 4))
                 self.wire(fx, fy, fx, round(fy + 2.54, 4))
                 flg_x, flg_y = fx, fy
                 val_y = round(fy - 3.556, 4)
             else:
-                # Power symbol pointing up at fy, flag below at fy + 2.54
                 self.power_symbol(rail, fx, fy)
                 self.wire(fx, fy, fx, round(fy + 2.54, 4))
                 flg_x, flg_y = fx, round(fy + 2.54, 4)
@@ -2088,7 +1996,8 @@ class SheetBuilder:
                 blk,
                 count=1,
             )
-            indented = "\n".join(f"\t{line}" if line and not line.startswith("\t\t(symbol ") else line for line in qblk.splitlines())
+            lines = qblk.splitlines()
+            indented = "\n".join(line if (i == 0 or not line) else f"\t{line}" for i, line in enumerate(lines))
             embedded.append(indented)
 
         title = self.snap.sheet_titles[self.filename]
@@ -2124,83 +2033,67 @@ class SheetBuilder:
 
 
 # ---------------------------------------------------------------------------
-# All 6 Bespoke Readable Sheet Layouts (A2: 594 x 420 mm; safe x=[16..578], y=[16..404])
+# All 6 Bespoke Readable Sheet Layouts (A2: 594 x 420 mm; safe x=[16..580], y=[16..404])
 # Title block occupies bottom-right x=[468..584], y=[368..410] — kept 100% clear!
 # ---------------------------------------------------------------------------
 
 def build_terminal_sheet1(sb: SheetBuilder) -> None:
     """Terminal V3 Sheet 1: Host USB-C, 5V->3.3V Buck, USB2514B 4-Port Hub, Port 1 USB-C, Port 4 Pogo."""
-    # 1. HOST USB-C INPUT & ESD (Top-Left)
     sb.block(17.78, 17.78, 198.12, 144.78, "1. HOST USB-C INPUT & ESD PROTECTION", "GCT USB4105-GF-A + independent 5.1k Rd CC1/CC2 + USBLC6-2SC6")
     sb.place_ic_auto("J1", 86.36, 53.34, stub_len=5.08)
-    sb.place_pull_stack(["R1", "R2"], "GND", 177.80, 43.18, dy=11.43, rail_on_right=True, stub_len=5.08)
+    sb.place_pull_stack(["R1", "R2"], "GND", 177.80, 43.18, dy=11.43, stub_len=5.08)
     sb.place_ic_auto("U10", 86.36, 114.30, stub_len=5.08)
     sb.place_cap_bank(["C1"], "USB_HOST_5V_VBUS", 172.72, 114.30)
 
-    # 2. 5V -> 3.3V SYNCHRONOUS BUCK (Mid-Left)
     sb.block(17.78, 152.40, 198.12, 330.20, "2. 5V -> 3.3V SYNCHRONOUS BUCK (TPS562201)", "3.3 uH SPM4020T + 33k/10k FB divider (3.30 V) + <=10 uF unswitched VBUS")
     sb.place_cap_bank(["C2", "C3"], "USB_HOST_5V_VBUS", 30.48, 187.96, pitch=17.78)
     sb.place_ic_auto("U4", 121.92, 190.50, stub_len=5.08)
-    sb.place_pull_stack(["R3"], "USB_HOST_5V_VBUS", 170.18, 238.76, rail_on_right=True)
-    # Power inductor L1 & bootstrap cap C4
+    sb.place_pull_stack(["R3"], "USB_HOST_5V_VBUS", 170.18, 238.76)
     sb.place_series_stack(["L1", "C4"], 86.36, 241.30, dy=15.24, stub_len=5.08, left_net_hint={"L1": "SYSTEM_BUCK_SWITCH_NODE", "C4": "SYSTEM_BUCK_BOOTSTRAP_NODE"})
-    # Feedback divider R4 (33k) / R5 (10k)
-    sb.place_divider("R4", "R5", "SYSTEM_3V3", "SYSTEM_BUCK_FEEDBACK_NODE", 43.18, 297.18, tap_right=True)
-    # 3.3V output bulk + HF bank
+    sb.place_divider("R4", "R5", "SYSTEM_3V3", "SYSTEM_BUCK_FEEDBACK_NODE", 43.18, 297.18)
     sb.place_cap_bank(["C5", "C6", "C7"], "SYSTEM_3V3", 137.16, 297.18, pitch=20.32)
 
-    # HIERARCHICAL SUB-SHEETS (Bottom-Left)
     sb.block(17.78, 337.82, 198.12, 398.78, "HIERARCHICAL SUB-SHEETS")
     sb.place_subsheets(25.40, 360.68, box_w=48.26, pitch=55.88)
 
-    # 3. 4-PORT USB 2.0 HUB (Top-Center)
     sb.block(205.74, 17.78, 391.16, 172.72, "3. 4-PORT USB 2.0 HUB (USB2514B-AEZC)", "CFG_SEL[1:0]=00, NON_REM[1:0]=00, 12.0k 1% RBIAS")
     sb.place_ic_auto("U2", 297.18, 96.52, stub_len=5.08)
 
-    # 4. USB2514B CLOCK, STRAPS, BIAS & DECOUPLING (Mid/Bottom-Center)
     sb.block(205.74, 180.34, 391.16, 347.98, "4. USB2514B CLOCK, STRAPS, OCS PULL-UPS & 3V3 DECOUPLING")
-    sb.place_crystal("Y1", "C8", "C9", 259.08, 198.12)
-    sb.place_divider("R6", "R7", "USB_HOST_5V_VBUS", "USB_HUB_VBUS_DETECT_NODE", 332.74, 205.74, tap_right=True)
-    sb.place_rc_reset("R8", "C10", "SYSTEM_3V3", "USB_HUB_RESET_ACTIVE_LOW_N", 220.98, 261.62, tap_right=True)
-    # 4x 100k Straps cleanly left of RBIAS/CRFILT/PLLFILT
-    sb.place_pull_stack(["R10", "R11", "R12", "R13"], "GND", 304.80, 241.30, dy=10.16, rail_on_right=True)
-    sb.place_pull_stack(["R9", "C11", "C12"], "GND", 368.30, 241.30, dy=11.43, rail_on_right=True)
-    # 4x 10k OCS_N pull-ups
-    sb.place_pull_stack(["R14", "R15", "R16", "R17"], "SYSTEM_3V3", 368.30, 294.64, dy=10.16, rail_on_right=True)
-    # 7x 3V3 decoupling caps cleanly in left/bottom zone of Block 4 (well clear of R14-R17!)
+    sb.place_crystal("Y1", "C8", "C9", 264.16, 198.12)
+    sb.place_divider("R6", "R7", "USB_HOST_5V_VBUS", "USB_HUB_VBUS_DETECT_NODE", 335.28, 205.74)
+    sb.place_divider("R8", "C10", "SYSTEM_3V3", "USB_HUB_RESET_ACTIVE_LOW_N", 220.98, 261.62)
+    sb.place_pull_stack(["R10", "R11", "R12", "R13"], "GND", 304.80, 241.30, dy=10.16)
+    sb.place_pull_stack(["R9", "C11", "C12"], "GND", 368.30, 241.30, dy=11.43)
+    sb.place_pull_stack(["R14", "R15", "R16", "R17"], "SYSTEM_3V3", 368.30, 294.64, dy=10.16)
     sb.place_cap_bank(["C13", "C14", "C15", "C16", "C17", "C18", "C19"], "SYSTEM_3V3", 215.90, 325.12, pitch=15.24)
 
-    # ERC POWER FLAGS (Bottom-Center, completely clear of title block)
     sb.block(205.74, 355.60, 391.16, 398.78, "ERC POWER FLAGS (SHEET 1 RAILS)")
     sb.place_power_flags(
         ["GND", "USB_HOST_5V_VBUS", "SYSTEM_3V3", "USB_PORT1_5V_VBUS", "POGO_DOCK_PORT4_5V_VBUS"],
-        220.98, 378.46, pitch_x=38.10, cols=5,
+        220.98, 378.46, pitch_x=38.10,
     )
 
-    # 5. HUB PORT 1 — REAR DOWNSTREAM USB-C (Top-Right)
     sb.block(398.78, 17.78, 579.12, 170.18, "5. HUB PORT 1 — REAR DOWNSTREAM USB-C", "TPS2553DBVR (500 mA) + USBLC6-2SC6 + 56k Rp")
     sb.place_ic_auto("U5", 472.44, 48.26, stub_len=5.08)
     sb.place_cap_bank(["C21", "C22", "C23"], "USB_PORT1_5V_VBUS", 538.48, 48.26, pitch=15.24)
     sb.place_cap_bank(["C20"], "USB_HOST_5V_VBUS", 414.02, 76.20)
-    sb.place_pull_stack(["R18", "R19"], "GND", 553.72, 73.66, dy=10.16, rail_on_right=True)
+    sb.place_pull_stack(["R18", "R19"], "GND", 553.72, 73.66, dy=10.16)
     sb.place_ic_auto("U11", 472.44, 96.52, stub_len=5.08)
     sb.place_ic_auto("J2", 472.44, 147.32, stub_len=5.08)
-    sb.place_pull_stack(["R20", "R21"], "USB_PORT1_5V_VBUS", 556.26, 144.78, dy=11.43, rail_on_right=True)
+    sb.place_pull_stack(["R20", "R21"], "USB_PORT1_5V_VBUS", 556.26, 144.78, dy=11.43)
 
-    # 6. HUB PORT 4 — 5-PIN MAGNETIC POGO DOCK (Mid-Right)
     sb.block(398.78, 175.26, 579.12, 322.58, "6. HUB PORT 4 — 5-PIN POGO DOCK (ADR-0012)", "TPS2553DBVR + USBLC6-2SC6 + Mill-Max 829 + resistive POGO_DOCK_ID")
     sb.place_ic_auto("U6", 472.44, 203.20, stub_len=5.08)
     sb.place_cap_bank(["C25", "C26", "C27"], "POGO_DOCK_PORT4_5V_VBUS", 538.48, 203.20, pitch=15.24)
     sb.place_cap_bank(["C24"], "USB_HOST_5V_VBUS", 414.02, 231.14)
-    sb.place_pull_stack(["R22", "R23"], "GND", 553.72, 228.60, dy=10.16, rail_on_right=True)
+    sb.place_pull_stack(["R22", "R23"], "GND", 553.72, 228.60, dy=10.16)
     sb.place_ic_auto("U12", 472.44, 248.92, stub_len=5.08)
     sb.place_ic_auto("J3", 474.98, 297.18, stub_len=5.08)
-    # POGO_DOCK_ID 10k pull-up + 10k/100nF RC filter
-    sb.place_pull_stack(["R24"], "SYSTEM_3V3", 556.26, 276.86, rail_on_right=True)
+    sb.place_pull_stack(["R24"], "SYSTEM_3V3", 556.26, 276.86)
     sb.place_series_stack(["R25"], 535.94, 297.18, stub_len=3.81, left_net_hint={"R25": "POGO_DOCK_ID_PIN5_RAW"})
-    sb.place_pull_stack(["C28"], "GND", 556.26, 309.88, rail_on_right=True)
+    sb.place_pull_stack(["C28"], "GND", 556.26, 309.88)
 
-    # 7. MECHANICAL MOUNTING HOLES & FIDUCIALS (Strictly above title block!)
     sb.block(398.78, 327.66, 579.12, 363.22, "7. MECHANICAL MOUNTING HOLES & OPTICAL FIDUCIALS")
     for idx, href in enumerate(["H1", "H2", "H3", "H4"]):
         sb.place_comp(href, round(414.02 + idx * 17.78, 4), 347.98, 0.0)
@@ -2210,52 +2103,50 @@ def build_terminal_sheet1(sb: SheetBuilder) -> None:
 
 def build_terminal_sheet2(sb: SheetBuilder) -> None:
     """Terminal V3 Sheet 2: ESP32-S3-WROOM-1-N16R8 MCU, CP2102N UART0 Bridge, Auto-Reset, Recovery Pads."""
-    # 1. ESP32-S3 MCU (Left Half)
     sb.block(17.78, 17.78, 261.62, 398.78, "1. ESP32-S3-WROOM-1-N16R8 MCU", "Octal PSRAM GPIO35-37 strictly NC | Native USB Port 2 + QSPI AMOLED + I2S Audio")
     sb.place_ic_auto("U1", 139.70, 149.86, stub_len=6.35)
-    # Local 3.3V decoupling, EN RC reset, GPIO0 boot pull-up below U1
     sb.place_cap_bank(["C29", "C30"], "SYSTEM_3V3", 45.72, 342.90, pitch=20.32)
-    sb.place_rc_reset("R26", "C31", "SYSTEM_3V3", "ESP32_CHIP_ENABLE_EN", 111.76, 342.90, tap_right=True)
-    sb.place_pull_stack(["R27"], "SYSTEM_3V3", 215.90, 342.90, rail_on_right=True)
+    sb.place_divider("R26", "C31", "SYSTEM_3V3", "ESP32_CHIP_ENABLE_EN", 111.76, 342.90)
+    sb.place_pull_stack(["R27"], "SYSTEM_3V3", 215.90, 342.90)
 
-    # 2. CP2102N USB-UART0 BRIDGE (Top-Right)
     sb.block(269.24, 17.78, 579.12, 236.22, "2. CP2102N-A02-GQFN24R USB-UART0 BRIDGE (HUB PORT 3)", "33k/49.9k VBUS divider (3.01 V) + 1k UART0 isolation + VREGIN=VDD=VIO=3V3")
     sb.place_ic_auto("U3", 386.08, 101.60, stub_len=6.35)
-    sb.place_divider("R30", "R31", "USB_HOST_5V_VBUS", "CP2102N_VBUS_SENSE_DIVIDER_NODE", 294.64, 187.96, tap_right=True)
+    sb.place_divider("R30", "R31", "USB_HOST_5V_VBUS", "CP2102N_VBUS_SENSE_DIVIDER_NODE", 294.64, 187.96)
     sb.place_cap_bank(["C32", "C33"], "SYSTEM_3V3", 424.18, 195.58, pitch=20.32)
-    sb.place_pull_stack(["R32"], "SYSTEM_3V3", 533.40, 165.10, rail_on_right=True)
+    sb.place_pull_stack(["R32"], "SYSTEM_3V3", 533.40, 165.10)
     sb.place_series_stack(
         ["R28", "R29"], 515.62, 198.12, dy=13.97, stub_len=5.08,
         left_net_hint={"R28": "ESP32_UART0_TX_MCU", "R29": "CP2102N_UART0_TRANSMIT_TXD"},
     )
 
-    # 3. DTR/RTS AUTO-RESET (Bottom-Center-Right, strictly clear of title block)
     sb.block(269.24, 243.84, 462.28, 398.78, "3. ESP32 DTR/RTS AUTO-RESET (2x MMBT3904)")
-    for idx, (qref, rref, base_in, emit_net, coll_net) in enumerate([
-        ("Q1", "R50", "CP2102N_AUTO_RESET_DTR_N", "CP2102N_AUTO_RESET_RTS_N", "ESP32_CHIP_ENABLE_EN"),
-        ("Q2", "R51", "CP2102N_AUTO_RESET_RTS_N", "CP2102N_AUTO_RESET_DTR_N", "ESP32_BOOT_MODE_GPIO0"),
+    for idx, (qref, rref, base_in, base_node, emit_net, coll_net) in enumerate([
+        ("Q1", "R50", "CP2102N_AUTO_RESET_DTR_N", "CP2102N_AUTO_RESET_Q1_BASE", "CP2102N_AUTO_RESET_RTS_N", "ESP32_CHIP_ENABLE_EN"),
+        ("Q2", "R51", "CP2102N_AUTO_RESET_RTS_N", "CP2102N_AUTO_RESET_Q2_BASE", "CP2102N_AUTO_RESET_DTR_N", "ESP32_BOOT_MODE_GPIO0"),
     ]):
-        qy = round(287.02 + idx * 66.04, 4)
-        qx = 381.00
+        qy = round(292.10 + idx * 66.04, 4)
+        qx = 396.24
         pw = sb.place_comp(qref, qx, qy, 0.0, ref_pos=(qx + 5.08, qy - 1.27, "left"), val_pos=(qx + 5.08, qy + 1.27, "left"))
-        # Base resistor directly left of Q base
-        rx = round(pw["1"][0] - 7.62, 4)
+        rx = round(pw["1"][0] - 12.70, 4)
         r_comp = sb.snap.comps[rref]
         ang_r = 0.0 if r_comp.pin_nets["1"] == base_in else 180.0
         sb.place_comp(rref, rx, qy, ang_r)
         sb.wire(rx + 5.08, qy, pw["1"][0], pw["1"][1])
+        # Explicit global_label tap on R->Q base wire preserves exact PCB net name (0 net_conflict parity)
+        tap_x = round((rx + 5.08 + pw["1"][0]) / 2.0, 4)
+        sb.junction(tap_x, qy)
+        sb.wire(tap_x, qy, tap_x, round(qy - 12.70, 4))
+        sb.wire(tap_x, round(qy - 12.70, 4), round(tap_x - 3.81, 4), round(qy - 12.70, 4))
+        sb.global_label(base_node, round(tap_x - 3.81, 4), round(qy - 12.70, 4), angle=180.0, size=0.889)
         sb.wire(rx - 5.08, qy, rx - 10.16, qy)
         sb.global_label(base_in, rx - 10.16, qy, angle=180.0)
-        # Collector UP & right
         sb.wire(pw["3"][0], pw["3"][1], pw["3"][0], qy - 12.70)
         sb.wire(pw["3"][0], qy - 12.70, pw["3"][0] + 7.62, qy - 12.70)
         sb.global_label(coll_net, pw["3"][0] + 7.62, qy - 12.70, angle=0.0)
-        # Emitter DOWN & right
         sb.wire(pw["2"][0], pw["2"][1], pw["2"][0], qy + 12.70)
         sb.wire(pw["2"][0], qy + 12.70, pw["2"][0] + 7.62, qy + 12.70)
         sb.global_label(emit_net, pw["2"][0] + 7.62, qy + 12.70, angle=0.0)
 
-    # 4. BENCH RECOVERY PADS (DNP) (Above title block on far right)
     sb.block(469.90, 243.84, 579.12, 355.60, "4. BENCH RECOVERY PADS (DNP)")
     for idx, (tref, label_val) in enumerate([("TP1", "GND"), ("TP2", "EN"), ("TP3", "GPIO0")]):
         ty = round(276.86 + idx * 25.40, 4)
@@ -2273,34 +2164,29 @@ def build_terminal_sheet2(sb: SheetBuilder) -> None:
 
 def build_terminal_sheet3(sb: SheetBuilder) -> None:
     """Terminal V3 Sheet 3: LM27762 Bipolar ±3.6V PMIC, TPS7A2033 3.3V LDO, QSPI Damping, Hirose FH35C."""
-    # 1. BIPOLAR +/-3.6V AMOLED PMIC (Top-Left)
     sb.block(17.78, 17.78, 261.62, 236.22, "1. BIPOLAR +/-3.6V AMOLED PMIC (LM27762DSSR)", "200k/100k dividers -> +3.60 V ELVDD / -3.60 V ELVSS | 1 uF flying cap C36")
     sb.place_ic_auto("U7", 116.84, 71.12, stub_len=5.08)
     sb.place_cap_bank(["C34", "C35"], "USB_HOST_5V_VBUS", 33.02, 134.62, pitch=19.05)
-    sb.place_pull_stack(["R40"], "GND", 111.76, 134.62, rail_on_right=True)
+    sb.place_pull_stack(["R40"], "GND", 111.76, 134.62)
     sb.place_series_stack(["C36"], 111.76, 152.40, stub_len=5.08, left_net_hint={"C36": "DISPLAY_PMIC_FLYING_CAPACITOR_POSITIVE"})
-    sb.place_pull_stack(["C37"], "GND", 111.76, 170.18, rail_on_right=True)
+    sb.place_pull_stack(["C37"], "GND", 111.76, 170.18)
     sb.place_cap_bank(["C38"], "DISPLAY_POSITIVE_3V6_ELVDD", 185.42, 134.62)
     sb.place_cap_bank(["C40"], "DISPLAY_NEGATIVE_3V6_ELVSS", 228.60, 134.62)
-    # Feedback dividers (FB+ and FB-)
-    sb.place_divider("R41", "R42", "DISPLAY_POSITIVE_3V6_ELVDD", "DISPLAY_PMIC_POSITIVE_FEEDBACK", 60.96, 203.20, tap_right=True)
-    sb.place_divider("R43", "R44", "DISPLAY_NEGATIVE_3V6_ELVSS", "DISPLAY_PMIC_NEGATIVE_FEEDBACK", 185.42, 203.20, tap_right=True)
+    sb.place_divider("R41", "R42", "DISPLAY_POSITIVE_3V6_ELVDD", "DISPLAY_PMIC_POSITIVE_FEEDBACK", 60.96, 203.20)
+    sb.place_divider("R43", "R44", "DISPLAY_NEGATIVE_3V6_ELVSS", "DISPLAY_PMIC_NEGATIVE_FEEDBACK", 185.42, 203.20)
 
-    # 2. LOW-NOISE 3.3V DISPLAY LDO (Bottom-Left)
     sb.block(17.78, 243.84, 261.62, 342.90, "2. LOW-NOISE 3.3V DISPLAY LDO (TPS7A2033PDBVR)")
     sb.place_cap_bank(["C42"], "USB_HOST_5V_VBUS", 38.10, 294.64)
     sb.place_ic_auto("U8", 119.38, 287.02, stub_len=5.08)
-    sb.place_pull_stack(["R45"], "GND", 121.92, 325.12, rail_on_right=True)
+    sb.place_pull_stack(["R45"], "GND", 121.92, 325.12)
     sb.place_cap_bank(["C43"], "DISPLAY_LOGIC_3V3", 215.90, 294.64)
 
-    # 3. ERC POWER FLAGS (Bottom-Left)
     sb.block(17.78, 350.52, 261.62, 398.78, "3. ERC POWER FLAGS (DISPLAY RAILS)")
     sb.place_power_flags(
         ["DISPLAY_LOGIC_3V3", "DISPLAY_POSITIVE_3V6_ELVDD", "DISPLAY_NEGATIVE_3V6_ELVSS"],
-        63.50, 375.92, pitch_x=76.20, cols=3,
+        63.50, 375.92, pitch_x=76.20,
     )
 
-    # 4. QSPI DAMPING, MODE STRAPS & LOCAL FPC DECOUPLING (Center)
     sb.block(269.24, 17.78, 419.10, 398.78, "4. QSPI 33R DAMPING & FPC STRAPS", "33R series damping on CLK/CS/D0-D3/RESX + IM1=HIGH QSPI lock")
     sb.place_series_stack(
         ["R33", "R34", "R35", "R36", "R37", "R38", "R39"],
@@ -2315,93 +2201,79 @@ def build_terminal_sheet3(sb: SheetBuilder) -> None:
             "R39": "DISPLAY_RESET_ACTIVE_LOW_N",
         },
     )
-    sb.place_pull_stack(["R46", "R47"], "DISPLAY_LOGIC_3V3", 365.76, 187.96, dy=13.97, rail_on_right=True)
+    sb.place_pull_stack(["R46", "R47"], "DISPLAY_LOGIC_3V3", 365.76, 187.96, dy=13.97)
     sb.place_cap_bank(["C44"], "DISPLAY_LOGIC_3V3", 297.18, 274.32)
     sb.place_cap_bank(["C39"], "DISPLAY_POSITIVE_3V6_ELVDD", 358.14, 274.32)
     sb.place_cap_bank(["C41"], "DISPLAY_NEGATIVE_3V6_ELVSS", 358.14, 342.90)
 
-    # 5. 45-PIN HIROSE FH35C AMOLED FPC CONNECTOR (Right, strictly above title block!)
     sb.block(426.72, 17.78, 579.12, 355.60, "5. AMOLED FPC ZIF (HIROSE FH35C-45S)", "RM690B0 600x450 QSPI | GATE 1 #22 Pin-1 dry-fit verification")
     sb.place_ic_auto("J4", 502.92, 185.42, stub_len=5.08)
 
 
 def build_terminal_sheet4(sb: SheetBuilder) -> None:
     """Terminal V3 Sheet 4: 3rd TPS2553 Audio Soft-Start, MAX98357A Class-D Amp, JST GH, 6x SK6812MINI-E."""
-    # 1. AUDIO 5V SOFT-START SWITCH (Top-Left)
     sb.block(17.78, 17.78, 256.54, 177.80, "1. AUDIO 5V SOFT-START (3rd TPS2553DBVR)", "ADR-0011: Isolates 2x 22 uF MLCCs behind soft-start (<=10 uF VBUS)")
     sb.place_cap_bank(["C45"], "USB_HOST_5V_VBUS", 38.10, 68.58)
     sb.place_ic_auto("U14", 116.84, 68.58, stub_len=5.08)
-    sb.place_pull_stack(["R48", "R49"], "GND", 142.24, 129.54, dy=12.70, rail_on_right=True)
+    sb.place_pull_stack(["R48", "R49"], "GND", 142.24, 129.54, dy=12.70)
     sb.place_cap_bank(["C46", "C47", "C48"], "AUDIO_AMPLIFIER_5V", 195.58, 68.58, pitch=19.05)
 
-    # 2. MAX98357A CLASS-D I2S AMPLIFIER & SPEAKER HEADER (Top-Right)
     sb.block(264.16, 17.78, 579.12, 177.80, "2. MAX98357A CLASS-D AMP & SPEAKER HEADER", "0R R53 -> +6 dB (1.61 W, 0% clip) | Same Sky CES-693118-34L200 via JST GH")
     sb.place_ic_auto("U13", 368.30, 81.28, stub_len=6.35)
     sb.place_series_stack(["R56"], 358.14, 149.86, stub_len=5.08, left_net_hint={"R56": "AUDIO_AMPLIFIER_SD_MODE"})
-    sb.place_pull_stack(["R52"], "GND", 464.82, 149.86, rail_on_right=True)
-    sb.place_pull_stack(["R53"], "AUDIO_AMPLIFIER_5V", 538.48, 149.86, rail_on_right=True)
+    sb.place_pull_stack(["R52"], "GND", 464.82, 149.86)
+    sb.place_pull_stack(["R53"], "AUDIO_AMPLIFIER_5V", 538.48, 149.86)
     sb.place_ic_auto("J5", 502.92, 76.20, stub_len=5.08)
 
-    # 3. 5V LEVEL SHIFTER & 6x SK6812MINI-E AMBIENT RGB CHAIN (Bottom)
     sb.block(17.78, 185.42, 579.12, 355.60, "3. 5V LEVEL SHIFTER (SN74LV1T34) & 6x SK6812MINI-E AMBIENT RGB", "Capped <=150-200 mA | Diffuser Rim Z=4.5-6.7 mm")
     sb.place_ic_auto("U9", 83.82, 236.22, stub_len=5.08)
     sb.place_cap_bank(["C49"], "USB_HOST_5V_VBUS", 38.10, 297.18)
-    sb.place_pull_stack(["R54"], "GND", 116.84, 297.18, rail_on_right=True)
+    sb.place_pull_stack(["R54"], "GND", 116.84, 297.18)
     sb.place_series_stack(["R55"], 116.84, 327.66, stub_len=5.08, left_net_hint={"R55": "AMBIENT_RGB_LEVEL_SHIFTER_OUT"})
 
-    # 2 clean rows of 3 SK6812MINI-E LEDs + local 100nF caps
     sb.place_rgb_row([("D1", "C50"), ("D2", "C51"), ("D3", "C52")], "USB_HOST_5V_VBUS", 236.22, 223.52, pitch=106.68)
     sb.place_rgb_row([("D4", "C53"), ("D5", "C54"), ("D6", "C55")], "USB_HOST_5V_VBUS", 236.22, 304.80, pitch=106.68)
 
-    # 4. ERC POWER FLAGS (Bottom-Left, clear of title block)
     sb.block(17.78, 363.22, 256.54, 401.32, "4. ERC POWER FLAGS (AUDIO RAIL)")
     sb.place_power_flags(["AUDIO_AMPLIFIER_5V"], 83.82, 383.54)
 
 
 def build_pad_sheet1(sb: SheetBuilder) -> None:
     """OwO Pad Sheet 1: Rear USB-C, 5-Pin Pogo Target, TPS2116 Power Mux, TPS7A2033 LDO, TS3USB221A."""
-    # 1. REAR USB-C INPUT & ESD (Top-Left)
     sb.block(17.78, 17.78, 203.20, 165.10, "1. REAR USB-C INPUT & ESD", "GCT USB4105-GF-A + independent 5.1k Rd CC1/CC2 + USBLC6-2SC6 (U5)")
     sb.place_ic_auto("J1", 73.66, 55.88, stub_len=5.08)
-    sb.place_pull_stack(["R1", "R2"], "GND", 175.26, 45.72, dy=11.43, rail_on_right=True)
+    sb.place_pull_stack(["R1", "R2"], "GND", 175.26, 45.72, dy=11.43)
     sb.place_ic_auto("U5", 86.36, 129.54, stub_len=5.08)
 
-    # 2. 5-PIN POGO TARGET & DOCK ID (Mid-Left)
     sb.block(17.78, 172.72, 203.20, 327.66, "2. 5-PIN POGO TARGET (ADR-0012)", "Mill-Max 399-10-105-10-008000 + 10k POGO_DOCK_ID + USBLC6-2SC6 (U6)")
     sb.place_ic_auto("J2", 86.36, 213.36, stub_len=5.08)
-    sb.place_pull_stack(["R13"], "GND", 167.64, 213.36, rail_on_right=True)
+    sb.place_pull_stack(["R13"], "GND", 167.64, 213.36)
     sb.place_ic_auto("U6", 86.36, 287.02, stub_len=5.08)
 
-    # HIERARCHICAL SUB-SHEET (Bottom-Left)
     sb.block(17.78, 335.28, 203.20, 398.78, "HIERARCHICAL SUB-SHEETS")
     sb.place_subsheets(30.48, 358.14, box_w=76.20, pitch=81.28)
 
-    # 3. PRIORITY POWER MUX (Top-Center)
     sb.block(210.82, 17.78, 419.10, 236.22, "3. PRIORITY POWER MUX (TPS2116DRLR)", "USB-C priority over Pogo | 330k/100k PR1 (4.30 V, ZERO cap on PR1!)")
     sb.place_ic_auto("U3", 294.64, 71.12, stub_len=5.08)
-    sb.place_divider("R3", "R4", "PAD_USBC_5V_VBUS", "POWER_MUX_PRIORITY_THRESHOLD_PR1", 236.22, 149.86, tap_right=True)
+    sb.place_divider("R3", "R4", "PAD_USBC_5V_VBUS", "POWER_MUX_PRIORITY_THRESHOLD_PR1", 236.22, 149.86)
     sb.note(220.98, 180.34, "NOTE: PR1 divider is purely resistive (ZERO cap!)")
-    sb.place_pull_stack(["R5"], "SYSTEM_3V3", 365.76, 129.54, rail_on_right=True)
+    sb.place_pull_stack(["R5"], "SYSTEM_3V3", 365.76, 129.54)
     sb.place_series_stack(["R6"], 355.60, 152.40, stub_len=5.08, left_net_hint={"R6": "USB_SOURCE_DETECT_STATUS"})
-    # Decoupling banks for PAD_USBC_5V_VBUS, PAD_POGO_5V_VBUS, SYSTEM_5V
     sb.place_cap_bank(["C1", "C2"], "PAD_USBC_5V_VBUS", 228.60, 210.82, pitch=19.05)
     sb.place_cap_bank(["C3", "C4"], "PAD_POGO_5V_VBUS", 297.18, 210.82, pitch=19.05)
     sb.place_cap_bank(["C5", "C6"], "SYSTEM_5V", 365.76, 210.82, pitch=19.05)
 
-    # 4. LOW-NOISE 3.3V LDO (Mid-Center)
     sb.block(210.82, 243.84, 419.10, 342.90, "4. LOW-NOISE 3.3V LDO (TPS7A2033PDBVR)")
     sb.place_cap_bank(["C11"], "SYSTEM_5V", 231.14, 294.64)
     sb.place_ic_auto("U7", 299.72, 294.64, stub_len=5.08)
     sb.place_cap_bank(["C7", "C8"], "SYSTEM_3V3", 368.30, 294.64, pitch=19.05)
 
-    # 5. ERC POWER FLAGS (Bottom-Center, completely clear of title block)
     sb.block(210.82, 350.52, 419.10, 398.78, "5. ERC POWER FLAGS (SHEET 1 RAILS)")
     sb.place_power_flags(
         ["GND", "PAD_USBC_5V_VBUS", "PAD_POGO_5V_VBUS", "SYSTEM_5V", "SYSTEM_3V3"],
-        228.60, 375.92, pitch_x=40.64, cols=5,
+        228.60, 375.92, pitch_x=40.64,
     )
 
-    # 6. USB 2.0 DATA MUX (Right, strictly above title block!)
     sb.block(426.72, 17.78, 579.12, 342.90, "6. USB 2.0 DATA MUX (TS3USB221ARSER)", "Auto-switched by TPS2116 ST | OE# tied LOW")
     sb.place_ic_auto("U4", 502.92, 114.30, stub_len=5.08)
     sb.place_cap_bank(["C37", "C10"], "SYSTEM_3V3", 482.60, 228.60, pitch=22.86)
@@ -2409,37 +2281,33 @@ def build_pad_sheet1(sb: SheetBuilder) -> None:
 
 def build_pad_sheet2(sb: SheetBuilder) -> None:
     """OwO Pad Sheet 2: RP2040 MCU, QSPI Flash, 12 MHz Crystal, 3x MX Keys, 7x RGB, Recovery Pads, Mechanical."""
-    # 1. RP2040 MCU (Top-Left)
-    sb.block(17.78, 17.78, 213.36, 254.00, "1. RASPBERRY PI RP2040 MCU", "QFN-56 | Direct keys GP2/GP3/GP4 | WS2812 GP16 | Source detect GP29")
+    sb.block(17.78, 17.78, 215.90, 254.00, "1. RASPBERRY PI RP2040 MCU", "QFN-56 | Direct keys GP2/GP3/GP4 | WS2812 GP16 | Source detect GP29")
     sb.place_ic_auto("U1", 114.30, 129.54, stub_len=5.08)
 
-    # 2. RP2040 DECOUPLING, USB TERM & RUN RESET (Bottom-Left)
-    sb.block(17.78, 261.62, 213.36, 398.78, "2. RP2040 DECOUPLING, 27.4R USB & RUN RESET")
+    sb.block(17.78, 261.62, 215.90, 398.78, "2. RP2040 DECOUPLING, 27.4R USB & RUN RESET")
     sb.place_cap_bank(["C26", "C21", "C12", "C13", "C14"], "SYSTEM_3V3", 30.48, 294.64, pitch=17.78)
     sb.place_cap_bank(["C15", "C16", "C17", "C20", "C39"], "SYSTEM_3V3", 121.92, 294.64, pitch=17.78)
-    sb.place_cap_bank(["C22", "C18", "C19"], "RP2040_CORE_1V1_DVDD", 33.02, 355.60, pitch=19.05)
-    sb.place_rc_reset("R12", "C25", "SYSTEM_3V3", "RP2040_RESET_ACTIVE_LOW_RUN", 104.14, 355.60, tap_right=True)
+    sb.place_cap_bank(["C22", "C18", "C19"], "RP2040_CORE_1V1_DVDD", 30.48, 355.60, pitch=17.78)
+    # Well-separated horizontally from R7/R8 left labels (zero label collision!)
+    sb.place_divider("R12", "C25", "SYSTEM_3V3", "RP2040_RESET_ACTIVE_LOW_RUN", 93.98, 355.60)
     sb.place_series_stack(
-        ["R7", "R8"], 172.72, 342.90, dy=15.24, stub_len=3.81,
+        ["R7", "R8"], 177.80, 337.82, dy=15.24, stub_len=3.81,
         left_net_hint={"R7": "USB_MUX_COMMON_DATA_POSITIVE", "R8": "USB_MUX_COMMON_DATA_NEGATIVE"},
     )
 
-    # 3. QSPI FLASH & BOOTSEL (Top-Center)
-    sb.block(220.98, 17.78, 396.24, 134.62, "3. QSPI FLASH (GD25Q16ESIGR) & BOOTSEL")
-    sb.place_ic_auto("U2", 297.18, 53.34, stub_len=5.08)
-    sb.place_cap_bank(["C36", "C27"], "SYSTEM_3V3", 236.22, 106.68, pitch=19.05)
-    sb.place_pull_stack(["R10"], "SYSTEM_3V3", 360.68, 96.52, rail_on_right=True)
-    sb.place_series_stack(["R11"], 335.28, 119.38, stub_len=3.81, left_net_hint={"R11": "FLASH_QSPI_CHIP_SELECT_N"})
+    sb.block(220.98, 17.78, 383.54, 134.62, "3. QSPI FLASH (GD25Q16ESIGR) & BOOTSEL")
+    sb.place_ic_auto("U2", 294.64, 53.34, stub_len=5.08)
+    sb.place_cap_bank(["C36", "C27"], "SYSTEM_3V3", 233.68, 106.68, pitch=19.05)
+    sb.place_pull_stack(["R10"], "SYSTEM_3V3", 358.14, 96.52)
+    sb.place_series_stack(["R11"], 332.74, 119.38, stub_len=3.81, left_net_hint={"R11": "FLASH_QSPI_CHIP_SELECT_N"})
 
-    # 4. 12 MHz CRYSTAL OSCILLATOR (Mid-Center)
-    sb.block(220.98, 142.24, 396.24, 223.52, "4. 12 MHz CRYSTAL (ABM8-272-T3)", "CL=10 pF | 2x 15 pF C0G + 1.0k XOUT damping")
-    sb.place_crystal("Y1", "C23", "C24", 292.10, 165.10, r_series_out="R9")
+    sb.block(220.98, 142.24, 383.54, 223.52, "4. 12 MHz CRYSTAL (ABM8-272-T3)", "CL=10 pF | 2x 15 pF C0G + 1.0k XOUT damping")
+    sb.place_crystal("Y1", "C23", "C24", 287.02, 165.10, r_series_out="R9")
 
-    # 5. 3x HOT-SWAP MX KEYS (Lower-Center)
-    sb.block(220.98, 231.14, 396.24, 325.12, "5. 3x HOT-SWAP MX KEYS (KAILH CPG151101S11)")
+    sb.block(220.98, 231.14, 383.54, 325.12, "5. 3x HOT-SWAP MX KEYS (KAILH CPG151101S11)")
     for idx, (sref, lbl) in enumerate([("SW1", "Key 1 Left (GP2)"), ("SW2", "Key 2 Mid (GP3)"), ("SW3", "Key 3 Right (GP4)")]):
         sy = round(256.54 + idx * 25.40, 4)
-        sx = 312.42
+        sx = 309.88
         pw = sb.place_comp(sref, sx, sy, 0.0, value_override=lbl)
         knet = sb.snap.comps[sref].pin_nets["1"]
         sb.wire(pw["1"][0], pw["1"][1], pw["1"][0] - 5.08, pw["1"][1])
@@ -2448,35 +2316,37 @@ def build_pad_sheet2(sb: SheetBuilder) -> None:
         sb.wire(pw["2"][0] + 7.62, pw["2"][1], pw["2"][0] + 7.62, sy + 5.08)
         sb.power_symbol("GND", pw["2"][0] + 7.62, sy + 5.08)
 
-    # 6. BENCH RECOVERY PADS & ERC POWER FLAG (Bottom-Center)
-    sb.block(220.98, 332.74, 396.24, 398.78, "6. BENCH RECOVERY PADS (DNP) & 1V1 FLAG")
+    sb.block(220.98, 332.74, 383.54, 398.78, "6. BENCH RECOVERY PADS (DNP) & 1V1 FLAG")
     for idx, (tref, lbl) in enumerate([("TP1", "GND"), ("TP2", "BOOTSEL"), ("TP3", "RUN"), ("TP4", "SWCLK"), ("TP5", "SWDIO")]):
         ty = round(345.44 + idx * 11.43, 4)
-        tx = 294.64
+        tx = 292.10
         pw = sb.place_comp(tref, tx, ty, 0.0, value_override=lbl, ref_pos=(tx + 2.54, ty - 0.8, "left"), val_pos=(tx + 12.70, ty - 0.8, "left"), ref_size=1.016, val_size=1.016)
         net = sb.snap.comps[tref].pin_nets["1"]
-        sb.wire(pw["1"][0], pw["1"][1], pw["1"][0] - 5.08, pw["1"][1])
-        sb.global_label(net, pw["1"][0] - 5.08, pw["1"][1], angle=180.0)
-    sb.place_power_flags(["RP2040_CORE_1V1_DVDD"], 358.14, 368.30)
+        if net == "GND":
+            sb.wire(pw["1"][0], pw["1"][1], pw["1"][0] - 5.08, pw["1"][1])
+            sb.wire(pw["1"][0] - 5.08, pw["1"][1], pw["1"][0] - 5.08, ty + 2.54)
+            sb.power_symbol("GND", pw["1"][0] - 5.08, ty + 2.54)
+        else:
+            sb.wire(pw["1"][0], pw["1"][1], pw["1"][0] - 5.08, pw["1"][1])
+            sb.global_label(net, pw["1"][0] - 5.08, pw["1"][1], angle=180.0)
+    sb.place_power_flags(["RP2040_CORE_1V1_DVDD"], 353.06, 368.30)
 
-    # 7. 5V LEVEL SHIFTER & 7x DUAL-SIDE SK6812MINI-E RGB (Right, strictly above title block!)
-    sb.block(401.32, 17.78, 579.12, 312.42, "7. 5V SHIFTER & 7x DUAL-SIDE SK6812MINI-E RGB", "3x top per-key + 4x bottom underglow | Capped <=148.2 mA")
-    sb.place_ic_auto("U8", 454.66, 45.72, stub_len=3.81)
+    # Widened Block 7 (x=388.62..581.66) so left/right/interior RGB chain labels stay 100% inside with zero wire crossings
+    sb.block(388.62, 17.78, 581.66, 312.42, "7. 5V SHIFTER & 7x DUAL-SIDE SK6812MINI-E RGB", "3x top per-key + 4x bottom underglow | Capped <=148.2 mA")
+    sb.place_ic_auto("U8", 447.04, 45.72, stub_len=3.81)
     sb.place_cap_bank(["C38", "C28"], "SYSTEM_5V", 533.40, 45.72, pitch=19.05)
-    sb.place_pull_stack(["R14"], "GND", 459.74, 76.20, rail_on_right=True)
-    sb.place_series_stack(["R15"], 520.70, 76.20, stub_len=3.81, left_net_hint={"R15": "AMBIENT_RGB_SHIFTER_OUTPUT_5V"})
-    # 4 crisp rows (2+2+2+1) with generous 76.2 mm pitch so chain labels & caps have zero crowding
-    sb.place_rgb_row([("D1", "C29"), ("D2", "C30")], "SYSTEM_5V", 441.96, 111.76, pitch=76.20)
-    sb.place_rgb_row([("D3", "C31"), ("D4", "C32")], "SYSTEM_5V", 441.96, 165.10, pitch=76.20)
-    sb.place_rgb_row([("D5", "C33"), ("D6", "C34")], "SYSTEM_5V", 441.96, 218.44, pitch=76.20)
-    sb.place_rgb_row([("D7", "C35")], "SYSTEM_5V", 441.96, 271.78, pitch=76.20)
+    sb.place_pull_stack(["R14"], "GND", 452.12, 76.20)
+    sb.place_series_stack(["R15"], 518.16, 76.20, stub_len=3.81, left_net_hint={"R15": "AMBIENT_RGB_SHIFTER_OUTPUT_5V"})
+    sb.place_rgb_row([("D1", "C29"), ("D2", "C30")], "SYSTEM_5V", 441.96, 111.76, pitch=81.28)
+    sb.place_rgb_row([("D3", "C31"), ("D4", "C32")], "SYSTEM_5V", 441.96, 165.10, pitch=81.28)
+    sb.place_rgb_row([("D5", "C33"), ("D6", "C34")], "SYSTEM_5V", 441.96, 218.44, pitch=81.28)
+    sb.place_rgb_row([("D7", "C35")], "SYSTEM_5V", 441.96, 271.78, pitch=81.28)
 
-    # 8. MECHANICAL MOUNTING HOLES & FIDUCIALS (Strictly above title block!)
-    sb.block(401.32, 320.04, 579.12, 358.14, "8. MECHANICAL HOLES & OPTICAL FIDUCIALS")
+    sb.block(388.62, 320.04, 581.66, 358.14, "8. MECHANICAL HOLES & OPTICAL FIDUCIALS")
     for idx, href in enumerate(["H1", "H2", "H3", "H4"]):
-        sb.place_comp(href, round(416.56 + idx * 17.78, 4), 340.36, 0.0)
+        sb.place_comp(href, round(406.40 + idx * 17.78, 4), 340.36, 0.0)
     for idx, fref in enumerate(["FID1", "FID2", "FID3", "FID4", "FID5"]):
-        sb.place_comp(fref, round(497.84 + idx * 16.51, 4), 340.36, 0.0)
+        sb.place_comp(fref, round(492.76 + idx * 16.51, 4), 340.36, 0.0)
 
 
 def sha256_file(path: pathlib.Path) -> str:
@@ -2514,7 +2384,6 @@ def update_signoff_hashes() -> None:
 
 def main() -> None:
     kicad_cli = find_kicad_cli()
-
     term_files = [
         "OwO-Terminal-S1-Audio-V3.kicad_sch",
         "OwO-Terminal-S1-Audio-V3-Sheet2-MCU.kicad_sch",
@@ -2526,41 +2395,34 @@ def main() -> None:
         "OwO-Pad-2x1-Sheet2-MCU-Keys-RGB.kicad_sch",
     ]
 
-    # 1. Snapshot authoritative netlists BEFORE touching any files
     term_snap = snapshot_board(kicad_cli, TERMINAL_DIR, term_files)
     pad_snap = snapshot_board(kicad_cli, PAD_DIR, pad_files)
 
-    # 2. Rebuild OwO-Custom-Parts.kicad_sym
     sym_blocks, sym_geoms, rail_to_supply_ds = rebuild_symbol_library()
     print(f"Rebuilt {SYM_PATH.name} ({len(sym_blocks)} symbols)")
 
-    # 3. Redraw all 4 Terminal V3 sheets
-    term_builders = [
+    for fname, page_num, fn in (
         (term_files[0], 1, build_terminal_sheet1),
         (term_files[1], 2, build_terminal_sheet2),
         (term_files[2], 3, build_terminal_sheet3),
         (term_files[3], 4, build_terminal_sheet4),
-    ]
-    for fname, page_num, fn in term_builders:
+    ):
         sb = SheetBuilder(term_snap, fname, page_num, sym_blocks, sym_geoms, rail_to_supply_ds)
         fn(sb)
         out_path = TERMINAL_DIR / fname
         out_path.write_text(sb.emit(), encoding="utf-8")
         print(f"Wrote {out_path.name} ({len(sb.placed_refs)} components)")
 
-    # 4. Redraw both OwO Pad sheets
-    pad_builders = [
+    for fname, page_num, fn in (
         (pad_files[0], 1, build_pad_sheet1),
         (pad_files[1], 2, build_pad_sheet2),
-    ]
-    for fname, page_num, fn in pad_builders:
+    ):
         sb = SheetBuilder(pad_snap, fname, page_num, sym_blocks, sym_geoms, rail_to_supply_ds)
         fn(sb)
         out_path = PAD_DIR / fname
         out_path.write_text(sb.emit(), encoding="utf-8")
         print(f"Wrote {out_path.name} ({len(sb.placed_refs)} components)")
 
-    # 5. Refresh kicad-signoff.json SHA-256 digests
     update_signoff_hashes()
     print("Updated kicad-signoff.json SHA-256 digests.")
 

@@ -83,10 +83,10 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "BENCH_RECOVERY_TEST_PAD_DNP_0_1"
+			(symbol "BENCH_RECOVERY_TEST_PAD_DNP_0_1"
 				(circle (center 0 0) (radius 1.016) (stroke (width 0.254) (type default)) (fill (type background)))
 			)
-		(symbol "BENCH_RECOVERY_TEST_PAD_DNP_1_1"
+			(symbol "BENCH_RECOVERY_TEST_PAD_DNP_1_1"
 				(pin passive line
 					(at -2.54 0 0)
 					(length 1.524)
@@ -169,11 +169,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "CAPACITOR_0603_100NF_0_1"
+			(symbol "CAPACITOR_0603_100NF_0_1"
 				(polyline (pts (xy -0.635 2.032) (xy -0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 			)
-		(symbol "CAPACITOR_0603_100NF_1_1"
+			(symbol "CAPACITOR_0603_100NF_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 4.445)
@@ -262,11 +262,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "CAPACITOR_0603_10UF_0_1"
+			(symbol "CAPACITOR_0603_10UF_0_1"
 				(polyline (pts (xy -0.635 2.032) (xy -0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 			)
-		(symbol "CAPACITOR_0603_10UF_1_1"
+			(symbol "CAPACITOR_0603_10UF_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 4.445)
@@ -355,11 +355,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "CAPACITOR_0603_1UF_0_1"
+			(symbol "CAPACITOR_0603_1UF_0_1"
 				(polyline (pts (xy -0.635 2.032) (xy -0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 			)
-		(symbol "CAPACITOR_0603_1UF_1_1"
+			(symbol "CAPACITOR_0603_1UF_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 4.445)
@@ -448,11 +448,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "CAPACITOR_0603_4UF7_0_1"
+			(symbol "CAPACITOR_0603_4UF7_0_1"
 				(polyline (pts (xy -0.635 2.032) (xy -0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 			)
-		(symbol "CAPACITOR_0603_4UF7_1_1"
+			(symbol "CAPACITOR_0603_4UF7_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 4.445)
@@ -550,13 +550,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "ESP32_S3_WROOM_1_N16R8_MCU_0_1"
+			(symbol "ESP32_S3_WROOM_1_N16R8_MCU_0_1"
 				(rectangle (start -17.78 48.26) (end 17.78 -48.26)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "ESP32_S3_WROOM_1_N16R8_MCU_1_1"
+			(symbol "ESP32_S3_WROOM_1_N16R8_MCU_1_1"
 				(pin power_in line
 					(at -25.4 44.45 0)
 					(length 7.62)
@@ -926,14 +926,14 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "ONSEMI_MMBT3904_NPN_TRANSISTOR_0_1"
+			(symbol "ONSEMI_MMBT3904_NPN_TRANSISTOR_0_1"
 				(circle (center 0.635 0) (radius 3.175) (stroke (width 0.254) (type default)) (fill (type background)))
 				(polyline (pts (xy -1.27 1.778) (xy -1.27 -1.778)) (stroke (width 0.508) (type default)) (fill (type none)))
 				(polyline (pts (xy -1.27 0.762) (xy 2.54 2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(polyline (pts (xy -1.27 -0.762) (xy 2.54 -2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.889 -1.143) (xy 2.032 -2.286) (xy 0.381 -2.159) (xy 0.889 -1.143)) (stroke (width 0.1524) (type default)) (fill (type outline)))
 			)
-		(symbol "ONSEMI_MMBT3904_NPN_TRANSISTOR_1_1"
+			(symbol "ONSEMI_MMBT3904_NPN_TRANSISTOR_1_1"
 				(pin input line
 					(at -5.08 0 0)
 					(length 3.81)
@@ -1028,13 +1028,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_10K_0_1"
+			(symbol "RESISTOR_0603_10K_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_10K_1_1"
+			(symbol "RESISTOR_0603_10K_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1123,13 +1123,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_1K0_0_1"
+			(symbol "RESISTOR_0603_1K0_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_1K0_1_1"
+			(symbol "RESISTOR_0603_1K0_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1218,13 +1218,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_33K_0_1"
+			(symbol "RESISTOR_0603_33K_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_33K_1_1"
+			(symbol "RESISTOR_0603_33K_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1313,13 +1313,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_49K9_0_1"
+			(symbol "RESISTOR_0603_49K9_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_49K9_1_1"
+			(symbol "RESISTOR_0603_49K9_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1417,13 +1417,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SILICON_LABS_CP2102N_QFN24_USB_UART_BRIDGE_0_1"
+			(symbol "SILICON_LABS_CP2102N_QFN24_USB_UART_BRIDGE_0_1"
 				(rectangle (start -15.24 30.48) (end 15.24 -30.48)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "SILICON_LABS_CP2102N_QFN24_USB_UART_BRIDGE_1_1"
+			(symbol "SILICON_LABS_CP2102N_QFN24_USB_UART_BRIDGE_1_1"
 				(pin power_in line
 					(at -20.32 26.67 0)
 					(length 5.08)
@@ -1609,13 +1609,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_GROUND_GND_0_1"
+			(symbol "SUPPLY_GROUND_GND_0_1"
 				(polyline (pts (xy -1.905 -2.54) (xy 1.905 -2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(polyline (pts (xy -1.27 -3.175) (xy 1.27 -3.175)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(polyline (pts (xy -0.635 -3.81) (xy 0.635 -3.81)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "GND" (at 0 -4.826 0) (effects (font (size 1.016 1.016)) (justify top)))
 			)
-		(symbol "SUPPLY_GROUND_GND_1_1"
+			(symbol "SUPPLY_GROUND_GND_1_1"
 				(pin power_in line
 					(at 0 0 270)
 					(length 2.54)
@@ -1657,11 +1657,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_SYSTEM_3V3_0_1"
+			(symbol "SUPPLY_SYSTEM_3V3_0_1"
 				(polyline (pts (xy -1.016 2.54) (xy 1.016 2.54) (xy 0 3.556) (xy -1.016 2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "SYSTEM_3V3" (at 0 4.064 0) (effects (font (size 1.016 1.016)) (justify bottom)))
 			)
-		(symbol "SUPPLY_SYSTEM_3V3_1_1"
+			(symbol "SUPPLY_SYSTEM_3V3_1_1"
 				(pin power_in line
 					(at 0 0 90)
 					(length 2.54)
@@ -1703,11 +1703,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_USB_HOST_5V_VBUS_0_1"
+			(symbol "SUPPLY_USB_HOST_5V_VBUS_0_1"
 				(polyline (pts (xy -1.016 2.54) (xy 1.016 2.54) (xy 0 3.556) (xy -1.016 2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "USB_HOST_5V_VBUS" (at 0 4.064 0) (effects (font (size 1.016 1.016)) (justify bottom)))
 			)
-		(symbol "SUPPLY_USB_HOST_5V_VBUS_1_1"
+			(symbol "SUPPLY_USB_HOST_5V_VBUS_1_1"
 				(pin power_in line
 					(at 0 0 90)
 					(length 2.54)
@@ -1774,6 +1774,8 @@
 	(junction (at 360.68 78.74) (diameter 0) (color 0 0 0 0) (uuid "324a3b5f-7c7d-5767-ad28-0cd0875b49d5"))
 	(junction (at 360.68 128.27) (diameter 0) (color 0 0 0 0) (uuid "3d9bf203-7959-551f-a845-829f679a8154"))
 	(junction (at 294.64 187.96) (diameter 0) (color 0 0 0 0) (uuid "e3766bf3-96f6-5f13-a2cb-f2b2e7c1bc73"))
+	(junction (at 387.35 292.1) (diameter 0) (color 0 0 0 0) (uuid "0926d183-3c46-5723-93e0-3b6f71f55b2d"))
+	(junction (at 387.35 358.14) (diameter 0) (color 0 0 0 0) (uuid "049ffc50-9519-57eb-a577-2a102c026388"))
 	(no_connect (at 114.3 184.15) (uuid "7b2cd9c6-7099-5a7f-8f0f-6a16fc1221e2"))
 	(no_connect (at 114.3 187.96) (uuid "a17df6c3-29af-5e77-9ff6-e785e863fee3"))
 	(no_connect (at 165.1 133.35) (uuid "92a22ae7-d93a-5317-ac81-cd3d13c460d7"))
@@ -2029,53 +2031,65 @@
 	(wire (pts (xy 520.7 212.09) (xy 525.78 212.09))
 		(stroke (width 0) (type default)) (uuid "5a9ba7aa-891a-583c-a751-a308bfa1bcd4")
 	)
-	(wire (pts (xy 373.38 287.02) (xy 375.92 287.02))
-		(stroke (width 0) (type default)) (uuid "b0df668d-27c4-5a85-b0ae-1cbbf9cacd9a")
+	(wire (pts (xy 383.54 292.1) (xy 391.16 292.1))
+		(stroke (width 0) (type default)) (uuid "d2ecdb35-c1e6-54ac-91be-3d46b4616665")
 	)
-	(wire (pts (xy 363.22 287.02) (xy 358.14 287.02))
-		(stroke (width 0) (type default)) (uuid "c781286d-03a1-59f3-8b98-3032f6d026f2")
+	(wire (pts (xy 387.35 292.1) (xy 387.35 279.4))
+		(stroke (width 0) (type default)) (uuid "bb1612f4-5cb2-5f02-93b8-bff91062a560")
 	)
-	(wire (pts (xy 383.54 281.94) (xy 383.54 274.32))
-		(stroke (width 0) (type default)) (uuid "2f9b03e7-410d-594d-ae93-af05ae6b59e9")
+	(wire (pts (xy 387.35 279.4) (xy 383.54 279.4))
+		(stroke (width 0) (type default)) (uuid "520bf7d2-b7ad-5025-b49b-1b474ef459da")
 	)
-	(wire (pts (xy 383.54 274.32) (xy 391.16 274.32))
-		(stroke (width 0) (type default)) (uuid "d349f49d-9470-5d27-8ee9-d667fa5e8729")
+	(wire (pts (xy 373.38 292.1) (xy 368.3 292.1))
+		(stroke (width 0) (type default)) (uuid "7543747d-bebf-57ad-9b51-6576917bf982")
 	)
-	(wire (pts (xy 383.54 292.1) (xy 383.54 299.72))
-		(stroke (width 0) (type default)) (uuid "fda65748-49bb-5645-b9a4-e68ec1a5ee91")
+	(wire (pts (xy 398.78 287.02) (xy 398.78 279.4))
+		(stroke (width 0) (type default)) (uuid "f87f0e70-2899-5a1d-8f72-35a927e6d68f")
 	)
-	(wire (pts (xy 383.54 299.72) (xy 391.16 299.72))
-		(stroke (width 0) (type default)) (uuid "e3ff054f-a174-530c-81ab-2d2226de6e6d")
+	(wire (pts (xy 398.78 279.4) (xy 406.4 279.4))
+		(stroke (width 0) (type default)) (uuid "70704631-7a1e-566e-bc62-49aa11724a3d")
 	)
-	(wire (pts (xy 373.38 353.06) (xy 375.92 353.06))
-		(stroke (width 0) (type default)) (uuid "550aa6e8-e339-5b77-81ae-34d6da786a7c")
+	(wire (pts (xy 398.78 297.18) (xy 398.78 304.8))
+		(stroke (width 0) (type default)) (uuid "40585997-f2b3-513c-85e9-f0275136a2bb")
 	)
-	(wire (pts (xy 363.22 353.06) (xy 358.14 353.06))
-		(stroke (width 0) (type default)) (uuid "498c6187-dab6-585b-8c21-a53ec1236ff7")
+	(wire (pts (xy 398.78 304.8) (xy 406.4 304.8))
+		(stroke (width 0) (type default)) (uuid "cc88829e-4a3e-5e81-9dbb-bbee057a00bd")
 	)
-	(wire (pts (xy 383.54 347.98) (xy 383.54 340.36))
-		(stroke (width 0) (type default)) (uuid "c34052aa-541a-5beb-a3e7-92cfe7ed2763")
+	(wire (pts (xy 383.54 358.14) (xy 391.16 358.14))
+		(stroke (width 0) (type default)) (uuid "33a1531d-06cc-5ad1-976b-efe7a8246340")
 	)
-	(wire (pts (xy 383.54 340.36) (xy 391.16 340.36))
-		(stroke (width 0) (type default)) (uuid "cdb871d2-71b6-5585-ae5f-fb5e4e4fb42b")
+	(wire (pts (xy 387.35 358.14) (xy 387.35 345.44))
+		(stroke (width 0) (type default)) (uuid "98448db1-949c-5b0e-b175-ba66ef6c07b8")
 	)
-	(wire (pts (xy 383.54 358.14) (xy 383.54 365.76))
-		(stroke (width 0) (type default)) (uuid "5759c532-b2c6-5876-aab3-90170c6452ad")
+	(wire (pts (xy 387.35 345.44) (xy 383.54 345.44))
+		(stroke (width 0) (type default)) (uuid "48ea38dc-e02f-5e49-80ac-14d5a78bfe14")
 	)
-	(wire (pts (xy 383.54 365.76) (xy 391.16 365.76))
-		(stroke (width 0) (type default)) (uuid "c28b19c4-014f-5631-9589-5d3f1e5bae6d")
+	(wire (pts (xy 373.38 358.14) (xy 368.3 358.14))
+		(stroke (width 0) (type default)) (uuid "0f0f616b-bdce-5286-876a-ad321fec23f2")
+	)
+	(wire (pts (xy 398.78 353.06) (xy 398.78 345.44))
+		(stroke (width 0) (type default)) (uuid "d9c92c1c-cb3d-5e1a-b70e-91fc33836e72")
+	)
+	(wire (pts (xy 398.78 345.44) (xy 406.4 345.44))
+		(stroke (width 0) (type default)) (uuid "01eb40c9-b684-5a05-927d-50c19ff6c254")
+	)
+	(wire (pts (xy 398.78 363.22) (xy 398.78 370.84))
+		(stroke (width 0) (type default)) (uuid "c982b324-48e9-5732-823a-94fc56ccbee5")
+	)
+	(wire (pts (xy 398.78 370.84) (xy 406.4 370.84))
+		(stroke (width 0) (type default)) (uuid "ceb6d07c-ef74-5eae-a35a-54cb06a45e3e")
 	)
 	(wire (pts (xy 530.86 276.86) (xy 525.78 276.86))
-		(stroke (width 0) (type default)) (uuid "58e2e60e-86e6-5d4a-9892-fa840663f2cc")
+		(stroke (width 0) (type default)) (uuid "06896aa0-145a-5628-aee0-436f3d9801ca")
 	)
 	(wire (pts (xy 525.78 276.86) (xy 525.78 281.94))
-		(stroke (width 0) (type default)) (uuid "1c598e21-db6a-58f3-8fc6-28b9d2854f06")
+		(stroke (width 0) (type default)) (uuid "ba6aa082-c155-5035-8463-838ca4315f96")
 	)
 	(wire (pts (xy 530.86 302.26) (xy 525.78 302.26))
-		(stroke (width 0) (type default)) (uuid "22bb249e-4d26-5900-9560-98c576a1917c")
+		(stroke (width 0) (type default)) (uuid "60a7a028-5450-509b-9a48-17cee43a508f")
 	)
 	(wire (pts (xy 530.86 327.66) (xy 525.78 327.66))
-		(stroke (width 0) (type default)) (uuid "7dc26427-2821-5222-8aa8-3125983e2b2d")
+		(stroke (width 0) (type default)) (uuid "04aab94c-1b80-549e-9386-1ae2609dd4c7")
 	)
 	(global_label "ESP32_CHIP_ENABLE_EN"
 		(shape bidirectional)
@@ -2487,63 +2501,83 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
+	(global_label "CP2102N_AUTO_RESET_Q1_BASE"
+		(shape bidirectional)
+		(at 383.54 279.4 180)
+		(effects (font (size 0.889 0.889)) (justify right))
+		(uuid "bc6a5be1-8531-5778-a10c-8d5e0d6a7073")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 383.54 279.4 0)
+			(effects (font (size 1.016 1.016)) (hide yes))
+		)
+	)
 	(global_label "CP2102N_AUTO_RESET_DTR_N"
 		(shape bidirectional)
-		(at 358.14 287.02 180)
+		(at 368.3 292.1 180)
 		(effects (font (size 1.016 1.016)) (justify right))
-		(uuid "652db71a-797f-569e-b55c-59dd1edcd5d3")
+		(uuid "f5b53d7c-116e-58ec-b0d2-4bab6b240ce7")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 358.14 287.02 0)
+			(at 368.3 292.1 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
 	(global_label "ESP32_CHIP_ENABLE_EN"
 		(shape bidirectional)
-		(at 391.16 274.32 0)
+		(at 406.4 279.4 0)
 		(effects (font (size 1.016 1.016)) (justify left))
-		(uuid "3eab6ec9-34f1-5b07-a1c4-12db64cd36c3")
+		(uuid "7f1f78a1-1404-5056-9598-5c72120d8ced")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 391.16 274.32 0)
+			(at 406.4 279.4 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
 	(global_label "CP2102N_AUTO_RESET_RTS_N"
 		(shape bidirectional)
-		(at 391.16 299.72 0)
+		(at 406.4 304.8 0)
 		(effects (font (size 1.016 1.016)) (justify left))
-		(uuid "b9629dd8-31cb-5a79-afb5-31ed74ddfb93")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 391.16 299.72 0)
-			(effects (font (size 1.016 1.016)) (hide yes))
-		)
-	)
-	(global_label "CP2102N_AUTO_RESET_RTS_N"
-		(shape bidirectional)
-		(at 358.14 353.06 180)
-		(effects (font (size 1.016 1.016)) (justify right))
 		(uuid "e5b3b6af-983b-5468-ac56-951d6c39fb87")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 358.14 353.06 0)
+			(at 406.4 304.8 0)
+			(effects (font (size 1.016 1.016)) (hide yes))
+		)
+	)
+	(global_label "CP2102N_AUTO_RESET_Q2_BASE"
+		(shape bidirectional)
+		(at 383.54 345.44 180)
+		(effects (font (size 0.889 0.889)) (justify right))
+		(uuid "bb0667fa-6518-532b-ac22-0ee394e3f440")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 383.54 345.44 0)
+			(effects (font (size 1.016 1.016)) (hide yes))
+		)
+	)
+	(global_label "CP2102N_AUTO_RESET_RTS_N"
+		(shape bidirectional)
+		(at 368.3 358.14 180)
+		(effects (font (size 1.016 1.016)) (justify right))
+		(uuid "ac4b6f07-e45d-5125-bac3-e2cea36e8d01")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 368.3 358.14 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
 	(global_label "ESP32_BOOT_MODE_GPIO0"
 		(shape bidirectional)
-		(at 391.16 340.36 0)
+		(at 406.4 345.44 0)
 		(effects (font (size 1.016 1.016)) (justify left))
-		(uuid "fd27ab0f-465c-51c0-b0aa-52a5402cbdbd")
+		(uuid "47947c0a-45ef-57df-9e3e-8f8807282f11")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 391.16 340.36 0)
+			(at 406.4 345.44 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
 	(global_label "CP2102N_AUTO_RESET_DTR_N"
 		(shape bidirectional)
-		(at 391.16 365.76 0)
+		(at 406.4 370.84 0)
 		(effects (font (size 1.016 1.016)) (justify left))
-		(uuid "84450ffb-62ff-5acf-b5ba-07859f7ce951")
+		(uuid "0b4bc98f-e6dd-5afa-92c1-3706009a65cc")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 391.16 365.76 0)
+			(at 406.4 370.84 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
@@ -2551,7 +2585,7 @@
 		(shape bidirectional)
 		(at 525.78 302.26 180)
 		(effects (font (size 1.016 1.016)) (justify right))
-		(uuid "0ad7c917-efb5-5670-ba61-d2eb7cdb6ad5")
+		(uuid "a79920c0-8435-5f4a-b196-ed305de06034")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 525.78 302.26 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
@@ -2561,7 +2595,7 @@
 		(shape bidirectional)
 		(at 525.78 327.66 180)
 		(effects (font (size 1.016 1.016)) (justify right))
-		(uuid "b94ef90f-cca3-59d2-8905-2b15cc83cac2")
+		(uuid "13515405-6480-5d3b-a9ac-69812c8c14fc")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 525.78 327.66 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
@@ -2766,8 +2800,8 @@
 		(on_board yes)
 		(dnp no)
 		(uuid "7cf5db3c-5bbf-5e5a-ab85-e9b873bbc09f")
-		(property "Reference" "R26" (at 109.22 332.867 90) (effects (font (size 1.27 1.27)) (justify right)))
-		(property "Value" "10k" (at 109.22 335.153 90) (effects (font (size 1.143 1.143)) (justify right)))
+		(property "Reference" "R26" (at 109.474 332.867 90) (effects (font (size 1.27 1.27)) (justify right)))
+		(property "Value" "10k" (at 109.474 335.153 90) (effects (font (size 1.143 1.143)) (justify right)))
 		(property "Footprint" "OwO-Custom-Parts:SMD_0603_METRIC_1608" (at 111.76 334.01 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "Datasheet" "" (at 111.76 334.01 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MANUFACTURER" "Yageo" (at 111.76 334.01 0) (effects (font (size 1.27 1.27)) (hide yes)))
@@ -3173,21 +3207,21 @@
 	)
 	(symbol
 		(lib_id "OwO-Custom-Parts:ONSEMI_MMBT3904_NPN_TRANSISTOR")
-		(at 381 287.02 0)
+		(at 396.24 292.1 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
 		(uuid "4a57e465-acf7-5f2d-9ea0-42ee20d03ccd")
-		(property "Reference" "Q1" (at 386.08 285.75 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Value" "MMBT3904" (at 386.08 288.29 0) (effects (font (size 1.143 1.143)) (justify left)))
-		(property "Footprint" "OwO-Custom-Parts:SOT23_3_0P95MM_PITCH" (at 381 287.02 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "" (at 381 287.02 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "MANUFACTURER" "onsemi" (at 381 287.02 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "MPN" "MMBT3904LT1G" (at 381 287.02 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER" "DigiKey / LCSC" (at 381 287.02 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "MMBT3904LT1GOSCT-ND / C20526" (at 381 287.02 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Reference" "Q1" (at 401.32 290.83 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Value" "MMBT3904" (at 401.32 293.37 0) (effects (font (size 1.143 1.143)) (justify left)))
+		(property "Footprint" "OwO-Custom-Parts:SOT23_3_0P95MM_PITCH" (at 396.24 292.1 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "" (at 396.24 292.1 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MANUFACTURER" "onsemi" (at 396.24 292.1 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "MMBT3904LT1G" (at 396.24 292.1 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER" "DigiKey / LCSC" (at 396.24 292.1 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "MMBT3904LT1GOSCT-ND / C20526" (at 396.24 292.1 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "ff585ad7-aebb-5bb4-91d8-14fcc6fa9524"))
 		(pin "2" (uuid "761b5a5d-49aa-56f4-871b-b3d043872fb9"))
 		(pin "3" (uuid "de318a26-2d9b-5f95-ad7b-0d5a205b3dee"))
@@ -3195,42 +3229,42 @@
 	)
 	(symbol
 		(lib_id "OwO-Custom-Parts:RESISTOR_0603_10K")
-		(at 368.3 287.02 0)
+		(at 378.46 292.1 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
 		(uuid "1d72e881-5627-5a06-8267-f57b91a71279")
-		(property "Reference" "R50" (at 368.3 284.607 0) (effects (font (size 1.27 1.27))))
-		(property "Value" "10k" (at 368.3 289.433 0) (effects (font (size 1.143 1.143))))
-		(property "Footprint" "OwO-Custom-Parts:SMD_0603_METRIC_1608" (at 368.3 287.02 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "" (at 368.3 287.02 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "MANUFACTURER" "Yageo" (at 368.3 287.02 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "MPN" "RC0603FR-0710KL" (at 368.3 287.02 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER" "LCSC / DigiKey" (at 368.3 287.02 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "C25804 / 311-10.0KHRCT-ND" (at 368.3 287.02 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Reference" "R50" (at 378.46 289.687 0) (effects (font (size 1.27 1.27))))
+		(property "Value" "10k" (at 378.46 294.513 0) (effects (font (size 1.143 1.143))))
+		(property "Footprint" "OwO-Custom-Parts:SMD_0603_METRIC_1608" (at 378.46 292.1 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "" (at 378.46 292.1 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MANUFACTURER" "Yageo" (at 378.46 292.1 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "RC0603FR-0710KL" (at 378.46 292.1 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER" "LCSC / DigiKey" (at 378.46 292.1 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "C25804 / 311-10.0KHRCT-ND" (at 378.46 292.1 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "9de1f3ca-15f6-59a1-8aee-02299e1e3713"))
 		(pin "2" (uuid "d311b3a1-b324-58c6-beda-c19d97a1e590"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee/44e7ef50-671b-5573-9123-39c9e961050c" (reference "R50") (unit 1))))
 	)
 	(symbol
 		(lib_id "OwO-Custom-Parts:ONSEMI_MMBT3904_NPN_TRANSISTOR")
-		(at 381 353.06 0)
+		(at 396.24 358.14 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
 		(uuid "b3e65520-4355-5c25-9751-5cfab7dbdb2e")
-		(property "Reference" "Q2" (at 386.08 351.79 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Value" "MMBT3904" (at 386.08 354.33 0) (effects (font (size 1.143 1.143)) (justify left)))
-		(property "Footprint" "OwO-Custom-Parts:SOT23_3_0P95MM_PITCH" (at 381 353.06 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "" (at 381 353.06 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "MANUFACTURER" "onsemi" (at 381 353.06 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "MPN" "MMBT3904LT1G" (at 381 353.06 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER" "DigiKey / LCSC" (at 381 353.06 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "MMBT3904LT1GOSCT-ND / C20526" (at 381 353.06 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Reference" "Q2" (at 401.32 356.87 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Value" "MMBT3904" (at 401.32 359.41 0) (effects (font (size 1.143 1.143)) (justify left)))
+		(property "Footprint" "OwO-Custom-Parts:SOT23_3_0P95MM_PITCH" (at 396.24 358.14 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "" (at 396.24 358.14 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MANUFACTURER" "onsemi" (at 396.24 358.14 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "MMBT3904LT1G" (at 396.24 358.14 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER" "DigiKey / LCSC" (at 396.24 358.14 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "MMBT3904LT1GOSCT-ND / C20526" (at 396.24 358.14 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "ac0f5d5b-908a-577f-9db7-4f84e49da632"))
 		(pin "2" (uuid "ffc2e763-aae9-537b-9b80-de19fe201cfc"))
 		(pin "3" (uuid "ebff9174-af19-549c-b70b-39e9c6f23ee3"))
@@ -3238,21 +3272,21 @@
 	)
 	(symbol
 		(lib_id "OwO-Custom-Parts:RESISTOR_0603_10K")
-		(at 368.3 353.06 0)
+		(at 378.46 358.14 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
 		(uuid "c4f77070-8508-5bca-aa00-2bc7996886bf")
-		(property "Reference" "R51" (at 368.3 350.647 0) (effects (font (size 1.27 1.27))))
-		(property "Value" "10k" (at 368.3 355.473 0) (effects (font (size 1.143 1.143))))
-		(property "Footprint" "OwO-Custom-Parts:SMD_0603_METRIC_1608" (at 368.3 353.06 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "" (at 368.3 353.06 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "MANUFACTURER" "Yageo" (at 368.3 353.06 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "MPN" "RC0603FR-0710KL" (at 368.3 353.06 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER" "LCSC / DigiKey" (at 368.3 353.06 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "C25804 / 311-10.0KHRCT-ND" (at 368.3 353.06 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Reference" "R51" (at 378.46 355.727 0) (effects (font (size 1.27 1.27))))
+		(property "Value" "10k" (at 378.46 360.553 0) (effects (font (size 1.143 1.143))))
+		(property "Footprint" "OwO-Custom-Parts:SMD_0603_METRIC_1608" (at 378.46 358.14 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "" (at 378.46 358.14 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MANUFACTURER" "Yageo" (at 378.46 358.14 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "RC0603FR-0710KL" (at 378.46 358.14 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER" "LCSC / DigiKey" (at 378.46 358.14 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "C25804 / 311-10.0KHRCT-ND" (at 378.46 358.14 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "0ef6e34a-b67b-53c3-b528-1d7fd4344189"))
 		(pin "2" (uuid "e5597c27-a568-581a-a211-a9a635a9ebfa"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee/44e7ef50-671b-5573-9123-39c9e961050c" (reference "R51") (unit 1))))

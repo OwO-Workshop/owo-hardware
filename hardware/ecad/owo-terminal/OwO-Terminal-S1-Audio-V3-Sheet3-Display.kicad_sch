@@ -83,11 +83,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "CAPACITOR_0603_100NF_0_1"
+			(symbol "CAPACITOR_0603_100NF_0_1"
 				(polyline (pts (xy -0.635 2.032) (xy -0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 			)
-		(symbol "CAPACITOR_0603_100NF_1_1"
+			(symbol "CAPACITOR_0603_100NF_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 4.445)
@@ -176,11 +176,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "CAPACITOR_0603_10UF_0_1"
+			(symbol "CAPACITOR_0603_10UF_0_1"
 				(polyline (pts (xy -0.635 2.032) (xy -0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 			)
-		(symbol "CAPACITOR_0603_10UF_1_1"
+			(symbol "CAPACITOR_0603_10UF_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 4.445)
@@ -269,11 +269,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "CAPACITOR_0603_1UF_0_1"
+			(symbol "CAPACITOR_0603_1UF_0_1"
 				(polyline (pts (xy -0.635 2.032) (xy -0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 			)
-		(symbol "CAPACITOR_0603_1UF_1_1"
+			(symbol "CAPACITOR_0603_1UF_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 4.445)
@@ -362,11 +362,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "CAPACITOR_0603_2UF2_0_1"
+			(symbol "CAPACITOR_0603_2UF2_0_1"
 				(polyline (pts (xy -0.635 2.032) (xy -0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 			)
-		(symbol "CAPACITOR_0603_2UF2_1_1"
+			(symbol "CAPACITOR_0603_2UF2_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 4.445)
@@ -464,13 +464,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "HIROSE_FH35C_45PIN_DISPLAY_ZIF_0_1"
+			(symbol "HIROSE_FH35C_45PIN_DISPLAY_ZIF_0_1"
 				(rectangle (start -17.78 53.34) (end 17.78 -52.07)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "HIROSE_FH35C_45PIN_DISPLAY_ZIF_1_1"
+			(symbol "HIROSE_FH35C_45PIN_DISPLAY_ZIF_1_1"
 				(pin power_in line
 					(at -22.86 49.53 0)
 					(length 5.08)
@@ -824,7 +824,7 @@
 					)
 				)
 			)
-		(symbol "POWER_RAIL_FLAG_0_0"
+			(symbol "POWER_RAIL_FLAG_0_0"
 				(pin power_out line
 					(at 0 0 90)
 					(length 0)
@@ -844,7 +844,7 @@
 					)
 				)
 			)
-		(symbol "POWER_RAIL_FLAG_0_1"
+			(symbol "POWER_RAIL_FLAG_0_1"
 				(polyline
 					(pts
 						(xy 0 0) (xy 0 1.27) (xy -1.016 2.032) (xy 0 2.794) (xy 1.016 2.032) (xy 0 1.27)
@@ -933,13 +933,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_100K_0_1"
+			(symbol "RESISTOR_0603_100K_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_100K_1_1"
+			(symbol "RESISTOR_0603_100K_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1028,13 +1028,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_10K_0_1"
+			(symbol "RESISTOR_0603_10K_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_10K_1_1"
+			(symbol "RESISTOR_0603_10K_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1123,13 +1123,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_200K_0_1"
+			(symbol "RESISTOR_0603_200K_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_200K_1_1"
+			(symbol "RESISTOR_0603_200K_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1218,13 +1218,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_33R_0_1"
+			(symbol "RESISTOR_0603_33R_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_33R_1_1"
+			(symbol "RESISTOR_0603_33R_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1272,11 +1272,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_DISPLAY_LOGIC_3V3_0_1"
+			(symbol "SUPPLY_DISPLAY_LOGIC_3V3_0_1"
 				(polyline (pts (xy -1.016 2.54) (xy 1.016 2.54) (xy 0 3.556) (xy -1.016 2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "DISPLAY_LOGIC_3V3" (at 0 4.064 0) (effects (font (size 1.016 1.016)) (justify bottom)))
 			)
-		(symbol "SUPPLY_DISPLAY_LOGIC_3V3_1_1"
+			(symbol "SUPPLY_DISPLAY_LOGIC_3V3_1_1"
 				(pin power_in line
 					(at 0 0 90)
 					(length 2.54)
@@ -1318,11 +1318,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_DISPLAY_NEGATIVE_3V6_ELVSS_0_1"
+			(symbol "SUPPLY_DISPLAY_NEGATIVE_3V6_ELVSS_0_1"
 				(polyline (pts (xy -1.016 -2.54) (xy 1.016 -2.54) (xy 0 -3.556) (xy -1.016 -2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "DISPLAY_NEGATIVE_3V6_ELVSS" (at 0 -4.318 0) (effects (font (size 1.016 1.016)) (justify top)))
 			)
-		(symbol "SUPPLY_DISPLAY_NEGATIVE_3V6_ELVSS_1_1"
+			(symbol "SUPPLY_DISPLAY_NEGATIVE_3V6_ELVSS_1_1"
 				(pin power_in line
 					(at 0 0 270)
 					(length 2.54)
@@ -1364,11 +1364,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_DISPLAY_POSITIVE_3V6_ELVDD_0_1"
+			(symbol "SUPPLY_DISPLAY_POSITIVE_3V6_ELVDD_0_1"
 				(polyline (pts (xy -1.016 2.54) (xy 1.016 2.54) (xy 0 3.556) (xy -1.016 2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "DISPLAY_POSITIVE_3V6_ELVDD" (at 0 4.064 0) (effects (font (size 1.016 1.016)) (justify bottom)))
 			)
-		(symbol "SUPPLY_DISPLAY_POSITIVE_3V6_ELVDD_1_1"
+			(symbol "SUPPLY_DISPLAY_POSITIVE_3V6_ELVDD_1_1"
 				(pin power_in line
 					(at 0 0 90)
 					(length 2.54)
@@ -1410,13 +1410,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_GROUND_GND_0_1"
+			(symbol "SUPPLY_GROUND_GND_0_1"
 				(polyline (pts (xy -1.905 -2.54) (xy 1.905 -2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(polyline (pts (xy -1.27 -3.175) (xy 1.27 -3.175)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(polyline (pts (xy -0.635 -3.81) (xy 0.635 -3.81)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "GND" (at 0 -4.826 0) (effects (font (size 1.016 1.016)) (justify top)))
 			)
-		(symbol "SUPPLY_GROUND_GND_1_1"
+			(symbol "SUPPLY_GROUND_GND_1_1"
 				(pin power_in line
 					(at 0 0 270)
 					(length 2.54)
@@ -1458,11 +1458,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_USB_HOST_5V_VBUS_0_1"
+			(symbol "SUPPLY_USB_HOST_5V_VBUS_0_1"
 				(polyline (pts (xy -1.016 2.54) (xy 1.016 2.54) (xy 0 3.556) (xy -1.016 2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "USB_HOST_5V_VBUS" (at 0 4.064 0) (effects (font (size 1.016 1.016)) (justify bottom)))
 			)
-		(symbol "SUPPLY_USB_HOST_5V_VBUS_1_1"
+			(symbol "SUPPLY_USB_HOST_5V_VBUS_1_1"
 				(pin power_in line
 					(at 0 0 90)
 					(length 2.54)
@@ -1554,13 +1554,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "TI_LM27762_BIPOLAR_AMOLED_PMIC_0_1"
+			(symbol "TI_LM27762_BIPOLAR_AMOLED_PMIC_0_1"
 				(rectangle (start -15.24 19.05) (end 15.24 -19.05)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "TI_LM27762_BIPOLAR_AMOLED_PMIC_1_1"
+			(symbol "TI_LM27762_BIPOLAR_AMOLED_PMIC_1_1"
 				(pin power_in line
 					(at -20.32 15.24 0)
 					(length 5.08)
@@ -1724,13 +1724,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "TI_TPS7A2033_LOW_NOISE_3V3_LDO_0_1"
+			(symbol "TI_TPS7A2033_LOW_NOISE_3V3_LDO_0_1"
 				(rectangle (start -12.7 8.89) (end 12.7 -8.89)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "TI_TPS7A2033_LOW_NOISE_3V3_LDO_1_1"
+			(symbol "TI_TPS7A2033_LOW_NOISE_3V3_LDO_1_1"
 				(pin power_in line
 					(at -17.78 5.08 0)
 					(length 5.08)

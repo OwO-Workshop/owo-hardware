@@ -83,11 +83,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "CAPACITOR_0603_100NF_0_1"
+			(symbol "CAPACITOR_0603_100NF_0_1"
 				(polyline (pts (xy -0.635 2.032) (xy -0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 			)
-		(symbol "CAPACITOR_0603_100NF_1_1"
+			(symbol "CAPACITOR_0603_100NF_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 4.445)
@@ -176,11 +176,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "CAPACITOR_0603_10UF_0_1"
+			(symbol "CAPACITOR_0603_10UF_0_1"
 				(polyline (pts (xy -0.635 2.032) (xy -0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 			)
-		(symbol "CAPACITOR_0603_10UF_1_1"
+			(symbol "CAPACITOR_0603_10UF_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 4.445)
@@ -269,11 +269,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "CAPACITOR_0603_1UF_0_1"
+			(symbol "CAPACITOR_0603_1UF_0_1"
 				(polyline (pts (xy -0.635 2.032) (xy -0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 			)
-		(symbol "CAPACITOR_0603_1UF_1_1"
+			(symbol "CAPACITOR_0603_1UF_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 4.445)
@@ -362,11 +362,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "CAPACITOR_0603_2UF2_0_1"
+			(symbol "CAPACITOR_0603_2UF2_0_1"
 				(polyline (pts (xy -0.635 2.032) (xy -0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 			)
-		(symbol "CAPACITOR_0603_2UF2_1_1"
+			(symbol "CAPACITOR_0603_2UF2_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 4.445)
@@ -455,11 +455,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "CAPACITOR_0805_22UF_0_1"
+			(symbol "CAPACITOR_0805_22UF_0_1"
 				(polyline (pts (xy -0.635 2.032) (xy -0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 				(polyline (pts (xy 0.635 2.032) (xy 0.635 -2.032)) (stroke (width 0.3048) (type default)) (fill (type none)))
 			)
-		(symbol "CAPACITOR_0805_22UF_1_1"
+			(symbol "CAPACITOR_0805_22UF_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 4.445)
@@ -557,13 +557,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "GCT_USB4105_USB_C_RECEPTACLE_0_1"
+			(symbol "GCT_USB4105_USB_C_RECEPTACLE_0_1"
 				(rectangle (start -15.24 16.51) (end 15.24 -16.51)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "GCT_USB4105_USB_C_RECEPTACLE_1_1"
+			(symbol "GCT_USB4105_USB_C_RECEPTACLE_1_1"
 				(pin power_in line
 					(at -22.86 12.7 0)
 					(length 7.62)
@@ -745,13 +745,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "MILL_MAX_399_5PIN_FLAT_POGO_TARGET_0_1"
+			(symbol "MILL_MAX_399_5PIN_FLAT_POGO_TARGET_0_1"
 				(rectangle (start -10.16 13.97) (end 10.16 -13.97)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "MILL_MAX_399_5PIN_FLAT_POGO_TARGET_1_1"
+			(symbol "MILL_MAX_399_5PIN_FLAT_POGO_TARGET_1_1"
 				(pin power_in line
 					(at -15.24 10.16 0)
 					(length 5.08)
@@ -853,7 +853,7 @@
 					)
 				)
 			)
-		(symbol "POWER_RAIL_FLAG_0_0"
+			(symbol "POWER_RAIL_FLAG_0_0"
 				(pin power_out line
 					(at 0 0 90)
 					(length 0)
@@ -873,7 +873,7 @@
 					)
 				)
 			)
-		(symbol "POWER_RAIL_FLAG_0_1"
+			(symbol "POWER_RAIL_FLAG_0_1"
 				(polyline
 					(pts
 						(xy 0 0) (xy 0 1.27) (xy -1.016 2.032) (xy 0 2.794) (xy 1.016 2.032) (xy 0 1.27)
@@ -962,13 +962,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_100K_0_1"
+			(symbol "RESISTOR_0603_100K_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_100K_1_1"
+			(symbol "RESISTOR_0603_100K_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1057,13 +1057,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_10K_0_1"
+			(symbol "RESISTOR_0603_10K_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_10K_1_1"
+			(symbol "RESISTOR_0603_10K_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1152,13 +1152,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_1K0_0_1"
+			(symbol "RESISTOR_0603_1K0_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_1K0_1_1"
+			(symbol "RESISTOR_0603_1K0_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1247,13 +1247,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_330K_0_1"
+			(symbol "RESISTOR_0603_330K_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_330K_1_1"
+			(symbol "RESISTOR_0603_330K_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1342,13 +1342,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "RESISTOR_0603_5K1_0_1"
+			(symbol "RESISTOR_0603_5K1_0_1"
 				(rectangle (start -2.54 0.889) (end 2.54 -0.889)
 					(stroke (width 0.254) (type default))
 					(fill (type none))
 				)
 			)
-		(symbol "RESISTOR_0603_5K1_1_1"
+			(symbol "RESISTOR_0603_5K1_1_1"
 				(pin passive line
 					(at -5.08 0 0)
 					(length 2.54)
@@ -1446,13 +1446,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "ST_USBLC6_2SC6_USB2_ESD_PROTECTION_0_1"
+			(symbol "ST_USBLC6_2SC6_USB2_ESD_PROTECTION_0_1"
 				(rectangle (start -15.24 8.89) (end 15.24 -8.89)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "ST_USBLC6_2SC6_USB2_ESD_PROTECTION_1_1"
+			(symbol "ST_USBLC6_2SC6_USB2_ESD_PROTECTION_1_1"
 				(pin bidirectional line
 					(at -20.32 5.08 0)
 					(length 5.08)
@@ -1524,13 +1524,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_GROUND_GND_0_1"
+			(symbol "SUPPLY_GROUND_GND_0_1"
 				(polyline (pts (xy -1.905 -2.54) (xy 1.905 -2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(polyline (pts (xy -1.27 -3.175) (xy 1.27 -3.175)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(polyline (pts (xy -0.635 -3.81) (xy 0.635 -3.81)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "GND" (at 0 -4.826 0) (effects (font (size 1.016 1.016)) (justify top)))
 			)
-		(symbol "SUPPLY_GROUND_GND_1_1"
+			(symbol "SUPPLY_GROUND_GND_1_1"
 				(pin power_in line
 					(at 0 0 270)
 					(length 2.54)
@@ -1572,11 +1572,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_PAD_POGO_5V_VBUS_0_1"
+			(symbol "SUPPLY_PAD_POGO_5V_VBUS_0_1"
 				(polyline (pts (xy -1.016 2.54) (xy 1.016 2.54) (xy 0 3.556) (xy -1.016 2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "PAD_POGO_5V_VBUS" (at 0 4.064 0) (effects (font (size 1.016 1.016)) (justify bottom)))
 			)
-		(symbol "SUPPLY_PAD_POGO_5V_VBUS_1_1"
+			(symbol "SUPPLY_PAD_POGO_5V_VBUS_1_1"
 				(pin power_in line
 					(at 0 0 90)
 					(length 2.54)
@@ -1618,11 +1618,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_PAD_USBC_5V_VBUS_0_1"
+			(symbol "SUPPLY_PAD_USBC_5V_VBUS_0_1"
 				(polyline (pts (xy -1.016 2.54) (xy 1.016 2.54) (xy 0 3.556) (xy -1.016 2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "PAD_USBC_5V_VBUS" (at 0 4.064 0) (effects (font (size 1.016 1.016)) (justify bottom)))
 			)
-		(symbol "SUPPLY_PAD_USBC_5V_VBUS_1_1"
+			(symbol "SUPPLY_PAD_USBC_5V_VBUS_1_1"
 				(pin power_in line
 					(at 0 0 90)
 					(length 2.54)
@@ -1664,11 +1664,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_SYSTEM_3V3_0_1"
+			(symbol "SUPPLY_SYSTEM_3V3_0_1"
 				(polyline (pts (xy -1.016 2.54) (xy 1.016 2.54) (xy 0 3.556) (xy -1.016 2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "SYSTEM_3V3" (at 0 4.064 0) (effects (font (size 1.016 1.016)) (justify bottom)))
 			)
-		(symbol "SUPPLY_SYSTEM_3V3_1_1"
+			(symbol "SUPPLY_SYSTEM_3V3_1_1"
 				(pin power_in line
 					(at 0 0 90)
 					(length 2.54)
@@ -1710,11 +1710,11 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "SUPPLY_SYSTEM_5V_0_1"
+			(symbol "SUPPLY_SYSTEM_5V_0_1"
 				(polyline (pts (xy -1.016 2.54) (xy 1.016 2.54) (xy 0 3.556) (xy -1.016 2.54)) (stroke (width 0.254) (type default)) (fill (type none)))
 				(text "SYSTEM_5V" (at 0 4.064 0) (effects (font (size 1.016 1.016)) (justify bottom)))
 			)
-		(symbol "SUPPLY_SYSTEM_5V_1_1"
+			(symbol "SUPPLY_SYSTEM_5V_1_1"
 				(pin power_in line
 					(at 0 0 90)
 					(length 2.54)
@@ -1806,13 +1806,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "TI_TPS2116_PRIORITY_POWER_MULTIPLEXER_0_1"
+			(symbol "TI_TPS2116_PRIORITY_POWER_MULTIPLEXER_0_1"
 				(rectangle (start -12.7 13.97) (end 12.7 -13.97)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "TI_TPS2116_PRIORITY_POWER_MULTIPLEXER_1_1"
+			(symbol "TI_TPS2116_PRIORITY_POWER_MULTIPLEXER_1_1"
 				(pin power_in line
 					(at -17.78 10.16 0)
 					(length 5.08)
@@ -1946,13 +1946,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "TI_TPS7A2033_LOW_NOISE_3V3_LDO_0_1"
+			(symbol "TI_TPS7A2033_LOW_NOISE_3V3_LDO_0_1"
 				(rectangle (start -12.7 8.89) (end 12.7 -8.89)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "TI_TPS7A2033_LOW_NOISE_3V3_LDO_1_1"
+			(symbol "TI_TPS7A2033_LOW_NOISE_3V3_LDO_1_1"
 				(pin power_in line
 					(at -17.78 5.08 0)
 					(length 5.08)
@@ -2068,13 +2068,13 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-		(symbol "TI_TS3USB221A_USB2_DATA_MULTIPLEXER_0_1"
+			(symbol "TI_TS3USB221A_USB2_DATA_MULTIPLEXER_0_1"
 				(rectangle (start -12.7 16.51) (end 12.7 -15.24)
 					(stroke (width 0.254) (type default))
 					(fill (type background))
 				)
 			)
-		(symbol "TI_TS3USB221A_USB2_DATA_MULTIPLEXER_1_1"
+			(symbol "TI_TS3USB221A_USB2_DATA_MULTIPLEXER_1_1"
 				(pin bidirectional line
 					(at -17.78 12.7 0)
 					(length 5.08)
