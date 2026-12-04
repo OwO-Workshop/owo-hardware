@@ -140,10 +140,6 @@ def extract_symbol_blocks(sym_text: str) -> dict[str, str]:
     return out
 
 
-# ---------------------------------------------------------------------------
-# Clean Human-Readable Display Values (preserved lib_id & MPN keep BOM intact)
-# ---------------------------------------------------------------------------
-
 CLEAN_VALUE_MAP: dict[str, str] = {
     "RESISTOR_0603_0R": "0R",
     "RESISTOR_0603_27R4": "27.4R",
@@ -198,10 +194,6 @@ CLEAN_VALUE_MAP: dict[str, str] = {
     "OPTICAL_FIDUCIAL_MARK_1MM": "Fiducial 1mm",
 }
 
-
-# ---------------------------------------------------------------------------
-# Datasheet-Standard Functional Pin Layouts for Every IC & Connector Symbol
-# ---------------------------------------------------------------------------
 
 IC_SYMBOL_SPECS: dict[str, dict[str, object]] = {
     "ESP32_S3_WROOM_1_N16R8_MCU": {
@@ -658,6 +650,8 @@ IC_SYMBOL_SPECS: dict[str, dict[str, object]] = {
 
 @dataclass
 class SymPin:
+    """Single KiCad symbol pin in symbol-local Y-up coordinates (mm)."""
+
     number: str
     name: str
     direction: str
@@ -670,6 +664,8 @@ class SymPin:
 
 @dataclass
 class SymGeom:
+    """Bounding box and pin map of a generated KiCad symbol in symbol-local coordinates (mm)."""
+
     half_w: float
     top_y: float
     bot_y: float
@@ -1118,12 +1114,10 @@ def rebuild_symbol_library() -> tuple[dict[str, str], dict[str, SymGeom], dict[s
     return new_blocks, geoms, rail_to_supply_ds
 
 
-# ---------------------------------------------------------------------------
-# Authoritative Netlist & Existing Component Metadata Extraction
-# ---------------------------------------------------------------------------
-
 @dataclass
 class CompRecord:
+    """Authoritative metadata and pin->net mapping extracted from an existing schematic symbol instance."""
+
     lib_id: str
     ds_name: str
     uuid: str
@@ -1138,6 +1132,8 @@ class CompRecord:
 
 @dataclass
 class BoardSnapshot:
+    """Complete pre-redraw netlist, hierarchy, and component metadata snapshot for one KiCad 10 board."""
+
     project_name: str
     root_uuid: str
     sheet_uuids: dict[str, str]
@@ -1149,6 +1145,7 @@ class BoardSnapshot:
 
 
 def _extract_quoted_field(block: str, pattern: str) -> str | None:
+    """Match a single-group regex with multiline mode and return the unescaped KiCad string, or None."""
     m = re.search(pattern, block, re.M)
     return unesc(m.group(1)) if m else None
 
@@ -1268,10 +1265,6 @@ def snapshot_board(kicad_cli: str, board_dir: pathlib.Path, sheet_files: list[st
     )
 
 
-# ---------------------------------------------------------------------------
-# Clean A2 Schematic Builder
-# ---------------------------------------------------------------------------
-
 def _transform_pin(cx: float, cy: float, ang_deg: float, lx: float, ly: float) -> tuple[float, float]:
     """Transform KiCad symbol-local Y-up (lx, ly) to Y-down schematic coords."""
     rad = math.radians(ang_deg)
@@ -1282,7 +1275,7 @@ def _transform_pin(cx: float, cy: float, ang_deg: float, lx: float, ly: float) -
 
 
 class SheetBuilder:
-    """Constructs one crisp, zero-overlap KiCad 10 A2 schematic sheet."""
+    """Constructs one zero-overlap KiCad 10 A2 schematic sheet (594x420 mm; safe x=[16..580], y=[16..404]; title block x=[468..584], y=[368..410])."""
 
     def __init__(
         self,
@@ -2032,11 +2025,6 @@ class SheetBuilder:
         return "\n".join(parts) + "\n"
 
 
-# ---------------------------------------------------------------------------
-# All 6 Bespoke Readable Sheet Layouts (A2: 594 x 420 mm; safe x=[16..580], y=[16..404])
-# Title block occupies bottom-right x=[468..584], y=[368..410] — kept 100% clear!
-# ---------------------------------------------------------------------------
-
 def build_terminal_sheet1(sb: SheetBuilder) -> None:
     """Terminal V3 Sheet 1: Host USB-C, 5V->3.3V Buck, USB2514B 4-Port Hub, Port 1 USB-C, Port 4 Pogo."""
     sb.block(17.78, 17.78, 198.12, 144.78, "1. HOST USB-C INPUT & ESD PROTECTION", "GCT USB4105-GF-A + independent 5.1k Rd CC1/CC2 + USBLC6-2SC6")
@@ -2383,6 +2371,7 @@ def update_signoff_hashes() -> None:
 
 
 def main() -> None:
+    """Snapshot both boards, rebuild OwO-Custom-Parts.kicad_sym and all 6 schematics, and refresh signoff hashes."""
     kicad_cli = find_kicad_cli()
     term_files = [
         "OwO-Terminal-S1-Audio-V3.kicad_sch",
