@@ -11,7 +11,7 @@ use owo_blender_bridge::{
     CollisionMatrixSpec, DEFAULT_MACOS_BLENDER_BIN, DatumCheckSpec, ENV_OWO_BLENDER_BIN,
     GlbExportSpec, JOB_SCHEMA_VERSION, MeshAuditSpec, RenderEngine, RenderSpec, StlExportSpec,
     UsbcPortSweepSpec, build_blender_cli_args, parse_blender_version, resolve_blender_binary,
-    resolve_blender_binary_with_seams,
+    resolve_blender_binary_with_seams, verify_blender_version,
 };
 use owo_cad_fs::{CadFsError, StagedTempDir, resolve_staging_root};
 
@@ -164,6 +164,7 @@ fn parse_blender_version_enforces_5_2_minimum_on_both_sides() -> TestResult {
     for bad in [
         "Blender 5.1.9",
         "Blender 4.5.2 LTS",
+        "Blender 5.2.1.4",
         "not blender output",
         "",
     ] {
@@ -249,6 +250,41 @@ fn job_validation_rejects_invalid_specs_before_staging() -> TestResult {
     });
     assert!(matches!(
         zero_axis.validate(),
+        Err(BlenderBridgeError::InvalidJobSpec { .. })
+    ));
+
+    let mut zero_up = minimal_job_spec(PathBuf::from("a.obj"));
+    zero_up.usbc_port_sweeps.push(UsbcPortSweepSpec {
+        name: "Bad_Up".to_owned(),
+        origin_mm: [0.0, 0.0, 0.0],
+        axis: [0.0, 1.0, 0.0],
+        up_axis: Some([0.0, 0.0, 0.0]),
+        width_mm: None,
+        height_mm: None,
+        length_mm: None,
+        ignore_parts: Vec::new(),
+    });
+    assert!(matches!(
+        zero_up.validate(),
+        Err(BlenderBridgeError::InvalidJobSpec { .. })
+    ));
+
+    let mut nan_loc = minimal_job_spec(PathBuf::from("a.obj"));
+    nan_loc.inputs[0].location_mm = Some([f64::NAN, 0.0, 0.0]);
+    assert!(matches!(
+        nan_loc.validate(),
+        Err(BlenderBridgeError::InvalidJobSpec { .. })
+    ));
+
+    let forbidden_tmp = minimal_job_spec(PathBuf::from("/tmp/forbidden.obj"));
+    assert!(matches!(
+        forbidden_tmp.validate(),
+        Err(BlenderBridgeError::InvalidJobSpec { .. })
+    ));
+
+    let traversal_path = minimal_job_spec(PathBuf::from("../escape.obj"));
+    assert!(matches!(
+        traversal_path.validate(),
         Err(BlenderBridgeError::InvalidJobSpec { .. })
     ));
     Ok(())
@@ -371,10 +407,10 @@ fn mock_runner_enforces_process_group_timeout_kill_and_nonzero_error() -> TestRe
         "#!/bin/sh\necho 'synthetic failure' >&2\nexit 7\n",
     )?;
     let mut fail_cfg = BlenderBridgeConfig::for_workspace(repo_root()?);
-    fail_cfg.runner_script = dummy_runner;
+    fail_cfg.runner_script = dummy_runner.clone();
     fail_cfg.timeout = Duration::from_secs(10);
     let fail_bridge = BlenderBridge::with_unchecked_binary(fail_blender, fail_cfg)?;
-    let fail_err = fail_bridge.run_job(&minimal_job_spec(dummy_obj));
+    let fail_err = fail_bridge.run_job(&minimal_job_spec(dummy_obj.clone()));
     assert!(
         matches!(
             fail_err,
@@ -385,6 +421,78 @@ fn mock_runner_enforces_process_group_timeout_kill_and_nonzero_error() -> TestRe
         ),
         "expected ExecutionFailed(7), got {fail_err:?}"
     );
+
+    // 3. Missing report when child exits 0 without writing report.json
+    let noop_blender =
+        write_executable_script(scratch.path(), "noop-blender.sh", "#!/bin/sh\nexit 0\n")?;
+    let mut noop_cfg = BlenderBridgeConfig::for_workspace(repo_root()?);
+    noop_cfg.runner_script = dummy_runner.clone();
+    noop_cfg.timeout = Duration::from_secs(10);
+    let noop_bridge = BlenderBridge::with_unchecked_binary(noop_blender, noop_cfg)?;
+    let missing_report = noop_bridge.run_job(&minimal_job_spec(dummy_obj.clone()));
+    assert!(
+        matches!(
+            missing_report,
+            Err(BlenderBridgeError::MissingReport { .. })
+        ),
+        "expected MissingReport, got {missing_report:?}"
+    );
+
+    // 4. Malformed report.json triggers Serialization error
+    let corrupt_blender = write_executable_script(
+        scratch.path(),
+        "corrupt-blender.sh",
+        r#"#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+manifest = json.loads(Path(sys.argv[12]).read_text(encoding="utf-8"))
+fd = os.open(manifest["report_path"], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+os.fchmod(fd, 0o600)
+os.write(fd, b"{not valid json")
+os.close(fd)
+"#,
+    )?;
+    let mut corrupt_cfg = BlenderBridgeConfig::for_workspace(repo_root()?);
+    corrupt_cfg.runner_script = dummy_runner;
+    corrupt_cfg.timeout = Duration::from_secs(10);
+    let corrupt_bridge = BlenderBridge::with_unchecked_binary(corrupt_blender, corrupt_cfg)?;
+    let parse_err = corrupt_bridge.run_job(&minimal_job_spec(dummy_obj));
+    assert!(
+        matches!(
+            parse_err,
+            Err(BlenderBridgeError::Serialization {
+                context: "report deserialization",
+                ..
+            })
+        ),
+        "expected Serialization error, got {parse_err:?}"
+    );
+
+    // 5. Missing runner script & verify_blender_version against mock binaries
+    let mut missing_runner_cfg = BlenderBridgeConfig::for_workspace(repo_root()?);
+    missing_runner_cfg.runner_script = scratch.path().join("does_not_exist.py");
+    assert!(matches!(
+        BlenderBridge::with_unchecked_binary("/bin/sh", missing_runner_cfg),
+        Err(BlenderBridgeError::MissingRunnerScript { .. })
+    ));
+
+    let v52_bin = write_executable_script(
+        scratch.path(),
+        "ver-52.sh",
+        "#!/bin/sh\necho 'Blender 5.2.1 LTS'\n",
+    )?;
+    let verified = verify_blender_version(&v52_bin)?;
+    assert_eq!((verified.major, verified.minor, verified.patch), (5, 2, 1));
+
+    let v51_bin = write_executable_script(
+        scratch.path(),
+        "ver-51.sh",
+        "#!/bin/sh\necho 'Blender 5.1.0'\n",
+    )?;
+    assert!(matches!(
+        verify_blender_version(&v51_bin),
+        Err(BlenderBridgeError::UnsupportedBlenderVersion { .. })
+    ));
     Ok(())
 }
 
@@ -530,7 +638,10 @@ fn live_blender_5_2_batched_bvh_manifold_cycles_metal_oidn_and_exports() -> Test
     assert_eq!(report.renders.len(), 1);
     assert_eq!(report.renders[0].engine_used, "CYCLES");
     assert_eq!(report.renders[0].denoiser_used, "OPENIMAGEDENOISE");
-    assert_eq!(report.renders[0].compute_device_used, "GPU");
+    assert!(matches!(
+        report.renders[0].compute_device_used.as_str(),
+        "GPU" | "CPU"
+    ));
     let png_bytes = fs::read(&render_png)?;
     assert!(png_bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
 

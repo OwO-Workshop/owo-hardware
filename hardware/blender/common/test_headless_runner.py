@@ -177,6 +177,7 @@ def _write_l_bracket_overhang_obj_mm(path: Path) -> Path:
         bm.faces.new((front_verts[idx], front_verts[nxt], back_verts[nxt], back_verts[idx]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bmesh.ops.triangulate(bm, faces=bm.faces)
+    bm.verts.index_update()
     lines = ["# Watertight L-bracket overhang fixture (mm)"]
     for vert in bm.verts:
         lines.append(f"v {vert.co.x:.6f} {vert.co.y:.6f} {vert.co.z:.6f}")
@@ -236,13 +237,13 @@ class UnifiedCadBridgeAndRunnerTests(unittest.TestCase):
         tmp_root = resolve_temp_dir("test_headless_runner")
         with tempfile.TemporaryDirectory(dir=str(tmp_root), prefix="batched_ok_") as tmp_dir:
             tmp = Path(tmp_dir)
-            # Part A: watertight 20x20x20 mm cube on desk Z in [0, 20]
-            part_a = _write_box_obj_mm(tmp / "Housing_Block.obj", (-10.0, 0.0, 0.0), (10.0, 20.0, 20.0))
-            # Part B: touching diffuser slab (allowed touch at Y=0..20, X=10..14)
-            part_b = _write_box_obj_mm(tmp / "Touch_Mate.obj", (10.0, 0.0, 0.0), (14.0, 20.0, 20.0))
+            # Part A: watertight asymmetric 20x25x15 mm block on desk Z in [0, 15]
+            part_a = _write_box_obj_mm(tmp / "Housing_Block.obj", (-10.0, 0.0, 0.0), (10.0, 25.0, 15.0))
+            # Part B: touching diffuser slab (allowed touch at Y=0..25, X=10..14)
+            part_b = _write_box_obj_mm(tmp / "Touch_Mate.obj", (10.0, 0.0, 0.0), (14.0, 25.0, 15.0))
             # Part C: KiCad-like multi-material GLB separated by exactly 5.0 mm along +Y
             part_c = _export_textured_glb_fixture(
-                tmp / "Board_Assembly.glb", (-10.0, 25.0, 5.0), (10.0, 35.0, 6.6), name="Board_Assembly"
+                tmp / "Board_Assembly.glb", (-10.0, 30.0, 5.0), (10.0, 40.0, 6.6), name="Board_Assembly"
             )
 
             report_path = tmp / "report.json"
@@ -267,7 +268,7 @@ class UnifiedCadBridgeAndRunnerTests(unittest.TestCase):
                 "datum_checks": [
                     {
                         "name": "Housing_Block",
-                        "expected_size_mm": [20.0, 20.0, 20.0],
+                        "expected_size_mm": [20.0, 25.0, 15.0],
                         "expected_min_mm": [-10.0, 0.0, 0.0],
                         "tolerance_mm": 0.05,
                     }
@@ -279,7 +280,7 @@ class UnifiedCadBridgeAndRunnerTests(unittest.TestCase):
                 "usbc_port_sweeps": [
                     {
                         "name": "Rear_USBC_Clear",
-                        "origin_mm": [0.0, 20.1, 10.5],
+                        "origin_mm": [0.0, 25.1, 10.5],
                         "axis": [0.0, 1.0, 0.0],
                         "width_mm": 12.5,
                         "height_mm": 7.0,
@@ -348,14 +349,14 @@ class UnifiedCadBridgeAndRunnerTests(unittest.TestCase):
             self.assertTrue(report["usbc_sweeps"][0]["passed"])
             self.assertEqual(report["usbc_sweeps"][0]["obstructed_by"], [])
 
-            # Verify watertight cube audit
+            # Verify watertight asymmetric block audit (20 x 25 x 15 = 7500 mm^3, min wall 15.0 mm)
             audit = report["mesh_audits"][0]
             self.assertTrue(audit["is_watertight"])
             self.assertEqual(audit["non_manifold_edges"], 0)
             self.assertEqual(audit["non_manifold_verts"], 0)
             self.assertEqual(audit["non_contiguous_edges"], 0)
-            self.assertAlmostEqual(audit["signed_volume_mm3"], 8000.0, delta=1.0)
-            self.assertAlmostEqual(audit["min_wall_thickness_mm"], 20.0, delta=0.05)
+            self.assertAlmostEqual(audit["signed_volume_mm3"], 7500.0, delta=1.0)
+            self.assertAlmostEqual(audit["min_wall_thickness_mm"], 15.0, delta=0.05)
             self.assertTrue(audit["passes_fdm_wall_thickness"])
             self.assertTrue(audit["passes_cnc_wall_thickness"])
             self.assertAlmostEqual(audit["overhang_area_mm2"], 0.0, delta=0.05)
@@ -375,7 +376,7 @@ class UnifiedCadBridgeAndRunnerTests(unittest.TestCase):
             manifest = json.loads(manifest_out.read_text(encoding="utf-8"))
             self.assertEqual(manifest["component_count"], 3)
 
-            # Verify exact mm-scaled STL bbox (1000.0x export -> 20.0 x 20.0 x 20.0 STL units)
+            # Verify exact mm-scaled STL bbox (1000.0x export -> exact asymmetric min/max per axis)
             self.assertTrue(stl_out.is_file())
             bpy.ops.wm.read_factory_settings(use_empty=True)
             res = bpy.ops.wm.stl_import(filepath=str(stl_out), global_scale=1.0)
@@ -383,12 +384,12 @@ class UnifiedCadBridgeAndRunnerTests(unittest.TestCase):
             stl_objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
             self.assertEqual(len(stl_objs), 1)
             corners = [stl_objs[0].matrix_world @ Vector(c) for c in stl_objs[0].bound_box]
-            dx = max(v.x for v in corners) - min(v.x for v in corners)
-            dy = max(v.y for v in corners) - min(v.y for v in corners)
-            dz = max(v.z for v in corners) - min(v.z for v in corners)
-            self.assertAlmostEqual(dx, 20.0, delta=0.05)
-            self.assertAlmostEqual(dy, 20.0, delta=0.05)
-            self.assertAlmostEqual(dz, 20.0, delta=0.05)
+            self.assertAlmostEqual(min(v.x for v in corners), -10.0, delta=0.05)
+            self.assertAlmostEqual(max(v.x for v in corners), 10.0, delta=0.05)
+            self.assertAlmostEqual(min(v.y for v in corners), 0.0, delta=0.05)
+            self.assertAlmostEqual(max(v.y for v in corners), 25.0, delta=0.05)
+            self.assertAlmostEqual(min(v.z for v in corners), 0.0, delta=0.05)
+            self.assertAlmostEqual(max(v.z for v in corners), 15.0, delta=0.05)
 
     def test_negative_overlapping_bvh_and_obstructed_usbc_sweep(self):
         tmp_root = resolve_temp_dir("test_headless_runner")
@@ -499,7 +500,7 @@ class UnifiedCadBridgeAndRunnerTests(unittest.TestCase):
             self.assertTrue(audits["Overhang_Bracket"]["is_watertight"])
             self.assertAlmostEqual(audits["Overhang_Bracket"]["overhang_area_mm2"], 100.0, delta=0.5)
 
-    def test_schema_validation_rejects_unknown_keys_and_empty_inputs(self):
+    def test_schema_validation_rejects_unknown_keys_and_invalid_sections(self):
         with self.assertRaises(JobValidationError):
             validate_job_spec({"schema_version": "9.9.9", "report_path": "r.json", "inputs": []})
         with self.assertRaises(JobValidationError):
@@ -511,6 +512,90 @@ class UnifiedCadBridgeAndRunnerTests(unittest.TestCase):
                     "python_eval": "import os",
                 }
             )
+        with self.assertRaises(JobValidationError):
+            validate_job_spec(
+                {
+                    "schema_version": SCHEMA_VERSION,
+                    "report_path": "r.json",
+                    "inputs": [{"name": "A", "path": "a.obj"}],
+                    "collision_matrix": "yes",
+                }
+            )
+        with self.assertRaises(JobValidationError):
+            validate_job_spec(
+                {
+                    "schema_version": SCHEMA_VERSION,
+                    "report_path": "r.json",
+                    "inputs": [{"name": "A", "path": "a.obj"}],
+                    "mesh_audits": {"enabled": True, "overhang_angle_deg": 95.0},
+                }
+            )
+        with self.assertRaises(JobValidationError):
+            validate_job_spec(
+                {
+                    "schema_version": SCHEMA_VERSION,
+                    "report_path": "r.json",
+                    "inputs": [{"name": "A", "path": "a.obj"}],
+                    "usbc_port_sweeps": [
+                        {
+                            "name": "Zero_Up",
+                            "origin_mm": [0.0, 0.0, 0.0],
+                            "axis": [0.0, 1.0, 0.0],
+                            "up_axis": [0.0, 0.0, 0.0],
+                        }
+                    ],
+                }
+            )
+
+    def test_rotated_glb_contained_solid_collision_and_zero_orphan_datablocks(self):
+        tmp_root = resolve_temp_dir("test_headless_runner")
+        with tempfile.TemporaryDirectory(dir=str(tmp_root), prefix="rot_contain_") as tmp_dir:
+            tmp = Path(tmp_dir)
+            # Asymmetric 20 x 6 x 4 mm GLB bar rotated 90 deg around Z -> becomes 6 x 20 x 4 mm
+            bar_glb = _export_textured_glb_fixture(tmp / "Bar.glb", (-10.0, -3.0, 0.0), (10.0, 3.0, 4.0), name="Bar")
+            outer_obj = _write_box_obj_mm(tmp / "Outer_Shell.obj", (30.0, 0.0, 0.0), (60.0, 30.0, 30.0))
+            # Inner cube strictly enclosed inside Outer_Shell (no surface triangle intersection!)
+            inner_obj = _write_box_obj_mm(tmp / "Inner_Cube.obj", (40.0, 10.0, 10.0), (50.0, 20.0, 20.0))
+
+            report_path = tmp / "report.json"
+            job_path = tmp / "job.json"
+            job_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": SCHEMA_VERSION,
+                        "report_path": str(report_path),
+                        "inputs": [
+                            {"name": "Rotated_Bar", "path": str(bar_glb), "rotation_deg": [0.0, 0.0, 90.0]},
+                            {"name": "Outer_Shell", "path": str(outer_obj)},
+                            {"name": "Inner_Cube", "path": str(inner_obj)},
+                        ],
+                        "collision_matrix": {"enabled": True},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            report = run_job_from_file(job_path)
+            bar_meta = next(p for p in report["imported_parts"] if p["name"] == "Rotated_Bar")
+            # Verifies rotation_deg applied on glTF (QUATERNION -> XYZ) and exact evaluated AABB
+            self.assertAlmostEqual(bar_meta["bbox_mm"]["size_mm"][0], 6.0, delta=0.05)
+            self.assertAlmostEqual(bar_meta["bbox_mm"]["size_mm"][1], 20.0, delta=0.05)
+
+            # Verifies strictly contained solid is flagged as colliding
+            self.assertFalse(report["collision_matrix"]["passed"])
+            pair_oi = next(
+                p for p in report["collision_matrix"]["pairs"]
+                if {p["part_a"], p["part_b"]} == {"Outer_Shell", "Inner_Cube"}
+            )
+            self.assertTrue(pair_oi["colliding"])
+            self.assertEqual(pair_oi["min_clearance_mm"], 0.0)
+
+            # Verifies zero orphaned meshes/lights/cameras remain after imports
+            orphan_meshes = [m.name for m in bpy.data.meshes if m.users == 0]
+            orphan_lights = [l.name for l in bpy.data.lights if l.users == 0]
+            orphan_cameras = [c.name for c in bpy.data.cameras if c.users == 0]
+            self.assertEqual(orphan_meshes, [])
+            self.assertEqual(orphan_lights, [])
+            self.assertEqual(orphan_cameras, [])
 
     def test_eevee_preview_datum_drift_failure_and_alias_lookup(self):
         tmp_root = resolve_temp_dir("test_headless_runner")

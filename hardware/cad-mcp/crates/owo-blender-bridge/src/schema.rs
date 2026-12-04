@@ -1,6 +1,7 @@
 //! Typed serde job manifest and verification report schemas for headless Blender execution.
 
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -8,20 +9,8 @@ use crate::error::{BlenderBridgeError, BlenderBridgeResult};
 
 /// Supported schema version exchanged between `owo-blender-bridge` and `headless_runner.py`.
 pub const JOB_SCHEMA_VERSION: &str = "1.0.0";
-/// Default FDM minimum wall thickness threshold in millimeters.
-pub const DEFAULT_FDM_MIN_WALL_MM: f64 = 0.80;
-/// Default CNC 6061 aluminum minimum wall thickness threshold in millimeters.
-pub const DEFAULT_CNC_MIN_WALL_MM: f64 = 1.35;
-/// Default unsupported downward overhang threshold angle from vertical in degrees.
-pub const DEFAULT_OVERHANG_ANGLE_DEG: f64 = 45.0;
-/// Default ADR-0011 synthetic USB-C overmold plug width in millimeters.
-pub const DEFAULT_USBC_PLUG_WIDTH_MM: f64 = 12.5;
-/// Default ADR-0011 synthetic USB-C overmold plug height in millimeters.
-pub const DEFAULT_USBC_PLUG_HEIGHT_MM: f64 = 7.0;
-/// Default ADR-0011 synthetic USB-C overmold plug sweep length in millimeters.
-pub const DEFAULT_USBC_PLUG_LENGTH_MM: f64 = 18.0;
-/// Default global scale applied when exporting mm-scaled STL meshes from Blender meters.
-pub const DEFAULT_STL_EXPORT_SCALE: f64 = 1000.0;
+/// Forbidden shared system temp directories on macOS (`ADR-0002` / `ADR-0015`).
+const FORBIDDEN_SYSTEM_TEMP_ROOTS: [&str; 2] = ["/tmp", "/private/tmp"];
 
 /// Supported Blender 5.2 render engine identifiers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,7 +28,7 @@ pub enum RenderEngine {
 pub struct CadInputSpec {
     /// Verbose plain-English component identifier unique within the job.
     pub name: String,
-    /// Absolute or workspace-resolved path to a `.glb`, `.gltf`, `.obj`, `.stl`, `.usd`, or `.step` file.
+    /// Path to a `.glb`, `.gltf`, `.obj`, `.stl`, `.usd`, or `.step` file.
     pub path: PathBuf,
     /// Semantic role tag (e.g., `"enclosure"`, `"pcb"`, `"diffuser"`, `"base"`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -167,7 +156,7 @@ pub struct RenderSpec {
     pub width: u32,
     /// Output height in pixels.
     pub height: u32,
-    /// Cycles path-tracing sample count.
+    /// Cycles path-tracing or EEVEE sample count.
     pub samples: u32,
     /// Render engine (`CYCLES` default or `BLENDER_EEVEE`).
     pub engine: RenderEngine,
@@ -244,82 +233,264 @@ impl BlenderJobSpec {
     /// Validates all job fields fail-closed before creating staging directories or spawning Blender (`PROG-064`).
     pub fn validate(&self) -> BlenderBridgeResult<()> {
         if self.inputs.is_empty() {
-            return Err(BlenderBridgeError::InvalidJobSpec {
-                reason: "inputs must contain at least one CAD file".to_owned(),
-            });
+            return Err(invalid("inputs must contain at least one CAD file"));
         }
-        let mut seen_names = std::collections::BTreeSet::new();
+        let mut seen_names = BTreeSet::new();
         for input in &self.inputs {
-            if input.name.trim().is_empty() || input.name.contains('\0') {
-                return Err(BlenderBridgeError::InvalidJobSpec {
-                    reason: "CAD input name must be non-empty and free of NUL bytes".to_owned(),
-                });
-            }
+            validate_name(&input.name, "CAD input name")?;
             if !seen_names.insert(input.name.as_str()) {
-                return Err(BlenderBridgeError::InvalidJobSpec {
-                    reason: format!("duplicate CAD input name `{}`", input.name),
-                });
+                return Err(invalid(format!(
+                    "duplicate CAD input name `{}`",
+                    input.name
+                )));
             }
-            if input.path.as_os_str().is_empty() {
-                return Err(BlenderBridgeError::InvalidJobSpec {
-                    reason: format!("CAD input `{}` path must not be empty", input.name),
-                });
+            validate_clean_job_path(&input.path, &format!("CAD input `{}` path", input.name))?;
+            if let Some(scale) = input.unit_scale {
+                validate_positive_f64(scale, &format!("CAD input `{}` unit_scale", input.name))?;
             }
-            if let Some(scale) = input.unit_scale
-                && (!scale.is_finite() || scale <= 0.0)
-            {
-                return Err(BlenderBridgeError::InvalidJobSpec {
-                    reason: format!(
-                        "CAD input `{}` unit_scale must be finite and > 0",
+            if let Some(loc) = input.location_mm {
+                validate_finite_vec3(loc, &format!("CAD input `{}` location_mm", input.name))?;
+            }
+            if let Some(rot) = input.rotation_deg {
+                validate_finite_vec3(rot, &format!("CAD input `{}` rotation_deg", input.name))?;
+            }
+            if let Some(rgb) = input.fallback_color_rgb {
+                validate_finite_vec3(
+                    rgb,
+                    &format!("CAD input `{}` fallback_color_rgb", input.name),
+                )?;
+                if rgb.iter().any(|&c| !(0.0..=1.0).contains(&c)) {
+                    return Err(invalid(format!(
+                        "CAD input `{}` fallback_color_rgb channels must be in [0.0, 1.0]",
                         input.name
-                    ),
-                });
+                    )));
+                }
             }
-        }
-        for check in &self.datum_checks {
-            if !check.tolerance_mm.is_finite() || check.tolerance_mm < 0.0 {
-                return Err(BlenderBridgeError::InvalidJobSpec {
-                    reason: format!(
-                        "datum check `{}` tolerance_mm must be finite and >= 0",
-                        check.name
-                    ),
-                });
-            }
-        }
-        for sweep in &self.usbc_port_sweeps {
-            let axis_len_sq = sweep.axis[0] * sweep.axis[0]
-                + sweep.axis[1] * sweep.axis[1]
-                + sweep.axis[2] * sweep.axis[2];
-            if !axis_len_sq.is_finite() || axis_len_sq < 1e-12 {
-                return Err(BlenderBridgeError::InvalidJobSpec {
-                    reason: format!("USB-C sweep `{}` axis must be non-zero", sweep.name),
-                });
-            }
-        }
-        for render in &self.renders {
-            if render.width == 0 || render.height == 0 || render.samples == 0 {
-                return Err(BlenderBridgeError::InvalidJobSpec {
-                    reason: format!(
-                        "render `{}` width, height, and samples must all be > 0",
-                        render.name
-                    ),
-                });
-            }
-        }
-        for stl in &self.stl_exports {
-            if let Some(scale) = stl.global_scale
-                && (!scale.is_finite() || scale <= 0.0)
+            if let Some(cmd) = &input.step_converter_cmd
+                && (cmd.is_empty()
+                    || cmd
+                        .iter()
+                        .any(|arg| arg.trim().is_empty() || arg.contains('\0')))
             {
-                return Err(BlenderBridgeError::InvalidJobSpec {
-                    reason: format!(
-                        "STL export `{}` global_scale must be finite and > 0",
-                        stl.name
-                    ),
-                });
+                return Err(invalid(format!(
+                    "CAD input `{}` step_converter_cmd must be non-empty NUL-free arguments",
+                    input.name
+                )));
+            }
+        }
+
+        for check in &self.datum_checks {
+            validate_name(&check.name, "datum check name")?;
+            if !check.tolerance_mm.is_finite() || check.tolerance_mm < 0.0 {
+                return Err(invalid(format!(
+                    "datum check `{}` tolerance_mm must be finite and >= 0",
+                    check.name
+                )));
+            }
+            for (field, vec_opt) in [
+                ("expected_min_mm", check.expected_min_mm),
+                ("expected_max_mm", check.expected_max_mm),
+                ("expected_size_mm", check.expected_size_mm),
+                ("expected_center_mm", check.expected_center_mm),
+            ] {
+                if let Some(vec) = vec_opt {
+                    validate_finite_vec3(vec, &format!("datum check `{}` {field}", check.name))?;
+                }
+            }
+        }
+
+        if let Some(matrix) = &self.collision_matrix {
+            for pair in &matrix.intentional_touch_allowlist {
+                validate_name(&pair[0], "collision_matrix allowlist part")?;
+                validate_name(&pair[1], "collision_matrix allowlist part")?;
+            }
+        }
+
+        for sweep in &self.usbc_port_sweeps {
+            validate_name(&sweep.name, "USB-C sweep name")?;
+            validate_finite_vec3(
+                sweep.origin_mm,
+                &format!("USB-C sweep `{}` origin_mm", sweep.name),
+            )?;
+            validate_nonzero_vec3(sweep.axis, &format!("USB-C sweep `{}` axis", sweep.name))?;
+            if let Some(up_axis) = sweep.up_axis {
+                validate_nonzero_vec3(up_axis, &format!("USB-C sweep `{}` up_axis", sweep.name))?;
+            }
+            for (field, val_opt) in [
+                ("width_mm", sweep.width_mm),
+                ("height_mm", sweep.height_mm),
+                ("length_mm", sweep.length_mm),
+            ] {
+                if let Some(val) = val_opt {
+                    validate_positive_f64(val, &format!("USB-C sweep `{}` {field}", sweep.name))?;
+                }
+            }
+            for ignored in &sweep.ignore_parts {
+                validate_name(ignored, "USB-C sweep ignore_parts entry")?;
+            }
+        }
+
+        if let Some(audit) = &self.mesh_audits {
+            if let Some(parts) = &audit.parts {
+                for part in parts {
+                    validate_name(part, "mesh_audits parts entry")?;
+                }
+            }
+            if let Some(val) = audit.fdm_min_wall_mm {
+                validate_positive_f64(val, "mesh_audits.fdm_min_wall_mm")?;
+            }
+            if let Some(val) = audit.cnc_min_wall_mm {
+                validate_positive_f64(val, "mesh_audits.cnc_min_wall_mm")?;
+            }
+            if let Some(angle) = audit.overhang_angle_deg
+                && (!angle.is_finite() || angle <= 0.0 || angle >= 90.0)
+            {
+                return Err(invalid(
+                    "mesh_audits.overhang_angle_deg must be finite and strictly between 0 and 90",
+                ));
+            }
+        }
+
+        for render in &self.renders {
+            validate_name(&render.name, "render name")?;
+            validate_clean_job_path(
+                &render.output_path,
+                &format!("render `{}` output_path", render.name),
+            )?;
+            validate_finite_vec3(
+                render.camera_location_mm,
+                &format!("render `{}` camera_location_mm", render.name),
+            )?;
+            validate_finite_vec3(
+                render.camera_target_mm,
+                &format!("render `{}` camera_target_mm", render.name),
+            )?;
+            let delta = [
+                render.camera_target_mm[0] - render.camera_location_mm[0],
+                render.camera_target_mm[1] - render.camera_location_mm[1],
+                render.camera_target_mm[2] - render.camera_location_mm[2],
+            ];
+            if delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2] < 1e-12 {
+                return Err(invalid(format!(
+                    "render `{}` camera_location_mm and camera_target_mm must differ",
+                    render.name
+                )));
+            }
+            if let Some(lens) = render.lens_mm {
+                validate_positive_f64(lens, &format!("render `{}` lens_mm", render.name))?;
+            }
+            if let Some(exposure) = render.exposure
+                && !exposure.is_finite()
+            {
+                return Err(invalid(format!(
+                    "render `{}` exposure must be finite",
+                    render.name
+                )));
+            }
+            if render.width == 0 || render.height == 0 || render.samples == 0 {
+                return Err(invalid(format!(
+                    "render `{}` width, height, and samples must all be > 0",
+                    render.name
+                )));
+            }
+        }
+
+        if let Some(glb) = &self.glb_export {
+            validate_clean_job_path(&glb.output_path, "glb_export.output_path")?;
+            if let Some(manifest) = &glb.manifest_path {
+                validate_clean_job_path(manifest, "glb_export.manifest_path")?;
+            }
+        }
+
+        for stl in &self.stl_exports {
+            validate_name(&stl.name, "STL export name")?;
+            validate_clean_job_path(
+                &stl.output_path,
+                &format!("STL export `{}` output_path", stl.name),
+            )?;
+            if let Some(scale) = stl.global_scale {
+                validate_positive_f64(scale, &format!("STL export `{}` global_scale", stl.name))?;
             }
         }
         Ok(())
     }
+}
+
+/// Builds a [`BlenderBridgeError::InvalidJobSpec`] with a plain-English reason.
+fn invalid(reason: impl Into<String>) -> BlenderBridgeError {
+    BlenderBridgeError::InvalidJobSpec {
+        reason: reason.into(),
+    }
+}
+
+/// Validates that a string identifier is non-empty and free of NUL bytes.
+fn validate_name(value: &str, label: &str) -> BlenderBridgeResult<()> {
+    if value.trim().is_empty() || value.contains('\0') {
+        return Err(invalid(format!(
+            "{label} must be non-empty and free of NUL bytes"
+        )));
+    }
+    Ok(())
+}
+
+/// Validates that a caller-supplied path is non-empty, free of control bytes, `..` traversal,
+/// and macOS shared system temp roots (`/tmp`, `/private/tmp`) per `ADR-0015`.
+fn validate_clean_job_path(path: &Path, label: &str) -> BlenderBridgeResult<()> {
+    let raw = path.as_os_str().as_encoded_bytes();
+    if raw.is_empty() {
+        return Err(invalid(format!("{label} must not be empty")));
+    }
+    if raw.iter().any(|&b| b.is_ascii_control()) {
+        return Err(invalid(format!(
+            "{label} must not contain NUL or ASCII control bytes"
+        )));
+    }
+    if let Some(utf8) = path.to_str()
+        && utf8.chars().any(char::is_control)
+    {
+        return Err(invalid(format!(
+            "{label} must not contain Unicode control characters"
+        )));
+    }
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(invalid(format!(
+            "{label} must not contain `..` traversal components"
+        )));
+    }
+    for forbidden in FORBIDDEN_SYSTEM_TEMP_ROOTS {
+        if path.starts_with(Path::new(forbidden)) {
+            return Err(invalid(format!(
+                "{label} must not target forbidden system temp root `{forbidden}`"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Validates that a scalar float is finite and strictly greater than zero.
+fn validate_positive_f64(value: f64, label: &str) -> BlenderBridgeResult<()> {
+    if !value.is_finite() || value <= 0.0 {
+        return Err(invalid(format!("{label} must be finite and > 0")));
+    }
+    Ok(())
+}
+
+/// Validates that every component of a 3-vector is finite.
+fn validate_finite_vec3(vec: [f64; 3], label: &str) -> BlenderBridgeResult<()> {
+    if !vec.iter().all(|v| v.is_finite()) {
+        return Err(invalid(format!("{label} components must all be finite")));
+    }
+    Ok(())
+}
+
+/// Validates that a 3-vector is finite and has non-zero Euclidean magnitude.
+fn validate_nonzero_vec3(vec: [f64; 3], label: &str) -> BlenderBridgeResult<()> {
+    validate_finite_vec3(vec, label)?;
+    let len_sq = vec[0] * vec[0] + vec[1] * vec[1] + vec[2] * vec[2];
+    if !len_sq.is_finite() || len_sq < 1e-12 {
+        return Err(invalid(format!("{label} must be non-zero")));
+    }
+    Ok(())
 }
 
 /// Wire manifest serialized to the staged `0o600` `job.json` consumed by `headless_runner.py`.
@@ -392,13 +563,13 @@ pub struct CollisionPairReport {
     pub part_a: String,
     /// Second part name in lexicographic order.
     pub part_b: String,
-    /// `true` when triangles overlap and the pair is NOT in `intentional_touch_allowlist`.
+    /// `true` when meshes collide or enclose each other without allowlisted flush contact.
     pub colliding: bool,
-    /// `true` when triangles overlap and the pair IS explicitly allowlisted.
+    /// `true` when surface triangles touch and the pair IS explicitly allowlisted.
     pub allowed_touch: bool,
     /// Count of overlapping triangle pairs reported by `BVHTree.overlap()`.
     pub overlap_triangle_pairs: usize,
-    /// Exact minimum separation distance in millimeters (`0.0` when overlapping/touching).
+    /// Minimum separation distance in millimeters (`0.0` when overlapping/touching/contained).
     pub min_clearance_mm: f64,
 }
 

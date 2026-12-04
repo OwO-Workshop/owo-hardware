@@ -1,6 +1,6 @@
 //! Blender 5.2+ binary discovery and version verification.
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -9,6 +9,7 @@ use std::time::Duration;
 use owo_cad_fs::{ProcessSpec, run_isolated_process};
 
 use crate::error::{BlenderBridgeError, BlenderBridgeResult};
+use crate::runner::extract_diagnostic_excerpt;
 
 /// Environment variable overriding the Blender executable path with highest priority.
 pub const ENV_OWO_BLENDER_BIN: &str = "OWO_BLENDER_BIN";
@@ -110,44 +111,33 @@ pub fn parse_blender_version(stdout: &str) -> BlenderBridgeResult<BlenderVersion
         .map(str::trim)
         .find(|line| !line.is_empty())
         .unwrap_or("");
+    let unsupported = || BlenderBridgeError::UnsupportedBlenderVersion {
+        found: first_line.to_owned(),
+        minimum_major: MIN_BLENDER_MAJOR,
+        minimum_minor: MIN_BLENDER_MINOR,
+    };
 
     let version_token = first_line
         .strip_prefix("Blender ")
         .and_then(|rest| rest.split_whitespace().next())
-        .ok_or_else(|| BlenderBridgeError::UnsupportedBlenderVersion {
-            found: first_line.to_owned(),
-            minimum_major: MIN_BLENDER_MAJOR,
-            minimum_minor: MIN_BLENDER_MINOR,
-        })?;
+        .ok_or_else(unsupported)?;
 
     let mut parts = version_token.split('.');
     let major = parts
         .next()
-        .and_then(|s| s.parse::<u32>().ok())
-        .ok_or_else(|| BlenderBridgeError::UnsupportedBlenderVersion {
-            found: first_line.to_owned(),
-            minimum_major: MIN_BLENDER_MAJOR,
-            minimum_minor: MIN_BLENDER_MINOR,
-        })?;
+        .and_then(|segment| segment.parse::<u32>().ok())
+        .ok_or_else(unsupported)?;
     let minor = parts
         .next()
-        .and_then(|s| s.parse::<u32>().ok())
-        .ok_or_else(|| BlenderBridgeError::UnsupportedBlenderVersion {
-            found: first_line.to_owned(),
-            minimum_major: MIN_BLENDER_MAJOR,
-            minimum_minor: MIN_BLENDER_MINOR,
-        })?;
-    let patch =
-        match parts.next() {
-            Some(raw_patch) => raw_patch.parse::<u32>().map_err(|_| {
-                BlenderBridgeError::UnsupportedBlenderVersion {
-                    found: first_line.to_owned(),
-                    minimum_major: MIN_BLENDER_MAJOR,
-                    minimum_minor: MIN_BLENDER_MINOR,
-                }
-            })?,
-            None => 0,
-        };
+        .and_then(|segment| segment.parse::<u32>().ok())
+        .ok_or_else(unsupported)?;
+    let patch = match parts.next() {
+        Some(raw_patch) => raw_patch.parse::<u32>().map_err(|_| unsupported())?,
+        None => 0,
+    };
+    if parts.next().is_some() {
+        return Err(unsupported());
+    }
 
     let parsed = BlenderVersion {
         major,
@@ -156,11 +146,7 @@ pub fn parse_blender_version(stdout: &str) -> BlenderBridgeResult<BlenderVersion
         raw: first_line.to_owned(),
     };
     if !parsed.is_supported() {
-        return Err(BlenderBridgeError::UnsupportedBlenderVersion {
-            found: parsed.raw,
-            minimum_major: MIN_BLENDER_MAJOR,
-            minimum_minor: MIN_BLENDER_MINOR,
-        });
+        return Err(unsupported());
     }
     Ok(parsed)
 }
@@ -177,11 +163,10 @@ pub fn verify_blender_version(binary: &Path) -> BlenderBridgeResult<BlenderVersi
 
     let output = run_isolated_process(&spec)?;
     if !output.success() {
-        let stderr_excerpt = String::from_utf8_lossy(&output.stderr).trim().to_owned();
         return Err(BlenderBridgeError::ExecutionFailed {
             exit_code: output.exit_code,
             signal: output.signal,
-            stderr_excerpt,
+            stderr_excerpt: extract_diagnostic_excerpt(&output.stderr, &output.stdout),
         });
     }
 
@@ -196,9 +181,4 @@ pub(crate) fn is_executable_file(path: &Path) -> bool {
         return false;
     };
     meta.is_file() && (meta.permissions().mode() & EXECUTABLE_BIT_MASK) != 0
-}
-
-/// Helper converting an `&str` into an owned `OsString` cleanly for CLI flag assembly.
-pub(crate) fn os(value: impl AsRef<OsStr>) -> OsString {
-    value.as_ref().to_os_string()
 }

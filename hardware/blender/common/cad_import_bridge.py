@@ -9,14 +9,13 @@ ADR-0014 / ADR-0015 offline implementation:
   - Offline-only .step/.stp ingestion strictly via an injected `step_converter_cmd`
     (compatible with `mcad_bridge.py step-to-glb`), failing fast with `CadImportError`
     when no offline converter is provided (zero online PyPI downloads)
-  - Deterministic child-parent transform preservation and orphan datablock cleanup
+  - Deterministic child-parent transform preservation and deduplicated orphan datablock cleanup
 """
 
 from __future__ import annotations
 
 import math
 import os
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -137,25 +136,37 @@ def recenter_object_origin(obj):
     return obj
 
 
-def _purge_orphan_datablock(obj_type, datablock):
-    """Remove a zero-user Blender datablock by object type without touching live references."""
-    if datablock is None or datablock.users != 0:
+def purge_orphan_datablock_by_name(obj_type, datablock_name):
+    """Remove a zero-user Blender datablock looked up safely by name (avoids freed StructRNA access)."""
+    collection_by_type = {
+        "MESH": bpy.data.meshes,
+        "LIGHT": bpy.data.lights,
+        "CAMERA": bpy.data.cameras,
+        "CURVE": bpy.data.curves,
+    }
+    collection = collection_by_type.get(obj_type)
+    if collection is None:
         return
-    if obj_type == "MESH" and datablock.name in bpy.data.meshes:
-        bpy.data.meshes.remove(datablock)
-    elif obj_type == "LIGHT" and datablock.name in bpy.data.lights:
-        bpy.data.lights.remove(datablock)
-    elif obj_type == "CAMERA" and datablock.name in bpy.data.cameras:
-        bpy.data.cameras.remove(datablock)
-    elif obj_type == "CURVE" and datablock.name in bpy.data.curves:
-        bpy.data.curves.remove(datablock)
+    datablock = collection.get(datablock_name)
+    if datablock is not None and datablock.users == 0:
+        collection.remove(datablock)
+
+
+def _purge_new_orphan_materials(before_materials):
+    """Remove any materials created since before_materials snapshot that now have zero users."""
+    for mat_name in list(bpy.data.materials.keys()):
+        if mat_name not in before_materials:
+            mat = bpy.data.materials.get(mat_name)
+            if mat is not None and mat.users == 0:
+                bpy.data.materials.remove(mat)
 
 
 def join_mesh_objects(primary_obj, secondary_objs):
-    """Join secondary mesh objects into primary_obj and purge orphaned secondary mesh datablocks."""
+    """Join secondary mesh objects into primary_obj and purge deduplicated orphan mesh datablocks."""
     if not secondary_objs:
         return primary_obj
-    orphan_meshes = [obj.data for obj in secondary_objs if obj.data is not None]
+    # Deduplicate by name so instanced glTF/USD meshes never trigger freed-StructRNA ReferenceError.
+    orphan_mesh_names = {obj.data.name for obj in secondary_objs if obj.data is not None}
     bpy.ops.object.select_all(action="DESELECT")
     primary_obj.select_set(True)
     for obj in secondary_objs:
@@ -164,22 +175,22 @@ def join_mesh_objects(primary_obj, secondary_objs):
     result = bpy.ops.object.join()
     if result != {"FINISHED"}:
         raise CadImportError(f"bpy.ops.object.join() failed for {primary_obj.name}: {result}")
-    for mesh in orphan_meshes:
-        _purge_orphan_datablock("MESH", mesh)
+    for mesh_name in orphan_mesh_names:
+        purge_orphan_datablock_by_name("MESH", mesh_name)
     return primary_obj
 
 
 def _remove_non_mesh_objects(non_mesh_objects):
-    """Unlink and delete imported non-mesh helper objects and their zero-user datablocks."""
-    orphan_data = []
+    """Unlink and delete imported non-mesh helper objects and their deduplicated zero-user datablocks."""
+    orphan_keys = set()
     for obj in non_mesh_objects:
         if obj.name not in bpy.data.objects:
             continue
         if obj.data is not None:
-            orphan_data.append((obj.type, obj.data))
+            orphan_keys.add((obj.type, obj.data.name))
         bpy.data.objects.remove(obj, do_unlink=True)
-    for obj_type, datablock in orphan_data:
-        _purge_orphan_datablock(obj_type, datablock)
+    for obj_type, datablock_name in orphan_keys:
+        purge_orphan_datablock_by_name(obj_type, datablock_name)
 
 
 def convert_step_to_glb(step_path, step_converter_cmd, out_dir):
@@ -314,6 +325,7 @@ def import_mesh_file(
 
     if not mesh_objects:
         _remove_non_mesh_objects(non_mesh_objects)
+        _purge_new_orphan_materials(before_materials)
         return None
 
     # Detach meshes from glTF/USD parent empties before deleting parents so world transforms survive.
@@ -321,6 +333,7 @@ def import_mesh_file(
         world_matrix = obj.matrix_world.copy()
         obj.parent = None
         obj.matrix_world = world_matrix
+    bpy.context.view_layer.update()
 
     primary = mesh_objects[0]
     if len(mesh_objects) > 1:
@@ -335,13 +348,7 @@ def import_mesh_file(
             existing_coll.objects.unlink(primary)
         target_collection.objects.link(primary)
 
-    # Purge any newly created zero-user materials dropped during multi-object collapse.
-    for mat_name in list(bpy.data.materials.keys()):
-        if mat_name not in before_materials:
-            mat = bpy.data.materials.get(mat_name)
-            if mat is not None and mat.users == 0:
-                bpy.data.materials.remove(mat)
-
+    _purge_new_orphan_materials(before_materials)
     return primary
 
 
@@ -349,6 +356,16 @@ def find_override_file(component_name, exports_dir):
     """Locate the highest-priority CAD file matching component_name or its §3.1 alias."""
     if exports_dir is None:
         return None
+    if (
+        not isinstance(component_name, str)
+        or not component_name
+        or "\x00" in component_name
+        or "/" in component_name
+        or "\\" in component_name
+        or component_name in (".", "..")
+    ):
+        raise CadImportError(f"Invalid CAD component name for override lookup: {component_name!r}")
+
     target_dir = Path(exports_dir)
     if not target_dir.is_dir():
         return None
@@ -512,6 +529,7 @@ def replace_object_mesh_from_file(
 ):
     """Replace target_obj.data in-place with CAD geometry while preserving PBR materials and metadata."""
     existing_materials = list(target_obj.data.materials)
+    before_materials = set(bpy.data.materials.keys())
     imported_obj = import_mesh_file(
         filepath,
         component_name=f"{target_obj.name}_CadImportTmp",
@@ -522,12 +540,13 @@ def replace_object_mesh_from_file(
         scratch_dir=scratch_dir,
     )
     if imported_obj is None:
+        _purge_new_orphan_materials(before_materials)
         raise CadImportError(f"CAD export {filepath} contained zero mesh bodies")
 
-    tmp_mesh = imported_obj.data
+    tmp_mesh_name = imported_obj.data.name
     try:
         bpy.context.view_layer.update()
-        new_mesh = tmp_mesh.copy()
+        new_mesh = imported_obj.data.copy()
         new_mesh.name = f"{target_obj.name}_CadMesh"
 
         bake_mat = imported_obj.matrix_world.copy()
@@ -542,22 +561,26 @@ def replace_object_mesh_from_file(
             if poly.material_index > max_slot:
                 poly.material_index = 0
 
-        old_mesh = target_obj.data
+        old_mesh_name = target_obj.data.name if target_obj.data is not None else None
         target_obj.data = new_mesh
         if world_space_export:
             target_obj.location = (0.0, 0.0, 0.0)
+            target_obj.rotation_mode = "XYZ"
             target_obj.rotation_euler = (0.0, 0.0, 0.0)
+            target_obj.scale = (1.0, 1.0, 1.0)
             target_obj["nominal_location_mm"] = [0.0, 0.0, 0.0]
 
         finalize_cad_shading(target_obj, 26.0)
         target_obj["geometry_source"] = "cad_override"
         target_obj["cad_override_file"] = str(filepath)
 
-        _purge_orphan_datablock("MESH", old_mesh)
+        if old_mesh_name is not None:
+            purge_orphan_datablock_by_name("MESH", old_mesh_name)
     finally:
         if imported_obj.name in bpy.data.objects:
             bpy.data.objects.remove(imported_obj, do_unlink=True)
-        _purge_orphan_datablock("MESH", tmp_mesh)
+        purge_orphan_datablock_by_name("MESH", tmp_mesh_name)
+        _purge_new_orphan_materials(before_materials)
 
 
 def apply_cad_overrides(
@@ -618,9 +641,8 @@ __all__ = [
     "find_override_file",
     "import_mesh_file",
     "join_mesh_objects",
+    "purge_orphan_datablock_by_name",
     "recenter_object_origin",
     "replace_object_mesh_from_file",
     "resolve_temp_dir",
-    "shutil",
-    "tempfile",
 ]

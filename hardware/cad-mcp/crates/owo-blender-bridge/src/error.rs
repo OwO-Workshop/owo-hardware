@@ -78,4 +78,13 @@ pub enum BlenderBridgeError {
         /// Expected staged report path.
         path: PathBuf,
     },
+
+    /// Parsed JSON report carried an unexpected `schema_version`.
+    #[error("unsupported Blender report schema version `{found}` (expected `{expected}`)")]
+    UnsupportedReportSchema {
+        /// Schema version found in the emitted report.
+        found: String,
+        /// Schema version expected by this crate.
+        expected: &'static str,
+    },
 }

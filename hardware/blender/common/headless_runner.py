@@ -6,7 +6,8 @@ requested stages in ONE headless Blender process (zero eval/exec, zero network):
   1. CAD ingestion (build123d .glb/.obj/.stl/.step + KiCad pcb .glb with PBR materials)
      plus optional dimensional datum-drift checks
   2. Triangulated BVHTree.FromPolygons all-pairs collision & clearance matrix (with
-     intentional-touch allowlist) + synthetic 12.5 x 7.0 x 18.0 mm USB-C overmold plug sweep
+     intentional-touch allowlist and solid-containment check) + synthetic
+     12.5 x 7.0 x 18.0 mm USB-C overmold plug sweep
   3. bmesh watertight/manifold audit, inward-normal BVHTree raycast wall-thickness check
      (>= 0.80 mm FDM / >= 1.35 mm CNC), and > 45 deg downward overhang area (mm^2)
   4. Cycles Metal GPU + OpenImageDenoise (OIDN) macro QC PNG renders (with optional
@@ -18,6 +19,7 @@ Writes the deterministic JSON report atomically (0o600 + fsync + os.replace) to 
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import os
@@ -40,6 +42,8 @@ from common.cad_import_bridge import (  # noqa: E402
     CANONICAL_UP_AXIS,
     MM,
     import_mesh_file,
+    purge_orphan_datablock_by_name,
+    resolve_temp_dir,
 )
 
 SCHEMA_VERSION = "1.0.0"
@@ -75,8 +79,17 @@ DEFAULT_STL_EXPORT_SCALE = 1000.0
 WALL_RAY_OFFSET_M = 1e-6
 """1-micron inward raycast offset preventing self-intersection on the originating triangle."""
 
+MIN_VALID_WALL_THICKNESS_MM = 0.01
+"""10-micron minimum wall-thickness floor filtering grazing numerical noise near corners."""
+
 OPPOSING_NORMAL_DOT_MAX = -0.25
 """Maximum dot product between launch and hit face normals to accept as an opposing wall hit."""
+
+CONTAINMENT_RAY_STEP_M = 1e-5
+"""Step advance along parity raycasts so repeated intersections do not stall on the same triangle."""
+
+CONTAINMENT_MAX_RAY_HITS = 64
+"""Upper bound on parity raycast bounces preventing infinite loops on degenerate geometry."""
 
 ALLOWED_TOP_LEVEL_KEYS = frozenset(
     {
@@ -97,6 +110,9 @@ ALLOWED_TOP_LEVEL_KEYS = frozenset(
 ALLOWED_RENDER_ENGINES = frozenset({"CYCLES", "BLENDER_EEVEE"})
 """Permitted Blender 5.2 render engine identifiers."""
 
+ALLOWED_AXES = frozenset({"X", "Y", "Z", "NEGATIVE_X", "NEGATIVE_Y", "NEGATIVE_Z"})
+"""Valid Blender 5.2 OBJ/STL axis identifiers."""
+
 STUDIO_COLLECTION_NAME = "Headless_QC_Studio"
 """Temporary collection name holding studio lights and cameras excluded from CAD exports."""
 
@@ -106,6 +122,12 @@ PNG_MAGIC_HEADER = b"\x89PNG\r\n\x1a\n"
 
 class JobValidationError(ValueError):
     """Raised when a headless runner JSON job manifest fails strict schema validation."""
+
+
+def _get_or_default(mapping: dict, key: str, default):
+    """Return mapping[key] when present and non-None, otherwise default."""
+    value = mapping.get(key)
+    return default if value is None else value
 
 
 def _is_number(value) -> bool:
@@ -124,6 +146,15 @@ def _validate_non_empty_str(value, field_name: str) -> str:
     """Validate that value is a non-empty string without NUL bytes."""
     if not isinstance(value, str) or not value.strip() or "\x00" in value:
         raise JobValidationError(f"{field_name} must be a non-empty string without NUL bytes")
+    return value
+
+
+def _validate_optional_list(value, field_name: str) -> list:
+    """Validate that an optional manifest section is either omitted/None or a JSON list."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise JobValidationError(f"{field_name} must be a JSON array")
     return value
 
 
@@ -156,30 +187,66 @@ def validate_job_spec(spec) -> dict:
             raise JobValidationError(f"Duplicate CAD input name: {name!r}")
         seen_names.add(name)
         _validate_non_empty_str(entry.get("path"), f"inputs[{idx}].path")
-        if "unit_scale" in entry and entry["unit_scale"] is not None:
+        if entry.get("role") is not None:
+            _validate_non_empty_str(entry["role"], f"inputs[{idx}].role")
+        if entry.get("unit_scale") is not None:
             if not _is_number(entry["unit_scale"]) or entry["unit_scale"] <= 0.0:
                 raise JobValidationError(f"inputs[{idx}].unit_scale must be a positive number")
-        if "location_mm" in entry and entry["location_mm"] is not None:
+        if entry.get("location_mm") is not None:
             _validate_vec3(entry["location_mm"], f"inputs[{idx}].location_mm")
-        if "rotation_deg" in entry and entry["rotation_deg"] is not None:
+        if entry.get("rotation_deg") is not None:
             _validate_vec3(entry["rotation_deg"], f"inputs[{idx}].rotation_deg")
-        if "step_converter_cmd" in entry and entry["step_converter_cmd"] is not None:
+        if entry.get("forward_axis") is not None and entry["forward_axis"] not in ALLOWED_AXES:
+            raise JobValidationError(f"inputs[{idx}].forward_axis must be one of {sorted(ALLOWED_AXES)}")
+        if entry.get("up_axis") is not None and entry["up_axis"] not in ALLOWED_AXES:
+            raise JobValidationError(f"inputs[{idx}].up_axis must be one of {sorted(ALLOWED_AXES)}")
+        if entry.get("fallback_color_rgb") is not None:
+            rgb = _validate_vec3(entry["fallback_color_rgb"], f"inputs[{idx}].fallback_color_rgb")
+            if any(channel < 0.0 or channel > 1.0 for channel in rgb):
+                raise JobValidationError(f"inputs[{idx}].fallback_color_rgb channels must be in [0.0, 1.0]")
+        if entry.get("preserve_materials") is not None and not isinstance(entry["preserve_materials"], bool):
+            raise JobValidationError(f"inputs[{idx}].preserve_materials must be a boolean")
+        if entry.get("step_converter_cmd") is not None:
             cmd = entry["step_converter_cmd"]
-            if not isinstance(cmd, list) or not cmd or not all(isinstance(c, str) and c for c in cmd):
-                raise JobValidationError(f"inputs[{idx}].step_converter_cmd must be a non-empty string list")
+            if (
+                not isinstance(cmd, list)
+                or not cmd
+                or not all(isinstance(arg, str) and arg and "\x00" not in arg for arg in cmd)
+            ):
+                raise JobValidationError(
+                    f"inputs[{idx}].step_converter_cmd must be a non-empty list of NUL-free strings"
+                )
 
-    for idx, check in enumerate(spec.get("datum_checks") or []):
+    for idx, check in enumerate(_validate_optional_list(spec.get("datum_checks"), "datum_checks")):
         if not isinstance(check, dict):
             raise JobValidationError(f"datum_checks[{idx}] must be a JSON object")
         _validate_non_empty_str(check.get("name"), f"datum_checks[{idx}].name")
-        tol = check.get("tolerance_mm", 0.05)
-        if not _is_number(tol) or tol < 0.0:
+        tolerance_mm = _get_or_default(check, "tolerance_mm", 0.05)
+        if not _is_number(tolerance_mm) or tolerance_mm < 0.0:
             raise JobValidationError(f"datum_checks[{idx}].tolerance_mm must be >= 0")
         for key in ("expected_min_mm", "expected_max_mm", "expected_size_mm", "expected_center_mm"):
-            if key in check and check[key] is not None:
+            if check.get(key) is not None:
                 _validate_vec3(check[key], f"datum_checks[{idx}].{key}")
 
-    for idx, sweep in enumerate(spec.get("usbc_port_sweeps") or []):
+    matrix_config = spec.get("collision_matrix")
+    if matrix_config is not None:
+        if not isinstance(matrix_config, dict):
+            raise JobValidationError("collision_matrix must be a JSON object")
+        if not isinstance(matrix_config.get("enabled"), bool):
+            raise JobValidationError("collision_matrix.enabled must be a boolean")
+        allowlist = _validate_optional_list(
+            matrix_config.get("intentional_touch_allowlist"),
+            "collision_matrix.intentional_touch_allowlist",
+        )
+        for idx, pair in enumerate(allowlist):
+            if not isinstance(pair, list) or len(pair) != 2:
+                raise JobValidationError(
+                    f"collision_matrix.intentional_touch_allowlist[{idx}] must be a 2-string array"
+                )
+            _validate_non_empty_str(pair[0], f"collision_matrix.intentional_touch_allowlist[{idx}][0]")
+            _validate_non_empty_str(pair[1], f"collision_matrix.intentional_touch_allowlist[{idx}][1]")
+
+    for idx, sweep in enumerate(_validate_optional_list(spec.get("usbc_port_sweeps"), "usbc_port_sweeps")):
         if not isinstance(sweep, dict):
             raise JobValidationError(f"usbc_port_sweeps[{idx}] must be a JSON object")
         _validate_non_empty_str(sweep.get("name"), f"usbc_port_sweeps[{idx}].name")
@@ -187,29 +254,72 @@ def validate_job_spec(spec) -> dict:
         axis = _validate_vec3(sweep.get("axis"), f"usbc_port_sweeps[{idx}].axis")
         if Vector(axis).length < 1e-6:
             raise JobValidationError(f"usbc_port_sweeps[{idx}].axis must be non-zero")
+        if sweep.get("up_axis") is not None:
+            up_vec = _validate_vec3(sweep["up_axis"], f"usbc_port_sweeps[{idx}].up_axis")
+            if Vector(up_vec).length < 1e-6:
+                raise JobValidationError(f"usbc_port_sweeps[{idx}].up_axis must be non-zero")
         for dim_key, default_val in (
             ("width_mm", DEFAULT_USBC_PLUG_WIDTH_MM),
             ("height_mm", DEFAULT_USBC_PLUG_HEIGHT_MM),
             ("length_mm", DEFAULT_USBC_PLUG_LENGTH_MM),
         ):
-            dim_val = sweep.get(dim_key, default_val)
+            dim_val = _get_or_default(sweep, dim_key, default_val)
             if not _is_number(dim_val) or dim_val <= 0.0:
                 raise JobValidationError(f"usbc_port_sweeps[{idx}].{dim_key} must be positive")
+        ignore_parts = _validate_optional_list(sweep.get("ignore_parts"), f"usbc_port_sweeps[{idx}].ignore_parts")
+        for p_idx, part_name in enumerate(ignore_parts):
+            _validate_non_empty_str(part_name, f"usbc_port_sweeps[{idx}].ignore_parts[{p_idx}]")
 
-    for idx, render in enumerate(spec.get("renders") or []):
+    audit_config = spec.get("mesh_audits")
+    if audit_config is not None:
+        if not isinstance(audit_config, dict):
+            raise JobValidationError("mesh_audits must be a JSON object")
+        if not isinstance(audit_config.get("enabled"), bool):
+            raise JobValidationError("mesh_audits.enabled must be a boolean")
+        if audit_config.get("parts") is not None:
+            parts = _validate_optional_list(audit_config["parts"], "mesh_audits.parts")
+            for p_idx, part_name in enumerate(parts):
+                _validate_non_empty_str(part_name, f"mesh_audits.parts[{p_idx}]")
+        for wall_key, default_val in (
+            ("fdm_min_wall_mm", DEFAULT_FDM_MIN_WALL_MM),
+            ("cnc_min_wall_mm", DEFAULT_CNC_MIN_WALL_MM),
+        ):
+            val = _get_or_default(audit_config, wall_key, default_val)
+            if not _is_number(val) or val <= 0.0:
+                raise JobValidationError(f"mesh_audits.{wall_key} must be positive")
+        overhang_deg = _get_or_default(audit_config, "overhang_angle_deg", DEFAULT_OVERHANG_ANGLE_DEG)
+        if not _is_number(overhang_deg) or overhang_deg <= 0.0 or overhang_deg >= 90.0:
+            raise JobValidationError("mesh_audits.overhang_angle_deg must be strictly between 0 and 90")
+        bed_tol = _get_or_default(audit_config, "bed_contact_tolerance_mm", DEFAULT_BED_CONTACT_TOLERANCE_MM)
+        if not _is_number(bed_tol) or bed_tol < 0.0:
+            raise JobValidationError("mesh_audits.bed_contact_tolerance_mm must be >= 0")
+        if audit_config.get("require_watertight") is not None and not isinstance(
+            audit_config["require_watertight"], bool
+        ):
+            raise JobValidationError("mesh_audits.require_watertight must be a boolean")
+
+    for idx, render in enumerate(_validate_optional_list(spec.get("renders"), "renders")):
         if not isinstance(render, dict):
             raise JobValidationError(f"renders[{idx}] must be a JSON object")
         _validate_non_empty_str(render.get("name"), f"renders[{idx}].name")
         _validate_non_empty_str(render.get("output_path"), f"renders[{idx}].output_path")
-        _validate_vec3(render.get("camera_location_mm"), f"renders[{idx}].camera_location_mm")
-        _validate_vec3(render.get("camera_target_mm"), f"renders[{idx}].camera_target_mm")
-        engine = render.get("engine", "CYCLES")
+        cam_loc = _validate_vec3(render.get("camera_location_mm"), f"renders[{idx}].camera_location_mm")
+        cam_target = _validate_vec3(render.get("camera_target_mm"), f"renders[{idx}].camera_target_mm")
+        if (Vector(cam_target) - Vector(cam_loc)).length < 1e-6:
+            raise JobValidationError(f"renders[{idx}] camera_location_mm and camera_target_mm must differ")
+        engine = _get_or_default(render, "engine", "CYCLES")
         if engine not in ALLOWED_RENDER_ENGINES:
             raise JobValidationError(
                 f"renders[{idx}].engine must be one of {sorted(ALLOWED_RENDER_ENGINES)}"
             )
+        lens_mm = _get_or_default(render, "lens_mm", 50.0)
+        if not _is_number(lens_mm) or lens_mm <= 0.0:
+            raise JobValidationError(f"renders[{idx}].lens_mm must be positive")
+        exposure = _get_or_default(render, "exposure", 0.0)
+        if not _is_number(exposure):
+            raise JobValidationError(f"renders[{idx}].exposure must be a finite number")
         for int_key, default_val in (("width", 640), ("height", 480), ("samples", 32)):
-            val = render.get(int_key, default_val)
+            val = _get_or_default(render, int_key, default_val)
             if not isinstance(val, int) or isinstance(val, bool) or val <= 0:
                 raise JobValidationError(f"renders[{idx}].{int_key} must be a positive integer")
 
@@ -221,29 +331,38 @@ def validate_job_spec(spec) -> dict:
         if glb_export.get("manifest_path") is not None:
             _validate_non_empty_str(glb_export["manifest_path"], "glb_export.manifest_path")
 
-    for idx, stl_spec in enumerate(spec.get("stl_exports") or []):
+    for idx, stl_spec in enumerate(_validate_optional_list(spec.get("stl_exports"), "stl_exports")):
         if not isinstance(stl_spec, dict):
             raise JobValidationError(f"stl_exports[{idx}] must be a JSON object")
         _validate_non_empty_str(stl_spec.get("name"), f"stl_exports[{idx}].name")
         _validate_non_empty_str(stl_spec.get("output_path"), f"stl_exports[{idx}].output_path")
-        scale = stl_spec.get("global_scale", DEFAULT_STL_EXPORT_SCALE)
+        scale = _get_or_default(stl_spec, "global_scale", DEFAULT_STL_EXPORT_SCALE)
         if not _is_number(scale) or scale <= 0.0:
             raise JobValidationError(f"stl_exports[{idx}].global_scale must be positive")
 
     return spec
 
 
+def _safe_unlink(path: Path) -> None:
+    """Attempt to unlink a temporary staging file, logging errors to stderr without masking failures."""
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:
+        print(f"[headless_runner] WARNING: failed to remove temp file {path}: {exc}", file=sys.stderr)
+
+
 def _atomic_write_json(path: Path, payload: dict, private_mode: bool = False) -> None:
     """Write deterministic JSON atomically via temp file + fsync + os.replace."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    encoded = (json.dumps(payload, indent=2, sort_keys=False) + "\n").encode("utf-8")
+    encoded = (json.dumps(payload, indent=2, sort_keys=False, allow_nan=False) + "\n").encode("utf-8")
     tmp_path = target.parent / f".{target.name}.{secrets.token_hex(8)}.tmp"
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
     mode = 0o600 if private_mode else 0o644
     fd = os.open(str(tmp_path), flags, mode)
+    fd_open = True
     try:
         if private_mode:
             os.fchmod(fd, 0o600)
@@ -252,15 +371,14 @@ def _atomic_write_json(path: Path, payload: dict, private_mode: bool = False) ->
         while written < len(view):
             written += os.write(fd, view[written:])
         os.fsync(fd)
-    except BaseException:
         os.close(fd)
-        try:
-            tmp_path.unlink(missing_ok=True)
-        except OSError:
-            pass
+        fd_open = False
+        os.replace(str(tmp_path), str(target))
+    except BaseException:
+        if fd_open:
+            os.close(fd)
+        _safe_unlink(tmp_path)
         raise
-    os.close(fd)
-    os.replace(str(tmp_path), str(target))
 
 
 def _ensure_fallback_material(obj, color_rgb=(0.14, 0.16, 0.20)):
@@ -276,12 +394,14 @@ def _ensure_fallback_material(obj, color_rgb=(0.14, 0.16, 0.20)):
     obj.data.materials.append(mat)
 
 
-def _world_bbox_mm(obj) -> dict:
-    """Compute world-space axis-aligned bounding box in millimeters for obj."""
-    corners = [obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
-    xs = [pt.x * MM_PER_M for pt in corners]
-    ys = [pt.y * MM_PER_M for pt in corners]
-    zs = [pt.z * MM_PER_M for pt in corners]
+def _points_bbox_mm(points_m: list[Vector]) -> dict:
+    """Compute exact world-space millimeter bounding box from evaluated meter-space points."""
+    if not points_m:
+        zeros = [0.0, 0.0, 0.0]
+        return {"min_mm": zeros, "max_mm": zeros, "size_mm": zeros, "center_mm": zeros}
+    xs = [pt.x * MM_PER_M for pt in points_m]
+    ys = [pt.y * MM_PER_M for pt in points_m]
+    zs = [pt.z * MM_PER_M for pt in points_m]
     min_mm = [round(min(xs), 4), round(min(ys), 4), round(min(zs), 4)]
     max_mm = [round(max(xs), 4), round(max(ys), 4), round(max(zs), 4)]
     size_mm = [
@@ -302,8 +422,8 @@ def _world_bbox_mm(obj) -> dict:
     }
 
 
-def _extract_world_triangulated_mesh(obj, depsgraph):
-    """Return (world_verts, triangles, tri_centroids, bvh_tree) for an evaluated mesh object."""
+def _extract_world_triangulated_mesh(obj, depsgraph, build_bvh: bool):
+    """Extract evaluated world vertices, triangle indices, and optional BVHTree/sample points."""
     eval_obj = obj.evaluated_get(depsgraph)
     eval_mesh = eval_obj.to_mesh()
     try:
@@ -311,61 +431,71 @@ def _extract_world_triangulated_mesh(obj, depsgraph):
         mat = obj.matrix_world.copy()
         verts = [mat @ v.co for v in eval_mesh.vertices]
         tris = [tuple(lt.vertices) for lt in eval_mesh.loop_triangles]
-        centroids = [
-            (verts[a] + verts[b] + verts[c]) * (1.0 / 3.0)
-            for (a, b, c) in tris
-        ]
-        bvh = BVHTree.FromPolygons(verts, tris, all_triangles=True)
-        return {
+        entry = {
             "verts": verts,
             "tris": tris,
-            "centroids": centroids,
-            "bvh": bvh,
+            "bvh": None,
+            "sample_points": None,
         }
+        if build_bvh:
+            centroids = [(verts[a] + verts[b] + verts[c]) * (1.0 / 3.0) for (a, b, c) in tris]
+            edge_midpoints = []
+            seen_edges = set()
+            for a, b, c in tris:
+                for u, v in ((a, b), (b, c), (c, a)):
+                    key = (u, v) if u < v else (v, u)
+                    if key not in seen_edges:
+                        seen_edges.add(key)
+                        edge_midpoints.append((verts[u] + verts[v]) * 0.5)
+            entry["bvh"] = BVHTree.FromPolygons(verts, tris, all_triangles=True)
+            entry["sample_points"] = (verts, centroids, edge_midpoints)
+        return entry
     finally:
         eval_obj.to_mesh_clear()
 
 
-def _min_bvh_distance_mm(mesh_a: dict, mesh_b: dict) -> float:
-    """Compute exact minimum separation distance in millimeters between two non-overlapping BVH meshes."""
-    bvh_a = mesh_a["bvh"]
-    bvh_b = mesh_b["bvh"]
+def _is_point_inside_bvh(point: Vector, bvh: BVHTree) -> bool:
+    """Return True if point lies strictly inside a closed mesh via odd-parity raycast."""
+    direction = Vector((0.73105, 0.52137, 0.44019)).normalized()
+    origin = point.copy()
+    hit_count = 0
+    for _ in range(CONTAINMENT_MAX_RAY_HITS):
+        hit_loc, _hit_normal, _hit_idx, _hit_dist = bvh.ray_cast(origin, direction)
+        if hit_loc is None:
+            break
+        hit_count += 1
+        origin = hit_loc + direction * CONTAINMENT_RAY_STEP_M
+    return (hit_count % 2) == 1
+
+
+def _min_bvh_distance_mm(mesh_a: dict, mesh_b: dict) -> float | None:
+    """Compute minimum separation distance in millimeters between two non-overlapping BVH meshes."""
+    if not mesh_a["tris"] or not mesh_b["tris"]:
+        return None
     best_m = float("inf")
-
-    for pt in mesh_a["verts"]:
-        _loc, _norm, _idx, dist = bvh_b.find_nearest(pt)
-        if dist is not None and dist < best_m:
-            best_m = dist
-    for pt in mesh_a["centroids"]:
-        _loc, _norm, _idx, dist = bvh_b.find_nearest(pt)
-        if dist is not None and dist < best_m:
-            best_m = dist
-    for pt in mesh_b["verts"]:
-        _loc, _norm, _idx, dist = bvh_a.find_nearest(pt)
-        if dist is not None and dist < best_m:
-            best_m = dist
-    for pt in mesh_b["centroids"]:
-        _loc, _norm, _idx, dist = bvh_a.find_nearest(pt)
-        if dist is not None and dist < best_m:
-            best_m = dist
-
-    return round(best_m * MM_PER_M, 4) if math.isfinite(best_m) else 0.0
+    for source_mesh, target_bvh in ((mesh_a, mesh_b["bvh"]), (mesh_b, mesh_a["bvh"])):
+        for point in itertools.chain(*source_mesh["sample_points"]):
+            _loc, _norm, _idx, dist = target_bvh.find_nearest(point)
+            if dist is not None and dist < best_m:
+                best_m = dist
+    return round(best_m * MM_PER_M, 4) if math.isfinite(best_m) else None
 
 
 def _build_synthetic_plug_bvh(sweep_spec: dict) -> tuple[dict, dict]:
-    """Construct a triangulated BVHTree box for a USB-C overmold plug sweep."""
+    """Construct a right-handed outward-wound triangulated BVHTree box for a USB-C plug sweep."""
     origin_mm = Vector(sweep_spec["origin_mm"])
     axis = Vector(sweep_spec["axis"]).normalized()
-    up_hint = Vector(sweep_spec.get("up_axis", [0.0, 0.0, 1.0])).normalized()
+    up_hint = Vector(_get_or_default(sweep_spec, "up_axis", [0.0, 0.0, 1.0])).normalized()
     if abs(axis.dot(up_hint)) > 0.999:
         up_hint = Vector((0.0, 1.0, 0.0)) if abs(axis.y) < 0.9 else Vector((1.0, 0.0, 0.0))
 
-    side_u = axis.cross(up_hint).normalized()
-    side_v = side_u.cross(axis).normalized()
+    # Right-handed basis (side_u, side_v, axis) with side_v aligned toward +up_hint.
+    side_u = up_hint.cross(axis).normalized()
+    side_v = axis.cross(side_u).normalized()
 
-    half_w = float(sweep_spec.get("width_mm", DEFAULT_USBC_PLUG_WIDTH_MM)) * 0.5 * MM
-    half_h = float(sweep_spec.get("height_mm", DEFAULT_USBC_PLUG_HEIGHT_MM)) * 0.5 * MM
-    length_m = float(sweep_spec.get("length_mm", DEFAULT_USBC_PLUG_LENGTH_MM)) * MM
+    half_w = float(_get_or_default(sweep_spec, "width_mm", DEFAULT_USBC_PLUG_WIDTH_MM)) * 0.5 * MM
+    half_h = float(_get_or_default(sweep_spec, "height_mm", DEFAULT_USBC_PLUG_HEIGHT_MM)) * 0.5 * MM
+    length_m = float(_get_or_default(sweep_spec, "length_mm", DEFAULT_USBC_PLUG_LENGTH_MM)) * MM
     origin_m = origin_mm * MM
 
     verts = [
@@ -388,25 +518,15 @@ def _build_synthetic_plug_bvh(sweep_spec: dict) -> tuple[dict, dict]:
     ]
     centroids = [(verts[a] + verts[b] + verts[c]) * (1.0 / 3.0) for (a, b, c) in tris]
     bvh = BVHTree.FromPolygons(verts, tris, all_triangles=True)
-
-    xs = [pt.x * MM_PER_M for pt in verts]
-    ys = [pt.y * MM_PER_M for pt in verts]
-    zs = [pt.z * MM_PER_M for pt in verts]
-    bbox_mm = {
-        "min_mm": [round(min(xs), 4), round(min(ys), 4), round(min(zs), 4)],
-        "max_mm": [round(max(xs), 4), round(max(ys), 4), round(max(zs), 4)],
-        "size_mm": [
-            round(max(xs) - min(xs), 4),
-            round(max(ys) - min(ys), 4),
-            round(max(zs) - min(zs), 4),
-        ],
-        "center_mm": [
-            round(0.5 * (min(xs) + max(xs)), 4),
-            round(0.5 * (min(ys) + max(ys)), 4),
-            round(0.5 * (min(zs) + max(zs)), 4),
-        ],
-    }
-    return {"verts": verts, "tris": tris, "centroids": centroids, "bvh": bvh}, bbox_mm
+    bbox_mm = _points_bbox_mm(verts)
+    center_m = origin_m + axis * (length_m * 0.5)
+    return {
+        "verts": verts,
+        "tris": tris,
+        "bvh": bvh,
+        "center_m": center_m,
+        "sample_points": (verts, centroids),
+    }, bbox_mm
 
 
 def _run_datum_checks(imported_by_name: dict, checks: list[dict]) -> list[dict]:
@@ -419,13 +539,15 @@ def _run_datum_checks(imported_by_name: dict, checks: list[dict]) -> list[dict]:
                 {
                     "name": name,
                     "passed": False,
+                    "tolerance_mm": None,
                     "max_drift_mm": None,
+                    "actual_bbox_mm": None,
                     "error": f"Part {name!r} was not imported",
                 }
             )
             continue
         bbox = imported_by_name[name]["bbox_mm"]
-        tol = float(check.get("tolerance_mm", 0.05))
+        tolerance_mm = float(_get_or_default(check, "tolerance_mm", 0.05))
         drifts = []
         for field_key, bbox_key in (
             ("expected_min_mm", "min_mm"),
@@ -441,21 +563,21 @@ def _run_datum_checks(imported_by_name: dict, checks: list[dict]) -> list[dict]:
         results.append(
             {
                 "name": name,
-                "passed": max_drift <= tol + 1e-6,
-                "tolerance_mm": tol,
+                "passed": max_drift <= tolerance_mm + 1e-6,
+                "tolerance_mm": tolerance_mm,
                 "max_drift_mm": max_drift,
                 "actual_bbox_mm": bbox,
+                "error": None,
             }
         )
     return results
 
 
-def _run_collision_matrix(bvh_map: dict, matrix_cfg: dict) -> dict:
-    """Compute all-pairs triangulated BVHTree overlap and exact minimum clearances."""
+def _run_collision_matrix(bvh_map: dict, matrix_config: dict) -> dict:
+    """Compute all-pairs triangulated BVHTree overlap, containment, and minimum clearances."""
     allowlist = {
         frozenset((str(pair[0]), str(pair[1])))
-        for pair in (matrix_cfg.get("intentional_touch_allowlist") or [])
-        if isinstance(pair, list) and len(pair) == 2
+        for pair in _get_or_default(matrix_config, "intentional_touch_allowlist", [])
     }
     names = sorted(bvh_map.keys())
     pairs = []
@@ -470,10 +592,16 @@ def _run_collision_matrix(bvh_map: dict, matrix_cfg: dict) -> dict:
             mesh_b = bvh_map[name_b]
             overlap_pairs = mesh_a["bvh"].overlap(mesh_b["bvh"])
             overlap_count = len(overlap_pairs)
+            contained = False
+            if overlap_count == 0 and mesh_a["verts"] and mesh_b["verts"]:
+                contained = _is_point_inside_bvh(mesh_a["verts"][0], mesh_b["bvh"]) or _is_point_inside_bvh(
+                    mesh_b["verts"][0], mesh_a["bvh"]
+                )
+
             is_allowlisted = frozenset((name_a, name_b)) in allowlist
-            if overlap_count > 0:
+            if overlap_count > 0 or contained:
                 min_clearance_mm = 0.0
-                if is_allowlisted:
+                if is_allowlisted and not contained:
                     colliding = False
                     allowed_touch = True
                     allowed_touch_count += 1
@@ -484,7 +612,8 @@ def _run_collision_matrix(bvh_map: dict, matrix_cfg: dict) -> dict:
             else:
                 colliding = False
                 allowed_touch = False
-                min_clearance_mm = _min_bvh_distance_mm(mesh_a, mesh_b)
+                dist = _min_bvh_distance_mm(mesh_a, mesh_b)
+                min_clearance_mm = 0.0 if dist is None else dist
 
             pairs.append(
                 {
@@ -511,7 +640,7 @@ def _run_usbc_sweeps(bvh_map: dict, sweeps: list[dict]) -> list[dict]:
     results = []
     for sweep in sweeps:
         plug_mesh, plug_bbox = _build_synthetic_plug_bvh(sweep)
-        ignored = set(sweep.get("ignore_parts") or [])
+        ignored = set(_get_or_default(sweep, "ignore_parts", []))
         obstructed_by = []
         min_clearance_mm = float("inf")
 
@@ -519,12 +648,17 @@ def _run_usbc_sweeps(bvh_map: dict, sweeps: list[dict]) -> list[dict]:
             if part_name in ignored:
                 continue
             part_mesh = bvh_map[part_name]
-            if plug_mesh["bvh"].overlap(part_mesh["bvh"]):
+            overlaps = bool(plug_mesh["bvh"].overlap(part_mesh["bvh"]))
+            contained = not overlaps and (
+                _is_point_inside_bvh(plug_mesh["center_m"], part_mesh["bvh"])
+                or (bool(part_mesh["verts"]) and _is_point_inside_bvh(part_mesh["verts"][0], plug_mesh["bvh"]))
+            )
+            if overlaps or contained:
                 obstructed_by.append(part_name)
                 min_clearance_mm = 0.0
             elif min_clearance_mm > 0.0:
                 dist = _min_bvh_distance_mm(plug_mesh, part_mesh)
-                if dist < min_clearance_mm:
+                if dist is not None and dist < min_clearance_mm:
                     min_clearance_mm = dist
 
         results.append(
@@ -548,7 +682,7 @@ def _audit_single_mesh(
     fdm_min_wall_mm: float,
     cnc_min_wall_mm: float,
     overhang_angle_deg: float,
-    bed_contact_tol_mm: float,
+    bed_contact_tolerance_mm: float,
 ) -> dict:
     """Audit one mesh for bmesh manifoldness, signed volume, wall thickness, and overhangs."""
     eval_obj = obj.evaluated_get(depsgraph)
@@ -577,7 +711,7 @@ def _audit_single_mesh(
 
         # Downward overhang area (> overhang_angle_deg from vertical, strictly above build plate).
         min_z_m = min((v.co.z for v in bm.verts), default=0.0)
-        bed_z_cutoff_m = min_z_m + bed_contact_tol_mm * MM
+        bed_z_cutoff_m = min_z_m + bed_contact_tolerance_mm * MM
         overhang_normal_z_max = -math.sin(math.radians(overhang_angle_deg)) - 1e-6
         overhang_area_m2 = 0.0
         for face in bm.faces:
@@ -587,38 +721,38 @@ def _audit_single_mesh(
                     overhang_area_m2 += face.calc_area()
         overhang_area_mm2 = overhang_area_m2 * (MM_PER_M**2)
 
-        # Triangulate and run inward-normal BVHTree raycasts for local wall thickness.
-        bmesh.ops.triangulate(bm, faces=bm.faces)
-        bm.verts.ensure_lookup_table()
-        bm.faces.ensure_lookup_table()
-        bm.normal_update()
-
-        verts = [v.co.copy() for v in bm.verts]
-        tris = [tuple(v.index for v in f.verts) for f in bm.faces if len(f.verts) == 3]
-        bvh = BVHTree.FromPolygons(verts, tris, all_triangles=True)
-
+        # Triangulate and run inward-normal BVHTree raycasts for outward-oriented solids.
         min_wall_mm: float | None = None
-        for tri_idx, (ia, ib, ic) in enumerate(tris):
-            va, vb, vc = verts[ia], verts[ib], verts[ic]
-            edge1 = vb - va
-            edge2 = vc - va
-            cross = edge1.cross(edge2)
-            if cross.length < 1e-12:
-                continue
-            normal = cross.normalized()
-            centroid = (va + vb + vc) * (1.0 / 3.0)
-            ray_origin = centroid - normal * WALL_RAY_OFFSET_M
-            ray_dir = -normal
-            hit_loc, hit_normal, hit_idx, hit_dist = bvh.ray_cast(ray_origin, ray_dir)
-            if hit_loc is None or hit_idx == tri_idx or hit_normal is None:
-                continue
-            if hit_normal.dot(normal) > OPPOSING_NORMAL_DOT_MAX:
-                continue
-            thickness_mm = (hit_dist + WALL_RAY_OFFSET_M) * MM_PER_M
-            if thickness_mm <= 1e-3:
-                continue
-            if min_wall_mm is None or thickness_mm < min_wall_mm:
-                min_wall_mm = thickness_mm
+        if signed_volume_mm3 > 0.0:
+            bmesh.ops.triangulate(bm, faces=bm.faces)
+            bm.verts.index_update()
+            bm.verts.ensure_lookup_table()
+            bm.faces.ensure_lookup_table()
+            bm.normal_update()
+
+            verts = [v.co.copy() for v in bm.verts]
+            tris = [tuple(v.index for v in f.verts) for f in bm.faces if len(f.verts) == 3]
+            bvh = BVHTree.FromPolygons(verts, tris, all_triangles=True)
+
+            for tri_idx, (ia, ib, ic) in enumerate(tris):
+                va, vb, vc = verts[ia], verts[ib], verts[ic]
+                cross = (vb - va).cross(vc - va)
+                if cross.length < 1e-12:
+                    continue
+                normal = cross.normalized()
+                centroid = (va + vb + vc) * (1.0 / 3.0)
+                ray_origin = centroid - normal * WALL_RAY_OFFSET_M
+                ray_dir = -normal
+                hit_loc, hit_normal, hit_idx, hit_dist = bvh.ray_cast(ray_origin, ray_dir)
+                if hit_loc is None or hit_idx == tri_idx or hit_normal is None:
+                    continue
+                if hit_normal.dot(normal) > OPPOSING_NORMAL_DOT_MAX:
+                    continue
+                thickness_mm = (hit_dist + WALL_RAY_OFFSET_M) * MM_PER_M
+                if thickness_mm < MIN_VALID_WALL_THICKNESS_MM:
+                    continue
+                if min_wall_mm is None or thickness_mm < min_wall_mm:
+                    min_wall_mm = thickness_mm
 
         passes_fdm = min_wall_mm is not None and min_wall_mm >= fdm_min_wall_mm - 1e-4
         passes_cnc = min_wall_mm is not None and min_wall_mm >= cnc_min_wall_mm - 1e-4
@@ -643,7 +777,15 @@ def _audit_single_mesh(
         eval_obj.to_mesh_clear()
 
 
-def _configure_render_engine(scene, engine: str, samples: int, width: int, height: int, use_denoising: bool, exposure: float):
+def _configure_render_engine(
+    scene,
+    engine: str,
+    samples: int,
+    width: int,
+    height: int,
+    use_denoising: bool,
+    exposure: float,
+):
     """Configure Cycles Metal+OIDN (with CPU fallback) or BLENDER_EEVEE on scene."""
     scene.render.resolution_x = width
     scene.render.resolution_y = height
@@ -655,6 +797,8 @@ def _configure_render_engine(scene, engine: str, samples: int, width: int, heigh
 
     if engine == "BLENDER_EEVEE":
         scene.render.engine = "BLENDER_EEVEE"
+        if hasattr(scene, "eevee") and hasattr(scene.eevee, "taa_render_samples"):
+            scene.eevee.taa_render_samples = samples
         return "BLENDER_EEVEE", "GPU", "NONE"
 
     scene.render.engine = "CYCLES"
@@ -687,6 +831,8 @@ def _configure_render_engine(scene, engine: str, samples: int, width: int, heigh
                     metal_ok = True
                 else:
                     dev.use = False
+            if not metal_ok:
+                prefs.compute_device_type = "NONE"
         except (TypeError, RuntimeError):
             metal_ok = False
 
@@ -697,46 +843,44 @@ def _configure_render_engine(scene, engine: str, samples: int, width: int, heigh
 
 def _setup_qc_studio(scene, target_mm: tuple[float, float, float]):
     """Create a neutral studio world and 3-point area light rig inside STUDIO_COLLECTION_NAME."""
-    coll = bpy.data.collections.get(STUDIO_COLLECTION_NAME)
-    if coll is None:
-        coll = bpy.data.collections.new(STUDIO_COLLECTION_NAME)
-        scene.collection.children.link(coll)
-    for obj in list(coll.objects):
-        data = obj.data
-        obj_type = obj.type
+    studio_collection = bpy.data.collections.get(STUDIO_COLLECTION_NAME)
+    if studio_collection is None:
+        studio_collection = bpy.data.collections.new(STUDIO_COLLECTION_NAME)
+        scene.collection.children.link(studio_collection)
+    orphan_keys = set()
+    for obj in list(studio_collection.objects):
+        if obj.data is not None:
+            orphan_keys.add((obj.type, obj.data.name))
         bpy.data.objects.remove(obj, do_unlink=True)
-        if data is not None and data.users == 0:
-            if obj_type == "LIGHT":
-                bpy.data.lights.remove(data)
-            elif obj_type == "CAMERA":
-                bpy.data.cameras.remove(data)
+    for obj_type, datablock_name in orphan_keys:
+        purge_orphan_datablock_by_name(obj_type, datablock_name)
 
     world = bpy.data.worlds.get("Headless_QC_World") or bpy.data.worlds.new("Headless_QC_World")
     scene.world = world
-    nt = world.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputWorld")
-    bg = nt.nodes.new("ShaderNodeBackground")
-    bg.inputs["Color"].default_value = (0.04, 0.045, 0.055, 1.0)
-    bg.inputs["Strength"].default_value = 0.65
-    nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
+    node_tree = world.node_tree
+    node_tree.nodes.clear()
+    output_node = node_tree.nodes.new("ShaderNodeOutputWorld")
+    background_node = node_tree.nodes.new("ShaderNodeBackground")
+    background_node.inputs["Color"].default_value = (0.04, 0.045, 0.055, 1.0)
+    background_node.inputs["Strength"].default_value = 0.65
+    node_tree.links.new(background_node.outputs["Background"], output_node.inputs["Surface"])
 
     target_vec = Vector(target_mm) * MM
-    lights_cfg = (
+    lights_config = (
         ("QC_Key_Light", (-220.0, -180.0, 240.0), 12.0, 260.0),
         ("QC_Fill_Light", (240.0, -140.0, 140.0), 6.0, 280.0),
         ("QC_Rim_Light", (0.0, 260.0, 180.0), 8.0, 240.0),
     )
-    for light_name, offset_mm, energy, size_mm in lights_cfg:
+    for light_name, offset_mm, energy, size_mm in lights_config:
         light_data = bpy.data.lights.new(light_name, type="AREA")
         light_data.energy = energy
         light_data.size = size_mm * MM
         light_obj = bpy.data.objects.new(light_name, light_data)
-        coll.objects.link(light_obj)
+        studio_collection.objects.link(light_obj)
         light_obj.location = target_vec + Vector(offset_mm) * MM
         direction = target_vec - light_obj.location
         light_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
-    return coll
+    return studio_collection
 
 
 def _run_renders(renders: list[dict]) -> list[dict]:
@@ -748,52 +892,58 @@ def _run_renders(renders: list[dict]) -> list[dict]:
     for spec in renders:
         target_mm = tuple(float(c) for c in spec["camera_target_mm"])
         loc_mm = tuple(float(c) for c in spec["camera_location_mm"])
-        studio_coll = _setup_qc_studio(scene, target_mm)
+        studio_collection = _setup_qc_studio(scene, target_mm)
 
         cam_data = bpy.data.cameras.new(f"QC_Cam_{spec['name']}")
-        cam_data.lens = float(spec.get("lens_mm", 50.0))
+        cam_data.lens = float(_get_or_default(spec, "lens_mm", 50.0))
         cam_data.clip_start = 0.001
         cam_data.clip_end = 100.0
         cam_obj = bpy.data.objects.new(f"QC_Cam_{spec['name']}", cam_data)
-        studio_coll.objects.link(cam_obj)
+        studio_collection.objects.link(cam_obj)
         cam_obj.location = Vector(loc_mm) * MM
         direction = (Vector(target_mm) * MM) - cam_obj.location
         cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
         scene.camera = cam_obj
 
+        samples = int(_get_or_default(spec, "samples", 32))
+        width = int(_get_or_default(spec, "width", 640))
+        height = int(_get_or_default(spec, "height", 480))
         engine_used, compute_device, denoiser_used = _configure_render_engine(
             scene=scene,
-            engine=spec.get("engine", "CYCLES"),
-            samples=int(spec.get("samples", 32)),
-            width=int(spec.get("width", 640)),
-            height=int(spec.get("height", 480)),
-            use_denoising=bool(spec.get("use_denoising", True)),
-            exposure=float(spec.get("exposure", 0.0)),
+            engine=_get_or_default(spec, "engine", "CYCLES"),
+            samples=samples,
+            width=width,
+            height=height,
+            use_denoising=bool(_get_or_default(spec, "use_denoising", True)),
+            exposure=float(_get_or_default(spec, "exposure", 0.0)),
         )
 
         out_path = Path(spec["output_path"])
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_png = out_path.parent / f".{out_path.stem}.{secrets.token_hex(6)}.png"
+        # Avoid `#` in the Blender render staging path because Blender substitutes `#` with frame numbers.
+        stage_dir = out_path.parent if "#" not in str(out_path.parent) else resolve_temp_dir("render_stage")
+        tmp_png = stage_dir / f".render_{secrets.token_hex(8)}.png"
         scene.render.filepath = str(tmp_png)
         try:
             bpy.ops.render.render(write_still=True)
             if not tmp_png.is_file():
                 raise RuntimeError(f"Blender render produced no PNG output at {tmp_png}")
-            header = tmp_png.read_bytes()[:8]
+            with tmp_png.open("rb") as handle:
+                header = handle.read(8)
             if header != PNG_MAGIC_HEADER:
                 raise RuntimeError(f"Render output {tmp_png} is not a valid PNG")
             os.replace(str(tmp_png), str(out_path))
         except BaseException:
-            tmp_png.unlink(missing_ok=True)
+            _safe_unlink(tmp_png)
             raise
 
         results.append(
             {
                 "name": spec["name"],
                 "output_path": str(out_path),
-                "width": int(spec.get("width", 640)),
-                "height": int(spec.get("height", 480)),
-                "samples": int(spec.get("samples", 32)),
+                "width": width,
+                "height": height,
+                "samples": samples,
                 "engine_used": engine_used,
                 "compute_device_used": compute_device,
                 "denoiser_used": denoiser_used,
@@ -803,8 +953,8 @@ def _run_renders(renders: list[dict]) -> list[dict]:
     return results
 
 
-def _select_parts(objects_by_name: dict, requested_parts) -> list:
-    """Select requested mesh objects (or all imported parts) for export."""
+def _select_parts(objects_by_name: dict, requested_parts) -> list[tuple[str, object]]:
+    """Select requested mesh objects (or all imported parts) and return (canonical_name, obj) pairs."""
     target_names = list(requested_parts) if requested_parts else sorted(objects_by_name.keys())
     bpy.ops.object.select_all(action="DESELECT")
     selected = []
@@ -813,16 +963,16 @@ def _select_parts(objects_by_name: dict, requested_parts) -> list:
             raise JobValidationError(f"Export references unknown imported part: {name!r}")
         obj = objects_by_name[name]
         obj.select_set(True)
-        selected.append(obj)
+        selected.append((name, obj))
     if selected:
-        bpy.context.view_layer.objects.active = selected[0]
+        bpy.context.view_layer.objects.active = selected[0][1]
     return selected
 
 
-def _run_glb_export(objects_by_name: dict, imported_by_name: dict, glb_cfg: dict) -> dict:
+def _run_glb_export(objects_by_name: dict, imported_by_name: dict, glb_config: dict) -> dict:
     """Export OwO Studio binary .glb (Y-up, modifiers applied, materials exported) and optional manifest."""
-    selected = _select_parts(objects_by_name, glb_cfg.get("parts"))
-    out_path = Path(glb_cfg["output_path"])
+    selected = _select_parts(objects_by_name, glb_config.get("parts"))
+    out_path = Path(glb_config["output_path"])
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_glb = out_path.parent / f".{out_path.stem}.{secrets.token_hex(6)}.glb"
     try:
@@ -838,21 +988,21 @@ def _run_glb_export(objects_by_name: dict, imported_by_name: dict, glb_cfg: dict
             raise RuntimeError(f"GLB export failed for {out_path}: {res}")
         os.replace(str(tmp_glb), str(out_path))
     except BaseException:
-        tmp_glb.unlink(missing_ok=True)
+        _safe_unlink(tmp_glb)
         raise
 
-    manifest_path_str = glb_cfg.get("manifest_path")
+    manifest_path_str = glb_config.get("manifest_path")
     if manifest_path_str:
         manifest_payload = {
             "schema_version": SCHEMA_VERSION,
-            "assembly": glb_cfg.get("assembly_name", "OwO Hardware Assembly"),
+            "assembly": _get_or_default(glb_config, "assembly_name", "OwO Hardware Assembly"),
             "component_count": len(selected),
             "components": [
                 {
-                    "object_name": obj.name,
-                    **imported_by_name[obj.name],
+                    "object_name": part_name,
+                    **imported_by_name[part_name],
                 }
-                for obj in selected
+                for (part_name, _obj) in selected
             ],
         }
         _atomic_write_json(Path(manifest_path_str), manifest_payload, private_mode=False)
@@ -872,8 +1022,8 @@ def _run_stl_exports(objects_by_name: dict, stl_specs: list[dict]) -> list[dict]
         selected = _select_parts(objects_by_name, spec.get("parts"))
         out_path = Path(spec["output_path"])
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        scale = float(spec.get("global_scale", DEFAULT_STL_EXPORT_SCALE))
-        ascii_fmt = bool(spec.get("ascii_format", False))
+        scale = float(_get_or_default(spec, "global_scale", DEFAULT_STL_EXPORT_SCALE))
+        ascii_fmt = bool(_get_or_default(spec, "ascii_format", False))
         tmp_stl = out_path.parent / f".{out_path.stem}.{secrets.token_hex(6)}.stl"
         try:
             res = bpy.ops.wm.stl_export(
@@ -889,14 +1039,14 @@ def _run_stl_exports(objects_by_name: dict, stl_specs: list[dict]) -> list[dict]
                 raise RuntimeError(f"STL export failed for {out_path}: {res}")
             os.replace(str(tmp_stl), str(out_path))
         except BaseException:
-            tmp_stl.unlink(missing_ok=True)
+            _safe_unlink(tmp_stl)
             raise
 
         results.append(
             {
                 "name": spec["name"],
                 "output_path": str(out_path),
-                "parts": [obj.name for obj in selected],
+                "parts": [part_name for (part_name, _obj) in selected],
                 "global_scale": scale,
                 "file_size_bytes": out_path.stat().st_size,
             }
@@ -909,8 +1059,8 @@ def run_job(spec: dict) -> dict:
     validate_job_spec(spec)
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
-    cad_coll = bpy.data.collections.new("Imported_CAD_Assembly")
-    bpy.context.scene.collection.children.link(cad_coll)
+    cad_collection = bpy.data.collections.new("Imported_CAD_Assembly")
+    bpy.context.scene.collection.children.link(cad_collection)
 
     objects_by_name: dict = {}
     imported_by_name: dict = {}
@@ -921,11 +1071,11 @@ def run_job(spec: dict) -> dict:
         obj = import_mesh_file(
             item["path"],
             component_name=name,
-            source_unit_scale=float(item.get("unit_scale", MM)),
-            forward_axis=item.get("forward_axis", CANONICAL_FORWARD_AXIS),
-            up_axis=item.get("up_axis", CANONICAL_UP_AXIS),
+            source_unit_scale=float(_get_or_default(item, "unit_scale", MM)),
+            forward_axis=_get_or_default(item, "forward_axis", CANONICAL_FORWARD_AXIS),
+            up_axis=_get_or_default(item, "up_axis", CANONICAL_UP_AXIS),
             step_converter_cmd=item.get("step_converter_cmd"),
-            target_collection=cad_coll,
+            target_collection=cad_collection,
         )
         if obj is None:
             raise RuntimeError(f"Imported CAD file {item['path']} produced zero mesh objects")
@@ -935,29 +1085,36 @@ def run_job(spec: dict) -> dict:
             obj.location = (float(loc[0]) * MM, float(loc[1]) * MM, float(loc[2]) * MM)
         if item.get("rotation_deg") is not None:
             rot = item["rotation_deg"]
+            # glTF imports set rotation_mode='QUATERNION'; switch to 'XYZ' so rotation_euler applies.
+            obj.rotation_mode = "XYZ"
             obj.rotation_euler = Euler(
                 (math.radians(float(rot[0])), math.radians(float(rot[1])), math.radians(float(rot[2]))),
                 "XYZ",
             )
-        if not item.get("preserve_materials", True):
+        if not bool(_get_or_default(item, "preserve_materials", True)):
             obj.data.materials.clear()
-        fallback_rgb = tuple(float(c) for c in item.get("fallback_color_rgb", [0.14, 0.16, 0.20]))
+        fallback_rgb = tuple(float(c) for c in _get_or_default(item, "fallback_color_rgb", [0.14, 0.16, 0.20]))
         _ensure_fallback_material(obj, fallback_rgb)
         objects_by_name[name] = obj
 
     bpy.context.view_layer.update()
     depsgraph = bpy.context.evaluated_depsgraph_get()
-    bvh_map: dict = {}
 
+    matrix_config = spec.get("collision_matrix")
+    collision_enabled = isinstance(matrix_config, dict) and matrix_config["enabled"]
+    usbc_sweep_specs = _get_or_default(spec, "usbc_port_sweeps", [])
+    need_bvh = collision_enabled or len(usbc_sweep_specs) > 0
+
+    bvh_map: dict = {}
     for item in spec["inputs"]:
         name = item["name"]
         obj = objects_by_name[name]
-        bvh_entry = _extract_world_triangulated_mesh(obj, depsgraph)
+        bvh_entry = _extract_world_triangulated_mesh(obj, depsgraph, build_bvh=need_bvh)
         bvh_map[name] = bvh_entry
-        bbox_mm = _world_bbox_mm(obj)
+        bbox_mm = _points_bbox_mm(bvh_entry["verts"])
         part_meta = {
             "name": name,
-            "role": item.get("role", "part"),
+            "role": str(_get_or_default(item, "role", "part")),
             "source_file": str(item["path"]),
             "vertex_count": len(bvh_entry["verts"]),
             "polygon_count": len(obj.data.polygons),
@@ -968,23 +1125,24 @@ def run_job(spec: dict) -> dict:
         imported_by_name[name] = part_meta
         imported_parts.append(part_meta)
 
-    datum_checks = _run_datum_checks(imported_by_name, spec.get("datum_checks") or [])
+    datum_checks = _run_datum_checks(imported_by_name, _get_or_default(spec, "datum_checks", []))
 
-    collision_cfg = spec.get("collision_matrix")
     collision_matrix = None
-    if isinstance(collision_cfg, dict) and collision_cfg.get("enabled", False):
-        collision_matrix = _run_collision_matrix(bvh_map, collision_cfg)
+    if collision_enabled:
+        collision_matrix = _run_collision_matrix(bvh_map, matrix_config)
 
-    usbc_sweeps = _run_usbc_sweeps(bvh_map, spec.get("usbc_port_sweeps") or [])
+    usbc_sweeps = _run_usbc_sweeps(bvh_map, usbc_sweep_specs)
 
     mesh_audits = []
-    audit_cfg = spec.get("mesh_audits")
-    if isinstance(audit_cfg, dict) and audit_cfg.get("enabled", False):
-        target_parts = audit_cfg.get("parts") or sorted(objects_by_name.keys())
-        fdm_min = float(audit_cfg.get("fdm_min_wall_mm", DEFAULT_FDM_MIN_WALL_MM))
-        cnc_min = float(audit_cfg.get("cnc_min_wall_mm", DEFAULT_CNC_MIN_WALL_MM))
-        overhang_deg = float(audit_cfg.get("overhang_angle_deg", DEFAULT_OVERHANG_ANGLE_DEG))
-        bed_tol_mm = float(audit_cfg.get("bed_contact_tolerance_mm", DEFAULT_BED_CONTACT_TOLERANCE_MM))
+    audit_config = spec.get("mesh_audits")
+    if isinstance(audit_config, dict) and audit_config["enabled"]:
+        target_parts = _get_or_default(audit_config, "parts", sorted(objects_by_name.keys()))
+        fdm_min = float(_get_or_default(audit_config, "fdm_min_wall_mm", DEFAULT_FDM_MIN_WALL_MM))
+        cnc_min = float(_get_or_default(audit_config, "cnc_min_wall_mm", DEFAULT_CNC_MIN_WALL_MM))
+        overhang_deg = float(_get_or_default(audit_config, "overhang_angle_deg", DEFAULT_OVERHANG_ANGLE_DEG))
+        bed_tol_mm = float(
+            _get_or_default(audit_config, "bed_contact_tolerance_mm", DEFAULT_BED_CONTACT_TOLERANCE_MM)
+        )
         for part_name in target_parts:
             if part_name not in objects_by_name:
                 raise JobValidationError(f"mesh_audits references unknown part: {part_name!r}")
@@ -996,20 +1154,20 @@ def run_job(spec: dict) -> dict:
                     fdm_min_wall_mm=fdm_min,
                     cnc_min_wall_mm=cnc_min,
                     overhang_angle_deg=overhang_deg,
-                    bed_contact_tol_mm=bed_tol_mm,
+                    bed_contact_tolerance_mm=bed_tol_mm,
                 )
             )
 
-    renders = _run_renders(spec.get("renders") or [])
+    renders = _run_renders(_get_or_default(spec, "renders", []))
 
     glb_export = None
     if spec.get("glb_export") is not None:
         glb_export = _run_glb_export(objects_by_name, imported_by_name, spec["glb_export"])
 
-    stl_exports = _run_stl_exports(objects_by_name, spec.get("stl_exports") or [])
+    stl_exports = _run_stl_exports(objects_by_name, _get_or_default(spec, "stl_exports", []))
 
     require_watertight = bool(
-        isinstance(audit_cfg, dict) and audit_cfg.get("require_watertight", True)
+        isinstance(audit_config, dict) and _get_or_default(audit_config, "require_watertight", True)
     )
     passed = (
         all(check["passed"] for check in datum_checks)

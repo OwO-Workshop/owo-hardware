@@ -1,16 +1,17 @@
 //! Hardened batched one-shot headless Blender 5.2 LTS subprocess runner.
 
 use std::ffi::OsString;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use owo_cad_fs::{
-    DEFAULT_KILL_GRACE_PERIOD, DEFAULT_MAX_OUTPUT_BYTES, ProcessSpec, StagedTempDir,
+    CadFsError, DEFAULT_KILL_GRACE_PERIOD, DEFAULT_MAX_OUTPUT_BYTES, ProcessSpec, StagedTempDir,
     atomic_write_private, read_bounded_private, resolve_staging_root, run_isolated_process,
 };
 
 use crate::error::{BlenderBridgeError, BlenderBridgeResult};
-use crate::resolve::{BlenderVersion, os, resolve_blender_binary, verify_blender_version};
+use crate::resolve::{BlenderVersion, resolve_blender_binary, verify_blender_version};
 use crate::schema::{BlenderJobReport, BlenderJobSpec, JOB_SCHEMA_VERSION, StagedJobManifest};
 
 /// Relative path from the repository root to the unified batched headless Blender runner script.
@@ -19,7 +20,7 @@ pub const DEFAULT_RUNNER_SCRIPT_RELPATH: &str = "hardware/blender/common/headles
 pub const DEFAULT_JOB_TIMEOUT: Duration = Duration::from_secs(300);
 /// Maximum size in bytes permitted when reading back `report.json` (`16 MiB`).
 pub const MAX_REPORT_BYTES: u64 = 16 * 1024 * 1024;
-/// Maximum UTF-8 bytes copied into [`BlenderBridgeError::ExecutionFailed::stderr_excerpt`].
+/// Maximum trailing UTF-8 bytes copied into [`BlenderBridgeError::ExecutionFailed::stderr_excerpt`].
 const MAX_STDERR_EXCERPT_BYTES: usize = 2048;
 /// Filename of the private `0o600` job manifest written into the `0o700` staging directory.
 const STAGED_JOB_MANIFEST_FILENAME: &str = "job.json";
@@ -34,18 +35,18 @@ const STAGED_DIR_PREFIX: &str = "owo-blender";
 /// file path). Every flag enforces offline, factory-clean, non-interactive execution.
 pub fn build_blender_cli_args(runner_script: &Path, job_manifest_path: &Path) -> Vec<OsString> {
     vec![
-        os("--background"),
-        os("--factory-startup"),
-        os("--offline-mode"),
-        os("--disable-autoexec"),
-        os("-noaudio"),
-        os("--python-exit-code"),
-        os("1"),
-        os("--disable-depsgraph-on-file-load"),
-        os("--python"),
-        os(runner_script),
-        os("--"),
-        os(job_manifest_path),
+        OsString::from("--background"),
+        OsString::from("--factory-startup"),
+        OsString::from("--offline-mode"),
+        OsString::from("--disable-autoexec"),
+        OsString::from("-noaudio"),
+        OsString::from("--python-exit-code"),
+        OsString::from("1"),
+        OsString::from("--disable-depsgraph-on-file-load"),
+        OsString::from("--python"),
+        runner_script.as_os_str().to_os_string(),
+        OsString::from("--"),
+        job_manifest_path.as_os_str().to_os_string(),
     ]
 }
 
@@ -174,21 +175,33 @@ impl BlenderBridge {
             });
         }
 
-        if !report_path.is_file() {
-            return Err(BlenderBridgeError::MissingReport { path: report_path });
-        }
-
-        let report_bytes = read_bounded_private(
+        // Open directly via `read_bounded_private` (O_NOFOLLOW + fstat) so symlinks/FIFOs never mask as MissingReport.
+        let report_bytes = match read_bounded_private(
             staged_dir.path(),
             Path::new(STAGED_REPORT_FILENAME),
             MAX_REPORT_BYTES,
-        )?;
-        serde_json::from_slice::<BlenderJobReport>(&report_bytes).map_err(|source| {
-            BlenderBridgeError::Serialization {
-                context: "report deserialization",
-                source,
+        ) {
+            Ok(bytes) => bytes,
+            Err(CadFsError::Io { source, .. }) if source.kind() == ErrorKind::NotFound => {
+                return Err(BlenderBridgeError::MissingReport { path: report_path });
             }
-        })
+            Err(err) => return Err(BlenderBridgeError::Staging(err)),
+        };
+
+        let report =
+            serde_json::from_slice::<BlenderJobReport>(&report_bytes).map_err(|source| {
+                BlenderBridgeError::Serialization {
+                    context: "report deserialization",
+                    source,
+                }
+            })?;
+        if report.schema_version != JOB_SCHEMA_VERSION {
+            return Err(BlenderBridgeError::UnsupportedReportSchema {
+                found: report.schema_version,
+                expected: JOB_SCHEMA_VERSION,
+            });
+        }
+        Ok(report)
     }
 }
 
@@ -205,22 +218,30 @@ fn ensure_runner_script_exists(runner_script: &Path) -> BlenderBridgeResult<()> 
 /// Builds the minimal allowlisted environment passed to headless Blender after `env_clear()`.
 fn build_blender_env_allowlist(staged_dir: &Path) -> Vec<(OsString, OsString)> {
     vec![
-        (os("PATH"), os("/usr/bin:/bin")),
-        (os("HOME"), os(staged_dir)),
-        (os("TMPDIR"), os(staged_dir)),
-        (os("OWO_BLENDER_TMPDIR"), os(staged_dir)),
-        (os("LANG"), os("C.UTF-8")),
-        (os("LC_ALL"), os("C.UTF-8")),
+        (OsString::from("PATH"), OsString::from("/usr/bin:/bin")),
+        (
+            OsString::from("HOME"),
+            staged_dir.as_os_str().to_os_string(),
+        ),
+        (
+            OsString::from("TMPDIR"),
+            staged_dir.as_os_str().to_os_string(),
+        ),
+        (
+            OsString::from("OWO_BLENDER_TMPDIR"),
+            staged_dir.as_os_str().to_os_string(),
+        ),
+        (OsString::from("LANG"), OsString::from("C.UTF-8")),
+        (OsString::from("LC_ALL"), OsString::from("C.UTF-8")),
     ]
 }
 
-/// Returns a bounded UTF-8 diagnostic excerpt prioritizing stderr over stdout.
-fn extract_diagnostic_excerpt(stderr: &[u8], stdout: &[u8]) -> String {
-    let source = if !stderr.is_empty() { stderr } else { stdout };
-    let slice = if source.len() > MAX_STDERR_EXCERPT_BYTES {
-        &source[..MAX_STDERR_EXCERPT_BYTES]
-    } else {
-        source
-    };
-    String::from_utf8_lossy(slice).trim().to_owned()
+/// Returns a bounded trailing UTF-8 diagnostic excerpt prioritizing non-whitespace stderr over
+/// stdout so Blender Python tracebacks at the end of stderr are preserved.
+pub(crate) fn extract_diagnostic_excerpt(stderr: &[u8], stdout: &[u8]) -> String {
+    let stderr_has_text = stderr.iter().any(|b| !b.is_ascii_whitespace());
+    let source = if stderr_has_text { stderr } else { stdout };
+    // saturating_sub - keep the trailing MAX_STDERR_EXCERPT_BYTES when output exceeds the cap.
+    let start = source.len().saturating_sub(MAX_STDERR_EXCERPT_BYTES);
+    String::from_utf8_lossy(&source[start..]).trim().to_owned()
 }

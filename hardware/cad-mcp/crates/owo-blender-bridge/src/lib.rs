@@ -20,10 +20,8 @@ pub use runner::{
 };
 pub use schema::{
     BlenderJobReport, BlenderJobSpec, BoundingBoxMm, CadInputSpec, CollisionMatrixReport,
-    CollisionMatrixSpec, CollisionPairReport, DEFAULT_CNC_MIN_WALL_MM, DEFAULT_FDM_MIN_WALL_MM,
-    DEFAULT_OVERHANG_ANGLE_DEG, DEFAULT_STL_EXPORT_SCALE, DEFAULT_USBC_PLUG_HEIGHT_MM,
-    DEFAULT_USBC_PLUG_LENGTH_MM, DEFAULT_USBC_PLUG_WIDTH_MM, DatumCheckReport, DatumCheckSpec,
-    GlbExportReport, GlbExportSpec, ImportedPartReport, JOB_SCHEMA_VERSION, MeshAuditReport,
-    MeshAuditSpec, RenderEngine, RenderReport, RenderSpec, StlExportReport, StlExportSpec,
-    UsbcPortSweepSpec, UsbcSweepReport,
+    CollisionMatrixSpec, CollisionPairReport, DatumCheckReport, DatumCheckSpec, GlbExportReport,
+    GlbExportSpec, ImportedPartReport, JOB_SCHEMA_VERSION, MeshAuditReport, MeshAuditSpec,
+    RenderEngine, RenderReport, RenderSpec, StlExportReport, StlExportSpec, UsbcPortSweepSpec,
+    UsbcSweepReport,
 };
