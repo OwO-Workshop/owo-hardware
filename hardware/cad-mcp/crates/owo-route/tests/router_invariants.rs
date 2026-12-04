@@ -1231,7 +1231,8 @@ courtyard = { x_min = -1.6, y_min = -2.2, x_max = 1.6, y_max = 2.2 }
 
 #[test]
 fn diff_pair_impossible_skew_budget_fails_closed_with_skew_exceeded() -> TestResult {
-    // Tight 20 mm x 10 mm board with 3.0 mm staggered pads and impossible 0.01 mm skew budget.
+    // Keepout bars immediately above P and below N leave only a narrow corridor with zero room
+    // for trombone meandering, so a 3.5 mm pad stagger cannot meet max_skew_mm = 0.05 mm.
     let tight_toml = r#"
 [board]
 project_name = "owo-diff-skew-fail"
@@ -1243,6 +1244,24 @@ grid_pitch_mm = 0.25
 [stackup]
 ground_net = "GND"
 in2_ground_fill = false
+
+[[keepouts]]
+name = "TOP_CORRIDOR_WALL"
+rect = { x_min = 6.5, y_min = 0.0, x_max = 12.5, y_max = 3.2 }
+disallow_tracks = true
+disallow_vias = true
+disallow_pads = true
+disallow_copperpour = true
+disallow_footprints = true
+
+[[keepouts]]
+name = "BOTTOM_CORRIDOR_WALL"
+rect = { x_min = 6.5, y_min = 4.8, x_max = 12.5, y_max = 8.0 }
+disallow_tracks = true
+disallow_vias = true
+disallow_pads = true
+disallow_copperpour = true
+disallow_footprints = true
 
 [[net_classes]]
 name = "USB2_90OHM_DIFF"
@@ -1269,7 +1288,7 @@ pos_net = "USB2_HOST_DATA_P"
 neg_net = "USB2_HOST_DATA_N"
 width_mm = 0.24
 gap_mm = 0.15
-max_skew_mm = 0.01
+max_skew_mm = 0.05
 layer = "FrontCu"
 net_class = "USB2_90OHM_DIFF"
 
