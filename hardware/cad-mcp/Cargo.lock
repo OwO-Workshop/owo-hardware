@@ -89,6 +89,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "owo-kicad-compiler"
+version = "0.1.0"
+dependencies = [
+ "owo-cad-core",
+ "owo-cad-fs",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "owo-mcad-bridge"
 version = "0.1.0"
 dependencies = [
