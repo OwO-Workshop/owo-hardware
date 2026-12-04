@@ -529,7 +529,6 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                 self.assertEqual(len(data.get("unconnected_items", [])), 0, f"Unconnected items on {name}")
                 self.assertEqual(len(data.get("schematic_parity", [])), 0, f"Schematic parity errors on {name}")
                 if name in ("terminal", "pad"):
-                    # Also verify 0 connected-pad net_conflict warnings (e.g., dropped net labels)
                     parity_all = tmp_dir / f"{name}_drc_all.json"
                     subprocess.run(
                         [
@@ -578,14 +577,12 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                 self.assertIsNotNone(paper_m, f"{sch_path.name} missing paper size")
                 pw, ph = paper_dims[paper_m.group(1)]
 
-                # 1. Zero verbose symbol-name Values on passives (must be engineering values like 10k, 100nF)
                 bad_vals = re.findall(
                     r'\(property\s+"Value"\s+"((?:RESISTOR|CAPACITOR|TDK_SPM4020T)[^"]*)"',
                     txt,
                 )
                 self.assertEqual(bad_vals, [], f"{sch_path.name} has verbose passive Values: {bad_vals[:5]}")
 
-                # 2. Horizontal wire stubs ending on a global_label must point AWAY from the stub (all 4 symmetric cases)
                 wires = [
                     (float(x1), float(y1), float(x2), float(y2))
                     for x1, y1, x2, y2 in re.findall(
@@ -621,7 +618,6 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                     bx1, bx2 = (lx - w_est, lx) if abs(lang - 180.0) < 1.0 else (lx, lx + w_est)
                     label_boxes.append((lname, bx1, ly - h_half, bx2, ly + h_half))
 
-                # 3. Zero overlapping global_label bounding boxes
                 for i in range(len(label_boxes)):
                     n1, a1, b1, c1, d1 = label_boxes[i]
                     for j in range(i + 1, len(label_boxes)):
@@ -632,7 +628,6 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                             f"{sch_path.name}: colliding global_labels '{n1}' ({a1:.1f}..{c1:.1f}, y={b1:.1f}..{d1:.1f}) and '{n2}' ({a2:.1f}..{c2:.1f}, y={b2:.1f}..{d2:.1f})",
                         )
 
-                # 4. Zero duplicate (junction ...) coordinates
                 juncs = re.findall(r"\(junction\s+\(at\s+([^ ]+)\s+([^)]+)\)", txt)
                 self.assertEqual(
                     len(juncs),
@@ -640,7 +635,6 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                     f"{sch_path.name} contains duplicate junction coordinates",
                 )
 
-                # 5. No mechanical/fiducial symbol collides with hierarchical (sheet ...) boxes or title block
                 sheet_boxes = [
                     (float(sx), float(sy), float(sx) + float(sw), float(sy) + float(sh))
                     for sx, sy, sw, sh in re.findall(
@@ -669,7 +663,6 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                                 f"{sch_path.name}: {lib_id} at ({mx},{my}) collides with sheet box {(bx1, by1, bx2, by2)}",
                             )
 
-                # 6. At least 2 sheet-level dashed functional block frames (outside lib_symbols)
                 dashed_boxes = re.findall(
                     r"^\t\(rectangle\s+\(start\s+[^)]+\)\s+\(end\s+[^)]+\)\s+\(stroke\s+\(width\s+[^)]+\)\s+\(type dash\)",
                     txt,
