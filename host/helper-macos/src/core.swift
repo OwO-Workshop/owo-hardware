@@ -688,7 +688,14 @@ func parseStageEvent(_ line: String) -> Result<StageEvent, StageEventError> {
         }
         rect = converted
     } else {
-        rect = StageRect(x: rawX / scale, y: rawY / scale, width: rawWidth / scale, height: rawHeight / scale)
+        let axX = rawX / scale
+        let axY = rawY / scale
+        let axWidth = rawWidth / scale
+        let axHeight = rawHeight / scale
+        guard axX.isFinite, axY.isFinite, axWidth.isFinite, axHeight.isFinite, axWidth > 0, axHeight > 0 else {
+            return .failure(.invalidDimensions)
+        }
+        rect = StageRect(x: axX, y: axY, width: axWidth, height: axHeight)
     }
 
     let nativeFullscreen: Bool

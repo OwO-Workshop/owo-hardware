@@ -130,6 +130,13 @@ private func openWatchStageSocket(socketPath: String, sessionId: String) -> Int3
     return fd
 }
 
+/// Safely casts a `CFTypeRef` to `AXUIElement` only after verifying its runtime `CFTypeID`.
+private func asAXUIElement(_ ref: CFTypeRef?) -> AXUIElement? {
+    guard let ref, CFGetTypeID(ref) == AXUIElementGetTypeID() else { return nil }
+    // SAFETY: CFGetTypeID(ref) == AXUIElementGetTypeID() proves the CoreFoundation object is an AXUIElement.
+    return unsafeBitCast(ref, to: AXUIElement.self)
+}
+
 /// Thin `AXUIElement` adapter applying strictly geometry, raise, and hide operations to one macOS process.
 private final class StageAXAdapter {
     private let pid: Int32
@@ -145,9 +152,8 @@ private final class StageAXAdapter {
         for attribute in [kAXFocusedWindowAttribute as CFString, kAXMainWindowAttribute as CFString] {
             var ref: CFTypeRef?
             if AXUIElementCopyAttributeValue(appElement, attribute, &ref) == .success,
-               let candidate = ref,
-               CFGetTypeID(candidate) == AXUIElementGetTypeID() {
-                return (candidate as! AXUIElement)
+               let element = asAXUIElement(ref) {
+                return element
             }
         }
 
@@ -181,30 +187,34 @@ private final class StageAXAdapter {
     }
 
     /// Applies one planned `StageCommand` without posting synthetic input events.
-    func apply(_ command: StageCommand) {
+    /// Returns `false` if no target window was available to position so the caller can retry on the next event.
+    @discardableResult
+    func apply(_ command: StageCommand) -> Bool {
         switch command {
         case .noop:
-            return
+            return true
         case .fallbackNativeFullscreen:
             log("dock-window pid=\(pid): native fullscreen active; suppressing AXPosition/AXSize mutations until exit")
-            return
+            return true
         case .hide:
             if let app = NSRunningApplication(processIdentifier: pid), !app.isHidden {
-                if app.hide() { return }
+                if app.hide() { return true }
             }
             if let window = resolveTargetWindow() {
                 _ = AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+                return true
             }
+            return false
         case .raise:
             unhideIfNeeded()
-            if let window = resolveTargetWindow() {
-                unminimizeIfNeeded(window)
-                _ = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
-            }
+            guard let window = resolveTargetWindow() else { return false }
+            unminimizeIfNeeded(window)
+            _ = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
             _ = NSRunningApplication(processIdentifier: pid)?.activate()
+            return true
         case .applyFrame(let rect, let raise):
             unhideIfNeeded()
-            guard let window = resolveTargetWindow() else { return }
+            guard let window = resolveTargetWindow() else { return false }
             unminimizeIfNeeded(window)
 
             var origin = CGPoint(x: rect.x, y: rect.y)
@@ -219,6 +229,7 @@ private final class StageAXAdapter {
                 _ = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
                 _ = NSRunningApplication(processIdentifier: pid)?.activate()
             }
+            return true
         }
     }
 
@@ -263,7 +274,7 @@ func runDockWindowCLI(_ rawArgs: [String]) -> Int32 {
         return 1
     }
 
-    let socketPath = args.muxSocket ?? owoMuxSocketPath
+    let socketPath = args.muxSocket.map { ($0 as NSString).expandingTildeInPath } ?? owoMuxSocketPath
     guard let sockFd = openWatchStageSocket(socketPath: socketPath, sessionId: args.sessionId) else {
         return 1
     }
@@ -353,8 +364,8 @@ func runDockWindowCLI(_ rawArgs: [String]) -> Int32 {
                         }
                         lineBuffer.append(contentsOf: readChunk[0..<n])
                         while let nl = lineBuffer.firstIndex(of: 0x0A) {
-                            let lineData = lineBuffer.subdata(in: 0..<nl)
-                            lineBuffer.removeSubrange(0...nl)
+                            let lineData = lineBuffer.subdata(in: lineBuffer.startIndex..<nl)
+                            lineBuffer.removeSubrange(lineBuffer.startIndex...nl)
                             guard let line = String(data: lineData, encoding: .utf8) else {
                                 log("dock-window: skipping non-UTF8 watch-stage frame")
                                 continue
@@ -364,11 +375,14 @@ func runDockWindowCLI(_ rawArgs: [String]) -> Int32 {
                             }
                             switch parseStageEvent(line) {
                             case .success(let stageEvent):
+                                let previousPlanner = planner
                                 let command = planner.plan(
                                     next: stageEvent,
                                     targetWindowFullScreen: adapter.isTargetWindowFullScreen()
                                 )
-                                adapter.apply(command)
+                                if !adapter.apply(command) {
+                                    planner = previousPlanner
+                                }
                             case .failure(.rpcError(let message)):
                                 writeStageError("owo-mux rejected watch-stage: \(message)")
                                 return 1

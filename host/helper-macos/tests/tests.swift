@@ -533,6 +533,9 @@ enum Tests {
         expect("parseStageEvent rejects boolean masquerading as number",
                parseStageEvent(#"{"x":true,"y":0,"width":400,"height":300}"#),
                .failure(.missingOrInvalidField("x")))
+        expect("parseStageEvent rejects scale overflow to infinity",
+               parseStageEvent(#"{"x":1e308,"y":0,"width":1e308,"height":100,"scale":1e-308}"#),
+               .failure(.invalidDimensions))
 
         // StageDockerPlanner reducer, deduplicator, and native_fullscreen fallback
         var planner = StageDockerPlanner()
