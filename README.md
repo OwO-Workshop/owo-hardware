@@ -73,7 +73,7 @@ ESP32-S3-WROOM-1-N16R8 (16 MB Flash / 8 MB Octal PSRAM; GPIO35–37 NC)
 - **Single modular motherboard & Black & Gold PCBs:** One `70.0 × 48.0 mm` OwO Terminal PCB (`Z = 7.30–8.90 mm`) with decoupled schematic/layout sub-blocks and Tier-1, 3+ year longevity parts (`Espressif`, `Microchip`, `TI`, `Silicon Labs`, `Analog Devices`, `Same Sky`, `ST`, `Hirose`, `Mill-Max`, `GCT`, `TDK`, `Cherry`) fabricated via PCBWay — all OwO FR-4 boards (Terminal V3 Single Motherboard, OwO Pad 4-layer PCB, and OwO Pad `1.5 mm` FR-4 switch plate) lock **Matte Black LPI solder mask + ENIG `2U"` immersion gold + White silkscreen**.
 - **No-install Web Configurator (`OwO Studio`):** Zero-network static web app ([`host/web/`](host/web/README.md)) on GitHub Pages with strict CSP (`connect-src 'none'`), self-hosted OFL-1.1 webfonts (`< 30 kB`), and zero third-party CDNs to configure **OwO Terminal** (WebSerial: avatars, status cards, Foley clips, Ambient RGB, optional Wi-Fi, local `.bin` firmware flashing, 1-click Factory Wipe) and **OwO Pad** (Vial WebHID keymaps, macros, RGB sync) - never an on-device web server. Also serves as the public interactive demo and non-Mac recovery fallback alongside the native Hardware Studio in [`OwO Control`](https://github.com/OwO-Workshop/owo-control).
 - **Optional macOS Companion (`OwO Helper`):** Lightweight, zero-network Apple Silicon (`arm64-apple-macos15`) menu-bar app in [`host/helper-macos/`](host/helper-macos/README.md) ([`ADR-0013`](docs/adr/0013-owo-helper-macos-companion.md)) for OS-level global hotkeys (`F13` **OwO Mux**-first Hop with iTerm2/Ghostty fallback, `F16`–`F18` agent-agnostic script macros in `~/.config/owo/actions.json`) - strictly optional, never replacing the configurator.
-- **Universal MCP Server (`@owo-workshop/mcp`):** Open USB serial protocol plus an agent-agnostic stdio MCP server ([`host/mcp/`](host/mcp/README.md)) so any MCP client can drive avatar states, status cards, Foley clips, and Ambient RGB directly with zero vendor lock-in.
+- **Universal MCP Servers (`@owo-workshop/mcp` & `owo-cad-mcp`):** Open USB serial protocol plus two zero-network, agent-agnostic stdio MCP servers — [`host/mcp/`](host/mcp/README.md) (`owo-terminal`) for live device avatars, status cards, Foley clips, and Ambient RGB, and [`hardware/cad-mcp/`](hardware/cad-mcp/README.md) (`owo-cad`, `ADR-0015`) for offline ECAD/MCAD/Blender/PCBWay hardware compilation and verification.
 
 ## Repository Layout
 
@@ -100,9 +100,11 @@ owo-hardware/
 - [ADR-0012: 5-Pin Resistive `POGO_DOCK_ID` Magnetic Pogo Dock](docs/adr/0012-5pin-resistive-pogo-dock-id.md)
 - [ADR-0013: Optional macOS Companion App (`OwO Helper`) Reconciled with ADR-0004](docs/adr/0013-owo-helper-macos-companion.md)
 - [ADR-0014: 100% FOSS Hardware Toolchain (`build123d` + KiCad 10 + Blender 5.2.1 LTS)](docs/adr/0014-foss-build123d-kicad-blender-hardware-toolchain.md)
+- [ADR-0015: OwO CAD MCP Zero-GUI Local Rust 2024 Architecture](docs/adr/0015-owo-cad-mcp-rust-architecture.md)
 - [OwO Helper (`host/helper-macos/`)](host/helper-macos/README.md)
 - [OwO Studio Web Configurator (`host/web/`)](host/web/README.md)
 - [Universal MCP Server (`@owo-workshop/mcp`)](host/mcp/README.md)
+- [Offline CAD/ECAD/MCAD MCP Server & CLI (`owo-cad-mcp`)](hardware/cad-mcp/README.md)
 - [OwO Pad `pid.codes` USB PID Registration](docs/pid-codes-registration.md)
 - [Bill of Materials](hardware/BOM.md)
 - [Verified Component Datasheets](hardware/datasheets/README.md)

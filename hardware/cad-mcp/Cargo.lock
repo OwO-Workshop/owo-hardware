@@ -89,6 +89,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "owo-cad-mcp"
+version = "0.1.0"
+dependencies = [
+ "owo-blender-bridge",
+ "owo-cad-core",
+ "owo-cad-fs",
+ "owo-fab-pack",
+ "owo-kicad-compiler",
+ "owo-mcad-bridge",
+ "owo-route",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "owo-fab-pack"
 version = "0.1.0"
 dependencies = [
