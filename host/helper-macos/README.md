@@ -9,9 +9,40 @@ Optional, zero-network Apple Silicon (`arm64-apple-macos15`) macOS menu-bar comp
 | Hotkey | Default Role | Behavior |
 |---|---|---|
 | `Right Ctrl` | **Talk** | Handled on the keypad directly (pairs with OwO Speak, Wispr Flow, or macOS Dictation — no helper required) |
-| `F13` | **Hop** | Probes **OwO Mux** (`~/Library/Application Support/owo-mux/control.sock`, `<= 500 ms`) first (`next-attention` -> `cycle next`), falling back cleanly to iTerm2 and Ghostty |
+| `F13` | **Hop** | Probes **OwO Mux** (`~/Library/Application Support/owo-mux/control.sock`, `<= 500 ms`) first (`next-attention` for yellow `needs_attention` or red `error` sessions -> `cycle next`), falling back cleanly to iTerm2 and Ghostty |
 | `Return` | **Confirm** | Plain Return directly from the keypad (no helper required) |
-| `F16` / `F17` / `F18` | **Macro 1 / 2 / 3** | Executes `~/.config/owo/actions.json` entries: `{"type": "..."}`, `{"run": "..."}`, or `{"script": "..."}` |
+| `F16` / `F17` / `F18` | **Macro 1 / 2 / 3** | Executes `~/.config/owo/actions.json` entries: `{"type": "..."}`, `{"run": "..."}`, `{"script": "..."}`, or built-in `{"action": "mux.focus_next_attention"}` |
+
+### Built-In `mux.focus_next_attention` Action
+
+Any Macro key (`F16`–`F18`) can be bound to jump directly to the next yellow (`needs_attention`) or red (`error`) session in **OwO Mux** (including Docked External App Sessions) over `control.sock` (`<= 500 ms`):
+
+```json
+[
+  {"action": "mux.focus_next_attention"},
+  {"type": "yes"},
+  {"type": "no"}
+]
+```
+
+Select **Action -> Focus Next Attention (OwO Mux)** in **Configure keys…**, or bind any **OwO Pad** key (`KC_F13`, `KC_F16`–`KC_F18`) in **OwO Studio** (`#pad`).
+
+### Opt-In Generic `AXUIElement` Stage-Docker (`dock-window`)
+
+**OwO Helper** includes a headless CLI subcommand for **Docked External App Sessions** so **OwO Mux** stays 100% Accessibility-TCC-free:
+
+```bash
+"~/Applications/OwO Helper.app/Contents/MacOS/OwOHelper" dock-window \
+  --pid <pid> \
+  --session-id <id> \
+  [--mux-socket <path>]
+```
+
+- Dispatches early before the menu-bar single-instance guard, `SMAppService` login-item check, or Carbon hotkey startup (zero menu-bar icon, safe to run alongside the menu-bar helper).
+- Requires macOS Accessibility permission (`AXIsProcessTrusted()`, fail-closed) and verifies `control.sock` is a non-symlink `0600` `AF_UNIX` socket owned by the current UID in a `0700` directory.
+- Subscribes to **OwO Mux**'s zero-polling `ctl/watch_stage` NDJSON stream (using `kqueue` for socket reads, `EVFILT_PROC` `NOTE_EXIT` on `--pid`, and `SIGTERM`/`SIGINT`) and positions any non-plugin macOS desktop app window (e.g., KiCad, Blender, OrcaSlicer) via `AXUIElement` (`AXPosition`, `AXSize`, `AXRaise` / hide).
+- **Native macOS Full Screen fallback:** When **OwO Mux** reports `native_fullscreen: true` (or the target window reports `AXFullScreen: true`), `dock-window` suppresses `AXPosition`/`AXSize` mutations, logs a single one-shot fallback notice instead of fighting macOS Spaces, and resumes normal positioning automatically when exiting native Full Screen.
+- **Hard safety invariants:** Zero synthetic input (`CGEvent`), zero Screen Recording, zero network calls, clean exit on `watch-stage` EOF, target PID exit, or `SIGTERM`/`SIGINT`.
 
 Default macros (`actions.json`):
 1. `F16` — `examples/new-agent-session.sh` (honors `$AGENT_CMD` or auto-detects `claude`, `codex`, `agy`, `opencode`, `goose`, `aider` -> `$SHELL`; opens in **OwO Mux** via `owo-mux ctl sessions create --cwd "$FOLDER" --program "$AGENT_CMD"` when live, else iTerm2 / Ghostty / Terminal)
@@ -83,8 +114,9 @@ host/helper-macos/
 ├── actions.json            # Default Macro 1-3 actions
 ├── install.sh              # Build, test, install, uninstall, dmg, release (arm64 only)
 ├── src/
-│   ├── core.swift          # Pure Hop/Macro decision engine, JSON-RPC parsers, migration rewriter
-│   ├── main.swift          # Carbon hotkeys, local control.sock IPC, AppleScript fallback, startup guard
+│   ├── core.swift          # Pure Hop/Macro decision engine, stage-docker planner, JSON-RPC parsers, migration rewriter
+│   ├── stage_docker.swift  # Opt-in generic AXUIElement Stage-Docker (`dock-window`, zero-polling kqueue + watch-stage)
+│   ├── main.swift          # Early dock-window dispatch, Carbon hotkeys, local control.sock IPC, AppleScript fallback
 │   ├── menubar.swift       # 18x18 pt monochrome OwO template icon & Configure Keys window
 │   ├── setup.swift         # Guided first-run setup wizard
 │   └── icon.swift          # Procedural #101113 + #C8A86B OwO squircle .icns & .dmg background generator

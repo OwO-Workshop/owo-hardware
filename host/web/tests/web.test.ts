@@ -9,6 +9,8 @@ import {
 } from "@owo-terminal/protocol";
 import {
   CAMERA_PRESETS,
+  OWO_HELPER_ACTION_PRESETS,
+  OWO_HELPER_FOCUS_NEXT_ATTENTION_ACTION_ID,
   OWO_PAD_VIALRGB_SAFE_MAX_BRIGHTNESS,
   OwOPadController,
   OwoTerminalController,
@@ -22,6 +24,7 @@ import {
   buildVialRgbModePacket,
   buildVialSetKeycodePacket,
   computeDigitalTwinTransforms,
+  findHelperActionPreset,
   resolveQmkKeycode,
   type BrowserHidDeviceLike,
 } from "../src/core.js";
@@ -386,6 +389,31 @@ describe("OwOPadController (Vial WebHID companion & coplanar RGB sync)", () => {
         value: originalNavigator,
       });
     }
+  });
+
+  it("exposes bindable mux.focus_next_attention OwO Helper action preset for OwO Pad keys", async () => {
+    expect(OWO_HELPER_FOCUS_NEXT_ATTENTION_ACTION_ID).toBe("mux.focus_next_attention");
+    const preset = findHelperActionPreset("mux.focus_next_attention");
+    expect(preset).not.toBeNull();
+    expect(preset?.actionId).toBe("mux.focus_next_attention");
+    expect(preset?.recommendedKeycode).toBe("KC_F16");
+    expect(preset?.supportedKeycodes).toEqual(["KC_F13", "KC_F16", "KC_F17", "KC_F18"]);
+    expect(preset?.helperActionJson).toBe('{"action": "mux.focus_next_attention"}');
+    expect(OWO_HELPER_ACTION_PRESETS.some((entry) => entry.actionId === "mux.focus_next_attention")).toBe(true);
+    expect(findHelperActionPreset("mux.does_not_exist")).toBeNull();
+
+    const pad = new OwOPadController({ matrixPollIntervalMs: 0 });
+    const bound = await pad.bindHelperActionPreset(1, 0, "mux.focus_next_attention");
+    expect(bound.ok).toBe(true);
+    expect(pad.getState().layers[1]?.[0]).toEqual({
+      label: "Next Attn",
+      keycode: "KC_F16",
+      macroText: "",
+    });
+    expect(pad.getState().lastEventNote).toContain("mux.focus_next_attention");
+
+    const rejected = await pad.bindHelperActionPreset(1, 0, "mux.unknown");
+    expect(rejected.ok).toBe(false);
   });
 });
 

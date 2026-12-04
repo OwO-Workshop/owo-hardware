@@ -1,9 +1,11 @@
 import { OWO_PAD_RGB_HARD_MAX_CAP_MA } from "@owo-terminal/protocol";
 import {
+  OWO_HELPER_FOCUS_NEXT_ATTENTION_ACTION_ID,
   OWO_PAD_KEY_COUNT,
   OWO_PAD_LAYER_COUNT,
   PAD_COMMON_KEYCODES,
   extractMacroSlotIndex,
+  findHelperActionPreset,
   isWebHidSupported,
   resolveQmkKeycode,
   type OwOPadController,
@@ -103,7 +105,8 @@ export function mountPadPanel(deps: {
     void padController.disconnectWebHid();
   });
 
-  requireElement<HTMLButtonElement>("save-pad-key-btn").addEventListener("click", () => {
+  const savePadKeyBtn = requireElement<HTMLButtonElement>("save-pad-key-btn");
+  savePadKeyBtn.addEventListener("click", () => {
     const label = requireElement<HTMLInputElement>("pad-key-label").value.trim() || `Key ${selectedPadKeyIndex + 1}`;
     const keycode = requireElement<HTMLInputElement>("pad-key-code").value.trim();
     const macroText = requireElement<HTMLInputElement>("pad-key-macro").value;
@@ -124,6 +127,38 @@ export function mountPadPanel(deps: {
         showToast(`Saved ${label} (${savedKeycode})`);
       });
   });
+
+  const focusAttentionPreset = findHelperActionPreset(OWO_HELPER_FOCUS_NEXT_ATTENTION_ACTION_ID);
+  if (focusAttentionPreset && savePadKeyBtn.parentElement && !document.getElementById("bind-helper-next-attention-btn")) {
+    const helperRow = document.createElement("div");
+    helperRow.className = "field-row";
+
+    const helperBtn = document.createElement("button");
+    helperBtn.id = "bind-helper-next-attention-btn";
+    helperBtn.type = "button";
+    helperBtn.className = "btn btn--ghost btn--full";
+    helperBtn.textContent = `Bind Key to ${focusAttentionPreset.label} (${focusAttentionPreset.recommendedKeycode})`;
+    helperBtn.addEventListener("click", () => {
+      const targetLayer = padController.getState().activeLayer;
+      const targetKey = selectedPadKeyIndex;
+      void padController
+        .bindHelperActionPreset(targetLayer, targetKey, focusAttentionPreset.actionId)
+        .then((res) => {
+          if (!res.ok) {
+            showToast(res.message, true);
+            return;
+          }
+          showToast(`Bound ${focusAttentionPreset.keyLabel} (${focusAttentionPreset.recommendedKeycode}) -> ${focusAttentionPreset.actionId}`);
+        });
+    });
+
+    const helperHint = document.createElement("p");
+    helperHint.className = "helper-note";
+    helperHint.textContent = `${focusAttentionPreset.description} (${focusAttentionPreset.helperActionJson})`;
+
+    helperRow.append(helperBtn, helperHint);
+    savePadKeyBtn.insertAdjacentElement("afterend", helperRow);
+  }
 
   requireElement<HTMLButtonElement>("apply-talk-hop-confirm-preset-btn").addEventListener("click", () => {
     void padController.applyTalkHopConfirmPreset().then((res) => {
