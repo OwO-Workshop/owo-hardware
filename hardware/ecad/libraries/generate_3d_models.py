@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pathlib
 
-from build123d import Box, Color, Compound, Cylinder, Location, export_step
+from build123d import Color, Compound, Plane, Solid, export_step
 
 LIBRARIES_DIR = pathlib.Path(__file__).resolve().parent
 SHAPES_DIR = LIBRARIES_DIR / "OwO-Custom-Parts.3dshapes"
@@ -39,9 +39,10 @@ def _box(
     cy: float = 0.0,
     z0: float = 0.0,
     color: Color = COLOR_EPOXY,
-) -> Box:
-    """Create a colored axis-aligned box centered at (cx, cy) spanning [z0, z0 + dz]."""
-    part = Location((cx, cy, z0 + dz * 0.5)) * Box(dx, dy, dz)
+) -> Solid:
+    """Create a world-baked colored box centered at (cx, cy) spanning [z0, z0 + dz]."""
+    plane = Plane(origin=(cx - dx * 0.5, cy - dy * 0.5, z0))
+    part = Solid.make_box(dx, dy, dz, plane=plane)
     part.color = color
     return part
 
@@ -53,9 +54,9 @@ def _cyl_z(
     cy: float,
     z0: float,
     color: Color = COLOR_GOLD,
-) -> Cylinder:
-    """Create a vertical cylinder centered at (cx, cy) spanning [z0, z0 + height]."""
-    part = Location((cx, cy, z0 + height * 0.5)) * Cylinder(radius, height)
+) -> Solid:
+    """Create a world-baked vertical cylinder centered at (cx, cy) spanning [z0, z0 + height]."""
+    part = Solid.make_cylinder(radius, height, plane=Plane(origin=(cx, cy, z0)))
     part.color = color
     return part
 
@@ -67,9 +68,10 @@ def _cyl_y(
     y0: float,
     cz: float,
     color: Color = COLOR_GOLD,
-) -> Cylinder:
-    """Create a horizontal cylinder along +Y from y0 to y0 + length at (cx, cz)."""
-    part = Location((cx, y0 + length * 0.5, cz), (90.0, 0.0, 0.0)) * Cylinder(radius, length)
+) -> Solid:
+    """Create a world-baked horizontal cylinder along +Y from y0 to y0 + length at (cx, cz)."""
+    plane = Plane(origin=(cx, y0, cz), x_dir=(1.0, 0.0, 0.0), z_dir=(0.0, 1.0, 0.0))
+    part = Solid.make_cylinder(radius, length, plane=plane)
     part.color = color
     return part
 
@@ -123,19 +125,19 @@ def build_all_models() -> dict[str, Compound]:
         children=[_box(1.6, 2.1, 0.60, 0.0, 0.0, 0.0, COLOR_EPOXY)]
     )
 
-    # 3. SOP-8 208-mil wide QSPI flash (GD25Q16ESIGR)
+    # 3. SOP-8 208-mil wide QSPI flash (GD25Q16ESIGR / W25Q128JVSIQ: A_max=2.16, E_max=8.10 mm)
     models["SOP8_208MIL_WIDE_1P27MM_PITCH"] = Compound(
         children=[
-            _box(5.28, 5.28, 1.80, 0.0, 0.0, 0.10, COLOR_EPOXY),
-            _box(7.80, 4.40, 0.25, 0.0, 0.0, 0.0, COLOR_METAL),
+            _box(5.28, 5.28, 2.06, 0.0, 0.0, 0.10, COLOR_EPOXY),
+            _box(8.10, 4.40, 0.25, 0.0, 0.0, 0.0, COLOR_METAL),
         ]
     )
 
     # 4. SOT-23-3 / 5 / 6 packages
     models["SOT23_3_0P95MM_PITCH"] = Compound(
         children=[
-            _box(1.30, 2.90, 0.95, 0.0, 0.0, 0.05, COLOR_EPOXY),
-            _box(2.40, 2.30, 0.20, 0.0, 0.0, 0.0, COLOR_METAL),
+            _box(2.90, 1.30, 0.90, 0.0, 0.0, 0.05, COLOR_EPOXY),
+            _box(2.30, 2.40, 0.20, 0.0, 0.0, 0.0, COLOR_METAL),
         ]
     )
     models["SOT23_5_0P95MM_PITCH"] = Compound(
@@ -146,7 +148,7 @@ def build_all_models() -> dict[str, Compound]:
     )
     models["SOT23_6_0P95MM_PITCH"] = Compound(
         children=[
-            _box(1.60, 2.90, 1.10, 0.0, 0.0, 0.05, COLOR_EPOXY),
+            _box(1.60, 2.90, 1.40, 0.0, 0.0, 0.05, COLOR_EPOXY),
             _box(2.80, 2.40, 0.20, 0.0, 0.0, 0.0, COLOR_METAL),
         ]
     )
@@ -204,11 +206,11 @@ def build_all_models() -> dict[str, Compound]:
         ]
     )
 
-    # 11. Opsco SK6812MINI-E reverse-mount RGB LED (seated inside 3.6 x 3.2 mm cutout)
+    # 11. Opsco SK6812MINI-E reverse-mount RGB LED (1.78 mm total: +0.84 mm above PCB, -0.94 mm in cutout)
     models["SK6812MINI_E_REVERSE_MOUNT_CUTOUT"] = Compound(
         children=[
-            _box(3.20, 2.80, 1.10, 0.0, 0.0, -0.75, COLOR_WHITE),
-            _box(2.20, 1.80, 0.25, 0.0, 0.0, -0.85, COLOR_LED_LENS),
+            _box(3.20, 2.80, 1.68, 0.0, 0.0, -0.84, COLOR_WHITE),
+            _box(2.20, 1.80, 0.10, 0.0, 0.0, -0.94, COLOR_LED_LENS),
             _box(5.60, 2.60, 0.30, 0.0, 0.0, 0.0, COLOR_METAL),
         ]
     )

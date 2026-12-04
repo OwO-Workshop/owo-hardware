@@ -3,7 +3,7 @@
 	(generator "pcbnew")
 	(generator_version "10.0")
 	(layer "F.Cu")
-	(descr "Raspberry Pi RP2040 QFN-56 (7.0x7.0 mm, 0.40 mm pitch) per Datasheet Fig 168 p.585. 3.20x3.20 mm GND EPAD (Pin 57) w/ 2x2 window-pane paste + gang-opened tStop per row for matte-black LPI.")
+	(descr "Raspberry Pi RP2040 QFN-56 (7.0x7.0 mm, 0.40 mm pitch) per Datasheet Fig 168 p.584. 3.20x3.20 mm GND EPAD (Pin 57) w/ 2x2 window-pane paste + 4x F.Mask gang-opened windows per row for matte-black LPI.")
 	(property "Reference" "REF**"
 		(at 0 -4.725 0)
 		(layer "F.SilkS")
@@ -61,6 +61,50 @@
 		(fill no)
 		(layer "F.SilkS")
 		(uuid "e1a9c6b7-86e2-4ca8-8d1e-e87c4a66764c")
+	)
+	(fp_rect
+		(start -3.925 -2.75)
+		(end -2.95 2.75)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(fill yes)
+		(layer "F.Mask")
+		(uuid "4f8c1d7e-3c1a-4b2e-9f11-8c0a6e3d1001")
+	)
+	(fp_rect
+		(start 2.95 -2.75)
+		(end 3.925 2.75)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(fill yes)
+		(layer "F.Mask")
+		(uuid "4f8c1d7e-3c1a-4b2e-9f11-8c0a6e3d1002")
+	)
+	(fp_rect
+		(start -2.75 -3.925)
+		(end 2.75 -2.95)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(fill yes)
+		(layer "F.Mask")
+		(uuid "4f8c1d7e-3c1a-4b2e-9f11-8c0a6e3d1003")
+	)
+	(fp_rect
+		(start -2.75 2.95)
+		(end 2.75 3.925)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(fill yes)
+		(layer "F.Mask")
+		(uuid "4f8c1d7e-3c1a-4b2e-9f11-8c0a6e3d1004")
 	)
 	(fp_poly
 		(pts
