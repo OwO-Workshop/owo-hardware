@@ -1,0 +1,407 @@
+//! Millimeter geometry primitives and engineering passive value parsers.
+
+use serde::{Deserialize, Serialize};
+
+const GEOMETRY_EPSILON_MM: f64 = 1e-6;
+
+/// Two-dimensional point in millimeters (KiCad board/schematic coordinates).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PointMm {
+    /// Horizontal coordinate in millimeters.
+    pub x: f64,
+    /// Vertical coordinate in millimeters.
+    pub y: f64,
+}
+
+impl PointMm {
+    /// Creates a new 2D millimeter point.
+    #[must_use]
+    pub const fn new(x: f64, y: f64) -> Self {
+        Self { x, y }
+    }
+
+    /// Computes Euclidean distance in millimeters to `other`.
+    #[must_use]
+    pub fn distance_to(self, other: Self) -> f64 {
+        let dx = self.x - other.x;
+        let dy = self.y - other.y;
+        dx.hypot(dy)
+    }
+
+    /// Returns `true` if `self` and `other` coincide within `tolerance_mm`.
+    #[must_use]
+    pub fn approx_eq(self, other: Self, tolerance_mm: f64) -> bool {
+        self.distance_to(other) <= tolerance_mm
+    }
+}
+
+/// Axis-aligned bounding rectangle in millimeters.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct RectMm {
+    /// Minimum X bound in millimeters.
+    pub x_min: f64,
+    /// Minimum Y bound in millimeters.
+    pub y_min: f64,
+    /// Maximum X bound in millimeters.
+    pub x_max: f64,
+    /// Maximum Y bound in millimeters.
+    pub y_max: f64,
+}
+
+impl RectMm {
+    /// Creates a normalized bounding rectangle from two opposite corners.
+    #[must_use]
+    pub fn new(x1: f64, y1: f64, x2: f64, y2: f64) -> Self {
+        Self {
+            x_min: x1.min(x2),
+            y_min: y1.min(y2),
+            x_max: x1.max(x2),
+            y_max: y1.max(y2),
+        }
+    }
+
+    /// Returns the four polygon vertices in counter-clockwise order.
+    #[must_use]
+    pub fn to_polygon(self) -> Vec<PointMm> {
+        vec![
+            PointMm::new(self.x_min, self.y_min),
+            PointMm::new(self.x_max, self.y_min),
+            PointMm::new(self.x_max, self.y_max),
+            PointMm::new(self.x_min, self.y_max),
+        ]
+    }
+}
+
+/// Parses an engineering token with an embedded multiplier letter (for example `4K9`, `27R4`, `4UF7`, `100NF`).
+fn parse_engineering_token(token: &str, units: &[(&str, f64)]) -> Option<f64> {
+    let cleaned = token
+        .trim()
+        .replace(['Ω', 'ω'], "R")
+        .replace(['µ', 'μ'], "U")
+        .to_ascii_uppercase();
+
+    for &(suffix, scale) in units {
+        if let Some(pos) = cleaned.find(suffix) {
+            let integer_part = &cleaned[..pos];
+            let frac_part = &cleaned[pos + suffix.len()..];
+            if integer_part.is_empty()
+                || !integer_part
+                    .chars()
+                    .all(|ch| ch.is_ascii_digit() || ch == '.')
+            {
+                continue;
+            }
+            if frac_part.is_empty() {
+                let value = integer_part.parse::<f64>().ok()?;
+                return Some(value * scale);
+            }
+            if !integer_part.contains('.') && frac_part.chars().all(|ch| ch.is_ascii_digit()) {
+                let combined = format!("{integer_part}.{frac_part}");
+                let value = combined.parse::<f64>().ok()?;
+                return Some(value * scale);
+            }
+        }
+    }
+    None
+}
+
+/// Parses resistance in ohms from an OwO deviceset name or engineering value string.
+#[must_use]
+pub fn parse_resistance_ohms(spec: &str) -> Option<f64> {
+    const OHM_UNITS: &[(&str, f64)] = &[
+        ("MOHM", 1_000_000.0),
+        ("KOHM", 1_000.0),
+        ("MR", 1_000_000.0),
+        ("KR", 1_000.0),
+        ("OHM", 1.0),
+        ("M", 1_000_000.0),
+        ("K", 1_000.0),
+        ("R", 1.0),
+    ];
+
+    let trimmed = spec.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    if let Some(value) = parse_engineering_token(trimmed, OHM_UNITS) {
+        return Some(value);
+    }
+
+    for part in trimmed.split(['_', ' ', '/', '-']).rev() {
+        if let Some(value) = parse_engineering_token(part, OHM_UNITS) {
+            return Some(value);
+        }
+    }
+
+    trimmed.parse::<f64>().ok()
+}
+
+/// Parses capacitance in microfarads (`uF`) from an OwO deviceset name or engineering value string.
+#[must_use]
+pub fn parse_capacitance_uf(spec: &str) -> Option<f64> {
+    const CAP_UNITS_TO_UF: &[(&str, f64)] = &[
+        ("UF", 1.0),
+        ("NF", 1e-3),
+        ("PF", 1e-6),
+        ("MF", 1_000.0),
+        ("U", 1.0),
+        ("N", 1e-3),
+        ("P", 1e-6),
+    ];
+
+    let trimmed = spec.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    if let Some(value) = parse_engineering_token(trimmed, CAP_UNITS_TO_UF) {
+        return Some(value);
+    }
+
+    for part in trimmed.split(['_', ' ', '/', '-']).rev() {
+        if let Some(value) = parse_engineering_token(part, CAP_UNITS_TO_UF) {
+            return Some(value);
+        }
+    }
+
+    None
+}
+
+/// Parses inductance in microhenries (`uH`) from an OwO deviceset name or engineering value string.
+#[must_use]
+pub fn parse_inductance_uh(spec: &str) -> Option<f64> {
+    const IND_UNITS_TO_UH: &[(&str, f64)] =
+        &[("UH", 1.0), ("NH", 1e-3), ("MH", 1_000.0), ("R", 1.0)];
+
+    let trimmed = spec.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    if let Some(value) = parse_engineering_token(trimmed, IND_UNITS_TO_UH) {
+        return Some(value);
+    }
+
+    for part in trimmed.split(['_', ' ', '/', '-']) {
+        // Handle TDK-style tokens like `3R3M` (3.3 uH +/-20%) by stripping a trailing tolerance letter.
+        let stripped = part.trim_end_matches(['M', 'K', 'J', 'm', 'k', 'j']);
+        if stripped != part
+            && stripped.contains(['R', 'r'])
+            && let Some(value) = parse_engineering_token(stripped, &[("R", 1.0)])
+        {
+            return Some(value);
+        }
+        if let Some(value) =
+            parse_engineering_token(part, &[("UH", 1.0), ("NH", 1e-3), ("MH", 1_000.0)])
+        {
+            return Some(value);
+        }
+    }
+
+    None
+}
+
+/// Computes the interior angle in degrees (`0.0..=180.0`) formed at `vertex` by rays toward `point_a` and `point_b`.
+#[must_use]
+pub fn interior_angle_deg(vertex: PointMm, point_a: PointMm, point_b: PointMm) -> Option<f64> {
+    let ax = point_a.x - vertex.x;
+    let ay = point_a.y - vertex.y;
+    let bx = point_b.x - vertex.x;
+    let by = point_b.y - vertex.y;
+
+    let len_a = ax.hypot(ay);
+    let len_b = bx.hypot(by);
+    if len_a <= 1e-9 || len_b <= 1e-9 {
+        return None;
+    }
+
+    let cos_theta = ((ax * bx + ay * by) / (len_a * len_b)).clamp(-1.0, 1.0);
+    Some(cos_theta.acos().to_degrees())
+}
+
+/// Computes shortest distance in millimeters from `point` to closed segment `a..b`.
+#[must_use]
+pub fn point_to_segment_distance_mm(point: PointMm, a: PointMm, b: PointMm) -> f64 {
+    let vx = b.x - a.x;
+    let vy = b.y - a.y;
+    let len_sq = vx * vx + vy * vy;
+    if len_sq <= 1e-18 {
+        return point.distance_to(a);
+    }
+    let t = (((point.x - a.x) * vx + (point.y - a.y) * vy) / len_sq).clamp(0.0, 1.0);
+    let proj = PointMm::new(a.x + t * vx, a.y + t * vy);
+    point.distance_to(proj)
+}
+
+/// Returns the 2D cross product orientation `(q - p) x (r - p)`.
+fn orient2d(p: PointMm, q: PointMm, r: PointMm) -> f64 {
+    (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+}
+
+/// Returns `true` if closed 2D segments `a..b` and `c..d` intersect or touch within geometric epsilon.
+#[must_use]
+pub fn segments_intersect(a: PointMm, b: PointMm, c: PointMm, d: PointMm) -> bool {
+    if point_to_segment_distance_mm(a, c, d) <= GEOMETRY_EPSILON_MM
+        || point_to_segment_distance_mm(b, c, d) <= GEOMETRY_EPSILON_MM
+        || point_to_segment_distance_mm(c, a, b) <= GEOMETRY_EPSILON_MM
+        || point_to_segment_distance_mm(d, a, b) <= GEOMETRY_EPSILON_MM
+    {
+        return true;
+    }
+
+    let o1 = orient2d(a, b, c);
+    let o2 = orient2d(a, b, d);
+    let o3 = orient2d(c, d, a);
+    let o4 = orient2d(c, d, b);
+
+    (o1 * o2 < 0.0) && (o3 * o4 < 0.0)
+}
+
+/// Returns `true` if `point` lies inside or on the boundary of `polygon`.
+#[must_use]
+pub fn point_in_polygon(point: PointMm, polygon: &[PointMm]) -> bool {
+    if polygon.len() < 3 {
+        return false;
+    }
+
+    let mut inside = false;
+    let count = polygon.len();
+    for idx in 0..count {
+        let v1 = polygon[idx];
+        let v2 = polygon[(idx + 1) % count];
+        if point_to_segment_distance_mm(point, v1, v2) <= GEOMETRY_EPSILON_MM {
+            return true;
+        }
+        let crosses_y = (v1.y > point.y) != (v2.y > point.y);
+        if crosses_y {
+            let x_intersect = v1.x + (point.y - v1.y) * (v2.x - v1.x) / (v2.y - v1.y);
+            if point.x < x_intersect {
+                inside = !inside;
+            }
+        }
+    }
+    inside
+}
+
+/// Returns `true` if closed segment `a..b` intersects or lies inside `polygon`.
+#[must_use]
+pub fn segment_intersects_polygon(a: PointMm, b: PointMm, polygon: &[PointMm]) -> bool {
+    if polygon.len() < 3 {
+        return false;
+    }
+    let midpoint = PointMm::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
+    if point_in_polygon(a, polygon)
+        || point_in_polygon(b, polygon)
+        || point_in_polygon(midpoint, polygon)
+    {
+        return true;
+    }
+
+    let count = polygon.len();
+    for idx in 0..count {
+        let v1 = polygon[idx];
+        let v2 = polygon[(idx + 1) % count];
+        if segments_intersect(a, b, v1, v2) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Returns `true` if two simple polygons overlap or share a boundary point.
+#[must_use]
+pub fn polygons_overlap(poly_a: &[PointMm], poly_b: &[PointMm]) -> bool {
+    if poly_a.len() < 3 || poly_b.len() < 3 {
+        return false;
+    }
+    if poly_a.iter().any(|&pt| point_in_polygon(pt, poly_b))
+        || poly_b.iter().any(|&pt| point_in_polygon(pt, poly_a))
+    {
+        return true;
+    }
+    for i in 0..poly_a.len() {
+        let a1 = poly_a[i];
+        let a2 = poly_a[(i + 1) % poly_a.len()];
+        for j in 0..poly_b.len() {
+            let b1 = poly_b[j];
+            let b2 = poly_b[(j + 1) % poly_b.len()];
+            if segments_intersect(a1, a2, b1, b2) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_owo_consolidated_passive_values() {
+        assert_eq!(parse_resistance_ohms("RESISTOR_0603_0R"), Some(0.0));
+        assert_eq!(parse_resistance_ohms("RESISTOR_0603_27R4"), Some(27.4));
+        assert_eq!(parse_resistance_ohms("RESISTOR_0603_5K1"), Some(5_100.0));
+        assert_eq!(parse_resistance_ohms("RESISTOR_0603_49K9"), Some(49_900.0));
+        assert_eq!(parse_resistance_ohms("RESISTOR_0603_330K"), Some(330_000.0));
+        assert_eq!(parse_resistance_ohms("4.99kΩ"), Some(4_990.0));
+
+        assert_eq!(parse_capacitance_uf("CAPACITOR_0603_100NF"), Some(0.1));
+        assert_eq!(parse_capacitance_uf("CAPACITOR_0603_2UF2"), Some(2.2));
+        assert_eq!(parse_capacitance_uf("CAPACITOR_0603_4UF7"), Some(4.7));
+        assert_eq!(parse_capacitance_uf("CAPACITOR_0805_22UF"), Some(22.0));
+        assert_eq!(parse_capacitance_uf("4.7µF"), Some(4.7));
+        if let Some(pf15) = parse_capacitance_uf("CAPACITOR_0603_15PF") {
+            assert!((pf15 - 15e-6).abs() < 1e-12);
+        } else {
+            assert!(parse_capacitance_uf("CAPACITOR_0603_15PF").is_some());
+        }
+
+        assert_eq!(
+            parse_inductance_uh("TDK_SPM4020T_3R3M_POWER_INDUCTOR"),
+            Some(3.3)
+        );
+        assert_eq!(parse_inductance_uh("3.3µH"), Some(3.3));
+        assert_eq!(parse_resistance_ohms(""), None);
+        assert_eq!(parse_capacitance_uf("ESP32_S3"), None);
+    }
+
+    #[test]
+    fn geometry_angles_and_polygon_intersections_hold_at_boundaries() {
+        let v = PointMm::new(0.0, 0.0);
+        let left = PointMm::new(-1.0, 0.0);
+        let up = PointMm::new(0.0, 1.0);
+        let right = PointMm::new(1.0, 0.0);
+        let diag_135 = PointMm::new(1.0, 1.0);
+
+        if let Some(a90) = interior_angle_deg(v, left, up) {
+            assert!((a90 - 90.0).abs() < 1e-6);
+        } else {
+            assert!(interior_angle_deg(v, left, up).is_some());
+        }
+        if let Some(a135) = interior_angle_deg(v, left, diag_135) {
+            assert!((a135 - 135.0).abs() < 1e-6);
+        } else {
+            assert!(interior_angle_deg(v, left, diag_135).is_some());
+        }
+        if let Some(a180) = interior_angle_deg(v, left, right) {
+            assert!((a180 - 180.0).abs() < 1e-6);
+        } else {
+            assert!(interior_angle_deg(v, left, right).is_some());
+        }
+
+        // Segment crossing straight through a box with both endpoints strictly outside
+        let box_poly = RectMm::new(0.0, 10.5, 9.5, 33.5).to_polygon();
+        assert!(segment_intersects_polygon(
+            PointMm::new(-5.0, 20.0),
+            PointMm::new(15.0, 20.0),
+            &box_poly
+        ));
+        assert!(!segment_intersects_polygon(
+            PointMm::new(10.0, 10.5),
+            PointMm::new(10.0, 33.5),
+            &box_poly
+        ));
+    }
+}
