@@ -168,6 +168,25 @@ fn resolve_staging_root_rejects_system_tmp_relative_traversal_symlinks_and_022()
     ));
     assert!(!nested_under_tmp_link.exists());
 
+    let dangling_link = fixture.path().join("dangling-link");
+    symlink(fixture.path().join("nonexistent-target"), &dangling_link)?;
+    let dangling_map = env_map(&[(ENV_OWO_CAD_TMPDIR, &dangling_link)]);
+    let dangling_err = resolve_staging_root_with_env(&workspace, lookup_from(&dangling_map));
+    assert!(matches!(
+        dangling_err,
+        Err(CadFsError::SymlinkRejected { .. })
+    ));
+
+    let dangling_tmp_link = fixture.path().join("dangling-tmp-link");
+    symlink(Path::new("/private/tmp/does-not-exist"), &dangling_tmp_link)?;
+    let dangling_tmp_map = env_map(&[(ENV_OWO_CAD_TMPDIR, &dangling_tmp_link)]);
+    let dangling_tmp_err =
+        resolve_staging_root_with_env(&workspace, lookup_from(&dangling_tmp_map));
+    assert!(matches!(
+        dangling_tmp_err,
+        Err(CadFsError::ForbiddenTempRoot { .. })
+    ));
+
     let trailing_slash_link = PathBuf::from(format!("{}/", link_dir.display()));
     let trailing_map = env_map(&[(ENV_OWO_CAD_TMPDIR, &trailing_slash_link)]);
     let trailing_err = resolve_staging_root_with_env(&workspace, lookup_from(&trailing_map));
@@ -216,10 +235,7 @@ fn staged_private_file_enforces_0600_atomic_commit_drop_cleanup_and_symlink_reje
 
     let abandoned_temp = {
         let staged = StagedPrivateFile::create(&dir)?;
-        let temp_path = staged
-            .temp_path()
-            .ok_or("staged private file missing temp path")?
-            .to_path_buf();
+        let temp_path = staged.temp_path().to_path_buf();
         let mode = fs::metadata(&temp_path)?.permissions().mode() & POSIX_MODE_MASK;
         assert_eq!(mode, PRIVATE_FILE_MODE);
         temp_path
@@ -232,6 +248,26 @@ fn staged_private_file_enforces_0600_atomic_commit_drop_cleanup_and_symlink_reje
         fs::metadata(&committed)?.permissions().mode() & POSIX_MODE_MASK,
         PRIVATE_FILE_MODE
     );
+
+    // Reject trailing `/` and embedded `.` in filenames.
+    for bad_name in ["board.json/", "board.json/.", "./board.json"] {
+        let bad_err = atomic_write_private(&dir, bad_name, b"bad");
+        assert!(
+            matches!(bad_err, Err(CadFsError::UnsafePath { .. })),
+            "expected UnsafePath for filename `{bad_name}`, got {bad_err:?}"
+        );
+    }
+
+    // Reject writing inside shared system temp directories (`/private/tmp`).
+    let forbidden_file = atomic_write_private(
+        Path::new("/private/tmp/owo-cad-must-not-create"),
+        "board.json",
+        b"x",
+    );
+    assert!(matches!(
+        forbidden_file,
+        Err(CadFsError::ForbiddenTempRoot { .. })
+    ));
 
     let decoy_target = fixture.path().join("decoy.txt");
     fs::write(&decoy_target, b"untouched")?;
@@ -264,7 +300,12 @@ fn validate_safe_subpath_rejects_traversal_absolute_control_chars_and_symlinks()
         Path::new("sub/../../escape"),
         Path::new("/absolute/path"),
         Path::new("./current"),
+        Path::new("sub/./file"),
+        Path::new("sub/."),
+        Path::new("sub/file/"),
+        Path::new("sub//file"),
         Path::new("bad\nname"),
+        Path::new("bad\0name"),
     ] {
         let err = validate_safe_subpath(&root, bad);
         assert!(
@@ -273,6 +314,12 @@ fn validate_safe_subpath_rejects_traversal_absolute_control_chars_and_symlinks()
             bad.display()
         );
     }
+
+    let bad_root = fixture.path().join("root").join("..").join("root");
+    assert!(matches!(
+        validate_safe_subpath(&bad_root, Path::new("sub/file.kicad_pcb")),
+        Err(CadFsError::UnsafePath { .. })
+    ));
 
     let outside = fixture.path().join("outside");
     fs::create_dir(&outside)?;
@@ -293,6 +340,11 @@ fn read_bounded_private_enforces_cap_permissions_symlinks_and_fifos() -> TestRes
     let exact = read_bounded_private(&root, Path::new("exact.bin"), 8)?;
     assert_eq!(exact, b"12345678");
 
+    for bad_rel in [Path::new("exact.bin/"), Path::new("exact.bin/.")] {
+        let err = read_bounded_private(&root, bad_rel, 8);
+        assert!(matches!(err, Err(CadFsError::UnsafePath { .. })));
+    }
+
     let over_cap = read_bounded_private(&root, Path::new("exact.bin"), 7);
     assert!(matches!(
         over_cap,
@@ -308,6 +360,17 @@ fn read_bounded_private_enforces_cap_permissions_symlinks_and_fifos() -> TestRes
     let loose_err = read_bounded_private(&root, Path::new("loose.bin"), 16);
     assert!(matches!(
         loose_err,
+        Err(CadFsError::InsecurePermissions { .. })
+    ));
+
+    // Reject group/world-writable intermediate directories during `openat` traversal.
+    let wide_sub = root.join("wide-sub");
+    fs::create_dir(&wide_sub)?;
+    atomic_write_private(&wide_sub, "inner.bin", b"secret")?;
+    fs::set_permissions(&wide_sub, Permissions::from_mode(0o777))?;
+    let wide_sub_err = read_bounded_private(&root, Path::new("wide-sub/inner.bin"), 16);
+    assert!(matches!(
+        wide_sub_err,
         Err(CadFsError::InsecurePermissions { .. })
     ));
 
@@ -351,7 +414,7 @@ fn run_isolated_process_terminates_hung_process_group_on_timeout() -> TestResult
     let fixture = TestFixture::new("proc-timeout")?;
     let pid_file = fixture.path().join("grandchild.pid");
 
-    let mut spec = ProcessSpec::new("/bin/sh", Duration::from_millis(250));
+    let mut spec = ProcessSpec::new("/bin/sh", Duration::from_millis(400));
     spec.kill_grace_period = Duration::from_millis(150);
     spec.args = vec![
         OsString::from("-c"),
@@ -370,15 +433,48 @@ fn run_isolated_process_terminates_hung_process_group_on_timeout() -> TestResult
         "timeout kill took too long: {elapsed:?}"
     );
 
-    if let Ok(pid_text) = fs::read_to_string(&pid_file)
-        && let Ok(grandchild_pid) = pid_text.trim().parse::<i32>()
-    {
-        // Give the kernel a short slice to finish reaping the killed process group.
-        std::thread::sleep(Duration::from_millis(50));
-        // SAFETY: `kill(pid, 0)` only probes process existence without sending a signal.
-        let probe_rc = unsafe { libc::kill(grandchild_pid, 0) };
-        assert_ne!(probe_rc, 0, "grandchild process {grandchild_pid} survived");
-    }
+    let pid_text = fs::read_to_string(&pid_file)?;
+    let grandchild_pid = pid_text.trim().parse::<i32>()?;
+    // Give the kernel a short slice to finish reaping the killed process group.
+    std::thread::sleep(Duration::from_millis(50));
+    // SAFETY: `kill(pid, 0)` only probes process existence without sending a signal.
+    let probe_rc = unsafe { libc::kill(grandchild_pid, 0) };
+    assert_ne!(probe_rc, 0, "grandchild process {grandchild_pid} survived");
+
+    Ok(())
+}
+
+#[test]
+fn run_isolated_process_enforces_timeout_when_parent_exits_leaving_grandchild_holding_pipe()
+-> TestResult {
+    let fixture = TestFixture::new("orphan-pipe")?;
+    let pid_file = fixture.path().join("orphan.pid");
+
+    let mut spec = ProcessSpec::new("/bin/sh", Duration::from_millis(350));
+    spec.kill_grace_period = Duration::from_millis(100);
+    spec.args = vec![
+        OsString::from("-c"),
+        OsString::from("/bin/sleep 30 & echo $! > \"$1\"; exit 0"),
+        OsString::from("sh"),
+        pid_file.as_os_str().to_os_string(),
+    ];
+
+    let started = Instant::now();
+    let result = run_isolated_process(&spec);
+    let elapsed = started.elapsed();
+
+    assert!(matches!(result, Err(CadFsError::ProcessTimedOut { .. })));
+    assert!(
+        elapsed < Duration::from_secs(5),
+        "orphan pipe timeout took too long: {elapsed:?}"
+    );
+
+    let pid_text = fs::read_to_string(&pid_file)?;
+    let orphan_pid = pid_text.trim().parse::<i32>()?;
+    std::thread::sleep(Duration::from_millis(50));
+    // SAFETY: `kill(pid, 0)` only probes process existence without sending a signal.
+    let probe_rc = unsafe { libc::kill(orphan_pid, 0) };
+    assert_ne!(probe_rc, 0, "orphan grandchild {orphan_pid} survived");
 
     Ok(())
 }
@@ -439,6 +535,27 @@ fn run_isolated_process_rejects_invalid_specs_and_captures_nonzero_exit() -> Tes
     bad_env_key.env_allowlist = vec![(OsString::from("BAD=KEY"), OsString::from("1"))];
     assert!(matches!(
         run_isolated_process(&bad_env_key),
+        Err(CadFsError::InvalidCommand { .. })
+    ));
+
+    let mut ctrl_env_key = ProcessSpec::new("/usr/bin/true", Duration::from_secs(1));
+    ctrl_env_key.env_allowlist = vec![(OsString::from("BAD\nKEY"), OsString::from("1"))];
+    assert!(matches!(
+        run_isolated_process(&ctrl_env_key),
+        Err(CadFsError::InvalidCommand { .. })
+    ));
+
+    let mut nul_env_val = ProcessSpec::new("/usr/bin/true", Duration::from_secs(1));
+    nul_env_val.env_allowlist = vec![(OsString::from("GOOD_KEY"), OsString::from("a\0b"))];
+    assert!(matches!(
+        run_isolated_process(&nul_env_val),
+        Err(CadFsError::InvalidCommand { .. })
+    ));
+
+    let mut nul_arg = ProcessSpec::new("/usr/bin/true", Duration::from_secs(1));
+    nul_arg.args = vec![OsString::from("bad\0arg")];
+    assert!(matches!(
+        run_isolated_process(&nul_arg),
         Err(CadFsError::InvalidCommand { .. })
     ));
 
