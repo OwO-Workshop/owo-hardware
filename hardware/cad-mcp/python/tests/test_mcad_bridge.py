@@ -169,3 +169,57 @@ def test_build_subcommand_pad_offline_outputs_isolated_json(tmp_path: pathlib.Pa
     assert (out_dir / "FAB-NOTES-CNC.txt").is_file()
     assert (out_dir / "mcad-manifest.json").is_file()
     assert len(payload["exported_files"]) >= 3
+
+
+def test_build_subcommand_terminal_offline_outputs_isolated_json(tmp_path: pathlib.Path) -> None:
+    out_dir = tmp_path / "terminal-offline-out"
+    rc, payload, _ = _run_bridge("build", "--target", "terminal", "--output-dir", str(out_dir), "--offline")
+    assert rc == 0
+    assert payload["ok"] is True
+    assert payload["command"] == "build"
+    assert payload["target"] == "terminal"
+    assert payload["offline"] is True
+    assert (out_dir / "mcad-verification-report.md").is_file()
+    assert len(payload["exported_files"]) >= 3
+
+
+def test_inspect_corrupt_non_step_file_returns_clean_json_error_without_fd1_leak(
+    tmp_path: pathlib.Path,
+) -> None:
+    corrupt_path = tmp_path / "not_a_step.step"
+    corrupt_path.write_text("# Definitely not ISO-10303-21 STEP data\n", encoding="utf-8")
+    rc, payload, _stderr = _run_bridge("inspect", "--step", str(corrupt_path))
+    assert rc != 0
+    assert payload["ok"] is False
+    assert payload["error_code"] == "STEP_IMPORT_FAILED"
+
+
+def test_clash_and_step_to_glb_reject_non_finite_floats_and_path_collision(
+    tmp_path: pathlib.Path,
+) -> None:
+    box_a = _export_box_step(tmp_path / "a.step", (10.0, 10.0, 10.0), (0.0, 0.0, 5.0), "PartA")
+    box_b = _export_box_step(tmp_path / "b.step", (10.0, 10.0, 10.0), (5.0, 0.0, 5.0), "PartB")
+
+    for bad_tol in ("nan", "inf", "-0.1"):
+        rc, payload, _ = _run_bridge("clash", "--steps", str(box_a), str(box_b), "--tolerance-mm3", bad_tol)
+        assert rc != 0
+        assert payload["ok"] is False
+        assert payload["error_code"] == "INVALID_ARGUMENTS"
+
+    rc_col, col_payload, _ = _run_bridge("step-to-glb", "--step", str(box_a), "--output", str(box_a))
+    assert rc_col != 0
+    assert col_payload["ok"] is False
+    assert col_payload["error_code"] == "PATH_COLLISION"
+
+    rc_nan, nan_payload, _ = _run_bridge(
+        "step-to-glb",
+        "--step",
+        str(box_a),
+        "--output",
+        str(tmp_path / "bad.glb"),
+        "--linear-deflection",
+        "nan",
+    )
+    assert rc_nan != 0
+    assert nan_payload["ok"] is False
+    assert nan_payload["error_code"] == "INVALID_ARGUMENTS"

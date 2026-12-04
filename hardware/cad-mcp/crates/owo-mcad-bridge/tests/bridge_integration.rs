@@ -7,7 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use owo_cad_fs::{StagedTempDir, resolve_staging_root};
+use owo_cad_fs::{StagedTempDir, atomic_write_private, resolve_staging_root};
 use owo_mcad_bridge::{
     BambuBedPreset, BambuPlatePreset, BambuPlateRequest, BrepClashRequest, BuildMcadRequest,
     InspectStepRequest, McadBridgeConfig, McadBridgeError, McadBridgeResult, McadTarget,
@@ -33,12 +33,9 @@ fn create_test_staging_dir(root: &Path, prefix: &str) -> McadBridgeResult<Staged
     Ok(staged)
 }
 
-/// Writes an executable shell script inside `dir` with mode `0o700`.
+/// Writes an executable shell script inside `dir` atomically with mode `0o700`.
 fn write_executable_stub(dir: &Path, name: &str, body: &str) -> McadBridgeResult<PathBuf> {
-    let stub_path = dir.join(name);
-    fs::write(&stub_path, body).map_err(|err| McadBridgeError::InvalidRequest {
-        reason: format!("failed to write stub {}: {err}", stub_path.display()),
-    })?;
+    let stub_path = atomic_write_private(dir, name, body.as_bytes())?;
     fs::set_permissions(&stub_path, fs::Permissions::from_mode(0o700)).map_err(|err| {
         McadBridgeError::InvalidRequest {
             reason: format!("failed to chmod stub {}: {err}", stub_path.display()),
@@ -233,10 +230,7 @@ fn live_build123d_round_trip_when_local_hardware_venv_present() -> McadBridgeRes
         // Minimal CI runners (macos-15 rust job) do not pre-hydrate hardware/.venv.
         return Ok(());
     }
-    let config = match McadBridgeConfig::for_repo_root(&root) {
-        Ok(cfg) => cfg.with_timeout(Duration::from_secs(120)),
-        Err(_) => return Ok(()),
-    };
+    let config = McadBridgeConfig::for_repo_root(&root)?.with_timeout(Duration::from_secs(120));
 
     let staged = create_test_staging_dir(&root, "mcad-live-rt-")?;
     let terminal_coupon =
@@ -244,7 +238,6 @@ fn live_build123d_round_trip_when_local_hardware_venv_present() -> McadBridgeRes
     let pad_coupon =
         root.join("hardware/mcad/owo-pad/pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.step");
 
-    // 1. Live STEP inspect
     let inspected = inspect_step(
         &config,
         &InspectStepRequest {
@@ -256,7 +249,6 @@ fn live_build123d_round_trip_when_local_hardware_venv_present() -> McadBridgeRes
     assert!(inspected.manifold_solid_brep_count >= 1);
     assert!(inspected.volume_mm3 > 1000.0);
 
-    // 2. Live offline STEP -> GLB conversion
     let glb_out = staged.path().join("coupon.glb");
     let glb_report = convert_step_to_glb(
         &config,
@@ -274,7 +266,6 @@ fn live_build123d_round_trip_when_local_hardware_venv_present() -> McadBridgeRes
     assert!(glb_bytes.starts_with(b"glTF"));
     assert!((glb_report.scale_factor - 0.001).abs() < 1e-9);
 
-    // 3. Live zero-GUI Bambu Lab .3mf Gate 1 coupon plate
     let plate_3mf = staged.path().join("gate1-coupons.3mf");
     let plate_step = staged.path().join("gate1-coupons.step");
     let plate_report = build_bambu_3mf_plate(
@@ -297,7 +288,6 @@ fn live_build123d_round_trip_when_local_hardware_venv_present() -> McadBridgeRes
         assert!((1..=4).contains(&part.extruder));
     }
 
-    // 4. Live B-Rep clash check (Gate 1 coupons in world coordinates do not clash at dock plane)
     let clash_report = check_brep_clash(
         &config,
         &BrepClashRequest {
@@ -307,7 +297,6 @@ fn live_build123d_round_trip_when_local_hardware_venv_present() -> McadBridgeRes
     )?;
     assert_eq!(clash_report.pairs_checked, 1);
 
-    // 5. Live isolated offline Pad MCAD pack build
     let pad_out_dir = staged.path().join("pad-offline-pack");
     let build_report = build_mcad(
         &config,

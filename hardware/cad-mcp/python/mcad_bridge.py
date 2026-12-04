@@ -5,23 +5,42 @@ Invoked strictly offline via:
     uv run --directory hardware --offline python hardware/cad-mcp/python/mcad_bridge.py <subcommand> ...
 
 Protocol contract:
-- Emits ONLY a single valid JSON object on stdout.
-- Routes all OpenCASCADE / build123d diagnostic output to stderr.
+- Emits ONLY a single valid RFC 8259 JSON object on stdout (POSIX FD 1).
+- Routes all Python and native OpenCASCADE C++ stdout/stderr logs to stderr (FD 2).
 - On failure, emits {"ok": false, "error_code": ..., "message": ...} on stdout and exits non-zero.
 """
 
 from __future__ import annotations
 
-import argparse
-import contextlib
 import hashlib
+import importlib.util
 import json
+import math
 import os
 import pathlib
 import struct
 import sys
+import tempfile
 from typing import Any
 
+
+def _load_shared_helpers() -> Any:
+    """Load sibling `__init__.py` directly by file path without depending on sys.path order."""
+    init_path = pathlib.Path(__file__).resolve().with_name("__init__.py")
+    spec = importlib.util.spec_from_file_location("_owo_mcad_common", init_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Failed to load shared bridge helpers from {init_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_COMMON = _load_shared_helpers()
+BridgeError = _COMMON.BridgeProtocolError
+JsonArgumentParser = _COMMON.JsonArgumentParser
+sha256_file = _COMMON.sha256_file
+reject_symlink_path = _COMMON.reject_symlink_path
+run_json_cli = _COMMON.run_json_cli
 
 #: Repository root resolved dynamically from hardware/cad-mcp/python/mcad_bridge.py.
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -39,46 +58,6 @@ GLB_MAGIC_BYTES = b"glTF"
 GLB_JSON_CHUNK_TYPE = 0x4E4F534A
 #: Floating-point tolerance for fast AABB overlap pre-filtering (mm).
 AABB_OVERLAP_EPS_MM = 1e-6
-
-
-class BridgeError(Exception):
-    """Typed domain error serialized as structured JSON on stdout with a non-zero exit code."""
-
-    def __init__(self, error_code: str, message: str) -> None:
-        """Store machine-readable `error_code` and plain-English `message`."""
-        super().__init__(message)
-        self.error_code = error_code
-        self.message = message
-
-
-class JsonArgumentParser(argparse.ArgumentParser):
-    """ArgumentParser subclass raising BridgeError instead of writing raw usage text to stdout."""
-
-    def error(self, message: str) -> None:
-        """Convert argparse validation errors into structured INVALID_ARGUMENTS BridgeError."""
-        raise BridgeError("INVALID_ARGUMENTS", message)
-
-
-def _ensure_macos_cairo_library_path() -> None:
-    """Expose Homebrew's libcairo.2.dylib to uv-managed CPython on Apple Silicon macOS."""
-    if sys.platform != "darwin":
-        return
-    homebrew_lib = pathlib.Path("/opt/homebrew/lib")
-    if not homebrew_lib.is_dir():
-        return
-    existing = os.environ.get("DYLD_FALLBACK_LIBRARY_PATH", "")
-    parts = [part for part in existing.split(":") if part]
-    if str(homebrew_lib) not in parts:
-        os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = ":".join([*parts, str(homebrew_lib)])
-
-
-def _sha256_file(path: pathlib.Path) -> str:
-    """Compute lowercase hexadecimal SHA-256 digest of a regular file."""
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _require_existing_file(path: pathlib.Path, label: str) -> pathlib.Path:
@@ -119,9 +98,33 @@ def _aabbs_overlap(bbox_a: Any, bbox_b: Any, eps: float = AABB_OVERLAP_EPS_MM) -
     )
 
 
+def _merge_aabb(
+    current: tuple[list[float], list[float]] | None,
+    candidate_min: list[float],
+    candidate_max: list[float],
+) -> tuple[list[float], list[float]]:
+    """Expand an optional `(min_vec, max_vec)` bounding box to include `candidate_min..candidate_max`."""
+    if current is None:
+        return candidate_min, candidate_max
+    min_vec, max_vec = current
+    return (
+        [min(min_vec[axis], candidate_min[axis]) for axis in range(3)],
+        [max(max_vec[axis], candidate_max[axis]) for axis in range(3)],
+    )
+
+
 def _import_step_shape(step_path: pathlib.Path) -> Any:
-    """Load a STEP file via build123d.import_step, raising typed BridgeError on malformed input."""
+    """Verify STEP readability via OpenCASCADE and import geometry via `build123d.import_step`."""
     import build123d as b3d  # type: ignore[import-not-found]
+    from OCP.IFSelect import IFSelect_RetDone  # type: ignore[import-not-found]
+    from OCP.STEPCAFControl import STEPCAFControl_Reader  # type: ignore[import-not-found]
+
+    # build123d.import_step() ignores STEPCAFControl_Reader.ReadFile() errors and returns an empty
+    # Compound; pre-check ReadFile() so corrupt or non-STEP files fail closed as STEP_IMPORT_FAILED.
+    reader = STEPCAFControl_Reader()
+    status = reader.ReadFile(str(step_path))
+    if status != IFSelect_RetDone:
+        raise BridgeError("STEP_IMPORT_FAILED", f"OpenCASCADE rejected STEP file '{step_path}' ({status})")
 
     try:
         shape = b3d.import_step(step_path)
@@ -141,7 +144,32 @@ def _collect_exported_file_record(root_dir: pathlib.Path, relpath: str) -> dict[
         "relpath": relpath,
         "path": str(full_path),
         "bytes": full_path.stat().st_size,
-        "sha256": _sha256_file(full_path),
+        "sha256": sha256_file(full_path),
+    }
+
+
+def _offline_build_report(
+    target: str,
+    output_dir: pathlib.Path,
+    file_paths: list[pathlib.Path],
+) -> dict[str, Any]:
+    """Build the unified `BuildMcadReport` dictionary for `--offline` fab-pack-only builds."""
+    exported_files = [
+        _collect_exported_file_record(output_dir, str(path.resolve().relative_to(output_dir)))
+        for path in file_paths
+    ]
+    return {
+        "ok": True,
+        "command": "build",
+        "target": target,
+        "offline": True,
+        "output_dir": str(output_dir),
+        "cad_engine": "offline-pack",
+        "interference_count": 0,
+        "parts": [],
+        "assembly_step_path": None,
+        "assembly_step_sha256": None,
+        "exported_files": exported_files,
     }
 
 
@@ -150,70 +178,50 @@ def _build_terminal(output_dir: pathlib.Path, offline: bool) -> dict[str, Any]:
     terminal_dir = REPO_ROOT / "hardware" / "mcad" / "owo-terminal"
     if str(terminal_dir) not in sys.path:
         sys.path.insert(0, str(terminal_dir))
-    _ensure_macos_cairo_library_path()
     import build_terminal_mcad as terminal_mcad  # type: ignore[import-not-found]
 
     output_dir.mkdir(parents=True, exist_ok=True)
     if offline:
         pack = terminal_mcad.generate_offline_manufacturing_pack(output_dir)
-        exported_files = []
-        for key in ("fab_notes", "manifest", "report"):
-            path = pathlib.Path(pack[key]).resolve()
-            exported_files.append(
-                {
-                    "relpath": str(path.relative_to(output_dir)),
-                    "path": str(path),
-                    "bytes": path.stat().st_size,
-                    "sha256": _sha256_file(path),
-                }
-            )
-        return {
-            "ok": True,
-            "command": "build",
-            "target": "terminal",
-            "offline": True,
-            "output_dir": str(output_dir),
-            "cad_engine": "offline-pack",
-            "interference_count": 0,
-            "parts": [],
-            "assembly_step_path": None,
-            "assembly_step_sha256": None,
-            "exported_files": exported_files,
-        }
+        return _offline_build_report(
+            target="terminal",
+            output_dir=output_dir,
+            file_paths=[pathlib.Path(pack[key]) for key in ("fab_notes", "manifest", "report")],
+        )
 
     signoff = terminal_mcad.build_and_export_assembly(output_dir)
     exported_relpaths: list[str] = list(signoff.get("exported_files", []))
     exported_records = [_collect_exported_file_record(output_dir, rel) for rel in exported_relpaths]
-    by_suffix: dict[str, list[dict[str, Any]]] = {}
-    for rec in exported_records:
-        for comp in signoff.get("components", []):
-            part_num = comp["part_number"]
-            if part_num in rec["relpath"]:
-                by_suffix.setdefault(part_num, []).append(rec)
+    by_part_number: dict[str, list[dict[str, Any]]] = {}
+    for record in exported_records:
+        for component in signoff.get("components", []):
+            part_number = component["part_number"]
+            if part_number in record["relpath"]:
+                by_part_number.setdefault(part_number, []).append(record)
 
     parts: list[dict[str, Any]] = []
-    for comp in signoff.get("components", []):
-        part_num = comp["part_number"]
-        matched = by_suffix.get(part_num, [])
-        step_rec = next((r for r in matched if r["relpath"].endswith(".step")), None)
-        stl_rec = next((r for r in matched if r["relpath"].endswith(".stl")), None)
-        pdf_rec = next((r for r in matched if r["relpath"].endswith(".pdf")), None)
+    for component in signoff.get("components", []):
+        part_number = component["part_number"]
+        matched = by_part_number.get(part_number, [])
+        step_record = next((r for r in matched if r["relpath"].endswith(".step")), None)
+        stl_record = next((r for r in matched if r["relpath"].endswith(".stl")), None)
+        pdf_record = next((r for r in matched if r["relpath"].endswith(".pdf")), None)
         parts.append(
             {
-                "part_number": part_num,
-                "name": comp["name"],
-                "mass_g": float(comp["mass_g"]),
-                "volume_cm3": float(comp["volume_cm3"]),
-                "step_path": step_rec["path"] if step_rec else None,
-                "step_sha256": step_rec["sha256"] if step_rec else None,
-                "stl_path": stl_rec["path"] if stl_rec else None,
-                "stl_sha256": stl_rec["sha256"] if stl_rec else None,
-                "pdf_path": pdf_rec["path"] if pdf_rec else None,
-                "pdf_sha256": pdf_rec["sha256"] if pdf_rec else None,
+                "part_number": part_number,
+                "name": component["name"],
+                "mass_g": float(component["mass_g"]),
+                "volume_cm3": float(component["volume_cm3"]),
+                "step_path": step_record["path"] if step_record else None,
+                "step_sha256": step_record["sha256"] if step_record else None,
+                "stl_path": stl_record["path"] if stl_record else None,
+                "stl_sha256": stl_record["sha256"] if stl_record else None,
+                "pdf_path": pdf_record["path"] if pdf_record else None,
+                "pdf_sha256": pdf_record["sha256"] if pdf_record else None,
             }
         )
 
-    asm_rec = next((r for r in exported_records if r["relpath"].endswith("Assembly.step")), None)
+    assembly_record = next((r for r in exported_records if r["relpath"].endswith("Assembly.step")), None)
     return {
         "ok": True,
         "command": "build",
@@ -224,8 +232,8 @@ def _build_terminal(output_dir: pathlib.Path, offline: bool) -> dict[str, Any]:
         "interference_count": int(signoff.get("interference_count", 0))
         + int(signoff.get("coupon_keeper_interference_count", 0)),
         "parts": parts,
-        "assembly_step_path": asm_rec["path"] if asm_rec else None,
-        "assembly_step_sha256": asm_rec["sha256"] if asm_rec else None,
+        "assembly_step_path": assembly_record["path"] if assembly_record else None,
+        "assembly_step_sha256": assembly_record["sha256"] if assembly_record else None,
         "exported_files": exported_records,
     }
 
@@ -235,62 +243,41 @@ def _build_pad(output_dir: pathlib.Path, offline: bool) -> dict[str, Any]:
     pad_dir = REPO_ROOT / "hardware" / "mcad" / "owo-pad"
     if str(pad_dir) not in sys.path:
         sys.path.insert(0, str(pad_dir))
-    _ensure_macos_cairo_library_path()
     import build_pad_mcad as pad_mcad  # type: ignore[import-not-found]
 
     output_dir.mkdir(parents=True, exist_ok=True)
     if offline:
         outputs = pad_mcad.generate_manufacturing_pack(out_dir=output_dir, spec=pad_mcad.LOCKED_PAD_MCAD_SPEC)
-        exported_files = []
-        for path in outputs.values():
-            resolved = pathlib.Path(path).resolve()
-            exported_files.append(
-                {
-                    "relpath": str(resolved.relative_to(output_dir)),
-                    "path": str(resolved),
-                    "bytes": resolved.stat().st_size,
-                    "sha256": _sha256_file(resolved),
-                }
-            )
-        return {
-            "ok": True,
-            "command": "build",
-            "target": "pad",
-            "offline": True,
-            "output_dir": str(output_dir),
-            "cad_engine": "offline-pack",
-            "interference_count": 0,
-            "parts": [],
-            "assembly_step_path": None,
-            "assembly_step_sha256": None,
-            "exported_files": exported_files,
-        }
+        return _offline_build_report(
+            target="pad",
+            output_dir=output_dir,
+            file_paths=[pathlib.Path(path) for path in outputs.values()],
+        )
 
     signoff = pad_mcad.build_and_export_pad_cad(export_dir=output_dir, spec=pad_mcad.LOCKED_PAD_MCAD_SPEC)
     parts: list[dict[str, Any]] = []
     exported_records: list[dict[str, Any]] = []
 
-    asm_rel = signoff["assembly_step_relpath"]
-    asm_rec = _collect_exported_file_record(output_dir, asm_rel)
-    exported_records.append(asm_rec)
+    assembly_record = _collect_exported_file_record(output_dir, signoff["assembly_step_relpath"])
+    exported_records.append(assembly_record)
 
     for entry in signoff.get("parts", []):
-        step_rec = _collect_exported_file_record(output_dir, entry["step_relpath"])
-        stl_rec = _collect_exported_file_record(output_dir, entry["stl_relpath"])
-        pdf_rec = _collect_exported_file_record(output_dir, entry["pdf_relpath"])
-        exported_records.extend((step_rec, stl_rec, pdf_rec))
+        step_record = _collect_exported_file_record(output_dir, entry["step_relpath"])
+        stl_record = _collect_exported_file_record(output_dir, entry["stl_relpath"])
+        pdf_record = _collect_exported_file_record(output_dir, entry["pdf_relpath"])
+        exported_records.extend((step_record, stl_record, pdf_record))
         parts.append(
             {
                 "part_number": entry["part_number"],
                 "name": entry["name"],
                 "mass_g": float(entry["mass_g"]),
                 "volume_cm3": float(entry["volume_cm3"]),
-                "step_path": step_rec["path"],
-                "step_sha256": step_rec["sha256"],
-                "stl_path": stl_rec["path"],
-                "stl_sha256": stl_rec["sha256"],
-                "pdf_path": pdf_rec["path"],
-                "pdf_sha256": pdf_rec["sha256"],
+                "step_path": step_record["path"],
+                "step_sha256": step_record["sha256"],
+                "stl_path": stl_record["path"],
+                "stl_sha256": stl_record["sha256"],
+                "pdf_path": pdf_record["path"],
+                "pdf_sha256": pdf_record["sha256"],
             }
         )
 
@@ -303,14 +290,15 @@ def _build_pad(output_dir: pathlib.Path, offline: bool) -> dict[str, Any]:
         "cad_engine": str(signoff.get("cad_engine", "build123d")),
         "interference_count": int(signoff.get("interference_count", 0)),
         "parts": parts,
-        "assembly_step_path": asm_rec["path"],
-        "assembly_step_sha256": asm_rec["sha256"],
+        "assembly_step_path": assembly_record["path"],
+        "assembly_step_sha256": assembly_record["sha256"],
         "exported_files": exported_records,
     }
 
 
 def command_build(target: str, output_dir: pathlib.Path, offline: bool) -> dict[str, Any]:
     """Build either `terminal` or `pad` MCAD artifacts into `output_dir`."""
+    reject_symlink_path(output_dir, "output_dir")
     resolved_dir = output_dir.resolve()
     if target == "terminal":
         return _build_terminal(resolved_dir, offline)
@@ -329,8 +317,8 @@ def command_inspect(step_path: pathlib.Path) -> dict[str, Any]:
     shape = _import_step_shape(resolved)
     solids = list(shape.solids())
     solid_count = len(solids)
-    is_valid = bool(shape.is_valid) and all(bool(solid.is_valid) for solid in solids)
-    volume_mm3 = sum(float(solid.volume) for solid in solids) if solids else float(shape.volume)
+    is_valid = solid_count > 0 and bool(shape.is_valid) and all(bool(solid.is_valid) for solid in solids)
+    volume_mm3 = sum(abs(float(solid.volume)) for solid in solids) if solids else 0.0
 
     return {
         "ok": True,
@@ -346,7 +334,10 @@ def command_inspect(step_path: pathlib.Path) -> dict[str, Any]:
     }
 
 
-def _solid_pair_intersection_volume(solid_a: Any, solid_b: Any) -> tuple[float, tuple[list[float], list[float]] | None]:
+def _solid_pair_intersection_volume(
+    solid_a: Any,
+    solid_b: Any,
+) -> tuple[float, tuple[list[float], list[float]] | None]:
     """Return exact OpenCASCADE B-Rep intersection volume (mm^3) and `(min_mm, max_mm)` bbox."""
     if not _aabbs_overlap(solid_a.bounding_box(), solid_b.bounding_box()):
         return 0.0, None
@@ -359,30 +350,23 @@ def _solid_pair_intersection_volume(solid_a: Any, solid_b: Any) -> tuple[float, 
     common_solids = list(common.solids())
     if not common_solids:
         return 0.0, None
-    volume_mm3 = sum(float(s.volume) for s in common_solids)
-    min_vec: list[float] | None = None
-    max_vec: list[float] | None = None
+
+    volume_mm3 = sum(abs(float(solid.volume)) for solid in common_solids)
+    merged_bounds: tuple[list[float], list[float]] | None = None
     for common_solid in common_solids:
-        cbbox = common_solid.bounding_box()
-        cmin = [float(cbbox.min.X), float(cbbox.min.Y), float(cbbox.min.Z)]
-        cmax = [float(cbbox.max.X), float(cbbox.max.Y), float(cbbox.max.Z)]
-        if min_vec is None or max_vec is None:
-            min_vec = cmin
-            max_vec = cmax
-        else:
-            min_vec = [min(min_vec[k], cmin[k]) for k in range(3)]
-            max_vec = [max(max_vec[k], cmax[k]) for k in range(3)]
-    if min_vec is None or max_vec is None:
-        return 0.0, None
-    return volume_mm3, (min_vec, max_vec)
+        solid_bbox = common_solid.bounding_box()
+        solid_min = [float(solid_bbox.min.X), float(solid_bbox.min.Y), float(solid_bbox.min.Z)]
+        solid_max = [float(solid_bbox.max.X), float(solid_bbox.max.Y), float(solid_bbox.max.Z)]
+        merged_bounds = _merge_aabb(merged_bounds, solid_min, solid_max)
+    return volume_mm3, merged_bounds
 
 
 def command_clash(step_paths: list[pathlib.Path], tolerance_mm3: float) -> dict[str, Any]:
-    """Run pairwise OpenCASCADE B-Rep .intersect() clash checks across two or more STEP files."""
+    """Run pairwise OpenCASCADE B-Rep `.intersect()` clash checks across two or more STEP files."""
     if len(step_paths) < 2:
         raise BridgeError("INVALID_ARGUMENTS", "clash requires at least 2 STEP files")
-    if tolerance_mm3 < 0.0:
-        raise BridgeError("INVALID_ARGUMENTS", f"tolerance_mm3 must be >= 0, got {tolerance_mm3}")
+    if not math.isfinite(tolerance_mm3) or tolerance_mm3 < 0.0:
+        raise BridgeError("INVALID_ARGUMENTS", f"tolerance_mm3 must be finite and >= 0, got {tolerance_mm3}")
 
     loaded: list[tuple[pathlib.Path, Any, list[Any]]] = []
     for raw_path in step_paths:
@@ -405,33 +389,23 @@ def command_clash(step_paths: list[pathlib.Path], tolerance_mm3: float) -> dict[
                 continue
 
             total_overlap_mm3 = 0.0
-            min_coords: list[float] | None = None
-            max_coords: list[float] | None = None
+            merged_bounds: tuple[list[float], list[float]] | None = None
             for solid_a in solids_a:
                 for solid_b in solids_b:
                     vol_mm3, bounds = _solid_pair_intersection_volume(solid_a, solid_b)
                     if vol_mm3 > 0.0 and bounds is not None:
                         total_overlap_mm3 += vol_mm3
-                        cmin, cmax = bounds
-                        if min_coords is None or max_coords is None:
-                            min_coords = cmin
-                            max_coords = cmax
-                        else:
-                            min_coords = [min(min_coords[k], cmin[k]) for k in range(3)]
-                            max_coords = [max(max_coords[k], cmax[k]) for k in range(3)]
+                        merged_bounds = _merge_aabb(merged_bounds, bounds[0], bounds[1])
 
-            if total_overlap_mm3 > tolerance_mm3:
+            if total_overlap_mm3 > tolerance_mm3 and merged_bounds is not None:
+                min_coords, max_coords = merged_bounds
                 clashes.append(
                     {
                         "file_a": str(path_a),
                         "file_b": str(path_b),
                         "volume_mm3": round(total_overlap_mm3, 6),
-                        "bbox_min_mm": _round_vec3(
-                            (min_coords[0], min_coords[1], min_coords[2]) if min_coords else (0.0, 0.0, 0.0)
-                        ),
-                        "bbox_max_mm": _round_vec3(
-                            (max_coords[0], max_coords[1], max_coords[2]) if max_coords else (0.0, 0.0, 0.0)
-                        ),
+                        "bbox_min_mm": _round_vec3((min_coords[0], min_coords[1], min_coords[2])),
+                        "bbox_max_mm": _round_vec3((max_coords[0], max_coords[1], max_coords[2])),
                     }
                 )
 
@@ -473,36 +447,53 @@ def command_step_to_glb(
     linear_deflection_mm: float,
     angular_deflection_rad: float,
 ) -> dict[str, Any]:
-    """Convert a millimeter STEP file to a meter-scaled binary glTF 2.0 (.glb) 100% offline via build123d."""
+    """Convert a millimeter STEP file to a meter-scaled binary glTF 2.0 (`.glb`) 100% offline."""
     import build123d as b3d  # type: ignore[import-not-found]
 
-    if linear_deflection_mm <= 0.0:
-        raise BridgeError("INVALID_ARGUMENTS", f"linear_deflection must be > 0, got {linear_deflection_mm}")
-    if angular_deflection_rad <= 0.0:
-        raise BridgeError("INVALID_ARGUMENTS", f"angular_deflection must be > 0, got {angular_deflection_rad}")
+    if not math.isfinite(linear_deflection_mm) or linear_deflection_mm <= 0.0:
+        raise BridgeError(
+            "INVALID_ARGUMENTS",
+            f"linear_deflection must be finite and > 0, got {linear_deflection_mm}",
+        )
+    if not math.isfinite(angular_deflection_rad) or angular_deflection_rad <= 0.0:
+        raise BridgeError(
+            "INVALID_ARGUMENTS",
+            f"angular_deflection must be finite and > 0, got {angular_deflection_rad}",
+        )
 
+    reject_symlink_path(output_path, "output_glb")
     resolved_step = _require_existing_file(step_path, "STEP file")
     resolved_output = output_path.resolve()
+    if resolved_output == resolved_step:
+        raise BridgeError("PATH_COLLISION", f"output_glb must differ from input STEP: {resolved_output}")
     resolved_output.parent.mkdir(parents=True, exist_ok=True)
 
     shape = _import_step_shape(resolved_step)
     if not list(shape.solids()):
         raise BridgeError("INVALID_STEP", f"STEP file contains zero manifold solids: {resolved_step}")
 
-    # build123d.export_gltf(unit=Unit.MM, binary=True) applies mm->m (0.001) glTF 2.0 scaling natively.
-    exported = b3d.export_gltf(
-        shape,
-        resolved_output,
-        unit=b3d.Unit.MM,
-        binary=True,
-        linear_deflection=linear_deflection_mm,
-        angular_deflection=angular_deflection_rad,
-    )
-    if not exported or not resolved_output.is_file():
-        raise BridgeError("GLB_EXPORT_FAILED", f"build123d.export_gltf failed for {resolved_step}")
+    fd, tmp_name = tempfile.mkstemp(prefix=".owo_glb_", suffix=".glb", dir=str(resolved_output.parent))
+    os.close(fd)
+    tmp_glb_path = pathlib.Path(tmp_name)
+    try:
+        # build123d.export_gltf(unit=Unit.MM, binary=True) applies mm->m (0.001) glTF 2.0 scaling natively.
+        exported = b3d.export_gltf(
+            shape,
+            tmp_glb_path,
+            unit=b3d.Unit.MM,
+            binary=True,
+            linear_deflection=linear_deflection_mm,
+            angular_deflection=angular_deflection_rad,
+        )
+        if not exported or not tmp_glb_path.is_file():
+            raise BridgeError("GLB_EXPORT_FAILED", f"build123d.export_gltf failed for {resolved_step}")
 
-    glb_bytes = resolved_output.read_bytes()
-    mesh_count, node_count = _validate_glb_container(glb_bytes, resolved_output)
+        glb_bytes = tmp_glb_path.read_bytes()
+        mesh_count, node_count = _validate_glb_container(glb_bytes, resolved_output)
+        os.replace(tmp_glb_path, resolved_output)
+    finally:
+        if tmp_glb_path.exists():
+            tmp_glb_path.unlink()
 
     return {
         "ok": True,
@@ -568,25 +559,8 @@ def _dispatch(argv: list[str] | None) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Execute CLI with strict JSON-only stdout protocol, routing all other output to stderr."""
-    real_stdout = sys.stdout
-    try:
-        with contextlib.redirect_stdout(sys.stderr):
-            result = _dispatch(argv)
-    except BridgeError as exc:
-        payload = {"ok": False, "error_code": exc.error_code, "message": exc.message}
-        real_stdout.write(json.dumps(payload, sort_keys=True) + "\n")
-        real_stdout.flush()
-        return 1
-    except Exception as exc:
-        payload = {"ok": False, "error_code": "INTERNAL_ERROR", "message": str(exc)}
-        real_stdout.write(json.dumps(payload, sort_keys=True) + "\n")
-        real_stdout.flush()
-        return 1
-
-    real_stdout.write(json.dumps(result, sort_keys=True) + "\n")
-    real_stdout.flush()
-    return 0
+    """Execute CLI with strict POSIX FD 1 JSON-only stdout protocol."""
+    return int(run_json_cli(_dispatch, argv))
 
 
 if __name__ == "__main__":

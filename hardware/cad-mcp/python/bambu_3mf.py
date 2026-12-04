@@ -15,19 +15,35 @@ Tier 2:
 
 from __future__ import annotations
 
-import argparse
-import contextlib
 from dataclasses import dataclass
-import hashlib
-import json
+import importlib.util
+import math
 import os
 import pathlib
-import sys
 import tempfile
 from typing import Any
 import xml.etree.ElementTree as ET
 import zipfile
 
+
+def _load_shared_helpers() -> Any:
+    """Load sibling `__init__.py` directly by file path without depending on sys.path order."""
+    init_path = pathlib.Path(__file__).resolve().with_name("__init__.py")
+    spec = importlib.util.spec_from_file_location("_owo_mcad_common", init_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Failed to load shared bridge helpers from {init_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_COMMON = _load_shared_helpers()
+BambuPackagerError = _COMMON.BridgeProtocolError
+JsonArgumentParser = _COMMON.JsonArgumentParser
+sha256_file = _COMMON.sha256_file
+reject_symlink_path = _COMMON.reject_symlink_path
+validate_no_control_chars = _COMMON.validate_no_control_chars
+run_json_cli = _COMMON.run_json_cli
 
 #: Repository root resolved dynamically from hardware/cad-mcp/python/bambu_3mf.py.
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -57,6 +73,8 @@ CONTENT_TYPES_NS = "http://schemas.openxmlformats.org/package/2006/content-types
 #: Default tessellation tolerances matching build123d Mesher millimeter print quality.
 DEFAULT_LINEAR_DEFLECTION_MM = 0.01
 DEFAULT_ANGULAR_DEFLECTION_RAD = 0.1
+#: Allowed trailing `:key=value` metadata keys on `--part` CLI specifications.
+ALLOWED_PART_META_KEYS = frozenset({"name", "part_number", "extruder"})
 #: Built-in Gate 1 #22 bench dock test coupon plate parts (relative to REPO_ROOT).
 GATE1_COUPON_SPEC: tuple[tuple[str, str, int], ...] = (
     (
@@ -70,17 +88,6 @@ GATE1_COUPON_SPEC: tuple[tuple[str, str, int], ...] = (
         2,
     ),
 )
-
-
-class BambuPackagerError(Exception):
-    """Base typed error emitted as structured JSON with a non-zero exit code."""
-
-    def __init__(self, error_code: str, message: str, details: dict[str, Any] | None = None) -> None:
-        """Store machine-readable `error_code`, `message`, and optional structured `details`."""
-        super().__init__(message)
-        self.error_code = error_code
-        self.message = message
-        self.details = details or {}
 
 
 class PlateOverflowError(BambuPackagerError):
@@ -115,14 +122,6 @@ class PlateOverflowError(BambuPackagerError):
         self.reason = reason
 
 
-class JsonArgumentParser(argparse.ArgumentParser):
-    """ArgumentParser subclass converting CLI parse failures into structured BambuPackagerError."""
-
-    def error(self, message: str) -> None:
-        """Raise INVALID_ARGUMENTS instead of printing raw argparse diagnostics to stdout."""
-        raise BambuPackagerError("INVALID_ARGUMENTS", message)
-
-
 @dataclass(frozen=True)
 class PlatePartSpec:
     """Validated specification for one STEP part placed on a Bambu Lab print plate."""
@@ -133,24 +132,17 @@ class PlatePartSpec:
     extruder: int = 1
 
     def __post_init__(self) -> None:
-        """Validate part name and AMS extruder slot bounds (1..4)."""
+        """Validate part name, part number XML safety, and AMS extruder slot bounds (1..4)."""
         if not self.name.strip():
             raise BambuPackagerError("INVALID_PART", "Part name must be non-empty")
+        validate_no_control_chars(self.name, "part.name")
+        validate_no_control_chars(self.part_number, "part.part_number")
         if not (MIN_AMS_EXTRUDER_SLOT <= self.extruder <= MAX_AMS_EXTRUDER_SLOT):
             raise BambuPackagerError(
                 "INVALID_EXTRUDER",
                 f"AMS extruder slot for '{self.name}' must be in "
                 f"{MIN_AMS_EXTRUDER_SLOT}..{MAX_AMS_EXTRUDER_SLOT}, got {self.extruder}",
             )
-
-
-def _sha256_file(path: pathlib.Path) -> str:
-    """Compute lowercase hexadecimal SHA-256 digest of a regular file."""
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def pack_rectangles_2d(
@@ -164,10 +156,15 @@ def pack_rectangles_2d(
     Guarantees at least `margin_mm` clearance to all four bed edges and between adjacent parts,
     centers the resulting packed cluster on the bed, and raises `PlateOverflowError` on overflow.
     """
-    if margin_mm < MIN_MARGIN_MM:
+    if not math.isfinite(margin_mm) or margin_mm < MIN_MARGIN_MM:
         raise BambuPackagerError(
             "INVALID_MARGIN",
-            f"Plate margin must be >= {MIN_MARGIN_MM:.1f} mm, got {margin_mm:.3f} mm",
+            f"Plate margin must be finite and >= {MIN_MARGIN_MM:.1f} mm, got {margin_mm}",
+        )
+    if not math.isfinite(bed_width_mm) or not math.isfinite(bed_depth_mm):
+        raise BambuPackagerError(
+            "INVALID_ARGUMENTS",
+            f"Bed dimensions must be finite, got {bed_width_mm} x {bed_depth_mm} mm",
         )
     if not items:
         raise BambuPackagerError("INVALID_ARGUMENTS", "At least one part is required to pack a plate")
@@ -188,10 +185,10 @@ def pack_rectangles_2d(
         if name in seen_names:
             raise BambuPackagerError("DUPLICATE_PART_NAME", f"Duplicate part name on plate: {name!r}")
         seen_names.add(name)
-        if width_mm <= 0.0 or depth_mm <= 0.0:
+        if not math.isfinite(width_mm) or not math.isfinite(depth_mm) or width_mm <= 0.0 or depth_mm <= 0.0:
             raise BambuPackagerError(
                 "INVALID_PART",
-                f"Part '{name}' has non-positive footprint ({width_mm} x {depth_mm} mm)",
+                f"Part '{name}' has invalid footprint ({width_mm} x {depth_mm} mm)",
             )
         if width_mm > usable_width or depth_mm > usable_depth:
             raise PlateOverflowError(
@@ -203,7 +200,6 @@ def pack_rectangles_2d(
                 f"{usable_width:.2f}x{usable_depth:.2f} mm",
             )
 
-    # Sort tallest-shelf-first, widest-first, then by name for deterministic packing.
     ordered = sorted(items, key=lambda entry: (-entry[2], -entry[1], entry[0]))
 
     cursor_x = 0.0
@@ -236,7 +232,6 @@ def pack_rectangles_2d(
         used_width = max(used_width, cursor_x)
         used_depth = max(used_depth, cursor_y + depth_mm)
 
-    # Center packed cluster on the print bed while preserving >= margin_mm around all 4 edges.
     offset_x = 0.5 * (bed_width_mm - used_width)
     offset_y = 0.5 * (bed_depth_mm - used_depth)
     return {
@@ -246,17 +241,23 @@ def pack_rectangles_2d(
 
 
 def _parse_part_argument(raw_arg: str) -> PlatePartSpec:
-    """Parse `<step_path>[:name=<N>][:extruder=<1..4>]` CLI part argument safely."""
-    tokens = raw_arg.split(":")
-    path_parts: list[str] = []
+    """Parse `<step_path>[:name=<N>][:part_number=<P>][:extruder=<1..4>]` stripping only trailing tags."""
+    remaining = raw_arg
     kv_pairs: dict[str, str] = {}
-    for token in tokens:
-        if "=" in token and token.split("=", 1)[0] in ("name", "part_number", "extruder"):
-            key, val = token.split("=", 1)
-            kv_pairs[key] = val
-        else:
-            path_parts.append(token)
-    step_path = pathlib.Path(":".join(path_parts)).resolve()
+    while ":" in remaining:
+        head, tail = remaining.rsplit(":", 1)
+        if "=" not in tail:
+            break
+        key, val = tail.split("=", 1)
+        if key not in ALLOWED_PART_META_KEYS or key in kv_pairs:
+            break
+        kv_pairs[key] = val
+        remaining = head
+
+    if not remaining.strip():
+        raise BambuPackagerError("INVALID_ARGUMENTS", f"Missing STEP path in --part argument: {raw_arg!r}")
+
+    step_path = pathlib.Path(remaining).resolve()
     default_name = step_path.stem
     name = kv_pairs.get("name", default_name)
     part_number = kv_pairs.get("part_number", name)
@@ -318,7 +319,10 @@ def _build_bambu_model_settings_xml(
 def _ensure_config_content_type(content_types_bytes: bytes) -> bytes:
     """Ensure `[Content_Types].xml` declares the `.config` XML extension for Bambu Studio."""
     ET.register_namespace("", CONTENT_TYPES_NS)
-    root = ET.fromstring(content_types_bytes)
+    try:
+        root = ET.fromstring(content_types_bytes)
+    except ET.ParseError as exc:
+        raise BambuPackagerError("INVALID_3MF", f"Malformed [Content_Types].xml: {exc}") from exc
     has_config = any(
         child.tag == f"{{{CONTENT_TYPES_NS}}}Default" and child.attrib.get("Extension") == "config"
         for child in root
@@ -335,22 +339,36 @@ def _ensure_config_content_type(content_types_bytes: bytes) -> bytes:
 
 def _inject_bambu_metadata_into_3mf(
     raw_3mf_path: pathlib.Path,
-    final_3mf_path: pathlib.Path,
+    staged_3mf_path: pathlib.Path,
     plate_name: str,
     part_specs: list[PlatePartSpec],
 ) -> dict[str, str]:
     """Tier 2 pure-Python ZIP+XML post-processor injecting Bambu Metadata/model_settings.config.
 
-    Returns a mapping `{part_name: object_id}` bound directly to `3D/3dmodel.model` build items.
+    Writes the completed archive to `staged_3mf_path` and returns `{part_name: object_id}` after
+    verifying a strict 1-to-1 binding between `3D/3dmodel.model` build items and `part_specs`.
     """
-    with zipfile.ZipFile(raw_3mf_path, "r") as zin:
-        entries: dict[str, bytes] = {info.filename: zin.read(info.filename) for info in zin.infolist()}
+    spec_by_name: dict[str, PlatePartSpec] = {}
+    for spec in part_specs:
+        if spec.name in spec_by_name:
+            raise BambuPackagerError("DUPLICATE_PART_NAME", f"Duplicate part name on plate: {spec.name!r}")
+        spec_by_name[spec.name] = spec
+
+    try:
+        with zipfile.ZipFile(raw_3mf_path, "r") as zin:
+            entries: dict[str, bytes] = {info.filename: zin.read(info.filename) for info in zin.infolist()}
+    except zipfile.BadZipFile as exc:
+        raise BambuPackagerError("INVALID_3MF", f"Tier 1 .3mf is not a valid ZIP archive: {exc}") from exc
 
     if "3D/3dmodel.model" not in entries:
         raise BambuPackagerError("INVALID_3MF", f"Tier 1 .3mf lacks 3D/3dmodel.model: {raw_3mf_path}")
 
     ns = {"m": THREE_MF_CORE_NS}
-    model_root = ET.fromstring(entries["3D/3dmodel.model"])
+    try:
+        model_root = ET.fromstring(entries["3D/3dmodel.model"])
+    except ET.ParseError as exc:
+        raise BambuPackagerError("INVALID_3MF", f"Malformed 3D/3dmodel.model XML: {exc}") from exc
+
     unit = model_root.attrib.get("unit")
     if unit != "millimeter":
         raise BambuPackagerError("INVALID_3MF", f"Expected 3MF unit='millimeter', got {unit!r}")
@@ -369,34 +387,34 @@ def _inject_bambu_metadata_into_3mf(
             f"3MF build item count ({len(build_item_ids)}) does not match part count ({len(part_specs)})",
         )
 
-    spec_by_name = {spec.name: spec for spec in part_specs}
     bound_objects: list[tuple[str, PlatePartSpec]] = []
     object_id_by_name: dict[str, str] = {}
     for idx, object_id in enumerate(build_item_ids):
         obj_el = objects_by_id.get(object_id)
-        obj_name = obj_el.attrib.get("name") if obj_el is not None else None
-        matched_spec = spec_by_name.get(obj_name) if obj_name in spec_by_name else part_specs[idx]
+        if obj_el is None:
+            raise BambuPackagerError("INVALID_3MF", f"3MF build item references missing object id {object_id!r}")
+        obj_name = obj_el.attrib.get("name")
+        matched_spec = spec_by_name[obj_name] if obj_name in spec_by_name else part_specs[idx]
+        if matched_spec.name in object_id_by_name:
+            raise BambuPackagerError(
+                "INVALID_3MF",
+                f"Duplicate 3MF object binding for part '{matched_spec.name}' (object id {object_id!r})",
+            )
         bound_objects.append((object_id, matched_spec))
         object_id_by_name[matched_spec.name] = object_id
+
+    if len(object_id_by_name) != len(part_specs):
+        raise BambuPackagerError("INVALID_3MF", "Failed to bind every plate part to a unique 3MF object id")
 
     entries["Metadata/model_settings.config"] = _build_bambu_model_settings_xml(plate_name, bound_objects)
     if "[Content_Types].xml" in entries:
         entries["[Content_Types].xml"] = _ensure_config_content_type(entries["[Content_Types].xml"])
 
-    final_3mf_path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".owo_3mf_", suffix=".tmp", dir=str(final_3mf_path.parent))
-    os.close(fd)
-    tmp_path = pathlib.Path(tmp_name)
-    try:
-        with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zout:
-            for member_name in sorted(entries.keys()):
-                zinfo = zipfile.ZipInfo(filename=member_name, date_time=DETERMINISTIC_ZIP_DATE_TIME)
-                zinfo.compress_type = zipfile.ZIP_DEFLATED
-                zout.writestr(zinfo, entries[member_name])
-        os.replace(tmp_path, final_3mf_path)
-    finally:
-        if tmp_path.exists():
-            tmp_path.unlink()
+    with zipfile.ZipFile(staged_3mf_path, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+        for member_name in sorted(entries.keys()):
+            zinfo = zipfile.ZipInfo(filename=member_name, date_time=DETERMINISTIC_ZIP_DATE_TIME)
+            zinfo.compress_type = zipfile.ZIP_DEFLATED
+            zout.writestr(zinfo, entries[member_name])
 
     return object_id_by_name
 
@@ -415,6 +433,30 @@ def _bake_translation(shape: Any, shift_x: float, shift_y: float, shift_z: float
     return b3d.Shape.cast(transformed)
 
 
+def _import_valid_solid_step(step_path: pathlib.Path) -> Any:
+    """Import a STEP file via OpenCASCADE, rejecting unreadable, empty, or degenerate geometry."""
+    import build123d as b3d  # type: ignore[import-not-found]
+    from OCP.IFSelect import IFSelect_RetDone  # type: ignore[import-not-found]
+    from OCP.STEPCAFControl import STEPCAFControl_Reader  # type: ignore[import-not-found]
+
+    if not step_path.is_file():
+        raise BambuPackagerError("FILE_NOT_FOUND", f"Part STEP file does not exist: {step_path}")
+    reader = STEPCAFControl_Reader()
+    status = reader.ReadFile(str(step_path))
+    if status != IFSelect_RetDone:
+        raise BambuPackagerError("STEP_IMPORT_FAILED", f"OpenCASCADE rejected STEP '{step_path}' ({status})")
+    try:
+        shape = b3d.import_step(step_path)
+    except Exception as exc:
+        raise BambuPackagerError("STEP_IMPORT_FAILED", f"Failed to import STEP '{step_path}': {exc}") from exc
+    if shape is None:
+        raise BambuPackagerError("INVALID_STEP", f"STEP contains empty geometry: {step_path}")
+    solids = list(shape.solids())
+    if not solids or any(not bool(solid.is_valid) or abs(float(solid.volume)) <= 0.0 for solid in solids):
+        raise BambuPackagerError("INVALID_STEP", f"STEP contains invalid or zero-volume solids: {step_path}")
+    return shape
+
+
 def build_bambu_plate(
     part_specs: list[PlatePartSpec],
     output_3mf: pathlib.Path,
@@ -425,28 +467,39 @@ def build_bambu_plate(
     plate_name: str = "OwO Plate",
     preset: str | None = None,
 ) -> dict[str, Any]:
-    """Pack STEP solids onto a Bambu Lab plate and write Tier 1 + Tier 2 .3mf and paired .step."""
+    """Pack STEP solids onto a Bambu Lab plate and atomically write Tier 1+2 `.3mf` + paired `.step`."""
     import build123d as b3d  # type: ignore[import-not-found]
 
     if not part_specs:
         raise BambuPackagerError("INVALID_ARGUMENTS", "No parts provided for Bambu plate packaging")
+    validate_no_control_chars(plate_name, "plate_name")
+
+    reject_symlink_path(output_3mf, "output_3mf")
+    if output_step is not None:
+        reject_symlink_path(output_step, "output_step")
+    resolved_3mf = output_3mf.resolve()
+    resolved_step = (output_step if output_step is not None else resolved_3mf.with_suffix(".step")).resolve()
+    if resolved_3mf == resolved_step:
+        raise BambuPackagerError(
+            "PATH_COLLISION",
+            f"output_3mf and output_step must be distinct paths: {resolved_3mf}",
+        )
 
     loaded_shapes: list[tuple[PlatePartSpec, Any, Any]] = []
     footprints: list[tuple[str, float, float]] = []
     for spec in part_specs:
-        if not spec.step_path.is_file():
-            raise BambuPackagerError("FILE_NOT_FOUND", f"Part STEP file does not exist: {spec.step_path}")
-        try:
-            shape = b3d.import_step(spec.step_path)
-        except Exception as exc:
+        if spec.step_path.resolve() in (resolved_3mf, resolved_step):
             raise BambuPackagerError(
-                "STEP_IMPORT_FAILED", f"Failed to import STEP '{spec.step_path}': {exc}"
-            ) from exc
-        if shape is None or not list(shape.solids()):
-            raise BambuPackagerError("INVALID_STEP", f"STEP contains zero solids: {spec.step_path}")
+                "PATH_COLLISION",
+                f"Output path collides with input STEP file: {spec.step_path}",
+            )
+        shape = _import_valid_solid_step(spec.step_path)
         bbox = shape.bounding_box()
         width_mm = float(bbox.max.X) - float(bbox.min.X)
         depth_mm = float(bbox.max.Y) - float(bbox.min.Y)
+        height_mm = float(bbox.max.Z) - float(bbox.min.Z)
+        if height_mm <= 0.0:
+            raise BambuPackagerError("INVALID_STEP", f"Part '{spec.name}' has non-positive Z height: {height_mm}")
         loaded_shapes.append((spec, shape, bbox))
         footprints.append((spec.name, width_mm, depth_mm))
 
@@ -473,15 +526,23 @@ def build_bambu_plate(
             )
         placed_entries.append((spec, placed_shape, placed_bbox))
 
-    resolved_3mf = output_3mf.resolve()
-    resolved_step = (output_step if output_step is not None else resolved_3mf.with_suffix(".step")).resolve()
     resolved_3mf.parent.mkdir(parents=True, exist_ok=True)
     resolved_step.parent.mkdir(parents=True, exist_ok=True)
 
-    # Tier 1: write raw millimeter .3mf via pinned build123d.Mesher (lib3mf 2.5.0)
-    fd, raw_tmp_name = tempfile.mkstemp(prefix=".owo_raw_3mf_", suffix=".3mf", dir=str(resolved_3mf.parent))
-    os.close(fd)
+    raw_fd, raw_tmp_name = tempfile.mkstemp(prefix=".owo_raw_3mf_", suffix=".3mf", dir=str(resolved_3mf.parent))
+    os.close(raw_fd)
+    staged_3mf_fd, staged_3mf_name = tempfile.mkstemp(
+        prefix=".owo_3mf_", suffix=".3mf", dir=str(resolved_3mf.parent)
+    )
+    os.close(staged_3mf_fd)
+    staged_step_fd, staged_step_name = tempfile.mkstemp(
+        prefix=".owo_step_", suffix=".step", dir=str(resolved_step.parent)
+    )
+    os.close(staged_step_fd)
+
     raw_3mf_path = pathlib.Path(raw_tmp_name)
+    staged_3mf_path = pathlib.Path(staged_3mf_name)
+    staged_step_path = pathlib.Path(staged_step_name)
     try:
         mesher = b3d.Mesher(unit=b3d.Unit.MM)
         for spec, placed_shape, _placed_bbox in placed_entries:
@@ -493,24 +554,26 @@ def build_bambu_plate(
             )
         mesher.write(raw_3mf_path)
 
-        # Tier 2: inject Bambu Studio Metadata/model_settings.config cleanly
         object_id_by_name = _inject_bambu_metadata_into_3mf(
             raw_3mf_path=raw_3mf_path,
-            final_3mf_path=resolved_3mf,
+            staged_3mf_path=staged_3mf_path,
             plate_name=plate_name,
             part_specs=[entry[0] for entry in placed_entries],
         )
-    finally:
-        if raw_3mf_path.exists():
-            raw_3mf_path.unlink()
 
-    # Export paired multi-body STEP Compound of the exact bed-placed solids
-    plate_compound = b3d.Compound(
-        label=plate_name,
-        children=[entry[1] for entry in placed_entries],
-    )
-    if not b3d.export_step(plate_compound, resolved_step, timestamp=DETERMINISTIC_STEP_TIMESTAMP):
-        raise BambuPackagerError("STEP_EXPORT_FAILED", f"Failed to export paired STEP: {resolved_step}")
+        plate_compound = b3d.Compound(
+            label=plate_name,
+            children=[entry[1] for entry in placed_entries],
+        )
+        if not b3d.export_step(plate_compound, staged_step_path, timestamp=DETERMINISTIC_STEP_TIMESTAMP):
+            raise BambuPackagerError("STEP_EXPORT_FAILED", f"Failed to export paired STEP: {resolved_step}")
+
+        os.replace(staged_3mf_path, resolved_3mf)
+        os.replace(staged_step_path, resolved_step)
+    finally:
+        for temp_path in (raw_3mf_path, staged_3mf_path, staged_step_path):
+            if temp_path.exists():
+                temp_path.unlink()
 
     parts_report = []
     for spec, _placed_shape, placed_bbox in placed_entries:
@@ -544,10 +607,10 @@ def build_bambu_plate(
         "bed_mm": [float(bed_width_mm), float(bed_depth_mm)],
         "margin_mm": float(margin_mm),
         "output_3mf": str(resolved_3mf),
-        "sha256_3mf": _sha256_file(resolved_3mf),
+        "sha256_3mf": sha256_file(resolved_3mf),
         "bytes_3mf": resolved_3mf.stat().st_size,
         "output_step": str(resolved_step),
-        "sha256_step": _sha256_file(resolved_step),
+        "sha256_step": sha256_file(resolved_step),
         "bytes_step": resolved_step.stat().st_size,
         "parts": parts_report,
     }
@@ -615,31 +678,8 @@ def _dispatch(argv: list[str] | None) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Execute CLI emitting strictly valid JSON on stdout and routing logs to stderr."""
-    real_stdout = sys.stdout
-    try:
-        with contextlib.redirect_stdout(sys.stderr):
-            result = _dispatch(argv)
-    except BambuPackagerError as exc:
-        payload: dict[str, Any] = {
-            "ok": False,
-            "error_code": exc.error_code,
-            "message": exc.message,
-        }
-        if exc.details:
-            payload["details"] = exc.details
-        real_stdout.write(json.dumps(payload, sort_keys=True) + "\n")
-        real_stdout.flush()
-        return 1
-    except Exception as exc:
-        payload = {"ok": False, "error_code": "INTERNAL_ERROR", "message": str(exc)}
-        real_stdout.write(json.dumps(payload, sort_keys=True) + "\n")
-        real_stdout.flush()
-        return 1
-
-    real_stdout.write(json.dumps(result, sort_keys=True) + "\n")
-    real_stdout.flush()
-    return 0
+    """Execute CLI with strict POSIX FD 1 JSON-only stdout protocol."""
+    return int(run_json_cli(_dispatch, argv))
 
 
 if __name__ == "__main__":

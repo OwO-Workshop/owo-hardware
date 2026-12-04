@@ -112,7 +112,6 @@ def test_bambu_3mf_packs_parts_bed_dropped_with_ams_metadata_and_paired_step(
         assert bbox["max"][1] <= 180.0 - 6.0 + 1e-3
     _assert_no_xy_overlap(parts, margin_mm=6.0)
 
-    # Verify Tier 1 3D/3dmodel.model millimeter units and Tier 2 Bambu Metadata/model_settings.config
     with zipfile.ZipFile(out_3mf, "r") as zf:
         names = set(zf.namelist())
         assert "3D/3dmodel.model" in names
@@ -123,7 +122,6 @@ def test_bambu_3mf_packs_parts_bed_dropped_with_ams_metadata_and_paired_step(
         build_items = model_root.findall(".//m:build/m:item", THREE_MF_NS)
         assert len(build_items) == 2
 
-        # Verify every mesh vertex in 3D/3dmodel.model sits on or above Z = 0.0 mm
         vertex_zs = [
             float(v.attrib["z"]) for v in model_root.findall(".//m:vertex", THREE_MF_NS)
         ]
@@ -142,7 +140,6 @@ def test_bambu_3mf_packs_parts_bed_dropped_with_ams_metadata_and_paired_step(
         build_object_ids = {item.attrib["objectid"] for item in build_items}
         assert {entry[0] for entry in obj_meta.values()} == build_object_ids
 
-    # Verify paired multi-body STEP has both solids bed-dropped
     imported = b3d.import_step(out_step)
     solids = imported.solids()
     assert len(solids) == 2
@@ -176,27 +173,52 @@ def test_bambu_3mf_rejects_invalid_ams_slot_and_small_margin(tmp_path: pathlib.P
     part = _export_elevated_box_step(tmp_path / "p.step", (20.0, 20.0, 5.0), 0.0, "Small")
     out_3mf = tmp_path / "bad.3mf"
 
-    rc_slot, payload_slot, _ = _run_bambu(
-        "--part",
-        f"{part}:name=Small:extruder=5",
-        "--output-3mf",
-        str(out_3mf),
-    )
-    assert rc_slot != 0
-    assert payload_slot["ok"] is False
-    assert payload_slot["error_code"] == "INVALID_EXTRUDER"
+    for invalid_slot in ("0", "5"):
+        rc_slot, payload_slot, _ = _run_bambu(
+            "--part",
+            f"{part}:name=Small:extruder={invalid_slot}",
+            "--output-3mf",
+            str(out_3mf),
+        )
+        assert rc_slot != 0
+        assert payload_slot["ok"] is False
+        assert payload_slot["error_code"] == "INVALID_EXTRUDER"
 
-    rc_margin, payload_margin, _ = _run_bambu(
+    valid_slot_3mf = tmp_path / "slot4.3mf"
+    rc_four, payload_four, _ = _run_bambu(
+        "--part",
+        f"{part}:name=SlotFour:extruder=4",
+        "--output-3mf",
+        str(valid_slot_3mf),
+    )
+    assert rc_four == 0
+    assert payload_four["ok"] is True
+    assert payload_four["parts"][0]["extruder"] == 4
+
+    for invalid_margin in ("2.0", "nan", "inf"):
+        rc_margin, payload_margin, _ = _run_bambu(
+            "--part",
+            f"{part}:name=Small:extruder=1",
+            "--margin-mm",
+            invalid_margin,
+            "--output-3mf",
+            str(out_3mf),
+        )
+        assert rc_margin != 0
+        assert payload_margin["ok"] is False
+        assert payload_margin["error_code"] == "INVALID_MARGIN"
+
+    rc_col, payload_col, _ = _run_bambu(
         "--part",
         f"{part}:name=Small:extruder=1",
-        "--margin-mm",
-        "2.0",
         "--output-3mf",
         str(out_3mf),
+        "--output-step",
+        str(out_3mf),
     )
-    assert rc_margin != 0
-    assert payload_margin["ok"] is False
-    assert payload_margin["error_code"] == "INVALID_MARGIN"
+    assert rc_col != 0
+    assert payload_col["ok"] is False
+    assert payload_col["error_code"] == "PATH_COLLISION"
 
 
 def test_bambu_3mf_gate1_coupon_plate_preset_packs_both_coupons(tmp_path: pathlib.Path) -> None:

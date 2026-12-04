@@ -1,7 +1,8 @@
 //! Isolated headless `uv --offline` process orchestration for `mcad_bridge.py` and `bambu_3mf.py`.
 
 use std::ffi::{OsStr, OsString};
-use std::path::{Path, PathBuf};
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use owo_cad_fs::{CadFsError, ProcessSpec, run_isolated_process};
@@ -96,8 +97,19 @@ impl McadBridgeConfig {
                 reason: "repo_root must not be empty".to_owned(),
             });
         }
-        let hardware_dir = self.repo_root.join(HARDWARE_SUBDIR);
-        let script_path = self.repo_root.join(script_relpath);
+        // Canonicalize repo_root before passing --directory <hardware> so uv's internal chdir
+        // never turns a relative repo_root into a broken double-prefixed script path.
+        let canonical_root =
+            self.repo_root
+                .canonicalize()
+                .map_err(|err| McadBridgeError::InvalidRequest {
+                    reason: format!(
+                        "repo_root `{}` cannot be resolved: {err}",
+                        self.repo_root.display()
+                    ),
+                })?;
+        let hardware_dir = canonical_root.join(HARDWARE_SUBDIR);
+        let script_path = canonical_root.join(script_relpath);
         if !hardware_dir.is_dir() {
             return Err(McadBridgeError::InvalidRequest {
                 reason: format!(
@@ -152,7 +164,7 @@ impl McadBridgeConfig {
 
         let mut spec = ProcessSpec::new(self.uv_executable.clone(), self.timeout);
         spec.args = args;
-        spec.working_dir = Some(self.repo_root.clone());
+        spec.working_dir = Some(canonical_root);
         spec.env_allowlist = env_allowlist;
         spec.max_stdout_bytes = self.max_output_bytes;
         spec.max_stderr_bytes = self.max_output_bytes;
@@ -171,13 +183,29 @@ struct BridgeEnvelope {
     message: Option<String>,
 }
 
-/// Locates `uv` from `UV_BIN`, standard Apple Silicon install locations, or `PATH`.
+/// Locates `uv` from an explicit `UV_BIN` override (fail-closed) or standard Apple Silicon paths.
 fn discover_uv_executable() -> McadBridgeResult<PathBuf> {
-    if let Some(explicit) = std::env::var_os("UV_BIN") {
-        let candidate = PathBuf::from(explicit);
+    discover_uv_with_override(std::env::var_os("UV_BIN"))
+}
+
+/// Resolves `uv`, failing closed when `explicit_uv_bin` is provided but invalid (`PROG-075`).
+fn discover_uv_with_override(explicit_uv_bin: Option<OsString>) -> McadBridgeResult<PathBuf> {
+    if let Some(explicit) = explicit_uv_bin {
+        if explicit.is_empty() {
+            return Err(McadBridgeError::InvalidRequest {
+                reason: "UV_BIN is set but empty".to_owned(),
+            });
+        }
+        let candidate = PathBuf::from(&explicit);
         if candidate.is_file() {
             return Ok(candidate);
         }
+        return Err(McadBridgeError::InvalidRequest {
+            reason: format!(
+                "UV_BIN points to a missing or non-regular file: {}",
+                candidate.display()
+            ),
+        });
     }
 
     let mut candidates: Vec<PathBuf> = vec![
@@ -204,11 +232,84 @@ fn discover_uv_executable() -> McadBridgeResult<PathBuf> {
         })
 }
 
-/// Validates that a caller-supplied path is non-empty and free of NUL bytes before spawning.
-fn require_non_empty_path(path: &Path, field_name: &str) -> McadBridgeResult<()> {
-    if path.as_os_str().is_empty() {
+/// Formats `--flag=<value>` as a single `OsString` so values starting with `-` cannot inject flags.
+fn format_flag_arg(flag: &str, value: &OsStr) -> OsString {
+    let mut arg = OsString::from(flag);
+    arg.push(OsStr::new("="));
+    arg.push(value);
+    arg
+}
+
+/// Validates path hygiene (non-empty, no NUL/control bytes, no `..`) and resolves relative paths
+/// against caller CWD so `uv run --directory hardware` never misinterprets caller paths.
+fn resolve_and_validate_path(
+    path: &Path,
+    field_name: &str,
+    is_output: bool,
+) -> McadBridgeResult<PathBuf> {
+    let raw_bytes = path.as_os_str().as_bytes();
+    if raw_bytes.is_empty() {
         return Err(McadBridgeError::InvalidRequest {
             reason: format!("{field_name} must not be empty"),
+        });
+    }
+    if raw_bytes.contains(&0) || raw_bytes.iter().any(|&b| b.is_ascii_control()) {
+        return Err(McadBridgeError::InvalidRequest {
+            reason: format!("{field_name} must not contain NUL or control characters"),
+        });
+    }
+    if path
+        .components()
+        .any(|component| matches!(component, Component::ParentDir))
+    {
+        return Err(McadBridgeError::InvalidRequest {
+            reason: format!("{field_name} must not contain `..` traversal components"),
+        });
+    }
+
+    let resolved = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map_err(|err| McadBridgeError::InvalidRequest {
+                reason: format!("failed to read current working directory for {field_name}: {err}"),
+            })?
+            .join(path)
+    };
+
+    if is_output {
+        if resolved == Path::new("/tmp")
+            || resolved.starts_with(Path::new("/tmp"))
+            || resolved == Path::new("/private/tmp")
+            || resolved.starts_with(Path::new("/private/tmp"))
+        {
+            return Err(McadBridgeError::InvalidRequest {
+                reason: format!(
+                    "{field_name} must not target forbidden shared system temp directory `{}`",
+                    resolved.display()
+                ),
+            });
+        }
+        if let Ok(meta) = std::fs::symlink_metadata(&resolved)
+            && meta.file_type().is_symlink()
+        {
+            return Err(McadBridgeError::InvalidRequest {
+                reason: format!(
+                    "{field_name} must not target a symbolic link: {}",
+                    resolved.display()
+                ),
+            });
+        }
+    }
+
+    Ok(resolved)
+}
+
+/// Validates a caller-supplied text argument contains no ASCII control characters (`0x00..0x1f`).
+fn validate_plain_text(value: &str, field_name: &str) -> McadBridgeResult<()> {
+    if value.chars().any(char::is_control) {
+        return Err(McadBridgeError::InvalidRequest {
+            reason: format!("{field_name} must not contain control characters"),
         });
     }
     Ok(())
@@ -301,14 +402,12 @@ pub fn build_mcad(
     config: &McadBridgeConfig,
     request: &BuildMcadRequest,
 ) -> McadBridgeResult<BuildMcadReport> {
-    require_non_empty_path(&request.output_dir, "output_dir")?;
+    let output_dir = resolve_and_validate_path(&request.output_dir, "output_dir", true)?;
 
     let mut args: Vec<OsString> = vec![
         OsString::from("build"),
-        OsString::from("--target"),
-        OsString::from(request.target.as_cli_arg()),
-        OsString::from("--output-dir"),
-        request.output_dir.clone().into_os_string(),
+        format_flag_arg("--target", OsStr::new(request.target.as_cli_arg())),
+        format_flag_arg("--output-dir", output_dir.as_os_str()),
     ];
     if request.offline {
         args.push(OsString::from("--offline"));
@@ -322,12 +421,11 @@ pub fn inspect_step(
     config: &McadBridgeConfig,
     request: &InspectStepRequest,
 ) -> McadBridgeResult<StepInspectReport> {
-    require_non_empty_path(&request.step_path, "step_path")?;
+    let step_path = resolve_and_validate_path(&request.step_path, "step_path", false)?;
 
     let args: Vec<OsString> = vec![
         OsString::from("inspect"),
-        OsString::from("--step"),
-        request.step_path.clone().into_os_string(),
+        format_flag_arg("--step", step_path.as_os_str()),
     ];
 
     invoke_python_bridge(config, MCAD_BRIDGE_SCRIPT_RELPATH, args)
@@ -350,20 +448,23 @@ pub fn check_brep_clash(
             reason: format!("tolerance_mm3 must be finite and >= 0.0, got {tolerance}"),
         });
     }
+
+    let mut resolved_steps = Vec::with_capacity(request.step_paths.len());
     for step_path in &request.step_paths {
-        require_non_empty_path(step_path, "step_paths entry")?;
+        resolved_steps.push(resolve_and_validate_path(
+            step_path,
+            "step_paths entry",
+            false,
+        )?);
     }
 
     let mut args: Vec<OsString> = vec![OsString::from("clash"), OsString::from("--steps")];
-    args.extend(
-        request
-            .step_paths
-            .iter()
-            .map(|path| path.clone().into_os_string()),
-    );
+    args.extend(resolved_steps.into_iter().map(PathBuf::into_os_string));
     if let Some(tolerance) = request.tolerance_mm3 {
-        args.push(OsString::from("--tolerance-mm3"));
-        args.push(OsString::from(tolerance.to_string()));
+        args.push(format_flag_arg(
+            "--tolerance-mm3",
+            OsStr::new(&tolerance.to_string()),
+        ));
     }
 
     invoke_python_bridge(config, MCAD_BRIDGE_SCRIPT_RELPATH, args)
@@ -374,37 +475,43 @@ pub fn convert_step_to_glb(
     config: &McadBridgeConfig,
     request: &StepToGlbRequest,
 ) -> McadBridgeResult<StepToGlbReport> {
-    require_non_empty_path(&request.step_path, "step_path")?;
-    require_non_empty_path(&request.output_glb, "output_glb")?;
-    if let Some(lin) = request.linear_deflection_mm
-        && (!lin.is_finite() || lin <= 0.0)
+    let step_path = resolve_and_validate_path(&request.step_path, "step_path", false)?;
+    let output_glb = resolve_and_validate_path(&request.output_glb, "output_glb", true)?;
+    if let Some(linear_deflection) = request.linear_deflection_mm
+        && (!linear_deflection.is_finite() || linear_deflection <= 0.0)
     {
         return Err(McadBridgeError::InvalidRequest {
-            reason: format!("linear_deflection_mm must be finite and > 0.0, got {lin}"),
+            reason: format!(
+                "linear_deflection_mm must be finite and > 0.0, got {linear_deflection}"
+            ),
         });
     }
-    if let Some(ang) = request.angular_deflection_rad
-        && (!ang.is_finite() || ang <= 0.0)
+    if let Some(angular_deflection) = request.angular_deflection_rad
+        && (!angular_deflection.is_finite() || angular_deflection <= 0.0)
     {
         return Err(McadBridgeError::InvalidRequest {
-            reason: format!("angular_deflection_rad must be finite and > 0.0, got {ang}"),
+            reason: format!(
+                "angular_deflection_rad must be finite and > 0.0, got {angular_deflection}"
+            ),
         });
     }
 
     let mut args: Vec<OsString> = vec![
         OsString::from("step-to-glb"),
-        OsString::from("--step"),
-        request.step_path.clone().into_os_string(),
-        OsString::from("--output"),
-        request.output_glb.clone().into_os_string(),
+        format_flag_arg("--step", step_path.as_os_str()),
+        format_flag_arg("--output", output_glb.as_os_str()),
     ];
-    if let Some(lin) = request.linear_deflection_mm {
-        args.push(OsString::from("--linear-deflection"));
-        args.push(OsString::from(lin.to_string()));
+    if let Some(linear_deflection) = request.linear_deflection_mm {
+        args.push(format_flag_arg(
+            "--linear-deflection",
+            OsStr::new(&linear_deflection.to_string()),
+        ));
     }
-    if let Some(ang) = request.angular_deflection_rad {
-        args.push(OsString::from("--angular-deflection"));
-        args.push(OsString::from(ang.to_string()));
+    if let Some(angular_deflection) = request.angular_deflection_rad {
+        args.push(format_flag_arg(
+            "--angular-deflection",
+            OsStr::new(&angular_deflection.to_string()),
+        ));
     }
 
     invoke_python_bridge(config, MCAD_BRIDGE_SCRIPT_RELPATH, args)
@@ -415,7 +522,7 @@ pub fn build_bambu_3mf_plate(
     config: &McadBridgeConfig,
     request: &BambuPlateRequest,
 ) -> McadBridgeResult<BambuPlateReport> {
-    require_non_empty_path(&request.output_3mf, "output_3mf")?;
+    let output_3mf = resolve_and_validate_path(&request.output_3mf, "output_3mf", true)?;
     if request.preset.is_none() && request.parts.is_empty() {
         return Err(McadBridgeError::InvalidRequest {
             reason: "build_bambu_3mf_plate requires either a preset or at least one part"
@@ -434,17 +541,17 @@ pub fn build_bambu_3mf_plate(
 
     let mut args: Vec<OsString> = Vec::new();
     if let Some(preset) = request.preset {
-        args.push(OsString::from("--preset"));
-        args.push(OsString::from(preset.as_cli_arg()));
+        args.push(format_flag_arg("--preset", OsStr::new(preset.as_cli_arg())));
     }
 
     for part in &request.parts {
-        require_non_empty_path(&part.step_path, "part.step_path")?;
+        let part_step = resolve_and_validate_path(&part.step_path, "part.step_path", false)?;
         if part.name.trim().is_empty() || part.name.contains(':') {
             return Err(McadBridgeError::InvalidRequest {
                 reason: format!("invalid Bambu plate part name: {:?}", part.name),
             });
         }
+        validate_plain_text(&part.name, "part.name")?;
         if !(MIN_AMS_EXTRUDER_SLOT..=MAX_AMS_EXTRUDER_SLOT).contains(&part.extruder) {
             return Err(McadBridgeError::InvalidRequest {
                 reason: format!(
@@ -453,32 +560,33 @@ pub fn build_bambu_3mf_plate(
                 ),
             });
         }
-        let mut part_arg = OsString::new();
-        part_arg.push(part.step_path.as_os_str());
-        part_arg.push(OsStr::new(":name="));
-        part_arg.push(OsStr::new(&part.name));
-        part_arg.push(OsStr::new(":extruder="));
-        part_arg.push(OsStr::new(&part.extruder.to_string()));
-        args.push(OsString::from("--part"));
-        args.push(part_arg);
+        let mut part_value = OsString::new();
+        part_value.push(part_step.as_os_str());
+        part_value.push(OsStr::new(":name="));
+        part_value.push(OsStr::new(&part.name));
+        part_value.push(OsStr::new(":extruder="));
+        part_value.push(OsStr::new(&part.extruder.to_string()));
+        args.push(format_flag_arg("--part", part_value.as_os_str()));
     }
 
-    args.push(OsString::from("--bed"));
-    args.push(OsString::from(request.bed.as_cli_arg()));
+    args.push(format_flag_arg(
+        "--bed",
+        OsStr::new(request.bed.as_cli_arg()),
+    ));
     if let Some(margin) = request.margin_mm {
-        args.push(OsString::from("--margin-mm"));
-        args.push(OsString::from(margin.to_string()));
+        args.push(format_flag_arg(
+            "--margin-mm",
+            OsStr::new(&margin.to_string()),
+        ));
     }
     if let Some(plate_name) = &request.plate_name {
-        args.push(OsString::from("--plate-name"));
-        args.push(OsString::from(plate_name));
+        validate_plain_text(plate_name, "plate_name")?;
+        args.push(format_flag_arg("--plate-name", OsStr::new(plate_name)));
     }
-    args.push(OsString::from("--output-3mf"));
-    args.push(request.output_3mf.clone().into_os_string());
+    args.push(format_flag_arg("--output-3mf", output_3mf.as_os_str()));
     if let Some(output_step) = &request.output_step {
-        require_non_empty_path(output_step, "output_step")?;
-        args.push(OsString::from("--output-step"));
-        args.push(output_step.clone().into_os_string());
+        let resolved_step = resolve_and_validate_path(output_step, "output_step", true)?;
+        args.push(format_flag_arg("--output-step", resolved_step.as_os_str()));
     }
 
     invoke_python_bridge(config, BAMBU_3MF_SCRIPT_RELPATH, args)
@@ -489,16 +597,18 @@ mod tests {
     use super::*;
     use crate::types::{BambuBedPreset, BambuPlatePart};
 
-    fn repo_root_from_manifest() -> PathBuf {
+    fn repo_root_from_manifest() -> McadBridgeResult<PathBuf> {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../../..")
             .canonicalize()
-            .unwrap_or_else(|_| PathBuf::from("."))
+            .map_err(|err| McadBridgeError::InvalidRequest {
+                reason: format!("failed to canonicalize repo root from CARGO_MANIFEST_DIR: {err}"),
+            })
     }
 
     #[test]
     fn process_spec_enforces_offline_flag_and_homebrew_dyld_allowlist() -> McadBridgeResult<()> {
-        let root = repo_root_from_manifest();
+        let root = repo_root_from_manifest()?;
         let config = McadBridgeConfig::new(&root, "/usr/bin/true");
         let spec = config
             .build_process_spec(MCAD_BRIDGE_SCRIPT_RELPATH, vec![OsString::from("inspect")])?;
@@ -518,8 +628,20 @@ mod tests {
     }
 
     #[test]
-    fn preflight_validation_rejects_invalid_requests_without_spawning() {
-        let root = repo_root_from_manifest();
+    fn discover_uv_fails_closed_when_explicit_override_missing() {
+        let missing = discover_uv_with_override(Some(OsString::from("/nonexistent/missing-uv")));
+        assert!(matches!(
+            missing,
+            Err(McadBridgeError::InvalidRequest { .. })
+        ));
+
+        let empty = discover_uv_with_override(Some(OsString::new()));
+        assert!(matches!(empty, Err(McadBridgeError::InvalidRequest { .. })));
+    }
+
+    #[test]
+    fn preflight_validation_rejects_invalid_requests_and_forbidden_paths() -> McadBridgeResult<()> {
+        let root = repo_root_from_manifest()?;
         let config = McadBridgeConfig::new(&root, "/nonexistent/uv");
 
         let clash_err = check_brep_clash(
@@ -534,7 +656,28 @@ mod tests {
             Err(McadBridgeError::InvalidRequest { .. })
         ));
 
-        let slot_err = build_bambu_3mf_plate(
+        let slot_zero_err = build_bambu_3mf_plate(
+            &config,
+            &BambuPlateRequest {
+                preset: None,
+                parts: vec![BambuPlatePart {
+                    step_path: PathBuf::from("part.step"),
+                    name: "ZeroSlot".to_owned(),
+                    extruder: 0,
+                }],
+                bed: BambuBedPreset::Bed256x256,
+                margin_mm: Some(4.0),
+                plate_name: None,
+                output_3mf: PathBuf::from("out.3mf"),
+                output_step: None,
+            },
+        );
+        assert!(matches!(
+            slot_zero_err,
+            Err(McadBridgeError::InvalidRequest { .. })
+        ));
+
+        let slot_five_err = build_bambu_3mf_plate(
             &config,
             &BambuPlateRequest {
                 preset: None,
@@ -551,7 +694,7 @@ mod tests {
             },
         );
         assert!(matches!(
-            slot_err,
+            slot_five_err,
             Err(McadBridgeError::InvalidRequest { .. })
         ));
 
@@ -585,5 +728,42 @@ mod tests {
             glb_err,
             Err(McadBridgeError::InvalidRequest { .. })
         ));
+
+        let tmp_err = convert_step_to_glb(
+            &config,
+            &StepToGlbRequest {
+                step_path: PathBuf::from("in.step"),
+                output_glb: PathBuf::from("/tmp/forbidden.glb"),
+                linear_deflection_mm: None,
+                angular_deflection_rad: None,
+            },
+        );
+        assert!(matches!(
+            tmp_err,
+            Err(McadBridgeError::InvalidRequest { .. })
+        ));
+
+        let nul_err = inspect_step(
+            &config,
+            &InspectStepRequest {
+                step_path: PathBuf::from("bad\0.step"),
+            },
+        );
+        assert!(matches!(
+            nul_err,
+            Err(McadBridgeError::InvalidRequest { .. })
+        ));
+
+        let traversal_err = inspect_step(
+            &config,
+            &InspectStepRequest {
+                step_path: PathBuf::from("../escape.step"),
+            },
+        );
+        assert!(matches!(
+            traversal_err,
+            Err(McadBridgeError::InvalidRequest { .. })
+        ));
+        Ok(())
     }
 }
