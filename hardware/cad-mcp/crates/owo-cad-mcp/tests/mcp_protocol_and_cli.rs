@@ -418,7 +418,6 @@ fn read_only_mode_blocks_write_tools_and_drc_save_board_only() -> Result<(), Str
     assert_eq!(ro_tools.len(), 6);
     assert_eq!(rw_tools.len(), 12);
 
-    // Verify `ecad_check_drc` advertises readOnlyHint: false in read-write mode and true in read-only mode.
     let drc_rw = rw_tools
         .iter()
         .find(|t| t["name"] == "ecad_check_drc")
@@ -430,7 +429,6 @@ fn read_only_mode_blocks_write_tools_and_drc_save_board_only() -> Result<(), Str
         .ok_or("missing ecad_check_drc in ro")?;
     assert_eq!(drc_ro["annotations"]["readOnlyHint"], json!(true));
 
-    // Direct library call defense-in-depth check on `LocalCadBackend`.
     let direct_ro = LocalCadBackend.call_tool(
         "ecad_route",
         &json!({}),
@@ -761,7 +759,6 @@ fn local_backend_rejects_forbidden_temp_traversal_and_leaf_escapes() -> Result<(
         other => return Err(format!("expected INVALID_PATH, got {other:?}")),
     }
 
-    // Verify `prefix` and `target_name` cannot escape `output_dir` via absolute paths or `..`.
     let bad_prefix = dispatch_tool_call(
         &backend,
         &config,
