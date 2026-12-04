@@ -470,8 +470,8 @@ describe("OwO Studio Zero-Network CSP, self-hosted OFL fonts (<30 kB), and desig
       expect(licenseText).toContain("SIL OPEN FONT LICENSE");
     }
 
-    expect(stylesCss).toMatch(/--danger:\s*#ff6a5c\s*;/i);
-    expect(stylesCss).toMatch(/--ok:\s*#56d364\s*;/i);
+    expect(stylesCss).toMatch(/--danger:\s*var\(--owo-status-error,\s*#ff6a5c\)\s*;/i);
+    expect(stylesCss).toMatch(/--ok:\s*var\(--owo-status-running,\s*#56d364\)\s*;/i);
   });
 });
 

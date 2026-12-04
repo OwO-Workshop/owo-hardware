@@ -1,3 +1,4 @@
+import "../../../.owo-spec/themes/themes.css";
 import "./styles.css";
 import { OWO_AVATAR_ACCENT_HEX } from "@owo-terminal/protocol";
 import { OwODigitalTwinScene } from "./digital-twin.js";
@@ -5,6 +6,7 @@ import { BrowserFoleyPreviewer } from "./foley-audio-preview.js";
 import { OwOPadController } from "./pad-controller.js";
 import { isWebSerialSupported } from "./serial-adapter.js";
 import { OwoTerminalController, type TerminalUiState } from "./terminal-controller.js";
+import { initializeThemeSwitcher } from "./theme.js";
 import { CAMERA_PRESETS, type CameraPreset } from "./twin-state.js";
 import { mountDisplayPanel } from "./ui/display-panel.js";
 import { initializeTabs, requireElement, showToast } from "./ui/dom.js";
@@ -76,6 +78,7 @@ function mountCameraPresets(twin: OwODigitalTwinScene): void {
 }
 
 async function bootstrap(): Promise<void> {
+  const disposeThemeSwitcher = initializeThemeSwitcher();
   const disposeTabs = initializeTabs();
 
   const terminalController = new OwoTerminalController();
@@ -165,6 +168,7 @@ async function bootstrap(): Promise<void> {
   }
 
   window.addEventListener("beforeunload", () => {
+    disposeThemeSwitcher();
     disposeTabs();
     rgbPanel.dispose();
     twin.dispose();

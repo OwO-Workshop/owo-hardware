@@ -1,8 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-owo-theme="owo_brass">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
     <title>OwO Studio — WebSerial &amp; Vial WebHID Configurator</title>
     <meta
       name="description"
@@ -28,6 +29,7 @@
         </div>
 
         <div class="topbar-actions">
+          <select id="theme-select" class="theme-select" aria-label="Theme preset"></select>
           <span id="connection-badge" class="status-pill status-pill--virtual">Offline Preview</span>
           <button id="connect-terminal-btn" type="button" class="btn btn--brass">
             Connect Terminal
