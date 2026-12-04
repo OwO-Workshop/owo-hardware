@@ -11,26 +11,19 @@ compile_error!("owo-cad-mcp only supports Apple Silicon macOS (aarch64-apple-dar
 
 use std::path::PathBuf;
 
-pub mod backend;
-pub mod cli;
-pub mod dispatch;
-pub mod logger;
-pub mod schema;
-pub mod transport;
+mod backend;
+mod cli;
+mod dispatch;
+mod logger;
+mod schema;
+mod transport;
 
 pub use backend::LocalCadBackend;
 pub use cli::{CliCommand, parse_cli_args, run_cli};
-pub use dispatch::{
-    CadToolBackend, DispatchOutcome, ERROR_CODE_READ_ONLY_MODE, ToolDomainError, dispatch_tool_call,
-};
-pub use logger::{
-    LogLevel, REDACTED_PLACEHOLDER, StructuredStderrLogger, is_secret_field_name, redact_json_value,
-};
-pub use schema::{
-    ToolAccessMode, ToolAnnotations, ToolDefinition, all_tool_definitions, find_tool_definition,
-    tool_definitions_json, validate_against_schema,
-};
-pub use transport::{TransportError, run_mcp_io};
+pub use dispatch::{CadToolBackend, DispatchOutcome, ToolDomainError, dispatch_tool_call};
+pub use logger::{LogLevel, StructuredStderrLogger, redact_json_value};
+pub use schema::{tool_definitions_json, validate_against_schema};
+pub use transport::run_mcp_io;
 
 /// Maximum accepted JSON-RPC line frame size in bytes (1 MiB).
 pub const MAX_FRAME_BYTES: usize = 1_048_576;

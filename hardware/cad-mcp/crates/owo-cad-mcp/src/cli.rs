@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use crate::dispatch::{CadToolBackend, DispatchOutcome, dispatch_tool_call};
-use crate::schema::{all_tool_definitions, tool_definitions_json};
+use crate::schema::{ToolAccessMode, all_tool_definitions, tool_definitions_json};
 use crate::transport::run_mcp_io;
 use crate::{SERVER_NAME, ServerConfig};
 
@@ -51,6 +51,26 @@ pub enum CliCommand {
     Version,
 }
 
+/// Consumes a required non-flag argument following `flag_name` so missing values never swallow sibling flags
+/// (e.g., `--workspace --read-only` fails closed instead of silently disabling `--read-only`).
+fn take_flag_value<'a>(
+    args: &'a [String],
+    idx: &mut usize,
+    flag_name: &str,
+    reject_dash_prefix: bool,
+) -> Result<&'a str, String> {
+    *idx += 1;
+    let Some(val) = args.get(*idx).map(String::as_str) else {
+        return Err(format!("missing value after {flag_name}"));
+    };
+    if val.is_empty() || (reject_dash_prefix && val.starts_with('-')) {
+        return Err(format!(
+            "invalid value '{val}' after {flag_name} (expected non-flag argument)"
+        ));
+    }
+    Ok(val)
+}
+
 /// Parses CLI arguments (excluding `argv[0]`) without pulling any external argument-parsing crate.
 pub fn parse_cli_args(args: &[String]) -> Result<CliCommand, String> {
     let Some(first) = args.first().map(String::as_str) else {
@@ -82,11 +102,7 @@ fn parse_serve_args(args: &[String]) -> Result<CliCommand, String> {
     while idx < args.len() {
         match args[idx].as_str() {
             "--workspace" => {
-                idx += 1;
-                let dir = args
-                    .get(idx)
-                    .ok_or_else(|| "missing directory value after --workspace".to_owned())?;
-                workspace = PathBuf::from(dir);
+                workspace = PathBuf::from(take_flag_value(args, &mut idx, "--workspace", true)?);
             }
             "--read-only" => read_only = true,
             "-h" | "--help" => return Ok(CliCommand::Help),
@@ -111,11 +127,7 @@ fn parse_doctor_args(args: &[String]) -> Result<CliCommand, String> {
     while idx < args.len() {
         match args[idx].as_str() {
             "--workspace" => {
-                idx += 1;
-                let dir = args
-                    .get(idx)
-                    .ok_or_else(|| "missing directory value after --workspace".to_owned())?;
-                workspace = PathBuf::from(dir);
+                workspace = PathBuf::from(take_flag_value(args, &mut idx, "--workspace", true)?);
             }
             "--json" => json_output = true,
             "-h" | "--help" => return Ok(CliCommand::Help),
@@ -171,18 +183,10 @@ fn parse_call_args(args: &[String]) -> Result<CliCommand, String> {
     while idx < args.len() {
         match args[idx].as_str() {
             "--json" => {
-                idx += 1;
-                let raw = args
-                    .get(idx)
-                    .ok_or_else(|| "missing JSON payload after --json".to_owned())?;
-                json_args = raw.clone();
+                json_args = take_flag_value(args, &mut idx, "--json", false)?.to_owned();
             }
             "--workspace" => {
-                idx += 1;
-                let dir = args
-                    .get(idx)
-                    .ok_or_else(|| "missing directory value after --workspace".to_owned())?;
-                workspace = PathBuf::from(dir);
+                workspace = PathBuf::from(take_flag_value(args, &mut idx, "--workspace", true)?);
             }
             "--read-only" => read_only = true,
             "-h" | "--help" => return Ok(CliCommand::Help),
@@ -197,6 +201,36 @@ fn parse_call_args(args: &[String]) -> Result<CliCommand, String> {
         workspace,
         read_only,
     })
+}
+
+/// Formats and emits a [`DispatchOutcome`] for CLI subcommands (`doctor` and `call`).
+fn emit_cli_dispatch_outcome<W: Write, E: Write>(
+    outcome: DispatchOutcome,
+    writer: &mut W,
+    err_writer: &mut E,
+    human_doctor: bool,
+) -> i32 {
+    match outcome {
+        DispatchOutcome::Success(payload) => {
+            if human_doctor {
+                write_human_doctor(writer, &payload);
+                0
+            } else {
+                write_pretty_json(writer, &payload)
+            }
+        }
+        DispatchOutcome::DomainError(err) => {
+            let payload = serde_json::to_value(&err).unwrap_or_else(
+                |_| json!({ "error_code": err.error_code, "message": err.message }),
+            );
+            let _ = write_pretty_json(writer, &payload);
+            1
+        }
+        DispatchOutcome::InvalidParams(msg) => {
+            let _ = writeln!(err_writer, "error: {msg}");
+            2
+        }
+    }
 }
 
 /// Executes the parsed CLI command against injectable I/O streams and returns a POSIX exit code.
@@ -239,27 +273,8 @@ pub fn run_cli<R: BufRead, W: Write, E: Write, B: CadToolBackend>(
             json_output,
         } => {
             let config = ServerConfig::new(workspace, true);
-            match dispatch_tool_call(backend, &config, "cad_status", &json!({})) {
-                DispatchOutcome::Success(payload) => {
-                    if json_output {
-                        write_pretty_json(&mut writer, &payload)
-                    } else {
-                        write_human_doctor(&mut writer, &payload);
-                        0
-                    }
-                }
-                DispatchOutcome::DomainError(err) => {
-                    let payload = serde_json::to_value(&err).unwrap_or_else(
-                        |_| json!({ "error_code": err.error_code, "message": err.message }),
-                    );
-                    let _ = write_pretty_json(&mut writer, &payload);
-                    1
-                }
-                DispatchOutcome::InvalidParams(msg) => {
-                    let _ = writeln!(err_writer, "error: {msg}");
-                    2
-                }
-            }
+            let outcome = dispatch_tool_call(backend, &config, "cad_status", &json!({}));
+            emit_cli_dispatch_outcome(outcome, &mut writer, &mut err_writer, !json_output)
         }
         CliCommand::Tools {
             read_only,
@@ -273,10 +288,16 @@ pub fn run_cli<R: BufRead, W: Write, E: Write, B: CadToolBackend>(
                     .into_iter()
                     .filter(|d| d.is_active_in_mode(read_only))
                 {
-                    let mode = if def.annotations.read_only_hint {
-                        "read"
-                    } else {
-                        "write"
+                    let mode = match def.access_mode {
+                        ToolAccessMode::ReadOnly => "read",
+                        ToolAccessMode::Write => "write",
+                        ToolAccessMode::ConditionalDrcSaveBoard => {
+                            if read_only {
+                                "read"
+                            } else {
+                                "r/w"
+                            }
+                        }
                     };
                     let _ = writeln!(writer, "{:<24} [{:<5}] {}", def.name, mode, def.description);
                 }
@@ -297,20 +318,8 @@ pub fn run_cli<R: BufRead, W: Write, E: Write, B: CadToolBackend>(
                 }
             };
             let config = ServerConfig::new(workspace, read_only);
-            match dispatch_tool_call(backend, &config, &tool_name, &parsed_args) {
-                DispatchOutcome::Success(payload) => write_pretty_json(&mut writer, &payload),
-                DispatchOutcome::DomainError(err) => {
-                    let payload = serde_json::to_value(&err).unwrap_or_else(
-                        |_| json!({ "error_code": err.error_code, "message": err.message }),
-                    );
-                    let _ = write_pretty_json(&mut writer, &payload);
-                    1
-                }
-                DispatchOutcome::InvalidParams(msg) => {
-                    let _ = writeln!(err_writer, "error: {msg}");
-                    2
-                }
-            }
+            let outcome = dispatch_tool_call(backend, &config, &tool_name, &parsed_args);
+            emit_cli_dispatch_outcome(outcome, &mut writer, &mut err_writer, false)
         }
     }
 }
@@ -358,13 +367,15 @@ fn write_human_doctor<W: Write>(writer: &mut W, payload: &Value) {
                 .get("available")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
-            let detail = info
-                .get("version")
-                .or_else(|| info.get("uv_version"))
-                .or_else(|| info.get("path"))
-                .or_else(|| info.get("error"))
-                .and_then(Value::as_str)
-                .unwrap_or("absent");
+            let detail = if available {
+                info.get("version")
+                    .or_else(|| info.get("uv_version"))
+                    .or_else(|| info.get("path"))
+            } else {
+                info.get("error").or_else(|| info.get("path"))
+            }
+            .and_then(Value::as_str)
+            .unwrap_or("absent");
             let status = if available { "OK" } else { "ABSENT" };
             let _ = writeln!(writer, "  {name:<14} [{status:<6}] {detail}");
         }

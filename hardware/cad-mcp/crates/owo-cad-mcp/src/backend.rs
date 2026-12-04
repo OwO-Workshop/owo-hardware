@@ -36,6 +36,7 @@ use owo_route::{LayoutLockfile, route_layout_toml, write_routed_project};
 use serde_json::{Map, Value, json};
 
 use crate::dispatch::{CadToolBackend, ToolDomainError};
+use crate::schema::find_tool_definition;
 use crate::{SERVER_NAME, ServerConfig};
 
 /// Maximum regular source file size (`64 MiB`) read into memory by ECAD tools.
@@ -50,6 +51,12 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Forbidden shared system temp roots rejected fail-closed (`ADR-0015`).
 const FORBIDDEN_TEMP_ROOTS: [&str; 2] = ["/tmp", "/private/tmp"];
 
+/// macOS `O_NOFOLLOW` open flag (`<sys/fcntl.h>`) rejecting leaf symlinks atomically.
+const MACOS_O_NOFOLLOW: i32 = 0x0100;
+
+/// macOS `O_NONBLOCK` open flag (`<sys/fcntl.h>`) preventing FIFO open hangs on the stdio thread.
+const MACOS_O_NONBLOCK: i32 = 0x0004;
+
 /// Production backend executing all 12 OwO CAD MCP tools locally with zero network I/O.
 #[derive(Debug, Default, Clone)]
 pub struct LocalCadBackend;
@@ -61,6 +68,13 @@ impl CadToolBackend for LocalCadBackend {
         arguments: &Value,
         config: &ServerConfig,
     ) -> Result<Value, ToolDomainError> {
+        // Defense-in-depth `--read-only` check for direct library callers bypassing `dispatch_tool_call`.
+        if config.read_only
+            && find_tool_definition(tool_name).is_some_and(|def| def.requires_write(arguments))
+        {
+            return Err(ToolDomainError::read_only_blocked(tool_name));
+        }
+
         match tool_name {
             "cad_status" => handle_cad_status(config),
             "ecad_inspect" => handle_ecad_inspect(arguments, config),
@@ -82,8 +96,40 @@ impl CadToolBackend for LocalCadBackend {
     }
 }
 
-/// Resolves a workspace-relative or absolute path while rejecting NUL/control characters,
-/// `..` parent traversal, and forbidden `/tmp` or `/private/tmp` locations (`ADR-0015`).
+/// Validates that `raw` is a single safe filename/identifier segment with no separators,
+/// traversal tokens (`.`/`..`), or Unicode control characters, preventing `Path::join` escape.
+fn validate_safe_leaf_segment<'a>(raw: &'a str, label: &str) -> Result<&'a str, ToolDomainError> {
+    if raw.is_empty() || raw == "." || raw == ".." {
+        return Err(ToolDomainError::new(
+            "INVALID_IDENTIFIER",
+            format!("{label} must be a non-empty single path segment"),
+        ));
+    }
+    if raw.contains('/') || raw.contains('\\') || raw.chars().any(char::is_control) {
+        return Err(ToolDomainError::new(
+            "INVALID_IDENTIFIER",
+            format!("{label} must not contain path separators or control characters"),
+        ));
+    }
+    Ok(raw)
+}
+
+/// Returns an error if `path` falls under `/tmp` or `/private/tmp`.
+fn reject_forbidden_temp_root(path: &Path, label: &str) -> Result<(), ToolDomainError> {
+    for forbidden in FORBIDDEN_TEMP_ROOTS {
+        if path.starts_with(Path::new(forbidden)) {
+            return Err(ToolDomainError::new(
+                "FORBIDDEN_TEMP_PATH",
+                format!("{label} targets forbidden shared system temp root '{forbidden}'"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Resolves a workspace-relative or absolute path while rejecting Unicode control characters,
+/// `..` parent traversal, and `/tmp` or `/private/tmp` (both lexically and via canonicalized
+/// deepest existing ancestor, catching symlinks and `/tmp` CWD per `ADR-0015`).
 fn resolve_clean_path(
     raw: &str,
     workspace_root: &Path,
@@ -95,7 +141,7 @@ fn resolve_clean_path(
             format!("{label} must not be empty"),
         ));
     }
-    if raw.bytes().any(|b| b == 0 || b < 0x20 || b == 0x7f) {
+    if raw.chars().any(char::is_control) {
         return Err(ToolDomainError::new(
             "INVALID_PATH",
             format!("{label} contains forbidden control characters"),
@@ -110,23 +156,82 @@ fn resolve_clean_path(
             ));
         }
     }
+
+    let base_root = workspace_root
+        .canonicalize()
+        .unwrap_or_else(|_| workspace_root.to_path_buf());
     let resolved = if candidate.is_absolute() {
         candidate
     } else {
-        workspace_root.join(candidate)
+        base_root.join(candidate)
     };
-    for forbidden in FORBIDDEN_TEMP_ROOTS {
-        if resolved.starts_with(Path::new(forbidden)) {
-            return Err(ToolDomainError::new(
-                "FORBIDDEN_TEMP_PATH",
-                format!("{label} targets forbidden shared system temp root '{forbidden}'"),
-            ));
+    reject_forbidden_temp_root(&resolved, label)?;
+
+    let mut ancestor = resolved.as_path();
+    loop {
+        if let Ok(canon) = fs::canonicalize(ancestor) {
+            reject_forbidden_temp_root(&canon, label)?;
+            break;
+        }
+        match ancestor.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => ancestor = parent,
+            _ => break,
         }
     }
+
     Ok(resolved)
 }
 
-/// Reads a UTF-8 regular non-symlink file with `O_NOFOLLOW` and a strict byte ceiling.
+/// Resolves an optional string field from `args` via [`resolve_clean_path`].
+fn opt_clean_path(
+    args: &Value,
+    field: &str,
+    workspace_root: &Path,
+    label: &str,
+) -> Result<Option<PathBuf>, ToolDomainError> {
+    match opt_str(args, field) {
+        Some(raw) => resolve_clean_path(raw, workspace_root, label).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// Resolves an optional JSON array of path strings via [`resolve_clean_path`].
+fn resolve_path_array(
+    args: &Value,
+    field: &str,
+    workspace_root: &Path,
+    label_prefix: &str,
+) -> Result<Vec<PathBuf>, ToolDomainError> {
+    let mut out = Vec::new();
+    if let Some(arr) = args.get(field).and_then(Value::as_array) {
+        out.reserve(arr.len());
+        for (idx, item) in arr.iter().enumerate() {
+            if let Some(raw) = item.as_str() {
+                out.push(resolve_clean_path(
+                    raw,
+                    workspace_root,
+                    &format!("{label_prefix}[{idx}]"),
+                )?);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Validates and workspace-resolves a [`PathBuf`] in place.
+fn resolve_path_buf(
+    path: &Path,
+    workspace_root: &Path,
+    label: &str,
+) -> Result<PathBuf, ToolDomainError> {
+    let raw = path.to_str().ok_or_else(|| {
+        ToolDomainError::new("INVALID_PATH", format!("{label} must be valid UTF-8"))
+    })?;
+    resolve_clean_path(raw, workspace_root, label)
+}
+
+/// Reads a UTF-8 regular non-symlink file with `O_NOFOLLOW | O_NONBLOCK`, post-open `fstat`
+/// regular-file verification, and a strict byte ceiling.
 fn read_bounded_utf8_file(path: &Path, label: &str) -> Result<String, ToolDomainError> {
     let meta = fs::symlink_metadata(path).map_err(|err| {
         ToolDomainError::new(
@@ -158,7 +263,7 @@ fn read_bounded_utf8_file(path: &Path, label: &str) -> Result<String, ToolDomain
 
     let file = OpenOptions::new()
         .read(true)
-        .custom_flags(libc_o_nofollow())
+        .custom_flags(MACOS_O_NOFOLLOW | MACOS_O_NONBLOCK)
         .open(path)
         .map_err(|err| {
             ToolDomainError::new(
@@ -166,6 +271,20 @@ fn read_bounded_utf8_file(path: &Path, label: &str) -> Result<String, ToolDomain
                 format!("failed to open {label} at `{}`: {err}", path.display()),
             )
         })?;
+
+    // Re-verify opened fd via fstat to close the lstat-to-open TOCTOU window (e.g., FIFO swap).
+    let fd_meta = file.metadata().map_err(|err| {
+        ToolDomainError::new(
+            "IO_ERROR",
+            format!("failed to fstat {label} at `{}`: {err}", path.display()),
+        )
+    })?;
+    if !fd_meta.file_type().is_file() {
+        return Err(ToolDomainError::new(
+            "INVALID_INPUT",
+            format!("{label} at `{}` is not a regular file", path.display()),
+        ));
+    }
 
     let mut bytes = Vec::new();
     file.take(MAX_SOURCE_FILE_BYTES.saturating_add(1))
@@ -194,11 +313,6 @@ fn read_bounded_utf8_file(path: &Path, label: &str) -> Result<String, ToolDomain
     })
 }
 
-/// Returns the macOS `O_NOFOLLOW` open flag (`0x0100`) without pulling `libc` into `owo-cad-mcp`.
-const fn libc_o_nofollow() -> i32 {
-    0x0100
-}
-
 /// Extracts a required string field from a validated JSON object.
 fn req_str<'a>(args: &'a Value, field: &str) -> Result<&'a str, ToolDomainError> {
     args.get(field)
@@ -216,6 +330,23 @@ fn opt_bool(args: &Value, field: &str, default: bool) -> bool {
     args.get(field).and_then(Value::as_bool).unwrap_or(default)
 }
 
+/// Extracts an optional `u32` field, failing explicitly on overflow instead of silently falling back.
+fn opt_u32(args: &Value, field: &str, default: u32) -> Result<u32, ToolDomainError> {
+    match args.get(field) {
+        None => Ok(default),
+        Some(val) => val
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|&n| n >= 1)
+            .ok_or_else(|| {
+                ToolDomainError::new(
+                    "INVALID_ARGS",
+                    format!("'{field}' must be an integer in 1..={}", u32::MAX),
+                )
+            }),
+    }
+}
+
 /// Serializes any `Serialize` report into a JSON `Value`, mapping errors cleanly.
 fn to_json_value<T: serde::Serialize>(value: &T, label: &str) -> Result<Value, ToolDomainError> {
     serde_json::to_value(value).map_err(|err| {
@@ -229,20 +360,15 @@ fn to_json_value<T: serde::Serialize>(value: &T, label: &str) -> Result<Value, T
 /// Collects ordered schematic file paths from optional `sch_path` and/or `sch_paths`.
 fn collect_sch_paths(args: &Value, workspace_root: &Path) -> Result<Vec<PathBuf>, ToolDomainError> {
     let mut out = Vec::new();
-    if let Some(single) = opt_str(args, "sch_path") {
-        out.push(resolve_clean_path(single, workspace_root, "sch_path")?);
+    if let Some(single) = opt_clean_path(args, "sch_path", workspace_root, "sch_path")? {
+        out.push(single);
     }
-    if let Some(arr) = args.get("sch_paths").and_then(Value::as_array) {
-        for (idx, item) in arr.iter().enumerate() {
-            if let Some(raw) = item.as_str() {
-                out.push(resolve_clean_path(
-                    raw,
-                    workspace_root,
-                    &format!("sch_paths[{idx}]"),
-                )?);
-            }
-        }
-    }
+    out.extend(resolve_path_array(
+        args,
+        "sch_paths",
+        workspace_root,
+        "sch_paths",
+    )?);
     Ok(out)
 }
 
@@ -386,10 +512,7 @@ fn handle_cad_status(config: &ServerConfig) -> Result<Value, ToolDomainError> {
 /// Tool 2: `ecad_inspect` — parses KiCad 10 schematics/PCB and optionally runs OwO 7-Rule lint.
 fn handle_ecad_inspect(args: &Value, config: &ServerConfig) -> Result<Value, ToolDomainError> {
     let sch_paths = collect_sch_paths(args, &config.workspace_root)?;
-    let pcb_path = match opt_str(args, "pcb_path") {
-        Some(raw) => Some(resolve_clean_path(raw, &config.workspace_root, "pcb_path")?),
-        None => None,
-    };
+    let pcb_path = opt_clean_path(args, "pcb_path", &config.workspace_root, "pcb_path")?;
     if sch_paths.is_empty() && pcb_path.is_none() {
         return Err(ToolDomainError::new(
             "INVALID_INPUT",
@@ -489,18 +612,9 @@ fn handle_ecad_test_connections(
     })?;
 
     let sch_paths = collect_sch_paths(args, &config.workspace_root)?;
-    let pcb_path = match opt_str(args, "pcb_path") {
-        Some(raw) => Some(resolve_clean_path(raw, &config.workspace_root, "pcb_path")?),
-        None => None,
-    };
-    let netlist_path = match opt_str(args, "netlist_path") {
-        Some(raw) => Some(resolve_clean_path(
-            raw,
-            &config.workspace_root,
-            "netlist_path",
-        )?),
-        None => None,
-    };
+    let pcb_path = opt_clean_path(args, "pcb_path", &config.workspace_root, "pcb_path")?;
+    let netlist_path =
+        opt_clean_path(args, "netlist_path", &config.workspace_root, "netlist_path")?;
 
     let netlist = if let Some(ref net_path) = netlist_path {
         let net_text = read_bounded_utf8_file(net_path, "netlist file")?;
@@ -586,9 +700,13 @@ fn handle_ecad_route(args: &Value, config: &ServerConfig) -> Result<Value, ToolD
         &config.workspace_root,
         "output_dir",
     )?;
-    let existing_lock = match opt_str(args, "existing_lock_path") {
-        Some(raw) => {
-            let lock_path = resolve_clean_path(raw, &config.workspace_root, "existing_lock_path")?;
+    let existing_lock = match opt_clean_path(
+        args,
+        "existing_lock_path",
+        &config.workspace_root,
+        "existing_lock_path",
+    )? {
+        Some(lock_path) => {
             let lock_json = read_bounded_utf8_file(&lock_path, "existing layout.lock.json")?;
             let lock: LayoutLockfile = serde_json::from_str(&lock_json).map_err(|err| {
                 ToolDomainError::new(
@@ -634,12 +752,16 @@ fn handle_ecad_check_drc(args: &Value, config: &ServerConfig) -> Result<Value, T
         &config.workspace_root,
         "pcb_path",
     )?;
-    let sch_path = match opt_str(args, "sch_path") {
-        Some(raw) => Some(resolve_clean_path(raw, &config.workspace_root, "sch_path")?),
-        None => None,
-    };
+    let sch_path = opt_clean_path(args, "sch_path", &config.workspace_root, "sch_path")?;
     let save_board = opt_bool(args, "save_board", false);
     let run_linter = opt_bool(args, "run_linter", sch_path.is_some());
+
+    // Pre-read schematic before `save_board: true` mutates `pcb_path` on disk (`PROG-064`).
+    let preloaded_sch_text = if run_linter && let Some(ref sch) = sch_path {
+        Some(read_bounded_utf8_file(sch, "schematic file")?)
+    } else {
+        None
+    };
 
     let runner = KicadRunner::discover(KicadRunnerConfig::for_workspace(&config.workspace_root))
         .map_err(|err| ToolDomainError::new("KICAD_UNAVAILABLE", err.to_string()))?;
@@ -647,8 +769,7 @@ fn handle_ecad_check_drc(args: &Value, config: &ServerConfig) -> Result<Value, T
         .run_pcb_drc(&pcb_path, save_board)
         .map_err(|err| ToolDomainError::new("KICAD_DRC_ERROR", err.to_string()))?;
 
-    let lint_report = if run_linter && let Some(ref sch) = sch_path {
-        let sch_text = read_bounded_utf8_file(sch, "schematic file")?;
+    let lint_report = if let Some(sch_text) = preloaded_sch_text {
         let pcb_text = read_bounded_utf8_file(&pcb_path, "PCB file")?;
         let design = DesignIr::from_kicad_files(&sch_text, &pcb_text).map_err(|err| {
             ToolDomainError::new("ECAD_IR_ERROR", format!("failed to parse DesignIr: {err}"))
@@ -666,8 +787,7 @@ fn handle_ecad_check_drc(args: &Value, config: &ServerConfig) -> Result<Value, T
         hex
     });
 
-    let passed =
-        drc_out.report.is_clean() && lint_report.as_ref().is_none_or(|report| report.passed);
+    let passed = drc_out.report.is_clean() && lint_report.as_ref().is_none_or(|r| r.passed);
 
     Ok(json!({
         "passed": passed,
@@ -679,27 +799,136 @@ fn handle_ecad_check_drc(args: &Value, config: &ServerConfig) -> Result<Value, T
     }))
 }
 
-/// Tool 6: `ecad_export` — refills board zones and emits requested KiCad 10 deliverables.
+/// Pre-validated render export arguments for `ecad_export`.
+struct ValidatedRenderRequest {
+    /// Safe single-segment output image filename inside `output_dir`.
+    filename: String,
+    /// Validated `kicad-cli pcb render` options.
+    options: RenderBoardOptions,
+}
+
+/// Pre-validated PCBWay CAM arguments for `ecad_export`.
+struct ValidatedCamRequest {
+    /// Canonical BOM rows.
+    bom_rows: Vec<BomRow>,
+    /// Locked Black & Gold fabrication notes specification.
+    fab_notes: FabNotesSpec,
+}
+
+/// Tool 6: `ecad_export` — pre-validates all requested formats before refilling zones and emitting deliverables.
 fn handle_ecad_export(args: &Value, config: &ServerConfig) -> Result<Value, ToolDomainError> {
     let pcb_path = resolve_clean_path(
         req_str(args, "pcb_path")?,
         &config.workspace_root,
         "pcb_path",
     )?;
-    let sch_path = match opt_str(args, "sch_path") {
-        Some(raw) => Some(resolve_clean_path(raw, &config.workspace_root, "sch_path")?),
-        None => None,
-    };
+    let sch_path = opt_clean_path(args, "sch_path", &config.workspace_root, "sch_path")?;
     let output_dir = resolve_clean_path(
         req_str(args, "output_dir")?,
         &config.workspace_root,
         "output_dir",
     )?;
-    let prefix = opt_str(args, "prefix").unwrap_or("owo-board");
-    let formats = args
+    let prefix =
+        validate_safe_leaf_segment(opt_str(args, "prefix").unwrap_or("owo-board"), "prefix")?;
+
+    let formats: Vec<&str> = args
         .get("formats")
         .and_then(Value::as_array)
-        .ok_or_else(|| ToolDomainError::new("INVALID_ARGS", "missing formats array"))?;
+        .ok_or_else(|| ToolDomainError::new("INVALID_ARGS", "missing formats array"))?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+
+    // Validate every requested format and payload BEFORE `refill_board_for_export` writes `pcb_path`.
+    let mut validated_render: Option<ValidatedRenderRequest> = None;
+    let mut validated_cam: Option<ValidatedCamRequest> = None;
+
+    for &fmt in &formats {
+        match fmt {
+            "gerbers" | "step" | "glb" | "pdfs" | "pos" | "stats" | "ipcd356" => {}
+            "bom" => {
+                if sch_path.is_none() {
+                    return Err(ToolDomainError::new(
+                        "INVALID_INPUT",
+                        "ecad_export format 'bom' requires 'sch_path'",
+                    ));
+                }
+            }
+            "render" => {
+                let render_cfg = args.get("render");
+                let side = match render_cfg.and_then(|r| opt_str(r, "side")).unwrap_or("top") {
+                    "bottom" => RenderSide::Bottom,
+                    "left" => RenderSide::Left,
+                    "right" => RenderSide::Right,
+                    "front" => RenderSide::Front,
+                    "back" => RenderSide::Back,
+                    _ => RenderSide::Top,
+                };
+                let quality = match render_cfg
+                    .and_then(|r| opt_str(r, "quality"))
+                    .unwrap_or("basic")
+                {
+                    "high" => RenderQuality::High,
+                    _ => RenderQuality::Basic,
+                };
+                let width = match render_cfg {
+                    Some(cfg) => opt_u32(cfg, "width", 1600)?,
+                    None => 1600,
+                };
+                let height = match render_cfg {
+                    Some(cfg) => opt_u32(cfg, "height", 1200)?,
+                    None => 1200,
+                };
+                let filename = match render_cfg.and_then(|r| opt_str(r, "output_filename")) {
+                    Some(raw) => {
+                        validate_safe_leaf_segment(raw, "render.output_filename")?.to_owned()
+                    }
+                    None => format!("{prefix}-render.png"),
+                };
+                let options = RenderBoardOptions {
+                    width,
+                    height,
+                    side,
+                    quality,
+                    background: "default".to_owned(),
+                    perspective: true,
+                    floor: false,
+                    zoom: None,
+                    rotate: None,
+                };
+                options
+                    .validate()
+                    .map_err(|err| ToolDomainError::new("INVALID_ARGS", err.to_string()))?;
+                validated_render = Some(ValidatedRenderRequest { filename, options });
+            }
+            "pcbway_cam" => {
+                let bom_rows: Vec<BomRow> =
+                    parse_opt_typed(args, "bom_rows")?.ok_or_else(|| {
+                        ToolDomainError::new(
+                            "INVALID_INPUT",
+                            "ecad_export format 'pcbway_cam' requires 'bom_rows'",
+                        )
+                    })?;
+                let fab_notes: FabNotesSpec =
+                    parse_opt_typed(args, "fab_notes")?.ok_or_else(|| {
+                        ToolDomainError::new(
+                            "INVALID_INPUT",
+                            "ecad_export format 'pcbway_cam' requires 'fab_notes'",
+                        )
+                    })?;
+                validated_cam = Some(ValidatedCamRequest {
+                    bom_rows,
+                    fab_notes,
+                });
+            }
+            other => {
+                return Err(ToolDomainError::new(
+                    "INVALID_ARGS",
+                    format!("unsupported export format '{other}'"),
+                ));
+            }
+        }
+    }
 
     let runner = KicadRunner::discover(KicadRunnerConfig::for_workspace(&config.workspace_root))
         .map_err(|err| ToolDomainError::new("KICAD_UNAVAILABLE", err.to_string()))?;
@@ -708,10 +937,7 @@ fn handle_ecad_export(args: &Value, config: &ServerConfig) -> Result<Value, Tool
         .map_err(|err| ToolDomainError::new("KICAD_REFILL_ERROR", err.to_string()))?;
 
     let mut exported = Map::new();
-    for fmt_val in formats {
-        let Some(fmt) = fmt_val.as_str() else {
-            continue;
-        };
+    for &fmt in &formats {
         match fmt {
             "gerbers" => {
                 let out = runner
@@ -779,100 +1005,31 @@ fn handle_ecad_export(args: &Value, config: &ServerConfig) -> Result<Value, Tool
                 exported.insert("ipcd356".to_owned(), json!(path.display().to_string()));
             }
             "render" => {
-                let render_cfg = args.get("render");
-                let side = match render_cfg.and_then(|r| opt_str(r, "side")).unwrap_or("top") {
-                    "bottom" => RenderSide::Bottom,
-                    "left" => RenderSide::Left,
-                    "right" => RenderSide::Right,
-                    "front" => RenderSide::Front,
-                    "back" => RenderSide::Back,
-                    _ => RenderSide::Top,
-                };
-                let quality = match render_cfg
-                    .and_then(|r| opt_str(r, "quality"))
-                    .unwrap_or("basic")
-                {
-                    "high" => RenderQuality::High,
-                    _ => RenderQuality::Basic,
-                };
-                let width = render_cfg
-                    .and_then(|r| r.get("width"))
-                    .and_then(Value::as_u64)
-                    .and_then(|v| u32::try_from(v).ok())
-                    .unwrap_or(1600);
-                let height = render_cfg
-                    .and_then(|r| r.get("height"))
-                    .and_then(Value::as_u64)
-                    .and_then(|v| u32::try_from(v).ok())
-                    .unwrap_or(1200);
-                let filename = render_cfg
-                    .and_then(|r| opt_str(r, "output_filename"))
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| format!("{prefix}-render.png"));
-                let opts = RenderBoardOptions {
-                    width,
-                    height,
-                    side,
-                    quality,
-                    background: "default".to_owned(),
-                    perspective: true,
-                    floor: false,
-                    zoom: None,
-                    rotate: None,
-                };
-                let path = runner
-                    .render_board(&refilled, &output_dir.join(filename), &opts)
-                    .map_err(|err| ToolDomainError::new("KICAD_EXPORT_ERROR", err.to_string()))?;
-                exported.insert("render".to_owned(), json!(path.display().to_string()));
+                if let Some(ref req) = validated_render {
+                    let path = runner
+                        .render_board(&refilled, &output_dir.join(&req.filename), &req.options)
+                        .map_err(|err| {
+                            ToolDomainError::new("KICAD_EXPORT_ERROR", err.to_string())
+                        })?;
+                    exported.insert("render".to_owned(), json!(path.display().to_string()));
+                }
             }
             "pcbway_cam" => {
-                let bom_rows: Vec<BomRow> = args
-                    .get("bom_rows")
-                    .ok_or_else(|| {
-                        ToolDomainError::new(
-                            "INVALID_INPUT",
-                            "ecad_export format 'pcbway_cam' requires 'bom_rows'",
-                        )
-                    })
-                    .and_then(|val| {
-                        serde_json::from_value(val.clone()).map_err(|err| {
-                            ToolDomainError::new("INVALID_ARGS", format!("invalid bom_rows: {err}"))
-                        })
-                    })?;
-                let fab_notes: FabNotesSpec = args
-                    .get("fab_notes")
-                    .ok_or_else(|| {
-                        ToolDomainError::new(
-                            "INVALID_INPUT",
-                            "ecad_export format 'pcbway_cam' requires 'fab_notes'",
-                        )
-                    })
-                    .and_then(|val| {
-                        serde_json::from_value(val.clone()).map_err(|err| {
-                            ToolDomainError::new(
-                                "INVALID_ARGS",
-                                format!("invalid fab_notes: {err}"),
-                            )
-                        })
-                    })?;
-                let cam_req = PcbWayCamRequest {
-                    prefix: prefix.to_owned(),
-                    output_dir: output_dir.clone(),
-                    fab_notes,
-                    bom_rows,
-                    sch_path: sch_path.clone(),
-                };
-                let out = runner
-                    .export_pcbway_cam(&refilled, &cam_req)
-                    .map_err(|err| ToolDomainError::new("KICAD_CAM_ERROR", err.to_string()))?;
-                exported.insert("pcbway_cam".to_owned(), to_json_value(&out, "pcbway_cam")?);
+                if let Some(ref cam) = validated_cam {
+                    let cam_req = PcbWayCamRequest {
+                        prefix: prefix.to_owned(),
+                        output_dir: output_dir.clone(),
+                        fab_notes: cam.fab_notes.clone(),
+                        bom_rows: cam.bom_rows.clone(),
+                        sch_path: sch_path.clone(),
+                    };
+                    let out = runner
+                        .export_pcbway_cam(&refilled, &cam_req)
+                        .map_err(|err| ToolDomainError::new("KICAD_CAM_ERROR", err.to_string()))?;
+                    exported.insert("pcbway_cam".to_owned(), to_json_value(&out, "pcbway_cam")?);
+                }
             }
-            other => {
-                return Err(ToolDomainError::new(
-                    "INVALID_ARGS",
-                    format!("unsupported export format '{other}'"),
-                ));
-            }
+            _ => {}
         }
     }
 
@@ -934,29 +1091,16 @@ fn handle_mcad_build(args: &Value, config: &ServerConfig) -> Result<Value, ToolD
 
 /// Tool 8: `mcad_inspect` — invokes `inspect_step` and/or pairwise `check_brep_clash`.
 fn handle_mcad_inspect(args: &Value, config: &ServerConfig) -> Result<Value, ToolDomainError> {
-    let step_path = match opt_str(args, "step_path") {
-        Some(raw) => Some(resolve_clean_path(
-            raw,
+    let step_path = opt_clean_path(args, "step_path", &config.workspace_root, "step_path")?;
+    let clash_paths = if args.get("clash_step_paths").is_some() {
+        Some(resolve_path_array(
+            args,
+            "clash_step_paths",
             &config.workspace_root,
-            "step_path",
-        )?),
-        None => None,
-    };
-    let clash_paths = match args.get("clash_step_paths").and_then(Value::as_array) {
-        Some(arr) => {
-            let mut paths = Vec::with_capacity(arr.len());
-            for (idx, item) in arr.iter().enumerate() {
-                if let Some(raw) = item.as_str() {
-                    paths.push(resolve_clean_path(
-                        raw,
-                        &config.workspace_root,
-                        &format!("clash_step_paths[{idx}]"),
-                    )?);
-                }
-            }
-            Some(paths)
-        }
-        None => None,
+            "clash_step_paths",
+        )?)
+    } else {
+        None
     };
 
     if step_path.is_none() && clash_paths.is_none() {
@@ -997,7 +1141,8 @@ fn handle_mcad_inspect(args: &Value, config: &ServerConfig) -> Result<Value, Too
     }))
 }
 
-/// Parses and workspace-resolves `CadInputSpec` entries from a tool argument object.
+/// Parses and workspace-resolves `CadInputSpec` entries while unconditionally stripping
+/// `step_converter_cmd` so callers can never inject arbitrary subprocess commands (`ADR-0015`).
 fn parse_cad_inputs(
     args: &Value,
     field: &str,
@@ -1009,9 +1154,9 @@ fn parse_cad_inputs(
     let mut inputs: Vec<CadInputSpec> = serde_json::from_value(raw.clone())
         .map_err(|err| ToolDomainError::new("INVALID_ARGS", format!("invalid {field}: {err}")))?;
     for (idx, input) in inputs.iter_mut().enumerate() {
-        let raw_path = input.path.to_string_lossy().into_owned();
         input.path =
-            resolve_clean_path(&raw_path, workspace_root, &format!("{field}[{idx}].path"))?;
+            resolve_path_buf(&input.path, workspace_root, &format!("{field}[{idx}].path"))?;
+        input.step_converter_cmd = None;
     }
     Ok(inputs)
 }
@@ -1075,9 +1220,8 @@ fn handle_blender_render(args: &Value, config: &ServerConfig) -> Result<Value, T
     let inputs = parse_cad_inputs(args, "inputs", &config.workspace_root)?;
     let mut renders: Vec<RenderSpec> = parse_opt_typed(args, "renders")?.unwrap_or_default();
     for (idx, render) in renders.iter_mut().enumerate() {
-        let raw_path = render.output_path.to_string_lossy().into_owned();
-        render.output_path = resolve_clean_path(
-            &raw_path,
+        render.output_path = resolve_path_buf(
+            &render.output_path,
             &config.workspace_root,
             &format!("renders[{idx}].output_path"),
         )?;
@@ -1085,13 +1229,14 @@ fn handle_blender_render(args: &Value, config: &ServerConfig) -> Result<Value, T
 
     let mut glb_export: Option<GlbExportSpec> = parse_opt_typed(args, "glb_export")?;
     if let Some(ref mut glb) = glb_export {
-        let raw_out = glb.output_path.to_string_lossy().into_owned();
-        glb.output_path =
-            resolve_clean_path(&raw_out, &config.workspace_root, "glb_export.output_path")?;
+        glb.output_path = resolve_path_buf(
+            &glb.output_path,
+            &config.workspace_root,
+            "glb_export.output_path",
+        )?;
         if let Some(ref manifest) = glb.manifest_path {
-            let raw_manifest = manifest.to_string_lossy().into_owned();
-            glb.manifest_path = Some(resolve_clean_path(
-                &raw_manifest,
+            glb.manifest_path = Some(resolve_path_buf(
+                manifest,
                 &config.workspace_root,
                 "glb_export.manifest_path",
             )?);
@@ -1101,9 +1246,8 @@ fn handle_blender_render(args: &Value, config: &ServerConfig) -> Result<Value, T
     let mut stl_exports: Vec<StlExportSpec> =
         parse_opt_typed(args, "stl_exports")?.unwrap_or_default();
     for (idx, stl) in stl_exports.iter_mut().enumerate() {
-        let raw_path = stl.output_path.to_string_lossy().into_owned();
-        stl.output_path = resolve_clean_path(
-            &raw_path,
+        stl.output_path = resolve_path_buf(
+            &stl.output_path,
             &config.workspace_root,
             &format!("stl_exports[{idx}].output_path"),
         )?;
@@ -1153,11 +1297,12 @@ fn parse_release_mode(args: &Value) -> Result<ReleaseMode, ToolDomainError> {
     }
 }
 
-/// Tool 11: `fab_pack_pcbway` — orchestrates ECAD pre-flight, KiCad CAM, MCAD build/copy, and
-/// `owo_fab_pack::package_pcbway_release`.
+/// Tool 11: `fab_pack_pcbway` — pre-validates scope/MCAD/ECAD inputs before refilling zones and
+/// calling `owo_fab_pack::package_pcbway_release`.
 fn handle_fab_pack_pcbway(args: &Value, config: &ServerConfig) -> Result<Value, ToolDomainError> {
-    let target_name = req_str(args, "target_name")?.to_owned();
-    let revision = req_str(args, "revision")?.to_owned();
+    let target_name =
+        validate_safe_leaf_segment(req_str(args, "target_name")?, "target_name")?.to_owned();
+    let revision = validate_safe_leaf_segment(req_str(args, "revision")?, "revision")?.to_owned();
     let output_dir = resolve_clean_path(
         req_str(args, "output_dir")?,
         &config.workspace_root,
@@ -1175,119 +1320,22 @@ fn handle_fab_pack_pcbway(args: &Value, config: &ServerConfig) -> Result<Value, 
         }
     };
     let release_mode = parse_release_mode(args)?;
-    let gates_path = match opt_str(args, "gates_path") {
-        Some(raw) => Some(resolve_clean_path(
-            raw,
-            &config.workspace_root,
-            "gates_path",
-        )?),
-        None => None,
-    };
+    let gates_path = opt_clean_path(args, "gates_path", &config.workspace_root, "gates_path")?;
 
-    let pcb = if let Some(pcb_val) = args.get("pcb") {
-        let prefix = req_str(pcb_val, "prefix")?.to_owned();
-        let pcb_path = resolve_clean_path(
-            req_str(pcb_val, "pcb_path")?,
-            &config.workspace_root,
-            "pcb.pcb_path",
-        )?;
-        let sch_path = match opt_str(pcb_val, "sch_path") {
-            Some(raw) => Some(resolve_clean_path(
-                raw,
-                &config.workspace_root,
-                "pcb.sch_path",
-            )?),
-            None => None,
-        };
-        let conn_path = resolve_clean_path(
-            req_str(pcb_val, "connectivity_tests_path")?,
-            &config.workspace_root,
-            "pcb.connectivity_tests_path",
-        )?;
-        let bom_rows: Vec<BomRow> = parse_opt_typed(pcb_val, "bom_rows")?
-            .ok_or_else(|| ToolDomainError::new("INVALID_ARGS", "missing pcb.bom_rows"))?;
-        let fab_notes = if let Some(custom) = parse_opt_typed::<FabNotesSpec>(pcb_val, "fab_notes")?
-        {
-            custom
-        } else {
-            match opt_str(pcb_val, "board_preset").unwrap_or("terminal_v3") {
-                "pad_v1" => FabNotesSpec::owo_pad_v1(&revision),
-                _ => FabNotesSpec::owo_terminal_v3(&revision),
-            }
-        };
-
-        let suite_toml = read_bounded_utf8_file(&conn_path, "pcb.connectivity_tests_path")?;
-        let suite = parse_connectivity_suite(&suite_toml)
-            .map_err(|err| ToolDomainError::new("CONNECTIVITY_PARSE_ERROR", err.to_string()))?;
-
-        let primary_sch = sch_path.as_deref().ok_or_else(|| {
-            ToolDomainError::new(
-                "INVALID_INPUT",
-                "fab_pack_pcbway pcb packaging requires 'pcb.sch_path' for ERC, connectivity, and 7-Rule lint",
-            )
-        })?;
-        let sch_text = read_bounded_utf8_file(primary_sch, "pcb.sch_path")?;
-        let pcb_text = read_bounded_utf8_file(&pcb_path, "pcb.pcb_path")?;
-        let design = DesignIr::from_kicad_files(&sch_text, &pcb_text)
-            .map_err(|err| ToolDomainError::new("ECAD_IR_ERROR", err.to_string()))?;
-        let netlist = design
-            .to_netlist_snapshot()
-            .map_err(|err| ToolDomainError::new("ECAD_NETLIST_ERROR", err.to_string()))?;
-        let connectivity =
-            evaluate_connectivity_with_base_dir(&suite, &netlist, Some(&config.workspace_root))
-                .map_err(|err| ToolDomainError::new("CONNECTIVITY_EVAL_ERROR", err.to_string()))?;
-        let lint = lint_design(&design, &LintConfig::owo_defaults());
-
-        let runner =
-            KicadRunner::discover(KicadRunnerConfig::for_workspace(&config.workspace_root))
-                .map_err(|err| ToolDomainError::new("KICAD_UNAVAILABLE", err.to_string()))?;
-        let erc = runner
-            .run_sch_erc(primary_sch)
-            .map_err(|err| ToolDomainError::new("KICAD_ERC_ERROR", err.to_string()))?;
-        let refilled_board = runner
-            .refill_board_for_export(&pcb_path)
-            .map_err(|err| ToolDomainError::new("KICAD_DRC_ERROR", err.to_string()))?;
-        let drc = refilled_board.drc_report().clone();
-
-        Some(PcbPackInput {
-            prefix,
-            fab_notes,
-            bom_rows,
-            preflight: EcadPreflightReports {
-                connectivity,
-                erc,
-                drc,
-                lint,
-            },
-            cam_source: PcbCamSource::ExportViaKicad {
-                runner,
-                refilled_board,
-                sch_path,
-            },
-        })
-    } else {
-        None
-    };
-
+    // Validate MCAD inputs BEFORE running `refill_board_for_export` so bad MCAD args never mutate `pcb_path`.
     let mcad = if let Some(mcad_val) = args.get("mcad") {
-        if let Some(prebuilt_raw) = opt_str(mcad_val, "prebuilt_mcad_dir") {
-            let mcad_pcbway_dir = resolve_clean_path(
-                prebuilt_raw,
+        if let Some(mcad_pcbway_dir) = opt_clean_path(
+            mcad_val,
+            "prebuilt_mcad_dir",
+            &config.workspace_root,
+            "mcad.prebuilt_mcad_dir",
+        )? {
+            let mjf_mesh_paths = resolve_path_array(
+                mcad_val,
+                "mjf_mesh_paths",
                 &config.workspace_root,
-                "mcad.prebuilt_mcad_dir",
+                "mcad.mjf_mesh_paths",
             )?;
-            let mut mjf_mesh_paths = Vec::new();
-            if let Some(arr) = mcad_val.get("mjf_mesh_paths").and_then(Value::as_array) {
-                for (idx, item) in arr.iter().enumerate() {
-                    if let Some(raw) = item.as_str() {
-                        mjf_mesh_paths.push(resolve_clean_path(
-                            raw,
-                            &config.workspace_root,
-                            &format!("mcad.mjf_mesh_paths[{idx}]"),
-                        )?);
-                    }
-                }
-            }
             Some(McadPackSource::PreBuiltDir {
                 mcad_pcbway_dir,
                 mjf_mesh_paths,
@@ -1309,6 +1357,89 @@ fn handle_fab_pack_pcbway(args: &Value, config: &ServerConfig) -> Result<Value, 
                 "fab_pack_pcbway.mcad requires either 'target' or 'prebuilt_mcad_dir'",
             ));
         }
+    } else {
+        None
+    };
+
+    if matches!(scope, PcbWayScope::Full | PcbWayScope::MjfOnly) && mcad.is_none() {
+        return Err(ToolDomainError::new(
+            "INVALID_INPUT",
+            "fab_pack_pcbway requires 'mcad' for 'full' or 'mjf_only' scope",
+        ));
+    }
+
+    let pcb = if let Some(pcb_val) = args.get("pcb") {
+        let prefix =
+            validate_safe_leaf_segment(req_str(pcb_val, "prefix")?, "pcb.prefix")?.to_owned();
+        let pcb_path = resolve_clean_path(
+            req_str(pcb_val, "pcb_path")?,
+            &config.workspace_root,
+            "pcb.pcb_path",
+        )?;
+        let sch_path = resolve_clean_path(
+            req_str(pcb_val, "sch_path")?,
+            &config.workspace_root,
+            "pcb.sch_path",
+        )?;
+        let conn_path = resolve_clean_path(
+            req_str(pcb_val, "connectivity_tests_path")?,
+            &config.workspace_root,
+            "pcb.connectivity_tests_path",
+        )?;
+        let bom_rows: Vec<BomRow> = parse_opt_typed(pcb_val, "bom_rows")?
+            .ok_or_else(|| ToolDomainError::new("INVALID_ARGS", "missing pcb.bom_rows"))?;
+        let fab_notes = if let Some(custom) = parse_opt_typed::<FabNotesSpec>(pcb_val, "fab_notes")?
+        {
+            custom
+        } else {
+            match opt_str(pcb_val, "board_preset").unwrap_or("terminal_v3") {
+                "pad_v1" => FabNotesSpec::owo_pad_v1(&revision),
+                _ => FabNotesSpec::owo_terminal_v3(&revision),
+            }
+        };
+
+        let suite_toml = read_bounded_utf8_file(&conn_path, "pcb.connectivity_tests_path")?;
+        let suite = parse_connectivity_suite(&suite_toml)
+            .map_err(|err| ToolDomainError::new("CONNECTIVITY_PARSE_ERROR", err.to_string()))?;
+        let sch_text = read_bounded_utf8_file(&sch_path, "pcb.sch_path")?;
+        let pcb_text = read_bounded_utf8_file(&pcb_path, "pcb.pcb_path")?;
+        let design = DesignIr::from_kicad_files(&sch_text, &pcb_text)
+            .map_err(|err| ToolDomainError::new("ECAD_IR_ERROR", err.to_string()))?;
+        let netlist = design
+            .to_netlist_snapshot()
+            .map_err(|err| ToolDomainError::new("ECAD_NETLIST_ERROR", err.to_string()))?;
+        let connectivity =
+            evaluate_connectivity_with_base_dir(&suite, &netlist, Some(&config.workspace_root))
+                .map_err(|err| ToolDomainError::new("CONNECTIVITY_EVAL_ERROR", err.to_string()))?;
+        let lint = lint_design(&design, &LintConfig::owo_defaults());
+
+        let runner =
+            KicadRunner::discover(KicadRunnerConfig::for_workspace(&config.workspace_root))
+                .map_err(|err| ToolDomainError::new("KICAD_UNAVAILABLE", err.to_string()))?;
+        let erc = runner
+            .run_sch_erc(&sch_path)
+            .map_err(|err| ToolDomainError::new("KICAD_ERC_ERROR", err.to_string()))?;
+        let refilled_board = runner
+            .refill_board_for_export(&pcb_path)
+            .map_err(|err| ToolDomainError::new("KICAD_DRC_ERROR", err.to_string()))?;
+        let drc = refilled_board.drc_report().clone();
+
+        Some(PcbPackInput {
+            prefix,
+            fab_notes,
+            bom_rows,
+            preflight: EcadPreflightReports {
+                connectivity,
+                erc,
+                drc,
+                lint,
+            },
+            cam_source: PcbCamSource::ExportViaKicad {
+                runner,
+                refilled_board,
+                sch_path: Some(sch_path),
+            },
+        })
     } else {
         None
     };
@@ -1336,22 +1467,16 @@ fn handle_fab_pack_pcbway(args: &Value, config: &ServerConfig) -> Result<Value, 
 /// Tool 12: `fab_pack_bambu` — executes Blender printability gate, Bambu `.3mf` plate builder,
 /// optional BambuStudio slicing, and SHA-256 manifest emission via `owo_fab_pack::package_bambu_bundle`.
 fn handle_fab_pack_bambu(args: &Value, config: &ServerConfig) -> Result<Value, ToolDomainError> {
-    let target_name = req_str(args, "target_name")?.to_owned();
-    let revision = req_str(args, "revision")?.to_owned();
+    let target_name =
+        validate_safe_leaf_segment(req_str(args, "target_name")?, "target_name")?.to_owned();
+    let revision = validate_safe_leaf_segment(req_str(args, "revision")?, "revision")?.to_owned();
     let output_dir = resolve_clean_path(
         req_str(args, "output_dir")?,
         &config.workspace_root,
         "output_dir",
     )?;
     let release_mode = parse_release_mode(args)?;
-    let gates_path = match opt_str(args, "gates_path") {
-        Some(raw) => Some(resolve_clean_path(
-            raw,
-            &config.workspace_root,
-            "gates_path",
-        )?),
-        None => None,
-    };
+    let gates_path = opt_clean_path(args, "gates_path", &config.workspace_root, "gates_path")?;
 
     let preset = match opt_str(args, "preset") {
         Some("gate1_coupon_plate") => Some(BambuPlatePreset::Gate1CouponPlate),

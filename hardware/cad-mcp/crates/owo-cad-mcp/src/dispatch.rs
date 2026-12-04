@@ -1,24 +1,21 @@
 //! Single shared tool dispatch path used by both MCP `tools/call` and CLI `doctor`/`call` (`RULE-027`).
 
-use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
 
 use crate::ServerConfig;
 use crate::schema::{find_tool_definition, validate_against_schema};
 
 /// Stable error code returned when a write operation is attempted under `--read-only`.
-pub const ERROR_CODE_READ_ONLY_MODE: &str = "READ_ONLY_MODE";
+pub(crate) const ERROR_CODE_READ_ONLY_MODE: &str = "READ_ONLY_MODE";
 
 /// Domain error returned by policy checks or backend execution.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ToolDomainError {
     /// Stable uppercase machine-readable error code (e.g., `"READ_ONLY_MODE"`).
     pub error_code: String,
     /// Plain-English explanation of the failure.
     pub message: String,
-    /// Optional structured diagnostic details.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub details: Option<Value>,
 }
 
 impl ToolDomainError {
@@ -27,15 +24,17 @@ impl ToolDomainError {
         Self {
             error_code: error_code.into(),
             message: message.into(),
-            details: None,
         }
     }
 
-    /// Attaches structured diagnostic JSON metadata to this domain error.
-    #[must_use]
-    pub fn with_details(mut self, details: Value) -> Self {
-        self.details = Some(details);
-        self
+    /// Constructs the canonical `--read-only` write-blocking domain error for `tool_name`.
+    pub(crate) fn read_only_blocked(tool_name: &str) -> Self {
+        Self::new(
+            ERROR_CODE_READ_ONLY_MODE,
+            format!(
+                "tool '{tool_name}' requires write access and is blocked while running in --read-only mode"
+            ),
+        )
     }
 }
 
@@ -61,45 +60,6 @@ pub enum DispatchOutcome {
     InvalidParams(String),
 }
 
-impl DispatchOutcome {
-    /// Formats a [`DispatchOutcome::Success`] or [`DispatchOutcome::DomainError`] as an MCP `CallToolResult`.
-    #[must_use]
-    pub fn to_mcp_call_result(&self) -> Option<Value> {
-        match self {
-            Self::Success(payload) => {
-                let text = serde_json::to_string(payload).unwrap_or_else(|_| "{}".to_owned());
-                Some(json!({
-                    "isError": false,
-                    "content": [
-                        {
-                            "type": "text",
-                            "text": text
-                        }
-                    ]
-                }))
-            }
-            Self::DomainError(err) => {
-                let text = serde_json::to_string(err).unwrap_or_else(|_| {
-                    format!(
-                        "{{\"error_code\":\"{}\",\"message\":\"{}\"}}",
-                        err.error_code, err.message
-                    )
-                });
-                Some(json!({
-                    "isError": true,
-                    "content": [
-                        {
-                            "type": "text",
-                            "text": text
-                        }
-                    ]
-                }))
-            }
-            Self::InvalidParams(_) => None,
-        }
-    }
-}
-
 /// Executes tool lookup, `--read-only` policy enforcement, recursive JSON Schema validation,
 /// and backend invocation through one shared code path (`RULE-027`).
 pub fn dispatch_tool_call<B: CadToolBackend>(
@@ -120,12 +80,7 @@ pub fn dispatch_tool_call<B: CadToolBackend>(
 
     // Enforce `--read-only` before full required-field validation so write-blocked callers always receive `READ_ONLY_MODE`.
     if config.read_only && definition.requires_write(arguments) {
-        return DispatchOutcome::DomainError(ToolDomainError::new(
-            ERROR_CODE_READ_ONLY_MODE,
-            format!(
-                "tool '{tool_name}' requires write access and is blocked while running in --read-only mode"
-            ),
-        ));
+        return DispatchOutcome::DomainError(ToolDomainError::read_only_blocked(tool_name));
     }
 
     if let Err(schema_err) = validate_against_schema(arguments, &definition.input_schema) {

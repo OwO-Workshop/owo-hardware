@@ -1,11 +1,14 @@
 //! Single-source-of-truth 12-tool MCP schema registry and recursive `additionalProperties: false` validator.
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
+
+/// Maximum 32-bit unsigned integer bound advertised for pixel/sample schema fields.
+const U32_MAX_JSON: u64 = u32::MAX as u64;
 
 /// Mutability policy enforced by `--read-only` across both MCP `tools/call` and CLI `call`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ToolAccessMode {
+pub(crate) enum ToolAccessMode {
     /// Pure read-only inspection or verification tool; always allowed in `--read-only`.
     ReadOnly,
     /// Writes files or mutates workspace artifacts; always blocked in `--read-only`.
@@ -15,9 +18,9 @@ pub enum ToolAccessMode {
 }
 
 /// MCP tool behavior hints serialized under `annotations` (`openWorldHint` is strictly `false`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ToolAnnotations {
+pub(crate) struct ToolAnnotations {
     /// Indicates whether the tool only reads workspace state.
     pub read_only_hint: bool,
     /// Indicates whether the tool may overwrite existing outputs.
@@ -28,17 +31,53 @@ pub struct ToolAnnotations {
     pub open_world_hint: bool,
 }
 
+impl ToolAnnotations {
+    /// Standard annotations for strictly read-only local offline tools.
+    const READ_ONLY: Self = Self {
+        read_only_hint: true,
+        destructive_hint: false,
+        idempotent_hint: true,
+        open_world_hint: false,
+    };
+
+    /// Standard annotations for local offline write tools.
+    const WRITE: Self = Self {
+        read_only_hint: false,
+        destructive_hint: true,
+        idempotent_hint: true,
+        open_world_hint: false,
+    };
+
+    /// Derives accurate MCP annotations from `access_mode` and whether `--read-only` is active.
+    const fn for_mode(access_mode: ToolAccessMode, read_only: bool) -> Self {
+        match access_mode {
+            ToolAccessMode::ReadOnly => Self::READ_ONLY,
+            ToolAccessMode::Write => Self::WRITE,
+            ToolAccessMode::ConditionalDrcSaveBoard => {
+                if read_only {
+                    Self::READ_ONLY
+                } else {
+                    Self {
+                        read_only_hint: false,
+                        destructive_hint: true,
+                        idempotent_hint: true,
+                        open_world_hint: false,
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Registered tool definition shared by MCP `tools/list`, CLI `tools`, and dispatch validation.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ToolDefinition {
+pub(crate) struct ToolDefinition {
     /// Locked snake_case MCP tool name.
     pub name: &'static str,
     /// Concise plain-English tool summary.
     pub description: &'static str,
     /// Access policy governing `--read-only` mode.
     pub access_mode: ToolAccessMode,
-    /// MCP tool behavior hints with `openWorldHint: false`.
-    pub annotations: ToolAnnotations,
     /// Recursive JSON Schema validating `arguments` with `additionalProperties: false`.
     pub input_schema: Value,
 }
@@ -69,14 +108,14 @@ impl ToolDefinition {
         }
     }
 
-    /// Serializes this tool definition into the MCP `tools/list` wire shape.
+    /// Serializes this tool definition into the MCP `tools/list` wire shape for the active mode.
     #[must_use]
-    pub fn to_mcp_json(&self) -> Value {
+    pub fn to_mcp_json(&self, read_only: bool) -> Value {
         json!({
             "name": self.name,
             "description": self.description,
             "inputSchema": self.input_schema,
-            "annotations": self.annotations,
+            "annotations": ToolAnnotations::for_mode(self.access_mode, read_only),
         })
     }
 }
@@ -91,7 +130,8 @@ fn vec3_schema() -> Value {
     })
 }
 
-/// Shared strict JSON Schema for `owo_blender_bridge::CadInputSpec`.
+/// Shared strict JSON Schema for `owo_blender_bridge::CadInputSpec` (intentionally omits
+/// `step_converter_cmd` so callers cannot inject arbitrary subprocess commands under `--read-only`).
 fn cad_input_spec_schema() -> Value {
     json!({
         "type": "object",
@@ -104,11 +144,6 @@ fn cad_input_spec_schema() -> Value {
             "rotation_deg": vec3_schema(),
             "forward_axis": { "type": "string", "minLength": 1 },
             "up_axis": { "type": "string", "minLength": 1 },
-            "step_converter_cmd": {
-                "type": "array",
-                "items": { "type": "string", "minLength": 1 },
-                "minItems": 1
-            },
             "preserve_materials": { "type": "boolean" },
             "fallback_color_rgb": vec3_schema()
         },
@@ -207,9 +242,9 @@ fn render_spec_schema() -> Value {
             "camera_location_mm": vec3_schema(),
             "camera_target_mm": vec3_schema(),
             "lens_mm": { "type": "number" },
-            "width": { "type": "integer", "minimum": 1 },
-            "height": { "type": "integer", "minimum": 1 },
-            "samples": { "type": "integer", "minimum": 1 },
+            "width": { "type": "integer", "minimum": 1, "maximum": U32_MAX_JSON },
+            "height": { "type": "integer", "minimum": 1, "maximum": U32_MAX_JSON },
+            "samples": { "type": "integer", "minimum": 1, "maximum": U32_MAX_JSON },
             "engine": { "type": "string", "enum": ["CYCLES", "BLENDER_EEVEE"] },
             "use_denoising": { "type": "boolean" },
             "exposure": { "type": "number" }
@@ -321,18 +356,12 @@ fn fab_notes_schema() -> Value {
 
 /// Returns the complete ordered 12-tool registry for `owo-cad-mcp`.
 #[must_use]
-pub fn all_tool_definitions() -> Vec<ToolDefinition> {
+pub(crate) fn all_tool_definitions() -> Vec<ToolDefinition> {
     vec![
         ToolDefinition {
             name: "cad_status",
             description: "Probe local offline CAD/ECAD/MCAD/Blender/Bambu toolchain health, staging root, and declarative release gates.",
             access_mode: ToolAccessMode::ReadOnly,
-            annotations: ToolAnnotations {
-                read_only_hint: true,
-                destructive_hint: false,
-                idempotent_hint: true,
-                open_world_hint: false,
-            },
             input_schema: json!({
                 "type": "object",
                 "properties": {},
@@ -343,12 +372,6 @@ pub fn all_tool_definitions() -> Vec<ToolDefinition> {
             name: "ecad_inspect",
             description: "Parse KiCad 10 schematics and/or PCBs via owo-cad-core and optionally run the OwO 7-Rule schematic and PCB linter.",
             access_mode: ToolAccessMode::ReadOnly,
-            annotations: ToolAnnotations {
-                read_only_hint: true,
-                destructive_hint: false,
-                idempotent_hint: true,
-                open_world_hint: false,
-            },
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -368,12 +391,6 @@ pub fn all_tool_definitions() -> Vec<ToolDefinition> {
             name: "ecad_test_connections",
             description: "Evaluate declarative connectivity-tests.toml invariants via owo-cad-core and optionally run headless kicad-cli sch erc.",
             access_mode: ToolAccessMode::ReadOnly,
-            annotations: ToolAnnotations {
-                read_only_hint: true,
-                destructive_hint: false,
-                idempotent_hint: true,
-                open_world_hint: false,
-            },
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -396,12 +413,6 @@ pub fn all_tool_definitions() -> Vec<ToolDefinition> {
             name: "ecad_route",
             description: "Run pure-Rust 3-stage octilinear PCB routing via owo-route and atomically emit layout.lock.json and KiCad 10 project files.",
             access_mode: ToolAccessMode::Write,
-            annotations: ToolAnnotations {
-                read_only_hint: false,
-                destructive_hint: true,
-                idempotent_hint: true,
-                open_world_hint: false,
-            },
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -417,12 +428,6 @@ pub fn all_tool_definitions() -> Vec<ToolDefinition> {
             name: "ecad_check_drc",
             description: "Run headless kicad-cli pcb drc (read-only on staged copy when save_board is false; refills and saves board when save_board is true) plus optional OwO 7-Rule lint.",
             access_mode: ToolAccessMode::ConditionalDrcSaveBoard,
-            annotations: ToolAnnotations {
-                read_only_hint: true,
-                destructive_hint: false,
-                idempotent_hint: true,
-                open_world_hint: false,
-            },
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -439,12 +444,6 @@ pub fn all_tool_definitions() -> Vec<ToolDefinition> {
             name: "ecad_export",
             description: "Refill zones and export deterministic KiCad 10 deliverables (gerbers, step, glb, pdfs, bom, pos, stats, ipcd356, render, pcbway_cam) via owo-kicad-compiler.",
             access_mode: ToolAccessMode::Write,
-            annotations: ToolAnnotations {
-                read_only_hint: false,
-                destructive_hint: true,
-                idempotent_hint: true,
-                open_world_hint: false,
-            },
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -476,8 +475,8 @@ pub fn all_tool_definitions() -> Vec<ToolDefinition> {
                         "properties": {
                             "side": { "type": "string", "enum": ["top", "bottom", "left", "right", "front", "back"] },
                             "quality": { "type": "string", "enum": ["basic", "high"] },
-                            "width": { "type": "integer", "minimum": 1 },
-                            "height": { "type": "integer", "minimum": 1 },
+                            "width": { "type": "integer", "minimum": 1, "maximum": U32_MAX_JSON },
+                            "height": { "type": "integer", "minimum": 1, "maximum": U32_MAX_JSON },
                             "output_filename": { "type": "string", "minLength": 1 }
                         },
                         "additionalProperties": false
@@ -496,12 +495,6 @@ pub fn all_tool_definitions() -> Vec<ToolDefinition> {
             name: "mcad_build",
             description: "Build OwO Terminal or OwO Pad parametric build123d STEP, STL, and 2D CNC PDF artifacts via owo-mcad-bridge.",
             access_mode: ToolAccessMode::Write,
-            annotations: ToolAnnotations {
-                read_only_hint: false,
-                destructive_hint: true,
-                idempotent_hint: true,
-                open_world_hint: false,
-            },
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -518,12 +511,6 @@ pub fn all_tool_definitions() -> Vec<ToolDefinition> {
             name: "mcad_inspect",
             description: "Inspect a STEP B-Rep solid and/or run pairwise OpenCASCADE B-Rep interference checks via owo-mcad-bridge.",
             access_mode: ToolAccessMode::ReadOnly,
-            annotations: ToolAnnotations {
-                read_only_hint: true,
-                destructive_hint: false,
-                idempotent_hint: true,
-                open_world_hint: false,
-            },
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -543,12 +530,6 @@ pub fn all_tool_definitions() -> Vec<ToolDefinition> {
             name: "blender_verify",
             description: "Run read-only headless Blender 5.2 LTS datum checks, BVH collision matrix, USB-C sweeps, and bmesh manifold/wall audits.",
             access_mode: ToolAccessMode::ReadOnly,
-            annotations: ToolAnnotations {
-                read_only_hint: true,
-                destructive_hint: false,
-                idempotent_hint: true,
-                open_world_hint: false,
-            },
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -577,12 +558,6 @@ pub fn all_tool_definitions() -> Vec<ToolDefinition> {
             name: "blender_render",
             description: "Run headless Blender 5.2 LTS macro QC PNG renders, OwO Studio GLB Digital Twin export, and mm-scaled STL handoffs.",
             access_mode: ToolAccessMode::Write,
-            annotations: ToolAnnotations {
-                read_only_hint: false,
-                destructive_hint: true,
-                idempotent_hint: true,
-                open_world_hint: false,
-            },
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -620,12 +595,6 @@ pub fn all_tool_definitions() -> Vec<ToolDefinition> {
             name: "fab_pack_pcbway",
             description: "Assemble, gate, sign (SHA-256 manifest), and validate a turnkey PCBWay 01-05 release bundle via owo-fab-pack.",
             access_mode: ToolAccessMode::Write,
-            annotations: ToolAnnotations {
-                read_only_hint: false,
-                destructive_hint: true,
-                idempotent_hint: true,
-                open_world_hint: false,
-            },
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -650,7 +619,13 @@ pub fn all_tool_definitions() -> Vec<ToolDefinition> {
                                 "minItems": 1
                             }
                         },
-                        "required": ["prefix", "pcb_path", "connectivity_tests_path", "bom_rows"],
+                        "required": [
+                            "prefix",
+                            "pcb_path",
+                            "sch_path",
+                            "connectivity_tests_path",
+                            "bom_rows"
+                        ],
                         "additionalProperties": false
                     },
                     "mcad": {
@@ -675,12 +650,6 @@ pub fn all_tool_definitions() -> Vec<ToolDefinition> {
             name: "fab_pack_bambu",
             description: "Gate with headless Blender mesh/BVH checks, build a Bambu Lab .3mf + .step plate, optionally slice, and emit a SHA-256 manifest via owo-fab-pack.",
             access_mode: ToolAccessMode::Write,
-            annotations: ToolAnnotations {
-                read_only_hint: false,
-                destructive_hint: true,
-                idempotent_hint: true,
-                open_world_hint: false,
-            },
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -715,7 +684,8 @@ pub fn all_tool_definitions() -> Vec<ToolDefinition> {
                     "max_overhang_area_mm2": { "type": "number", "minimum": 0.0 },
                     "overhang_angle_deg": { "type": "number", "minimum": 0.0 },
                     "require_watertight": { "type": "boolean" },
-                    "disable_slicer": { "type": "boolean" }
+                    "disable_slicer": { "type": "boolean" },
+                    "timeout_secs": { "type": "integer", "minimum": 1 }
                 },
                 "required": ["target_name", "revision", "output_dir", "blender_inputs"],
                 "additionalProperties": false
@@ -726,7 +696,7 @@ pub fn all_tool_definitions() -> Vec<ToolDefinition> {
 
 /// Looks up a registered tool by exact name from the single registry.
 #[must_use]
-pub fn find_tool_definition(name: &str) -> Option<ToolDefinition> {
+pub(crate) fn find_tool_definition(name: &str) -> Option<ToolDefinition> {
     all_tool_definitions()
         .into_iter()
         .find(|def| def.name == name)
@@ -738,7 +708,7 @@ pub fn tool_definitions_json(read_only: bool) -> Vec<Value> {
     all_tool_definitions()
         .into_iter()
         .filter(|def| def.is_active_in_mode(read_only))
-        .map(|def| def.to_mcp_json())
+        .map(|def| def.to_mcp_json(read_only))
         .collect()
 }
 
@@ -761,7 +731,7 @@ fn validate_at_path(value: &Value, schema: &Value, path: &str) -> Result<(), Str
     if let Some(enum_values) = schema_obj.get("enum").and_then(Value::as_array)
         && !enum_values.contains(value)
     {
-        return Err(format!("{path}: value {value} is not in allowed enum set"));
+        return Err(format!("{path}: value is not in allowed enum set"));
     }
 
     if let Some(s) = value.as_str()

@@ -3,7 +3,6 @@
 use std::io::{self, BufRead, Write};
 
 use serde_json::{Value, json};
-use thiserror::Error;
 
 use crate::dispatch::{CadToolBackend, DispatchOutcome, dispatch_tool_call};
 use crate::logger::{LogLevel, StructuredStderrLogger};
@@ -19,14 +18,6 @@ const JSONRPC_METHOD_NOT_FOUND: i64 = -32601;
 /// JSON-RPC 2.0 Invalid params error code.
 const JSONRPC_INVALID_PARAMS: i64 = -32602;
 
-/// Fatal I/O error surfaced by [`run_mcp_io`].
-#[derive(Debug, Error)]
-pub enum TransportError {
-    /// Underlying read or write error on stdin/stdout.
-    #[error("stdio transport I/O error: {0}")]
-    Io(#[from] io::Error),
-}
-
 /// Outcome of reading a single bounded newline-delimited frame from stdin.
 #[derive(Debug, PartialEq, Eq)]
 enum BoundedLine {
@@ -38,15 +29,18 @@ enum BoundedLine {
     Overflowed,
 }
 
-/// Reads one newline-delimited frame from `reader` without ever buffering more than `max_bytes`.
-/// When a line exceeds `max_bytes`, drains all remaining bytes up to and including the next `\n`
-/// (or EOF) so subsequent frames stay aligned.
+/// Reads one newline-delimited frame from `reader` without buffering more than `max_bytes`.
+/// Retries `EINTR` and drains overflowing lines through the next `\n` (or EOF) so subsequent frames stay aligned.
 fn read_bounded_line<R: BufRead>(reader: &mut R, max_bytes: usize) -> io::Result<BoundedLine> {
     let mut buf = Vec::new();
     let mut overflowed = false;
 
     loop {
-        let available = reader.fill_buf()?;
+        let available = match reader.fill_buf() {
+            Ok(slice) => slice,
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+            Err(err) => return Err(err),
+        };
         if available.is_empty() {
             if overflowed {
                 return Ok(BoundedLine::Overflowed);
@@ -55,12 +49,21 @@ fn read_bounded_line<R: BufRead>(reader: &mut R, max_bytes: usize) -> io::Result
                 return Ok(BoundedLine::Eof);
             }
             trim_trailing_cr(&mut buf);
+            if buf.len() > max_bytes {
+                return Ok(BoundedLine::Overflowed);
+            }
             return Ok(BoundedLine::Line(buf));
         }
 
         if let Some(nl_pos) = available.iter().position(|&b| b == b'\n') {
             if !overflowed {
-                let chunk = &available[..nl_pos];
+                // Exclude a trailing `\r` before the size check so an exact `max_bytes` CRLF frame never false-overflows.
+                let mut chunk = &available[..nl_pos];
+                if chunk.last() == Some(&b'\r') {
+                    chunk = &chunk[..chunk.len() - 1];
+                } else if chunk.is_empty() {
+                    trim_trailing_cr(&mut buf);
+                }
                 if buf.len().saturating_add(chunk.len()) > max_bytes {
                     overflowed = true;
                 } else {
@@ -71,13 +74,13 @@ fn read_bounded_line<R: BufRead>(reader: &mut R, max_bytes: usize) -> io::Result
             if overflowed {
                 return Ok(BoundedLine::Overflowed);
             }
-            trim_trailing_cr(&mut buf);
             return Ok(BoundedLine::Line(buf));
         }
 
         let len = available.len();
         if !overflowed {
-            if buf.len().saturating_add(len) > max_bytes {
+            // Allow 1 extra byte before `\n` only if the line might end with `\r\n`; finalized on `\n`/EOF.
+            if buf.len().saturating_add(len) > max_bytes.saturating_add(1) {
                 overflowed = true;
                 buf.clear();
             } else {
@@ -96,12 +99,11 @@ fn trim_trailing_cr(buf: &mut Vec<u8>) {
 }
 
 /// Writes one compact JSON-RPC 2.0 response line to `writer` and flushes immediately.
-fn write_json_line<W: Write>(writer: &mut W, payload: &Value) -> Result<(), TransportError> {
+fn write_json_line<W: Write>(writer: &mut W, payload: &Value) -> io::Result<()> {
     let encoded = serde_json::to_string(payload)
-        .map_err(|err| TransportError::Io(io::Error::new(io::ErrorKind::InvalidData, err)))?;
+        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
     writeln!(writer, "{encoded}")?;
-    writer.flush()?;
-    Ok(())
+    writer.flush()
 }
 
 /// Formats a JSON-RPC 2.0 error envelope.
@@ -137,7 +139,7 @@ pub fn run_mcp_io<R: BufRead, W: Write, E: Write, B: CadToolBackend>(
     err_writer: E,
     backend: &B,
     config: &ServerConfig,
-) -> Result<(), TransportError> {
+) -> io::Result<()> {
     let mut logger = StructuredStderrLogger::new(err_writer);
     logger.log(
         LogLevel::Info,
@@ -183,7 +185,7 @@ pub fn run_mcp_io<R: BufRead, W: Write, E: Write, B: CadToolBackend>(
     }
 }
 
-/// Processes a single raw JSON-RPC 2.0 frame, returning `None` for silent notifications.
+/// Processes a single raw JSON-RPC 2.0 frame, returning `None` strictly for valid silent notifications.
 fn handle_frame<E: Write, B: CadToolBackend>(
     raw_bytes: &[u8],
     backend: &B,
@@ -235,33 +237,23 @@ fn handle_frame<E: Write, B: CadToolBackend>(
         None => Value::Null,
     };
 
-    if let Some(version) = obj.get("jsonrpc")
-        && version.as_str() != Some("2.0")
-    {
-        return if has_id {
-            Some(jsonrpc_error(
-                request_id,
-                JSONRPC_INVALID_REQUEST,
-                "Invalid Request: jsonrpc must be \"2.0\"",
-            ))
-        } else {
-            None
-        };
+    if obj.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
+        return Some(jsonrpc_error(
+            request_id,
+            JSONRPC_INVALID_REQUEST,
+            "Invalid Request: jsonrpc must be \"2.0\"",
+        ));
     }
 
     let Some(method) = obj.get("method").and_then(Value::as_str) else {
-        return if has_id {
-            Some(jsonrpc_error(
-                request_id,
-                JSONRPC_INVALID_REQUEST,
-                "Invalid Request: missing string method",
-            ))
-        } else {
-            None
-        };
+        return Some(jsonrpc_error(
+            request_id,
+            JSONRPC_INVALID_REQUEST,
+            "Invalid Request: missing string method",
+        ));
     };
 
-    // Per JSON-RPC 2.0, notifications (messages omitting "id") must never emit stdout responses.
+    // Per JSON-RPC 2.0, valid notifications (omitting "id") must never emit stdout responses.
     if !has_id {
         logger.log(
             LogLevel::Info,
@@ -368,22 +360,39 @@ fn handle_tools_call<E: Write, B: CadToolBackend>(
             logger.log(
                 LogLevel::Warn,
                 "tool_call_invalid_params",
-                json!({ "tool": tool_name, "message": msg }),
+                json!({ "tool": tool_name }),
             );
             jsonrpc_error(request_id, JSONRPC_INVALID_PARAMS, msg)
         }
-        outcome => {
-            if let DispatchOutcome::DomainError(ref err) = outcome {
-                logger.log(
-                    LogLevel::Warn,
-                    "tool_call_domain_error",
-                    json!({ "tool": tool_name, "error_code": err.error_code }),
-                );
-            }
-            let result = outcome
-                .to_mcp_call_result()
-                .unwrap_or_else(|| json!({ "isError": true, "content": [] }));
-            jsonrpc_result(request_id, result)
+        DispatchOutcome::Success(payload) => {
+            let text = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_owned());
+            jsonrpc_result(
+                request_id,
+                json!({
+                    "isError": false,
+                    "content": [{ "type": "text", "text": text }]
+                }),
+            )
+        }
+        DispatchOutcome::DomainError(err) => {
+            logger.log(
+                LogLevel::Warn,
+                "tool_call_domain_error",
+                json!({ "tool": tool_name, "error_code": err.error_code }),
+            );
+            let text = serde_json::to_string(&err).unwrap_or_else(|_| {
+                format!(
+                    "{{\"error_code\":\"{}\",\"message\":\"{}\"}}",
+                    err.error_code, err.message
+                )
+            });
+            jsonrpc_result(
+                request_id,
+                json!({
+                    "isError": true,
+                    "content": [{ "type": "text", "text": text }]
+                }),
+            )
         }
     }
 }

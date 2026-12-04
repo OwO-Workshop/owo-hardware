@@ -185,6 +185,10 @@ extensions:
     enabled: true
 ```
 
+### Any Other Stdio MCP Client
+
+Point any MCP client at the local stdio binary `/path/to/owo-hardware/hardware/cad-mcp/target/aarch64-apple-darwin/release/owo-cad-mcp` with arguments `["--workspace", "/path/to/owo-hardware"]` (append `"--read-only"` for inspection-only sessions). No API keys, OAuth tokens, or outbound network access are needed.
+
 ## Coexistence: `owo-cad` vs `owo-terminal`
 
 Both MCP servers live in this repository with strictly non-overlapping names, keys, runtimes, and responsibilities (`ADR-0015`):

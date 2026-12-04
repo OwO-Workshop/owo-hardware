@@ -101,7 +101,6 @@ dependencies = [
  "owo-route",
  "serde",
  "serde_json",
- "thiserror",
  "toml",
 ]
 
