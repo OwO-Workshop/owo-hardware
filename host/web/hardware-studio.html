@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en" data-owo-theme="owo_brass">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="owo-token" content="" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>OwO Hardware Studio</title>
+    <link rel="stylesheet" href="./tokens/tokens.css" />
+    <link rel="stylesheet" href="./themes/themes.css" />
+    <link rel="stylesheet" href="./ui-kit/owo-ui.css" />
+    <script src="./ui-kit/owo-ui.js" defer></script>
+    <script type="module" src="/src/hardware-studio/main.ts"></script>
+  </head>
+  <body>
+    <div class="hw-shell">
+      <header class="hw-header">
+        <div class="hw-brand">
+          <span class="hw-brand-dot" aria-hidden="true"></span>
+          <h1>Hardware Studio</h1>
+          <span id="hw-transport-badge" class="owo-pill">Connecting…</span>
+        </div>
+        <nav class="hw-tabs" role="tablist" aria-label="Hardware Studio sections">
+          <button
+            id="tab-keys"
+            type="button"
+            class="hw-tab is-active"
+            role="tab"
+            aria-selected="true"
+            data-route="keys"
+          >
+            Configure Keys
+          </button>
+          <button
+            id="tab-pad"
+            type="button"
+            class="hw-tab"
+            role="tab"
+            aria-selected="false"
+            data-route="pad"
+          >
+            OwO Pad (Vial)
+          </button>
+          <button
+            id="tab-setup"
+            type="button"
+            class="hw-tab"
+            role="tab"
+            aria-selected="false"
+            data-route="setup"
+          >
+            Setup &amp; Permissions
+          </button>
+        </nav>
+      </header>
+
+      <main class="hw-main">
+        <!-- CONFIGURE KEYS TAB (menubar.swift parity for Wooting UwU, OwO Pad, Custom) -->
+        <section id="panel-keys" class="hw-panel" role="tabpanel" aria-labelledby="tab-keys">
+          <article class="owo-card hw-card">
+            <div class="hw-card-head">
+              <h2>Keypad Profile &amp; Layout</h2>
+              <div id="keypad-profile-bar" class="hw-segmented" role="group" aria-label="Keypad profile"></div>
+            </div>
+            <div class="hw-keypad-hero">
+              <div class="hw-keypad-column">
+                <div id="keypad-diagram" class="hw-keypad-frame" aria-label="Visual keypad layout">
+                  <div id="keypad-macro-row" class="hw-macro-row" hidden></div>
+                  <div id="keypad-main-row" class="hw-main-row"></div>
+                </div>
+                <div class="hw-keypad-captions">
+                  <div class="hw-caption">
+                    <strong>Talk key</strong>
+                    <span>hold to talk</span>
+                  </div>
+                  <div class="hw-caption">
+                    <strong>Hop key</strong>
+                    <span>OwO Mux / term</span>
+                  </div>
+                  <div class="hw-caption">
+                    <strong>Confirm key</strong>
+                    <span>approve</span>
+                  </div>
+                </div>
+              </div>
+              <div class="hw-keypad-info">
+                <p id="keypad-profile-description" class="hw-lead"></p>
+                <p class="hw-muted">
+                  Hop targets OwO Mux first, then falls back to iTerm2 and Ghostty.
+                </p>
+              </div>
+            </div>
+          </article>
+
+          <article class="owo-card hw-card">
+            <div class="hw-card-head">
+              <div>
+                <h2>Macro Keys</h2>
+                <p id="macro-keys-subtitle" class="hw-muted">F16, F17, F18 — left to right (~/.config/owo/actions.json)</p>
+              </div>
+              <span id="actions-approval-hint" class="owo-pill" hidden>Run/Script requires approval</span>
+            </div>
+            <div id="actions-error-box" class="hw-alert" hidden></div>
+            <div id="actions-rows" class="hw-action-rows"></div>
+            <div class="hw-card-footer">
+              <span id="actions-status-note" class="hw-muted"></span>
+              <div class="hw-btn-row">
+                <button id="actions-revert-btn" type="button" class="owo-btn" disabled>Revert</button>
+                <button id="actions-save-btn" type="button" class="owo-btn owo-btn-primary" disabled>Save</button>
+              </div>
+            </div>
+          </article>
+
+          <article class="owo-card hw-card">
+            <div class="hw-card-head">
+              <div>
+                <h2>Global Hotkeys</h2>
+                <p class="hw-muted">Optional ~/.config/owo/hotkeys.json overrides</p>
+              </div>
+            </div>
+            <div id="hotkeys-pickers" class="hw-hotkey-grid"></div>
+            <div class="hw-card-footer">
+              <span id="hotkeys-status-note" class="hw-muted"></span>
+              <div class="hw-btn-row">
+                <button id="hotkeys-reset-btn" type="button" class="owo-btn">Reset</button>
+                <button id="hotkeys-save-btn" type="button" class="owo-btn owo-btn-primary" disabled>
+                  Apply hotkeys
+                </button>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- OWO PAD (VIAL) TAB -->
+        <section id="panel-pad" class="hw-panel" role="tabpanel" aria-labelledby="tab-pad" hidden>
+          <article class="owo-card hw-card">
+            <div class="hw-card-head">
+              <div>
+                <h2>OwO Pad Connection</h2>
+                <p id="pad-device-label" class="hw-muted">Virtual OwO Pad (2×1 XDA)</p>
+              </div>
+              <div class="hw-btn-row">
+                <span id="pad-transport-pill" class="owo-pill">Virtual</span>
+                <button id="pad-connect-btn" type="button" class="owo-btn owo-btn-primary">Connect Pad</button>
+                <button id="pad-disconnect-btn" type="button" class="owo-btn" hidden>Disconnect</button>
+              </div>
+            </div>
+
+            <div class="hw-pad-controls">
+              <div id="pad-layer-tabs" class="hw-segmented" role="group" aria-label="OwO Pad layers"></div>
+              <div id="pad-keys-visual" class="hw-pad-keys"></div>
+            </div>
+
+            <div class="hw-pad-editor">
+              <label class="hw-field">
+                <span>Key label</span>
+                <input id="pad-key-label" class="owo-input" type="text" maxlength="24" />
+              </label>
+              <label class="hw-field">
+                <span>QMK / Vial keycode</span>
+                <input id="pad-key-code" class="owo-input hw-mono" type="text" list="pad-keycode-list" />
+                <datalist id="pad-keycode-list"></datalist>
+              </label>
+              <label class="hw-field">
+                <span>Macro text (when bound to MACRO_0..15)</span>
+                <input id="pad-key-macro" class="owo-input hw-mono" type="text" maxlength="128" />
+              </label>
+            </div>
+
+            <div class="hw-card-footer">
+              <span id="pad-event-note" class="hw-muted"></span>
+              <div class="hw-btn-row">
+                <button id="pad-apply-thc-btn" type="button" class="owo-btn">Talk / Hop / Confirm Preset</button>
+                <button id="pad-bind-attn-btn" type="button" class="owo-btn">Bind Focus Next Attention</button>
+                <button id="pad-reset-btn" type="button" class="owo-btn owo-btn-danger">Reset Defaults</button>
+                <button id="pad-save-key-btn" type="button" class="owo-btn owo-btn-primary">Save Key</button>
+              </div>
+            </div>
+          </article>
+
+          <article class="owo-card hw-card">
+            <div class="hw-card-head">
+              <div>
+                <h2>Vial Macro-Slot Presets (yes / no)</h2>
+                <p class="hw-muted">Write a 1-tap confirmation or rejection macro into an EEPROM macro slot and bind the selected key.</p>
+              </div>
+              <label class="hw-inline-select">
+                <span>Slot</span>
+                <select id="pad-macro-slot-select" class="owo-select"></select>
+              </label>
+            </div>
+            <div id="pad-macro-presets" class="hw-preset-grid"></div>
+          </article>
+        </section>
+
+        <!-- SETUP & PERMISSIONS TAB -->
+        <section id="panel-setup" class="hw-panel" role="tabpanel" aria-labelledby="tab-setup" hidden>
+          <article class="owo-card hw-card">
+            <div class="hw-card-head">
+              <div>
+                <h2>OwO Helper Permissions &amp; Daemon Status</h2>
+                <p class="hw-muted">macOS TCC prompts are raised in-process by OwO Helper via /api/svc/helper/*.</p>
+              </div>
+              <div class="hw-btn-row">
+                <button id="helper-reload-btn" type="button" class="owo-btn">Reload Config</button>
+                <button id="helper-refresh-btn" type="button" class="owo-btn owo-btn-primary">Refresh Status</button>
+              </div>
+            </div>
+
+            <div id="helper-offline-banner" class="hw-alert" hidden></div>
+
+            <div class="hw-setup-grid">
+              <div class="hw-setup-tile">
+                <div class="hw-setup-tile-head">
+                  <h3>Accessibility</h3>
+                  <span id="helper-ax-pill" class="owo-pill">Checking…</span>
+                </div>
+                <p id="helper-ax-desc" class="hw-muted">Required for Macro keys to type text.</p>
+                <div class="hw-btn-row">
+                  <button id="helper-request-ax-btn" type="button" class="owo-btn owo-btn-primary">
+                    Request Accessibility
+                  </button>
+                  <button id="helper-open-ax-btn" type="button" class="owo-btn">Open Accessibility Settings</button>
+                </div>
+              </div>
+
+              <div class="hw-setup-tile">
+                <div class="hw-setup-tile-head">
+                  <h3>Loaded Hotkeys</h3>
+                  <span id="helper-hotkeys-pill" class="owo-pill">0</span>
+                </div>
+                <p id="helper-hotkeys-desc" class="hw-muted">Carbon global hotkeys active in OwO Helper.</p>
+                <ul id="helper-hotkey-errors" class="hw-error-list" hidden></ul>
+              </div>
+            </div>
+
+            <div class="hw-automation-section">
+              <div class="hw-card-head">
+                <h3>Automation Targets</h3>
+                <button id="helper-open-auto-btn" type="button" class="owo-btn">Open Automation Settings</button>
+              </div>
+              <div id="helper-automation-list" class="hw-automation-list"></div>
+            </div>
+          </article>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
