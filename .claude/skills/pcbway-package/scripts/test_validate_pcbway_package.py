@@ -92,8 +92,8 @@ def _write_minimal_pcb_package(
 
     (pcb_dir / "owo-mobo-v1-Assembly-Top.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
     default_bom = (
-        "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n"
-        "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,ESP32-S3 Module,SMD Module,SMT,\n"
+        "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+        "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,ESP32-S3 Module,SMD Module,SMT,DigiKey / LCSC,1965-ESP32-S3-WROOM-1-N16R8CT-ND / C2913202,\n"
     )
     _write_text_or_bytes(pcb_dir / "owo-mobo-v1-BOM.csv", default_bom if bom_content is None else bom_content)
 
@@ -342,8 +342,8 @@ class TestCsvEncodingHardening(unittest.TestCase):
 
     def test_windows1252_bom_csv_decodes_with_warning_and_validates(self) -> None:
         cp1252_bom = (
-            b"Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n"
-            b"1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,Module 10\xb5F,SMD Module,SMT,\n"
+            b"Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+            b"1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,Module 10\xb5F,SMD Module,SMT,DigiKey / LCSC,1965-ESP32-S3-WROOM-1-N16R8CT-ND / C2913202,\n"
         )
         with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-validate-pcbway-") as tmp:
             package_root = _write_minimal_pcb_package(Path(tmp), bom_content=cp1252_bom)
@@ -447,14 +447,14 @@ class TestStrictCplParity(unittest.TestCase):
 
     def test_exact_smt_and_hybrid_parity_with_excluded_bom_types_passes(self) -> None:
         bom = (
-            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n"
-            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,\n"
-            "2,J1,1,GCT,USB4105-GF-A,USB-C Receptacle,USB-C-16P,Hybrid,Paste-in-hole\n"
-            "3,J3,1,Mill-Max,829-22-005-20-001101,5-Pin Pogo Header,Pogo-5P,THT,\n"
-            "4,TP1,1,PCB Feature,DNP_PAD,Recovery Pad,PAD-1P6,SMT,DNP\n"
-            "5,TP2,1,PCB Feature,DNP_PAD2,Extra Test Pad,PAD-1P6,DNP,\n"
-            "6,H1,1,PCB Feature,NPTH_M25,Mounting Hole,NPTH-2P7,Mechanical,\n"
-            "7,FID1,1,PCB Feature,FID_1MM,Optical Fiducial,FID-1MM,Fiducial,\n"
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,DigiKey / LCSC,1965-ESP32-S3-WROOM-1-N16R8CT-ND / C2913202,\n"
+            "2,J1,1,GCT,USB4105-GF-A,USB-C Receptacle,USB-C-16P,Hybrid,DigiKey / Mouser,2073-USB4105-GF-ACT-ND / 640-USB4105-GF-A,Paste-in-hole\n"
+            "3,J3,1,Mill-Max,829-22-005-20-001101,5-Pin Pogo Header,Pogo-5P,THT,Mouser,575-8292200520001101,\n"
+            "4,TP1,1,PCB Feature,DNP_PAD,Recovery Pad,PAD-1P6,SMT,PCBWay,DNP,DNP\n"
+            "5,TP2,1,PCB Feature,DNP_PAD2,Extra Test Pad,PAD-1P6,DNP,PCBWay,DNP,\n"
+            "6,H1,1,PCB Feature,NPTH_M25,Mounting Hole,NPTH-2P7,Mechanical,PCBWay,DNP,\n"
+            "7,FID1,1,PCB Feature,FID_1MM,Optical Fiducial,FID-1MM,Fiducial,PCBWay,DNP,\n"
         )
         cpl = (
             "Designator,Mid X,Mid Y,Layer,Rotation\n"
@@ -471,10 +471,10 @@ class TestStrictCplParity(unittest.TestCase):
 
     def test_dnp_designator_in_cpl_rejected_red(self) -> None:
         bom = (
-            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n"
-            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,\n"
-            "2,TP1,1,PCB Feature,DNP_PAD,Recovery Pad,PAD-1P6,SMT,DNP\n"
-            "3,TP2,1,PCB Feature,DNP_PAD2,Recovery Pad 2,PAD-1P6,DNP,\n"
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,DigiKey / LCSC,1965-ESP32-S3-WROOM-1-N16R8CT-ND / C2913202,\n"
+            "2,TP1,1,PCB Feature,DNP_PAD,Recovery Pad,PAD-1P6,SMT,PCBWay,DNP,DNP\n"
+            "3,TP2,1,PCB Feature,DNP_PAD2,Recovery Pad 2,PAD-1P6,DNP,PCBWay,DNP,\n"
         )
         for bad_desig in ("TP1", "TP2"):
             with self.subTest(bad_desig=bad_desig):
@@ -495,9 +495,9 @@ class TestStrictCplParity(unittest.TestCase):
 
     def test_tht_designator_in_cpl_rejected_red(self) -> None:
         bom = (
-            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n"
-            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,\n"
-            "2,J2,1,Mill-Max,399-10-105-10-008000,5-Pin Pogo Target,Pogo-5P,THT,\n"
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,DigiKey / LCSC,1965-ESP32-S3-WROOM-1-N16R8CT-ND / C2913202,\n"
+            "2,J2,1,Mill-Max,399-10-105-10-008000,5-Pin Pogo Target,Pogo-5P,THT,DigiKey / Mouser,ED8364-05-ND / 575-3991010510008000,\n"
         )
         cpl = (
             "Designator,Mid X,Mid Y,Layer,Rotation\n"
@@ -516,10 +516,10 @@ class TestStrictCplParity(unittest.TestCase):
 
     def test_mechanical_and_fiducial_designators_in_cpl_rejected_red(self) -> None:
         bom = (
-            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n"
-            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,\n"
-            "2,H1,1,PCB Feature,NPTH_M25,Mounting Hole,NPTH-2P7,Mechanical,\n"
-            "3,FID1,1,PCB Feature,FID_1MM,Optical Fiducial,FID-1MM,Fiducial,\n"
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,DigiKey / LCSC,1965-ESP32-S3-WROOM-1-N16R8CT-ND / C2913202,\n"
+            "2,H1,1,PCB Feature,NPTH_M25,Mounting Hole,NPTH-2P7,Mechanical,PCBWay,DNP,\n"
+            "3,FID1,1,PCB Feature,FID_1MM,Optical Fiducial,FID-1MM,Fiducial,PCBWay,DNP,\n"
         )
         cpl = (
             "Designator,Mid X,Mid Y,Layer,Rotation\n"
@@ -539,9 +539,9 @@ class TestStrictCplParity(unittest.TestCase):
 
     def test_missing_hybrid_designator_in_cpl_rejected_red(self) -> None:
         bom = (
-            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n"
-            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,\n"
-            "2,J1,1,GCT,USB4105-GF-A,USB-C Receptacle,USB-C-16P,Hybrid,\n"
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,DigiKey / LCSC,1965-ESP32-S3-WROOM-1-N16R8CT-ND / C2913202,\n"
+            "2,J1,1,GCT,USB4105-GF-A,USB-C Receptacle,USB-C-16P,Hybrid,DigiKey / Mouser,2073-USB4105-GF-ACT-ND / 640-USB4105-GF-A,\n"
         )
         cpl = (
             "Designator,Mid X,Mid Y,Layer,Rotation\n"
@@ -556,6 +556,127 @@ class TestStrictCplParity(unittest.TestCase):
                 any("BOM/CPL mismatch" in err and "J1" in err for err in errors),
                 errors,
             )
+
+
+class TestBomSupplierAndSchemaHardening(unittest.TestCase):
+    """Verify canonical BOM headers, Supplier/Supplier PN checks, and duplicate token rejection (#125)."""
+
+    def test_non_canonical_pad_bom_header_rejected_red(self) -> None:
+        legacy_pad_bom = (
+            "Item,Designators,Qty,Manufacturer,MPN,Description,Package,Type,Deviceset,Supplier_PN\n"
+            "1,U1,1,Raspberry Pi,SC0914(7),RP2040 MCU,QFN56,SMT,RP2040,2648-SC0914(7)CT-ND / C2040\n"
+        )
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-bom-schema-") as tmp:
+            package_root = _write_minimal_pcb_package(Path(tmp), bom_content=legacy_pad_bom)
+            errors: list[str] = []
+            warnings: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+            self.assertTrue(
+                any("non-canonical BOM header" in err or "missing required BOM columns" in err for err in errors),
+                errors,
+            )
+
+    def test_empty_supplier_or_supplier_pn_on_populated_row_rejected_red(self) -> None:
+        for label, supplier, supplier_pn, expected_col in (
+            ("empty supplier", "", "1965-ESP32-S3-WROOM-1-N16R8CT-ND / C2913202", "supplier"),
+            ("empty supplier pn", "DigiKey / LCSC", "", "supplier pn"),
+            ("dnp token on populated row", "DigiKey", "DNP", "supplier pn"),
+        ):
+            with self.subTest(case=label):
+                bom = (
+                    "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+                    f"1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,{supplier},{supplier_pn},\n"
+                )
+                with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-bom-supplier-") as tmp:
+                    package_root = _write_minimal_pcb_package(Path(tmp), bom_content=bom)
+                    errors: list[str] = []
+                    warnings: list[str] = []
+                    validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+                    self.assertTrue(
+                        any(expected_col in err.lower() for err in errors),
+                        f"Expected error mentioning '{expected_col}', got: {errors}",
+                    )
+
+    def test_malformed_supplier_pn_tokens_rejected_red(self) -> None:
+        for bad_pn in ("C98220 / ", " / 311-10.0KHRCT-ND", "TBD", "N/A", "NONE", "C12"):
+            with self.subTest(bad_pn=bad_pn):
+                bom = (
+                    "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+                    f"1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,DigiKey / LCSC,{bad_pn},\n"
+                )
+                with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-bom-malformed-") as tmp:
+                    package_root = _write_minimal_pcb_package(Path(tmp), bom_content=bom)
+                    errors: list[str] = []
+                    warnings: list[str] = []
+                    validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+                    self.assertTrue(
+                        any("malformed" in err.lower() or "supplier pn" in err.lower() for err in errors),
+                        f"Expected malformed Supplier PN error for '{bad_pn}', got: {errors}",
+                    )
+
+    def test_duplicate_supplier_pn_within_bom_rejected_red_c22980_regression(self) -> None:
+        bom = (
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+            "1,R4,1,Yageo,RC0603FR-0733KL,33.0 kOhm 1% 0603,SMD_0603,SMT,DigiKey / LCSC,311-33.0KHRCT-ND / C22980,\n"
+            "2,R3,1,Yageo,RC0603FR-07300KL,300 kOhm 1% 0603,SMD_0603,SMT,DigiKey / LCSC,311-300KHRCT-ND / C22980,\n"
+        )
+        cpl = (
+            "Designator,Mid X,Mid Y,Layer,Rotation\n"
+            "R4,10.0,10.0,Top,0\n"
+            "R3,12.0,10.0,Top,0\n"
+        )
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-bom-dup-") as tmp:
+            package_root = _write_minimal_pcb_package(Path(tmp), bom_content=bom, cpl_content=cpl)
+            errors: list[str] = []
+            warnings: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+            self.assertTrue(
+                any("C22980" in err and "RC0603FR-0733KL" in err and "RC0603FR-07300KL" in err for err in errors),
+                errors,
+            )
+
+    def test_duplicate_supplier_pn_across_multi_board_cli_rejected_red_c22980(self) -> None:
+        term_bom = (
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+            "1,R4,1,Yageo,RC0603FR-0733KL,33.0 kOhm 1% 0603,SMD_0603,SMT,DigiKey / LCSC,311-33.0KHRCT-ND / C22980,\n"
+        )
+        pad_bom = (
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+            "1,R3,1,Yageo,RC0603FR-07300KL,300 kOhm 1% 0603,SMD_0603,SMT,DigiKey / LCSC,311-300KHRCT-ND / C22980,\n"
+        )
+        term_cpl = "Designator,Mid X,Mid Y,Layer,Rotation\nR4,10.0,10.0,Top,0\n"
+        pad_cpl = "Designator,Mid X,Mid Y,Layer,Rotation\nR3,12.0,10.0,Top,0\n"
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-bom-multiboard-") as tmp:
+            term_root = _write_minimal_pcb_package(Path(tmp) / "terminal", bom_content=term_bom, cpl_content=term_cpl)
+            pad_root = _write_minimal_pcb_package(Path(tmp) / "pad", bom_content=pad_bom, cpl_content=pad_cpl)
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT_DIR / "validate_pcbway_package.py"), "--pcb-only", str(term_root), str(pad_root)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("C22980", proc.stderr)
+            self.assertIn("RC0603FR-0733KL", proc.stderr)
+            self.assertIn("RC0603FR-07300KL", proc.stderr)
+
+    def test_shared_supplier_pn_for_same_mpn_across_boards_passes_green(self) -> None:
+        shared_bom = (
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+            "1,R5,1,Yageo,RC0603FR-0710KL,10.0 kOhm 1% 0603,SMD_0603,SMT,DigiKey / LCSC,311-10.0KHRCT-ND / C98220,\n"
+        )
+        cpl = "Designator,Mid X,Mid Y,Layer,Rotation\nR5,10.0,10.0,Top,0\n"
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-bom-shared-") as tmp:
+            term_root = _write_minimal_pcb_package(Path(tmp) / "terminal", bom_content=shared_bom, cpl_content=cpl)
+            pad_root = _write_minimal_pcb_package(Path(tmp) / "pad", bom_content=shared_bom, cpl_content=cpl)
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT_DIR / "validate_pcbway_package.py"), "--pcb-only", str(term_root), str(pad_root)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("GREEN:", proc.stdout)
 
 
 class TestTmpRootHelper(unittest.TestCase):

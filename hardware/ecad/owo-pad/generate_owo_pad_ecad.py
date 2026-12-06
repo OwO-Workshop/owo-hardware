@@ -1555,34 +1555,43 @@ def write_manufacturing_outputs(
         writer = csv.writer(bom_file)
         writer.writerow(
             [
-                "Item",
-                "Designators",
+                "Line #",
+                "Designator",
                 "Qty",
                 "Manufacturer",
                 "MPN",
                 "Description",
                 "Package",
                 "Type",
-                "Deviceset",
-                "Supplier_PN",
+                "Supplier",
+                "Supplier PN",
+                "Remarks",
             ]
         )
         for idx, (deviceset_name, refs) in enumerate(grouped.items(), start=1):
             meta = ds_meta.get(deviceset_name, {})
             pkg = physical_parts[refs[0]]["package"]
             mount_type = "THT" if deviceset_name in THT_DEVICESETS else "SMT"
+            mpn = meta.get("MPN", "")
+            if mpn == "USB4105-GF-A":
+                remarks = "Paste-in-hole shield slots"
+            elif mpn == "399-10-105-10-008000":
+                remarks = "Seat dead-flush to PCB top (Z_pogo=10.17mm target CL / 11.44mm insulator top)"
+            else:
+                remarks = "No unauthorized suffix substitutions"
             writer.writerow(
                 [
                     idx,
-                    ",".join(refs),
+                    ", ".join(refs),
                     len(refs),
                     meta.get("MANUFACTURER", ""),
-                    meta.get("MPN", ""),
+                    mpn,
                     ds_desc.get(deviceset_name, deviceset_name),
                     pkg,
                     mount_type,
-                    deviceset_name,
+                    meta.get("SUPPLIER", ""),
                     meta.get("SUPPLIER_PN", ""),
+                    remarks,
                 ]
             )
 

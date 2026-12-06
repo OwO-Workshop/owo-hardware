@@ -1812,7 +1812,7 @@
                   <attribute name="MANUFACTURER" value="Silicon Labs" constant="no" />
                   <attribute name="MPN" value="CP2102N-A02-GQFN24R" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / Mouser" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="336-5888-1-ND / 634-CP2102NA02G24R" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="336-5888-1-ND / 634-CP2102NA02QFN24R" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="CP2102N-A02-GQFN24" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/silabs-cp2102n.pdf" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -1888,7 +1888,7 @@
                   <attribute name="MANUFACTURER" value="Texas Instruments" constant="no" />
                   <attribute name="MPN" value="LM27762DSSR" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="296-45507-1-ND / C181414" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="296-47331-1-ND / C473398" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="LM27762DSST" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/ti-lm27762.pdf" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -1917,7 +1917,7 @@
                   <attribute name="MANUFACTURER" value="Texas Instruments" constant="no" />
                   <attribute name="MPN" value="TPS562201DDCR" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="296-43548-1-ND / C133470" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="296-44397-1-ND / C90061" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="TPS562208DDCR" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/ti-tps562201.pdf" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -1946,7 +1946,7 @@
                   <attribute name="MANUFACTURER" value="Texas Instruments" constant="no" />
                   <attribute name="MPN" value="TPS2553DBVR" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="296-24815-1-ND / C141492" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="296-32464-1-ND / C55266" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="TPS2553DDBVR (NEVER -1DBVR latch-off)" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/ti-tps2553.pdf" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2003,7 +2003,7 @@
                   <attribute name="MANUFACTURER" value="Texas Instruments" constant="no" />
                   <attribute name="MPN" value="TPS7A2033PDBVR" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="296-TPS7A2033PDBVRCT-ND / C2847812" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="296-TPS7A2033PDBVRCT-ND / C2862740" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="TLV75533PDBVR / LP5907MFX-3.3/NOPB" constant="no" />
                   <attribute name="DATASHEET" value="https://www.ti.com/lit/ds/symlink/tps7a20.pdf (SBVS338H Rev. H; 2nd-src: hardware/datasheets/ti-tlv755p-alt.pdf)" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2031,7 +2031,7 @@
                   <attribute name="MANUFACTURER" value="Texas Instruments" constant="no" />
                   <attribute name="MPN" value="SN74LV1T34DBVR" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="296-37157-1-ND / C100024" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="296-37176-1-ND / C100024" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="SN74LV1T34QDBVRQ1" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/ti-sn74lv1t34.pdf" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2057,7 +2057,7 @@
                   <attribute name="MANUFACTURER" value="onsemi" constant="no" />
                   <attribute name="MPN" value="MMBT3904LT1G" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="MMBT3904LT1GOSCT-ND / C20526" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="MMBT3904LT1GOSCT-ND / C81464" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Diodes MMBT3904-7-F / Nexperia PMBT3904,215" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/onsemi-mmbt3904lt1g.pdf" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2226,7 +2226,7 @@
                   <attribute name="MANUFACTURER" value="Texas Instruments" constant="no" />
                   <attribute name="MPN" value="TPS2116DRLR" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="296-TPS2116DRLRCT-ND / C2982907" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="296-TPS2116DRLRCT-ND / C3235557" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="TPS2116DRLT" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/ti-tps2116.pdf" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2259,7 +2259,7 @@
                   <attribute name="MANUFACTURER" value="Texas Instruments" constant="no" />
                   <attribute name="MPN" value="TS3USB221ARSER" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="296-30295-1-ND / C139543" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="296-24019-1-ND / C128396" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="None in UQFN-10 (NEVER 0-stock DRCR)" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/ti-ts3usb221a.pdf" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2329,7 +2329,7 @@
                   <attribute name="MANUFACTURER" value="Hirose Electric" constant="no" />
                   <attribute name="MPN" value="FH35C-45S-0.3SHW(50)" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / Mouser" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="HFV145CT-ND / 798-FH35C-45S-0.3SHW50" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="26-FH35C-45S-0.3SHW(50)CT-ND / 798-FH35C-45S-0.3SHW50" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="FH35C-45S-0.3SHW(99)" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/hirose-fh35c.pdf" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="PENDING_PHYSICAL_DRY_FIT_CONFIRMATION_ISSUE_#22" constant="no" />
@@ -2392,8 +2392,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Mill-Max Manufacturing Corp." constant="no" />
                   <attribute name="MPN" value="829-22-005-20-001101" constant="no" />
-                  <attribute name="SUPPLIER" value="DigiKey / Mouser" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="ED90351-ND / 575-8292200520001101" constant="no" />
+                  <attribute name="SUPPLIER" value="Mouser" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="575-8292200520001101" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="None (direct mating pair w/ 399-10-105-10-008000)" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/mill-max-829-22-005-20-001101.pdf" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2421,7 +2421,7 @@
                   <attribute name="MANUFACTURER" value="Mill-Max Manufacturing Corp." constant="no" />
                   <attribute name="MPN" value="399-10-105-10-008000" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / Mouser" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="ED90596-ND / 575-3991010510008000" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="ED8364-05-ND / 575-3991010510008000" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="None (NEVER -009000 male pin header)" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/mill-max-399-10-105-10-008000.pdf" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2448,7 +2448,7 @@
                   <attribute name="MANUFACTURER" value="JST Sales America" constant="no" />
                   <attribute name="MPN" value="SM02B-GHS-TB" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / Mouser" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="455-1566-1-ND / 306-SM02B-GHS-TB" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="455-1564-1-ND / 306-SM02B-GHS-TB" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="SM02B-GHS-TB(LF)(SN)" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/jst-gh-series.pdf" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2473,7 +2473,7 @@
                   <attribute name="MANUFACTURER" value="Kailh (Kaihua Electronics)" constant="no" />
                   <attribute name="MPN" value="CPG151101S11" constant="no" />
                   <attribute name="SUPPLIER" value="LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="C2803347" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="C2803348" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Gateron GTMX-HS" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/kailh-cpg151101s11.pdf" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2500,7 +2500,7 @@
                   <attribute name="MANUFACTURER" value="Abracon LLC" constant="no" />
                   <attribute name="MPN" value="ABM8-24.000MHZ-B2-T" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / Mouser" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="535-9127-1-ND / 815-ABM8-24-B2-T" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="535-9138-1-ND / 815-ABM8-24-B2-T" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="NDK NX3225SA-24.000M-STD-CSR-1" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/abracon-abm8.pdf" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2527,7 +2527,7 @@
                   <attribute name="MANUFACTURER" value="Abracon LLC" constant="no" />
                   <attribute name="MPN" value="ABM8-272-T3" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / Mouser" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="535-13702-1-ND / 815-ABM8-272-T3" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="535-ABM8-272-T3-ND / 815-ABM8-272-T3" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Abracon ABM8-12.000MHZ-10-R50-D1X-T / ECS-120-10-33-CKM-TR" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/abracon-abm8.pdf" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2552,7 +2552,7 @@
                   <attribute name="MANUFACTURER" value="TDK Corporation" constant="no" />
                   <attribute name="MPN" value="SPM4020T-3R3M-LR" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / Mouser" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="445-175234-1-ND / 810-SPM4020T-3R3M-LR" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="445-174476-1-ND / 810-SPM4020T-3R3M-LR" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Bourns SRP4020TA-3R3M" constant="no" />
                   <attribute name="DATASHEET" value="hardware/datasheets/tdk-spm4020-lr.pdf (2nd-src: hardware/datasheets/bourns-srp4020ta-3r3m-alt.pdf)" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2576,8 +2576,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Yageo" constant="no" />
                   <attribute name="MPN" value="RC0603JR-070RL" constant="no" />
-                  <attribute name="SUPPLIER" value="LCSC / DigiKey" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="C21189 / 311-0.0GRCT-ND" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="311-0.0GRCT-ND / C95177" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="KOA RK73Z1JTTD" constant="no" />
                   <attribute name="DATASHEET" value="Yageo RC0603" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2601,8 +2601,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Yageo" constant="no" />
                   <attribute name="MPN" value="RC0603FR-0727R4L" constant="no" />
-                  <attribute name="SUPPLIER" value="LCSC / DigiKey" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="C22966 / 311-27.4HRCT-ND" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="311-27.4HRCT-ND" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Panasonic ERJ-3EKF27R4V" constant="no" />
                   <attribute name="DATASHEET" value="Yageo RC0603" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2626,8 +2626,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Yageo" constant="no" />
                   <attribute name="MPN" value="RC0603FR-0733RL" constant="no" />
-                  <attribute name="SUPPLIER" value="LCSC / DigiKey" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="C23140 / 311-33.0HRCT-ND" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="311-33.0HRCT-ND / C108661" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Panasonic ERJ-3EKF33R0V" constant="no" />
                   <attribute name="DATASHEET" value="Yageo RC0603" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2651,8 +2651,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Yageo" constant="no" />
                   <attribute name="MPN" value="RC0603FR-07220RL" constant="no" />
-                  <attribute name="SUPPLIER" value="LCSC / DigiKey" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="C22962 / 311-220HRCT-ND" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="311-220HRCT-ND / C107696" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Panasonic ERJ-3EKF2200V" constant="no" />
                   <attribute name="DATASHEET" value="Yageo RC0603" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2676,8 +2676,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Yageo" constant="no" />
                   <attribute name="MPN" value="RC0603FR-071KL" constant="no" />
-                  <attribute name="SUPPLIER" value="LCSC / DigiKey" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="C21190 / 311-1.00KHRCT-ND" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="311-1.00KHRCT-ND / C22548" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Panasonic ERJ-3EKF1001V" constant="no" />
                   <attribute name="DATASHEET" value="Yageo RC0603" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2701,8 +2701,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Yageo" constant="no" />
                   <attribute name="MPN" value="RC0603FR-075K1L" constant="no" />
-                  <attribute name="SUPPLIER" value="LCSC / DigiKey" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="C23186 / 311-5.10KHRCT-ND" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="311-5.10KHRCT-ND / C105580" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Panasonic ERJ-3EKF5101V" constant="no" />
                   <attribute name="DATASHEET" value="Yageo RC0603" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2726,8 +2726,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Yageo" constant="no" />
                   <attribute name="MPN" value="RC0603FR-0710KL" constant="no" />
-                  <attribute name="SUPPLIER" value="LCSC / DigiKey" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="C25804 / 311-10.0KHRCT-ND" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="311-10.0KHRCT-ND / C98220" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Panasonic ERJ-3EKF1002V" constant="no" />
                   <attribute name="DATASHEET" value="Yageo RC0603" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2751,8 +2751,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Yageo" constant="no" />
                   <attribute name="MPN" value="RC0603FR-0712KL" constant="no" />
-                  <attribute name="SUPPLIER" value="LCSC / DigiKey" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="C22790 / 311-12.0KHRCT-ND" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="311-12.0KHRCT-ND / C114659" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Panasonic ERJ-3EKF1202V" constant="no" />
                   <attribute name="DATASHEET" value="Yageo RC0603" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2776,8 +2776,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Yageo" constant="no" />
                   <attribute name="MPN" value="RC0603FR-0733KL" constant="no" />
-                  <attribute name="SUPPLIER" value="LCSC / DigiKey" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="C22980 / 311-33.0KHRCT-ND" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="311-33.0KHRCT-ND / C126359" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Panasonic ERJ-3EKF3302V" constant="no" />
                   <attribute name="DATASHEET" value="Yageo RC0603" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2801,8 +2801,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Yageo" constant="no" />
                   <attribute name="MPN" value="RC0603FR-0749K9L" constant="no" />
-                  <attribute name="SUPPLIER" value="LCSC / DigiKey" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="C23183 / 311-49.9KHRCT-ND" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="311-49.9KHRCT-ND / C114624" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Panasonic ERJ-3EKF4992V" constant="no" />
                   <attribute name="DATASHEET" value="Yageo RC0603" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2826,8 +2826,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Yageo" constant="no" />
                   <attribute name="MPN" value="RC0603FR-0756KL" constant="no" />
-                  <attribute name="SUPPLIER" value="LCSC / DigiKey" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="C23201 / 311-56.0KHRCT-ND" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="311-56.0KHRCT-ND" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Panasonic ERJ-3EKF5602V" constant="no" />
                   <attribute name="DATASHEET" value="Yageo RC0603" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2851,8 +2851,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Yageo" constant="no" />
                   <attribute name="MPN" value="RC0603FR-07100KL" constant="no" />
-                  <attribute name="SUPPLIER" value="LCSC / DigiKey" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="C25803 / 311-100KHRCT-ND" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="311-100KHRCT-ND / C14675" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Panasonic ERJ-3EKF1003V" constant="no" />
                   <attribute name="DATASHEET" value="Yageo RC0603" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2876,8 +2876,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Yageo" constant="no" />
                   <attribute name="MPN" value="RC0603FR-07200KL" constant="no" />
-                  <attribute name="SUPPLIER" value="LCSC / DigiKey" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="C25811 / 311-200KHRCT-ND" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="311-200KHRCT-ND" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Panasonic ERJ-3EKF2003V" constant="no" />
                   <attribute name="DATASHEET" value="Yageo RC0603" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2901,8 +2901,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Yageo" constant="no" />
                   <attribute name="MPN" value="RC0603FR-07330KL" constant="no" />
-                  <attribute name="SUPPLIER" value="LCSC / DigiKey" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="C23003 / 311-330KHRCT-ND" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="311-330KHRCT-ND / C114618" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Panasonic ERJ-3EKF3303V" constant="no" />
                   <attribute name="DATASHEET" value="Yageo RC0603" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2927,7 +2927,7 @@
                   <attribute name="MANUFACTURER" value="Murata" constant="no" />
                   <attribute name="MPN" value="GRM1885C1H150JA01D" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="490-1406-1-ND / C1644" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="490-1407-1-ND / C71651" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Samsung CL10C150JB8NNNC" constant="no" />
                   <attribute name="DATASHEET" value="Murata GRM188" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2951,8 +2951,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Murata" constant="no" />
                   <attribute name="MPN" value="GRM1885C1H270JA01D" constant="no" />
-                  <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="490-1410-1-ND / C1653" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey / Mouser" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="490-1413-1-ND / 81-GRM1885C1H270JA01D" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Samsung CL10C270JB8NNNC" constant="no" />
                   <attribute name="DATASHEET" value="Murata GRM188" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -2976,8 +2976,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Murata" constant="no" />
                   <attribute name="MPN" value="GRM188R71E104KA01D" constant="no" />
-                  <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="490-1524-1-ND / C1591" constant="no" />
+                  <attribute name="SUPPLIER" value="DigiKey / Mouser" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="490-1524-1-ND / 81-GRM188R71E104KA01D" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Samsung CL10B104KA8NNNC" constant="no" />
                   <attribute name="DATASHEET" value="Murata GRM188" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -3002,7 +3002,7 @@
                   <attribute name="MANUFACTURER" value="Murata" constant="no" />
                   <attribute name="MPN" value="GRM188R71E105KA12D" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="490-10474-1-ND / C15849" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="490-5307-1-ND / C86020" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Samsung CL10B105KA8NNNC" constant="no" />
                   <attribute name="DATASHEET" value="Murata GRM188" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -3026,8 +3026,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Murata" constant="no" />
                   <attribute name="MPN" value="GRM188R71C225KE15D" constant="no" />
-                  <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="490-10475-1-ND / C23630" constant="no" />
+                  <attribute name="SUPPLIER" value="Mouser" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="81-GRM188R71C225KE15D" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Samsung CL10B225KO8NNNC" constant="no" />
                   <attribute name="DATASHEET" value="Murata GRM188" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -3051,8 +3051,8 @@
                 <technology name="">
                   <attribute name="MANUFACTURER" value="Murata" constant="no" />
                   <attribute name="MPN" value="GRM188R61A475KA73D" constant="no" />
-                  <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="490-5523-1-ND / C19666" constant="no" />
+                  <attribute name="SUPPLIER" value="Mouser" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="81-GRM188R61A475KA73D" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Samsung CL10A475KP8NNNC" constant="no" />
                   <attribute name="DATASHEET" value="Murata GRM188" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -3077,7 +3077,7 @@
                   <attribute name="MANUFACTURER" value="Murata" constant="no" />
                   <attribute name="MPN" value="GRM188R61A106ME69D" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="490-10476-1-ND / C19702" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="490-10475-1-ND / C90053" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Samsung CL10A106MP8NNNC" constant="no" />
                   <attribute name="DATASHEET" value="Murata GRM188" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
@@ -3102,7 +3102,7 @@
                   <attribute name="MANUFACTURER" value="Murata" constant="no" />
                   <attribute name="MPN" value="GRM21BR61A226ME51L" constant="no" />
                   <attribute name="SUPPLIER" value="DigiKey / LCSC" constant="no" />
-                  <attribute name="SUPPLIER_PN" value="490-10483-1-ND / C45783" constant="no" />
+                  <attribute name="SUPPLIER_PN" value="490-10511-1-ND / C77074" constant="no" />
                   <attribute name="ALTERNATE_MPN" value="Samsung CL21A226MPQNNNE" constant="no" />
                   <attribute name="DATASHEET" value="Murata GRM21B" constant="no" />
                   <attribute name="VERIFICATION_GATE" value="VERIFIED_AGAINST_PRIMARY_DATASHEET" constant="no" />
