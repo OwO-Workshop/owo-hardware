@@ -41,6 +41,7 @@
 - **Kailh Socket / `Mill-Max 399` Tail Clearance to Brass Floor (`Z = 3.70 mm`):** `+1.75 mm` / `+2.00 mm`
 - **Tongue `R2.00` Corner Radial Clearance vs `#8` Recess:** `+0.141 mm`
 - **Keeper Boss to `R1.0` Bend / Magnet Insertion Lane:** `+0.13 mm` / `+2.13 mm`
+- **H1–H4 `M2.0 × 12 mm` CSK Thread Engagement / Blind Tip Clearance / WC PCB Clearance:** `4.40 mm` (`≥ 3.50 mm`) / `5.80 mm` (`≥ 1.00 mm`) / `+0.04 mm` (zero FR-4/Diffuser Rim Z-overconstraint, zero rigid spacers)
 
 ## 5. Headless OpenCASCADE (`build123d`) B-Rep & 2D Drawing Sign-Off
 
@@ -50,7 +51,7 @@
 
 | Part Number | Component | Volume (`cm³`) | Est. Mass (`g`) | STEP Export | 2D Drawing PDF |
 |---|---|---:|---:|---|---|
-| `OWO-PAD-SHL-001` | `OwO_Pad_Shell_6061T6` | `9.583` | `25.9` | `pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.step` | `pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.pdf` |
+| `OWO-PAD-SHL-001` | `OwO_Pad_Shell_6061T6` | `9.863` | `26.6` | `pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.step` | `pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.pdf` |
 | `OWO-PAD-BAS-001` | `OwO_Pad_Weighted_Base_C36000` | `7.759` | `65.9` | `pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.step` | `pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.pdf` |
 | `OWO-PAD-DIF-001` | `OwO_Pad_Diffuser_Rim_SmokyPC` | `1.508` | `1.8` | `pcbway/04-diffuser-rim/OWO-PAD-DIF-001.step` | `pcbway/04-diffuser-rim/OWO-PAD-DIF-001.pdf` |
 | `OWO-PAD-MAG-001` | `OwO_Pad_Magnet_Keeper_1018Steel` | `0.421` | `3.3` | `pcbway/05-steel-keeper/OWO-PAD-MAG-001.step` | `pcbway/05-steel-keeper/OWO-PAD-MAG-001.pdf` |

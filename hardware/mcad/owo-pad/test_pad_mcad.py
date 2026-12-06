@@ -209,6 +209,40 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
         bad_hall = dataclasses.replace(self.spec, has_hall_trigger_magnet_pocket=True)
         self.assertTrue(any("hall_trigger" in f for f in pad_mcad.audit_cnc_dfm(bad_hall)["failures"]))
 
+    def test_h1_h4_fastener_engagement_blind_clearance_and_z_stackup_decoupling(self) -> None:
+        """Regression test (#133): H1-H4 M2.0x12 CSK engagement >= 3.5 mm, blind clearance >= 1.0 mm, zero FR-4 overconstraint."""
+        spec = self.spec
+        self.assertFalse(
+            hasattr(spec, "pcb_to_plate_spacer_height_mm"),
+            "Custom 3.50 mm spacer sleeves must be removed from PadMcadSpec (#133)",
+        )
+        self.assertGreaterEqual(spec.shell_m2_boss_z_min_mm, 8.90)
+        self.assertLessEqual(spec.shell_m2_boss_z_min_mm, 9.10)
+
+        dfm = pad_mcad.audit_cnc_dfm(spec)
+        self.assertTrue(dfm["passed"], msg=f"DFM failures: {dfm['failures']}")
+        self.assertGreaterEqual(dfm["metrics"]["h1_h4_thread_engagement_mm"], 3.50)
+        self.assertGreaterEqual(dfm["metrics"]["h1_h4_blind_tip_clearance_mm"], 1.00)
+        self.assertGreater(
+            dfm["metrics"]["h1_h4_pcb_wc_clearance_mm"],
+            0.0,
+            "Worst-case +0.16 mm FR-4 PCB thickness must not contact rigid shell boss and lift shell off Datum A",
+        )
+
+        # Negative DFM checks: short engagement, shallow blind hole, and rigid PCB overconstraint must fail
+        short_engagement = dataclasses.replace(spec, shell_m2_boss_z_min_mm=13.90)
+        self.assertTrue(
+            any("h1_h4_thread_engagement" in f for f in pad_mcad.audit_cnc_dfm(short_engagement)["failures"])
+        )
+        shallow_tap = dataclasses.replace(spec, shell_m2_thread_top_z_mm=14.00)
+        self.assertTrue(
+            any("h1_h4_blind_tip_clearance" in f for f in pad_mcad.audit_cnc_dfm(shallow_tap)["failures"])
+        )
+        overconstrained_boss = dataclasses.replace(spec, shell_m2_boss_z_min_mm=8.95)
+        self.assertTrue(
+            any("h1_h4_pcb_z_decoupling" in f for f in pad_mcad.audit_cnc_dfm(overconstrained_boss)["failures"])
+        )
+
 
 class TestMergedEcadCrossCheckAndClearances(unittest.TestCase):
     """Cross-check MCAD 1:1 against real merged #29 OwO-Pad-2x1.brd & switch plate XML."""
@@ -313,7 +347,8 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
 
             self.assertIn("OWO-V3-SHL-001", fab_notes)
             self.assertNotIn("OWO-S1-SHL-001", fab_notes)
-            self.assertIn("3.50 mm", fab_notes)
+            self.assertIn("3.50 +/-0.03 mm", fab_notes)
+            self.assertNotIn("spacer sleeve", fab_notes.lower())
             self.assertIn("NEVER", fab_notes)
             self.assertIn("304", fab_notes)
             self.assertIn("OWO-PAD-COUPON-001", fab_notes)

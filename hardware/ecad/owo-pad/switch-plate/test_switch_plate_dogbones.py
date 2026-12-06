@@ -253,6 +253,60 @@ class TestSwitchPlateDogbones(unittest.TestCase):
             zip_fab = zf.read("FAB-NOTES.txt").decode("utf-8")
         self.assertEqual(zip_fab, fab_text, "FAB-NOTES.txt inside Gerber ZIP does not match README-FAB-NOTES.txt")
 
+    def test_03_corner_boss_clearance_notches_and_no_m2_holes(self) -> None:
+        """Regression test (#133): 4x corner U-notches clear Ø4.60 mm shell bosses by >= 0.20 mm/side; zero M2 NPTH holes."""
+        pcb_text = PLATE_PCB.read_text(encoding="utf-8")
+        self.assertNotIn("np_thru_hole", pcb_text, "Legacy 2.30 mm M2 NPTH holes must be removed (#133)")
+        self.assertNotIn("UNK_HOLE_", pcb_text, "Legacy UNK_HOLE footprints must be removed (#133)")
+
+        lines, arcs = _parse_edge_cuts(pcb_text)
+        loops = _group_closed_loops(lines, arcs)
+        outer_loops = [
+            lp for lp in loops if max(p[0] for seg in lp["lines"] for p in seg) - min(p[0] for seg in lp["lines"] for p in seg) > 50.0
+        ]
+        self.assertEqual(len(outer_loops), 1)
+        outer = outer_loops[0]
+
+        boss_centers_kicad = (
+            (2.80, -2.20),
+            (68.80, -2.20),
+            (2.80, -22.40),
+            (68.80, -22.40),
+        )
+        min_clear_radius_mm = 2.30 + 0.20  # Ø4.60 mm boss radius (2.30) + >= 0.20 mm radial clearance
+
+        self.assertEqual(len(outer["arcs"]), 4, "Outer outline must have 4 concave corner boss clearance arcs")
+        for bx, by in boss_centers_kicad:
+            best_arc = min(
+                outer["arcs"],
+                key=lambda a: math.hypot(_circle_from_3_points(*a)[0] - bx, _circle_from_3_points(*a)[1] - by),
+            )
+            ox, oy, radius = _circle_from_3_points(*best_arc)
+            self.assertAlmostEqual(ox, bx, delta=0.05, msg=f"Corner notch arc center X mismatch for boss ({bx}, {by})")
+            self.assertAlmostEqual(oy, by, delta=0.05, msg=f"Corner notch arc center Y mismatch for boss ({bx}, {by})")
+            self.assertGreaterEqual(
+                radius,
+                min_clear_radius_mm - 1e-3,
+                f"Corner notch radius {radius:.3f} mm < {min_clear_radius_mm:.2f} mm for Ø4.60 mm boss at ({bx}, {by})",
+            )
+
+            # Verify no outer straight segment intrudes within min_clear_radius_mm of boss center
+            for (x0, y0), (x1, y1) in outer["lines"]:
+                dx, dy = x1 - x0, y1 - y0
+                seg_len_sq = dx * dx + dy * dy
+                t = max(0.0, min(1.0, ((bx - x0) * dx + (by - y0) * dy) / seg_len_sq)) if seg_len_sq > 0 else 0.0
+                px, py = x0 + t * dx, y0 + t * dy
+                dist = math.hypot(bx - px, by - py)
+                self.assertGreaterEqual(
+                    dist,
+                    min_clear_radius_mm - 1e-3,
+                    f"Outer edge ({x0},{y0})->({x1},{y1}) too close ({dist:.3f} mm) to boss ({bx},{by})",
+                )
+
+        fab_text = FAB_NOTES.read_text(encoding="utf-8")
+        self.assertNotIn("2.30 mm NPTH", fab_text)
+        self.assertIn("notch", fab_text.lower())
+
 
 if __name__ == "__main__":
     unittest.main()

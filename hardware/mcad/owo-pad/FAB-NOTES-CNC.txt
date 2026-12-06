@@ -15,7 +15,7 @@ General Tolerances   : ISO 2768-m (Metals) | ISO 2768-c (Polycarbonate) | Units:
    - Finish          : #120-#150 Glass Bead Blast + Type II Matte Black Anodize.
                        MANDATORY: Anodize in the EXACT SAME tank batch as OwO Terminal V3 (OWO-V3-SHL-001).
    - Cosmetic / Rack : All exterior faces CLASS-A COSMETIC. Rack EXCLUSIVELY inside blind internal M2.0 bosses.
-   - Tapped Threads  : 4x M2.0x0.4-6H (H1..H4 at +/-33.00, -33.20 / -13.00 mm, tap drill Ø1.60 mm modeled);
+   - Tapped Threads  : 4x M2.0x0.4-6H (H1..H4 at +/-33.00, -33.20 / -13.00 mm, bosses Z=9.10..17.80 mm, tap drill Ø1.60 mm to Z=19.30 mm -> 4.40 mm engagement, 5.80 mm tip clearance);
                        2x M2.0x0.4-6H vertical -Z keeper bosses (Ø4.00 OD) at (+/-16.50, -6.80 mm).
                        Mask/plug tapped holes prior to anodize OR chase post-anodize to pass 6H Go/No-Go gauge.
    - Critical Dims   : Bottom Datum A (Z=6.70 mm) flatness 0.03 mm.
@@ -38,7 +38,7 @@ General Tolerances   : ISO 2768-m (Metals) | ISO 2768-c (Polycarbonate) | Units:
                        (exterior bottom chamfer 0.40 mm ONLY; keep foot pocket rim sharp!).
                        Interior floor Z=3.70 +/-0.05 mm (+2.00 mm below Mill-Max 399 tails, +1.75 mm below Kailh).
                        4x integral PCB standoffs at H1..H4 to Z=7.30 +/-0.03 mm (Ø4.40 OD, Ø2.20 thru, 90° CSK).
-   - Fastener Stack  : 4x M2.0 x 12 mm flat-head CSK Torx screws + 4x precision 3.50 mm spacer sleeves (Ø4.0 OD x Ø2.05 ID) between PCB & FR-4 plate.
+   - Fastener Stack  : 4x M2.0 x 12 mm ISO 14581 flat-head CSK Torx T6 screws + 4x compliant 0.50 mm Poron preload pads between PCB (Z=8.90) & extended shell bosses (Z=9.10 mm); floating 1.5 mm FR-4 switch plate registered by 3x MX switches + 3.5 mm Poron plate foam (zero rigid spacers, zero FR-4/Diffuser Rim Z-overconstraint).
 
 3. OWO-PAD-DIF-001 — Coplanar Diffuser Rim (Smoky-Grey Translucent Polycarbonate, 3-Axis CNC)
    - Finish          : Fine CNC + #220 Matte Bead Frost on outer vertical faces. DO NOT gloss vapor-polish!
