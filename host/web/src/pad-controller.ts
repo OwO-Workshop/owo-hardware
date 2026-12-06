@@ -9,7 +9,6 @@ import {
   type RgbColor,
 } from "@owo-terminal/protocol";
 import {
-  BrokerTransport,
   WebHidTransport,
   createDefaultPadHidTransport,
   isWebHidSupported,
@@ -18,15 +17,7 @@ import {
   type PadHidTransport,
 } from "./pad-hid-transport.js";
 
-export {
-  BrokerTransport,
-  WebHidTransport,
-  createDefaultPadHidTransport,
-  isWebHidSupported,
-  type BrowserHidDeviceLike,
-  type OwOControlCaller,
-  type PadHidTransport,
-};
+export { isWebHidSupported, type BrowserHidDeviceLike };
 
 export interface PadKeyBinding {
   readonly label: string;
@@ -99,7 +90,6 @@ export interface PadMacroPreset {
   readonly id: PadMacroPresetId;
   readonly label: string;
   readonly text: string;
-  readonly withReturn: boolean;
   readonly description: string;
 }
 
@@ -109,28 +99,24 @@ export const OWO_PAD_MACRO_PRESETS: readonly PadMacroPreset[] = [
     id: "yes",
     label: "yes",
     text: "yes",
-    withReturn: false,
     description: 'Types "yes" without pressing Return.',
   },
   {
     id: "yes_return",
     label: "yes + Return",
     text: "yes\n",
-    withReturn: true,
     description: 'Types "yes" followed by Return.',
   },
   {
     id: "no",
     label: "no",
     text: "no",
-    withReturn: false,
     description: 'Types "no" without pressing Return.',
   },
   {
     id: "no_return",
     label: "no + Return",
     text: "no\n",
-    withReturn: true,
     description: 'Types "no" followed by Return.',
   },
 ] as const;
@@ -884,8 +870,12 @@ export class OwOPadController {
    * and falls back to `BrokerTransport` (`/api/svc/hw-broker/*`) when WebHID is missing.
    */
   public async connect(): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
+    const preferredMode = isWebHidSupported() ? "webhid" : "broker";
     const transport =
-      this.configuredTransport ?? createDefaultPadHidTransport({ call: this.controlCall });
+      this.configuredTransport ??
+      (this.activeTransport && this.activeTransport.mode === preferredMode
+        ? this.activeTransport
+        : createDefaultPadHidTransport({ call: this.controlCall }));
     return this.connectWithTransport(transport);
   }
 
@@ -901,13 +891,16 @@ export class OwOPadController {
   private async connectWithTransport(
     transport: PadHidTransport,
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
-    const wasSameOpenTransport = this.activeTransport === transport && transport.isOpen();
     const result = await transport.connect();
     if (!result.ok) {
       return result;
     }
 
-    if (wasSameOpenTransport && this.state.connectedMode === transport.mode) {
+    if (
+      result.reusedExisting === true &&
+      this.activeTransport === transport &&
+      this.state.connectedMode === transport.mode
+    ) {
       return { ok: true };
     }
 

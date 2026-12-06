@@ -12,14 +12,13 @@ export type KeypadProfile = "owoPad" | "wootingUwu" | "custom";
 
 export interface KeypadProfileInfo {
   readonly id: KeypadProfile;
-  readonly title: string;
   readonly shortTitle: string;
 }
 
 export const KEYPAD_PROFILES: readonly KeypadProfileInfo[] = [
-  { id: "owoPad", title: "OwO Pad (3-key)", shortTitle: "OwO Pad" },
-  { id: "wootingUwu", title: "Wooting UwU (6-key)", shortTitle: "Wooting UwU" },
-  { id: "custom", title: "Custom Keypad", shortTitle: "Custom" },
+  { id: "owoPad", shortTitle: "OwO Pad" },
+  { id: "wootingUwu", shortTitle: "Wooting UwU" },
+  { id: "custom", shortTitle: "Custom" },
 ] as const;
 
 export function parseKeypadProfile(raw: string | null | undefined): KeypadProfile {

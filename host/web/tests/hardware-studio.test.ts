@@ -163,6 +163,49 @@ describe("Pad HID transport abstraction (WebHidTransport | BrokerTransport)", ()
     }
   });
 
+  it("updates deviceName and re-hydrates macros when switching WebHID from Device A to Device B", async () => {
+    const devA = createMockHidDevice({ macroBuffer: new Uint8Array(32) });
+    (devA.device as { productName?: string }).productName = "OwO Pad A";
+    const devB = createMockHidDevice({ macroBuffer: new Uint8Array(32) });
+    (devB.device as { productName?: string }).productName = "OwO Pad B";
+
+    const requestDevice = vi
+      .fn()
+      .mockResolvedValueOnce([devA.device])
+      .mockResolvedValueOnce([devB.device]);
+
+    const originalNavigator = globalThis.navigator;
+    vi.stubGlobal("navigator", {
+      hid: {
+        requestDevice,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+    try {
+      const pad = new OwOPadController({ matrixPollIntervalMs: 0 });
+      expect((await pad.connectWebHid()).ok).toBe(true);
+      expect(pad.getState().deviceName).toBe("OwO Pad A");
+      expect((await pad.applyMacroPreset(0, 0, 0, "yes")).ok).toBe(true);
+
+      // Switch to Device B while Device A is still open.
+      expect((await pad.connectWebHid()).ok).toBe(true);
+      expect(pad.getState().deviceName).toBe("OwO Pad B");
+      expect(devA.device.opened).toBe(false);
+      expect(devB.device.opened).toBe(true);
+
+      // Next macro write on Device B must hydrate from Device B (0x0D) first.
+      expect((await pad.applyMacroPreset(0, 0, 1, "no")).ok).toBe(true);
+      expect(
+        devB.sentReports.some((r) => r[0] === VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER_SIZE),
+      ).toBe(true);
+
+      await pad.disconnect();
+    } finally {
+      vi.stubGlobal("navigator", originalNavigator);
+    }
+  });
+
   it("connects, reads/writes VIA reports, and surfaces approval-gated writes over mocked BrokerTransport", async () => {
     const calls: { endpoint: string; body: unknown }[] = [];
     const eepromBuffer = new Uint8Array(64);

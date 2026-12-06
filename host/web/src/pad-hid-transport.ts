@@ -1,6 +1,7 @@
 import { OWO_PAD_VIAL_USAGE, OWO_PAD_VIAL_USAGE_PAGE } from "@owo-terminal/protocol";
 
-export const VIA_HID_REPORT_BYTE_LENGTH = 32;
+const VIA_HID_REPORT_BYTE_LENGTH = 32;
+const BROKER_BASE_PATH = "/api/svc/hw-broker";
 
 export type OwOControlCaller = (
   endpoint: string,
@@ -42,7 +43,7 @@ export interface BrowserHidNavigatorLike {
 }
 
 export type PadHidConnectResult =
-  | { readonly ok: true; readonly deviceName: string }
+  | { readonly ok: true; readonly deviceName: string; readonly reusedExisting?: boolean }
   | { readonly ok: false; readonly message: string };
 
 /**
@@ -52,7 +53,6 @@ export type PadHidConnectResult =
  */
 export interface PadHidTransport {
   readonly mode: "webhid" | "broker";
-  isAvailable(): boolean;
   isOpen(): boolean;
   connect(): Promise<PadHidConnectResult>;
   disconnect(): Promise<void>;
@@ -94,10 +94,6 @@ export class WebHidTransport implements PadHidTransport {
   private readonly inputListeners = new Set<(data: DataView) => void>();
   private readonly disconnectListeners = new Set<() => void>();
   private readonly pendingWaiters = new Set<PendingHidWaiter>();
-
-  public isAvailable(): boolean {
-    return isWebHidSupported();
-  }
 
   public isOpen(): boolean {
     return Boolean(this.hidDevice?.opened);
@@ -153,13 +149,21 @@ export class WebHidTransport implements PadHidTransport {
       }
 
       if (selected === this.hidDevice && selected.opened) {
-        return { ok: true, deviceName: selected.productName || "OwO Pad (Vial WebHID)" };
+        return {
+          ok: true,
+          deviceName: selected.productName || "OwO Pad (Vial WebHID)",
+          reusedExisting: true,
+        };
       }
 
+      if (this.hidDevice === selected) {
+        this.detachListeners();
+      } else {
+        await this.closeExistingDevice();
+      }
       if (!selected.opened) {
         await selected.open();
       }
-      await this.closeExistingDevice();
       this.hidDevice = selected;
 
       const onReport = (event: { data: DataView }): void => {
@@ -272,11 +276,11 @@ export class WebHidTransport implements PadHidTransport {
 
 export interface BrokerTransportOptions {
   readonly call?: OwOControlCaller;
-  readonly basePath?: string;
 }
 
-function unwrapBrokerRecord(raw: unknown): Record<string, unknown> {
-  if (!raw || typeof raw !== "object") {
+/** Unwraps an `owo-control` / Service RPC JSON object (supporting flat or `{ result: {...} }` shapes). */
+export function unwrapControlRecord(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return {};
   }
   const obj = raw as Record<string, unknown>;
@@ -328,28 +332,11 @@ function formatBrokerApprovalMessage(record: Record<string, unknown>): string | 
 export class BrokerTransport implements PadHidTransport {
   public readonly mode = "broker" as const;
   private readonly injectedCaller: OwOControlCaller | undefined;
-  private readonly basePath: string;
   private openState = false;
   private readonly inputListeners = new Set<(data: DataView) => void>();
-  private readonly disconnectListeners = new Set<() => void>();
 
   public constructor(options: BrokerTransportOptions = {}) {
     this.injectedCaller = options.call;
-    this.basePath = (options.basePath ?? "/api/svc/hw-broker").replace(/\/+$/, "");
-  }
-
-  public isAvailable(): boolean {
-    if (this.injectedCaller) {
-      return true;
-    }
-    const host = globalThis as unknown as GlobalOwOUIHost;
-    if (typeof host.OwOUI?.call !== "function") {
-      return false;
-    }
-    if (typeof host.OwOUI.transport === "function" && host.OwOUI.transport() === "offline") {
-      return false;
-    }
-    return true;
   }
 
   public isOpen(): boolean {
@@ -363,11 +350,8 @@ export class BrokerTransport implements PadHidTransport {
     };
   }
 
-  public onDisconnect(listener: () => void): () => void {
-    this.disconnectListeners.add(listener);
-    return () => {
-      this.disconnectListeners.delete(listener);
-    };
+  public onDisconnect(_listener: () => void): () => void {
+    return () => {};
   }
 
   public async connect(): Promise<PadHidConnectResult> {
@@ -380,8 +364,8 @@ export class BrokerTransport implements PadHidTransport {
     }
 
     try {
-      const raw = await caller(`${this.basePath}/vial.status`, {});
-      const record = unwrapBrokerRecord(raw);
+      const raw = await caller(`${BROKER_BASE_PATH}/vial.status`, {});
+      const record = unwrapControlRecord(raw);
       if (record.connected === false) {
         this.openState = false;
         const reason =
@@ -461,10 +445,10 @@ export class BrokerTransport implements PadHidTransport {
       throw new Error("owo-hw-broker caller is unavailable.");
     }
 
-    const raw = await caller(`${this.basePath}/vial.raw_hid`, {
+    const raw = await caller(`${BROKER_BASE_PATH}/vial.raw_hid`, {
       report: Array.from(packet),
     });
-    const record = unwrapBrokerRecord(raw);
+    const record = unwrapControlRecord(raw);
     const approvalError = formatBrokerApprovalMessage(record);
     if (approvalError) {
       throw new Error(approvalError);

@@ -1,4 +1,8 @@
-import { getGlobalOwOUICaller, type OwOControlCaller } from "../pad-hid-transport.js";
+import {
+  getGlobalOwOUICaller,
+  unwrapControlRecord,
+  type OwOControlCaller,
+} from "../pad-hid-transport.js";
 
 export interface HelperAutomationTargetStatus {
   readonly bundle_id: string;
@@ -12,7 +16,6 @@ export interface HelperStatusResponse {
   readonly automation: readonly HelperAutomationTargetStatus[];
   readonly hotkeys_loaded: number;
   readonly hotkey_errors: readonly string[];
-  readonly running?: boolean;
 }
 
 export interface HardwareControlClient {
@@ -25,19 +28,8 @@ export interface HardwareControlClient {
   reloadHelperConfig(): Promise<Record<string, unknown>>;
 }
 
-function asRecord(raw: unknown): Record<string, unknown> {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return {};
-  }
-  const obj = raw as Record<string, unknown>;
-  if (obj.result && typeof obj.result === "object" && !Array.isArray(obj.result)) {
-    return obj.result as Record<string, unknown>;
-  }
-  return obj;
-}
-
 function normalizeHelperStatus(raw: unknown): HelperStatusResponse {
-  const rec = asRecord(raw);
+  const rec = unwrapControlRecord(raw);
   const rawAutomation = Array.isArray(rec.automation) ? rec.automation : [];
   const automation: HelperAutomationTargetStatus[] = rawAutomation
     .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
@@ -57,7 +49,6 @@ function normalizeHelperStatus(raw: unknown): HelperStatusResponse {
     automation,
     hotkeys_loaded: typeof rec.hotkeys_loaded === "number" ? rec.hotkeys_loaded : 0,
     hotkey_errors: rawErrors,
-    running: typeof rec.running === "boolean" ? rec.running : true,
   };
 }
 
@@ -80,29 +71,29 @@ export function createHardwareControlClient(injectedCaller?: OwOControlCaller): 
 
   return {
     async getConfig(): Promise<Record<string, unknown>> {
-      return asRecord(await invoke("/api/config", undefined, { method: "GET" }));
+      return unwrapControlRecord(await invoke("/api/config", undefined, { method: "GET" }));
     },
     async setConfig(file: string, key: string, value: string): Promise<Record<string, unknown>> {
-      return asRecord(await invoke("/api/config/set", { file, key, value }, { method: "POST" }));
+      return unwrapControlRecord(await invoke("/api/config/set", { file, key, value }, { method: "POST" }));
     },
     async getHelperStatus(): Promise<HelperStatusResponse> {
       return normalizeHelperStatus(await invoke("/api/svc/helper/status", {}, { method: "POST" }));
     },
     async requestAccessibility(): Promise<Record<string, unknown>> {
-      return asRecord(await invoke("/api/svc/helper/permissions.request_accessibility", {}, { method: "POST" }));
+      return unwrapControlRecord(await invoke("/api/svc/helper/permissions.request_accessibility", {}, { method: "POST" }));
     },
     async askAutomation(bundleId: string): Promise<Record<string, unknown>> {
-      return asRecord(
+      return unwrapControlRecord(
         await invoke("/api/svc/helper/permissions.ask_automation", { bundle_id: bundleId }, { method: "POST" }),
       );
     },
     async openSettingsPane(pane: "accessibility" | "automation"): Promise<Record<string, unknown>> {
-      return asRecord(
+      return unwrapControlRecord(
         await invoke("/api/svc/helper/settings.open_pane", { pane }, { method: "POST" }),
       );
     },
     async reloadHelperConfig(): Promise<Record<string, unknown>> {
-      return asRecord(await invoke("/api/svc/helper/config.reload", {}, { method: "POST" }));
+      return unwrapControlRecord(await invoke("/api/svc/helper/config.reload", {}, { method: "POST" }));
     },
   };
 }

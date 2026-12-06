@@ -329,14 +329,15 @@ function bootstrapHardwareStudio(): void {
 
       kindSelect.addEventListener("change", () => {
         const nextKind = kindSelect.value as HelperActionKind;
+        const current = draftActions[index] ?? entry;
         if (nextKind === "odd" && savedActions?.[index]) {
           draftActions[index] = savedActions[index]!;
         } else if (nextKind === "action") {
           draftActions[index] = { kind: "action", text: BUILT_IN_ACTIONS[0]!.id };
-        } else if (entry.kind === "odd" || entry.kind === "action") {
+        } else if (current.kind === "odd" || current.kind === "action") {
           draftActions[index] = { kind: nextKind, text: "" };
         } else {
-          draftActions[index] = { kind: nextKind, text: entry.text };
+          draftActions[index] = { kind: nextKind, text: current.text };
         }
         renderActionsEditor();
       });
@@ -395,25 +396,29 @@ function bootstrapHardwareStudio(): void {
     }
   });
 
+  const isApprovalRequiredResponse = (res: Record<string, unknown>): boolean =>
+    res.approval_required === true || res.status === "approval_required";
+
   actionsSaveBtn.addEventListener("click", () => {
-    for (let i = 0; i < draftActions.length; i += 1) {
-      const check = validateActionEntry(draftActions[i]!);
+    const snapshot = draftActions.map((item) => ({ ...item }));
+    for (let i = 0; i < snapshot.length; i += 1) {
+      const check = validateActionEntry(snapshot[i]!);
       if (!check.ok) {
         actionsStatusNote.textContent = `M${i + 1}: ${check.message}`;
         notify(`M${i + 1}: ${check.message}`, "error");
         return;
       }
     }
-    const serialized = formatActionsJson(draftActions);
+    const serialized = formatActionsJson(snapshot);
     void controlClient
       .setConfig("actions", "actions", serialized)
       .then(async (res) => {
-        if (res.approval_required === true) {
+        if (isApprovalRequiredResponse(res)) {
           actionsStatusNote.textContent = "Approval required for run/script entry — confirm in OwO Control.";
           notify("Staged Micro-Approval Card for run/script action.", "warn");
           return;
         }
-        savedActions = draftActions.map((item) => ({ ...item }));
+        savedActions = snapshot;
         actionsStatusNote.textContent = "Saved actions.json.";
         notify("Saved actions.json", "ok");
         syncActionButtons();
@@ -508,7 +513,12 @@ function bootstrapHardwareStudio(): void {
     const serialized = formatHotkeysJson(validated.value);
     void controlClient
       .setConfig("hotkeys", "hotkeys", serialized)
-      .then(async () => {
+      .then(async (res) => {
+        if (isApprovalRequiredResponse(res)) {
+          hotkeysStatusNote.textContent = "Approval required to update hotkeys.json — confirm in OwO Control.";
+          notify("Staged Micro-Approval Card for hotkeys.json.", "warn");
+          return;
+        }
         savedHotkeys = validated.value;
         draftHotkeys = validated.value;
         hotkeysStatusNote.textContent = "Saved hotkeys.json.";
@@ -529,7 +539,18 @@ function bootstrapHardwareStudio(): void {
   };
 
   hotkeysSaveBtn.addEventListener("click", () => applyHotkeys(draftHotkeys));
-  hotkeysResetBtn.addEventListener("click", () => applyHotkeys(DEFAULT_HOTKEY_CONFIG));
+  hotkeysResetBtn.addEventListener("click", () => {
+    const alreadyDefault =
+      savedHotkeys.hop === DEFAULT_HOTKEY_CONFIG.hop &&
+      savedHotkeys.macros.join(",") === DEFAULT_HOTKEY_CONFIG.macros.join(",");
+    if (alreadyDefault) {
+      draftHotkeys = DEFAULT_HOTKEY_CONFIG;
+      hotkeysStatusNote.textContent = "";
+      renderHotkeysEditor();
+      return;
+    }
+    applyHotkeys(DEFAULT_HOTKEY_CONFIG);
+  });
 
   const hydrateConfigFromControl = async (): Promise<void> => {
     try {
@@ -618,30 +639,42 @@ function bootstrapHardwareStudio(): void {
     btn.addEventListener("click", () => {
       const slotIndex = Number.parseInt(padMacroSlotSelect.value, 10) || 0;
       const layerIndex = padController.getState().activeLayer;
-      void padController.applyMacroPreset(layerIndex, selectedPadKey, slotIndex, preset.id).then((res) => {
-        if (!res.ok) {
-          notify(res.message, "error");
-        } else {
-          notify(`Wrote "${preset.label}" to MACRO_${slotIndex} and bound Key ${selectedPadKey + 1}`, "ok");
-        }
-      });
+      void padController
+        .applyMacroPreset(layerIndex, selectedPadKey, slotIndex, preset.id)
+        .then((res) => {
+          if (!res.ok) {
+            notify(res.message, "error");
+          } else {
+            notify(`Wrote "${preset.label}" to MACRO_${slotIndex} and bound Key ${selectedPadKey + 1}`, "ok");
+          }
+        })
+        .catch((err: unknown) => {
+          notify(err instanceof Error ? err.message : String(err), "error");
+        });
     });
     padMacroPresetsEl.appendChild(btn);
   }
 
   padConnectBtn.textContent = isWebHidSupported() ? "Connect Pad (WebHID)" : "Connect Pad (Broker)";
   padConnectBtn.addEventListener("click", () => {
-    void padController.connect().then((res) => {
-      if (!res.ok) {
-        notify(res.message, "error");
-      } else {
-        notify(`Connected to ${padController.getState().deviceName}`, "ok");
-      }
-    });
+    void padController
+      .connect()
+      .then((res) => {
+        if (!res.ok) {
+          notify(res.message, "error");
+        } else {
+          notify(`Connected to ${padController.getState().deviceName}`, "ok");
+        }
+      })
+      .catch((err: unknown) => {
+        notify(err instanceof Error ? err.message : String(err), "error");
+      });
   });
 
   padDisconnectBtn.addEventListener("click", () => {
-    void padController.disconnect();
+    void padController.disconnect().catch((err: unknown) => {
+      notify(err instanceof Error ? err.message : String(err), "error");
+    });
   });
 
   requireEl<HTMLButtonElement>("pad-save-key-btn").addEventListener("click", () => {
@@ -649,17 +682,27 @@ function bootstrapHardwareStudio(): void {
     const label = padKeyLabelInput.value.trim() || `Key ${selectedPadKey + 1}`;
     const keycode = padKeyCodeInput.value.trim();
     const macroText = padKeyMacroInput.value;
-    void padController.updateKeyBinding(layer, selectedPadKey, { label, keycode, macroText }).then((res) => {
-      if (!res.ok) notify(res.message, "error");
-      else notify(`Saved ${label} (${keycode})`, "ok");
-    });
+    void padController
+      .updateKeyBinding(layer, selectedPadKey, { label, keycode, macroText })
+      .then((res) => {
+        if (!res.ok) notify(res.message, "error");
+        else notify(`Saved ${label} (${keycode})`, "ok");
+      })
+      .catch((err: unknown) => {
+        notify(err instanceof Error ? err.message : String(err), "error");
+      });
   });
 
   requireEl<HTMLButtonElement>("pad-apply-thc-btn").addEventListener("click", () => {
-    void padController.applyTalkHopConfirmPreset().then((res) => {
-      if (!res.ok) notify(res.message, "error");
-      else notify("Applied Talk / Hop / Confirm preset", "ok");
-    });
+    void padController
+      .applyTalkHopConfirmPreset()
+      .then((res) => {
+        if (!res.ok) notify(res.message, "error");
+        else notify("Applied Talk / Hop / Confirm preset", "ok");
+      })
+      .catch((err: unknown) => {
+        notify(err instanceof Error ? err.message : String(err), "error");
+      });
   });
 
   requireEl<HTMLButtonElement>("pad-bind-attn-btn").addEventListener("click", () => {
@@ -669,14 +712,22 @@ function bootstrapHardwareStudio(): void {
       .then((res) => {
         if (!res.ok) notify(res.message, "error");
         else notify("Bound Focus Next Attention (OwO Mux)", "ok");
+      })
+      .catch((err: unknown) => {
+        notify(err instanceof Error ? err.message : String(err), "error");
       });
   });
 
   requireEl<HTMLButtonElement>("pad-reset-btn").addEventListener("click", () => {
-    void padController.resetDefaults().then((res) => {
-      if (!res.ok) notify(res.message, "error");
-      else notify("Restored OwO Pad defaults", "ok");
-    });
+    void padController
+      .resetDefaults()
+      .then((res) => {
+        if (!res.ok) notify(res.message, "error");
+        else notify("Restored OwO Pad defaults", "ok");
+      })
+      .catch((err: unknown) => {
+        notify(err instanceof Error ? err.message : String(err), "error");
+      });
   });
 
   const renderPadPanel = (padState: OwOPadState): void => {
