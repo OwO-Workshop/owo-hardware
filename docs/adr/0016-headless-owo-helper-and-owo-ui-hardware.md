@@ -5,6 +5,8 @@ supersedes: 0013-owo-helper-macos-companion
 
 # Headless OwO Helper & Unified Configuration via `owo ui hardware` (`ADR-0016`)
 
+> **Historical note (`OwO-Workshop/owo-hardware#120`):** Following this decision, **OwO Helper** was rebranded to **OwO Macros** (`OwO Macros.app`, `brew install --cask owo-macros`, configured via `owo ui macros`) and split out of `host/helper-macos/` into its own standalone repository at [`OwO-Workshop/owo-macros`](https://github.com/OwO-Workshop/owo-macros). This ADR is preserved as historical record of the headless daemon architecture.
+
 **OwO Helper** (`host/helper-macos/`) is a strictly **headless** Apple Silicon (`arm64-apple-macos15`) `LSUIElement` background daemon with **zero menu-bar status item** and **zero native settings or setup windows**. All configuration, hotkey/macro editing, and macOS permission onboarding live in **`owo ui hardware`**, backed by `owo-control`'s single UI transport and OwO Helper's local `0600` `AF_UNIX` Service RPC.
 
 This decision supersedes [`ADR-0013`](./0013-owo-helper-macos-companion.md) and aligns `OwO-Workshop/owo-hardware` with the locked headless OwO Line specification (`OwO-Workshop/owo-spec#12`).

@@ -4,7 +4,6 @@ __pycache__/
 node_modules/
 firmware/build_host/
 firmware/owo-pad/build_host/
-host/helper-macos/.build/
 *.blend1
 *.kicad_prl
 *-backups/

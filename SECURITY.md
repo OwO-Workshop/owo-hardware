@@ -8,7 +8,7 @@ Every project in **The OwO Line** runs locally on your machine with zero telemet
 
 Report it privately using **GitHub Security Advisories**:
 
-1. Open the affected repository's **Security** tab on GitHub (`OwO-Workshop/owo-mux`, `OwO-Workshop/owo-hardware`, or `OwO-Workshop/owo-harness`).
+1. Open the affected repository's **Security** tab on GitHub (`OwO-Workshop/owo-mux`, `OwO-Workshop/owo-hardware`, `OwO-Workshop/owo-macros`, or `OwO-Workshop/owo-harness`).
 2. Click **Report a vulnerability** to open a private advisory.
 3. Include:
    - Affected repo, version / commit SHA, and OS or hardware revision.
@@ -26,7 +26,7 @@ This is an open-source solo-maintained project line, not a 24/7 enterprise SOC, 
 ## In Scope
 
 - **OwO Mux (`owo-mux`):** Local Unix socket (`control.sock`) permissions and auth, fail-closed MCP capability boundaries (`customize`/`read` vs `orchestrate`), terminal/PTY escape-sequence injection, SSH remote command handling, and local HTML/WASM artifact sandboxing.
-- **OwO Terminal (`owo-terminal`):** USB CDC / WebSerial protocol parsing, firmware update / factory-wipe safeguards, MCP server (`@owo-workshop/mcp`) input validation, Vial WebHID boundaries, and **OwO Helper** action execution (`~/.config/owo/actions.json`) or Accessibility/hotkey handling.
+- **OwO Terminal & OwO Pad (`owo-hardware`):** USB CDC / WebSerial protocol parsing, firmware update / factory-wipe safeguards, MCP server (`@owo-workshop/mcp`) input validation, and Vial WebHID boundaries. (macOS global hotkey / macro execution now lives in **OwO Macros** at `OwO-Workshop/owo-macros`.)
 - **OwO Harness (`owo-harness`):** Shell scripts, install/migration paths, status-line parsing of untrusted fields, and prompt-injection guardrails in bundled rules/skills.
 
 ## Out of Scope

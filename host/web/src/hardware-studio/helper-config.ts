@@ -3,8 +3,8 @@
  * (`~/.config/owo/actions.json` and `~/.config/owo/hotkeys.json`) and
  * Hardware Studio route resolution.
  *
- * Mirrors `host/helper-macos/src/core.swift` and `menubar.swift` so Configure Keys
- * in `owo ui hardware` has 100% schema and behavior parity for Wooting UwU,
+ * Mirrors `OwO-Workshop/owo-macros` (`OwO Macros.app`) so Configure Keys
+ * in `owo ui hardware` / `owo ui macros` has 100% schema and behavior parity for Wooting UwU,
  * OwO Pad, and Custom keypads.
  */
 

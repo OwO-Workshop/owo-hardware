@@ -78,38 +78,6 @@ jobs:
       - name: Run PCBWay package validator tests
         run: python3 -m unittest discover -s .claude/skills/pcbway-package/scripts -p "test_*.py" -v
 
-  helper-macos-tests:
-    name: OwO Helper macOS (arm64) Tests & Build
-    runs-on: macos-15
-    timeout-minutes: 15
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Lint shell scripts
-        run: bash -n host/helper-macos/install.sh host/helper-macos/examples/*.sh
-
-      - name: Run OwO Helper Swift unit tests
-        env:
-          TMPDIR: ${{ runner.temp }}
-        run: ./host/helper-macos/install.sh test
-
-      - name: Build OwO Helper.app (arm64-apple-macos15)
-        env:
-          TMPDIR: ${{ runner.temp }}
-        run: |
-          ./host/helper-macos/install.sh build
-          file "$RUNNER_TEMP/owo-helper-build/OwO Helper.app/Contents/MacOS/OwOHelper" | grep -q "arm64"
-          ! file "$RUNNER_TEMP/owo-helper-build/OwO Helper.app/Contents/MacOS/OwOHelper" | grep -q "x86_64"
-          plutil -lint "$RUNNER_TEMP/owo-helper-build/OwO Helper.app/Contents/Info.plist"
-          test -f "$RUNNER_TEMP/owo-helper-build/OwO Helper.app/Contents/Resources/AppIcon.icns"
-
-      - name: Verify legacy reference, zero-network, and privacy gates
-        run: |
-          ! grep -rnE "3-key Claude|3KeyClaude|dev\.constdecimalserrno\.uwu|new-claude-session" host/helper-macos/src/ host/helper-macos/Info.plist host/helper-macos/actions.json host/helper-macos/examples/ | grep -v -E "migrate|legacy|retire"
-          ! grep -rnE "URLSession|NSURLConnection|CFNetwork|import Network|AF_INET|AF_INET6|curl |wget " host/helper-macos/src/ host/helper-macos/install.sh host/helper-macos/examples/
-          ! grep -rnE "/Users/[^/]+|100\.(6[4-9]|[7-9][0-9]|1[0-1][0-9]|12[0-7])\." host/helper-macos/ docs/adr/0013-owo-helper-macos-companion.md README.md
-
   cad-mcp-tests:
     name: OwO CAD MCP Rust (arm64) Tests & Zero-Network Gate
     runs-on: macos-15
