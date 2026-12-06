@@ -427,6 +427,85 @@ class TerminalICAuditFixesTest(unittest.TestCase):
             self.assertEqual(dangling_vias, [], f"Dangling vias found: {len(dangling_vias)}")
             self.assertEqual(dangling_tracks, [], f"Dangling tracks found: {len(dangling_tracks)}")
 
+    def test_10_j5_speaker_plug_mating_courtyard_and_clearance(self) -> None:
+        """Regression guard (#127): J5 footprint has mating courtyard/4.35mm height and clears all F.Cu parts."""
+        mod_path = REPO_ROOT / "hardware" / "ecad" / "libraries" / "OwO-Custom-Parts.pretty" / "JST_SM02B_GHS_TB_RA_2PIN.kicad_mod"
+        mod_text = mod_path.read_text(encoding="utf-8")
+        self.assertIn("4.35 mm mated H", mod_text)
+        self.assertNotIn("4.25 mm mated H", mod_text)
+
+        crtyd_ys = [
+            float(y)
+            for m in re.finditer(
+                r'\(fp_line\s+\(start [^ ]+ ([^ )]+)\)\s+\(end [^ ]+ ([^ )]+)\).*?\(layer "F\.CrtYd"\)',
+                mod_text,
+                re.S,
+            )
+            for y in (m.group(1), m.group(2))
+        ]
+        self.assertTrue(crtyd_ys, "JST_SM02B_GHS_TB_RA_2PIN.kicad_mod missing F.CrtYd lines")
+        self.assertGreaterEqual(max(crtyd_ys), 8.50, f"J5 mating courtyard max Y_local={max(crtyd_ys):.2f} < 8.50 mm")
+
+        # Verify J5 mating plug + wire-exit envelope (X_local in [-2.40, 2.40], Y_local in [2.70, 8.80])
+        # stays inside board [0..70, -48..0] and clear of every other F.Cu footprint's courtyard.
+        _fp_name, flayer, jx, jy, jrot, _val = self.fp_pos["J5"]
+        self.assertEqual(flayer, "F.Cu")
+        env_corners = [
+            (jx + dx, jy + dy)
+            for lx in (-2.40, 2.40)
+            for ly in (2.70, 8.80)
+            for dx, dy in (_rot_pt(lx, ly, jrot),)
+        ]
+        ex0, ex1 = min(p[0] for p in env_corners), max(p[0] for p in env_corners)
+        ey0, ey1 = min(p[1] for p in env_corners), max(p[1] for p in env_corners)
+        self.assertGreaterEqual(ex0, 0.0, f"J5 mating envelope X_min={ex0:.2f} outside board")
+        self.assertLessEqual(ex1, 70.0, f"J5 mating envelope X_max={ex1:.2f} outside board")
+        self.assertGreaterEqual(ey0, -48.0, f"J5 mating envelope Y_min={ey0:.2f} outside board")
+        self.assertLessEqual(ey1, 0.0, f"J5 mating envelope Y_max={ey1:.2f} outside board")
+
+        collisions: list[str] = []
+        for fm in re.finditer(r'\t\(footprint "OwO-Custom-Parts:([^"]+)"(.*?)\n\t\)', self.pcb_text, re.S):
+            body = fm.group(2)
+            ref_m = re.search(r'\(property "Reference" "([^"]+)"', body)
+            am = re.search(r'\n\t\t\(at ([^ ]+) ([^ )]+)(?: ([^ )]+))?\)', body)
+            lm = re.search(r'\n\t\t\(layer "([^"]+)"\)', body)
+            if not (ref_m and am and lm) or lm.group(1) != "F.Cu":
+                continue
+            ref = ref_m.group(1)
+            if ref == "J5":
+                continue
+            fx, fy, frot = float(am.group(1)), float(am.group(2)), float(am.group(3) or 0.0)
+            cpts = [
+                (fx + dx, fy + dy)
+                for cm in re.finditer(
+                    r'\(fp_line\s+\(start ([^ ]+) ([^ )]+)\)\s+\(end ([^ ]+) ([^ )]+)\).*?\(layer "F\.CrtYd"\)',
+                    body,
+                    re.S,
+                )
+                for lx, ly in ((float(cm.group(1)), float(cm.group(2))), (float(cm.group(3)), float(cm.group(4))))
+                for dx, dy in (_rot_pt(lx, ly, frot),)
+            ]
+            if not cpts:
+                continue
+            bx0, bx1 = min(p[0] for p in cpts), max(p[0] for p in cpts)
+            by0, by1 = min(p[1] for p in cpts), max(p[1] for p in cpts)
+            if not (bx1 <= ex0 or bx0 >= ex1 or by1 <= ey0 or by0 >= ey1):
+                collisions.append(f"{ref}@({fx:.2f},{fy:.2f})")
+        self.assertEqual(collisions, [], f"J5 mating envelope collides with F.Cu components: {collisions}")
+
+        # Verify CPL.csv matches PCB placement for J5 and its neighboring components.
+        with CPL_CSV.open(encoding="utf-8") as fh:
+            cpl_by_ref = {row["Designator"].strip(): row for row in csv.DictReader(fh)}
+        for ref in ("J5", "C21", "C22", "R13", "R20", "R56"):
+            self.assertIn(ref, cpl_by_ref)
+            _, _, px, py, prot, _ = self.fp_pos[ref]
+            cx = float(cpl_by_ref[ref]["Mid X"].replace("mm", "").strip())
+            cy = float(cpl_by_ref[ref]["Mid Y"].replace("mm", "").strip())
+            crot = float(cpl_by_ref[ref]["Rotation"].strip()) % 360.0
+            self.assertAlmostEqual(cx, px, delta=0.02, msg=f"{ref} CPL Mid X mismatch")
+            self.assertAlmostEqual(cy, -py, delta=0.02, msg=f"{ref} CPL Mid Y mismatch")
+            self.assertAlmostEqual(crot, prot % 360.0, delta=0.1, msg=f"{ref} CPL Rotation mismatch")
+
 
 if __name__ == "__main__":
     unittest.main()
