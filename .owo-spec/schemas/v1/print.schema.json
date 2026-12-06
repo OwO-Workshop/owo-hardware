@@ -209,8 +209,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 65535,
-          "default": 6000,
-          "description": "Local LAN TLS camera stream port."
+          "description": "Optional local LAN TLS camera stream port. When omitted, defaults by backend and model: 322 (RTSPS) for bambu-lan H2C/H2D/X1C/custom, 6000 (legacy TLS JPEG) for bambu-lan P1S/A1, and 443 (TLS webcam front) for klipper-moonraker."
         },
         "tls_cert_sha256": {
           "type": "string",
@@ -220,7 +219,7 @@
         "keychain_account": {
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
-          "description": "Optional macOS Keychain account identifier for looking up the printer's Access Code (defaults to the printer ID). Never put the Access Code value itself in TOML."
+          "description": "Optional macOS Keychain lookup key for the printer's credential (Bambu Access Code or Moonraker API key), stored under account 'printer:<key>'. Defaults to the printer's serial when omitted. Never put the secret value itself in TOML."
         },
         "vortek_hotends": {
           "type": "integer",

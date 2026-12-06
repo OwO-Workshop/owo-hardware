@@ -1,8 +1,8 @@
 # OwO Helper (`host/helper-macos/`)
 
-Optional, zero-network Apple Silicon (`arm64-apple-macos15`) macOS menu-bar companion for **OwO Pad**, **Wooting UwU**, or any macro keypad.
+Optional, zero-network Apple Silicon (`arm64-apple-macos15`) headless macOS global-hotkey daemon for **OwO Pad**, **Wooting UwU**, or any macro keypad.
 
-**OwO Studio** (`host/web/`) and the on-demand **`owo ui hardware`** local WebView remain the hardware configurators ([`ADR-0004`](../../docs/adr/0004-github-pages-webserial-and-mini-mcp.md), [`.owo-spec/CHARTER.md`](../../.owo-spec/CHARTER.md)). Under the locked **Unified Local-WebView UI Architecture** and **Pillar 5 MCP Parity**, **OwO Helper** stays a lean, headless Apple Silicon (`arm64`) global-hotkey daemon & monochrome menu-bar status item (zero expanded SwiftUI settings UI) handling only what a browser sandbox cannot ([`ADR-0013`](../../docs/adr/0013-owo-helper-macos-companion.md)): OS-level global hotkeys (`F13` Hop, `F16`–`F18` Macros), **OwO Mux**-first focus hopping, and local user-configured script macros. All future hardware, **OwO Pad**, **Wooting UwU**, and macro configuration unifies into the shared **`owo ui hardware`** local WebView (`.owo-spec/ui-kit/` + `.owo-spec/themes/`) and **`owo_hardware_*` MCP** (`owo-hw-broker`, with `prompt-user` Micro-Approval Cards for trust-boundary actions).
+**OwO Studio** (`host/web/`) and the shared on-demand **`owo ui hardware`** surface own all hardware, keypad, and macro configuration ([`ADR-0004`](../../docs/adr/0004-github-pages-webserial-and-mini-mcp.md), [`.owo-spec/CHARTER.md`](../../.owo-spec/CHARTER.md)). Per [`ADR-0016`](../../docs/adr/0016-headless-owo-helper-and-owo-ui-hardware.md) (superseding [`ADR-0013`](../../docs/adr/0013-owo-helper-macos-companion.md)), **OwO Helper** is a strictly headless `LSUIElement` daemon with no native settings or setup windows, handling only what a browser sandbox cannot: OS-level global hotkeys (`F13` Hop, `F16`–`F18` Macros), **OwO Mux**-first focus hopping, local user-configured script macros, and opt-in `dock-window` stage docking. First launch and relaunch open **`owo ui hardware/setup --detach`** (if `owo` is absent, Helper posts a macOS notification with `brew install OwO-Workshop/tap/owo` and no fallback UI). Accessibility and Automation TCC prompts are raised in-process by Helper on request from `owo ui hardware` over its `0600` `AF_UNIX` Service RPC (`#116`), with **`owo_hardware_*` MCP** providing Pillar 5 Agent-User Action Parity (`prompt-user` Micro-Approval Cards for trust-boundary actions).
 
 ## What It Does
 
@@ -25,7 +25,7 @@ Any Macro key (`F16`–`F18`) can be bound to jump directly to the next yellow (
 ]
 ```
 
-Select **Action -> Focus Next Attention (OwO Mux)** in **Configure keys…**, or bind any **OwO Pad** key (`KC_F13`, `KC_F16`–`KC_F18`) in **OwO Studio** (`#pad`).
+Configure **Focus Next Attention (OwO Mux)** in **`owo ui hardware`**, or bind any **OwO Pad** key (`KC_F13`, `KC_F16`–`KC_F18`) in **`owo ui hardware`** / **OwO Studio** (`#pad`).
 
 ### Opt-In Generic `AXUIElement` Stage-Docker (`dock-window`)
 
@@ -38,7 +38,7 @@ Select **Action -> Focus Next Attention (OwO Mux)** in **Configure keys…**, or
   [--mux-socket <path>]
 ```
 
-- Dispatches early before the menu-bar single-instance guard, `SMAppService` login-item check, or Carbon hotkey startup (zero menu-bar icon, safe to run alongside the menu-bar helper).
+- Dispatches early before the single-instance guard, `SMAppService` login-item check, or Carbon hotkey startup (safe to run alongside the headless daemon).
 - Requires macOS Accessibility permission (`AXIsProcessTrusted()`, fail-closed) and verifies `control.sock` is a non-symlink `0600` `AF_UNIX` socket owned by the current UID in a `0700` directory.
 - Subscribes to **OwO Mux**'s zero-polling `ctl/watch_stage` NDJSON stream (using `kqueue` for socket reads, `EVFILT_PROC` `NOTE_EXIT` on `--pid`, and `SIGTERM`/`SIGINT`) and positions any non-plugin macOS desktop app window (e.g., KiCad, Blender, OrcaSlicer) via `AXUIElement` (`AXPosition`, `AXSize`, `AXRaise` / hide).
 - **Native macOS Full Screen fallback:** When **OwO Mux** reports `native_fullscreen: true` (or the target window reports `AXFullScreen: true`), `dock-window` suppresses `AXPosition`/`AXSize` mutations, logs a single one-shot fallback notice instead of fighting macOS Spaces, and resumes normal positioning automatically when exiting native Full Screen.
@@ -51,10 +51,10 @@ Default macros (`actions.json`):
 
 ## Keypad Profiles & Configurable Hotkeys
 
-- **Setup Step 2 Keypad Profiles** (persisted in `UserDefaults` and reflected in the Configure Keys window):
-  1. **OwO Pad (3-key)** *(default)* — links straight to **OwO Studio** (`#pad`) for the 1-click **Talk / Hop / Confirm** Vial preset, documents hold-layer macros (`Hold Hop + Left = F16`, `Hold Hop + Right = F17`, `Hold Confirm + Left = F18`), and verifies Talk, Hop, and Confirm live.
-  2. **Wooting UwU (6-key)** — shows the Wootility share code, onboard slot 1 instructions, and a 6-key visual reference.
-  3. **Custom Keypad / Keyboard** — lists all 6 keycodes, runs live verification, and lets you remap Hop + Macro 1–3 inline.
+- **Keypad Profiles** (configured via **`owo ui hardware`**, e.g. `owo ui hardware/setup`):
+  1. **OwO Pad (3-key)** *(default)* — pairs with **`owo ui hardware`** / **OwO Studio** (`#pad`) for the 1-click **Talk / Hop / Confirm** Vial preset and hold-layer macros (`Hold Hop + Left = F16`, `Hold Hop + Right = F17`, `Hold Confirm + Left = F18`).
+  2. **Wooting UwU (6-key)** — provides the Wootility share code, onboard slot 1 instructions, and a 6-key visual reference.
+  3. **Custom Keypad / Keyboard** — lists all 6 keycodes and lets you remap Hop + Macro 1–3.
 - **Optional `~/.config/owo/hotkeys.json`:** Override the default `F13` + `F16`–`F18` bindings with any unique combination of `F1`–`F20` without touching your plain-array `~/.config/owo/actions.json`:
   ```json
   {
@@ -62,7 +62,7 @@ Default macros (`actions.json`):
     "macros": ["F16", "F17", "F18"]
   }
   ```
-  Saving from Setup or Configure Keys writes `~/.config/owo/hotkeys.json` atomically at mode `0600` and re-registers Carbon hotkeys immediately. When the file is absent, OwO Helper defaults cleanly to `F13` + `F16`–`F18`.
+  Saving from **`owo ui hardware`** writes `~/.config/owo/hotkeys.json` atomically at mode `0600` and triggers Helper's `config.reload` Service RPC (`#116`) to re-register Carbon hotkeys immediately. When the file is absent, OwO Helper defaults cleanly to `F13` + `F16`–`F18`.
 
 ## Requirements
 
@@ -98,7 +98,7 @@ Run from the repository root (or inside `host/helper-macos/`):
 ## Security & Architecture
 
 - **Zero-network core:** Makes zero outbound or inbound network calls. Communicates strictly over local `AF_UNIX` IPC (`control.sock`), Carbon `HIToolbox` hotkeys, AppleEvents, and user-configured local scripts.
-- **Unified UI & Pillar 5 MCP boundary:** `OwO Helper` stays a tiny headless `arm64` global-hotkey daemon (zero expanded SwiftUI settings windows). Ongoing OwO Terminal, OwO Pad, Wooting UwU, and macro configuration unifies in the shared **`owo ui hardware`** WebView (inside `OwO Mux` over `owo-ui://` -> `0600` `AF_UNIX` or standalone loopback browser, with static web `OwO Studio` as public demo / non-Mac recovery fallback) and **`owo_hardware_*` MCP** for 100% Agent-User Action Parity (`~/.config/owo/hardware.toml` `[helper]` migrating legacy `~/.config/owo/actions.json`).
+- **Headless Daemon & Unified UI Boundary (`ADR-0016`):** `OwO Helper` is a strictly headless `LSUIElement` `arm64` global-hotkey daemon with no native settings/setup windows and no product-private UI transport. All OwO Terminal, OwO Pad, Wooting UwU, and macro configuration lives in **`owo ui hardware`** (opening as an `OwO Mux` webview session over `owo-ui://` -> `0600` `AF_UNIX` when Mux is running, or a hardened loopback browser tab otherwise, with static web `OwO Studio` as public demo / non-Mac recovery fallback) and **`owo_hardware_*` MCP** for Pillar 5 Agent-User Action Parity. TCC permission prompts (Accessibility, Automation) are raised in-process by Helper via its `0600` `AF_UNIX` Service RPC (`#116`).
 - **Fail-closed permissions:** `~/.config/owo/` is created `0700`, `actions.json` is written atomically at `0600`, symlinks and `..` script path traversal are rejected, and `control.sock` is verified via `lstat` as a non-symlink `0600` Unix socket owned by the current UID before connecting.
 - **Pure functional core:** `src/core.swift` has zero disk/socket/AppKit I/O and is unit-tested by `tests/tests.swift` on every PR (`macos-15` CI).
 - **Logging:** View diagnostics with:
@@ -116,9 +116,7 @@ host/helper-macos/
 ├── src/
 │   ├── core.swift          # Pure Hop/Macro decision engine, stage-docker planner, JSON-RPC parsers, migration rewriter
 │   ├── stage_docker.swift  # Opt-in generic AXUIElement Stage-Docker (`dock-window`, zero-polling kqueue + watch-stage)
-│   ├── main.swift          # Early dock-window dispatch, Carbon hotkeys, local control.sock IPC, AppleScript fallback
-│   ├── menubar.swift       # 18x18 pt monochrome OwO template icon & Configure Keys window
-│   ├── setup.swift         # Guided first-run setup wizard
+│   ├── main.swift          # Early dock-window dispatch, Carbon hotkeys, local control.sock IPC, AppleScript fallback, relaunch -> owo ui hardware/setup --detach
 │   └── icon.swift          # Procedural #101113 + #C8A86B OwO squircle .icns & .dmg background generator
 ├── examples/
 │   ├── new-agent-session.sh
