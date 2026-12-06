@@ -13,13 +13,13 @@ An open-source CNC bead-blasted matte-black 6061 aluminum and satin-brass deskto
 A matching CNC aluminum and satin-brass `2x1` smooth-top 3-key hot-swap mechanical keypad (`78.0 x 40.0 x 20.0 mm`) running `RP2040` + QMK/Vial WebHID. It snaps flush onto the front of OwO Terminal via a zero-cable 5-pin magnetic pogo dock (forming a `78.0 x 107.0 x 50.0 mm` monolith with a continuous coplanar RGB light bar) or detaches anywhere on the desk over its own rear USB-C port.
 
 ### OwO Studio (On-Demand `owo ui hardware` Local WebView + Static Web Demo Fallback)
-- **Local WebView Hardware Studio via [`owo ui hardware`](owo-control.md) (Primary on Apple Silicon macOS):**
-  - Styled by `.owo-spec/ui-kit/` + `.owo-spec/themes/` and backed by `owo-hw-broker` (`IOKit` Serial `VID 0x303A` Hub Port 2 + `IOKit` Vial HID `0xFF60/0x61`), rendering inside `OwO Mux`'s terminal-space `WKWebView` (`owo-ui://` -> `0600` `AF_UNIX`, **0 TCP ports**) or in any standalone browser (`127.0.0.1` + 32-hex `X-OwO-Token` + `guard.rs`).
+- **Local WebView Hardware Studio via [`owo ui hardware`](owo-control.md#3a-owo-ui-launcher-contract-normative) (Primary on Apple Silicon macOS):**
+  - A Hardware Studio bundle built in this repo and served by `owo-control`: OwO Pad Vial keys/macros, OwO Helper actions, and Helper permission status. Styled by `.owo-spec/ui-kit/` + `.owo-spec/themes/` and backed by `owo-hw-broker` (`IOKit` Serial `VID 0x303A` Hub Port 2 + `IOKit` Vial HID `0xFF60/0x61`), opening as an `OwO Mux` webview session (`owo-ui://` -> `0600` `AF_UNIX`, **0 TCP ports**; `WKWebView` has no WebHID, so the page reaches the Pad through `owo-hw-broker` Vial HID) or in a loopback browser tab (`127.0.0.1` + 32-hex `X-OwO-Token` + `ui_guard.rs`).
   - Unifies **OwO Pad** 4-layer keymaps, **OwO Helper** `F16`-`F18` macros, live AMOLED/RGB/Foley controls, 3D Digital Twin (`.glb` exported from **Blender 5.2.1 LTS**), and Micro-Approval-gated `espflash` recovery with zero Chrome WebSerial/WebHID popups and zero separate SwiftUI `.app`.
 - **Web `OwO Studio` (`host/web/`):** Zero-install static web configurator (GitHub Pages) with WebSerial, Vial WebHID, `esptool-js`, and Three.js 3D Digital Twin (strict CSP, zero external font/GitHub API fetches) serving as the public interactive demo and non-Mac recovery fallback.
 
-### OwO Helper (Tiny Native OS Surface #2 — Zero Settings Window)
-An optional, lightweight headless `arm64` global-hotkey daemon and monochrome menu-bar status item (`OwO Helper.app`, `host/helper-macos/`, absorbed from `3-key-claude`) that handles what a browser cannot (`ADR-0013`): OS-level global hotkeys (`F13` Hop, `F16`-`F18` Macros) turning an **OwO Pad** or **Wooting UwU** into a one-hand agent remote ("talk, hop, confirm"). Holds **zero native settings window** — configuration and macro editing open on demand via **`owo ui hardware`**.
+### OwO Helper (Headless Daemon — Zero Settings Window)
+An optional, lightweight headless `arm64` global-hotkey daemon (`OwO Helper.app`, `host/helper-macos/`, absorbed from `3-key-claude`) with zero menu-bar status item that handles what a browser cannot (`ADR-0013`): OS-level global hotkeys (`F13` Hop, `F16`-`F18` Macros) turning an **OwO Pad** or **Wooting UwU** into a one-hand agent remote ("talk, hop, confirm"). Holds **zero native settings window** — configuration and macro editing open on demand via **`owo ui hardware`** (first run and relaunch open it with `--detach` per the [headless daemon lifecycle](owo-control.md#headless-daemon-lifecycle)); Accessibility / Automation grants follow the [permission-request contract](owo-control.md#permission-request-contract).
 
 ### Who It Is For
 - Developers who want ambient visual/audio agent status on their desk, tactile 3-key dictation/hop/confirm control, and open-source hardware they can inspect, flash, re-key, or fabricate themselves (`$113.43` Terminal / `$44.36` Pad @ qty 10-25; `$86.50` / `$30.72` @ qty 100).
@@ -99,7 +99,7 @@ Zero-rework 5-step migration (runs cleanly without blocking Gate 1 `#22`): (0) i
 ### Part 4: OwO Helper
 - **Pure Functional Core + Thin AppKit Shell (`host/helper-macos/`):**
   - `core.swift`: Pure, side-effect-free `decide(_ key: Key, _ world: World) -> Effect` covering `Hop` (OwO Mux first, then iTerm2/Ghostty cycle) and `Macro 1-3` (`type`, `run`, `script`), fully unit-tested by `tests.swift` without spawning windows or sockets.
-  - `main.swift`, `menubar.swift`, `setup.swift`, `icon.swift`: Zero external dependencies (AppKit, `Carbon.HIToolbox`, `SMAppService` login item), `18x18` pt monochrome template menu-bar `OwO` icon, procedural squircle `.icns`, guided Setup wizard supporting **OwO Pad (3-key)**, **Wooting UwU (6-key)**, and **Custom Keypad** profiles, plus configurable hotkey overrides.
+  - `main.swift`, `icon.swift` (+ legacy `setup.swift`, `menubar.swift`): Zero external dependencies (AppKit, `Carbon.HIToolbox`, `SMAppService` login item), procedural squircle `.icns`, keypad profiles for **OwO Pad (3-key)**, **Wooting UwU (6-key)**, and **Custom Keypad**, plus configurable hotkey overrides, all edited in `owo ui hardware` (e.g. `owo ui hardware/setup`). The `menubar.swift` menu-bar status item and `setup.swift`'s native Setup window are out of spec and are being removed.
 
 ---
 
