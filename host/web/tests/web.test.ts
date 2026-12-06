@@ -501,6 +501,30 @@ describe("OwO Studio Zero-Network CSP, self-hosted OFL fonts (<30 kB), and desig
     expect(stylesCss).toMatch(/--danger:\s*var\(--owo-status-error,\s*#ff6a5c\)\s*;/i);
     expect(stylesCss).toMatch(/--ok:\s*var\(--owo-status-running,\s*#56d364\)\s*;/i);
   });
+
+  it("wires canonical Figma product icons from .owo-spec/assets/product-icons/svg/ into Studio HTML and README", () => {
+    const repoRoot = path.resolve(webRoot, "..", "..");
+    for (const slug of ["owo-terminal", "owo-pad", "owo-studio"]) {
+      const svgPath = path.join(repoRoot, ".owo-spec", "assets", "product-icons", "svg", `${slug}.svg`);
+      const svg = readFileSync(svgPath, "utf8");
+      expect(svg, `${slug}.svg must be a valid SVG`).toMatch(/<svg\b/i);
+    }
+
+    const indexHtml = readFileSync(path.join(webRoot, "index.html"), "utf8");
+    expect(indexHtml).not.toContain("data:image/svg+xml");
+    expect(indexHtml).not.toMatch(/\sstyle=/i);
+    expect(indexHtml).toMatch(
+      /<link\s+rel="icon"\s+type="image\/svg\+xml"\s+href="\.\.\/\.\.\/\.owo-spec\/assets\/product-icons\/svg\/owo-studio\.svg"\s*\/>/,
+    );
+    expect(indexHtml).toMatch(
+      /<img\b[^>]*class="brand-mark"[^>]*src="\.\.\/\.\.\/\.owo-spec\/assets\/product-icons\/svg\/owo-studio\.svg"/,
+    );
+
+    const readme = readFileSync(path.join(repoRoot, "README.md"), "utf8");
+    expect(readme).toContain(".owo-spec/assets/product-icons/svg/owo-terminal.svg");
+    expect(readme).toContain(".owo-spec/assets/product-icons/svg/owo-pad.svg");
+    expect(readme).toContain(".owo-spec/assets/product-icons/svg/owo-studio.svg");
+  });
 });
 
 describe("Air-gapped local firmware binary validation", () => {

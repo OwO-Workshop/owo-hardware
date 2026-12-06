@@ -31,10 +31,11 @@
 }
 
 .hw-brand-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  background: var(--owo-accent-primary, #c8a86b);
+  width: 24px;
+  height: 24px;
+  display: block;
+  border-radius: 5px;
+  flex-shrink: 0;
 }
 
 .hw-tabs {

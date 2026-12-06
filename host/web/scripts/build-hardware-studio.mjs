@@ -64,6 +64,7 @@ for (const asset of [
   "themes/themes.css",
   "ui-kit/owo-ui.css",
   "ui-kit/owo-ui.js",
+  "assets/product-icons/svg/owo-studio.svg",
 ]) {
   copyRelativeFile(specRoot, asset, distDir);
 }
