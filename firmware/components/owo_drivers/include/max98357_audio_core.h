@@ -14,7 +14,7 @@
 extern "C" {
 #endif
 
-/** Samples per I2S DMA write chunk (~10.7 ms at 24 kHz). */
+/** Samples per I2S DMA write chunk (~5.3 ms at 48 kHz). */
 #define OWO_AUDIO_I2S_CHUNK_SAMPLES  256u
 /** Duration (ms) of synthesized built-in Foley feedback tones. */
 #define OWO_AUDIO_BUILTIN_TONE_MS    120u
@@ -72,7 +72,7 @@ typedef struct {
 /** Returns the fundamental synthesis frequency (Hz) for a built-in stock Foley clip. */
 float owo_audio_builtin_clip_freq_hz(const char *clip_id);
 
-/** Initializes the controller, `assets_dir` mount path, and 300 Hz Butterworth HPF at 24 kHz. */
+/** Initializes the controller, `assets_dir` mount path, and 300 Hz Butterworth HPF at 48 kHz. */
 owo_error_t owo_audio_ctrl_init(
     owo_audio_ctrl_t *ctrl,
     owo_audio_sequencer_t *shared_sequencer,

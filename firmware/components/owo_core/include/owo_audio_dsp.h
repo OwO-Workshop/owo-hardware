@@ -14,8 +14,8 @@ extern "C" {
 /** Locked ADR-0011 V3 high-pass cutoff matching Same Sky CES-693118-34L200 F0 = 300 Hz. */
 #define OWO_AUDIO_HPF_CUTOFF_HZ 300.0f
 
-/** Default native DSP sample rate in Hz. */
-#define OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ 24000u
+/** Default native DSP sample rate in Hz (MAX98357A nominal Music Mode LRCLK rate). */
+#define OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ 48000u
 
 /** Hardware gain strap on MAX98357AETE+T (0 ohm R_GAIN -> 6 dB = 1.61 W, 0% clip into 4 ohm). */
 #define OWO_AUDIO_HW_GAIN_DB 6u
@@ -114,8 +114,8 @@ owo_error_t owo_audio_process_pcm16_block(
 /**
  * Validates a RIFF/WAVE header prefix (`header_buf[0..header_buf_len)`) against the full file
  * length `total_file_bytes` (which may exceed `header_buf_len` for streaming file/chunk reads).
- * Enforces uncompressed PCM (format 1), mono (1 ch), 16-bit, supported sample rate
- * (16000, 22050, 24000, 44100, or 48000 Hz), and complete data chunk within `total_file_bytes`.
+ * Enforces uncompressed PCM (format 1), mono (1 ch), 16-bit, MAX98357A-supported sample rate
+ * (16000, 32000, 44100, or 48000 Hz), and complete data chunk within `total_file_bytes`.
  */
 owo_error_t owo_wav_parse_header(
     const uint8_t *header_buf,

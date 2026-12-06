@@ -288,14 +288,30 @@ describe("Binary pixel frame.push (RGB565_RAW & RGB565_RLE)", () => {
 });
 
 describe("WAV Foley validator and SK6812MINI-E RGB current cap", () => {
-  it("accepts valid mono 16-bit PCM WAV and rejects stereo or unsupported sample rates", () => {
-    const wav = synthesizeMonoPcm16Wav(24000, 0.05, 880);
-    const parsed = parseAndValidateFoleyWavHeader(wav, wav.length);
-    expect(parsed.ok).toBe(true);
-    if (parsed.ok) {
-      expect(parsed.value.sampleRateHz).toBe(24000);
-      expect(parsed.value.channels).toBe(1);
-      expect(parsed.value.bitsPerSample).toBe(16);
+  it("accepts valid mono 16-bit PCM WAV at MAX98357A-supported rates and rejects stereo or unsupported 22.05/24 kHz rates", () => {
+    for (const rateHz of [16000, 32000, 44100, 48000] as const) {
+      const wav = synthesizeMonoPcm16Wav(rateHz, 0.05, 880);
+      const parsed = parseAndValidateFoleyWavHeader(wav, wav.length);
+      expect(parsed.ok).toBe(true);
+      if (parsed.ok) {
+        expect(parsed.value.sampleRateHz).toBe(rateHz);
+        expect(parsed.value.channels).toBe(1);
+        expect(parsed.value.bitsPerSample).toBe(16);
+      }
+    }
+
+    const wav = synthesizeMonoPcm16Wav(48000, 0.05, 880);
+
+    for (const unsupportedRateHz of [22050, 24000]) {
+      const badRateWav = new Uint8Array(wav);
+      const view = new DataView(badRateWav.buffer);
+      view.setUint32(24, unsupportedRateHz, true);
+      view.setUint32(28, unsupportedRateHz * 2, true);
+      const badRateResult = parseAndValidateFoleyWavHeader(badRateWav, badRateWav.length);
+      expect(badRateResult.ok).toBe(false);
+      if (!badRateResult.ok) {
+        expect(badRateResult.error.code).toBe(OWO_ERROR_CODE.ERR_UNSUPPORTED_FORMAT);
+      }
     }
 
     const stereoWav = new Uint8Array(wav);

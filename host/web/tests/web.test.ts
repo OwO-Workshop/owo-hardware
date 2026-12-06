@@ -102,7 +102,7 @@ describe("OwoTerminalController (WebSerial & Virtual Wire Protocol engine)", () 
     const controller = new OwoTerminalController({ nowMs: () => 5000 });
     await controller.connectVirtual();
 
-    const validWav = synthesizeMonoPcm16Wav(24000, 0.12, 660);
+    const validWav = synthesizeMonoPcm16Wav(48000, 0.12, 660);
     expect(validWav.length).toBeGreaterThan(2048);
 
     const uploadRes = await controller.uploadFoleyWav("custom_ping", validWav);
@@ -111,6 +111,18 @@ describe("OwoTerminalController (WebSerial & Virtual Wire Protocol engine)", () 
 
     const playRes = await controller.playFoley("custom_ping", 80);
     expect(playRes.ok).toBe(true);
+
+    for (const unsupportedRateHz of [22050, 24000]) {
+      const badRateWav = new Uint8Array(validWav);
+      const view = new DataView(badRateWav.buffer);
+      view.setUint32(24, unsupportedRateHz, true);
+      view.setUint32(28, unsupportedRateHz * 2, true);
+      const badRateRes = await controller.uploadFoleyWav(`bad_${unsupportedRateHz}`, badRateWav);
+      expect(badRateRes.ok).toBe(false);
+      if (!badRateRes.ok) {
+        expect(badRateRes.error.code).toBe(OWO_ERROR_CODE.ERR_UNSUPPORTED_FORMAT);
+      }
+    }
 
     const badWav = new Uint8Array([0x00, 0x01, 0x02, 0x03]);
     const badRes = await controller.uploadFoleyWav("broken_clip", badWav);

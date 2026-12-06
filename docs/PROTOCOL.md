@@ -287,7 +287,7 @@ Uploaded Foley clips (`asset.upload` with `"kind":"foley_wav"`) MUST satisfy:
 - RIFF/WAVE PCM (`audio_format = 1`)
 - Mono (`channels = 1`)
 - `16-bit` signed little-endian (`bits_per_sample = 16`)
-- Sample rate: `16000`, `22050`, `24000`, `44100`, or `48000` Hz (I2S clock and `300 Hz` Butterworth HPF reconfigure automatically per clip)
+- Sample rate: `16000`, `32000`, `44100`, or `48000` Hz (MAX98357A-supported LRCLK rates; I2S clock and `300 Hz` Butterworth HPF reconfigure automatically per clip)
 - Max single asset size: `262144` bytes (`256 KiB`)
 
 ---
