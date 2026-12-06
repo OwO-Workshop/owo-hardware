@@ -320,6 +320,8 @@ fn bom_row_schema() -> Value {
                 "type": "string",
                 "enum": ["Smt", "Hybrid", "Tht", "Dnp", "Mechanical", "Fiducial"]
             },
+            "supplier": { "type": "string" },
+            "supplier_pn": { "type": "string" },
             "dnp": { "type": "boolean" },
             "remarks": { "type": "string" }
         },
@@ -331,6 +333,8 @@ fn bom_row_schema() -> Value {
             "description",
             "package",
             "mount_type",
+            "supplier",
+            "supplier_pn",
             "dnp",
             "remarks"
         ],

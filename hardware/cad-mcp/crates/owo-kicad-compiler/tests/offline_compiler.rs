@@ -707,6 +707,8 @@ fn cpl_normalizer_retains_hybrid_usb4105_excludes_tht_dnp_and_enforces_parity() 
             description: "10k 1% 50V 0603 Resistor".to_owned(),
             package: "0603".to_owned(),
             mount_type: BomMountType::Smt,
+            supplier: "LCSC / DigiKey".to_owned(),
+            supplier_pn: "C25804 / 311-10.0KHRCT-ND".to_owned(),
             dnp: false,
             remarks: String::new(),
         },
@@ -718,6 +720,8 @@ fn cpl_normalizer_retains_hybrid_usb4105_excludes_tht_dnp_and_enforces_parity() 
             description: "USB-C 16-Pin Mid-Mount Receptacle".to_owned(),
             package: "USB-C-16P-HYBRID".to_owned(),
             mount_type: BomMountType::Hybrid,
+            supplier: "DigiKey / Mouser".to_owned(),
+            supplier_pn: "2073-USB4105-GF-ACT-ND / 640-USB4105-GF-A".to_owned(),
             dnp: false,
             remarks: "Paste-in-hole shield tabs".to_owned(),
         },
@@ -729,6 +733,8 @@ fn cpl_normalizer_retains_hybrid_usb4105_excludes_tht_dnp_and_enforces_parity() 
             description: "5-Pin Pogo Header".to_owned(),
             package: "PTH-5P".to_owned(),
             mount_type: BomMountType::Tht,
+            supplier: "DigiKey / Mouser".to_owned(),
+            supplier_pn: "ED90351-ND / 575-8292200520001101".to_owned(),
             dnp: false,
             remarks: String::new(),
         },
@@ -740,6 +746,8 @@ fn cpl_normalizer_retains_hybrid_usb4105_excludes_tht_dnp_and_enforces_parity() 
             description: "Bench Recovery Pad".to_owned(),
             package: "TP-1MM".to_owned(),
             mount_type: BomMountType::Dnp,
+            supplier: String::new(),
+            supplier_pn: String::new(),
             dnp: true,
             remarks: "DNP".to_owned(),
         },
@@ -751,6 +759,8 @@ fn cpl_normalizer_retains_hybrid_usb4105_excludes_tht_dnp_and_enforces_parity() 
             description: "M2 Mounting Hole".to_owned(),
             package: "NPTH-2.2MM".to_owned(),
             mount_type: BomMountType::Mechanical,
+            supplier: String::new(),
+            supplier_pn: String::new(),
             dnp: false,
             remarks: String::new(),
         },
@@ -762,6 +772,8 @@ fn cpl_normalizer_retains_hybrid_usb4105_excludes_tht_dnp_and_enforces_parity() 
             description: "Optical Fiducial".to_owned(),
             package: "FID-1MM".to_owned(),
             mount_type: BomMountType::Fiducial,
+            supplier: String::new(),
+            supplier_pn: String::new(),
             dnp: false,
             remarks: String::new(),
         },
@@ -797,9 +809,10 @@ Ref,Val,Package,PosX,PosY,Rot,Side
     let bom_csv = format_pcbway_bom_csv(&bom_rows)?;
     assert!(
         bom_csv.starts_with(
-            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n"
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
         )
     );
+    assert!(bom_csv.contains("LCSC / DigiKey,C25804 / 311-10.0KHRCT-ND,"));
 
     // Simulate `--smd-only` bug dropping Hybrid USB4105-GF-A -> MUST fail closed with CplParityMismatch.
     let dropped_hybrid_pos = "\
@@ -855,6 +868,8 @@ Ref,Val,Package,PosX,PosY,Rot,Side
         description: "Duplicate R1".to_owned(),
         package: "0603".to_owned(),
         mount_type: BomMountType::Dnp,
+        supplier: String::new(),
+        supplier_pn: String::new(),
         dnp: true,
         remarks: "DNP".to_owned(),
     });
@@ -867,6 +882,20 @@ Ref,Val,Package,PosX,PosY,Rot,Side
     blank_mfr_bom[0].manufacturer = "   ".to_owned();
     assert!(matches!(
         format_pcbway_bom_csv(&blank_mfr_bom),
+        Err(KicadCompilerError::CamNormalization { .. })
+    ));
+
+    let mut blank_supplier_bom = bom_rows.clone();
+    blank_supplier_bom[0].supplier = "   ".to_owned();
+    assert!(matches!(
+        format_pcbway_bom_csv(&blank_supplier_bom),
+        Err(KicadCompilerError::CamNormalization { .. })
+    ));
+
+    let mut blank_supplier_pn_bom = bom_rows.clone();
+    blank_supplier_pn_bom[0].supplier_pn = "   ".to_owned();
+    assert!(matches!(
+        format_pcbway_bom_csv(&blank_supplier_pn_bom),
         Err(KicadCompilerError::CamNormalization { .. })
     ));
 

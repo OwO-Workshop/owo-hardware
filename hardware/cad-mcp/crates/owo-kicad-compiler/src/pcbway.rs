@@ -100,6 +100,10 @@ pub struct BomRow {
     pub package: String,
     /// Mount type governing CPL inclusion (`SMT` / `Hybrid` only).
     pub mount_type: BomMountType,
+    /// Preferred component distributor(s) (e.g., `"DigiKey / LCSC"`; may be empty for unpopulated rows).
+    pub supplier: String,
+    /// Distributor part number(s) (e.g., `"C25804 / 311-10.0KHRCT-ND"`; may be empty for unpopulated rows).
+    pub supplier_pn: String,
     /// Explicit Do-Not-Populate flag.
     pub dnp: bool,
     /// Optional remarks (e.g., `DNP` or approved alternates).
@@ -114,6 +118,16 @@ impl BomRow {
             || matches!(self.mount_type, BomMountType::Dnp)
             || remarks_lower.contains("dnp")
             || remarks_lower.contains("do not populate")
+    }
+
+    /// Returns `true` when this BOM row is unpopulated (`DNP`, `Mechanical`, or `Fiducial`),
+    /// matching `validate_pcbway_package.py` where `Supplier` and `Supplier PN` may be blank.
+    fn is_unpopulated(&self) -> bool {
+        self.is_effectively_dnp()
+            || matches!(
+                self.mount_type,
+                BomMountType::Dnp | BomMountType::Mechanical | BomMountType::Fiducial
+            )
     }
 }
 
@@ -606,6 +620,21 @@ fn validate_and_partition_bom_rows(
                 });
             }
         }
+        if !row.is_unpopulated() {
+            for (column, value) in [
+                ("Supplier", row.supplier.as_str()),
+                ("Supplier PN", row.supplier_pn.as_str()),
+            ] {
+                if value.trim().is_empty() {
+                    return Err(KicadCompilerError::CamNormalization {
+                        reason: format!(
+                            "BOM line {} has empty required `{column}`",
+                            row.line_number
+                        ),
+                    });
+                }
+            }
+        }
 
         let include_in_cpl = !row.is_effectively_dnp() && row.mount_type.is_cpl_populated();
         for raw_designator in &row.designators {
@@ -643,8 +672,9 @@ fn validate_and_partition_bom_rows(
 pub fn format_pcbway_bom_csv(rows: &[BomRow]) -> KicadCompilerResult<String> {
     let _ = validate_and_partition_bom_rows(rows)?;
 
-    let mut out =
-        String::from("Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Remarks\n");
+    let mut out = String::from(
+        "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n",
+    );
     for row in rows {
         let line_number = row.line_number.to_string();
         let trimmed_designators: Vec<&str> = row.designators.iter().map(|d| d.trim()).collect();
@@ -674,6 +704,8 @@ pub fn format_pcbway_bom_csv(rows: &[BomRow]) -> KicadCompilerResult<String> {
                 row.description.trim(),
                 row.package.trim(),
                 row.mount_type.as_bom_str(),
+                row.supplier.trim(),
+                row.supplier_pn.trim(),
                 remarks,
             ],
         );

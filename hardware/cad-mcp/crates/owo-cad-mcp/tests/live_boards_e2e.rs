@@ -239,6 +239,7 @@ fn load_terminal_bom_rows_json(bom_csv_path: &Path) -> Result<Vec<Value>, String
         let description = &cols[5];
         let package = &cols[6];
         let raw_type = cols[7].as_str();
+        let supplier = &cols[8];
         let supplier_pn = &cols[9];
         let remarks = &cols[10];
 
@@ -266,6 +267,8 @@ fn load_terminal_bom_rows_json(bom_csv_path: &Path) -> Result<Vec<Value>, String
             "description": description,
             "package": package,
             "mount_type": mount_type,
+            "supplier": supplier,
+            "supplier_pn": supplier_pn,
             "dnp": is_dnp,
             "remarks": remarks,
         }));
