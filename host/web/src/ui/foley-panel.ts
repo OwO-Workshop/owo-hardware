@@ -1,4 +1,5 @@
 import {
+  OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ,
   OWO_BUILTIN_FOLEY_CLIPS,
   synthesizeMonoPcm16Wav,
 } from "@owo-terminal/protocol";
@@ -124,7 +125,7 @@ export function mountFoleyPanel(deps: {
       "synth_bell.wav",
       "synth_bell",
     );
-    const wav = synthesizeMonoPcm16Wav(24000, 0.22, 920);
+    const wav = synthesizeMonoPcm16Wav(OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ, 0.22, 920);
     void handleWavUpload(sampleId, wav);
   });
 

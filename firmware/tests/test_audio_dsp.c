@@ -40,10 +40,11 @@ static bool test_hpf_300hz_attenuates_100hz_and_passes_1khz(void) {
     OWO_ASSERT(gain_1khz_db < 0.2);
 
     owo_biquad_hpf_t bad;
+    OWO_ASSERT_EQ_INT(48000u, OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ);
     OWO_ASSERT_EQ_INT(OWO_ERR_INVALID_ARG, owo_biquad_hpf_init(&bad, 0u, 300.0f));
-    OWO_ASSERT_EQ_INT(OWO_ERR_INVALID_ARG, owo_biquad_hpf_init(&bad, 24000u, 0.0f));
-    OWO_ASSERT_EQ_INT(OWO_ERR_INVALID_ARG, owo_biquad_hpf_init(&bad, 24000u, 12000.0f));
-    OWO_ASSERT_EQ_INT(OWO_ERR_INVALID_ARG, owo_biquad_hpf_init(&bad, 24000u, NAN));
+    OWO_ASSERT_EQ_INT(OWO_ERR_INVALID_ARG, owo_biquad_hpf_init(&bad, OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ, 0.0f));
+    OWO_ASSERT_EQ_INT(OWO_ERR_INVALID_ARG, owo_biquad_hpf_init(&bad, OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ, 24000.0f));
+    OWO_ASSERT_EQ_INT(OWO_ERR_INVALID_ARG, owo_biquad_hpf_init(&bad, OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ, NAN));
     return true;
 }
 
@@ -55,21 +56,21 @@ static bool test_soft_limiter_and_unmuted_pcm16_block_processing(void) {
     OWO_ASSERT(fabsf(owo_audio_soft_limit(0.5f) - 0.5f) < 1e-6f);
 
     owo_biquad_hpf_t filter;
-    OWO_ASSERT_EQ_INT(OWO_OK, owo_biquad_hpf_init(&filter, 24000u, OWO_AUDIO_HPF_CUTOFF_HZ));
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_biquad_hpf_init(&filter, OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ, OWO_AUDIO_HPF_CUTOFF_HZ));
 
     /* Unmuted 100 Hz PCM16 block must be heavily attenuated vs 1 kHz PCM16 block. */
-    int16_t pcm_100[2400];
-    int16_t pcm_1k[2400];
-    for (size_t i = 0u; i < 2400u; i++) {
-        pcm_100[i] = (int16_t)(24000.0 * sin(2.0 * TEST_PI * 100.0 * (double)i / 24000.0));
-        pcm_1k[i] = (int16_t)(24000.0 * sin(2.0 * TEST_PI * 1000.0 * (double)i / 24000.0));
+    int16_t pcm_100[4800];
+    int16_t pcm_1k[4800];
+    for (size_t i = 0u; i < 4800u; i++) {
+        pcm_100[i] = (int16_t)(24000.0 * sin(2.0 * TEST_PI * 100.0 * (double)i / (double)OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ));
+        pcm_1k[i] = (int16_t)(24000.0 * sin(2.0 * TEST_PI * 1000.0 * (double)i / (double)OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ));
     }
-    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_process_pcm16_block(&filter, pcm_100, 2400u, 100u, false));
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_process_pcm16_block(&filter, pcm_100, 4800u, 100u, false));
     owo_biquad_hpf_reset(&filter);
-    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_process_pcm16_block(&filter, pcm_1k, 2400u, 100u, false));
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_process_pcm16_block(&filter, pcm_1k, 4800u, 100u, false));
 
     double sq_100 = 0.0, sq_1k = 0.0;
-    for (size_t i = 1200u; i < 2400u; i++) {
+    for (size_t i = 2400u; i < 4800u; i++) {
         sq_100 += (double)pcm_100[i] * (double)pcm_100[i];
         sq_1k += (double)pcm_1k[i] * (double)pcm_1k[i];
     }
@@ -96,8 +97,8 @@ static bool test_wav_header_validation_in_memory_and_streaming(void) {
     wav[16] = 16;
     wav[20] = 1;
     wav[22] = 1;
-    wav[24] = 0xC0; wav[25] = 0x5D; /* 24000 Hz */
-    wav[28] = 0x80; wav[29] = 0xBB;
+    wav[24] = 0x80; wav[25] = 0xBB; /* 48000 Hz */
+    wav[28] = 0x00; wav[29] = 0x77; wav[30] = 0x01;
     wav[32] = 2;
     wav[34] = 16;
     memcpy(wav + 36, "data", 4);
@@ -105,9 +106,46 @@ static bool test_wav_header_validation_in_memory_and_streaming(void) {
 
     owo_wav_info_t info;
     OWO_ASSERT_EQ_INT(OWO_OK, owo_wav_parse_header(wav, sizeof(wav), sizeof(wav), &info));
-    OWO_ASSERT_EQ_INT(24000u, info.sample_rate_hz);
+    OWO_ASSERT_EQ_INT(48000u, info.sample_rate_hz);
     OWO_ASSERT_EQ_INT(44u, info.pcm_data_offset);
     OWO_ASSERT_EQ_INT(8u, info.pcm_data_bytes);
+
+    /* All MAX98357A-supported sample rates must be accepted. */
+    const uint32_t supported_rates[] = {16000u, 32000u, 44100u, 48000u};
+    for (size_t i = 0u; i < sizeof(supported_rates) / sizeof(supported_rates[0]); i++) {
+        uint32_t rate = supported_rates[i];
+        uint32_t byte_rate = rate * 2u;
+        wav[24] = (uint8_t)(rate & 0xFFu);
+        wav[25] = (uint8_t)((rate >> 8u) & 0xFFu);
+        wav[26] = (uint8_t)((rate >> 16u) & 0xFFu);
+        wav[27] = (uint8_t)((rate >> 24u) & 0xFFu);
+        wav[28] = (uint8_t)(byte_rate & 0xFFu);
+        wav[29] = (uint8_t)((byte_rate >> 8u) & 0xFFu);
+        wav[30] = (uint8_t)((byte_rate >> 16u) & 0xFFu);
+        wav[31] = (uint8_t)((byte_rate >> 24u) & 0xFFu);
+        OWO_ASSERT_EQ_INT(OWO_OK, owo_wav_parse_header(wav, sizeof(wav), sizeof(wav), &info));
+        OWO_ASSERT_EQ_INT(rate, info.sample_rate_hz);
+    }
+
+    /* MAX98357A-unsupported LRCLK rates (22050 Hz, 24000 Hz) must be rejected. */
+    const uint32_t unsupported_rates[] = {22050u, 24000u};
+    for (size_t i = 0u; i < sizeof(unsupported_rates) / sizeof(unsupported_rates[0]); i++) {
+        uint32_t rate = unsupported_rates[i];
+        uint32_t byte_rate = rate * 2u;
+        wav[24] = (uint8_t)(rate & 0xFFu);
+        wav[25] = (uint8_t)((rate >> 8u) & 0xFFu);
+        wav[26] = (uint8_t)((rate >> 16u) & 0xFFu);
+        wav[27] = (uint8_t)((rate >> 24u) & 0xFFu);
+        wav[28] = (uint8_t)(byte_rate & 0xFFu);
+        wav[29] = (uint8_t)((byte_rate >> 8u) & 0xFFu);
+        wav[30] = (uint8_t)((byte_rate >> 16u) & 0xFFu);
+        wav[31] = (uint8_t)((byte_rate >> 24u) & 0xFFu);
+        OWO_ASSERT_EQ_INT(OWO_ERR_UNSUPPORTED_FORMAT, owo_wav_parse_header(wav, sizeof(wav), sizeof(wav), &info));
+    }
+
+    /* Restore 48000 Hz for remaining streaming / format checks. */
+    wav[24] = 0x80; wav[25] = 0xBB; wav[26] = 0; wav[27] = 0;
+    wav[28] = 0x00; wav[29] = 0x77; wav[30] = 0x01; wav[31] = 0;
 
     /* Streaming header check: 48000-byte PCM WAV validated from only its first 52 bytes + file size. */
     uint32_t big_pcm = 48000u;

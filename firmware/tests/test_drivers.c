@@ -496,13 +496,13 @@ static bool test_max98357_wav_large_list_header_and_sync_stop_before_wipe(void) 
     /* Finding #4 + PROG-020 boundary: exact 2048 B header (12+24+8+1996+8=2048) MUST pass;
      * 2050 B header (12+24+8+1998+8=2050) MUST fail with warning. */
     uint8_t wav_buf[4096];
-    size_t wav_exact_len = build_test_wav_with_list(wav_buf, sizeof(wav_buf), 48000u, 1996u, 600u);
+    size_t wav_exact_len = build_test_wav_with_list(wav_buf, sizeof(wav_buf), 32000u, 1996u, 600u);
     OWO_ASSERT(wav_exact_len > OWO_AUDIO_WAV_HEADER_MAX_BYTES);
     OWO_ASSERT_EQ_INT(
         OWO_OK,
         owo_storage_fs_write_chunk(dir, "exact_2048_hdr", OWO_ASSET_KIND_FOLEY_WAV, 0u, (uint32_t)wav_exact_len, wav_buf, wav_exact_len, true));
 
-    size_t wav_over_len = build_test_wav_with_list(wav_buf, sizeof(wav_buf), 48000u, 1998u, 600u);
+    size_t wav_over_len = build_test_wav_with_list(wav_buf, sizeof(wav_buf), 32000u, 1998u, 600u);
     OWO_ASSERT(wav_over_len > OWO_AUDIO_WAV_HEADER_MAX_BYTES);
     OWO_ASSERT_EQ_INT(
         OWO_OK,
@@ -526,10 +526,10 @@ static bool test_max98357_wav_large_list_header_and_sync_stop_before_wipe(void) 
     OWO_ASSERT(owo_audio_builtin_clip_freq_hz("click_confirm") > 800.0f);
     OWO_ASSERT(owo_audio_builtin_clip_freq_hz("chime_soft") > 600.0f);
 
-    /* Exact 2048 B header WAV (>>128 B) must parse and stream all 600 PCM samples at 48 kHz! */
+    /* Exact 2048 B header WAV (>>128 B) must parse and stream all 600 PCM samples at 32 kHz! */
     OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_play_clip(&ctrl, "exact_2048_hdr", 80u));
     owo_audio_ctrl_process_pending(&ctrl);
-    OWO_ASSERT_EQ_INT(48000u, harness.last_i2s_rate_hz);
+    OWO_ASSERT_EQ_INT(32000u, harness.last_i2s_rate_hz);
     OWO_ASSERT_EQ_INT(600u, harness.i2s_samples_written);
     OWO_ASSERT(!owo_audio_ctrl_is_file_open(&ctrl));
     OWO_ASSERT(!harness.i2s_enabled);
@@ -565,7 +565,7 @@ static bool test_max98357_wav_large_list_header_and_sync_stop_before_wipe(void) 
     OWO_ASSERT(!owo_audio_ctrl_is_file_open(&ctrl));
 
     uint8_t min_wav[64];
-    size_t min_wav_len = build_test_wav_with_list(min_wav, sizeof(min_wav), 24000u, 0u, 1u);
+    size_t min_wav_len = build_test_wav_with_list(min_wav, sizeof(min_wav), 44100u, 0u, 1u);
     OWO_ASSERT_EQ_INT(46u, min_wav_len);
     OWO_ASSERT_EQ_INT(
         OWO_OK,
@@ -578,10 +578,25 @@ static bool test_max98357_wav_large_list_header_and_sync_stop_before_wipe(void) 
     OWO_ASSERT_EQ_INT(warns_before, harness.warn_count);
     OWO_ASSERT(!owo_audio_ctrl_is_file_open(&ctrl));
 
-    /* Builtin clip plays cleanly through 300 Hz HPF at 24 kHz. */
+    /* Unsupported 24 kHz WAV must be rejected cleanly with zero I2S writes. */
+    uint8_t unsupported_wav[64];
+    size_t unsupported_wav_len = build_test_wav_with_list(unsupported_wav, sizeof(unsupported_wav), 24000u, 0u, 1u);
+    OWO_ASSERT_EQ_INT(
+        OWO_OK,
+        owo_storage_fs_write_chunk(dir, "bad_rate_24k", OWO_ASSET_KIND_FOLEY_WAV, 0u, (uint32_t)unsupported_wav_len, unsupported_wav, unsupported_wav_len, true));
+    warns_before = harness.warn_count;
+    harness.i2s_samples_written = 0u;
+    OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_play_clip(&ctrl, "bad_rate_24k", 80u));
+    owo_audio_ctrl_process_pending(&ctrl);
+    OWO_ASSERT_EQ_INT(0u, harness.i2s_samples_written);
+    OWO_ASSERT_EQ_INT(warns_before + 1, harness.warn_count);
+    OWO_ASSERT(!owo_audio_ctrl_is_file_open(&ctrl));
+
+    /* Builtin clip plays cleanly through 300 Hz HPF at 48 kHz. */
     harness.i2s_samples_written = 0u;
     OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_play_clip(&ctrl, "click_confirm", 70u));
     owo_audio_ctrl_process_pending(&ctrl);
+    OWO_ASSERT_EQ_INT(48000u, harness.last_i2s_rate_hz);
     OWO_ASSERT_EQ_INT(OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ, harness.last_i2s_rate_hz);
     OWO_ASSERT(harness.i2s_samples_written > 0u);
 

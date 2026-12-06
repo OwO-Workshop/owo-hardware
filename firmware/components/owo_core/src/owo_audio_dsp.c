@@ -26,8 +26,7 @@ static uint32_t read_u32_le(const uint8_t *p) {
 
 static bool owo_wav_sample_rate_supported(uint32_t rate_hz) {
     return rate_hz == 16000u ||
-           rate_hz == 22050u ||
-           rate_hz == 24000u ||
+           rate_hz == 32000u ||
            rate_hz == 44100u ||
            rate_hz == 48000u;
 }
