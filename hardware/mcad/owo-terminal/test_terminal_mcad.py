@@ -229,10 +229,28 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         self.assertAlmostEqual(spec.DISPLAY_INNER_CRADLE_HEIGHT_MM, 39.12, places=3)
         self.assertAlmostEqual(spec.DISPLAY_INNER_CRADLE_DEPTH_MM, 2.10, places=3)
         self.assertAlmostEqual(spec.DISPLAY_PORON_THICKNESS_MM, 0.45, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_COVER_GLASS_WIDTH_MM, 53.56, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_COVER_GLASS_HEIGHT_MM, 40.72, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM, 0.75, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_COVER_GLASS_THICKNESS_MM, 0.55, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_COVER_GLASS_THICKNESS_TOL_MM, 0.030, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_VHB_THICKNESS_MM, 0.25, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_VHB_THICKNESS_TOL_MM, 0.025, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_PANEL_THICKNESS_MM, 0.90, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_PANEL_THICKNESS_TOL_MM, 0.100, places=3)
         floor_remaining = spec.RAMP_NORMAL_WALL_THICKNESS_MM - spec.DISPLAY_INNER_CRADLE_DEPTH_MM
         self.assertGreaterEqual(floor_remaining, 1.20)
         stackup = spec.compute_tolerance_stackups()
-        self.assertLessEqual(stackup["amoled_path_b_flushness"]["rss_mm"], 0.06)
+        flushness = stackup["amoled_path_b_flushness"]
+        self.assertLessEqual(flushness["nominal_step_mm"], 0.0)
+        self.assertAlmostEqual(flushness["nominal_step_mm"], -0.030, places=3)
+        self.assertLessEqual(flushness["rss_mm"], 0.10)
+        self.assertLessEqual(flushness["rss_mm"], 0.06)
+        rear_gap = stackup["amoled_tier2_rear_gap"]
+        self.assertGreater(rear_gap["wc_min_gap_mm"], 0.30)
+        self.assertLessEqual(rear_gap["wc_max_poron_compression_pct"], 35.0)
+        self.assertGreater(rear_gap["folded_fpc_wc_min_gap_mm"], 0.30)
+        self.assertLessEqual(rear_gap["folded_fpc_wc_max_poron_compression_pct"], 35.0)
 
     def test_rear_micro_dot_grille_pattern_and_ligament(self) -> None:
         holes = spec.generate_rear_grille_hole_centers()
@@ -313,6 +331,10 @@ class TestDfmToleranceStackupsAndCoupon(unittest.TestCase):
         self.assertTrue(dfm["all_passed"], msg=f"DFM failures: {dfm['failures']}")
         self.assertEqual(dfm["undercut_count"], 0)
         self.assertEqual(dfm["failures"], [])
+        check_names = {c["name"] for c in dfm["checks"]}
+        self.assertIn("amoled_path_b_flushness", check_names)
+        self.assertIn("amoled_note7_rear_gap", check_names)
+        self.assertIn("amoled_poron_compression", check_names)
 
     def test_dock_test_coupon_matches_production_datums(self) -> None:
         coupon = spec.DOCK_TEST_COUPON_SPEC

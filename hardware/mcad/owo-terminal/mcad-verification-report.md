@@ -40,6 +40,7 @@
 | Coplanar Light Bar (`Z = 4.50 mm` step) | `0.00 mm` | `±0.079 mm` | `±0.220 mm` | `≤ ±0.12 mm` RSS | **PASS** |
 | Coplanar Light Bar (`Z = 6.70 mm` step) | `0.00 mm` | `±0.097 mm` | `±0.300 mm` | `≤ ±0.12 mm` RSS | **PASS** |
 | Path B AMOLED Glass Flushness | `-0.030 mm` | `±0.051 mm` | `[-0.130, +0.070] mm` | `≤ ±0.10 mm` RSS | **PASS** |
+| Path B Tier-2 Rear Gap (Note 7) | `0.620 mm` | — | `≥ 0.415 mm` (`7.8%` Poron) | `> 0.30 mm` / `≤ 35%` | **PASS** |
 | 5-Pin Pogo Radial Alignment (`X`/`Z`) | `0.00 mm` | `±0.139 mm` | `±0.310 mm` | `≤ ±0.381 mm` WC | **PASS** |
 | 5-Pin Pogo Axial Stroke (`Y`, `829` → `#11` `399`) | `0.699 mm` | `[0.554, 0.844] mm` | `[0.349, 1.049] mm` | Inside `[0.25, 1.25]` RSS | **PASS** |
 
@@ -49,6 +50,9 @@
 |---|---|:---:|
 | `flank_rib_remaining_wall` | Remaining side wall behind 6x ribs = 1.35 mm (min 1.35 mm) | **PASS** |
 | `amoled_tier2_remaining_floor` | Solid 6061 floor under Tier-2 AMOLED cradle = 1.30 mm (min 1.20 mm) | **PASS** |
+| `amoled_path_b_flushness` | Path B glass flushness = -0.030 +/- 0.051 mm RSS (target <= 0.000 nom, <= +/-0.100 mm RSS) | **PASS** |
+| `amoled_note7_rear_gap` | Tier-2 rear gap WC = 0.415 mm (1.00 mm body) / 0.315 mm (1.10 mm folded FPC) > 0.30 mm Note 7 | **PASS** |
+| `amoled_poron_compression` | 0.45 mm Poron WC compression = 7.8% (1.00 mm body) / 30.0% (1.10 mm FPC) <= 35% | **PASS** |
 | `magnet_channel_roof` | Solid 6061 roof over blind magnet U-channels = 1.12 mm (min 1.00 mm) | **PASS** |
 | `magnet_channel_endmill_ld` | Magnet U-channel Ø1.60 mm finish endmill L/D = 7.61 (max 8.50 long-reach carbide) | **PASS** |
 | `flank_rib_endmill_ld` | Flank rib Ø1.5 mm endmill L/D = 0.77 (max 2.00) | **PASS** |

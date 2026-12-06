@@ -43,7 +43,7 @@
     "pad_switch_plate_z_max_mm": 13.9,
     "pad_keycap_top_z_mm": 28.8
   },
-  "total_assembly_mass_g": 446.5,
+  "total_assembly_mass_g": 445.68,
   "component_count": 26,
   "total_solid_count": 657,
   "pairs_checked": 325,
@@ -632,25 +632,25 @@
       "subsystem": "OwO Terminal V3 Display",
       "source_kind": "cots_parametric",
       "source_relpath": null,
-      "material": "2.41-Inch Optical Cover Glass (53.56 x 40.72 x 0.70 mm, Path B Flush)",
+      "material": "2.41-Inch Optical Cover Glass (53.56 x 40.72 x 0.55 mm, Path B Flush + 0.25 mm 3M 4905/5915 VHB)",
       "solid_count": 1,
       "bbox_min_mm": [
         -26.78,
-        4.756,
-        22.732
+        4.761,
+        22.847
       ],
       "bbox_max_mm": [
         26.78,
-        38.513,
-        46.662
+        38.433,
+        46.653
       ],
       "size_mm": [
         53.56,
-        33.757,
-        23.929
+        33.671,
+        23.807
       ],
-      "volume_cm3": 1.526,
-      "mass_g": 3.82
+      "volume_cm3": 1.199,
+      "mass_g": 3.0
     },
     {
       "name": "OwO_Terminal_V3_AMOLED_Panel_Module",
@@ -662,13 +662,13 @@
       "solid_count": 1,
       "bbox_min_mm": [
         -25.78,
-        5.976,
-        22.569
+        5.902,
+        22.675
       ],
       "bbox_max_mm": [
         25.78,
-        38.21,
-        45.515
+        38.136,
+        45.621
       ],
       "size_mm": [
         51.56,
@@ -688,13 +688,13 @@
       "solid_count": 1,
       "bbox_min_mm": [
         -25.0,
-        7.203,
-        22.685
+        7.209,
+        22.677
       ],
       "bbox_max_mm": [
         25.0,
-        37.77,
-        44.276
+        37.775,
+        44.268
       ],
       "size_mm": [
         50.0,
@@ -1096,7 +1096,7 @@
     }
   ],
   "exported_sha256": {
-    "OwO-Docked-System-Assembly.step": "696c6695e1c63d0cb21678b333714b8c911d0a34971460b6293055fe67917e34",
+    "OwO-Docked-System-Assembly.step": "64f7356ec8209e832abf69ba2810f3404440a2a257f8b9c549942bbd1ec1ebd1",
     "exports/OwO_Terminal_V3_Aluminum_Top_Shell.obj": "561ea7ea810798fc947c37cd17a994fc46cceb605f67b7506f22b2faf32ef7d8",
     "exports/OwO_Terminal_V3_Weighted_Base_Brass.obj": "cd4583e498158f2027eade123899fc15272bc629b7f48ec2c9b53f269f89a00d",
     "exports/OwO_Terminal_V3_Diffuser_Rim_Polycarbonate.obj": "5fb4187837e941f0c2e39d821ec39da63aaba71d8df471d12b29d1a64817b552",
@@ -1105,9 +1105,9 @@
     "exports/OwO_Terminal_V3_Main_PCB_FR4_ENIG.obj": "56cfb58fac4b589f26f952978533045c55e2e5827e78062ab4de9d3405c49f60",
     "exports/OwO_Terminal_V3_Speaker_CES693118.obj": "ebd748bcfc06b89ceff77f6a4170d624492e6e653d147e75996b3adbc5af7fa9",
     "exports/OwO_Terminal_V3_Speaker_Poron_Gasket.obj": "982f83348f8014958e84e124aeca5fdc0b26d4ad3598a1a0404b17ab3b986f23",
-    "exports/OwO_Terminal_V3_AMOLED_Cover_Glass.obj": "4024f60f59c3f0b542abf28ab00b3c29f69649662370d82f7fac087350d48912",
-    "exports/OwO_Terminal_V3_AMOLED_Panel_Module.obj": "e51cfa7a82ae864bd536987c3a2babbac4d61b080ab4b1b214434044424e0eca",
-    "exports/OwO_Terminal_V3_AMOLED_Poron_Cushion.obj": "0bf51514fd638abdebe19ddd554a70e13be0a78f29e04073452312171a241ef1",
+    "exports/OwO_Terminal_V3_AMOLED_Cover_Glass.obj": "1e6ff021b13b0633169e6a8b3127e32087c985641e974c0520382b0388edd0f5",
+    "exports/OwO_Terminal_V3_AMOLED_Panel_Module.obj": "3e1ad933ee2991ce0bfd36b1dd9b0374a8282b1acdcc9d894c50414af7616bb7",
+    "exports/OwO_Terminal_V3_AMOLED_Poron_Cushion.obj": "05acce2247d110d8249953e592d014a1cad6b65b44ec7c2cc50f3f0b23372302",
     "exports/OwO_Terminal_V3_Dock_Magnet_Left_N52.obj": "8e28b08fec4d93e234298cef1c663d489811546cf63c0d6fdb576efc4992ccbd",
     "exports/OwO_Terminal_V3_Dock_Magnet_Right_N52.obj": "f39684bd99612723233dbbc927596f0ba4ec40cdfca6606c4d83f13d77f5d99a",
     "exports/OwO_Pad_Aluminum_Top_Shell.obj": "b3538f3e30a7f619661c00131c5c3adb1a5c5f1c69764b2c8c337665316b9ff2",
@@ -1124,6 +1124,6 @@
     "exports/USBC_Cable_Terminal_Host_J1.obj": "c3f06ec4e5b33bcc8117a3f26c9633c77fc4c2227ba7fe56bf7cf55c09848768",
     "exports/USBC_Cable_Terminal_Hub1_J2.obj": "82142038be9938abc275b1ceb3fd047067114f9d4f86205175b8a228f89517d7",
     "exports/USBC_Cable_Pad_Standalone_J1.obj": "4c81f799723906f3cce67c8c8fffce7c8f9ea221f80a40a28304ba74dbf35dd7",
-    "OwO-USBC-Cable-Clearance-Models.step": "6921d4dc0155a1267d2a58e8a71c2e82ad3d9ee014d8f26d1c952f323c55a68a"
+    "OwO-USBC-Cable-Clearance-Models.step": "5856798acd0882dc5d14f56b32c58ebd9d16374d7e2f08beaed2cc8700f07af1"
   }
 }

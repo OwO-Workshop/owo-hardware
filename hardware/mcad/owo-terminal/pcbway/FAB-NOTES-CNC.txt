@@ -64,7 +64,8 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
 --------------------------------------------------------------------------------
   - Path B Stepped AMOLED Pocket (35.0 +/- 0.1 deg ramp):
       Tier-1 cover-glass ledge: 54.16 +/- 0.05 x 41.32 +/- 0.05 x 0.83 +/- 0.03 mm (R0.80 corners)
-      Tier-2 AMOLED cradle    : 51.96 +/- 0.05 x 39.12 +/- 0.05 x 2.10 +/- 0.05 mm (0.45 mm Poron)
+      Cover glass + VHB stack : 53.56 x 40.72 x 0.55 +/- 0.03 mm glass (R0.75) + 0.25 +/- 0.025 mm 3M 4905/5915 VHB
+      Tier-2 AMOLED cradle    : 51.96 +/- 0.05 x 39.12 +/- 0.05 x 2.10 +/- 0.05 mm (0.45 mm Poron; Note 7 rear gap 0.415 mm WC > 0.30 mm, 7.8% Poron compression)
       Flushness RSS           : +/-0.051 mm (-0.030 mm nominal micro-recess)
   - Front 5-Pin Magnetic Pogo Dock (ADR-0012, Locked 1:1 w/ #11 OwO Pad):
       Alignment recess        : 48.00 +0.05/-0.00 x 9.60 +0.05/-0.00 x 1.00 +0.05/-0.00 mm (Z=9.70..19.30, R2.00 top corners)

@@ -303,11 +303,12 @@ All RSS calculations assume standard CNC `3σ` Gaussian process capability (`Cpk
 | `3M 4905/5915` Perimeter VHB (`+`) | `+0.25 ± 0.025` | **`+0.25 ± 0.025`** |
 | Bare AMOLED `B024JMV-N50-6DP0` (`+`) | `+0.90 ± 0.100` | *(Decoupled on `0.45 mm` Poron — `0.00`)* |
 | Optical OCA Layer (`+`) | `+0.10 ± 0.015` | *(Optional air-gap or OCA — `0.00`)* |
-| Optical Cover Glass (`+`) | `+0.50 ± 0.030` | **`+0.55 ± 0.030`** *(or `0.70 ± 0.03` w/ `D = 0.98`)* |
+| Optical Cover Glass (`+`) | `+0.50 ± 0.030` | **`+0.55 ± 0.030`** *(locked Option A per `#135`; do NOT sub `0.70 mm` on `0.83 mm` ledge)* |
 | Type II Anodize Differential (`±`) | `0.00 ± 0.015` | **`0.00 ± 0.015`** |
 | **Nominal Step vs. `35.0°` Ramp** | **`−0.030 mm`** *(micro-recessed)* | **`−0.030 mm`** *(micro-recessed; protects glass edge!)* |
 | **`3σ` RSS Flushness** | `±0.112 mm` *(marginal vs `±0.10`)* | **`±0.052 mm`** (**`1.9×` inside `±0.10 mm` target!**) |
 | **Worst-Case Linear Range** | `[−0.245, +0.185 mm]` | **`[−0.130 mm recessed, +0.070 mm proud]`** |
+| **Tier-2 Rear Gap (Note 7 `> 0.30 mm`)** | *(n/a)* | **`0.620 mm` nom / `0.415 mm` WC** (`1.00 mm` max body; **`7.8%` Poron compression `≤ 35%`**; `0.315 mm` / `30.0%` at `1.10 mm` folded FPC) |
 
 **Recommendation for ME Sign-Off:** Adopt **Path B (Two-Tier Stepped Pocket)** in `OWO-S1-SHL-001`. It cuts flushness scatter in half (**`±0.052 mm` RSS**), adds zero CNC setups, eliminates rigid-glass bending stress via the `0.45 mm` Poron backing pad, and uses a `1.0 mm` black printed cover-glass border to conceal the `0.30 mm` assembly clearance gap cleanly.
 
