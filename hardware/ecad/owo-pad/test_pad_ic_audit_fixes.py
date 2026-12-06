@@ -528,6 +528,45 @@ class TestOwOPadICAuditFixes(unittest.TestCase):
         self.assertEqual(dups, [], f"Duplicate tracks found: {dups[:5]}")
         self.assertEqual(sharp, [], f"Rule 3 sharp (< 130 deg) corners found: {sharp[:5]}")
 
+    def test_bottom_smd_cpl_rotations_match_kicad_mirror_convention(self) -> None:
+        """Every B.Cu SMD footprint (including C* and D1-D3) maps to (kicad_rot + 180) % 360 in CPL (#126)."""
+        with CPL_PATH.open(encoding="utf-8") as f:
+            cpl_by_ref = {r["Designator"]: r for r in csv.DictReader(f)}
+
+        checked: list[str] = []
+        mismatches: list[tuple[str, float, int, str, str]] = []
+        for ref, fp in sorted(self.pcb_geometry["footprints"].items()):
+            if fp["layer"] != "B.Cu":
+                continue
+            has_smd = any(p["kind"] == "smd" for p in fp["pads"])
+            if not has_smd or ref.startswith("TP"):
+                continue
+            self.assertIn(ref, cpl_by_ref, f"B.Cu SMD footprint {ref} missing from {CPL_PATH.name}")
+            row = cpl_by_ref[ref]
+            expected_rot = int(round((fp["rot"] + 180.0) % 360.0)) % 360
+            actual_rot = int(round(float(row["Rotation"]))) % 360
+            if row["Layer"] != "Bottom" or actual_rot != expected_rot:
+                mismatches.append((ref, fp["rot"], expected_rot, row["Layer"], row["Rotation"]))
+            checked.append(ref)
+
+        self.assertGreaterEqual(len(checked), 35, f"Expected >= 35 B.Cu SMD footprints, checked {len(checked)}")
+        self.assertEqual(
+            mismatches,
+            [],
+            f"B.Cu CPL rotation/layer mismatches (ref, pcb_rot, expected_rot, cpl_layer, cpl_rot): {mismatches}",
+        )
+        for ref in ("D1", "D2", "D3"):
+            self.assertEqual(cpl_by_ref[ref]["Layer"], "Bottom")
+            self.assertEqual(int(round(float(cpl_by_ref[ref]["Rotation"]))), 0)
+            self.assertEqual(
+                next(p for p in self.pcb_geometry["footprints"][ref]["pads"] if p["num"] == "1")["net"],
+                "SYSTEM_5V",
+            )
+            self.assertEqual(
+                next(p for p in self.pcb_geometry["footprints"][ref]["pads"] if p["num"] == "3")["net"],
+                "GND",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
