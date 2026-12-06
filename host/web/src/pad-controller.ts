@@ -2,14 +2,31 @@ import {
   OWO_AVATAR_ACCENT_HEX,
   OWO_PAD_RGB_HARD_MAX_CAP_MA,
   OWO_PAD_RGB_LED_COUNT,
-  OWO_PAD_VIAL_USAGE,
-  OWO_PAD_VIAL_USAGE_PAGE,
   parseHexColor,
   renderAmbientRgbFrame,
   type OwoAvatarState,
   type OwoRgbMode,
   type RgbColor,
 } from "@owo-terminal/protocol";
+import {
+  BrokerTransport,
+  WebHidTransport,
+  createDefaultPadHidTransport,
+  isWebHidSupported,
+  type BrowserHidDeviceLike,
+  type OwOControlCaller,
+  type PadHidTransport,
+} from "./pad-hid-transport.js";
+
+export {
+  BrokerTransport,
+  WebHidTransport,
+  createDefaultPadHidTransport,
+  isWebHidSupported,
+  type BrowserHidDeviceLike,
+  type OwOControlCaller,
+  type PadHidTransport,
+};
 
 export interface PadKeyBinding {
   readonly label: string;
@@ -49,7 +66,7 @@ export function findHelperActionPreset(actionId: string): PadHelperActionPreset 
 }
 
 export interface OwOPadState {
-  readonly connectedMode: "virtual" | "webhid";
+  readonly connectedMode: "virtual" | "webhid" | "broker";
   readonly deviceName: string;
   readonly activeLayer: number;
   readonly layers: readonly (readonly [PadKeyBinding, PadKeyBinding, PadKeyBinding])[];
@@ -65,31 +82,61 @@ export interface OwOPadState {
   readonly lastEventNote: string;
 }
 
-export interface BrowserHidDeviceLike {
-  readonly productName?: string;
-  readonly opened: boolean;
-  open(): Promise<void>;
-  close(): Promise<void>;
-  sendReport(reportId: number, data: BufferSource): Promise<void>;
-  addEventListener(type: "inputreport", listener: (event: { data: DataView }) => void): void;
-  removeEventListener(type: "inputreport", listener: (event: { data: DataView }) => void): void;
-}
-
-interface BrowserHidNavigatorLike {
-  hid?: {
-    requestDevice(options: {
-      filters: Array<{ usagePage: number; usage: number }>;
-    }): Promise<BrowserHidDeviceLike[]>;
-    addEventListener?(type: "disconnect", listener: (event: { device: BrowserHidDeviceLike }) => void): void;
-    removeEventListener?(type: "disconnect", listener: (event: { device: BrowserHidDeviceLike }) => void): void;
-  };
-}
-
 export interface OwOPadControllerOptions {
-  /** Switch matrix polling interval in ms while WebHID is open (0 disables background polling). */
+  /** Switch matrix polling interval in ms while HID is open (0 disables background polling). */
   readonly matrixPollIntervalMs?: number;
   /** Timeout in ms for VIA request-response transactions (0x0D/0x0E macro buffer reads). */
   readonly hidResponseTimeoutMs?: number;
+  /** Optional explicit HID transport (defaults to WebHID when supported, else BrokerTransport). */
+  readonly transport?: PadHidTransport;
+  /** Optional OwO Control RPC caller forwarded to default BrokerTransport when WebHID is absent. */
+  readonly controlCall?: OwOControlCaller;
+}
+
+export type PadMacroPresetId = "yes" | "yes_return" | "no" | "no_return";
+
+export interface PadMacroPreset {
+  readonly id: PadMacroPresetId;
+  readonly label: string;
+  readonly text: string;
+  readonly withReturn: boolean;
+  readonly description: string;
+}
+
+/** Four built-in Vial macro-slot presets for quick agent confirmation/rejection on OwO Pad. */
+export const OWO_PAD_MACRO_PRESETS: readonly PadMacroPreset[] = [
+  {
+    id: "yes",
+    label: "yes",
+    text: "yes",
+    withReturn: false,
+    description: 'Types "yes" without pressing Return.',
+  },
+  {
+    id: "yes_return",
+    label: "yes + Return",
+    text: "yes\n",
+    withReturn: true,
+    description: 'Types "yes" followed by Return.',
+  },
+  {
+    id: "no",
+    label: "no",
+    text: "no",
+    withReturn: false,
+    description: 'Types "no" without pressing Return.',
+  },
+  {
+    id: "no_return",
+    label: "no + Return",
+    text: "no\n",
+    withReturn: true,
+    description: 'Types "no" followed by Return.',
+  },
+] as const;
+
+export function findPadMacroPreset(presetId: string): PadMacroPreset | null {
+  return OWO_PAD_MACRO_PRESETS.find((preset) => preset.id === presetId) ?? null;
 }
 
 export type QmkKeycodeResolution =
@@ -720,36 +767,78 @@ export function buildVialRgbModePacket(params: {
   return packet;
 }
 
-export function isWebHidSupported(): boolean {
-  if (typeof navigator === "undefined") {
-    return false;
+/**
+ * Encodes one of the 4 built-in Vial macro presets (`yes`, `yes_return`, `no`, `no_return`)
+ * into a null-delimited 16-slot VIA macro buffer using `encodeViaMacroBuffer`.
+ */
+export function buildPadMacroPresetBuffer(
+  presetId: PadMacroPresetId,
+  slotIndex: number,
+  existingMacros: readonly string[] = createEmptyMacroSlots(),
+  maxBufferBytes: number = VIA_MACRO_BUFFER_MAX_BYTES,
+): { readonly ok: true; readonly bytes: Uint8Array; readonly preset: PadMacroPreset } | { readonly ok: false; readonly message: string } {
+  const preset = findPadMacroPreset(presetId);
+  if (!preset) {
+    return { ok: false, message: `Unknown OwO Pad macro preset "${presetId}".` };
   }
-  return Boolean((navigator as unknown as BrowserHidNavigatorLike).hid);
-}
-
-interface PendingHidWaiter {
-  readonly match: (data: DataView) => boolean;
-  readonly resolve: (data: DataView) => void;
-  readonly reject: (error: Error) => void;
-  readonly timer: ReturnType<typeof setTimeout>;
+  if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= OWO_PAD_MACRO_SLOT_COUNT) {
+    return {
+      ok: false,
+      message: `Invalid OwO Pad macro slot ${slotIndex}; expected 0..${OWO_PAD_MACRO_SLOT_COUNT - 1}.`,
+    };
+  }
+  const updatedMacros = Array.from(
+    { length: OWO_PAD_MACRO_SLOT_COUNT },
+    (_item, idx) => existingMacros[idx] ?? "",
+  );
+  updatedMacros[slotIndex] = preset.text;
+  const encoded = encodeViaMacroBuffer(updatedMacros, maxBufferBytes);
+  if (!encoded.ok) {
+    return encoded;
+  }
+  return { ok: true, bytes: encoded.bytes, preset };
 }
 
 /**
- * OwO Pad companion controller supporting Vial WebHID (0xFF60/0x61, VialRGB 0x40..0x44,
- * VIA macro buffer 0x0D/0x0E/0x0F, VIA switch matrix polling 0x02/0x03) and Offline Virtual Pad mode.
+ * Encodes one of the 4 built-in Vial macro presets into 32-byte VIA
+ * `id_dynamic_keymap_macro_set_buffer` (0x0F) packets using `buildViaMacroSetBufferPackets`.
+ */
+export function buildPadMacroPresetPackets(
+  presetId: PadMacroPresetId,
+  slotIndex: number,
+  existingMacros: readonly string[] = createEmptyMacroSlots(),
+  maxBufferBytes: number = VIA_MACRO_BUFFER_MAX_BYTES,
+):
+  | { readonly ok: true; readonly packets: readonly Uint8Array<ArrayBuffer>[]; readonly preset: PadMacroPreset }
+  | { readonly ok: false; readonly message: string } {
+  const encoded = buildPadMacroPresetBuffer(presetId, slotIndex, existingMacros, maxBufferBytes);
+  if (!encoded.ok) {
+    return encoded;
+  }
+  return {
+    ok: true,
+    packets: buildViaMacroSetBufferPackets(encoded.bytes),
+    preset: encoded.preset,
+  };
+}
+
+/**
+ * OwO Pad companion controller supporting Vial Raw HID over WebHID (`WebHidTransport`)
+ * or `owo-control`'s `/api/svc/hw-broker/*` proxy (`BrokerTransport`), plus Offline Virtual Pad mode.
  * Enforces <= 148.2 mA (brightness <= 85) across 7x SK6812MINI-E.
  */
 export class OwOPadController {
   private readonly listeners = new Set<(state: OwOPadState) => void>();
   private readonly matrixPollIntervalMs: number;
   private readonly hidResponseTimeoutMs: number;
-  private hidDevice: BrowserHidDeviceLike | null = null;
-  private inputReportHandler: ((event: { data: DataView }) => void) | null = null;
-  private hidDisconnectHandler: ((event: { device: BrowserHidDeviceLike }) => void) | null = null;
+  private readonly configuredTransport: PadHidTransport | undefined;
+  private readonly controlCall: OwOControlCaller | undefined;
+  private activeTransport: PadHidTransport | null = null;
+  private detachInputListener: (() => void) | null = null;
+  private detachDisconnectListener: (() => void) | null = null;
   private matrixPollTimer: ReturnType<typeof setInterval> | null = null;
   private matrixPollInFlight = false;
   private hidOpQueue: Promise<void> = Promise.resolve();
-  private pendingWaiters = new Set<PendingHidWaiter>();
   private deviceMacroBufferSize: number | null = null;
   private macrosHydratedFromDevice = false;
   private state: OwOPadState;
@@ -757,6 +846,8 @@ export class OwOPadController {
   public constructor(options: OwOPadControllerOptions = {}) {
     this.matrixPollIntervalMs = options.matrixPollIntervalMs ?? OWO_PAD_MATRIX_POLL_INTERVAL_MS;
     this.hidResponseTimeoutMs = options.hidResponseTimeoutMs ?? DEFAULT_HID_RESPONSE_TIMEOUT_MS;
+    this.configuredTransport = options.transport;
+    this.controlCall = options.controlCall;
     const initialRgb = this.computePadRgb("follow_avatar", OWO_AVATAR_ACCENT_HEX.idle, 65, "idle");
     this.state = {
       connectedMode: "virtual",
@@ -788,97 +879,99 @@ export class OwOPadController {
     };
   }
 
-  public async connectWebHid(): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
-    const hidApi = (navigator as unknown as BrowserHidNavigatorLike).hid;
-    if (!hidApi) {
-      return {
-        ok: false,
-        message: "WebHID is unavailable in this browser. Use Chromium for live Vial WebHID configuration.",
-      };
-    }
-
-    try {
-      const devices = await hidApi.requestDevice({
-        filters: [{ usagePage: OWO_PAD_VIAL_USAGE_PAGE, usage: OWO_PAD_VIAL_USAGE }],
-      });
-      const selected = devices[0];
-      if (!selected) {
-        return { ok: false, message: "No OwO Pad Vial HID device selected." };
-      }
-
-      // If the user re-selected the already-attached open device, keep it active instead of closing it.
-      if (selected === this.hidDevice && selected.opened) {
-        return { ok: true };
-      }
-
-      if (!selected.opened) {
-        await selected.open();
-      }
-      await this.closeExistingHidDevice();
-      this.hidDevice = selected;
-      this.deviceMacroBufferSize = null;
-      this.macrosHydratedFromDevice = false;
-
-      const onReport = (event: { data: DataView }): void => {
-        this.handleHidInputReport(event.data);
-      };
-      this.inputReportHandler = onReport;
-      selected.addEventListener("inputreport", onReport);
-
-      if (typeof hidApi.addEventListener === "function") {
-        const onHidDisconnect = (event: { device: BrowserHidDeviceLike }): void => {
-          if (event.device === this.hidDevice) {
-            this.detachHidListeners();
-            this.updateState({
-              connectedMode: "virtual",
-              deviceName: "Virtual OwO Pad (2×1 XDA)",
-              pressedKeys: [false, false, false],
-              lastEventNote: "OwO Pad USB disconnected — returned to virtual preview",
-            });
-          }
-        };
-        this.hidDisconnectHandler = onHidDisconnect;
-        hidApi.addEventListener("disconnect", onHidDisconnect);
-      }
-
-      this.startMatrixPolling();
-
-      this.updateState({
-        connectedMode: "webhid",
-        deviceName: selected.productName || "OwO Pad (Vial WebHID)",
-        lastEventNote: "Connected over Vial Raw HID (0xFF60 / 0x61)",
-      });
-      return { ok: true };
-    } catch (connectError) {
-      const message = connectError instanceof Error ? connectError.message : String(connectError);
-      return { ok: false, message };
-    }
+  /**
+   * Connects using the configured transport, or automatically picks WebHID when available
+   * and falls back to `BrokerTransport` (`/api/svc/hw-broker/*`) when WebHID is missing.
+   */
+  public async connect(): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
+    const transport =
+      this.configuredTransport ?? createDefaultPadHidTransport({ call: this.controlCall });
+    return this.connectWithTransport(transport);
   }
 
-  /** Sends one VIA [0x02, 0x03] switch matrix state poll if a WebHID device is open. */
+  /** Connects explicitly over browser WebHID (preserving OwO Studio GitHub Pages behavior). */
+  public async connectWebHid(): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
+    const transport =
+      this.activeTransport instanceof WebHidTransport
+        ? this.activeTransport
+        : new WebHidTransport();
+    return this.connectWithTransport(transport);
+  }
+
+  private async connectWithTransport(
+    transport: PadHidTransport,
+  ): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
+    const wasSameOpenTransport = this.activeTransport === transport && transport.isOpen();
+    const result = await transport.connect();
+    if (!result.ok) {
+      return result;
+    }
+
+    if (wasSameOpenTransport && this.state.connectedMode === transport.mode) {
+      return { ok: true };
+    }
+
+    if (this.activeTransport && this.activeTransport !== transport) {
+      await this.closeExistingTransport();
+    } else {
+      this.detachTransportListeners();
+    }
+
+    this.activeTransport = transport;
+    this.deviceMacroBufferSize = null;
+    this.macrosHydratedFromDevice = false;
+
+    this.detachInputListener = transport.onInputReport((data) => {
+      this.processMatrixInputReport(data);
+    });
+    this.detachDisconnectListener = transport.onDisconnect(() => {
+      this.detachTransportListeners();
+      this.activeTransport = null;
+      this.updateState({
+        connectedMode: "virtual",
+        deviceName: "Virtual OwO Pad (2×1 XDA)",
+        pressedKeys: [false, false, false],
+        lastEventNote: "OwO Pad USB disconnected — returned to virtual preview",
+      });
+    });
+
+    this.startMatrixPolling();
+
+    this.updateState({
+      connectedMode: transport.mode,
+      deviceName: result.deviceName,
+      lastEventNote:
+        transport.mode === "broker"
+          ? "Connected over owo-hw-broker Vial HID (/api/svc/hw-broker/*)"
+          : "Connected over Vial Raw HID (0xFF60 / 0x61)",
+    });
+    return { ok: true };
+  }
+
+  /** Sends one VIA [0x02, 0x03] switch matrix state poll if a HID transport is open. */
   public async pollMatrixState(): Promise<boolean> {
-    const activeDevice = this.hidDevice;
-    if (!activeDevice?.opened || this.matrixPollInFlight) {
+    const transport = this.activeTransport;
+    if (!transport?.isOpen() || this.matrixPollInFlight) {
       return false;
     }
     this.matrixPollInFlight = true;
     try {
       await this.enqueueHidOperation(async () => {
-        if (this.hidDevice !== activeDevice || !activeDevice.opened) {
+        if (this.activeTransport !== transport || !transport.isOpen()) {
           return;
         }
-        await activeDevice.sendReport(0, buildViaPollMatrixStatePacket());
+        await transport.sendReport(buildViaPollMatrixStatePacket());
       });
-      return this.hidDevice === activeDevice && activeDevice.opened;
+      return this.activeTransport === transport && transport.isOpen();
     } catch (pollError) {
       const message = pollError instanceof Error ? pollError.message : String(pollError);
-      if (this.hidDevice === activeDevice) {
+      if (this.activeTransport === transport) {
         this.stopMatrixPolling();
         this.updateState({ lastEventNote: `VIA matrix poll stopped: ${message}` });
       }
       return false;
     } finally {
-      if (this.hidDevice === activeDevice) {
+      if (this.activeTransport === transport) {
         this.matrixPollInFlight = false;
       }
     }
@@ -886,15 +979,14 @@ export class OwOPadController {
 
   /** Handles VIA [0x02, 0x03, row0_mask] switch matrix responses and pending 0x0D/0x0E replies. */
   public handleHidInputReport(data: DataView): void {
-    for (const waiter of this.pendingWaiters) {
-      if (waiter.match(data)) {
-        clearTimeout(waiter.timer);
-        this.pendingWaiters.delete(waiter);
-        waiter.resolve(data);
-        return;
-      }
+    if (this.activeTransport instanceof WebHidTransport) {
+      this.activeTransport.handleInputReport(data);
+      return;
     }
+    this.processMatrixInputReport(data);
+  }
 
+  private processMatrixInputReport(data: DataView): void {
     if (data.byteLength < VIA_MATRIX_RESPONSE_MIN_BYTES) return;
     const commandId = data.getUint8(0);
     const valueId = data.getUint8(1);
@@ -920,14 +1012,18 @@ export class OwOPadController {
     }
   }
 
-  public async disconnectWebHid(): Promise<void> {
-    await this.closeExistingHidDevice();
+  public async disconnect(): Promise<void> {
+    await this.closeExistingTransport();
     this.updateState({
       connectedMode: "virtual",
       deviceName: "Virtual OwO Pad (2×1 XDA)",
       pressedKeys: [false, false, false],
       lastEventNote: "Switched back to Virtual OwO Pad preview",
     });
+  }
+
+  public async disconnectWebHid(): Promise<void> {
+    await this.disconnect();
   }
 
   public setActiveLayer(layerIndex: number): void {
@@ -971,8 +1067,8 @@ export class OwOPadController {
 
       if (macroSlot !== null) {
         // Hydrate existing hardware EEPROM macros via 0x0D/0x0E before writing offset 0 so sibling slots survive.
-        if (this.hidDevice?.opened && !this.macrosHydratedFromDevice) {
-          const hydrateRes = await this.hydrateMacrosFromDeviceLocked(this.hidDevice);
+        if (this.activeTransport?.isOpen() && !this.macrosHydratedFromDevice) {
+          const hydrateRes = await this.hydrateMacrosFromDeviceLocked(this.activeTransport);
           if (!hydrateRes.ok) {
             this.updateState({ lastEventNote: `Vial macro sync failed: ${hydrateRes.message}` });
             return hydrateRes;
@@ -990,14 +1086,14 @@ export class OwOPadController {
         macroPackets = buildViaMacroSetBufferPackets(encodedMacros.bytes);
       }
 
-      if (this.hidDevice?.opened) {
+      if (this.activeTransport?.isOpen()) {
         const keycodePacket = buildVialSetKeycodePacket(layerIndex, keyIndex, resolved.normalized);
         try {
           // Write macro buffer (0x0F) BEFORE binding keycode (0x05) so USB error never points key at partial data.
           for (const macroPacket of macroPackets) {
-            await this.hidDevice.sendReport(0, macroPacket);
+            await this.activeTransport.sendReport(macroPacket);
           }
-          await this.hidDevice.sendReport(0, keycodePacket);
+          await this.activeTransport.sendReport(keycodePacket);
         } catch (sendError) {
           const message = sendError instanceof Error ? sendError.message : String(sendError);
           this.updateState({ lastEventNote: `Vial HID write failed: ${message}` });
@@ -1056,17 +1152,17 @@ export class OwOPadController {
     }
 
     return this.enqueueHidOperation(async () => {
-      const device = this.hidDevice;
-      const viaLive = Boolean(device?.opened);
+      const transport = this.activeTransport;
+      const viaLive = Boolean(transport?.isOpen());
       let writtenCount = 0;
 
-      if (device?.opened) {
+      if (transport?.isOpen()) {
         try {
           for (const write of plannedWrites) {
-            if (this.hidDevice !== device || !device.opened) {
-              throw new Error("OwO Pad WebHID disconnected during preset write");
+            if (this.activeTransport !== transport || !transport.isOpen()) {
+              throw new Error("OwO Pad HID disconnected during preset write");
             }
-            await device.sendReport(0, write.packet);
+            await transport.sendReport(write.packet);
             writtenCount += 1;
           }
         } catch (sendError) {
@@ -1135,13 +1231,36 @@ export class OwOPadController {
     return { ok: true };
   }
 
+  public async applyMacroPreset(
+    layerIndex: number,
+    keyIndex: 0 | 1 | 2,
+    slotIndex: number,
+    presetId: PadMacroPresetId,
+  ): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
+    const preset = findPadMacroPreset(presetId);
+    if (!preset) {
+      return { ok: false, message: `Unknown OwO Pad macro preset "${presetId}".` };
+    }
+    if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= OWO_PAD_MACRO_SLOT_COUNT) {
+      return {
+        ok: false,
+        message: `Invalid OwO Pad macro slot ${slotIndex}; expected 0..${OWO_PAD_MACRO_SLOT_COUNT - 1}.`,
+      };
+    }
+    return this.updateKeyBinding(layerIndex, keyIndex, {
+      label: preset.label,
+      keycode: `MACRO_${slotIndex}`,
+      macroText: preset.text,
+    });
+  }
+
   public async resetDefaults(): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
     return this.enqueueHidOperation(async () => {
-      if (this.hidDevice?.opened) {
-        const packet = new Uint8Array(VIA_RAW_HID_PACKET_SIZE);
+      if (this.activeTransport?.isOpen()) {
+        const packet = new Uint8Array(new ArrayBuffer(VIA_RAW_HID_PACKET_SIZE));
         packet[0] = VIA_CMD_EEPROM_RESET;
         try {
-          await this.hidDevice.sendReport(0, packet);
+          await this.activeTransport.sendReport(packet);
         } catch (sendError) {
           const message = sendError instanceof Error ? sendError.message : String(sendError);
           this.updateState({ lastEventNote: `Pad EEPROM reset failed: ${message}` });
@@ -1208,9 +1327,9 @@ export class OwOPadController {
     }
 
     return this.enqueueHidOperation(async () => {
-      if (this.hidDevice?.opened) {
+      if (this.activeTransport?.isOpen()) {
         try {
-          await this.hidDevice.sendReport(0, modePacket);
+          await this.activeTransport.sendReport(modePacket);
         } catch (sendError) {
           const message = sendError instanceof Error ? sendError.message : String(sendError);
           this.updateState({ lastEventNote: `VialRGB HID sync failed: ${message}` });
@@ -1233,13 +1352,13 @@ export class OwOPadController {
   }
 
   private async hydrateMacrosFromDeviceLocked(
-    device: BrowserHidDeviceLike,
+    transport: PadHidTransport,
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
     try {
-      const sizeResponse = await this.transactHidReport(
-        device,
+      const sizeResponse = await transport.transactReport(
         buildViaMacroGetBufferSizePacket(),
         (data) => data.byteLength >= 3 && data.getUint8(0) === VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER_SIZE,
+        this.hidResponseTimeoutMs,
       );
       const bufferSize = (sizeResponse.getUint8(1) << 8) | sizeResponse.getUint8(2);
       if (bufferSize === 0) {
@@ -1249,13 +1368,13 @@ export class OwOPadController {
       const rawBuffer = new Uint8Array(bufferSize);
       for (let offset = 0; offset < bufferSize; offset += VIA_MACRO_CHUNK_MAX_BYTES) {
         const chunkLen = Math.min(VIA_MACRO_CHUNK_MAX_BYTES, bufferSize - offset);
-        const chunkResponse = await this.transactHidReport(
-          device,
+        const chunkResponse = await transport.transactReport(
           buildViaMacroGetBufferPacket(offset, chunkLen),
           (data) =>
             data.byteLength >= VIA_MACRO_PACKET_HEADER_BYTES + chunkLen &&
             data.getUint8(0) === VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER &&
             ((data.getUint8(1) << 8) | data.getUint8(2)) === offset,
+          this.hidResponseTimeoutMs,
         );
         for (let i = 0; i < chunkLen; i += 1) {
           rawBuffer[offset + i] = chunkResponse.getUint8(VIA_MACRO_PACKET_HEADER_BYTES + i);
@@ -1270,35 +1389,6 @@ export class OwOPadController {
       const message = hydrateError instanceof Error ? hydrateError.message : String(hydrateError);
       return { ok: false, message: `Could not read existing OwO Pad macros before saving: ${message}` };
     }
-  }
-
-  private async transactHidReport(
-    device: BrowserHidDeviceLike,
-    requestPacket: Uint8Array<ArrayBuffer>,
-    match: (data: DataView) => boolean,
-  ): Promise<DataView> {
-    const responsePromise = new Promise<DataView>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pendingWaiters.delete(waiter);
-        reject(new Error(`VIA HID command 0x${(requestPacket[0] ?? 0).toString(16)} timed out`));
-      }, this.hidResponseTimeoutMs);
-      const waiter: PendingHidWaiter = { match, resolve, reject, timer };
-      this.pendingWaiters.add(waiter);
-    });
-
-    try {
-      await device.sendReport(0, requestPacket);
-    } catch (sendError) {
-      const errObj = sendError instanceof Error ? sendError : new Error(String(sendError));
-      for (const waiter of this.pendingWaiters) {
-        if (waiter.match === match) {
-          clearTimeout(waiter.timer);
-          this.pendingWaiters.delete(waiter);
-          waiter.reject(errObj);
-        }
-      }
-    }
-    return responsePromise;
   }
 
   private enqueueHidOperation<T>(operation: () => Promise<T>): Promise<T> {
@@ -1351,38 +1441,27 @@ export class OwOPadController {
     this.matrixPollInFlight = false;
   }
 
-  private rejectAllPendingWaiters(reason: string): void {
-    const error = new Error(reason);
-    for (const waiter of this.pendingWaiters) {
-      clearTimeout(waiter.timer);
-      waiter.reject(error);
-    }
-    this.pendingWaiters.clear();
-  }
-
-  private detachHidListeners(): void {
+  private detachTransportListeners(): void {
     this.stopMatrixPolling();
-    this.rejectAllPendingWaiters("OwO Pad WebHID disconnected");
-    if (this.hidDevice && this.inputReportHandler) {
-      this.hidDevice.removeEventListener("inputreport", this.inputReportHandler);
+    if (this.detachInputListener) {
+      this.detachInputListener();
+      this.detachInputListener = null;
     }
-    if (this.hidDisconnectHandler && typeof navigator !== "undefined") {
-      const hidApi = (navigator as unknown as BrowserHidNavigatorLike).hid;
-      hidApi?.removeEventListener?.("disconnect", this.hidDisconnectHandler);
+    if (this.detachDisconnectListener) {
+      this.detachDisconnectListener();
+      this.detachDisconnectListener = null;
     }
-    this.hidDevice = null;
-    this.inputReportHandler = null;
-    this.hidDisconnectHandler = null;
     this.deviceMacroBufferSize = null;
     this.macrosHydratedFromDevice = false;
   }
 
-  private async closeExistingHidDevice(): Promise<void> {
-    const existing = this.hidDevice;
-    this.detachHidListeners();
-    if (existing && existing.opened) {
+  private async closeExistingTransport(): Promise<void> {
+    const existing = this.activeTransport;
+    this.detachTransportListeners();
+    this.activeTransport = null;
+    if (existing) {
       try {
-        await existing.close();
+        await existing.disconnect();
       } catch {
         // Ignore OS teardown errors if HID keypad was unplugged.
       }
