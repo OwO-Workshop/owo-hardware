@@ -145,6 +145,11 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         # Switches must be 3 manifold solids (not 6 disconnected solids).
         switches_meta = next(c for c in data["components"] if c["name"] == "OwO_Pad_Cherry_MX2A_Switches")
         self.assertEqual(switches_meta["solid_count"], 3)
+        # Path B cover glass must match locked 0.55 mm Option A stackup (#135).
+        cover_glass_meta = next(c for c in data["components"] if c["name"] == "OwO_Terminal_V3_AMOLED_Cover_Glass")
+        self.assertIn("0.55 mm", cover_glass_meta["material"])
+        self.assertNotIn("0.70 mm", cover_glass_meta["material"])
+        self.assertAlmostEqual(cover_glass_meta["volume_cm3"], 1.199, delta=0.02)
 
         # #108 USB-C cable clearance verification on all 3 ports (both USB-IF max & chunky braided).
         usbc = data["usbc_cable_clearance"]
@@ -316,6 +321,8 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         self.assertEqual(tuple(c.name for c in components), asm.EXPECTED_COMPONENT_NAMES)
         by_name = {c.name: c for c in components}
         self.assertEqual(len(by_name["OwO_Pad_Cherry_MX2A_Switches"].shape.solids()), 3)
+        glass_vol_cm3 = by_name["OwO_Terminal_V3_AMOLED_Cover_Glass"].shape.volume / 1000.0
+        self.assertAlmostEqual(glass_vol_cm3, 1.199, delta=0.02)
 
         # Verify all 4 N52 alignment magnets at X = +/-16.50, Z = 14.80 mm.
         for mag_name, expected_x in (

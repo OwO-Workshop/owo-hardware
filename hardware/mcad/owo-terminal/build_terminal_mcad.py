@@ -1642,8 +1642,9 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
 --------------------------------------------------------------------------------
   - Path B Stepped AMOLED Pocket ({spec.DISPLAY_RAMP_ANGLE_DEG:.1f} +/- 0.1 deg ramp):
       Tier-1 cover-glass ledge: {spec.DISPLAY_OUTER_POCKET_WIDTH_MM:.2f} +/- 0.05 x {spec.DISPLAY_OUTER_POCKET_HEIGHT_MM:.2f} +/- 0.05 x {spec.DISPLAY_OUTER_POCKET_DEPTH_MM:.2f} +/- 0.03 mm (R{spec.DISPLAY_OUTER_POCKET_CORNER_RADIUS_MM:.2f} corners)
-      Tier-2 AMOLED cradle    : {spec.DISPLAY_INNER_CRADLE_WIDTH_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_HEIGHT_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_DEPTH_MM:.2f} +/- 0.05 mm ({spec.DISPLAY_PORON_THICKNESS_MM:.2f} mm Poron)
-      Flushness RSS           : +/-{stackups['amoled_path_b_flushness']['rss_mm']:.3f} mm (-0.030 mm nominal micro-recess)
+      Cover glass + VHB stack : {spec.DISPLAY_COVER_GLASS_WIDTH_MM:.2f} x {spec.DISPLAY_COVER_GLASS_HEIGHT_MM:.2f} x {spec.DISPLAY_COVER_GLASS_THICKNESS_MM:.2f} +/- {spec.DISPLAY_COVER_GLASS_THICKNESS_TOL_MM:.2f} mm glass (R{spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM:.2f}) + {spec.DISPLAY_VHB_THICKNESS_MM:.2f} +/- {spec.DISPLAY_VHB_THICKNESS_TOL_MM:.3f} mm 3M 4905/5915 VHB
+      Tier-2 AMOLED cradle    : {spec.DISPLAY_INNER_CRADLE_WIDTH_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_HEIGHT_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_DEPTH_MM:.2f} +/- 0.05 mm ({spec.DISPLAY_PORON_THICKNESS_MM:.2f} mm Poron; Note 7 rear gap {stackups['amoled_tier2_rear_gap']['wc_min_gap_mm']:.3f} mm WC > 0.30 mm, {stackups['amoled_tier2_rear_gap']['wc_max_poron_compression_pct']:.1f}% Poron compression)
+      Flushness RSS           : +/-{stackups['amoled_path_b_flushness']['rss_mm']:.3f} mm ({stackups['amoled_path_b_flushness']['nominal_step_mm']:+.3f} mm nominal micro-recess)
   - Front 5-Pin Magnetic Pogo Dock (ADR-0012, Locked 1:1 w/ #11 OwO Pad):
       Alignment recess        : {spec.DOCK_RECESS_WIDTH_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_HEIGHT_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_DEPTH_MM:.2f} +0.05/-0.00 mm (Z={spec.DOCK_RECESS_Z_MIN_MM:.2f}..{spec.DOCK_RECESS_Z_MAX_MM:.2f}, R{spec.DOCK_RECESS_CORNER_RADIUS_MM:.2f} top corners)
                                 Explicitly notched across X in [-{spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM:.2f}, +{spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM:.2f}] down to Z={spec.DOCK_RECESS_POGO_NOTCH_Z_MIN_MM:.2f} mm!
@@ -1912,7 +1913,8 @@ def _build_verification_report_md(
 |---|---:|---:|---:|---|:---:|
 | Coplanar Light Bar (`Z = 4.50 mm` step) | `0.00 mm` | `±{stackups['light_bar_z450_step']['relative_rss_mm']:.3f} mm` | `±{stackups['light_bar_z450_step']['relative_wc_mm']:.3f} mm` | `≤ ±0.12 mm` RSS | **PASS** |
 | Coplanar Light Bar (`Z = 6.70 mm` step) | `0.00 mm` | `±{stackups['light_bar_z670_step']['relative_rss_mm']:.3f} mm` | `±{stackups['light_bar_z670_step']['relative_wc_mm']:.3f} mm` | `≤ ±0.12 mm` RSS | **PASS** |
-| Path B AMOLED Glass Flushness | `-0.030 mm` | `±{stackups['amoled_path_b_flushness']['rss_mm']:.3f} mm` | `[{stackups['amoled_path_b_flushness']['wc_min_mm']:+.3f}, {stackups['amoled_path_b_flushness']['wc_max_mm']:+.3f}] mm` | `≤ ±0.10 mm` RSS | **PASS** |
+| Path B AMOLED Glass Flushness | `{stackups['amoled_path_b_flushness']['nominal_step_mm']:+.3f} mm` | `±{stackups['amoled_path_b_flushness']['rss_mm']:.3f} mm` | `[{stackups['amoled_path_b_flushness']['wc_min_mm']:+.3f}, {stackups['amoled_path_b_flushness']['wc_max_mm']:+.3f}] mm` | `≤ ±0.10 mm` RSS | **PASS** |
+| Path B Tier-2 Rear Gap (Note 7) | `{stackups['amoled_tier2_rear_gap']['nominal_gap_mm']:.3f} mm` | — | `≥ {stackups['amoled_tier2_rear_gap']['wc_min_gap_mm']:.3f} mm` (`{stackups['amoled_tier2_rear_gap']['wc_max_poron_compression_pct']:.1f}%` Poron) | `> 0.30 mm` / `≤ 35%` | **PASS** |
 | 5-Pin Pogo Radial Alignment (`X`/`Z`) | `0.00 mm` | `±{stackups['pogo_radial_alignment']['rss_mm']:.3f} mm` | `±{stackups['pogo_radial_alignment']['wc_mm']:.3f} mm` | `≤ ±0.381 mm` WC | **PASS** |
 | 5-Pin Pogo Axial Stroke (`Y`, `829` → `#11` `399`) | `{pogo_comp['nominal_compression_mm']:.3f} mm` | `[{pogo_comp['rss_min_mm']:.3f}, {pogo_comp['rss_max_mm']:.3f}] mm` | `[{pogo_comp['wc_min_mm']:.3f}, {pogo_comp['wc_max_mm']:.3f}] mm` | Inside `[0.25, 1.25]` RSS | **PASS** |
 

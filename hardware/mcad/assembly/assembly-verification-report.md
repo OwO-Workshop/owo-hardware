@@ -5,7 +5,7 @@
 - **Toolchain:** `100% FOSS` (`build123d 0.13.0` / OpenCASCADE `OCP` + `KiCad 10.0.8` + `Blender 5.2.1 LTS` — **zero** Autodesk Fusion 360 / EAGLE files or cloud URNs)
 - **Assembled Monolith Envelope:** **`78.00 × 107.00 × 50.00 mm`** (`X ∈ [-39.00, +39.00]`, `Y ∈ [-40.00, +67.00]`, `Z ∈ [0.00, 50.00]`)
 - **Total B-Rep Components / Solids:** `26` components / `657` solids (`325` component pairs verified)
-- **Total Hardware Mass (excl. test cables):** **`446.50 g`**
+- **Total Hardware Mass (excl. test cables):** **`445.68 g`**
 - **Unintended B-Rep Interferences:** **`0`** (`PASS`) | **Gate 1 Magnet DFM Findings:** **`0`** (`0.0000 mm³` clash!)
 
 ## 1. Shared World Datum Verification (`ADR-0011` + `ADR-0012`)
@@ -80,7 +80,7 @@
 | `OwO_Terminal_V3_Main_PCB_FR4_ENIG` | `OWO-V3-PCB-001` | `kicad10_step` | `406` | `70.00 × 53.54 × 7.48` | `15.42 g` |
 | `OwO_Terminal_V3_Speaker_CES693118` | `CES-693118-34L200` | `cots_parametric` | `1` | `69.60 × 17.90 × 31.00` | `35.43 g` |
 | `OwO_Terminal_V3_Speaker_Poron_Gasket` | `OWO-V3-GSK-001` | `cots_parametric` | `1` | `68.80 × 0.96 × 31.00` | `0.28 g` |
-| `OwO_Terminal_V3_AMOLED_Cover_Glass` | `BOE-B024JMV-GLASS` | `cots_parametric` | `1` | `53.56 × 33.76 × 23.93` | `3.82 g` |
+| `OwO_Terminal_V3_AMOLED_Cover_Glass` | `BOE-B024JMV-GLASS` | `cots_parametric` | `1` | `53.56 × 33.67 × 23.81` | `3.00 g` |
 | `OwO_Terminal_V3_AMOLED_Panel_Module` | `BOE-B024JMV-N50-6DP0` | `cots_parametric` | `1` | `51.56 × 32.23 × 22.95` | `3.95 g` |
 | `OwO_Terminal_V3_AMOLED_Poron_Cushion` | `OWO-V3-PORON-DISP` | `cots_parametric` | `1` | `50.00 × 30.57 × 21.59` | `0.27 g` |
 | `OwO_Terminal_V3_Dock_Magnet_Left_N52` | `METRIC-N52-D8X3` | `cots_parametric` | `1` | `8.00 × 3.00 × 8.00` | `1.13 g` |

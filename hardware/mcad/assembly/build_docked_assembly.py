@@ -279,11 +279,37 @@ def _build_amoled_stack() -> tuple[Shape, Shape, Shape]:
             RectangleRounded(w_mm, h_mm, r_mm)
         return extrude(sk.sketch, amount=-thickness_mm)
 
-    # Tier-1 pocket: 54.16 x 41.32 x 0.83 mm -> flush cover glass 53.56 x 40.72 x 0.70 mm.
-    cover_glass = _ramp_slab(53.56, 40.72, 0.75, depth_top_mm=0.02, thickness_mm=0.70)
-    # Tier-2 cradle: 51.96 x 39.12 x 2.10 mm -> bare AMOLED 51.56 x 38.72 x 0.90 mm + 0.45 mm Poron.
-    panel = _ramp_slab(51.56, 38.72, 0.50, depth_top_mm=0.72, thickness_mm=0.90)
-    poron = _ramp_slab(50.00, 37.00, 0.50, depth_top_mm=1.63, thickness_mm=0.45)
+    # Tier-1 pocket: 54.16 x 41.32 x 0.83 mm -> 0.55 mm cover glass on 0.25 mm 3M 4905/5915 VHB (-0.030 mm recess).
+    glass_depth_top = round(
+        term_spec.DISPLAY_OUTER_POCKET_DEPTH_MM
+        - term_spec.DISPLAY_VHB_THICKNESS_MM
+        - term_spec.DISPLAY_COVER_GLASS_THICKNESS_MM,
+        4,
+    )
+    cover_glass = _ramp_slab(
+        term_spec.DISPLAY_COVER_GLASS_WIDTH_MM,
+        term_spec.DISPLAY_COVER_GLASS_HEIGHT_MM,
+        term_spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM,
+        depth_top_mm=glass_depth_top,
+        thickness_mm=term_spec.DISPLAY_COVER_GLASS_THICKNESS_MM,
+    )
+    # Tier-2 cradle: 51.96 x 39.12 x 2.10 mm -> 0.90 mm bare AMOLED behind glass bottom + 0.45 mm Poron on floor.
+    panel_depth_top = round(glass_depth_top + term_spec.DISPLAY_COVER_GLASS_THICKNESS_MM + 0.01, 4)
+    panel = _ramp_slab(
+        term_spec.DISPLAY_PANEL_WIDTH_MM,
+        term_spec.DISPLAY_PANEL_HEIGHT_MM,
+        term_spec.DISPLAY_PANEL_CORNER_RADIUS_MM,
+        depth_top_mm=panel_depth_top,
+        thickness_mm=term_spec.DISPLAY_PANEL_THICKNESS_MM,
+    )
+    poron_depth_top = round(term_spec.DISPLAY_INNER_CRADLE_DEPTH_MM - term_spec.DISPLAY_PORON_THICKNESS_MM - 0.01, 4)
+    poron = _ramp_slab(
+        term_spec.DISPLAY_PORON_WIDTH_MM,
+        term_spec.DISPLAY_PORON_HEIGHT_MM,
+        term_spec.DISPLAY_PORON_CORNER_RADIUS_MM,
+        depth_top_mm=poron_depth_top,
+        thickness_mm=term_spec.DISPLAY_PORON_THICKNESS_MM,
+    )
     return cover_glass, panel, poron
 
 
@@ -555,7 +581,11 @@ def assemble_docked_system() -> list[AssemblyComponent]:
             subsystem="OwO Terminal V3 Display",
             source_kind="cots_parametric",
             source_relpath=None,
-            material_label="2.41-Inch Optical Cover Glass (53.56 x 40.72 x 0.70 mm, Path B Flush)",
+            material_label=(
+                f"2.41-Inch Optical Cover Glass ({term_spec.DISPLAY_COVER_GLASS_WIDTH_MM:.2f} x "
+                f"{term_spec.DISPLAY_COVER_GLASS_HEIGHT_MM:.2f} x {term_spec.DISPLAY_COVER_GLASS_THICKNESS_MM:.2f} mm, "
+                "Path B Flush + 0.25 mm 3M 4905/5915 VHB)"
+            ),
             density_key="COVER_GLASS",
             shape=amoled_glass,
         ),

@@ -269,13 +269,34 @@ KEEPER_BOSS_OD_MM: float = 4.00  # Front edge Y=6.80 (+0.18 mm clear of R1.0 ben
 # ---------------------------------------------------------------------------
 
 DISPLAY_PORON_THICKNESS_MM: float = 0.45
+DISPLAY_PORON_WIDTH_MM: float = 50.00
+DISPLAY_PORON_HEIGHT_MM: float = 37.00
+DISPLAY_PORON_CORNER_RADIUS_MM: float = 0.50
 DISPLAY_OUTER_POCKET_WIDTH_MM: float = 54.16
 DISPLAY_OUTER_POCKET_HEIGHT_MM: float = 41.32
 DISPLAY_OUTER_POCKET_DEPTH_MM: float = 0.83  # +/-0.03 mm critical glass ledge
+DISPLAY_OUTER_POCKET_DEPTH_TOL_MM: float = 0.030
 DISPLAY_OUTER_POCKET_CORNER_RADIUS_MM: float = 0.80  # Ø1.6 mm endmill relief
 DISPLAY_INNER_CRADLE_WIDTH_MM: float = 51.96
 DISPLAY_INNER_CRADLE_HEIGHT_MM: float = 39.12
 DISPLAY_INNER_CRADLE_DEPTH_MM: float = 2.10  # +/-0.05 mm inner cradle
+DISPLAY_INNER_CRADLE_DEPTH_TOL_MM: float = 0.050
+DISPLAY_COVER_GLASS_WIDTH_MM: float = 53.56
+DISPLAY_COVER_GLASS_HEIGHT_MM: float = 40.72
+DISPLAY_COVER_GLASS_CORNER_RADIUS_MM: float = 0.75
+DISPLAY_COVER_GLASS_THICKNESS_MM: float = 0.55  # +/-0.03 mm Option A optical cover glass (#135)
+DISPLAY_COVER_GLASS_THICKNESS_TOL_MM: float = 0.030
+DISPLAY_VHB_THICKNESS_MM: float = 0.25  # +/-0.025 mm 3M 4905/5915 perimeter VHB
+DISPLAY_VHB_THICKNESS_TOL_MM: float = 0.025
+DISPLAY_ANODIZE_DIFF_TOL_MM: float = 0.015
+DISPLAY_PANEL_WIDTH_MM: float = 51.56
+DISPLAY_PANEL_HEIGHT_MM: float = 38.72
+DISPLAY_PANEL_CORNER_RADIUS_MM: float = 0.50
+DISPLAY_PANEL_THICKNESS_MM: float = 0.90  # +/-0.10 mm bare B024JMV-N50-6DP0 / AB-J240-A800R body
+DISPLAY_PANEL_THICKNESS_TOL_MM: float = 0.100
+DISPLAY_PANEL_FOLDED_FPC_MAX_MM: float = 1.10  # Max local thickness over folded FPC/IC region
+DISPLAY_NOTE7_MIN_BACK_GAP_MM: float = 0.30  # AB-J240-A800R p. 5 Note 7 minimum back gap
+DISPLAY_PORON_MAX_COMPRESSION_PCT: float = 35.0  # Max allowable 0.45 mm Poron compression (%)
 DISPLAY_FPC_SLOT_WIDTH_MM: float = 18.50
 DISPLAY_FPC_SLOT_HEIGHT_MM: float = 4.80
 DISPLAY_FPC_SLOT_CORNER_RADIUS_MM: float = 1.50
@@ -467,9 +488,37 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
     z670_unit_rss = _rss(z670_unit_tols)
 
     # 2. Path B Two-Tier Stepped AMOLED Flushness (decoupled from +/-0.10 mm bare panel)
-    amoled_tols = (0.030, 0.025, 0.030, 0.015)
+    amoled_nominal_step = (
+        DISPLAY_COVER_GLASS_THICKNESS_MM + DISPLAY_VHB_THICKNESS_MM - DISPLAY_OUTER_POCKET_DEPTH_MM
+    )
+    amoled_tols = (
+        DISPLAY_OUTER_POCKET_DEPTH_TOL_MM,
+        DISPLAY_VHB_THICKNESS_TOL_MM,
+        DISPLAY_COVER_GLASS_THICKNESS_TOL_MM,
+        DISPLAY_ANODIZE_DIFF_TOL_MM,
+    )
     amoled_rss = _rss(amoled_tols)
     amoled_wc = sum(amoled_tols)
+
+    # 2b. Path B Tier-2 Rear Gap (AB-J240-A800R Note 7 > 0.30 mm) & 0.45 mm Poron Compression (<= 35%)
+    # Glass bottom rests on VHB at depth = Tier-1 depth - VHB thickness (Tier-1 and Tier-2 share the same
+    # Setup 2 anodize bath, so anodize build cancels between the two pocket floors).
+    glass_bottom_nom = DISPLAY_OUTER_POCKET_DEPTH_MM - DISPLAY_VHB_THICKNESS_MM
+    glass_bottom_wc_max = (
+        (DISPLAY_OUTER_POCKET_DEPTH_MM + DISPLAY_OUTER_POCKET_DEPTH_TOL_MM)
+        - (DISPLAY_VHB_THICKNESS_MM - DISPLAY_VHB_THICKNESS_TOL_MM)
+    )
+    tier2_depth_wc_min = DISPLAY_INNER_CRADLE_DEPTH_MM - DISPLAY_INNER_CRADLE_DEPTH_TOL_MM
+    panel_max_body = DISPLAY_PANEL_THICKNESS_MM + DISPLAY_PANEL_THICKNESS_TOL_MM
+    rear_gap_nom = DISPLAY_INNER_CRADLE_DEPTH_MM - glass_bottom_nom - DISPLAY_PANEL_THICKNESS_MM
+    rear_gap_wc_min = tier2_depth_wc_min - glass_bottom_wc_max - panel_max_body
+    folded_fpc_wc_min = tier2_depth_wc_min - glass_bottom_wc_max - DISPLAY_PANEL_FOLDED_FPC_MAX_MM
+    poron_wc_compression_pct = max(
+        0.0, (DISPLAY_PORON_THICKNESS_MM - rear_gap_wc_min) / DISPLAY_PORON_THICKNESS_MM * 100.0
+    )
+    folded_fpc_poron_compression_pct = max(
+        0.0, (DISPLAY_PORON_THICKNESS_MM - folded_fpc_wc_min) / DISPLAY_PORON_THICKNESS_MM * 100.0
+    )
 
     # 3. 5-Pin Mill-Max 829 -> #11/#29 Pad Mill-Max 399 Axial Compression (computed strictly from world Y)
     nominal_pogo_compression = round(PAD_399_TARGET_WORLD_Y_MM - POGO_FREE_TIP_WORLD_Y_MM, 4)
@@ -493,10 +542,21 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
             "relative_wc_mm": round(sum(z670_unit_tols) * 2.0, 4),
         },
         "amoled_path_b_flushness": {
-            "nominal_step_mm": -0.030,
+            "nominal_step_mm": round(amoled_nominal_step, 4),
             "rss_mm": round(amoled_rss, 4),
-            "wc_min_mm": round(-0.030 - amoled_wc, 4),
-            "wc_max_mm": round(-0.030 + amoled_wc, 4),
+            "wc_min_mm": round(amoled_nominal_step - amoled_wc, 4),
+            "wc_max_mm": round(amoled_nominal_step + amoled_wc, 4),
+        },
+        "amoled_tier2_rear_gap": {
+            "glass_bottom_nom_mm": round(glass_bottom_nom, 4),
+            "glass_bottom_wc_max_mm": round(glass_bottom_wc_max, 4),
+            "nominal_gap_mm": round(rear_gap_nom, 4),
+            "wc_min_gap_mm": round(rear_gap_wc_min, 4),
+            "wc_max_poron_compression_pct": round(poron_wc_compression_pct, 2),
+            "folded_fpc_wc_min_gap_mm": round(folded_fpc_wc_min, 4),
+            "folded_fpc_wc_max_poron_compression_pct": round(folded_fpc_poron_compression_pct, 2),
+            "note7_min_gap_mm": DISPLAY_NOTE7_MIN_BACK_GAP_MM,
+            "max_poron_compression_pct": DISPLAY_PORON_MAX_COMPRESSION_PCT,
         },
         "pogo_axial_compression": {
             "terminal_pth_world_y_mm": POGO_PTH_WORLD_Y_MM,
@@ -533,6 +593,38 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
         "amoled_tier2_remaining_floor",
         amoled_floor >= 1.20,
         f"Solid 6061 floor under Tier-2 AMOLED cradle = {amoled_floor:.2f} mm (min 1.20 mm)",
+        False,
+    ))
+    stackups = compute_tolerance_stackups()
+    flushness = stackups["amoled_path_b_flushness"]
+    rear_gap = stackups["amoled_tier2_rear_gap"]
+    checks.append((
+        "amoled_path_b_flushness",
+        flushness["rss_mm"] <= 0.10 and flushness["nominal_step_mm"] <= 0.0,
+        (
+            f"Path B glass flushness = {flushness['nominal_step_mm']:+.3f} +/- {flushness['rss_mm']:.3f} mm RSS "
+            f"(target <= 0.000 nom, <= +/-0.100 mm RSS)"
+        ),
+        False,
+    ))
+    checks.append((
+        "amoled_note7_rear_gap",
+        rear_gap["wc_min_gap_mm"] > DISPLAY_NOTE7_MIN_BACK_GAP_MM
+        and rear_gap["folded_fpc_wc_min_gap_mm"] > DISPLAY_NOTE7_MIN_BACK_GAP_MM,
+        (
+            f"Tier-2 rear gap WC = {rear_gap['wc_min_gap_mm']:.3f} mm (1.00 mm body) / "
+            f"{rear_gap['folded_fpc_wc_min_gap_mm']:.3f} mm (1.10 mm folded FPC) > {DISPLAY_NOTE7_MIN_BACK_GAP_MM:.2f} mm Note 7"
+        ),
+        False,
+    ))
+    checks.append((
+        "amoled_poron_compression",
+        rear_gap["wc_max_poron_compression_pct"] <= DISPLAY_PORON_MAX_COMPRESSION_PCT
+        and rear_gap["folded_fpc_wc_max_poron_compression_pct"] <= DISPLAY_PORON_MAX_COMPRESSION_PCT,
+        (
+            f"0.45 mm Poron WC compression = {rear_gap['wc_max_poron_compression_pct']:.1f}% (1.00 mm body) / "
+            f"{rear_gap['folded_fpc_wc_max_poron_compression_pct']:.1f}% (1.10 mm FPC) <= {DISPLAY_PORON_MAX_COMPRESSION_PCT:.0f}%"
+        ),
         False,
     ))
     magnet_roof = FRONT_DOCK_WALL_HEIGHT_MM - MAGNET_CHANNEL_TOP_Z_MM
