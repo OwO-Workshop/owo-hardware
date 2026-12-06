@@ -1,8 +1,11 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 0016-headless-owo-helper-and-owo-ui-hardware
 ---
 
 # Optional macOS Companion App (OwO Helper) Reconciled with ADR-0004 (`ADR-0013`)
+
+> **Status: Superseded by [`ADR-0016`](./0016-headless-owo-helper-and-owo-ui-hardware.md)** — Per `OwO-Workshop/owo-spec#12`, **OwO Helper** is strictly headless (`LSUIElement`, zero menu-bar status item, zero native settings/setup windows); all configuration and permission onboarding go through `owo ui hardware` and Helper's `0600` `AF_UNIX` Service RPC (`#116`).
 
 **OwO Studio** (`host/web/`) and the shared on-demand **`owo ui hardware`** local WebView own all hardware, keypad, and macro configuration per [`ADR-0004`](./0004-github-pages-webserial-and-mini-mcp.md) and [`.owo-spec/CHARTER.md`](../../.owo-spec/CHARTER.md). **OwO Helper** (`host/helper-macos/`, absorbed from `constdecimalserrno/3-key-claude`) is an **optional** lean, headless Apple Silicon (`arm64-apple-macos15`) macOS global-hotkey daemon & menu-bar status item (zero expanded SwiftUI settings UI) dedicated strictly to OS-level capabilities a browser sandbox cannot perform: global hotkeys, **OwO Mux**-first / terminal focus hopping, and local user-configured script macros.
 

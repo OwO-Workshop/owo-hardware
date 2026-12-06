@@ -5,7 +5,7 @@
 [![Zero-Network Core](https://img.shields.io/badge/Zero--Network-Core-39C5CF?style=flat-square&labelColor=17191D)](.owo-spec/policies/security.md)
 [![Licenses](https://img.shields.io/badge/License-Apache--2.0_+_CERN--OHL--P--2.0-7C5CFF?style=flat-square&labelColor=17191D)](LICENSE)
 
-Open-source CNC aluminum and satin-brass desk companion (**OwO Terminal** `S1-Audio V3`), snap-on 3-key hot-swap mechanical keypad (**OwO Pad**), zero-install static web configurator (**OwO Studio**), and native Apple Silicon macOS menu-bar hotkey bridge (**OwO Helper**) - Layer 2 of **[The OwO Line](https://constdecimalserrno.dev/owo/)**.
+Open-source CNC aluminum and satin-brass desk companion (**OwO Terminal** `S1-Audio V3`), snap-on 3-key hot-swap mechanical keypad (**OwO Pad**), zero-install static web configurator (**OwO Studio**), and headless Apple Silicon macOS hotkey daemon (**OwO Helper**) - Layer 2 of **[The OwO Line](https://constdecimalserrno.dev/owo/)**.
 
 > Works with any CLI or MCP coding agent - Claude Code, Codex, Antigravity, OpenCode, Goose, Cursor, Aider, or your own scripts. Free and open source forever, zero telemetry, zero vendor lock-in.
 
@@ -22,7 +22,7 @@ Every tool in **[The OwO Line](https://constdecimalserrno.dev/owo/)** works stan
 | **Layer 1 (Control)** | **OwO Control**, `owo` CLI/TUI & `owo mcp` | [`OwO-Workshop/owo-control`](https://github.com/OwO-Workshop/owo-control) | Optional native SwiftUI/AppKit/Metal configuration hub & Hardware Studio, `owo-config-core`, standalone zero-network `owo mcp` router, `owo-hw-broker`, 3-zone verified installer |
 | **Layer 1 (Cockpit)** | **OwO Mux & OwO Buddy** | [`OwO-Workshop/owo-mux`](https://github.com/OwO-Workshop/owo-mux) | Native Apple Silicon Rust/GPUI Metal multiplexer for parallel local & remote SSH agent sessions with clean-room 2-color pixel companions |
 | **Layer 1 (Voice)** | **OwO Speak** | [`OwO-Workshop/owo-speak`](https://github.com/OwO-Workshop/owo-speak) | Native Apple Silicon zero-network local dictation and encrypted `.owoe` raw meeting transcription |
-| **Layer 2 (Hardware)** | **OwO Terminal, OwO Pad, OwO Studio & OwO Helper** *(this repo)* | **[`OwO-Workshop/owo-hardware`](https://github.com/OwO-Workshop/owo-hardware)** | **100% FOSS (`build123d` + `KiCad 10` + `Blender 5.2.1 LTS`) CNC aluminum/brass AMOLED/audio companion (`ESP32-S3`), snap-on 3-key hot-swap keypad (`RP2040`/QMK), static web configurator, and macOS menu-bar hotkey helper** |
+| **Layer 2 (Hardware)** | **OwO Terminal, OwO Pad, OwO Studio & OwO Helper** *(this repo)* | **[`OwO-Workshop/owo-hardware`](https://github.com/OwO-Workshop/owo-hardware)** | **100% FOSS (`build123d` + `KiCad 10` + `Blender 5.2.1 LTS`) CNC aluminum/brass AMOLED/audio companion (`ESP32-S3`), snap-on 3-key hot-swap keypad (`RP2040`/QMK), static web configurator, and headless macOS hotkey daemon** |
 
 ## Works with Any Agent
 
@@ -72,7 +72,7 @@ ESP32-S3-WROOM-1-N16R8 (16 MB Flash / 8 MB Octal PSRAM; GPIO35–37 NC)
 - **Snap-on or standalone OwO Pad:** Snaps magnetically onto OwO Terminal's front Hub Port 4 (**5-pin** `Mill-Max 829-22-005` / `399-10-105` at `Z_pogo = 10.17 mm` contact centerline, resistive `10 kΩ` `POGO_DOCK_ID` ADC window `1.35–1.95 V` with zero Hall sensor, captive blind `Ø8×3 mm` N52 + bolted `1018` steel keeper, zero pop-out) with a laser-level coplanar `Z = 4.5–6.7 mm` RGB light bar, detaches to run standalone via its rear USB-C port (`X = -27.5 mm`), and uses 5-pin MX hot-swap sockets (`Kailh CPG151101S11`).
 - **Single modular motherboard & Black & Gold PCBs:** One `70.0 × 48.0 mm` OwO Terminal PCB (`Z = 7.30–8.90 mm`) with decoupled schematic/layout sub-blocks and Tier-1, 3+ year longevity parts (`Espressif`, `Microchip`, `TI`, `Silicon Labs`, `Analog Devices`, `Same Sky`, `ST`, `Hirose`, `Mill-Max`, `GCT`, `TDK`, `Cherry`) fabricated via PCBWay — all OwO FR-4 boards (Terminal V3 Single Motherboard, OwO Pad 4-layer PCB, and OwO Pad `1.5 mm` FR-4 switch plate) lock **Matte Black LPI solder mask + ENIG `2U"` immersion gold + White silkscreen**.
 - **No-install Web Configurator (`OwO Studio`):** Zero-network static web app ([`host/web/`](host/web/README.md)) on GitHub Pages with strict CSP (`connect-src 'none'`), self-hosted OFL-1.1 webfonts (`< 30 kB`), and zero third-party CDNs to configure **OwO Terminal** (WebSerial: avatars, status cards, Foley clips, Ambient RGB, optional Wi-Fi, local `.bin` firmware flashing, 1-click Factory Wipe) and **OwO Pad** (Vial WebHID keymaps, macros, RGB sync) - never an on-device web server. Also serves as the public interactive demo and non-Mac recovery fallback alongside the native Hardware Studio in [`OwO Control`](https://github.com/OwO-Workshop/owo-control).
-- **Optional macOS Companion (`OwO Helper`):** Lightweight, zero-network Apple Silicon (`arm64-apple-macos15`) menu-bar app in [`host/helper-macos/`](host/helper-macos/README.md) ([`ADR-0013`](docs/adr/0013-owo-helper-macos-companion.md)) for OS-level global hotkeys (`F13` **OwO Mux**-first Hop with iTerm2/Ghostty fallback, `F16`–`F18` agent-agnostic script macros in `~/.config/owo/actions.json`) - strictly optional, never replacing the configurator.
+- **Optional Headless macOS Daemon (`OwO Helper`):** Lightweight, zero-network Apple Silicon (`arm64-apple-macos15`) headless `LSUIElement` daemon in [`host/helper-macos/`](host/helper-macos/README.md) ([`ADR-0016`](docs/adr/0016-headless-owo-helper-and-owo-ui-hardware.md)) for OS-level global hotkeys (`F13` **OwO Mux**-first Hop with iTerm2/Ghostty fallback, `F16`–`F18` agent-agnostic script macros in `~/.config/owo/actions.json`) — configured via `owo ui hardware`, strictly optional, never replacing the configurator.
 - **Universal MCP Servers (`@owo-workshop/mcp` & `owo-cad-mcp`):** Open USB serial protocol plus two zero-network, agent-agnostic stdio MCP servers — [`host/mcp/`](host/mcp/README.md) (`owo-terminal`) for live device avatars, status cards, Foley clips, and Ambient RGB, and [`hardware/cad-mcp/`](hardware/cad-mcp/README.md) (`owo-cad`, `ADR-0015`) for offline ECAD/MCAD/Blender/PCBWay hardware compilation and verification.
 
 ## Repository Layout
@@ -98,9 +98,10 @@ owo-hardware/
 - [Locked Hardware Technical Specification (v2.2)](docs/SPEC.md)
 - [ADR-0011: OwO Terminal S1-Audio (V3) & Verified P0 Hardware Locks](docs/adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md)
 - [ADR-0012: 5-Pin Resistive `POGO_DOCK_ID` Magnetic Pogo Dock](docs/adr/0012-5pin-resistive-pogo-dock-id.md)
-- [ADR-0013: Optional macOS Companion App (`OwO Helper`) Reconciled with ADR-0004](docs/adr/0013-owo-helper-macos-companion.md)
+- [ADR-0013: Optional macOS Companion App (`OwO Helper`) Reconciled with ADR-0004 (Superseded by ADR-0016)](docs/adr/0013-owo-helper-macos-companion.md)
 - [ADR-0014: 100% FOSS Hardware Toolchain (`build123d` + KiCad 10 + Blender 5.2.1 LTS)](docs/adr/0014-foss-build123d-kicad-blender-hardware-toolchain.md)
 - [ADR-0015: OwO CAD MCP Zero-GUI Local Rust 2024 Architecture](docs/adr/0015-owo-cad-mcp-rust-architecture.md)
+- [ADR-0016: Headless OwO Helper & Unified Configuration via `owo ui hardware`](docs/adr/0016-headless-owo-helper-and-owo-ui-hardware.md)
 - [OwO Helper (`host/helper-macos/`)](host/helper-macos/README.md)
 - [OwO Studio Web Configurator (`host/web/`)](host/web/README.md)
 - [Universal MCP Server (`@owo-workshop/mcp`)](host/mcp/README.md)
