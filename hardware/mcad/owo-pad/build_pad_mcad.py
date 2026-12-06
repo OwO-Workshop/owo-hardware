@@ -2399,7 +2399,9 @@ def analyze_brep_interferences(solids: dict[str, Any], spec: PadMcadSpec = LOCKE
         if vol_pcb > INTERFERENCE_VOLUME_EPS_MM3:
             interferences.append(f"OwO-Pad-2x1_PCB vs {check_name}: vol={vol_pcb:.4f} mm^3")
 
-    if DEFAULT_PLATE_STEP_PATH.is_file():
+    if not DEFAULT_PLATE_STEP_PATH.is_file():
+        interferences.append(f"Missing switch plate STEP for B-Rep interference check: {DEFAULT_PLATE_STEP_PATH}")
+    else:
         plate_step = b3d.Pos(
             spec.switch_plate_origin_world_x_mm,
             spec.switch_plate_origin_world_y_mm,
