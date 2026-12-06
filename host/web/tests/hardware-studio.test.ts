@@ -453,6 +453,8 @@ describe("Hardware Studio reproducible CSP-safe bundle build", () => {
     expect(html).toContain("script-src 'self'");
     expect(html).toContain("style-src 'self'");
     expect(html).toContain('meta name="owo-token"');
+    expect(html).toContain('href="./assets/product-icons/svg/owo-studio.svg"');
+    expect(html).toContain('src="./assets/product-icons/svg/owo-studio.svg"');
 
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
       schemaVersion: number;
@@ -467,6 +469,7 @@ describe("Hardware Studio reproducible CSP-safe bundle build", () => {
     expect(manifest.entry).toBe("index.html");
     expect(manifest.routes).toContain("setup");
     expect(Object.keys(manifest.files).length).toBeGreaterThanOrEqual(5);
+    expect(manifest.files["assets/product-icons/svg/owo-studio.svg"]).toBeDefined();
 
     for (const [relPath, meta] of Object.entries(manifest.files)) {
       const fullPath = path.join(distDir, relPath);

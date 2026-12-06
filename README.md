@@ -1,5 +1,11 @@
 # OwO Hardware — OwO Terminal, OwO Pad & OwO Studio
 
+<p>
+  <img src=".owo-spec/assets/product-icons/svg/owo-terminal.svg" alt="OwO Terminal" width="56" height="56" />
+  <img src=".owo-spec/assets/product-icons/svg/owo-pad.svg" alt="OwO Pad" width="56" height="56" />
+  <img src=".owo-spec/assets/product-icons/svg/owo-studio.svg" alt="OwO Studio" width="56" height="56" />
+</p>
+
 [![100% FOSS Toolchain](https://img.shields.io/badge/100%25_FOSS_CAD/ECAD-build123d_+_KiCad_10_+_Blender_5.2.1-56D364?style=flat-square&labelColor=17191D)](docs/adr/0014-foss-build123d-kicad-blender-hardware-toolchain.md)
 [![Host & MCUs](https://img.shields.io/badge/Apple_Silicon_Host-ESP32--S3_%C2%B7_RP2040-C8A86B?style=flat-square&labelColor=17191D)](.owo-spec/CHARTER.md)
 [![Zero-Network Core](https://img.shields.io/badge/Zero--Network-Core-39C5CF?style=flat-square&labelColor=17191D)](.owo-spec/policies/security.md)
