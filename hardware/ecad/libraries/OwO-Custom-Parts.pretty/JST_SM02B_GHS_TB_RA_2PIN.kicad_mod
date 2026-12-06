@@ -3,7 +3,7 @@
 	(generator "pcbnew")
 	(generator_version "10.0")
 	(layer "F.Cu")
-	(descr "JST SM02B-GHS-TB 2-pin 1.25 mm side-entry R/A SMT GH header (5.75x4.05x4.25 mm mated H) per eGH.pdf p.2. Mates with GHR-02V-S for Same Sky CES-693118-34L200 rear speaker.")
+	(descr "JST SM02B-GHS-TB 2-pin 1.25 mm side-entry R/A SMT GH header (5.75x4.05x4.35 mm mated H) per jst-gh-series.pdf p.2. Mates with GHR-02V-S for Same Sky CES-693118-34L200 rear speaker.")
 	(property "Reference" "REF**"
 		(at 0 -3.7 0)
 		(layer "F.SilkS")
@@ -17,7 +17,7 @@
 		)
 	)
 	(property "Value" "JST_SM02B_GHS_TB_RA_2PIN"
-		(at 0 3.7 0)
+		(at 0 -4.7 0)
 		(layer "F.Fab")
 		(uuid "a9a5a988-51ea-45b6-8cc0-1868e7f44896")
 		(effects
@@ -25,7 +25,7 @@
 				(size 0.736 0.736)
 				(thickness 0.064)
 			)
-			(justify top)
+			(justify bottom)
 		)
 	)
 	(property "Datasheet" ""
@@ -94,13 +94,53 @@
 	)
 	(fp_line
 		(start -3.325 3.15)
-		(end 3.325 3.15)
+		(end -2.4 3.15)
 		(stroke
 			(width 0.08)
 			(type solid)
 		)
 		(layer "F.CrtYd")
 		(uuid "155d6344-3642-43e0-9dac-3d1d065a505f")
+	)
+	(fp_line
+		(start -2.4 3.15)
+		(end -2.4 8.8)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "11c7e4a0-91b0-4f2d-a4c1-2d8a01270001")
+	)
+	(fp_line
+		(start -2.4 8.8)
+		(end 2.4 8.8)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "11c7e4a0-91b0-4f2d-a4c1-2d8a01270002")
+	)
+	(fp_line
+		(start 2.4 8.8)
+		(end 2.4 3.15)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "11c7e4a0-91b0-4f2d-a4c1-2d8a01270003")
+	)
+	(fp_line
+		(start 2.4 3.15)
+		(end 3.325 3.15)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "11c7e4a0-91b0-4f2d-a4c1-2d8a01270004")
 	)
 	(fp_line
 		(start 3.325 -3.15)
@@ -161,6 +201,66 @@
 		)
 		(layer "F.Fab")
 		(uuid "515ddc56-4e0f-4660-bde9-a352e2767466")
+	)
+	(fp_line
+		(start -1.875 2.7)
+		(end -1.875 5.55)
+		(stroke
+			(width 0.1)
+			(type dash)
+		)
+		(layer "F.Fab")
+		(uuid "11c7e4a0-91b0-4f2d-a4c1-2d8a01270011")
+	)
+	(fp_line
+		(start -1.875 5.55)
+		(end 1.875 5.55)
+		(stroke
+			(width 0.1)
+			(type dash)
+		)
+		(layer "F.Fab")
+		(uuid "11c7e4a0-91b0-4f2d-a4c1-2d8a01270012")
+	)
+	(fp_line
+		(start 1.875 5.55)
+		(end 1.875 2.7)
+		(stroke
+			(width 0.1)
+			(type dash)
+		)
+		(layer "F.Fab")
+		(uuid "11c7e4a0-91b0-4f2d-a4c1-2d8a01270013")
+	)
+	(fp_line
+		(start 0 3.2)
+		(end 0 7.8)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "11c7e4a0-91b0-4f2d-a4c1-2d8a01270014")
+	)
+	(fp_line
+		(start -0.7 7)
+		(end 0 7.8)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "11c7e4a0-91b0-4f2d-a4c1-2d8a01270015")
+	)
+	(fp_line
+		(start 0.7 7)
+		(end 0 7.8)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "11c7e4a0-91b0-4f2d-a4c1-2d8a01270016")
 	)
 	(pad "1" smd rect
 		(at -0.625 -1.85)
