@@ -76,6 +76,14 @@ DEFAULT_PLATE_BRD_PATH = (
     / "switch-plate"
     / "OwO-Pad-Switch-Plate-1p5mm.brd"
 )
+DEFAULT_PLATE_STEP_PATH = (
+    REPO_ROOT
+    / "hardware"
+    / "ecad"
+    / "owo-pad"
+    / "switch-plate"
+    / "OwO-Pad-Switch-Plate-1p5mm.step"
+)
 
 #: Deterministic ISO-8601 timestamp for reproducible OpenCASCADE STEP headers.
 DETERMINISTIC_STEP_TIMESTAMP = "2026-12-03T00:00:00Z"
@@ -87,6 +95,12 @@ INTERFERENCE_VOLUME_EPS_MM3 = 1e-4
 MIN_USBC_TO_MAGNET_WEB_MM = 2.05
 #: Minimum per-side radial thermal expansion slip for polycarbonate diffuser rim inside metal rabbets (mm).
 MIN_DIFFUSER_THERMAL_SLIP_MM = 0.12
+#: IPC-4101 +/-10% worst-case thickness tolerance on 1.60 mm FR-4 PCB (mm).
+FR4_PCB_THICKNESS_TOL_MM = 0.16
+#: Minimum M2.0 thread engagement into 6061-T6 aluminum bosses (1.75D = 3.50 mm).
+MIN_M2_THREAD_ENGAGEMENT_MM = 3.50
+#: Minimum blind tap-hole tip clearance above M2.0 screw tip (mm).
+MIN_M2_BLIND_TIP_CLEARANCE_MM = 1.00
 #: Minimum clearance from bottom of Kailh CPG151101S11 MX hot-swap sockets to brass base pocket floor (mm).
 MIN_KAILH_FLOOR_CLEARANCE_MM = 1.75
 #: Minimum clearance from Mill-Max 399 solder tail tips to brass base pocket floor (mm).
@@ -219,8 +233,10 @@ class PadMcadSpec:
     shell_cavity_ceiling_z_mm: float = 17.80
     shell_cavity_corner_radius_mm: float = 2.00
     shell_m2_boss_od_mm: float = 4.60
+    shell_m2_boss_z_min_mm: float = 9.10
     shell_m2_tap_drill_mm: float = 1.60
     shell_m2_thread_top_z_mm: float = 19.30
+    h1_h4_screw_length_mm: float = 12.00
     shell_pcb_datum_pad_half_x_mm: float = 36.10
     shell_pcb_datum_pad_y_min_mm: float = -15.00
     shell_pcb_datum_pad_y_max_mm: float = -11.00
@@ -252,7 +268,6 @@ class PadMcadSpec:
     switch_plate_z_top_mm: float = 13.90
     switch_plate_origin_world_x_mm: float = -35.80
     switch_plate_origin_world_y_mm: float = -35.40
-    pcb_to_plate_spacer_height_mm: float = 3.50
 
     rear_usbc_center_x_mm: float = -27.50
     rear_usbc_center_z_mm: float = 10.63
@@ -559,6 +574,10 @@ def audit_cnc_dfm(spec: PadMcadSpec) -> dict[str, Any]:
     diffuser_stop_to_magnet_gap_mm = (
         (spec.magnet_center_z_mm - 0.5 * spec.magnet_diameter_mm) - spec.diffuser_magnet_stop_z_max_mm
     )
+    h1_h4_screw_tip_z_mm = spec.brass_foot_pocket_floor_z_mm + spec.h1_h4_screw_length_mm
+    h1_h4_thread_engagement_mm = h1_h4_screw_tip_z_mm - spec.shell_m2_boss_z_min_mm
+    h1_h4_blind_tip_clearance_mm = spec.shell_m2_thread_top_z_mm - h1_h4_screw_tip_z_mm
+    h1_h4_pcb_wc_clearance_mm = spec.shell_m2_boss_z_min_mm - (spec.pcb_z_top_mm + FR4_PCB_THICKNESS_TOL_MM)
 
     checks: list[tuple[str, bool, str]] = [
         ("flank_wall_thickness", flank_wall_mm >= 2.00 - FLOAT_EPS_MM, f"Flank wall {flank_wall_mm:.2f} mm < 2.00 mm"),
@@ -686,6 +705,21 @@ def audit_cnc_dfm(spec: PadMcadSpec) -> dict[str, Any]:
             and spec.key_well_corner_radius_mm >= 1.50 - FLOAT_EPS_MM,
             "Internal CNC vertical corner radii must be >= 1.50 mm",
         ),
+        (
+            "h1_h4_thread_engagement",
+            h1_h4_thread_engagement_mm >= MIN_M2_THREAD_ENGAGEMENT_MM - FLOAT_EPS_MM,
+            f"H1-H4 M2.0 thread engagement {h1_h4_thread_engagement_mm:.2f} mm < {MIN_M2_THREAD_ENGAGEMENT_MM:.2f} mm",
+        ),
+        (
+            "h1_h4_blind_tip_clearance",
+            h1_h4_blind_tip_clearance_mm >= MIN_M2_BLIND_TIP_CLEARANCE_MM - FLOAT_EPS_MM,
+            f"H1-H4 blind tap-hole tip clearance {h1_h4_blind_tip_clearance_mm:.2f} mm < {MIN_M2_BLIND_TIP_CLEARANCE_MM:.2f} mm",
+        ),
+        (
+            "h1_h4_pcb_z_decoupling",
+            h1_h4_pcb_wc_clearance_mm > FLOAT_EPS_MM,
+            f"H1-H4 shell boss Z={spec.shell_m2_boss_z_min_mm:.2f} mm over-constrains worst-case +0.16 mm FR-4 PCB (clearance={h1_h4_pcb_wc_clearance_mm:.3f} mm <= 0)",
+        ),
     ]
 
     for check_name, passed, message in checks:
@@ -719,6 +753,9 @@ def audit_cnc_dfm(spec: PadMcadSpec) -> dict[str, Any]:
             "keeper_hole_to_flange_edge_mm": round(keeper_hole_to_flange_edge_mm, 3),
             "keeper_boss_to_magnet_channel_mm": round(keeper_boss_to_magnet_channel_mm, 3),
             "diffuser_stop_to_magnet_gap_mm": round(diffuser_stop_to_magnet_gap_mm, 3),
+            "h1_h4_thread_engagement_mm": round(h1_h4_thread_engagement_mm, 3),
+            "h1_h4_blind_tip_clearance_mm": round(h1_h4_blind_tip_clearance_mm, 3),
+            "h1_h4_pcb_wc_clearance_mm": round(h1_h4_pcb_wc_clearance_mm, 3),
         },
     }
 
@@ -895,7 +932,7 @@ def _mcad_keepout_solids(spec: PadMcadSpec) -> list[Aabb3D]:
                 x1=hole_x + shell_boss_radius,
                 y0=hole_y - shell_boss_radius,
                 y1=hole_y + shell_boss_radius,
-                z0=spec.switch_plate_z_top_mm,
+                z0=spec.shell_m2_boss_z_min_mm,
                 z1=spec.shell_cavity_ceiling_z_mm,
             )
         )
@@ -1422,7 +1459,7 @@ def generate_manufacturing_pack(
         "   - Finish          : #120-#150 Glass Bead Blast + Type II Matte Black Anodize.",
         f"                       MANDATORY: Anodize in the EXACT SAME tank batch as OwO Terminal V3 ({TERMINAL_SHELL_PART_NUMBER}).",
         "   - Cosmetic / Rack : All exterior faces CLASS-A COSMETIC. Rack EXCLUSIVELY inside blind internal M2.0 bosses.",
-        f"   - Tapped Threads  : 4x M2.0x0.4-6H (H1..H4 at +/-33.00, -33.20 / -13.00 mm, tap drill Ø{spec.shell_m2_tap_drill_mm:.2f} mm modeled);",
+        f"   - Tapped Threads  : 4x M2.0x0.4-6H (H1..H4 at +/-33.00, -33.20 / -13.00 mm, bosses Z={spec.shell_m2_boss_z_min_mm:.2f}..{spec.shell_cavity_ceiling_z_mm:.2f} mm, tap drill Ø{spec.shell_m2_tap_drill_mm:.2f} mm to Z={spec.shell_m2_thread_top_z_mm:.2f} mm -> {dfm['metrics']['h1_h4_thread_engagement_mm']:.2f} mm engagement, {dfm['metrics']['h1_h4_blind_tip_clearance_mm']:.2f} mm tip clearance);",
         f"                       2x M2.0x0.4-6H vertical -Z keeper bosses (Ø{spec.keeper_boss_od_mm:.2f} OD) at (+/-{bolt_x_abs:.2f}, {bolt_y_val:.2f} mm).",
         "                       Mask/plug tapped holes prior to anodize OR chase post-anodize to pass 6H Go/No-Go gauge.",
         f"   - Critical Dims   : Bottom Datum A (Z={spec.z_diffuser_top_mm:.2f} mm) flatness 0.03 mm.",
@@ -1445,7 +1482,7 @@ def generate_manufacturing_pack(
         f"                       (exterior bottom chamfer {spec.bottom_brass_chamfer_mm:.2f} mm ONLY; keep foot pocket rim sharp!).",
         f"                       Interior floor Z={spec.brass_pocket_floor_z_mm:.2f} +/-0.05 mm (+{dfm['metrics']['pogo_tail_to_brass_floor_clearance_mm']:.2f} mm below Mill-Max 399 tails, +{dfm['metrics']['kailh_to_brass_floor_clearance_mm']:.2f} mm below Kailh).",
         f"                       4x integral PCB standoffs at H1..H4 to Z={spec.pcb_z_bottom_mm:.2f} +/-0.03 mm (Ø{spec.brass_standoff_od_mm:.2f} OD, Ø{spec.brass_screw_through_diam_mm:.2f} thru, 90° CSK).",
-        f"   - Fastener Stack  : 4x M2.0 x 12 mm flat-head CSK Torx screws + 4x precision {spec.pcb_to_plate_spacer_height_mm:.2f} mm spacer sleeves (Ø4.0 OD x Ø2.05 ID) between PCB & FR-4 plate.",
+        f"   - Fastener Stack  : 4x M2.0 x {spec.h1_h4_screw_length_mm:.0f} mm ISO 14581 flat-head CSK Torx T6 screws + 4x compliant 0.50 mm Poron preload pads between PCB (Z={spec.pcb_z_top_mm:.2f}) & extended shell bosses (Z={spec.shell_m2_boss_z_min_mm:.2f} mm); floating 1.5 mm FR-4 switch plate registered by 3x MX switches + 3.5 mm Poron plate foam (zero rigid spacers, zero FR-4/Diffuser Rim Z-overconstraint).",
         "",
         "3. OWO-PAD-DIF-001 — Coplanar Diffuser Rim (Smoky-Grey Translucent Polycarbonate, 3-Axis CNC)",
         "   - Finish          : Fine CNC + #220 Matte Bead Frost on outer vertical faces. DO NOT gloss vapor-polish!",
@@ -1551,6 +1588,7 @@ def generate_manufacturing_pack(
         f"- **Kailh Socket / `Mill-Max 399` Tail Clearance to Brass Floor (`Z = {spec.brass_pocket_floor_z_mm:.2f} mm`):** `+{dfm['metrics']['kailh_to_brass_floor_clearance_mm']:.2f} mm` / `+{dfm['metrics']['pogo_tail_to_brass_floor_clearance_mm']:.2f} mm`",
         f"- **Tongue `R{spec.tongue_corner_radius_mm:.2f}` Corner Radial Clearance vs `#8` Recess:** `+{dfm['metrics']['tongue_corner_radial_clearance_mm']:.3f} mm`",
         f"- **Keeper Boss to `R{spec.keeper_inner_bend_radius_mm:.1f}` Bend / Magnet Insertion Lane:** `+{dfm['metrics']['keeper_boss_to_bend_clearance_mm']:.2f} mm` / `+{dfm['metrics']['keeper_boss_to_magnet_channel_mm']:.2f} mm`",
+        f"- **H1–H4 `M2.0 × {spec.h1_h4_screw_length_mm:.0f} mm` CSK Thread Engagement / Blind Tip Clearance / WC PCB Clearance:** `{dfm['metrics']['h1_h4_thread_engagement_mm']:.2f} mm` (`≥ {MIN_M2_THREAD_ENGAGEMENT_MM:.2f} mm`) / `{dfm['metrics']['h1_h4_blind_tip_clearance_mm']:.2f} mm` (`≥ {MIN_M2_BLIND_TIP_CLEARANCE_MM:.2f} mm`) / `+{dfm['metrics']['h1_h4_pcb_wc_clearance_mm']:.2f} mm` (zero FR-4/Diffuser Rim Z-overconstraint, zero rigid spacers)",
         *signoff_section,
     ]
     report_path = out_dir / "mcad-verification-report.md"
@@ -1917,7 +1955,7 @@ def build_shell_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
             hole_x,
             hole_y,
             spec.shell_m2_boss_od_mm,
-            spec.switch_plate_z_top_mm,
+            spec.shell_m2_boss_z_min_mm,
             spec.shell_cavity_ceiling_z_mm + 0.50,
         )
     for hole_x, hole_y in spec.mounting_holes_world_xy_mm:
@@ -1925,7 +1963,7 @@ def build_shell_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
             hole_x,
             hole_y,
             spec.shell_m2_tap_drill_mm,
-            spec.switch_plate_z_top_mm - 0.10,
+            spec.shell_m2_boss_z_min_mm - 0.10,
             spec.shell_m2_thread_top_z_mm,
         )
 
@@ -2345,6 +2383,32 @@ def analyze_brep_interferences(solids: dict[str, Any], spec: PadMcadSpec = LOCKE
                 interferences.append(
                     f"OWO-PAD-SHL-001 {side_label} 0.50 mm magnet front skin compromised: {actual_skin_vol:.4f} vs {expected_skin_vol:.4f} mm^3"
                 )
+
+    # Verify 0.0000 mm^3 OpenCASCADE B-Rep interference against PCB (Z=7.30..8.90) & notched switch plate STEP (Z=12.40..13.90) (#133)
+    pcb_solid = _prism_xy(
+        spec.pcb_origin_world_x_mm,
+        spec.pcb_origin_world_y_mm,
+        spec.pcb_origin_world_x_mm + 72.00,
+        spec.pcb_origin_world_y_mm + 34.50,
+        spec.pcb_z_bottom_mm,
+        spec.pcb_z_top_mm,
+        1.50,
+    )
+    for check_name in production_names:
+        vol_pcb = _shape_volume_mm3(pcb_solid.intersect(solids[check_name]))
+        if vol_pcb > INTERFERENCE_VOLUME_EPS_MM3:
+            interferences.append(f"OwO-Pad-2x1_PCB vs {check_name}: vol={vol_pcb:.4f} mm^3")
+
+    if DEFAULT_PLATE_STEP_PATH.is_file():
+        plate_step = b3d.Pos(
+            spec.switch_plate_origin_world_x_mm,
+            spec.switch_plate_origin_world_y_mm,
+            spec.switch_plate_z_bottom_mm,
+        ) * b3d.import_step(str(DEFAULT_PLATE_STEP_PATH))
+        for check_name in production_names:
+            vol_plate = _shape_volume_mm3(plate_step.intersect(solids[check_name]))
+            if vol_plate > INTERFERENCE_VOLUME_EPS_MM3:
+                interferences.append(f"OwO-Pad-Switch-Plate-1p5mm vs {check_name}: vol={vol_plate:.4f} mm^3")
 
     return interferences
 

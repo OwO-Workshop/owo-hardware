@@ -44,8 +44,10 @@
     "shell_cavity_ceiling_z_mm": 17.8,
     "shell_cavity_corner_radius_mm": 2.0,
     "shell_m2_boss_od_mm": 4.6,
+    "shell_m2_boss_z_min_mm": 9.1,
     "shell_m2_tap_drill_mm": 1.6,
     "shell_m2_thread_top_z_mm": 19.3,
+    "h1_h4_screw_length_mm": 12.0,
     "shell_pcb_datum_pad_half_x_mm": 36.1,
     "shell_pcb_datum_pad_y_min_mm": -15.0,
     "shell_pcb_datum_pad_y_max_mm": -11.0,
@@ -91,7 +93,6 @@
     "switch_plate_z_top_mm": 13.9,
     "switch_plate_origin_world_x_mm": -35.8,
     "switch_plate_origin_world_y_mm": -35.4,
-    "pcb_to_plate_spacer_height_mm": 3.5,
     "rear_usbc_center_x_mm": -27.5,
     "rear_usbc_center_z_mm": 10.63,
     "rear_usbc_inner_width_mm": 9.6,
@@ -228,7 +229,10 @@
       "keeper_hole_to_bend_clearance_mm": 1.03,
       "keeper_hole_to_flange_edge_mm": 1.27,
       "keeper_boss_to_magnet_channel_mm": 2.13,
-      "diffuser_stop_to_magnet_gap_mm": 0.1
+      "diffuser_stop_to_magnet_gap_mm": 0.1,
+      "h1_h4_thread_engagement_mm": 4.4,
+      "h1_h4_blind_tip_clearance_mm": 5.8,
+      "h1_h4_pcb_wc_clearance_mm": 0.04
     }
   },
   "ecad_clearance_audit": {
