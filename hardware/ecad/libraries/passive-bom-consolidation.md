@@ -13,39 +13,39 @@ Single consolidated resistor, capacitor, and inductor feeder specification share
 
 | Deviceset (`OwO-Custom-Parts.flbr`) | Value / Spec | Manufacturer & MPN | Supplier P/N | Term Qty | Pad Qty | Consolidation Rationale & Circuit Usage |
 |---|---|---|---|---:|---:|---|
-| `RESISTOR_0603_0R` | `0 Ω Jumper 1/10W 0603` | `Yageo` `RC0603JR-070RL` | `C21189 / 311-0.0GRCT-ND` | 1 | 0 | Terminal: MAX98357A R_GAIN to VDD (6 dB = 1.61 W 0% clip per ADR-0011). |
-| `RESISTOR_0603_27R4` | `27.4 Ω ±1% 1/10W 0603` | `Yageo` `RC0603FR-0727R4L` | `C22966 / 311-27.4HRCT-ND` | 0 | 2 | Pad: RP2040 USB_DP/USB_DM series termination (Raspberry Pi HDG mandatory). |
-| `RESISTOR_0603_33R` | `33.0 Ω ±1% 1/10W 0603` | `Yageo` `RC0603FR-0733RL` | `C23140 / 311-33.0HRCT-ND` | 7 | 0 | Terminal: AMOLED RM690B0 QSPI CLK/CS/D0-D3/RST series damping within 5 mm of ESP32-S3. |
-| `RESISTOR_0603_220R` | `220 Ω ±1% 1/10W 0603` | `Yageo` `RC0603FR-07220RL` | `C22962 / 311-220HRCT-ND` | 1 | 1 | SHARED: SN74LV1T34 -> first SK6812MINI-E DIN series damping on both boards. |
-| `RESISTOR_0603_1K0` | `1.00 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-071KL` | `C21190 / 311-1.00KHRCT-ND` | 2 | 3 | SHARED: Terminal CP2102N UART0 TX/RX isolation (eliminates 330 Ω SKU); Pad RP2040 XOUT damping, BOOTSEL tap, USB_SRC_DET series. |
-| `RESISTOR_0603_5K1` | `5.10 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-075K1L` | `C23186 / 311-5.10KHRCT-ND` | 2 | 2 | SHARED: Mandatory independent USB-C CC1/CC2 Rd sink pulldowns (Terminal Host J1 + Pad J1). |
-| `RESISTOR_0603_10K` | `10.0 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0710KL` | `C25804 / 311-10.0KHRCT-ND` | 17 | 6 | SHARED (ADR-0012): Terminal POGO_DOCK_ID 10k pull-up + Pad POGO_DOCK_ID 10k pull-down (0 new SKUs!), USB2514B OCS_N1-4 & RESET_N, TPS562201 R2, 2x MMBT3904 auto-reset, ESP32 EN/IO0, CP2102N RSTb, MAX98357A/Audio EN PD, Display enables/RESX/IM1, RGB PD, Pad RUN/CS#/ST PU. |
-| `RESISTOR_0603_12K` | `12.0 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0712KL` | `C22790 / 311-12.0KHRCT-ND` | 1 | 0 | Terminal: Mandatory USB2514B Pin 35 RBIAS ±1% precision transceiver bias resistor. |
-| `RESISTOR_0603_33K` | `33.0 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0733KL` | `C22980 / 311-33.0KHRCT-ND` | 2 | 0 | Terminal: TPS562201 R1 (3.302 V exact) + consolidated top leg of CP2102N VBUS divider (33.0k/49.9k -> 3.01 V, eliminates 22.1k SKU). |
-| `RESISTOR_0603_49K9` | `49.9 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0749K9L` | `C23183 / 311-49.9KHRCT-ND` | 4 | 0 | Terminal: 3x TPS2553DBVR R_ILIM (490 mA min / 520 mA typ per SLVS841G p.7) + consolidated CP2102N VBUS bottom divider (eliminates 44.2k & 47.5k SKUs). |
-| `RESISTOR_0603_56K` | `56.0 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0756KL` | `C23201 / 311-56.0KHRCT-ND` | 2 | 0 | Terminal: Port 1 Rear Downstream USB-C CC1/CC2 Rp pull-ups to switched VBUS_P1 (Default 500 mA USB-C DFP spec). |
-| `RESISTOR_0603_100K` | `100 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-07100KL` | `C25803 / 311-100KHRCT-ND` | 10 | 1 | SHARED: Terminal USB2514B CFG_SEL/NON_REM/VBUS_DET, TPS562201 EN, TPS2553 P1 EN PD, LM27762 FB+/FB- bottom; Pad TPS2116 PR1 bottom. |
-| `RESISTOR_0603_200K` | `200 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-07200KL` | `C25811 / 311-200KHRCT-ND` | 2 | 0 | Terminal: LM27762 FB+ (+3.60 V) + consolidated FB- (-3.66 V, eliminates one-off 196 kΩ SKU inside AMOLED spec). |
-| `RESISTOR_0603_330K` | `330 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-07330KL` | `C23003 / 311-330KHRCT-ND` | 0 | 1 | Pad: TPS2116 PR1 top divider with 100 kΩ (4.30 V USB-C switchover matching hardware/BOM.md; omit C9 on PR1 in #29 — never place 100 nF on PR1). |
+| `RESISTOR_0603_0R` | `0 Ω Jumper 1/10W 0603` | `Yageo` `RC0603JR-070RL` | `311-0.0GRCT-ND / C95177` | 1 | 0 | Terminal: MAX98357A R_GAIN to VDD (6 dB = 1.61 W 0% clip per ADR-0011). |
+| `RESISTOR_0603_27R4` | `27.4 Ω ±1% 1/10W 0603` | `Yageo` `RC0603FR-0727R4L` | `311-27.4HRCT-ND` | 0 | 2 | Pad: RP2040 USB_DP/USB_DM series termination (Raspberry Pi HDG mandatory). |
+| `RESISTOR_0603_33R` | `33.0 Ω ±1% 1/10W 0603` | `Yageo` `RC0603FR-0733RL` | `311-33.0HRCT-ND / C108661` | 7 | 0 | Terminal: AMOLED RM690B0 QSPI CLK/CS/D0-D3/RST series damping within 5 mm of ESP32-S3. |
+| `RESISTOR_0603_220R` | `220 Ω ±1% 1/10W 0603` | `Yageo` `RC0603FR-07220RL` | `311-220HRCT-ND / C107696` | 1 | 1 | SHARED: SN74LV1T34 -> first SK6812MINI-E DIN series damping on both boards. |
+| `RESISTOR_0603_1K0` | `1.00 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-071KL` | `311-1.00KHRCT-ND / C22548` | 2 | 3 | SHARED: Terminal CP2102N UART0 TX/RX isolation (eliminates 330 Ω SKU); Pad RP2040 XOUT damping, BOOTSEL tap, USB_SRC_DET series. |
+| `RESISTOR_0603_5K1` | `5.10 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-075K1L` | `311-5.10KHRCT-ND / C105580` | 2 | 2 | SHARED: Mandatory independent USB-C CC1/CC2 Rd sink pulldowns (Terminal Host J1 + Pad J1). |
+| `RESISTOR_0603_10K` | `10.0 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0710KL` | `311-10.0KHRCT-ND / C98220` | 17 | 6 | SHARED (ADR-0012): Terminal POGO_DOCK_ID 10k pull-up + Pad POGO_DOCK_ID 10k pull-down (0 new SKUs!), USB2514B OCS_N1-4 & RESET_N, TPS562201 R2, 2x MMBT3904 auto-reset, ESP32 EN/IO0, CP2102N RSTb, MAX98357A/Audio EN PD, Display enables/RESX/IM1, RGB PD, Pad RUN/CS#/ST PU. |
+| `RESISTOR_0603_12K` | `12.0 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0712KL` | `311-12.0KHRCT-ND / C114659` | 1 | 0 | Terminal: Mandatory USB2514B Pin 35 RBIAS ±1% precision transceiver bias resistor. |
+| `RESISTOR_0603_33K` | `33.0 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0733KL` | `311-33.0KHRCT-ND / C126359` | 2 | 0 | Terminal: TPS562201 R1 (3.302 V exact) + consolidated top leg of CP2102N VBUS divider (33.0k/49.9k -> 3.01 V, eliminates 22.1k SKU). |
+| `RESISTOR_0603_49K9` | `49.9 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0749K9L` | `311-49.9KHRCT-ND / C114624` | 4 | 0 | Terminal: 3x TPS2553DBVR R_ILIM (490 mA min / 520 mA typ per SLVS841G p.7) + consolidated CP2102N VBUS bottom divider (eliminates 44.2k & 47.5k SKUs). |
+| `RESISTOR_0603_56K` | `56.0 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0756KL` | `311-56.0KHRCT-ND` | 2 | 0 | Terminal: Port 1 Rear Downstream USB-C CC1/CC2 Rp pull-ups to switched VBUS_P1 (Default 500 mA USB-C DFP spec). |
+| `RESISTOR_0603_100K` | `100 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-07100KL` | `311-100KHRCT-ND / C14675` | 10 | 1 | SHARED: Terminal USB2514B CFG_SEL/NON_REM/VBUS_DET, TPS562201 EN, TPS2553 P1 EN PD, LM27762 FB+/FB- bottom; Pad TPS2116 PR1 bottom. |
+| `RESISTOR_0603_200K` | `200 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-07200KL` | `311-200KHRCT-ND` | 2 | 0 | Terminal: LM27762 FB+ (+3.60 V) + consolidated FB- (-3.66 V, eliminates one-off 196 kΩ SKU inside AMOLED spec). |
+| `RESISTOR_0603_330K` | `330 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-07330KL` | `311-330KHRCT-ND / C114618` | 0 | 1 | Pad: TPS2116 PR1 top divider with 100 kΩ (4.30 V USB-C switchover matching hardware/BOM.md; omit C9 on PR1 in #29 — never place 100 nF on PR1). |
 
 ## 2. Consolidated MLCC Capacitors (`8` Unique SKUs)
 
 | Deviceset (`OwO-Custom-Parts.flbr`) | Value / Spec | Manufacturer & MPN | Supplier P/N | Term Qty | Pad Qty | Consolidation Rationale & Circuit Usage |
 |---|---|---|---|---:|---:|---|
-| `CAPACITOR_0603_15PF` | `15 pF 50V C0G/NP0 ±5% 0603` | `Murata` `GRM1885C1H150JA01D` | `490-1406-1-ND / C1644` | 0 | 2 | Pad: Crystal load caps for RP2040 official Abracon ABM8-272-T3 (12 MHz, CL=10 pF, ESR<=50 Ω; C1=C2=2*10-5=15 pF per RP2040 p.211). |
-| `CAPACITOR_0603_27PF` | `27 pF 50V C0G/NP0 ±5% 0603` | `Murata` `GRM1885C1H270JA01D` | `490-1410-1-ND / C1653` | 2 | 0 | Terminal: Crystal load caps for USB2514B Abracon ABM8-24.000MHZ-B2-T (24 MHz, CL=18 pF; C1=C2=2*18-8.5≈27 pF per DS00001692E p.44 Fig 7-2). |
-| `CAPACITOR_0603_100NF` | `100 nF 25V X7R ±10% 0603` | `Murata` `GRM188R71E104KA01D` | `490-1524-1-ND / C1591` | 28 | 24 | SHARED: Universal IC HF decoupling, 13x SK6812MINI-E, TPS562201 VBST, 5x USBLC6-2SC6, MAX98357A VDD, FPC rails. |
-| `CAPACITOR_0603_1UF` | `1.0 µF 25V X7R ±10% 0603` | `Murata` `GRM188R71E105KA12D` | `490-10474-1-ND / C15849` | 7 | 4 | SHARED: Terminal USB2514B CRFILT/PLLFILT/RESET_N, ESP32 EN, CP2102N, LM27762 C_FLY, TPS7A2033 IN; Pad RP2040 VREG_VIN/VOUT, TPS7A2033 IN, Flash VCC. |
-| `CAPACITOR_0603_2UF2` | `2.2 µF 16V X7R ±10% 0603` | `Murata` `GRM188R71C225KE15D` | `490-10475-1-ND / C23630` | 2 | 1 | SHARED: Terminal LM27762 VIN & CP negative reservoir; Pad TPS7A2033 3.3V output. |
-| `CAPACITOR_0603_4UF7` | `4.7 µF 10V X5R ±10% 0603` | `Murata` `GRM188R61A475KA73D` | `490-5523-1-ND / C19666` | 2 | 0 | Terminal: TPS562201 VIN (keeps unswitched 5V_VBUS strictly 9.2 uF <= 10 uF USB 2.0 spec) + USB2514B VDD33 bulk. |
-| `CAPACITOR_0603_10UF` | `10 µF 10V X5R ±10% 0603` | `Murata` `GRM188R61A106ME69D` | `490-10476-1-ND / C19702` | 5 | 3 | SHARED: Terminal ESP32 3V3, VBUS_P4, OLED ELVDD/ELVSS/VDD3V3; Pad TPS2116 VIN1/VIN2 (<=10 uF inrush) & 3V3_SYS bulk. |
-| `CAPACITOR_0805_22UF` | `22 µF 10V X5R ±20% 0805` | `Murata` `GRM21BR61A226ME51L` | `490-10483-1-ND / C45783` | 5 | 1 | SHARED (ADR-0011): Terminal 2x 22 uF MAX98357A audio rail behind 3rd TPS2553 + 2x TPS562201 3V3_SYS + 1x VBUS_P1; Pad 1x TPS2116 5V_SYS switchover holdup. |
+| `CAPACITOR_0603_15PF` | `15 pF 50V C0G/NP0 ±5% 0603` | `Murata` `GRM1885C1H150JA01D` | `490-1407-1-ND / C71651` | 0 | 2 | Pad: Crystal load caps for RP2040 official Abracon ABM8-272-T3 (12 MHz, CL=10 pF, ESR<=50 Ω; C1=C2=2*10-5=15 pF per RP2040 p.211). |
+| `CAPACITOR_0603_27PF` | `27 pF 50V C0G/NP0 ±5% 0603` | `Murata` `GRM1885C1H270JA01D` | `490-1413-1-ND / 81-GRM1885C1H270JA01D` | 2 | 0 | Terminal: Crystal load caps for USB2514B Abracon ABM8-24.000MHZ-B2-T (24 MHz, CL=18 pF; C1=C2=2*18-8.5≈27 pF per DS00001692E p.44 Fig 7-2). |
+| `CAPACITOR_0603_100NF` | `100 nF 25V X7R ±10% 0603` | `Murata` `GRM188R71E104KA01D` | `490-1524-1-ND / 81-GRM188R71E104KA01D` | 28 | 24 | SHARED: Universal IC HF decoupling, 13x SK6812MINI-E, TPS562201 VBST, 5x USBLC6-2SC6, MAX98357A VDD, FPC rails. |
+| `CAPACITOR_0603_1UF` | `1.0 µF 25V X7R ±10% 0603` | `Murata` `GRM188R71E105KA12D` | `490-5307-1-ND / C86020` | 7 | 4 | SHARED: Terminal USB2514B CRFILT/PLLFILT/RESET_N, ESP32 EN, CP2102N, LM27762 C_FLY, TPS7A2033 IN; Pad RP2040 VREG_VIN/VOUT, TPS7A2033 IN, Flash VCC. |
+| `CAPACITOR_0603_2UF2` | `2.2 µF 16V X7R ±10% 0603` | `Murata` `GRM188R71C225KE15D` | `81-GRM188R71C225KE15D` | 2 | 1 | SHARED: Terminal LM27762 VIN & CP negative reservoir; Pad TPS7A2033 3.3V output. |
+| `CAPACITOR_0603_4UF7` | `4.7 µF 10V X5R ±10% 0603` | `Murata` `GRM188R61A475KA73D` | `81-GRM188R61A475KA73D` | 2 | 0 | Terminal: TPS562201 VIN (keeps unswitched 5V_VBUS strictly 9.2 uF <= 10 uF USB 2.0 spec) + USB2514B VDD33 bulk. |
+| `CAPACITOR_0603_10UF` | `10 µF 10V X5R ±10% 0603` | `Murata` `GRM188R61A106ME69D` | `490-10475-1-ND / C90053` | 5 | 3 | SHARED: Terminal ESP32 3V3, VBUS_P4, OLED ELVDD/ELVSS/VDD3V3; Pad TPS2116 VIN1/VIN2 (<=10 uF inrush) & 3V3_SYS bulk. |
+| `CAPACITOR_0805_22UF` | `22 µF 10V X5R ±20% 0805` | `Murata` `GRM21BR61A226ME51L` | `490-10511-1-ND / C77074` | 5 | 1 | SHARED (ADR-0011): Terminal 2x 22 uF MAX98357A audio rail behind 3rd TPS2553 + 2x TPS562201 3V3_SYS + 1x VBUS_P1; Pad 1x TPS2116 5V_SYS switchover holdup. |
 
 ## 3. Power Inductor (`1` Unique SKU)
 
 | Deviceset (`OwO-Custom-Parts.flbr`) | Spec | Manufacturer & MPN | Supplier P/N | Term Qty | Pad Qty | Notes |
 |---|---|---|---|---:|---:|---|
-| `TDK_SPM4020T_3R3M_POWER_INDUCTOR` | `TDK SPM4020T-3R3M-LR 3.3 µH Shielded Metal-Composite Power Inductor (Isat=5.0 A typ, Itemp=3.5 A typ, 4.4x4.1x2.0 mm; dual-source pads for Bourns SRP4020TA-3R3M 2.2 mm H).` | `TDK Corporation` `SPM4020T-3R3M-LR` | `445-175234-1-ND / 810-SPM4020T-3R3M-LR` | 1 | 0 | Unified dual-source pad (`1.65 mm` TDK gap / `5.20 mm` Bourns outer); 2nd-source `Bourns SRP4020TA-3R3M` (`2.2 mm` max H); keep `≥15 mm` from front N52 magnets. |
+| `TDK_SPM4020T_3R3M_POWER_INDUCTOR` | `TDK SPM4020T-3R3M-LR 3.3 µH Shielded Metal-Composite Power Inductor (Isat=5.0 A typ, Itemp=3.5 A typ, 4.4x4.1x2.0 mm; dual-source pads for Bourns SRP4020TA-3R3M 2.2 mm H).` | `TDK Corporation` `SPM4020T-3R3M-LR` | `445-174476-1-ND / 810-SPM4020T-3R3M-LR` | 1 | 0 | Unified dual-source pad (`1.65 mm` TDK gap / `5.20 mm` Bourns outer); 2nd-source `Bourns SRP4020TA-3R3M` (`2.2 mm` max H); keep `≥15 mm` from front N52 magnets. |
 
 ## 4. `ADR-0012` 5-Pin Resistive `POGO_DOCK_ID` & Datasheet Audit Deltas
 

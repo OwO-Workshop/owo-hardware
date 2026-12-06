@@ -63,7 +63,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "535-13702-1-ND / 815-ABM8-272-T3"
+		(property "SUPPLIER_PN" "535-ABM8-272-T3-ND / 815-ABM8-272-T3"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -179,7 +179,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "535-9127-1-ND / 815-ABM8-24-B2-T"
+		(property "SUPPLIER_PN" "535-9138-1-ND / 815-ABM8-24-B2-T"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -559,14 +559,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey / LCSC"
+		(property "SUPPLIER" "DigiKey / Mouser"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "490-1524-1-ND / C1591"
+		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -659,7 +659,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "490-10476-1-ND / C19702"
+		(property "SUPPLIER_PN" "490-10475-1-ND / C90053"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -752,7 +752,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "490-1406-1-ND / C1644"
+		(property "SUPPLIER_PN" "490-1407-1-ND / C71651"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -845,7 +845,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "490-10474-1-ND / C15849"
+		(property "SUPPLIER_PN" "490-5307-1-ND / C86020"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -931,14 +931,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey / LCSC"
+		(property "SUPPLIER" "DigiKey / Mouser"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "490-1410-1-ND / C1653"
+		(property "SUPPLIER_PN" "490-1413-1-ND / 81-GRM1885C1H270JA01D"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1024,14 +1024,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey / LCSC"
+		(property "SUPPLIER" "Mouser"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "490-10475-1-ND / C23630"
+		(property "SUPPLIER_PN" "81-GRM188R71C225KE15D"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1117,14 +1117,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey / LCSC"
+		(property "SUPPLIER" "Mouser"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "490-5523-1-ND / C19666"
+		(property "SUPPLIER_PN" "81-GRM188R61A475KA73D"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1217,7 +1217,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "490-10483-1-ND / C45783"
+		(property "SUPPLIER_PN" "490-10511-1-ND / C77074"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2033,7 +2033,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "HFV145CT-ND / 798-FH35C-45S-0.3SHW50"
+		(property "SUPPLIER_PN" "26-FH35C-45S-0.3SHW(50)CT-ND / 798-FH35C-45S-0.3SHW50"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2407,7 +2407,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "455-1566-1-ND / 306-SM02B-GHS-TB"
+		(property "SUPPLIER_PN" "455-1564-1-ND / 306-SM02B-GHS-TB"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2514,7 +2514,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C2803347"
+		(property "SUPPLIER_PN" "C2803348"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2933,7 +2933,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "ED90596-ND / 575-3991010510008000"
+		(property "SUPPLIER_PN" "ED8364-05-ND / 575-3991010510008000"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3048,14 +3048,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "Mouser"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "ED90351-ND / 575-8292200520001101"
+		(property "SUPPLIER_PN" "575-8292200520001101"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3321,7 +3321,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "MMBT3904LT1GOSCT-ND / C20526"
+		(property "SUPPLIER_PN" "MMBT3904LT1GOSCT-ND / C81464"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4149,14 +4149,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "LCSC / DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C21189 / 311-0.0GRCT-ND"
+		(property "SUPPLIER_PN" "311-0.0GRCT-ND / C95177"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4244,14 +4244,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "LCSC / DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C25803 / 311-100KHRCT-ND"
+		(property "SUPPLIER_PN" "311-100KHRCT-ND / C14675"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4339,14 +4339,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "LCSC / DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C25804 / 311-10.0KHRCT-ND"
+		(property "SUPPLIER_PN" "311-10.0KHRCT-ND / C98220"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4434,14 +4434,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "LCSC / DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C22790 / 311-12.0KHRCT-ND"
+		(property "SUPPLIER_PN" "311-12.0KHRCT-ND / C114659"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4529,14 +4529,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "LCSC / DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C21190 / 311-1.00KHRCT-ND"
+		(property "SUPPLIER_PN" "311-1.00KHRCT-ND / C22548"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4624,14 +4624,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "LCSC / DigiKey"
+		(property "SUPPLIER" "DigiKey"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C25811 / 311-200KHRCT-ND"
+		(property "SUPPLIER_PN" "311-200KHRCT-ND"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4719,14 +4719,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "LCSC / DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C22962 / 311-220HRCT-ND"
+		(property "SUPPLIER_PN" "311-220HRCT-ND / C107696"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4814,14 +4814,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "LCSC / DigiKey"
+		(property "SUPPLIER" "DigiKey"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C22966 / 311-27.4HRCT-ND"
+		(property "SUPPLIER_PN" "311-27.4HRCT-ND"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4909,14 +4909,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "LCSC / DigiKey"
+		(property "SUPPLIER" "DigiKey"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C22980 / 311-300KHRCT-ND"
+		(property "SUPPLIER_PN" "311-300KHRCT-ND"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5004,14 +5004,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "LCSC / DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C23003 / 311-330KHRCT-ND"
+		(property "SUPPLIER_PN" "311-330KHRCT-ND / C114618"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5099,14 +5099,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "LCSC / DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C22980 / 311-33.0KHRCT-ND"
+		(property "SUPPLIER_PN" "311-33.0KHRCT-ND / C126359"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5194,14 +5194,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "LCSC / DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C23140 / 311-33.0HRCT-ND"
+		(property "SUPPLIER_PN" "311-33.0HRCT-ND / C108661"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5289,14 +5289,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "LCSC / DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C23183 / 311-49.9KHRCT-ND"
+		(property "SUPPLIER_PN" "311-49.9KHRCT-ND / C114624"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5384,14 +5384,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "LCSC / DigiKey"
+		(property "SUPPLIER" "DigiKey"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C23201 / 311-56.0KHRCT-ND"
+		(property "SUPPLIER_PN" "311-56.0KHRCT-ND"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5479,14 +5479,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "LCSC / DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "C23186 / 311-5.10KHRCT-ND"
+		(property "SUPPLIER_PN" "311-5.10KHRCT-ND / C105580"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5590,7 +5590,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "336-5888-1-ND / 634-CP2102NA02G24R"
+		(property "SUPPLIER_PN" "336-5888-1-ND / 634-CP2102NA02QFN24R"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6551,7 +6551,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "445-175234-1-ND / 810-SPM4020T-3R3M-LR"
+		(property "SUPPLIER_PN" "445-174476-1-ND / 810-SPM4020T-3R3M-LR"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6655,7 +6655,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "296-45507-1-ND / C181414"
+		(property "SUPPLIER_PN" "296-47331-1-ND / C473398"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6825,7 +6825,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "296-37157-1-ND / C100024"
+		(property "SUPPLIER_PN" "296-37176-1-ND / C100024"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6947,7 +6947,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "296-TPS2116DRLRCT-ND / C2982907"
+		(property "SUPPLIER_PN" "296-TPS2116DRLRCT-ND / C3235557"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7087,7 +7087,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "296-24815-1-ND / C141492"
+		(property "SUPPLIER_PN" "296-32464-1-ND / C55266"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7215,7 +7215,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "296-43548-1-ND / C133470"
+		(property "SUPPLIER_PN" "296-44397-1-ND / C90061"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7343,7 +7343,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "296-TPS7A2033PDBVRCT-ND / C2847812"
+		(property "SUPPLIER_PN" "296-TPS7A2033PDBVRCT-ND / C2862740"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7465,7 +7465,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "296-30295-1-ND / C139543"
+		(property "SUPPLIER_PN" "296-24019-1-ND / C128396"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)

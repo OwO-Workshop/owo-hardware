@@ -409,10 +409,10 @@ class TestOwOPadICAuditFixes(unittest.TestCase):
 
         with BOM_PATH.open(encoding="utf-8") as f:
             bom_rows = list(csv.DictReader(f))
-        r3_bom = [r for r in bom_rows if "R3" in [x.strip() for x in r["Designators"].split(",")]]
+        r3_bom = [r for r in bom_rows if "R3" in [x.strip() for x in r["Designator"].split(",")]]
         self.assertEqual(len(r3_bom), 1)
         self.assertEqual(r3_bom[0]["MPN"], "RC0603FR-07300KL")
-        self.assertEqual(r3_bom[0]["Deviceset"], "RESISTOR_0603_300K")
+        self.assertEqual(r3_bom[0]["Supplier PN"], "311-300KHRCT-ND")
 
         with CPL_PATH.open(encoding="utf-8") as f:
             cpl_rows = list(csv.DictReader(f))

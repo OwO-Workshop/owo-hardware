@@ -19,16 +19,35 @@ REQUIRED_GERBER_EXTS = {
 }
 OUTLINE_EXTS = {".gko", ".gm1"}
 DRILL_EXTS = {".drl", ".txt", ".xln"}
+CANONICAL_BOM_HEADERS = (
+    "Line #",
+    "Designator",
+    "Qty",
+    "Manufacturer",
+    "MPN",
+    "Description",
+    "Package",
+    "Type",
+    "Supplier",
+    "Supplier PN",
+    "Remarks",
+)
 BOM_REQUIRED_COLS = {
-    "line #": ("line #", "line", "item"),
-    "designator": ("designator", "designators", "refdes", "reference"),
-    "qty": ("qty", "quantity"),
-    "manufacturer": ("manufacturer", "mfr"),
-    "mpn": ("mpn", "manufacturer part number", "part number"),
-    "description": ("description", "desc"),
-    "package": ("package", "footprint", "pkg"),
-    "type": ("type", "mount type"),
+    "line #": ("line #",),
+    "designator": ("designator",),
+    "qty": ("qty",),
+    "manufacturer": ("manufacturer",),
+    "mpn": ("mpn",),
+    "description": ("description",),
+    "package": ("package",),
+    "type": ("type",),
+    "supplier": ("supplier",),
+    "supplier pn": ("supplier pn",),
+    "remarks": ("remarks",),
 }
+SUPPLIER_PN_PLACEHOLDERS = {"dnp", "tbd", "n/a", "na", "none", "unknown", "todo", "-"}
+LCSC_LIKE_TOKEN_RE = re.compile(r"^C\d+$", re.IGNORECASE)
+SUPPLIER_PN_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._()+-]{3,}$")
 CPL_REQUIRED_COLS = {
     "designator": ("designator", "refdes", "name"),
     "mid x": ("mid x", "x", "pos x", "center-x(mm)"),
@@ -127,6 +146,36 @@ def norm_header(s: str) -> str:
 
 def split_designators(raw: str) -> list[str]:
     return [tok.strip() for tok in re.split(r"[,;\s]+", raw.strip()) if tok.strip()]
+
+
+def parse_supplier_pn_tokens(raw: str) -> tuple[list[str], list[str]]:
+    """Split and validate a Supplier PN field into individual distributor SKU tokens."""
+    stripped = raw.strip()
+    if not stripped:
+        return [], ["empty 'supplier pn'"]
+
+    # Reject placeholder values like "N/A" before splitting on "/".
+    if stripped.lower() in SUPPLIER_PN_PLACEHOLDERS:
+        return [], [f"malformed Supplier PN placeholder '{stripped}'"]
+
+    parts = [part.strip() for part in re.split(r"\s*/\s*|\s*;\s*", stripped)]
+    if any(not part for part in parts):
+        return [], [f"malformed Supplier PN '{stripped}' (empty segment around delimiter)"]
+
+    tokens: list[str] = []
+    token_errors: list[str] = []
+    for tok in parts:
+        if tok.lower() in SUPPLIER_PN_PLACEHOLDERS:
+            token_errors.append(f"malformed Supplier PN token '{tok}'")
+            continue
+        if LCSC_LIKE_TOKEN_RE.match(tok) and len(tok) < 5:
+            token_errors.append(f"malformed LCSC Supplier PN token '{tok}'")
+            continue
+        if not SUPPLIER_PN_TOKEN_RE.match(tok):
+            token_errors.append(f"malformed Supplier PN token '{tok}'")
+            continue
+        tokens.append(tok)
+    return tokens, token_errors
 
 
 def decode_csv_bytes(raw_bytes: bytes) -> tuple[str, str | None]:
@@ -229,10 +278,17 @@ def map_columns(headers: list[str], spec: dict[str, tuple[str, ...]]) -> tuple[d
     return found, missing
 
 
-def check_pcb_pcba(pcb_dir: Path, errors: list[str], warnings: list[str]) -> None:
+def check_pcb_pcba(
+    pcb_dir: Path,
+    errors: list[str],
+    warnings: list[str],
+    supplier_pn_registry: dict[str, tuple[str, str]] | None = None,
+) -> None:
     if not pcb_dir.is_dir():
         errors.append(f"Missing directory: {pcb_dir}")
         return
+    if supplier_pn_registry is None:
+        supplier_pn_registry = {}
 
     bundled_fab_notes_texts: list[tuple[str, str]] = []
     zips = sorted(pcb_dir.glob("*.zip"))
@@ -353,19 +409,30 @@ def check_pcb_pcba(pcb_dir: Path, errors: list[str], warnings: list[str]) -> Non
             if not rows:
                 errors.append(f"{bom_path.name}: BOM has no data rows")
             else:
+                trimmed_headers = [h.strip() for h in headers]
+                if trimmed_headers != list(CANONICAL_BOM_HEADERS):
+                    errors.append(
+                        f"{bom_path.name}: non-canonical BOM header {trimmed_headers}; "
+                        f"expected {list(CANONICAL_BOM_HEADERS)}"
+                    )
                 col_map, missing_cols = map_columns(headers, BOM_REQUIRED_COLS)
                 if missing_cols:
                     errors.append(f"{bom_path.name}: missing required BOM columns {missing_cols}")
                 else:
-                    normed = {norm_header(h): i for i, h in enumerate(headers)}
-                    remarks_idx = normed.get("remarks", normed.get("notes", normed.get("dnp")))
+                    remarks_idx = col_map["remarks"]
                     for row_num, row in enumerate(rows, start=2):
                         def cell(idx: int) -> str:
                             return row[idx].strip() if idx < len(row) else ""
 
-                        remarks = cell(remarks_idx).lower() if remarks_idx is not None else ""
+                        remarks = cell(remarks_idx).lower()
+                        mount_type = cell(col_map["type"]).lower()
                         is_dnp = "dnp" in remarks or "do not populate" in remarks
+                        is_unpopulated = is_dnp or mount_type in {"dnp", "mechanical", "fiducial"}
                         for col_name, idx in col_map.items():
+                            if col_name == "remarks":
+                                continue
+                            if is_unpopulated and col_name in {"supplier", "supplier pn"}:
+                                continue
                             if not cell(idx):
                                 errors.append(f"{bom_path.name} row {row_num}: empty '{col_name}'")
 
@@ -380,7 +447,25 @@ def check_pcb_pcba(pcb_dir: Path, errors: list[str], warnings: list[str]) -> Non
                         except ValueError:
                             errors.append(f"{bom_path.name} row {row_num}: non-numeric Qty '{qty_raw}'")
 
-                        mount_type = cell(col_map["type"]).lower()
+                        if not is_unpopulated:
+                            mpn = cell(col_map["mpn"])
+                            supplier_pn_raw = cell(col_map["supplier pn"])
+                            if supplier_pn_raw:
+                                tokens, tok_errors = parse_supplier_pn_tokens(supplier_pn_raw)
+                                for tok_err in tok_errors:
+                                    errors.append(f"{bom_path.name} row {row_num}: {tok_err}")
+                                row_label = f"{bom_path.name} row {row_num}"
+                                for tok in tokens:
+                                    tok_key = tok.upper()
+                                    prev = supplier_pn_registry.get(tok_key)
+                                    if prev is None:
+                                        supplier_pn_registry[tok_key] = (mpn, row_label)
+                                    elif prev[0] != mpn:
+                                        errors.append(
+                                            f"Duplicate Supplier PN '{tok}' mapped to distinct MPNs: "
+                                            f"'{prev[0]}' ({prev[1]}) vs '{mpn}' ({row_label})"
+                                        )
+
                         bom_all_designators.update(desigs)
                         if not is_dnp and mount_type not in {"tht", "dnp", "mechanical", "fiducial"}:
                             bom_smt_designators.update(desigs)
@@ -458,50 +543,60 @@ def check_mjf_dir(folder: Path, errors: list[str]) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate an OwO Terminal PCBWay release directory.")
-    parser.add_argument("release_dir", type=Path, help="Path to hardware/releases/<rev>/pcbway")
+    parser = argparse.ArgumentParser(description="Validate one or more OwO PCBWay release directories.")
+    parser.add_argument(
+        "release_dir",
+        nargs="+",
+        type=Path,
+        help="Path(s) to PCBWay release directory (passing multiple enables cross-board Supplier PN duplicate checks)",
+    )
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--pcb-only", action="store_true", help="Validate only 01-pcb-pcba/")
     scope.add_argument("--mjf-only", action="store_true", help="Validate only 05-mjf-prototype/")
     args = parser.parse_args()
 
-    root: Path = args.release_dir
+    roots: list[Path] = args.release_dir
     errors: list[str] = []
     warnings: list[str] = []
+    supplier_pn_registry: dict[str, tuple[str, str]] = {}
 
-    if not root.is_dir():
-        print(f"FAIL: release directory does not exist: {root}", file=sys.stderr)
-        return 1
+    for root in roots:
+        if not root.is_dir():
+            print(f"FAIL: release directory does not exist: {root}", file=sys.stderr)
+            return 1
 
-    top_zips = [p.name for p in root.glob("*.zip")]
-    if top_zips:
-        errors.append(f"Top-level ZIPs found ({top_zips}); only the Gerber archive inside 01-pcb-pcba/ should be zipped")
+        top_zips = [p.name for p in root.glob("*.zip")]
+        if top_zips:
+            errors.append(
+                f"Top-level ZIPs found ({top_zips}); only the Gerber archive inside 01-pcb-pcba/ should be zipped"
+            )
 
-    for path in sorted(root.rglob("*")):
-        if path.is_file() and path.stat().st_size == 0:
-            errors.append(f"Zero-byte file: {path.relative_to(root)}")
+        for path in sorted(root.rglob("*")):
+            if path.is_file() and path.stat().st_size == 0:
+                errors.append(f"Zero-byte file: {path.relative_to(root)}")
 
-    if not args.mjf_only:
-        check_pcb_pcba(root / "01-pcb-pcba", errors, warnings)
+        if not args.mjf_only:
+            check_pcb_pcba(root / "01-pcb-pcba", errors, warnings, supplier_pn_registry)
 
-    if not args.pcb_only and not args.mjf_only:
-        for dirname in CNC_DIRS:
-            check_cnc_dir(root / dirname, errors)
-        mjf_dir = root / "05-mjf-prototype"
-        if mjf_dir.exists():
-            check_mjf_dir(mjf_dir, errors)
-    elif args.mjf_only:
-        check_mjf_dir(root / "05-mjf-prototype", errors)
+        if not args.pcb_only and not args.mjf_only:
+            for dirname in CNC_DIRS:
+                check_cnc_dir(root / dirname, errors)
+            mjf_dir = root / "05-mjf-prototype"
+            if mjf_dir.exists():
+                check_mjf_dir(mjf_dir, errors)
+        elif args.mjf_only:
+            check_mjf_dir(root / "05-mjf-prototype", errors)
 
+    label = ", ".join(str(r) for r in roots)
     for w in warnings:
         print(f"WARN: {w}")
     if errors:
         for e in errors:
             print(f"FAIL: {e}", file=sys.stderr)
-        print(f"\nRED: {len(errors)} validation error(s) in {root}", file=sys.stderr)
+        print(f"\nRED: {len(errors)} validation error(s) in {label}", file=sys.stderr)
         return 1
 
-    print(f"GREEN: PCBWay package validated ({root})")
+    print(f"GREEN: PCBWay package validated ({label})")
     return 0
 
 
