@@ -4,7 +4,7 @@ Shared, zero-network local WebView design system for every product and agent ski
 
 ## Architecture Contract
 
-The OwO Line is headless (zero native settings windows, zero menu-bar status items). Every product's configuration, inspector, and trust-boundary approval UI runs on demand via **`owo ui <surface>[/<path>]`** (or the **`owo-ui`** agent skill) per the [launcher contract](../products/owo-control.md#3a-owo-ui-launcher-contract-normative) and renders identically on two zero-lock-in hosts, both served only by `owo-control` (product-private transports are forbidden):
+The OwO Line is headless (zero native settings windows, zero menu-bar status items). Every product's settings and configuration are accessible across three surfaces — **MCP** (`owo_<service>_*`), **standalone WebView** (`owo ui <surface>[/<path>]`), and as an **`OwO Mux` Session** — per the [launcher contract](../products/owo-control.md#3a-owo-ui-launcher-contract-normative). All WebView and Mux Session surfaces share this visual identity (tokens, 9 themes, UI kit) while displaying **each product's own logo** in the surface header and session chrome. Both WebView hosts are served only by `owo-control` (product-private transports are forbidden):
 
 | Host | Transport | Network Ports | Auth |
 |---|---|---|---|

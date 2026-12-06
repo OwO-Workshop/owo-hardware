@@ -27,7 +27,7 @@ An à-la-carte package manager and add-on installer backed by `OwO-Workshop/home
 
 ### What It Is NOT
 - **Not a standalone SwiftUI `.app`:** Standalone `OwO Control.app` is retired in favor of `owo` + `owo ui <product>` distributed via `Formula/owo.rb`.
-- **Not a mandatory monolith or resident background daemon:** Every OwO product (`OwO Mux`, `OwO Speak`, `OwO Helper`, `OwO Harness`, `OwO Monitor`, `owo mcp`) installs and runs standalone; `owo ui` starts on demand and exits cleanly when closed.
+- **Not a mandatory monolith or resident background daemon:** Every OwO product (`OwO Mux`, `OwO Speak`, `OwO Macros`, `OwO Harness`, `OwO Monitor`, `owo mcp`) installs and runs standalone; `owo ui` starts on demand and exits cleanly when closed.
 - **Not an Electron bundle or cloud web app:** Uses macOS's built-in `WKWebView` (inside `OwO Mux`) or the user's existing browser with `< 30 kB` self-hosted OFL fonts, strict CSP, and zero external network fetches.
 - **Not an auto-mutator of external agent configs (`ADR-0004`):** Never silently edits `~/.claude.json`, `~/.codex`, `~/.gemini`, or Cursor config files. Ships `owo mcp print`, `owo mcp doctor`, and interactive-TTY / Micro-Approval-gated `owo mcp register --apply`.
 
@@ -74,7 +74,7 @@ An à-la-carte package manager and add-on installer backed by `OwO-Workshop/home
 - **Dual zero-lock-in transport:**
   1. **`OwO Mux` webview session:** While `OwO Mux` is running (including Mux's own `Cmd+,` and quiet `+` Add-ons), `owo ui` serves over a `0600` `AF_UNIX` socket mounted into `OwO Mux`'s `WKURLSchemeHandler` under **`owo-ui://`** — **0 TCP ports** opened on the host.
   2. **Standalone browser fallback:** Outside `OwO Mux`, `owo ui` binds an ephemeral `127.0.0.1:0` loopback socket guarded by `ui_guard.rs` (`Origin`/`Host` loopback allowlist, per-session 32-hex `X-OwO-Token`, `64 KiB` body / `64` JSON depth caps) and auto-exits cleanly on tab close or idle timeout.
-- **Hardware Studio (`owo ui hardware`):** Serves the Hardware Studio bundle built in `owo-hardware` (OwO Pad Vial keys/macros, OwO Helper actions, permission status). Replaces the retired SwiftUI Studio by pairing `.owo-spec/ui-kit/` with `owo-hw-broker` (`IOKit` USB CDC Port 2 `VID 0x303A` + `IOKit` Vial HID `0xFF60/0x61`), delivering OwO Pad 4-layer keymaps, OwO Helper `F16`-`F18` macros, live AMOLED/RGB/Foley controls, and WebGL 3D Digital Twin (`.glb` exported from **Blender 5.2.1 LTS**) with zero Chrome WebSerial permission popups. Inside `OwO Mux` (`WKWebView`, no WebHID) the page reaches the Pad through `owo-hw-broker` Vial HID. Static web `OwO Studio` remains strictly a public demo and non-Mac recovery fallback.
+- **Hardware Studio (`owo ui hardware`):** Serves the Hardware Studio bundle built in `owo-hardware` (OwO Pad Vial keys/macros, OwO Macros actions, permission status). Replaces the retired SwiftUI Studio by pairing `.owo-spec/ui-kit/` with `owo-hw-broker` (`IOKit` USB CDC Port 2 `VID 0x303A` + `IOKit` Vial HID `0xFF60/0x61`), delivering OwO Pad 4-layer keymaps, OwO Macros `F16`-`F18` macros, live AMOLED/RGB/Foley controls, and WebGL 3D Digital Twin (`.glb` exported from **Blender 5.2.1 LTS**) with zero Chrome WebSerial permission popups. Inside `OwO Mux` (`WKWebView`, no WebHID) the page reaches the Pad through `owo-hw-broker` Vial HID. Static web `OwO Studio` remains strictly a public demo and non-Mac recovery fallback.
 
 ### Standalone Modular MCP Router (`owo mcp`) & 100% Agent-User Action Parity (`CHARTER.md` Pillar 5)
 - **Mandatory per-product MCP + zero GUI-only capabilities:** Every OwO product exposes its own local `0600` `AF_UNIX` **Service RPC v1** MCP surface (`owo_control_*` / `owo_config_*`, `owo_mux_*`, `owo_speak_*`, `owo_hardware_*`, `owo_harness_*`), invokable both standalone and via `owo mcp` / `owo mcp --service <product>`. Anything a human user can do in any OwO product routes through the exact same core command layer and is invokable by an agent via MCP.
@@ -108,6 +108,13 @@ An à-la-carte package manager and add-on installer backed by `OwO-Workshop/home
 
 The OwO Line is **headless**: `OwO Mux.app` is the one app window (keeping its standard macOS app menu bar), `OwO Speak`'s dictation pill is the one runtime overlay (never settings), and no product ships a native settings window or a menu-bar status item/menu. Every product's settings, inspector, and approval UI opens through this one trusted path. Product docs link here instead of restating it.
 
+### Three Surfaces for Product Settings & Shared Visual Identity
+- **Three equal surfaces:** All product settings and configuration across The OwO Line can be done through three surfaces backed by the same core command layer and `owo-config-core` (`~/.config/owo/*.toml`):
+  1. **MCP** (`owo_<service>_*` via standalone `<product> mcp` or unified `owo mcp --service <product>`, Pillar 5 100% Agent-User Action Parity),
+  2. **Standalone WebView** (`owo ui <surface>[/<path>]` in a hardened ephemeral `127.0.0.1` + 32-hex `X-OwO-Token` browser tab outside `OwO Mux` or with `--browser`),
+  3. **Mux Session** (`owo ui <surface>[/<path>]` opened as a first-class `OwO Mux` [webview session](#mux-webview-sessions) over `owo-ui://` `0600` `AF_UNIX`, 0 TCP ports — including via click-through from a `--surface`-targeted [External App Session](owo-mux.md#generic-session-kinds-3-kinds)).
+- **Shared visual identity + per-product logo:** Every product surface (both standalone WebView and `OwO Mux` session) shares The OwO Line's visual identity (`.owo-spec/tokens/`, `.owo-spec/themes/` 9 presets, `.owo-spec/ui-kit/`), while displaying **its own product logo** in the surface header and Mux session chrome so products remain unmistakable at a glance.
+
 ### Launcher Contract
 - **Command:** `owo ui <surface>[/<path>] [--detach] [--json] [--browser] [--no-open] [--idle-timeout-secs <n>]` is the only way any OwO product opens its settings, inspector, or approval UI (`owo ui serve-socket` is the internal `owo-ui://` backend Mux talks to, not a launcher).
 - **Routing:** If `OwO Mux` is running, the surface opens as a [Mux webview session](#mux-webview-sessions) over `owo-ui://` (`0600` `AF_UNIX`, 0 TCP ports). Otherwise (or with `--browser`) it opens a hardened loopback browser tab: `127.0.0.1` + 32-hex `X-OwO-Token`, guarded by `owo-control`'s `crates/owo-cli/src/ui_guard.rs` (`Origin`/`Host` loopback allowlist, `64 KiB` body / `64` JSON depth caps, auto-exit on tab close or idle). `--no-open` prints the URL instead of launching a browser.
@@ -125,7 +132,7 @@ The OwO Line is **headless**: `OwO Mux.app` is the one app window (keeping its s
 - **Three tools per daemon:** Every daemon that needs a grant exposes a **status** tool (per-permission state), a **request** tool (raises the TCC prompt in-process), and an **open-settings** tool (opens the matching System Settings pane).
 
 ### Headless Daemon Lifecycle
-- **Relaunch opens settings:** On first run, and whenever the user relaunches an already-running headless daemon (`OwO Helper`, `OwO Speak`; e.g. opening the app again from Finder or Spotlight), the daemon opens its settings with `owo ui <surface> --detach` (`hardware/setup` / `speak`). Login-item autostart opens nothing.
+- **Relaunch opens settings:** On first run, and whenever the user relaunches an already-running headless daemon (`OwO Macros`, `OwO Speak`; e.g. opening the app again from Finder or Spotlight), the daemon opens its settings with `owo ui <surface> --detach` (`hardware/setup` / `speak`). Login-item autostart opens nothing.
 - **`owo` absent:** The daemon posts a macOS notification with the install command `brew install OwO-Workshop/tap/owo`. No fallback window, UI, or transport.
 
 ### Mux Webview Sessions
@@ -166,7 +173,7 @@ Per [`CHARTER.md`](../CHARTER.md) Pillar 2 and [`policies/security.md`](../polic
 - **With OwO Spec:** Syncs `.owo-spec/` (including `schemas/v1/*.schema.json`, `tokens/`, `themes/`, and `ui-kit/`) via `scripts/sync-spec.sh` with zero-drift CI.
 - **With OwO Mux:** Opens `owo ui <surface>` as [Mux webview sessions](#mux-webview-sessions) over `owo-ui://` (`0600` `AF_UNIX`, 0 TCP ports) on Mux's `Cmd+,`, quiet `+` Add-ons handoff, or CLI invocation; serves `owo_mux_*` over `owo mcp` with `LOCAL_PEERPID` PTY-ancestry protection.
 - **With OwO Speak:** Serves `owo ui speak` (opened by the headless daemon per the [lifecycle](#headless-daemon-lifecycle)) for non-secret `~/.config/owo/speak.toml` (`public_glossary`, ASR/cleanup/pill/meetings), Touch ID / Micro-Approval MCP policy, and Zone B2/B3 model downloads or air-gap `.owo-pkg` imports without ever reading plaintext personal vaults.
-- **With OwO Hardware (`Terminal`, `Pad`, `Helper`):** Serves `owo ui hardware` (Hardware Studio bundle built in `owo-hardware`) backed by `owo-hw-broker` (IOKit Serial + Vial HID + OwO Pad 4-layer keymaps + OwO Helper `F16`-`F18` macros + 3D Digital Twin) and `owo mcp` (`owo_hardware_*`).
+- **With OwO Hardware (`Terminal`, `Pad`, `Macros`):** Serves `owo ui hardware` (Hardware Studio bundle built in `owo-hardware`) backed by `owo-hw-broker` (IOKit Serial + Vial HID + OwO Pad 4-layer keymaps + OwO Macros `F16`-`F18` macros + 3D Digital Twin) and `owo mcp` (`owo_hardware_*`).
 - **With OwO Harness & OwO Monitor:** Edits `~/.config/owo/harness.toml` via `owo ui harness`, exports shell env via `owo config export-env`, powers the `owo-ui` agent skill, and exposes strictly read-only `owo_harness_*` inspection over `owo mcp`.
 
 ---
