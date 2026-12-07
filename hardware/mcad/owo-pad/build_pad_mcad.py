@@ -65,16 +65,16 @@ def _import_cairosvg() -> Any:
 MCAD_DIR = pathlib.Path(__file__).resolve().parent
 #: Repository root directory derived from hardware/mcad/owo-pad/.
 REPO_ROOT = MCAD_DIR.parents[2]
-#: Merged #29 OwO Pad 4-layer PCB EAGLE XML path.
-DEFAULT_PAD_BRD_PATH = REPO_ROOT / "hardware" / "ecad" / "owo-pad" / "OwO-Pad-2x1.brd"
-#: Merged #29 OwO Pad 1.50 mm FR-4 switch plate EAGLE XML path.
+#: Canonical KiCad 10 OwO Pad 4-layer PCB path (ADR-0014).
+DEFAULT_PAD_BRD_PATH = REPO_ROOT / "hardware" / "ecad" / "owo-pad" / "OwO-Pad-2x1.kicad_pcb"
+#: Canonical KiCad 10 OwO Pad 1.50 mm FR-4 switch plate path (ADR-0014).
 DEFAULT_PLATE_BRD_PATH = (
     REPO_ROOT
     / "hardware"
     / "ecad"
     / "owo-pad"
     / "switch-plate"
-    / "OwO-Pad-Switch-Plate-1p5mm.brd"
+    / "OwO-Pad-Switch-Plate-1p5mm.kicad_pcb"
 )
 DEFAULT_PLATE_STEP_PATH = (
     REPO_ROOT
@@ -1154,19 +1154,71 @@ def _mcad_keepout_solids(spec: PadMcadSpec) -> list[Aabb3D]:
     return solids
 
 
+def _load_kicad_pcb_elements(pcb_path: pathlib.Path) -> list[ET.Element]:
+    """Parse footprints from a KiCad 10 .kicad_pcb into EAGLE-compatible Element wrappers (Y_pcb = -Y_kicad)."""
+    text = pcb_path.read_text(encoding="utf-8")
+    if not text.lstrip().startswith("(kicad_pcb"):
+        raise ValueError(f"Not a KiCad 10 .kicad_pcb file: {pcb_path}")
+    elements: list[ET.Element] = []
+    for fm in re.finditer(r'\t\(footprint "([^"]+)"(.*?)\n\t\)', text, re.S):
+        fp_full, body = fm.group(1), fm.group(2)
+        pkg = fp_full.split(":", 1)[1] if ":" in fp_full else fp_full
+        ref_m = re.search(r'\(property "Reference" "([^"]+)"', body)
+        at_m = re.search(r'\n\t\t\(at ([^ ]+) ([^ )]+)(?: ([^ )]+))?\)', body)
+        ly_m = re.search(r'\n\t\t\(layer "([^"]+)"\)', body)
+        if not (ref_m and at_m and ly_m):
+            continue
+        x = float(at_m.group(1))
+        y = -float(at_m.group(2))
+        rot_deg = int(round(float(at_m.group(3) or "0"))) % 360
+        layer = ly_m.group(1)
+        rot_str = f"MR{rot_deg}" if layer == "B.Cu" else f"R{rot_deg}"
+        elements.append(
+            ET.Element(
+                "element",
+                {"name": ref_m.group(1), "package": pkg, "x": f"{x:.4f}", "y": f"{y:.4f}", "rot": rot_str},
+            )
+        )
+    return elements
+
+
+def _load_kicad_plate_hole_centers(plate_path: pathlib.Path) -> list[tuple[float, float]]:
+    """Extract M2.0 corner clearance centers (Y_pcb = -Y_kicad) from switch-plate KiCad 10 .kicad_pcb."""
+    text = plate_path.read_text(encoding="utf-8")
+    if not text.lstrip().startswith("(kicad_pcb"):
+        raise ValueError(f"Not a KiCad 10 .kicad_pcb file: {plate_path}")
+    centers: list[tuple[float, float]] = []
+    arc_re = re.compile(
+        r'\(gr_arc\s+\(start ([^ ]+) ([^ )]+)\)\s+\(mid ([^ ]+) ([^ )]+)\)\s+\(end ([^ ]+) ([^ )]+)\).*?\(layer "Edge\.Cuts"\)',
+        re.S,
+    )
+    for m in arc_re.finditer(text):
+        x1, y1 = float(m.group(1)), -float(m.group(2))
+        x2, y2 = float(m.group(3)), -float(m.group(4))
+        x3, y3 = float(m.group(5)), -float(m.group(6))
+        d = 2.0 * (x1 * (y2 - y3) + x2 * (y3 - y1) + x3 * (y1 - y2))
+        if abs(d) < 1e-6:
+            continue
+        ux = ((x1 * x1 + y1 * y1) * (y2 - y3) + (x2 * x2 + y2 * y2) * (y3 - y1) + (x3 * x3 + y3 * y3) * (y1 - y2)) / d
+        uy = ((x1 * x1 + y1 * y1) * (x3 - x2) + (x2 * x2 + y2 * y2) * (x1 - x3) + (x3 * x3 + y3 * y3) * (x2 - x1)) / d
+        radius = math.hypot(x1 - ux, y1 - uy)
+        if 2.0 <= radius <= 3.0:
+            centers.append((ux, uy))
+    return centers
+
+
 def audit_ecad_clearances(
     spec: PadMcadSpec,
     brd_path: pathlib.Path = DEFAULT_PAD_BRD_PATH,
     plate_brd_path: pathlib.Path = DEFAULT_PLATE_BRD_PATH,
 ) -> dict[str, Any]:
-    """Cross-check MCAD 1:1 against merged #29 OwO-Pad-2x1.brd & switch-plate XML."""
+    """Cross-check MCAD 1:1 against canonical KiCad 10 OwO-Pad-2x1.kicad_pcb & switch-plate .kicad_pcb."""
     try:
-        pcb_root = ET.parse(brd_path).getroot()
-        plate_root = ET.parse(plate_brd_path).getroot()
-    except (OSError, ET.ParseError) as exc:
-        raise RuntimeError(f"Failed to parse merged #29 ECAD XML files: {exc}") from exc
+        elements = _load_kicad_pcb_elements(brd_path)
+        plate_hole_xy = _load_kicad_plate_hole_centers(plate_brd_path)
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(f"Failed to parse KiCad 10 ECAD PCB files: {exc}") from exc
 
-    elements = pcb_root.findall(".//elements/element")
     elements_by_name = {element.attrib["name"]: element for element in elements}
     failures: list[str] = []
     collisions: list[str] = []
@@ -1188,10 +1240,10 @@ def audit_ecad_clearances(
 
     plate_holes = [
         (
-            float(hole.attrib["x"]) + spec.switch_plate_origin_world_x_mm,
-            float(hole.attrib["y"]) + spec.switch_plate_origin_world_y_mm,
+            px + spec.switch_plate_origin_world_x_mm,
+            py + spec.switch_plate_origin_world_y_mm,
         )
-        for hole in plate_root.findall(".//plain/hole")
+        for px, py in plate_hole_xy
     ]
     for expected_x, expected_y in spec.mounting_holes_world_xy_mm:
         if not any(math.hypot(plate_x - expected_x, plate_y - expected_y) <= 0.01 for plate_x, plate_y in plate_holes):

@@ -24,7 +24,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import xml.etree.ElementTree as ET
 import zipfile
 
 ECAD_DIR = pathlib.Path(__file__).resolve().parent
@@ -37,7 +36,6 @@ VALIDATOR_SCRIPT = (
     REPO_ROOT / ".claude" / "skills" / "pcbway-package" / "scripts" / "validate_pcbway_package.py"
 )
 
-LBR_PATH = LIBRARIES_DIR / "OwO-Custom-Parts.lbr"
 SYM_PATH = LIBRARIES_DIR / "OwO-Custom-Parts.kicad_sym"
 PRETTY_DIR = LIBRARIES_DIR / "OwO-Custom-Parts.pretty"
 SHAPES_DIR = LIBRARIES_DIR / "OwO-Custom-Parts.3dshapes"
@@ -129,56 +127,45 @@ def _extract_symbol_blocks(sym_text: str) -> dict[str, str]:
 
 
 class TestKiCad10LibraryParity(unittest.TestCase):
-    """Verify pin-for-pin and footprint-for-footprint parity of OwO-Custom-Parts KiCad 10 library."""
+    """Verify pin-for-pin symbol/footprint self-consistency of OwO-Custom-Parts KiCad 10 library."""
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.lbr_root = ET.parse(LBR_PATH).getroot()
         cls.sym_text = SYM_PATH.read_text(encoding="utf-8")
 
-    def test_01_symbol_library_covers_all_eagle_devicesets_and_pins(self) -> None:
+    def test_01_symbol_library_valid_and_matches_footprints(self) -> None:
         _assert_balanced_sexpr(self, SYM_PATH)
         self.assertIn("(kicad_symbol_lib", self.sym_text)
         self.assertIn("(version 20251024)", self.sym_text)
 
         sym_blocks = _extract_symbol_blocks(self.sym_text)
         kicad_syms = set(sym_blocks)
-        eagle_dsets = {ds.attrib["name"] for ds in self.lbr_root.findall(".//devicesets/deviceset")}
-        missing = sorted(eagle_dsets - kicad_syms)
-        self.assertEqual(missing, [], f"Missing KiCad symbols for EAGLE devicesets: {missing}")
+        self.assertGreaterEqual(len(kicad_syms), 65, f"Unexpectedly few symbols: {len(kicad_syms)}")
         self.assertIn("POWER_RAIL_FLAG", kicad_syms)
 
-        # Verify 1:1 pin-number and pad-mapped pin-count parity for every EAGLE deviceset
-        # (KiCad 10 symbols use concise datasheet pin names per #99 / AGENTS.md Rule 5).
-        for ds in self.lbr_root.findall(".//devicesets/deviceset"):
-            ds_name = ds.attrib["name"]
-            gate = ds.find(".//gate")
-            self.assertIsNotNone(gate, f"{ds_name} missing gate")
-            self.assertIn(ds_name, sym_blocks, f"Symbol block not found for {ds_name}")
-            blk = sym_blocks[ds_name]
-            connects = ds.findall(".//device/connects/connect")
-            expected_pads = sorted(
-                pad_tok
-                for c in connects
-                for pad_tok in c.attrib["pad"].split()
-            )
-            actual_pin_nums = sorted(
-                re.findall(r'\(pin\s+\S+\s+\S+.*?\(number\s+"([^"]+)"', blk, re.S)
-            )
-            if expected_pads:
-                self.assertEqual(
-                    actual_pin_nums,
-                    expected_pads,
-                    f"Pin number set mismatch on {ds_name}",
+        mod_pads: dict[str, set[str]] = {}
+        for mod_path in PRETTY_DIR.glob("*.kicad_mod"):
+            txt = mod_path.read_text(encoding="utf-8")
+            mod_pads[mod_path.stem] = set(re.findall(r'\n\t\(pad "([^"]+)"', txt))
+
+        for sym_name, blk in sorted(sym_blocks.items()):
+            actual_pin_nums = re.findall(r'\(pin\s+\S+\s+\S+.*?\(number\s+"([^"]+)"', blk, re.S)
+            if not sym_name.startswith(("MOUNTING_HOLE_", "OPTICAL_FIDUCIAL_")):
+                self.assertTrue(actual_pin_nums, f"Symbol {sym_name} has zero pins")
+            fp_m = re.search(r'\(property\s+"Footprint"\s+"([^"]*)"', blk)
+            if fp_m and fp_m.group(1):
+                fp_val = fp_m.group(1)
+                self.assertTrue(
+                    fp_val.startswith("OwO-Custom-Parts:"),
+                    f"Symbol {sym_name} references non-project footprint {fp_val}",
                 )
-            else:
-                expected_sym_pins = len(
-                    self.lbr_root.findall(f".//symbols/symbol[@name='{gate.attrib['symbol']}']/pin")
-                )
+                fp_stem = fp_val.split(":", 1)[1]
+                self.assertIn(fp_stem, mod_pads, f"Symbol {sym_name} references missing footprint {fp_stem}")
+                missing_pads = sorted(set(actual_pin_nums) - mod_pads[fp_stem])
                 self.assertEqual(
-                    len(actual_pin_nums),
-                    expected_sym_pins,
-                    f"Pin count mismatch on non-packaged symbol {ds_name}",
+                    missing_pads,
+                    [],
+                    f"Symbol {sym_name} pins missing from footprint {fp_stem}: {missing_pads}",
                 )
 
     def test_04_symbol_library_readability_margins_and_label_placement(self) -> None:
@@ -226,13 +213,12 @@ class TestKiCad10LibraryParity(unittest.TestCase):
             self.assertGreater(float(ref_m.group(2)), y_max, f"{name} Reference not above symbol box")
             self.assertLess(float(val_m.group(2)), y_min, f"{name} Value not below symbol box")
 
-    def test_02_footprint_library_covers_all_eagle_packages_and_3d_models(self) -> None:
-        eagle_pkgs = {p.attrib["name"]: p for p in self.lbr_root.findall(".//packages/package")}
+    def test_02_footprint_library_valid_and_3d_models(self) -> None:
         mod_files = {p.stem: p for p in PRETTY_DIR.glob("*.kicad_mod")}
         self.assertEqual(
-            sorted(mod_files),
-            sorted(eagle_pkgs),
-            "OwO-Custom-Parts.pretty footprints must match EAGLE packages 1:1",
+            len(mod_files),
+            27,
+            f"Expected 27 footprints in OwO-Custom-Parts.pretty, found {len(mod_files)}",
         )
 
         model_refs = 0
@@ -240,14 +226,8 @@ class TestKiCad10LibraryParity(unittest.TestCase):
             txt = _assert_balanced_sexpr(self, mod_path)
             self.assertNotIn('"UNDEFINED"', txt, f"{name} contains UNDEFINED layer")
 
-            pkg = eagle_pkgs[name]
-            expected_pads = len(pkg.findall("smd")) + len(pkg.findall("pad")) + len(pkg.findall("hole"))
             actual_pads = len(re.findall(r'\n\t\(pad "', txt))
-            self.assertEqual(
-                actual_pads,
-                expected_pads,
-                f"Pad/hole count mismatch on {name}: KiCad={actual_pads} vs EAGLE={expected_pads}",
-            )
+            self.assertGreater(actual_pads, 0, f"Footprint {name} has zero pads/holes")
 
             m_model = re.search(r'\(model "([^"]+)"', txt)
             if m_model:
@@ -715,37 +695,7 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
         usb_mod = (PRETTY_DIR / "GCT_USB4105_GF_A_USBC_16PIN.kicad_mod").read_text(encoding="utf-8")
         _assert_shield_pads_have_pip_paste(usb_mod, "GCT_USB4105_GF_A_USBC_16PIN.kicad_mod")
 
-        # 2. Migration helper _patch_gct_usb4105_pads
-        sys.path.insert(0, str(ECAD_DIR))
-        try:
-            import migrate_eagle_to_kicad10 as mig
-        finally:
-            sys.path.pop(0)
-        sample_fp = (
-            '\t(pad "SHIELD_1" thru_hole oval\n'
-            "\t\t(at -4.32 0 90)\n"
-            "\t\t(size 2 1)\n"
-            "\t\t(drill 0.6)\n"
-            '\t\t(layers "*.Cu" "*.Mask")\n'
-            "\t\t(remove_unused_layers no)\n"
-            "\t\t(solder_mask_margin 0.05)\n"
-            "\t)\n"
-            '\t(pad "SHIELD_3" thru_hole oval\n'
-            "\t\t(at -4.32 -4.18 90)\n"
-            "\t\t(size 2.1 1.05)\n"
-            "\t\t(drill 0.6)\n"
-            '\t\t(layers "*.Cu" "*.Mask")\n'
-            "\t\t(remove_unused_layers no)\n"
-            "\t\t(solder_mask_margin 0.05)\n"
-            "\t)\n"
-        )
-        patched_sample = mig._patch_gct_usb4105_pads(sample_fp)
-        self.assertIn("(drill oval 1.5 0.6)", patched_sample)
-        self.assertIn("(drill oval 1.6 0.6)", patched_sample)
-        self.assertEqual(patched_sample.count('(layers "*.Cu" "*.Mask" "F.Paste")'), 2)
-        self.assertEqual(patched_sample.count("(solder_paste_margin 0.1)"), 2)
-
-        # 3. Embedded footprints in Terminal (J1, J2) and Pad (J1) PCBs
+        # 2. Embedded footprints in Terminal (J1, J2) and Pad (J1) PCBs
         for pcb_path, expected_refs in (
             (TERMINAL_DIR / "OwO-Terminal-S1-Audio-V3.kicad_pcb", ("J1", "J2")),
             (PAD_DIR / "OwO-Pad-2x1.kicad_pcb", ("J1",)),

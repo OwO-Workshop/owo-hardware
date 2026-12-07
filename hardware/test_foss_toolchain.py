@@ -85,3 +85,17 @@ def test_blender_cad_import_bridge_renamed_everywhere() -> None:
     for py_file in sorted((HARDWARE_DIR / "blender").rglob("*.py")):
         source = py_file.read_text(encoding="utf-8")
         assert "fusion_import_bridge" not in source, f"Stale fusion_import_bridge reference in {py_file}"
+
+
+FORBIDDEN_LEGACY_CAD_SUFFIXES = (".lbr", ".flbr", ".f3d", ".sch", ".brd")
+
+
+def test_no_legacy_autodesk_eagle_or_fusion_files_under_hardware() -> None:
+    """Enforce ADR-0014: zero legacy EAGLE/Fusion .lbr/.flbr/.f3d/.sch/.brd files under hardware/."""
+    offenders = [
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in sorted(HARDWARE_DIR.rglob("*"))
+        if path.is_file() and path.suffix.lower() in FORBIDDEN_LEGACY_CAD_SUFFIXES
+    ]
+    assert offenders == [], f"Legacy Autodesk EAGLE/Fusion files must be removed per ADR-0014: {offenders}"
+

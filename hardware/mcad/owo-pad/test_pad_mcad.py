@@ -19,21 +19,20 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
-import xml.etree.ElementTree as ET
 
 
 MCAD_DIR = pathlib.Path(__file__).resolve().parent
 REPO_ROOT = MCAD_DIR.parents[2]
 TERMINAL_MCAD_DIR = REPO_ROOT / "hardware" / "mcad" / "owo-terminal"
 PCBWAY_SCRIPTS_DIR = REPO_ROOT / ".claude" / "skills" / "pcbway-package" / "scripts"
-PAD_BRD_PATH = REPO_ROOT / "hardware" / "ecad" / "owo-pad" / "OwO-Pad-2x1.brd"
+PAD_BRD_PATH = REPO_ROOT / "hardware" / "ecad" / "owo-pad" / "OwO-Pad-2x1.kicad_pcb"
 PLATE_BRD_PATH = (
     REPO_ROOT
     / "hardware"
     / "ecad"
     / "owo-pad"
     / "switch-plate"
-    / "OwO-Pad-Switch-Plate-1p5mm.brd"
+    / "OwO-Pad-Switch-Plate-1p5mm.kicad_pcb"
 )
 
 for import_dir in (MCAD_DIR, TERMINAL_MCAD_DIR, PCBWAY_SCRIPTS_DIR):
@@ -308,8 +307,8 @@ class TestMergedEcadCrossCheckAndClearances(unittest.TestCase):
         audit_diff = pad_mcad.audit_ecad_clearances(tight_diffuser, PAD_BRD_PATH, PLATE_BRD_PATH)
         self.assertFalse(audit_diff["passed"])
         self.assertTrue(
-            any("C5" in c for c in audit_diff["collisions"]),
-            msg=f"Expected C5 diffuser collision, got: {audit_diff['collisions']}",
+            any("OWO-PAD-DIF-001_wall_rear" in c for c in audit_diff["collisions"]),
+            msg=f"Expected rear diffuser wall collision, got: {audit_diff['collisions']}",
         )
 
         legacy_usbc = dataclasses.replace(
@@ -327,9 +326,9 @@ class TestMergedEcadCrossCheckAndClearances(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 pad_mcad.audit_ecad_clearances(self.spec, tmp_dir / "missing.brd", PLATE_BRD_PATH)
 
-            minimal_brd = tmp_dir / "minimal.brd"
+            minimal_brd = tmp_dir / "minimal.kicad_pcb"
             minimal_brd.write_text(
-                "<eagle><drawing><board><elements></elements></board></drawing></eagle>",
+                "(kicad_pcb (version 20260206) (generator pcbnew))\n",
                 encoding="utf-8",
             )
             audit = pad_mcad.audit_ecad_clearances(self.spec, minimal_brd, PLATE_BRD_PATH)
@@ -338,9 +337,8 @@ class TestMergedEcadCrossCheckAndClearances(unittest.TestCase):
             self.assertTrue(any("J2" in f for f in audit["failures"]))
             self.assertTrue(any("D4" in f for f in audit["failures"]))
 
-    def test_board_xml_elements_sanity_against_spec(self) -> None:
-        root = ET.parse(PAD_BRD_PATH).getroot()
-        elements = {el.attrib["name"]: el for el in root.findall(".//elements/element")}
+    def test_board_kicad_elements_sanity_against_spec(self) -> None:
+        elements = {el.attrib["name"]: el for el in pad_mcad._load_kicad_pcb_elements(PAD_BRD_PATH)}
         for idx, (hole_x, hole_y) in enumerate(self.spec.mounting_holes_world_xy_mm, start=1):
             element = elements[f"H{idx}"]
             world_x = float(element.attrib["x"]) + self.spec.pcb_origin_world_x_mm

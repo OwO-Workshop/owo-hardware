@@ -63,13 +63,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Ensure xmllint is available
-        run: |
-          if ! command -v xmllint >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends libxml2-utils
-          fi
-
       - name: Run ECAD library and schematic tests
         run: |
           test_files="$(find hardware/ecad -type f -name 'test_*.py' | sort)"
