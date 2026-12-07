@@ -319,6 +319,103 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
         mjf_boss_max_y = max(by + 0.5 * mjf_spec.keeper_boss_od_mm for _bx, by in mjf_spec.keeper_bolt_xy_mm)
         self.assertGreaterEqual(mjf_spec.keeper_slot_y_min_mm - mjf_boss_max_y, 0.80)
 
+    def test_issue_187_brass_base_dfm_limits_and_negative_checks(self) -> None:
+        """Regression test (#187): Brass Base CSK-to-foot-pocket clearance >= 0.50 mm and dynamic USB-C render label."""
+        spec = self.spec
+        dfm = pad_mcad.audit_cnc_dfm(spec)
+        self.assertTrue(dfm["passed"], msg=f"DFM failures: {dfm['failures']}")
+
+        metrics = dfm["metrics"]
+        self.assertGreaterEqual(metrics["brass_csk_to_foot_pocket_x_mm"], 0.50)
+        self.assertGreaterEqual(metrics["brass_csk_to_foot_pocket_y_mm"], 0.50)
+
+        legacy_narrow_pocket = dataclasses.replace(spec, brass_foot_pocket_width_mm=70.40)
+        self.assertTrue(
+            any("brass_csk_to_foot_pocket_x" in f for f in pad_mcad.audit_cnc_dfm(legacy_narrow_pocket)["failures"]),
+            "Legacy 70.40 mm foot pocket creates 0.05-0.10 mm CSK feather-edge and must fail DFM",
+        )
+
+        narrow_y_pocket = dataclasses.replace(spec, brass_foot_pocket_depth_mm=30.00)
+        self.assertTrue(
+            any("brass_csk_to_foot_pocket_y" in f for f in pad_mcad.audit_cnc_dfm(narrow_y_pocket)["failures"]),
+            "Undersized foot pocket depth must fail Y CSK clearance DFM",
+        )
+
+        src_text = (MCAD_DIR / "build_pad_mcad.py").read_text(encoding="utf-8")
+        self.assertNotIn("X=-27.50", src_text, "Stale hardcoded X=-27.50 USB-C coordinate must be replaced")
+
+    def test_issue_187_all_five_pad_pdf_drawings_have_full_engineering_callouts(self) -> None:
+        """Regression test (#187): all 5 Pad 2D CNC drawings include explicit callouts, datums, GD&T & tolerances."""
+        spec = self.spec
+        expected_tokens_by_part: dict[str, tuple[str, ...]] = {
+            "OWO-PAD-SHL-001": (
+                "DATUM A",
+                "DATUM B",
+                "0.03",
+                "4x M2.0x0.4-6H",
+                "2x M2.0x0.4-6H",
+                "X=-29.00",
+                "59.00",
+                "47.80",
+                "13.80",
+                "0.50",
+            ),
+            "OWO-PAD-BAS-001": (
+                "DATUM A",
+                "DATUM B",
+                "0.025",
+                "0.03",
+                "71.60",
+                "0.59",
+                "2.20",
+                "4.20",
+                "90",
+                "7.30",
+            ),
+            "OWO-PAD-DIF-001": (
+                "DATUM A",
+                "DATUM B",
+                "0.03",
+                "0.04",
+                "76.80",
+                "74.50",
+                "71.00",
+                "7.96",
+                "#220",
+            ),
+            "OWO-MAG-001": (
+                "DATUM",
+                "AISI 1018",
+                "45.00",
+                "7.50",
+                "R1.00",
+                "K=0.42",
+                "2.20",
+                "4.75",
+                "16.60",
+            ),
+            "OWO-PAD-COUPON-001": (
+                "DATUM A",
+                "DATUM B",
+                "0.03",
+                "50.00",
+                "47.80",
+                "13.80",
+                "5.00",
+                "2x M2.0x0.4-6H",
+            ),
+        }
+
+        for part_num, required_tokens in expected_tokens_by_part.items():
+            callouts = pad_mcad._drawing_callouts_for_part(part_num, spec)
+            joined = "\n".join(callouts["callouts"]) + "\n" + callouts["datum_summary"]
+            for token in required_tokens:
+                self.assertIn(
+                    token,
+                    joined,
+                    msg=f"Missing required callout token '{token}' in {part_num} 2D drawing callouts",
+                )
+
 
 class TestMergedEcadCrossCheckAndClearances(unittest.TestCase):
     """Cross-check MCAD 1:1 against real merged #29 OwO-Pad-2x1.brd & switch plate XML."""
@@ -637,6 +734,60 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
                 delta=1e-2,
                 msg=f"H{idx} boss is not solidly webbed into cavity flank wall: {actual_web_vol:.4f} vs {expected_web_vol:.4f} mm^3",
             )
+
+    @unittest.skipUnless(importlib.util.find_spec("build123d") is not None, "build123d not installed in stdlib venv")
+    def test_issue_187_brep_brass_standoff_webs_and_svg_drawing_pipeline(self) -> None:
+        """B-Rep regression (#187): Brass Base H1-H4 standoffs webbed into X=±35.50 wall (zero 0.30 mm slits) & SVG callouts."""
+        spec = self.spec
+        base = pad_mcad.build_brass_base_solid(spec)
+        pocket_half_x = 0.5 * spec.diffuser_inner_width_mm
+        standoff_r = 0.5 * spec.brass_standoff_od_mm
+        rabbet_floor_z = spec.z_brass_top_mm - spec.diffuser_rabbet_height_mm
+
+        for idx, (hole_x, hole_y) in enumerate(spec.mounting_holes_world_xy_mm, start=1):
+            if hole_x < 0.0:
+                x0, x1 = -pocket_half_x, hole_x - standoff_r
+            else:
+                x0, x1 = hole_x + standoff_r, pocket_half_x
+            slit_probe = pad_mcad._prism_xy(
+                x0,
+                hole_y - 1.50,
+                x1,
+                hole_y + 1.50,
+                spec.brass_pocket_floor_z_mm + 0.02,
+                rabbet_floor_z - 0.02,
+            )
+            expected_vol = (x1 - x0) * 3.00 * (rabbet_floor_z - spec.brass_pocket_floor_z_mm - 0.04)
+            actual_vol = pad_mcad._shape_volume_mm3(base.intersect(slit_probe))
+            self.assertAlmostEqual(
+                actual_vol,
+                expected_vol,
+                delta=1e-3,
+                msg=f"H{idx} brass standoff is not solidly webbed into X=+/-35.50 wall: {actual_vol:.4f} vs {expected_vol:.4f} mm^3",
+            )
+
+            # Above rabbet floor (Z >= 4.05), standoff must not intrude into diffuser inner window (|X| >= 35.50)
+            above_probe = pad_mcad._prism_xy(
+                x0 if hole_x < 0.0 else x0 + 0.05,
+                hole_y - 1.50,
+                x1 - 0.05 if hole_x < 0.0 else x1,
+                hole_y + 1.50,
+                rabbet_floor_z + 0.05,
+                spec.pcb_z_bottom_mm - 0.05,
+            )
+            self.assertLessEqual(
+                pad_mcad._shape_volume_mm3(base.intersect(above_probe)),
+                1e-4,
+                msg=f"H{idx} brass standoff web extends above Z={rabbet_floor_z:.2f} mm into diffuser thermal slip zone",
+            )
+
+        # Verify generated SVG for OWO-PAD-BAS-001 embeds full engineering callouts (no FAB-NOTES deferment)
+        base_meta = next(p for p in pad_mcad.part_catalog(spec) if p["part_number"] == "OWO-PAD-BAS-001")
+        svg_text = pad_mcad.build_part_drawing_svg(base, base_meta, 50.0, spec=spec)
+        self.assertIn("CRITICAL DIMENSIONS, DATUMS &amp; FAB NOTES", svg_text)
+        self.assertIn("DATUM A", svg_text)
+        self.assertIn("71.60", svg_text)
+        self.assertNotIn("Refer to FAB-NOTES-CNC.txt", svg_text)
 
     def test_ensure_macos_cairo_library_path_appends_homebrew_without_duplicates(self) -> None:
         self.assertTrue(

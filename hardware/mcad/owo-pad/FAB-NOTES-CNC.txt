@@ -34,10 +34,10 @@ General Tolerances   : ISO 2768-m (Metals) | ISO 2768-c (Polycarbonate) | Units:
 2. OWO-PAD-BAS-001 — Weighted Base (C36000 Free-Machining Brass, 3-Axis CNC)
    - Finish          : #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer.
    - Critical Dims   : Exterior skirt height 3.50 +/-0.03 mm (Z=1.00..4.50 mm), parallelism 0.025 mm | A.
-                       Underside silicone foot pocket 70.40 x 32.40 x 0.59 +/-0.03 mm
+                       Underside silicone foot pocket 71.60 x 32.40 x 0.59 +/-0.03 mm
                        (exterior bottom chamfer 0.40 mm ONLY; keep foot pocket rim sharp!).
                        Interior floor Z=3.70 +/-0.05 mm (+2.00 mm below Mill-Max 399 tails, +1.75 mm below Kailh).
-                       4x integral PCB standoffs at H1..H4 to Z=7.30 +/-0.03 mm (Ø4.40 OD, Ø2.20 thru, 90° CSK).
+                       4x integral PCB standoffs at H1..H4 to Z=7.30 +/-0.03 mm (Ø4.40 OD, webbed into X=+/-35.50 pocket wall Z=3.70..4.00 mm, Ø2.20 thru, Ø4.20 x 90° CSK, +0.70 mm X / +0.90 mm Y clearance to foot pocket wall).
    - Fastener Stack  : 4x M2.0 x 12 mm ISO 14581 flat-head CSK Torx T6 screws + 4x compliant 0.51 mm (0.020") Rogers PORON 4701-30 preload pads between PCB (Z=8.90) & extended shell bosses (Z=9.10 mm); floating 1.5 mm FR-4 switch plate registered by 3x MX switches + COTS Rogers PORON 4701-30 plate/case foam (zero rigid spacers, zero FR-4/Diffuser Rim Z-overconstraint).
 
 3. OWO-PAD-DIF-001 — Coplanar Diffuser Rim (Smoky-Grey Translucent Polycarbonate, 3-Axis CNC)

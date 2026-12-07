@@ -30,7 +30,7 @@
     "diffuser_magnet_stop_y_min_mm": -1.8,
     "diffuser_magnet_stop_y_max_mm": -0.6,
     "diffuser_magnet_stop_z_max_mm": 10.7,
-    "brass_foot_pocket_width_mm": 70.4,
+    "brass_foot_pocket_width_mm": 71.6,
     "brass_foot_pocket_depth_mm": 32.4,
     "brass_foot_pocket_floor_z_mm": 1.59,
     "brass_foot_pocket_corner_radius_mm": 1.6,
@@ -244,7 +244,9 @@
       "h1_h4_roof_above_drill_point_mm": 3.019,
       "magnet_channel_endmill_ld": 5.8,
       "keeper_boss_to_slot_wall_mm": 0.82,
-      "pogo_cutout_top_clearance_mm": 0.51
+      "pogo_cutout_top_clearance_mm": 0.51,
+      "brass_csk_to_foot_pocket_x_mm": 0.7,
+      "brass_csk_to_foot_pocket_y_mm": 0.9
     }
   },
   "ecad_clearance_audit": {
