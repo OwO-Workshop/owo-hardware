@@ -590,6 +590,220 @@ class TerminalICAuditFixesTest(unittest.TestCase):
             self.assertAlmostEqual(cy, -py, delta=0.02, msg=f"{ref} CPL Mid Y mismatch")
             self.assertAlmostEqual(crot, prot % 360.0, delta=0.1, msg=f"{ref} CPL Rotation mismatch")
 
+    def test_12_terminal_pcb_usb_si_vbus_epad_paste_and_qfn_mask_dams(self) -> None:
+        """Regression guard (#129): USB 2.0 HS skew/layer, VBUS width/vias, QFN EPAD via-to-paste, Matte Black mask dams."""
+        # 1 & 2. USB 2.0 HS differential pairs: zero In2.Cu segments, F.Cu primary, intra-pair skew <= 1.25 mm.
+        segs_by_net: dict[str, list[tuple[float, float, float, float, float, str]]] = defaultdict(list)
+        for m in re.finditer(
+            r'\(segment\s+\(start ([^ ]+) ([^ )]+)\)\s+\(end ([^ ]+) ([^ )]+)\)\s+'
+            r'\(width ([^ )]+)\)\s+\(layer "([^"]+)"\)\s+\(net "([^"]*)"\)',
+            self.pcb_text,
+        ):
+            segs_by_net[m.group(7)].append((
+                float(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)),
+                float(m.group(5)), m.group(6),
+            ))
+
+        vias_by_net: dict[str, list[tuple[float, float, float, float]]] = defaultdict(list)
+        all_vias: list[tuple[float, float, float, float, str]] = []
+        for m in re.finditer(
+            r'\(via\s+\(at ([^ ]+) ([^ )]+)\)\s+\(size ([^ )]+)\)\s+\(drill ([^ )]+)\)\s+'
+            r'\(layers "[^"]+" "[^"]+"\)(.*?)\n\t\)',
+            self.pcb_text,
+            re.S,
+        ):
+            nm = re.search(r'\(net "([^"]*)"\)', m.group(5))
+            nnet = nm.group(1) if nm else ""
+            v = (float(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)))
+            vias_by_net[nnet].append(v)
+            all_vias.append((*v, nnet))
+
+        def _net_len(net_name: str, layer: str | None = None) -> float:
+            return sum(
+                math.hypot(x2 - x1, y2 - y1)
+                for x1, y1, x2, y2, _w, lyr in segs_by_net[net_name]
+                if layer is None or lyr == layer
+            )
+
+        usb_subpairs = [
+            ("USB_UPSTREAM_HOST_CONNECTOR_D_NEGATIVE", "USB_UPSTREAM_HOST_CONNECTOR_D_POSITIVE"),
+            ("USB_UPSTREAM_HUB_D_NEGATIVE", "USB_UPSTREAM_HUB_D_POSITIVE"),
+            ("USB_DOWNSTREAM_PORT1_CONNECTOR_D_NEGATIVE", "USB_DOWNSTREAM_PORT1_CONNECTOR_D_POSITIVE"),
+            ("USB_DOWNSTREAM_PORT1_HUB_D_NEGATIVE", "USB_DOWNSTREAM_PORT1_HUB_D_POSITIVE"),
+            ("USB_PORT2_ESP32_NATIVE_D_NEGATIVE", "USB_PORT2_ESP32_NATIVE_D_POSITIVE"),
+            ("USB_PORT3_CP2102N_BRIDGE_D_NEGATIVE", "USB_PORT3_CP2102N_BRIDGE_D_POSITIVE"),
+            ("USB_PORT4_POGO_HUB_D_NEGATIVE", "USB_PORT4_POGO_HUB_D_POSITIVE"),
+            ("POGO_DOCK_CONNECTOR_D_NEGATIVE", "POGO_DOCK_CONNECTOR_D_POSITIVE"),
+        ]
+        for dn, dp in usb_subpairs:
+            for n in (dn, dp):
+                in2_len = _net_len(n, "In2.Cu")
+                self.assertEqual(in2_len, 0.0, f"{n} has {in2_len:.2f} mm routed on In2.Cu power plane")
+                in1_len = _net_len(n, "In1.Cu")
+                self.assertEqual(in1_len, 0.0, f"{n} has {in1_len:.2f} mm routed on In1.Cu GND plane")
+            skew = abs(_net_len(dn) - _net_len(dp))
+            self.assertLessEqual(skew, 1.25, f"USB pair {dn}/{dp} skew {skew:.3f} mm > 1.25 mm")
+
+        # Upstream & Port 1 Hub pairs must co-route both legs on the same outer layer (B.Cu over unbroken
+        # In2.Cu SYSTEM_3V3 Y in [-39.5, -10.0]) rather than splitting across opposite layers.
+        for dn, dp in (
+            ("USB_UPSTREAM_HUB_D_NEGATIVE", "USB_UPSTREAM_HUB_D_POSITIVE"),
+            ("USB_DOWNSTREAM_PORT1_HUB_D_NEGATIVE", "USB_DOWNSTREAM_PORT1_HUB_D_POSITIVE"),
+        ):
+            for n in (dn, dp):
+                total = _net_len(n)
+                bcu = _net_len(n, "B.Cu")
+                self.assertGreater(total, 0.0, f"{n} has zero routed length")
+                self.assertGreaterEqual(bcu / total, 0.65, f"{n} outer-layer B.Cu ratio {bcu/total:.2f} < 0.65")
+                for x1, y1, x2, y2, _w, lyr in segs_by_net[n]:
+                    if lyr == "B.Cu":
+                        self.assertGreaterEqual(min(y1, y2), -39.50, f"{n} B.Cu crosses In2.Cu plane split at Y=-39.5")
+                        self.assertLessEqual(max(y1, y2), -10.00, f"{n} B.Cu leaves In2.Cu SYSTEM_3V3 plane")
+
+        # End-to-end combined channel skew (connector + hub) <= 1.25 mm
+        for label, dn_nets, dp_nets in (
+            (
+                "Upstream",
+                ("USB_UPSTREAM_HOST_CONNECTOR_D_NEGATIVE", "USB_UPSTREAM_HUB_D_NEGATIVE"),
+                ("USB_UPSTREAM_HOST_CONNECTOR_D_POSITIVE", "USB_UPSTREAM_HUB_D_POSITIVE"),
+            ),
+            (
+                "Port1",
+                ("USB_DOWNSTREAM_PORT1_CONNECTOR_D_NEGATIVE", "USB_DOWNSTREAM_PORT1_HUB_D_NEGATIVE"),
+                ("USB_DOWNSTREAM_PORT1_CONNECTOR_D_POSITIVE", "USB_DOWNSTREAM_PORT1_HUB_D_POSITIVE"),
+            ),
+            (
+                "Port4",
+                ("POGO_DOCK_CONNECTOR_D_NEGATIVE", "USB_PORT4_POGO_HUB_D_NEGATIVE"),
+                ("POGO_DOCK_CONNECTOR_D_POSITIVE", "USB_PORT4_POGO_HUB_D_POSITIVE"),
+            ),
+        ):
+            ln = sum(_net_len(n) for n in dn_nets)
+            lp = sum(_net_len(n) for n in dp_nets)
+            self.assertLessEqual(abs(ln - lp), 1.25, f"{label} end-to-end USB skew {abs(ln - lp):.3f} mm > 1.25 mm")
+
+        # 3. VBUS power integrity: J1 entry >= 0.80 mm + >= 4x 0.30 mm drill vias; USB_PORT1_5V_VBUS >= 0.50 mm outer / >= 0.80 mm In2.Cu.
+        j1_vbus_pads = [(p["x"], p["y"]) for p in self.pads if p["ref"] == "J1" and p["net"] == "USB_HOST_5V_VBUS"]
+        self.assertEqual(len(j1_vbus_pads), 2)
+        for px, py in j1_vbus_pads:
+            attached = [
+                w
+                for x1, y1, x2, y2, w, lyr in segs_by_net["USB_HOST_5V_VBUS"]
+                if lyr == "F.Cu" and (math.hypot(x1 - px, y1 - py) <= 0.60 or math.hypot(x2 - px, y2 - py) <= 0.60)
+            ]
+            self.assertTrue(attached, f"No F.Cu USB_HOST_5V_VBUS trace attached to J1 pad ({px:.2f},{py:.2f})")
+            self.assertGreaterEqual(
+                min(attached),
+                0.80 - 1e-6,
+                f"J1 VBUS entry trace at ({px:.2f},{py:.2f}) is {min(attached):.3f} mm < 0.80 mm",
+            )
+        j1_vbus_vias = [
+            v for v in vias_by_net["USB_HOST_5V_VBUS"]
+            if 16.5 <= v[0] <= 25.5 and -43.0 <= v[1] <= -38.0 and v[3] >= 0.30 - 1e-6
+        ]
+        self.assertGreaterEqual(len(j1_vbus_vias), 4, f"J1 VBUS needs >=4x 0.30 mm drill vias, found {len(j1_vbus_vias)}")
+
+        for x1, y1, x2, y2, w, lyr in segs_by_net["USB_PORT1_5V_VBUS"]:
+            self.assertNotEqual(lyr, "In2.Cu", "USB_PORT1_5V_VBUS must not route on 0.5 oz In2.Cu plane")
+            if lyr in ("F.Cu", "B.Cu"):
+                # Power trunk (U5.6, J2, U11, C21-C23, R20 at X >= 45.70) must be >= 0.50 mm;
+                # R21.1 (32.50, -27.70) is an 89 uA 56k CC2 pull-up sense branch strictly west of C23.1 (X < 45.70).
+                if min(x1, x2) >= 45.70 - 1e-3:
+                    self.assertGreaterEqual(w, 0.50 - 1e-6, f"USB_PORT1_5V_VBUS power trunk {lyr} width {w:.3f} mm < 0.50 mm")
+                else:
+                    self.assertGreaterEqual(w, 0.14 - 1e-6, f"USB_PORT1_5V_VBUS R21 sense branch {lyr} width {w:.3f} mm < 0.14 mm")
+        p1_vbus_big_vias = [v for v in vias_by_net["USB_PORT1_5V_VBUS"] if v[3] >= 0.30 - 1e-6]
+        self.assertGreaterEqual(len(p1_vbus_big_vias), 2, f"USB_PORT1_5V_VBUS needs >=2x 0.30 mm drill vias, found {len(p1_vbus_big_vias)}")
+
+        # 4. QFN/WSON EPAD thermal via-to-F.Paste clearance >= 0.15 mm (NO-VIPPO safe) on U2, U3, U7, U13.
+        def _pt_to_poly_dist(px: float, py: float, poly: list[tuple[float, float]]) -> float:
+            # Ray-casting inside check
+            inside = False
+            n = len(poly)
+            for i in range(n):
+                ax, ay = poly[i]
+                bx, by = poly[(i + 1) % n]
+                if ((ay > py) != (by > py)) and (px < (bx - ax) * (py - ay) / (by - ay) + ax):
+                    inside = not inside
+            min_d = float("inf")
+            for i in range(n):
+                ax, ay = poly[i]
+                bx, by = poly[(i + 1) % n]
+                vx, vy = bx - ax, by - ay
+                l2 = vx * vx + vy * vy
+                t = 0.0 if l2 == 0.0 else max(0.0, min(1.0, ((px - ax) * vx + (py - ay) * vy) / l2))
+                min_d = min(min_d, math.hypot(px - (ax + t * vx), py - (ay + t * vy)))
+            return -min_d if inside else min_d
+
+        for ref_target, epad_pnum in (("U2", "37"), ("U3", "25"), ("U7", "13"), ("U13", "17")):
+            fm = next(
+                m for m in re.finditer(r'\t\(footprint "OwO-Custom-Parts:([^"]+)"(.*?)\n\t\)', self.pcb_text, re.S)
+                if re.search(rf'\(property "Reference" "{ref_target}"', m.group(2))
+            )
+            body = fm.group(2)
+            am = re.search(r'\n\t\t\(at ([^ ]+) ([^ )]+)(?: ([^ )]+))?\)', body)
+            fx, fy, frot = float(am.group(1)), float(am.group(2)), float(am.group(3) or 0.0)
+            epad = next(p for p in self.pads if p["ref"] == ref_target and p["pnum"] == epad_pnum)
+            pastes: list[list[tuple[float, float]]] = []
+            for pm in re.finditer(r'\(fp_poly\s+\(pts(.*?)\)\s+\(stroke.*?\(layer "F\.Paste"\)', body, re.S):
+                pts = [(float(x), float(y)) for x, y in re.findall(r'\(xy ([^ ]+) ([^ )]+)\)', pm.group(1))]
+                if pts:
+                    pastes.append([(fx + _rot_pt(x, y, frot)[0], fy + _rot_pt(x, y, frot)[1]) for x, y in pts])
+            self.assertTrue(pastes, f"{ref_target} missing F.Paste polygons")
+            evias = [
+                v for v in all_vias
+                if abs(v[0] - epad["x"]) <= epad["w"] / 2.0 + 0.1 and abs(v[1] - epad["y"]) <= epad["h"] / 2.0 + 0.1
+            ]
+            self.assertTrue(evias, f"{ref_target} EPAD has no thermal vias")
+            for vx, vy, _vsz, vdr, _vnet in evias:
+                clr = min(_pt_to_poly_dist(vx, vy, poly) for poly in pastes) - vdr / 2.0
+                self.assertGreaterEqual(
+                    clr,
+                    0.15 - 1e-4,
+                    f"{ref_target} EPAD via@({vx:.2f},{vy:.2f}) drill-to-F.Paste clearance {clr:.4f} mm < 0.15 mm",
+                )
+
+        # 5. Matte Black LPI conservative rectangular corner & inter-pad mask dam >= 0.127 mm on U2, U3, U7, U13.
+        pretty_dir = REPO_ROOT / "hardware" / "ecad" / "libraries" / "OwO-Custom-Parts.pretty"
+        for fp_stem in (
+            "QFN36_6X6MM_0P50MM_EPAD3P7",
+            "QFN24_4X4MM_0P50MM_EPAD2P55",
+            "WSON12_DSS0012B_2X3MM_EPAD",
+            "TQFN16_3X3MM_0P50MM_EPAD1P1",
+        ):
+            ft = (pretty_dir / f"{fp_stem}.kicad_mod").read_text(encoding="utf-8")
+            boxes: list[tuple[str, float, float, float, float]] = []
+            for pm in re.finditer(
+                r'\(pad "([^"]*)" smd \w+\s+\(at ([^ ]+) ([^ )]+)(?: ([^ )]+))?\)\s+\(size ([^ ]+) ([^ )]+)\)(.*?)\n\t\)',
+                ft,
+                re.S,
+            ):
+                pnum, px, py, prot, pw, ph, prest = pm.groups()
+                if "F.Mask" not in prest:
+                    continue
+                mm = re.search(r'\(solder_mask_margin ([^ )]+)\)', prest)
+                margin = float(mm.group(1)) if mm else 0.0
+                px_f, py_f, pw_f, ph_f = float(px), float(py), float(pw), float(ph)
+                if round(float(prot or 0.0)) % 180 == 90:
+                    pw_f, ph_f = ph_f, pw_f
+                boxes.append((pnum, px_f - pw_f / 2 - margin, py_f - ph_f / 2 - margin, px_f + pw_f / 2 + margin, py_f + ph_f / 2 + margin))
+            min_dam = float("inf")
+            worst = ("", "")
+            for i in range(len(boxes)):
+                for j in range(i + 1, len(boxes)):
+                    b1, b2 = boxes[i], boxes[j]
+                    dx = max(b1[1] - b2[3], b2[1] - b1[3], 0.0)
+                    dy = max(b1[2] - b2[4], b2[2] - b1[4], 0.0)
+                    d = math.hypot(dx, dy)
+                    if d < min_dam:
+                        min_dam = d
+                        worst = (b1[0], b2[0])
+            self.assertGreaterEqual(
+                min_dam,
+                0.127 - 1e-4,
+                f"{fp_stem} rectangular F.Mask dam {min_dam:.4f} mm < 0.127 mm (pads {worst[0]}-{worst[1]})",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
