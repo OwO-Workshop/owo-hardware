@@ -33,14 +33,14 @@ if str(MCAD_DIR) not in sys.path:
 import build_terminal_mcad  # noqa: E402
 import terminal_mcad_spec as spec  # noqa: E402
 
-# Locked Rev A + #108/#136/#140 STEP baselines (updated after #140 0.59 mm brass foot pocket).
+# Locked Rev A + #108/#136/#140/#181 STEP baselines (updated after #181 CNC shell pocket/corner/boss DFM fixes).
 REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
     "OWO-V3-SHL-001": {
         "bbox_min_mm": (-39.0, 0.0, 6.7),
         "bbox_max_mm": (39.0, 67.0, 50.0),
         "size_mm": (78.0, 67.0, 43.3),
-        "volume_cm3": 30.479,
-        "mass_g": 82.29,
+        "volume_cm3": 30.812,
+        "mass_g": 83.19,
     },
     "OWO-V3-BAS-001": {
         "bbox_min_mm": (-39.0, 0.0, 1.0),
@@ -67,8 +67,8 @@ REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
         "bbox_min_mm": (-27.0, 0.0, 6.7),
         "bbox_max_mm": (27.0, 22.0, 28.7),
         "size_mm": (54.0, 22.0, 22.0),
-        "volume_cm3": 13.565,
-        "mass_g": round(13.565 * spec.MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"], 2),
+        "volume_cm3": 13.556,
+        "mass_g": round(13.556 * spec.MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"], 2),
     },
 }
 
@@ -160,7 +160,10 @@ class TestFrontFivePinMagneticDockAndPadInterface(unittest.TestCase):
         self.assertAlmostEqual(spec.POGO_INSULATOR_TOP_Z_MM, 11.44, places=3)
         self.assertAlmostEqual(spec.POGO_CUTOUT_WIDTH_MM, 13.80, places=3)
         self.assertAlmostEqual(spec.POGO_CUTOUT_Z_MIN_MM, 8.70, places=3)
-        self.assertAlmostEqual(spec.POGO_CUTOUT_Z_MAX_MM, 11.70, places=3)
+        self.assertGreaterEqual(spec.POGO_CUTOUT_Z_MAX_MM, 11.90)
+        self.assertAlmostEqual(spec.POGO_CUTOUT_Z_MAX_MM, 11.95, places=3)
+        self.assertGreaterEqual(spec.POGO_CUTOUT_Z_MAX_MM - spec.POGO_INSULATOR_TOP_Z_MM, 0.45)
+        self.assertGreaterEqual(spec.POGO_CUTOUT_CORNER_RADIUS_MM, 0.50)
         self.assertGreater(spec.POGO_CUTOUT_WIDTH_MM, spec.POGO_CONNECTOR_WIDTH_MM + 0.80)
         self.assertLess(spec.POGO_CUTOUT_Z_MIN_MM, spec.PCB_Z_TOP_MM)
         self.assertGreater(spec.POGO_CUTOUT_Z_MAX_MM, spec.POGO_INSULATOR_TOP_Z_MM)
@@ -522,6 +525,42 @@ class TestDfmToleranceStackupsAndCoupon(unittest.TestCase):
         self.assertIn("amoled_poron_compression", check_names)
         self.assertIn("speaker_wire_exit_relief_wall", check_names)
         self.assertIn("speaker_mechanical_retention", check_names)
+        self.assertIn("speaker_wire_channel_endmill_ld", check_names)
+        self.assertIn("h1_h2_boss_z_stop_and_front_web", check_names)
+        self.assertIn("cavity_corner_endmill_ld", check_names)
+        self.assertIn("front_dock_and_internal_corner_radii", check_names)
+        self.assertIn("pogo_cutout_z_stackup_clearance", check_names)
+
+    def test_terminal_cnc_pockets_corners_and_boss_pogo_stackups(self) -> None:
+        """Regression test (#181): wire channel L/D & Y=55.5 alignment, webbed H1/H2, cavity L/D, corner radii & pogo Z."""
+        # 1. +X speaker wire-exit channel L/D <= 6.0:1, flat span covers Y=55.5 mm, wall >= 1.35 mm.
+        wire_depth = spec.SPEAKER_WIRE_CHANNEL_Z_MAX_MM - spec.DIFFUSER_TOP_Z_MM
+        wire_ld = wire_depth / (2.0 * spec.SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM)
+        self.assertLessEqual(wire_ld, 6.0)
+        flat_y_min = spec.SPEAKER_WIRE_CHANNEL_Y_MIN_MM + spec.SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM
+        flat_y_max = spec.SPEAKER_WIRE_CHANNEL_Y_MAX_MM - spec.SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM
+        self.assertLessEqual(flat_y_min, 55.0)
+        self.assertGreaterEqual(flat_y_max, 56.5)
+        self.assertGreater(spec.SPEAKER_WIRE_CHANNEL_Z_MAX_MM, spec.SPEAKER_Z_BOTTOM_MM + 0.5 * spec.SPEAKER_HEIGHT_MM)
+
+        # 2. H1/H2 boss Z-stop raised to 9.10 mm (+0.20 mm over nominal 8.90 mm PCB top) + machinable wall tie.
+        self.assertAlmostEqual(spec.SHELL_M25_BOSS_Z_MIN_MM, 9.10, places=3)
+        self.assertGreaterEqual(spec.SHELL_M25_BOSS_Z_MIN_MM - spec.PCB_Z_TOP_MM, 0.20 - 1e-6)
+        self.assertGreaterEqual(spec.SHELL_INTERNAL_WALL_TIE_FILLET_MM, 1.50)
+
+        # 3. Main cavity vertical corner L/D <= 7.0:1 (rear 40.80 mm deep) and shallow front corner fillet >= 2.00 mm.
+        rear_cavity_ld = (spec.SHELL_INNER_CEILING_Z_MM - spec.DIFFUSER_TOP_Z_MM) / (
+            2.0 * spec.CAVITY_INTERNAL_FILLET_MM
+        )
+        self.assertLessEqual(rear_cavity_ld, 7.0)
+        self.assertGreaterEqual(spec.CAVITY_FRONT_CORNER_FILLET_MM, 2.00)
+
+        # 4. Zero sharp R=0.00 mm internal corners on front dock recess, pogo cutout, and retention ribs.
+        self.assertGreaterEqual(spec.DOCK_RECESS_BOTTOM_CORNER_RADIUS_MM, 0.80)
+        self.assertGreaterEqual(spec.DOCK_RECESS_NOTCH_CORNER_RADIUS_MM, 0.50)
+        self.assertGreaterEqual(spec.POGO_CUTOUT_CORNER_RADIUS_MM, 0.50)
+        self.assertGreaterEqual(spec.SPEAKER_RETENTION_RIB_CORNER_RADIUS_MM, 0.50)
+        self.assertGreaterEqual(spec.POGO_CUTOUT_Z_MAX_MM, 11.90)
 
     def test_dock_test_coupon_matches_production_datums(self) -> None:
         coupon = spec.DOCK_TEST_COUPON_SPEC
@@ -735,14 +774,14 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
                 vol = build_terminal_mcad._intersection_volume_mm3(probe, target_shape)
                 self.assertLessEqual(vol, 1e-4, msg=f"{label} clashes with {target_name}: {vol:.4f} mm^3")
 
-        # 2. +X axial 30 AWG wire-exit bend keepout (2.50 mm deep x 3.00 mm Y-span past +35.05 mm WC speaker end face)
+        # 2. +X axial 30 AWG wire-exit bend keepout (2.50 mm deep past +35.05 mm WC speaker in wire-routing Z zone)
         wire_keepout = build_terminal_mcad._make_box_bounds(
             spec.SPEAKER_MAX_WIDTH_MM * 0.5,
             spec.SPEAKER_WIRE_CHANNEL_Y_MIN_MM + spec.SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM + 0.05,
             spec.SPEAKER_Z_BOTTOM_MM,
             spec.SPEAKER_MAX_WIDTH_MM * 0.5 + 2.50,
             spec.SPEAKER_WIRE_CHANNEL_Y_MAX_MM - spec.SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM - 0.05,
-            spec.SPEAKER_Z_BOTTOM_MM + spec.SPEAKER_HEIGHT_MM,
+            spec.SPEAKER_WIRE_CHANNEL_Z_MAX_MM - 0.05,
         )
         wire_clash = build_terminal_mcad._intersection_volume_mm3(wire_keepout, shell)
         self.assertLessEqual(wire_clash, 1e-4, msg=f"+X wire keepout clashes with shell: {wire_clash:.4f} mm^3")
@@ -765,6 +804,78 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
         )
         rib_vol = build_terminal_mcad._intersection_volume_mm3(rib_probe, shell)
         self.assertGreater(rib_vol, 100.0, msg="Top Shell missing integral -Y speaker retention ribs")
+
+    def test_cnc_shell_pockets_webbed_bosses_and_pcb_pogo_stackup_brep(self) -> None:
+        """B-Rep regression (#181): webbed H1/H2 bosses, WC FR-4 PCB, WC pogo insulator, Pad tongue & Y=55.5 wire exit."""
+        shell = self._parts["OWO-V3-SHL-001"]["shape"]
+
+        # 1. H1/H2 bosses webbed solid forward to Y = 4.62 mm (zero 1.26 mm blind slot & zero ceiling undercut at Y=4.62).
+        for hole_x, _ in spec.PCB_MOUNTING_HOLES_WORLD_XY_MM[:2]:
+            web_probe = build_terminal_mcad._make_box_bounds(
+                hole_x - 2.00,
+                spec.MAGNET_CHANNEL_Y_MAX_MM + 0.05,
+                spec.SHELL_M25_BOSS_Z_MIN_MM + 0.50,
+                hole_x + 2.00,
+                5.80,
+                spec.FRONT_KEEPER_BAY_CEILING_Z_MM + 0.10,
+            )
+            web_vol = build_terminal_mcad._intersection_volume_mm3(web_probe, shell)
+            expected_vol = 4.00 * (5.80 - (spec.MAGNET_CHANNEL_Y_MAX_MM + 0.05)) * (
+                (spec.FRONT_KEEPER_BAY_CEILING_Z_MM + 0.10) - (spec.SHELL_M25_BOSS_Z_MIN_MM + 0.50)
+            )
+            self.assertAlmostEqual(
+                web_vol,
+                expected_vol,
+                delta=0.25,
+                msg=f"H1/H2 boss at X={hole_x} not webbed solid to front wall & ceiling (blind slot or undercut detected)",
+            )
+
+        # 2. Worst-case +0.16 mm FR-4 PCB (70.20 x 48.10 x 1.76 mm, R1.40 corners, Z=7.30..9.06 mm) clears shell 100%.
+        wc_pcb = build_terminal_mcad._make_rounded_rect_prism_xy(
+            -35.10,
+            spec.PCB_WORLD_Y_ORIGIN_MM - 0.05,
+            +35.10,
+            spec.PCB_WORLD_Y_MAX_MM + 0.05,
+            1.40,
+            spec.PCB_Z_BOTTOM_MM,
+            spec.PCB_Z_TOP_MM + 0.16,
+        )
+        pcb_clash = build_terminal_mcad._intersection_volume_mm3(wc_pcb, shell)
+        self.assertLessEqual(pcb_clash, 1e-4, msg=f"WC +0.16 mm FR-4 PCB clashes with shell: {pcb_clash:.4f} mm^3")
+
+        # 3. Worst-case Mill-Max 829 insulator (+0.34 mm Z stackup -> Z=8.90..11.78 mm) clears rounded pogo cutout.
+        wc_pogo_insulator = build_terminal_mcad._make_box_bounds(
+            -spec.POGO_CONNECTOR_WIDTH_MM * 0.5,
+            -0.50,
+            spec.PCB_Z_TOP_MM,
+            +spec.POGO_CONNECTOR_WIDTH_MM * 0.5,
+            spec.MAGNET_CHANNEL_Y_MAX_MM + 1.00,
+            spec.POGO_INSULATOR_TOP_Z_MM + 0.34,
+        )
+        pogo_clash = build_terminal_mcad._intersection_volume_mm3(wc_pogo_insulator, shell)
+        self.assertLessEqual(pogo_clash, 1e-4, msg=f"WC Mill-Max 829 insulator clashes with pogo cutout: {pogo_clash:.4f} mm^3")
+
+        # 4. Mating OwO Pad tongue (47.80 x 9.40 x 0.95 mm, R2.00 corners) clears rounded front dock recess.
+        from build123d import BuildSketch, Locations, RectangleRounded, extrude
+
+        with BuildSketch(build_terminal_mcad._plane_xz(0.0)) as tongue_sketch:
+            with Locations((0.0, 0.5 * (spec.DOCK_RECESS_Z_MIN_MM + spec.DOCK_RECESS_Z_MAX_MM))):
+                RectangleRounded(spec.PAD_TONGUE_WIDTH_MM, spec.PAD_TONGUE_HEIGHT_MM, 2.00)
+        pad_tongue = extrude(tongue_sketch.sketch, amount=-spec.PAD_TONGUE_PROTRUSION_MM)
+        tongue_clash = build_terminal_mcad._intersection_volume_mm3(pad_tongue, shell)
+        self.assertLessEqual(tongue_clash, 1e-4, msg=f"OwO Pad tongue clashes with front dock recess: {tongue_clash:.4f} mm^3")
+
+        # 5. +X wire-exit channel clears CES-693118 lead exit centered at Y = 55.5 mm.
+        lead_exit_probe = build_terminal_mcad._make_box_bounds(
+            spec.SPEAKER_MAX_WIDTH_MM * 0.5,
+            54.60,
+            spec.SPEAKER_Z_BOTTOM_MM,
+            spec.SPEAKER_WIRE_CHANNEL_X_MAX_MM - 0.05,
+            56.40,
+            spec.SPEAKER_WIRE_CHANNEL_Z_MAX_MM - 0.05,
+        )
+        lead_clash = build_terminal_mcad._intersection_volume_mm3(lead_exit_probe, shell)
+        self.assertLessEqual(lead_clash, 1e-4, msg=f"+X Y=55.5 mm speaker lead probe clashes with shell: {lead_clash:.4f} mm^3")
 
     def test_step_validation_fails_fast_on_empty_or_wrong_solid_count(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

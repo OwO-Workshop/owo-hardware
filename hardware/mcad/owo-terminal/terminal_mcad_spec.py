@@ -60,7 +60,8 @@ BOSS_RAMP_TRIM_NORMAL_DEPTH_MM: float = 2.60  # Buries boss tops 0.80 mm into 3.
 FRONT_KEEPER_BAY_CEILING_Z_MM: float = 20.15  # Intersects 3.40 mm inner ramp at Y = 6.14 mm so front bay has zero 3-axis undercut
 REAR_LOCAL_WEB_THICKNESS_MM: float = 1.50  # Constant down to Z = 6.70 mm to avoid a rear-wall undercut
 REAR_INNER_WEB_Y_MM: float = TERMINAL_DEPTH_MM - REAR_LOCAL_WEB_THICKNESS_MM
-CAVITY_INTERNAL_FILLET_MM: float = 2.00
+CAVITY_INTERNAL_FILLET_MM: float = 3.00  # Rear 40.80 mm deep corners: Ø6.0 mm endmill -> L/D = 6.80:1 (<= 7.0:1)
+CAVITY_FRONT_CORNER_FILLET_MM: float = 2.50  # Shallow front corners under webbed H1/H2 bosses (clears WC R1.40 PCB)
 
 # 6x Machined Horizontal CNC Flank Ribs on +/-X flanks
 FLANK_RIB_Z_LEVELS_MM: tuple[float, ...] = (13.50, 19.00, 24.50, 30.00, 35.50, 41.00)
@@ -131,6 +132,8 @@ PCB_MOUNTING_HOLES_WORLD_XY_MM: tuple[tuple[float, float], ...] = tuple(
 PCB_MOUNTING_HOLE_DRILL_MM: float = 2.70
 PCB_STANDOFF_OD_MM: float = 5.20
 SHELL_M25_BOSS_OD_MM: float = 5.60
+SHELL_M25_BOSS_Z_MIN_MM: float = 9.10  # +0.20 mm clearance above nominal 8.90 mm PCB top (clears +0.16 mm FR-4)
+SHELL_INTERNAL_WALL_TIE_FILLET_MM: float = 2.00  # Ø4.0 mm concave wall-tie fillet on webbed H1/H2 bosses (L/D = 4.30)
 SHELL_M25_TAP_DRILL_MM: float = 2.05  # M2.5x0.45-6H minor tap drill (H1/H2 full-height columns)
 SHELL_M25_THREAD_DEPTH_MM: float = 6.50
 SHELL_M25_DRILL_DEPTH_MM: float = 8.50
@@ -216,7 +219,8 @@ PAD_399_TARGET_WORLD_Y_MM: float = -0.112
 
 POGO_CUTOUT_WIDTH_MM: float = 13.80  # X in [-6.90, +6.90]
 POGO_CUTOUT_Z_MIN_MM: float = 8.70
-POGO_CUTOUT_Z_MAX_MM: float = 11.70  # Centered at Z = 10.20 mm (~10.17 mm CL)
+POGO_CUTOUT_Z_MAX_MM: float = 11.95  # +0.51 mm over 11.44 mm nom Mill-Max 829 top (+0.17 mm over +0.34 mm WC stackup)
+POGO_CUTOUT_CORNER_RADIUS_MM: float = 0.60  # Ø1.20 mm endmill through 4.62 mm front wall (L/D = 3.85:1)
 
 # Front Alignment Recess (01-magnet-retention-and-dock.md — matches #11 OwO Pad tongue)
 DOCK_RECESS_WIDTH_MM: float = 48.00  # X in [-24.00, +24.00]
@@ -225,6 +229,8 @@ DOCK_RECESS_DEPTH_MM: float = 1.00  # Y in [0.00, +1.00]
 DOCK_RECESS_Z_MIN_MM: float = 9.70
 DOCK_RECESS_Z_MAX_MM: float = DOCK_RECESS_Z_MIN_MM + DOCK_RECESS_HEIGHT_MM  # 19.30 mm
 DOCK_RECESS_CORNER_RADIUS_MM: float = 2.00
+DOCK_RECESS_BOTTOM_CORNER_RADIUS_MM: float = 2.00  # Matches #11 OwO Pad R2.00 tongue outer corners
+DOCK_RECESS_NOTCH_CORNER_RADIUS_MM: float = 0.50  # Ø1.00 mm endmill on 1.00 mm deep pogo notch bottom corners (L/D = 1.0)
 DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM: float = 7.20  # Explicit notch around X in [-7.20, +7.20]
 DOCK_RECESS_POGO_NOTCH_Z_MIN_MM: float = 8.70
 
@@ -335,9 +341,10 @@ MATED_JST_GH_TOP_Z_MM: float = PCB_Z_TOP_MM + 4.25  # 13.15 mm
 
 # +X 3-axis undercut-free vertical wire-exit relief channel (behind flank ribs, routes 30 AWG leads to J5)
 SPEAKER_WIRE_CHANNEL_X_MAX_MM: float = 37.60  # Leaves 1.40 mm solid Al wall (>= 1.35 mm) & +2.55 mm WC clearance
-SPEAKER_WIRE_CHANNEL_Y_MIN_MM: float = 57.50  # +1.00 mm behind flank rib y_back = 56.50 mm
-SPEAKER_WIRE_CHANNEL_Y_MAX_MM: float = REAR_CORNER_COLUMN_Y_MIN_MM  # 63.60 mm (clear of +X rear corner column)
-SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM: float = 1.50  # Ø3.0 mm endmill -> 3.10 mm flat X=+37.60 mm wire-exit zone
+SPEAKER_WIRE_CHANNEL_Y_MIN_MM: float = 52.00  # +1.00 mm behind flank rib y_back = 51.00 mm; flat span [54.50, 61.10] covers Y=55.5 mm
+SPEAKER_WIRE_CHANNEL_Y_MAX_MM: float = REAR_CORNER_COLUMN_Y_MIN_MM  # 63.60 mm (clear of +X rear corner M1.6 column)
+SPEAKER_WIRE_CHANNEL_Z_MAX_MM: float = 34.70  # 28.00 mm depth from Z=6.70 mm (+4.25 mm past speaker mid-height -> L/D = 5.60:1)
+SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM: float = 2.50  # Ø5.0 mm endmill -> 6.60 mm flat X=+37.60 mm wire-exit zone
 
 # 2x integral Top Shell ceiling retention ribs (0 undercuts from -Z; positive -Y stop against speaker peel)
 SPEAKER_RETENTION_RIB_X_SPANS_MM: tuple[tuple[float, float], ...] = (
@@ -347,6 +354,7 @@ SPEAKER_RETENTION_RIB_X_SPANS_MM: tuple[tuple[float, float], ...] = (
 SPEAKER_RETENTION_RIB_Y_MIN_MM: float = 45.20  # Inside flat Z=47.50 mm top crown
 SPEAKER_RETENTION_RIB_Y_MAX_MM: float = 46.80  # +0.30 mm WC / +0.80 mm nominal clearance to speaker front face
 SPEAKER_RETENTION_RIB_Z_MIN_MM: float = 40.00  # Overlaps upper 5.95 mm of speaker Z=[14.95, 45.95]
+SPEAKER_RETENTION_RIB_CORNER_RADIUS_MM: float = 0.50  # Machinable vertical corner radius on ceiling retention ribs
 
 REAR_GRILLE_X_SPAN_MM: tuple[float, float] = (-24.00, +24.00)
 REAR_GRILLE_Z_SPAN_MM: tuple[float, float] = (18.50, 38.50)
@@ -440,21 +448,23 @@ def inner_ramp_z_at_y(y_mm: float) -> float:
 
 
 def boss_ramp_trim_z_at_y(y_mm: float) -> float:
-    """Return the 35.0 deg sloped boss-trim ceiling Z (mm) at y_mm.
+    """Return the sloped boss-trim ceiling Z (mm) at y_mm, clamped >= FRONT_KEEPER_BAY_CEILING_Z_MM + 0.50.
 
     Lies BOSS_RAMP_TRIM_NORMAL_DEPTH_MM (2.60 mm) normal inside the outer 35.0 deg ramp so
     trimmed bosses penetrate 0.80 mm into the 3.40 mm ramp wall (zero undercut) while staying
-    0.50 mm below the 2.10 mm Tier-2 AMOLED cradle floor and 2.60 mm inside the outer skin.
+    0.50 mm below the 2.10 mm Tier-2 AMOLED cradle floor and >= 0.50 mm above the flat front
+    keeper bay ceiling (preventing any undercut at Y = 4.62 mm on webbed H1/H2 bosses).
     Raises ValueError if y_mm falls outside [0.0, TERMINAL_DEPTH_MM].
     """
-    return outer_ramp_z_at_y(y_mm) - (BOSS_RAMP_TRIM_NORMAL_DEPTH_MM / math.cos(DISPLAY_RAMP_ANGLE_RAD))
+    z_slope = outer_ramp_z_at_y(y_mm) - (BOSS_RAMP_TRIM_NORMAL_DEPTH_MM / math.cos(DISPLAY_RAMP_ANGLE_RAD))
+    return max(FRONT_KEEPER_BAY_CEILING_Z_MM + 0.50, z_slope)
 
 
 def compute_flank_rib_y_span(rib_z_mm: float) -> tuple[float, float]:
     """Return (y_front_mm, y_back_mm) for a machined horizontal flank rib at rib_z_mm."""
     if rib_z_mm < DIFFUSER_TOP_Z_MM + 2.0 or rib_z_mm > TERMINAL_HEIGHT_MM - 4.0:
         raise ValueError(f"rib_z_mm={rib_z_mm} outside valid shell flank range")
-    y_back = TERMINAL_DEPTH_MM - 10.50  # 56.50 mm: +1.00 mm ahead of +X speaker wire-exit relief channel
+    y_back = TERMINAL_DEPTH_MM - 16.00  # 51.00 mm: +1.00 mm ahead of +X speaker wire-exit relief channel
     if rib_z_mm <= FRONT_DOCK_WALL_HEIGHT_MM - 0.80:
         y_front = 5.50
     else:
@@ -713,23 +723,49 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
     ))
     checks.append((
         "cavity_internal_fillets",
-        CAVITY_INTERNAL_FILLET_MM >= 2.00,
-        f"Internal cavity corner radius = R{CAVITY_INTERNAL_FILLET_MM:.2f} mm (min R2.00 mm)",
+        CAVITY_INTERNAL_FILLET_MM >= 3.00 and CAVITY_FRONT_CORNER_FILLET_MM >= 2.00,
+        f"Internal cavity corners = R{CAVITY_INTERNAL_FILLET_MM:.2f} mm rear / R{CAVITY_FRONT_CORNER_FILLET_MM:.2f} mm front",
+        False,
+    ))
+    cavity_rear_ld = (SHELL_INNER_CEILING_Z_MM - DIFFUSER_TOP_Z_MM) / (2.0 * CAVITY_INTERNAL_FILLET_MM)
+    cavity_front_ld = (FRONT_KEEPER_BAY_CEILING_Z_MM - DIFFUSER_TOP_Z_MM) / (2.0 * CAVITY_FRONT_CORNER_FILLET_MM)
+    checks.append((
+        "cavity_corner_endmill_ld",
+        cavity_rear_ld <= 7.00 and cavity_front_ld <= 5.00,
+        (
+            f"Cavity corner endmill L/D = {cavity_rear_ld:.2f}:1 rear (Ø{2.0 * CAVITY_INTERNAL_FILLET_MM:.1f} mm, max 7.0:1) / "
+            f"{cavity_front_ld:.2f}:1 front (Ø{2.0 * CAVITY_FRONT_CORNER_FILLET_MM:.1f} mm)"
+        ),
         False,
     ))
     h1_boss_y = PCB_MOUNTING_HOLES_WORLD_XY_MM[0][1]
     h1_boss_radius = SHELL_M25_BOSS_OD_MM * 0.5
-    h1_front_overlap = boss_ramp_trim_z_at_y(h1_boss_y - h1_boss_radius) - inner_ramp_z_at_y(h1_boss_y - h1_boss_radius)
+    h1_front_overlap = boss_ramp_trim_z_at_y(MAGNET_CHANNEL_Y_MAX_MM) - inner_ramp_z_at_y(MAGNET_CHANNEL_Y_MAX_MM)
     h1_rear_overlap = boss_ramp_trim_z_at_y(h1_boss_y + h1_boss_radius) - inner_ramp_z_at_y(h1_boss_y + h1_boss_radius)
     h1_min_overlap = min(h1_front_overlap, h1_rear_overlap)
     h1_drill_clearance = boss_ramp_trim_z_at_y(h1_boss_y - SHELL_M25_TAP_DRILL_MM * 0.5) - (
-        PCB_Z_TOP_MM + SHELL_M25_DRILL_DEPTH_MM
+        SHELL_M25_BOSS_Z_MIN_MM + SHELL_M25_DRILL_DEPTH_MM
     )
     checks.append((
         "h1_h2_bosses_full_height_zero_undercut",
         h1_min_overlap >= 0.50 and BOSS_RAMP_TRIM_NORMAL_DEPTH_MM >= 2.00 and h1_drill_clearance >= 2.00,
-        f"H1/H2 bosses sloped-trimmed {BOSS_RAMP_TRIM_NORMAL_DEPTH_MM:.2f} mm inside outer ramp (min ceiling overlap +{h1_min_overlap:.2f} mm, +{h1_drill_clearance:.2f} mm above drill, 0 undercuts)",
+        f"H1/H2 bosses sloped-trimmed {BOSS_RAMP_TRIM_NORMAL_DEPTH_MM:.2f} mm inside outer ramp (min ceiling overlap +{h1_min_overlap:.2f} mm at Y={MAGNET_CHANNEL_Y_MAX_MM:.2f}, +{h1_drill_clearance:.2f} mm above drill, 0 undercuts)",
         True,
+    ))
+    h1_z_clearance = SHELL_M25_BOSS_Z_MIN_MM - PCB_Z_TOP_MM
+    h1_wall_tie_rear_y = h1_boss_y + h1_boss_radius + SHELL_INTERNAL_WALL_TIE_FILLET_MM
+    h1_wall_tie_ld = (inner_ramp_z_at_y(h1_wall_tie_rear_y) - DIFFUSER_TOP_Z_MM) / (
+        2.0 * SHELL_INTERNAL_WALL_TIE_FILLET_MM
+    )
+    checks.append((
+        "h1_h2_boss_z_stop_and_front_web",
+        h1_z_clearance >= 0.20 - 1e-6 and SHELL_INTERNAL_WALL_TIE_FILLET_MM >= 1.50 and h1_wall_tie_ld <= 6.00,
+        (
+            f"H1/H2 bosses webbed solid to Y={MAGNET_CHANNEL_Y_MAX_MM:.2f} mm front wall (0 blind slot, "
+            f"R{SHELL_INTERNAL_WALL_TIE_FILLET_MM:.2f} tie L/D={h1_wall_tie_ld:.2f}:1) & Z-stop {SHELL_M25_BOSS_Z_MIN_MM:.2f} mm "
+            f"(+{h1_z_clearance:.2f} mm over nominal PCB top)"
+        ),
+        False,
     ))
     keeper_boss_radius = KEEPER_BOSS_OD_MM * 0.5
     keeper_front_overlap = boss_ramp_trim_z_at_y(KEEPER_SCREW_Y_MM - keeper_boss_radius) - inner_ramp_z_at_y(
@@ -750,34 +786,90 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
         True,
     ))
     rear_corner_x = abs(REAR_CORNER_SCREW_XY_MM[0][0])
-    rear_corner_speaker_wc_gap = REAR_CORNER_COLUMN_INNER_X_MM - SPEAKER_MAX_WIDTH_MM * 0.5
-    rear_corner_speaker_nom_gap = REAR_CORNER_COLUMN_INNER_X_MM - SPEAKER_WIDTH_MM * 0.5
-    rear_corner_tap_inner_wall = (rear_corner_x - REAR_CORNER_TAP_DRILL_MM * 0.5) - REAR_CORNER_COLUMN_INNER_X_MM
+    rear_corner_y = REAR_CORNER_SCREW_XY_MM[0][1]
+    rear_fillet_cx = (TERMINAL_WIDTH_MM * 0.5 - SHELL_SIDE_WALL_THICKNESS_MM) - CAVITY_INTERNAL_FILLET_MM
+    rear_fillet_cy = REAR_INNER_WEB_Y_MM - CAVITY_INTERNAL_FILLET_MM
+    rear_corner_tap_radial_wall = (
+        math.hypot(rear_corner_x - rear_fillet_cx, rear_corner_y - rear_fillet_cy)
+        - CAVITY_INTERNAL_FILLET_MM
+        - REAR_CORNER_TAP_DRILL_MM * 0.5
+    )
+    speaker_corner_r = 2.00
+    speaker_wc_arc_cx = SPEAKER_MAX_WIDTH_MM * 0.5 - speaker_corner_r
+    speaker_nom_arc_cx = SPEAKER_WIDTH_MM * 0.5 - speaker_corner_r
+    speaker_arc_cy = (REAR_INNER_WEB_Y_MM - SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM) - speaker_corner_r
+    # Closest point of speaker R2.0 corner arc inside the R3.0 cavity fillet quadrant (x >= rear_fillet_cx, y >= rear_fillet_cy).
+    rear_corner_speaker_wc_gap = CAVITY_INTERNAL_FILLET_MM - (
+        (speaker_arc_cy - rear_fillet_cy)
+        + math.sqrt(max(0.0, speaker_corner_r * speaker_corner_r - max(0.0, rear_fillet_cx - speaker_wc_arc_cx) ** 2))
+    )
+    rear_corner_speaker_nom_gap = CAVITY_INTERNAL_FILLET_MM - (
+        (speaker_arc_cy - rear_fillet_cy)
+        + math.sqrt(max(0.0, speaker_corner_r * speaker_corner_r - max(0.0, rear_fillet_cx - speaker_nom_arc_cx) ** 2))
+    )
     _, rib_y_back = compute_flank_rib_y_span(FLANK_RIB_Z_LEVELS_MM[0])
     checks.append((
         "rear_corner_columns_zero_undercut",
         rear_corner_speaker_wc_gap >= 0.50
         and rear_corner_speaker_nom_gap >= 1.00
-        and rear_corner_tap_inner_wall >= 0.50
-        and REAR_CORNER_SCREW_XY_MM[0][1] > rib_y_back + 1.0,
+        and rear_corner_tap_radial_wall >= 0.50
+        and rear_corner_y > rib_y_back + 1.0,
         (
-            f"Full-height rear corner M1.6 columns (X_in=+/-{REAR_CORNER_COLUMN_INNER_X_MM:.2f}, screw +/-{rear_corner_x:.2f}, {REAR_CORNER_SCREW_XY_MM[0][1]:.2f}) "
-            f"clear 70.10 mm WC speaker by +{rear_corner_speaker_wc_gap:.2f} mm/side (+{rear_corner_speaker_nom_gap:.2f} mm nom)"
+            f"R{CAVITY_INTERNAL_FILLET_MM:.2f} rear corner M1.6 columns (screw +/-{rear_corner_x:.2f}, {rear_corner_y:.2f}, "
+            f"tap radial wall {rear_corner_tap_radial_wall:.2f} mm) clear 70.10 mm WC speaker by +{rear_corner_speaker_wc_gap:.2f} mm "
+            f"(+{rear_corner_speaker_nom_gap:.2f} mm nom)"
         ),
         True,
     ))
     wire_channel_wall = TERMINAL_WIDTH_MM * 0.5 - SPEAKER_WIRE_CHANNEL_X_MAX_MM
     wire_channel_wc_gap = SPEAKER_WIRE_CHANNEL_X_MAX_MM - SPEAKER_MAX_WIDTH_MM * 0.5
+    wire_channel_depth = SPEAKER_WIRE_CHANNEL_Z_MAX_MM - DIFFUSER_TOP_Z_MM
+    wire_channel_ld = wire_channel_depth / (2.0 * SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM)
+    wire_flat_y_min = SPEAKER_WIRE_CHANNEL_Y_MIN_MM + SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM
+    wire_flat_y_max = SPEAKER_WIRE_CHANNEL_Y_MAX_MM - SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM
     checks.append((
         "speaker_wire_exit_relief_wall",
         wire_channel_wall >= 1.35
         and wire_channel_wc_gap >= 2.50
         and SPEAKER_WIRE_CHANNEL_Y_MIN_MM >= rib_y_back + 0.80,
         (
-            f"+X vertical wire-exit channel (X={SPEAKER_WIRE_CHANNEL_X_MAX_MM:.2f}, Y={SPEAKER_WIRE_CHANNEL_Y_MIN_MM:.1f}..{SPEAKER_WIRE_CHANNEL_Y_MAX_MM:.1f}) "
+            f"+X vertical wire-exit channel (X={SPEAKER_WIRE_CHANNEL_X_MAX_MM:.2f}, Y={SPEAKER_WIRE_CHANNEL_Y_MIN_MM:.1f}..{SPEAKER_WIRE_CHANNEL_Y_MAX_MM:.1f}, Z<={SPEAKER_WIRE_CHANNEL_Z_MAX_MM:.1f}) "
             f"gives +{wire_channel_wc_gap:.2f} mm WC bend clearance & {wire_channel_wall:.2f} mm Al wall (>=1.35 mm, 0 undercuts)"
         ),
         True,
+    ))
+    checks.append((
+        "speaker_wire_channel_endmill_ld",
+        wire_channel_ld <= 6.00 and wire_flat_y_min <= 55.00 and wire_flat_y_max >= 56.50,
+        (
+            f"+X wire-exit channel Ø{2.0 * SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM:.1f} mm endmill L/D = {wire_channel_ld:.2f}:1 "
+            f"(depth {wire_channel_depth:.1f} mm, max 6.0:1); flat Y=[{wire_flat_y_min:.1f}, {wire_flat_y_max:.1f}] covers Y=55.5 mm lead exit"
+        ),
+        False,
+    ))
+    pogo_z_nom_margin = POGO_CUTOUT_Z_MAX_MM - POGO_INSULATOR_TOP_Z_MM
+    pogo_z_wc_margin = POGO_CUTOUT_Z_MAX_MM - (POGO_INSULATOR_TOP_Z_MM + 0.34)
+    checks.append((
+        "pogo_cutout_z_stackup_clearance",
+        POGO_CUTOUT_Z_MAX_MM >= 11.90 and pogo_z_wc_margin >= 0.10,
+        (
+            f"Front 5-pin pogo cutout Z_max={POGO_CUTOUT_Z_MAX_MM:.2f} mm (+{pogo_z_nom_margin:.2f} mm over 11.44 mm nom / "
+            f"+{pogo_z_wc_margin:.2f} mm over +0.34 mm FR-4 + Mill-Max WC stackup)"
+        ),
+        False,
+    ))
+    checks.append((
+        "front_dock_and_internal_corner_radii",
+        DOCK_RECESS_BOTTOM_CORNER_RADIUS_MM >= 0.80
+        and DOCK_RECESS_NOTCH_CORNER_RADIUS_MM >= 0.50
+        and POGO_CUTOUT_CORNER_RADIUS_MM >= 0.50
+        and SHELL_INTERNAL_WALL_TIE_FILLET_MM >= 1.50
+        and SPEAKER_RETENTION_RIB_CORNER_RADIUS_MM >= 0.50,
+        (
+            f"Zero sharp R0.00 corners: recess bottom R{DOCK_RECESS_BOTTOM_CORNER_RADIUS_MM:.2f} / notch R{DOCK_RECESS_NOTCH_CORNER_RADIUS_MM:.2f}, "
+            f"pogo R{POGO_CUTOUT_CORNER_RADIUS_MM:.2f}, H1/H2 tie R{SHELL_INTERNAL_WALL_TIE_FILLET_MM:.2f}, ribs R{SPEAKER_RETENTION_RIB_CORNER_RADIUS_MM:.2f}"
+        ),
+        False,
     ))
     retention_wc_gap = SPEAKER_FRONT_Y_WC_MM - SPEAKER_RETENTION_RIB_Y_MAX_MM
     checks.append((

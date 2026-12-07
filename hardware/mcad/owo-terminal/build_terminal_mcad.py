@@ -220,14 +220,17 @@ def _make_polygon_yz_symmetric_x(
 
 
 def _make_ramp_trim_cutter() -> Shape:
-    """Create the sloped 35.0 deg ramp-trim cutter sitting 2.60 mm normal inside the outer ramp."""
+    """Create the piecewise ramp-trim cutter (>= FRONT_KEEPER_BAY_CEILING_Z_MM + 0.50, then 35.0 deg slope)."""
+    z_floor = spec.FRONT_KEEPER_BAY_CEILING_Z_MM + 0.50
+    z_offset = spec.BOSS_RAMP_TRIM_NORMAL_DEPTH_MM / math.cos(spec.DISPLAY_RAMP_ANGLE_RAD)
+    y_knee = (z_floor - (spec.FRONT_DOCK_WALL_HEIGHT_MM - z_offset)) / math.tan(spec.DISPLAY_RAMP_ANGLE_RAD)
     y_trim_max = 22.0
-    z_trim_front = spec.boss_ramp_trim_z_at_y(0.0)
     z_trim_rear = spec.boss_ramp_trim_z_at_y(y_trim_max)
     z_trim_top = z_trim_rear + 15.0
     return _make_polygon_yz_symmetric_x(
         [
-            (0.0, z_trim_front),
+            (0.0, z_floor),
+            (y_knee, z_floor),
             (y_trim_max, z_trim_rear),
             (y_trim_max, z_trim_top),
             (0.0, z_trim_top),
@@ -281,39 +284,169 @@ def _make_bottom_open_arch_cutter(
     return extrude(sketch.sketch, amount=cut_depth_neg_y_mm)
 
 
-def _make_front_notched_recess_cutter() -> Shape:
-    """Create the ADR-0012 front notched alignment recess cutter (48.0 x 9.6 x 1.0 mm, R2.0 top corners)."""
-    recess_half_width_mm = spec.DOCK_RECESS_WIDTH_MM * 0.5
-    notch_half_width_mm = spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM
-    corner_radius_mm = spec.DOCK_RECESS_CORNER_RADIUS_MM
-    arc_diag_offset_mm = corner_radius_mm * (1.0 - math.sqrt(0.5))
-    z_min = spec.DOCK_RECESS_Z_MIN_MM
-    z_notch = spec.DOCK_RECESS_POGO_NOTCH_Z_MIN_MM
-    z_max = spec.DOCK_RECESS_Z_MAX_MM
+def _make_front_notched_recess_cutter(
+    recess_width_mm: float = spec.DOCK_RECESS_WIDTH_MM,
+    notch_half_width_mm: float = spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM,
+    top_corner_radius_mm: float = spec.DOCK_RECESS_CORNER_RADIUS_MM,
+    bottom_corner_radius_mm: float = spec.DOCK_RECESS_BOTTOM_CORNER_RADIUS_MM,
+    notch_corner_radius_mm: float = spec.DOCK_RECESS_NOTCH_CORNER_RADIUS_MM,
+    z_min: float = spec.DOCK_RECESS_Z_MIN_MM,
+    z_notch: float = spec.DOCK_RECESS_POGO_NOTCH_Z_MIN_MM,
+    z_max: float = spec.DOCK_RECESS_Z_MAX_MM,
+    depth_mm: float = spec.DOCK_RECESS_DEPTH_MM,
+) -> Shape:
+    """Create the ADR-0012 front notched alignment recess cutter with machinable radii on all internal corners."""
+    recess_half_width_mm = recess_width_mm * 0.5
+    if depth_mm <= 0.0:
+        raise ValueError(f"depth_mm must be positive, got {depth_mm}")
+    if top_corner_radius_mm <= 0.0 or bottom_corner_radius_mm <= 0.0 or notch_corner_radius_mm <= 0.0:
+        raise ValueError("All recess corner radii must be positive")
+    if notch_half_width_mm <= notch_corner_radius_mm or recess_half_width_mm - bottom_corner_radius_mm <= notch_half_width_mm:
+        raise ValueError("Invalid recess/notch widths for requested corner radii")
+    if z_max - z_min <= top_corner_radius_mm + bottom_corner_radius_mm or z_min - z_notch <= notch_corner_radius_mm:
+        raise ValueError("Invalid recess/notch Z bounds for requested corner radii")
+    d_top = top_corner_radius_mm * (1.0 - math.sqrt(0.5))
+    d_bot = bottom_corner_radius_mm * (1.0 - math.sqrt(0.5))
+    d_notch = notch_corner_radius_mm * (1.0 - math.sqrt(0.5))
 
     with BuildSketch(_plane_xz(-0.10)) as sketch:
         with BuildLine():
-            Line((-recess_half_width_mm, z_min), (-notch_half_width_mm, z_min))
-            Line((-notch_half_width_mm, z_min), (-notch_half_width_mm, z_notch))
-            Line((-notch_half_width_mm, z_notch), (+notch_half_width_mm, z_notch))
-            Line((+notch_half_width_mm, z_notch), (+notch_half_width_mm, z_min))
-            Line((+notch_half_width_mm, z_min), (+recess_half_width_mm, z_min))
-            Line((+recess_half_width_mm, z_min), (+recess_half_width_mm, z_max - corner_radius_mm))
+            Line((-recess_half_width_mm + bottom_corner_radius_mm, z_min), (-notch_half_width_mm, z_min))
+            Line((-notch_half_width_mm, z_min), (-notch_half_width_mm, z_notch + notch_corner_radius_mm))
             ThreePointArc(
-                (+recess_half_width_mm, z_max - corner_radius_mm),
-                (+recess_half_width_mm - arc_diag_offset_mm, z_max - arc_diag_offset_mm),
-                (+recess_half_width_mm - corner_radius_mm, z_max),
+                (-notch_half_width_mm, z_notch + notch_corner_radius_mm),
+                (-notch_half_width_mm + d_notch, z_notch + d_notch),
+                (-notch_half_width_mm + notch_corner_radius_mm, z_notch),
             )
-            Line((+recess_half_width_mm - corner_radius_mm, z_max), (-recess_half_width_mm + corner_radius_mm, z_max))
+            Line(
+                (-notch_half_width_mm + notch_corner_radius_mm, z_notch),
+                (+notch_half_width_mm - notch_corner_radius_mm, z_notch),
+            )
             ThreePointArc(
-                (-recess_half_width_mm + corner_radius_mm, z_max),
-                (-recess_half_width_mm + arc_diag_offset_mm, z_max - arc_diag_offset_mm),
-                (-recess_half_width_mm, z_max - corner_radius_mm),
+                (+notch_half_width_mm - notch_corner_radius_mm, z_notch),
+                (+notch_half_width_mm - d_notch, z_notch + d_notch),
+                (+notch_half_width_mm, z_notch + notch_corner_radius_mm),
             )
-            Line((-recess_half_width_mm, z_max - corner_radius_mm), (-recess_half_width_mm, z_min))
+            Line((+notch_half_width_mm, z_notch + notch_corner_radius_mm), (+notch_half_width_mm, z_min))
+            Line((+notch_half_width_mm, z_min), (+recess_half_width_mm - bottom_corner_radius_mm, z_min))
+            ThreePointArc(
+                (+recess_half_width_mm - bottom_corner_radius_mm, z_min),
+                (+recess_half_width_mm - d_bot, z_min + d_bot),
+                (+recess_half_width_mm, z_min + bottom_corner_radius_mm),
+            )
+            Line(
+                (+recess_half_width_mm, z_min + bottom_corner_radius_mm),
+                (+recess_half_width_mm, z_max - top_corner_radius_mm),
+            )
+            ThreePointArc(
+                (+recess_half_width_mm, z_max - top_corner_radius_mm),
+                (+recess_half_width_mm - d_top, z_max - d_top),
+                (+recess_half_width_mm - top_corner_radius_mm, z_max),
+            )
+            Line(
+                (+recess_half_width_mm - top_corner_radius_mm, z_max),
+                (-recess_half_width_mm + top_corner_radius_mm, z_max),
+            )
+            ThreePointArc(
+                (-recess_half_width_mm + top_corner_radius_mm, z_max),
+                (-recess_half_width_mm + d_top, z_max - d_top),
+                (-recess_half_width_mm, z_max - top_corner_radius_mm),
+            )
+            Line(
+                (-recess_half_width_mm, z_max - top_corner_radius_mm),
+                (-recess_half_width_mm, z_min + bottom_corner_radius_mm),
+            )
+            ThreePointArc(
+                (-recess_half_width_mm, z_min + bottom_corner_radius_mm),
+                (-recess_half_width_mm + d_bot, z_min + d_bot),
+                (-recess_half_width_mm + bottom_corner_radius_mm, z_min),
+            )
         make_face()
-    # Plane.XZ z_dir is world -Y, so negative amount extrudes along world +Y to Y = DOCK_RECESS_DEPTH_MM.
-    return extrude(sketch.sketch, amount=-(spec.DOCK_RECESS_DEPTH_MM + 0.10))
+    # Plane.XZ z_dir is world -Y, so negative amount extrudes along world +Y to Y = depth_mm.
+    return extrude(sketch.sketch, amount=-(depth_mm + 0.10))
+
+
+def _make_rounded_pogo_cutout_cutter(
+    width_mm: float = spec.POGO_CUTOUT_WIDTH_MM,
+    z_min_mm: float = spec.POGO_CUTOUT_Z_MIN_MM,
+    z_max_mm: float = spec.POGO_CUTOUT_Z_MAX_MM,
+    corner_radius_mm: float = spec.POGO_CUTOUT_CORNER_RADIUS_MM,
+    y_end_mm: float = spec.MAGNET_CHANNEL_Y_MAX_MM + 0.50,
+) -> Shape:
+    """Create a front 5-pin pogo through-slot cutter with machinable XZ corner radii."""
+    height_mm = z_max_mm - z_min_mm
+    if corner_radius_mm <= 0.0:
+        raise ValueError(f"corner_radius_mm must be positive, got {corner_radius_mm}")
+    if width_mm <= 2.0 * corner_radius_mm or height_mm <= 2.0 * corner_radius_mm:
+        raise ValueError(f"Invalid pogo cutout {width_mm:.2f}x{height_mm:.2f} mm for R{corner_radius_mm:.2f}")
+    if y_end_mm <= 0.0:
+        raise ValueError(f"y_end_mm must be positive, got {y_end_mm}")
+    z_center_mm = 0.5 * (z_min_mm + z_max_mm)
+    with BuildSketch(_plane_xz(-0.10)) as sketch:
+        with Locations((0.0, z_center_mm)):
+            RectangleRounded(width_mm, height_mm, corner_radius_mm)
+    return extrude(sketch.sketch, amount=-(y_end_mm + 0.10))
+
+
+def _make_webbed_h1_h2_boss(
+    hole_x_mm: float,
+    hole_y_mm: float,
+    boss_radius_mm: float,
+    wall_tie_radius_mm: float,
+    inner_half_width_mm: float,
+    cavity_y_front_mm: float,
+    z_min_mm: float,
+    z_max_mm: float,
+) -> Shape:
+    """Create a corner-webbed H1/H2 boss tied solidly to front & side walls with tangent concave fillets."""
+    if hole_x_mm == 0.0:
+        raise ValueError("hole_x_mm must be non-zero for bilateral H1/H2 bosses")
+    if boss_radius_mm <= 0.0 or wall_tie_radius_mm <= 0.0 or z_max_mm <= z_min_mm:
+        raise ValueError("Boss radius, wall-tie radius, and height must be positive")
+    s = -1.0 if hole_x_mm < 0.0 else +1.0
+    ax = abs(hole_x_mm)
+    if ax >= inner_half_width_mm - wall_tie_radius_mm or cavity_y_front_mm + wall_tie_radius_mm >= hole_y_mm:
+        raise ValueError("Webbed H1/H2 boss geometry cannot fit tangent wall-tie fillets inside cavity bounds")
+    x_in = ax - boss_radius_mm
+    y_rear = hole_y_mm + boss_radius_mm
+    x_bury = inner_half_width_mm + 0.50
+    y_bury = cavity_y_front_mm - 0.50
+    k = 1.0 - math.sqrt(0.5)
+    d_tie = wall_tie_radius_mm * k
+    d_boss = boss_radius_mm * k
+
+    def pt(x_pos: float, y_pos: float) -> tuple[float, float]:
+        return (s * x_pos, y_pos)
+
+    with BuildSketch(Plane.XY.offset(z_min_mm)) as sketch:
+        with BuildLine():
+            # Concave R(wall_tie) fillet from front cavity wall into boss inner X face.
+            ThreePointArc(
+                pt(x_in - wall_tie_radius_mm, cavity_y_front_mm),
+                pt(x_in - d_tie, cavity_y_front_mm + d_tie),
+                pt(x_in, cavity_y_front_mm + wall_tie_radius_mm),
+            )
+            Line(pt(x_in, cavity_y_front_mm + wall_tie_radius_mm), pt(x_in, hole_y_mm))
+            # Convex R(boss_radius) corner centered on (hole_x, hole_y).
+            ThreePointArc(
+                pt(x_in, hole_y_mm),
+                pt(x_in + d_boss, y_rear - d_boss),
+                pt(ax, y_rear),
+            )
+            Line(pt(ax, y_rear), pt(inner_half_width_mm - wall_tie_radius_mm, y_rear))
+            # Concave R(wall_tie) fillet from boss rear Y face into side cavity wall.
+            ThreePointArc(
+                pt(inner_half_width_mm - wall_tie_radius_mm, y_rear),
+                pt(inner_half_width_mm - d_tie, y_rear + d_tie),
+                pt(inner_half_width_mm, y_rear + wall_tie_radius_mm),
+            )
+            # Bury back edges 0.50 mm into solid shell walls for watertight boolean union.
+            Line(pt(inner_half_width_mm, y_rear + wall_tie_radius_mm), pt(x_bury, y_rear + wall_tie_radius_mm))
+            Line(pt(x_bury, y_rear + wall_tie_radius_mm), pt(x_bury, y_bury))
+            Line(pt(x_bury, y_bury), pt(x_in - wall_tie_radius_mm, y_bury))
+            Line(pt(x_in - wall_tie_radius_mm, y_bury), pt(x_in - wall_tie_radius_mm, cavity_y_front_mm))
+        make_face()
+    return extrude(sketch.sketch, amount=z_max_mm - z_min_mm)
 
 
 def _cut_front_dock_features(
@@ -324,17 +457,7 @@ def _cut_front_dock_features(
 ) -> Shape:
     """Apply shared ADR-0012 front 5-pin magnetic dock cuts & keeper bosses on Shell and Coupon (RULE-027)."""
     result = target_solid - _make_front_notched_recess_cutter()
-
-    pogo_half_width_mm = spec.POGO_CUTOUT_WIDTH_MM * 0.5
-    pogo_cutter = _make_box_bounds(
-        -pogo_half_width_mm,
-        -0.10,
-        spec.POGO_CUTOUT_Z_MIN_MM,
-        +pogo_half_width_mm,
-        spec.MAGNET_CHANNEL_Y_MAX_MM + 0.50,
-        spec.POGO_CUTOUT_Z_MAX_MM,
-    )
-    result = result - pogo_cutter
+    result = result - _make_rounded_pogo_cutout_cutter()
 
     magnet_half_width_mm = spec.MAGNET_CHANNEL_WIDTH_MM * 0.5
     dogbone_radius_mm = spec.MAGNET_CHANNEL_DOGBONE_RADIUS_MM
@@ -416,7 +539,7 @@ def build_top_shell() -> Shape:
     )
     shell = outer_prism & wedge
 
-    # 2. Single open 3-axis hollow cavity with R2.00 vertical CNC corner fillets.
+    # 2. Single open 3-axis hollow cavity with R3.00 rear / R2.50 front vertical CNC corner fillets.
     z_offset_ramp = spec.RAMP_NORMAL_WALL_THICKNESS_MM / math.cos(spec.DISPLAY_RAMP_ANGLE_RAD)
     y_knee_front = (
         spec.FRONT_KEEPER_BAY_CEILING_Z_MM - (spec.FRONT_DOCK_WALL_HEIGHT_MM - z_offset_ramp)
@@ -436,91 +559,80 @@ def build_top_shell() -> Shape:
         ],
         2.0 * inner_half_width,
     )
-    vertical_cavity_edges = [
+    front_cavity_edges = [
         edge
         for edge in cavity.edges().filter_by(Axis.Z)
         if abs(abs(edge.center().X) - inner_half_width) < 0.25
-        and (
-            abs(edge.center().Y - spec.MAGNET_CHANNEL_Y_MAX_MM) < 0.25
-            or abs(edge.center().Y - spec.REAR_INNER_WEB_Y_MM) < 0.25
-        )
+        and abs(edge.center().Y - spec.MAGNET_CHANNEL_Y_MAX_MM) < 0.25
     ]
-    if len(vertical_cavity_edges) != 4:
-        raise RuntimeError(f"Expected 4 vertical cavity corner edges, found {len(vertical_cavity_edges)}")
-    cavity = fillet(vertical_cavity_edges, radius=spec.CAVITY_INTERNAL_FILLET_MM)
+    rear_cavity_edges = [
+        edge
+        for edge in cavity.edges().filter_by(Axis.Z)
+        if abs(abs(edge.center().X) - inner_half_width) < 0.25
+        and abs(edge.center().Y - spec.REAR_INNER_WEB_Y_MM) < 0.25
+    ]
+    if len(front_cavity_edges) != 2 or len(rear_cavity_edges) != 2:
+        raise RuntimeError(
+            f"Expected 2 front + 2 rear vertical cavity corner edges, found {len(front_cavity_edges)} + {len(rear_cavity_edges)}"
+        )
+    cavity = fillet(rear_cavity_edges, radius=spec.CAVITY_INTERNAL_FILLET_MM)
+    cavity = fillet(front_cavity_edges, radius=spec.CAVITY_FRONT_CORNER_FILLET_MM)
     shell = shell - cavity
 
-    # 2b. +X full-height vertical speaker wire-exit relief channel (0 undercuts, behind flank ribs).
+    # 2b. +X stepped vertical speaker wire-exit relief channel (L/D <= 6.0:1, behind flank ribs, aligned to Y=55.5 mm).
     wire_channel = _make_rounded_rect_prism_xy(
-        inner_half_width - 3.00,
+        inner_half_width - 5.00,
         spec.SPEAKER_WIRE_CHANNEL_Y_MIN_MM,
         spec.SPEAKER_WIRE_CHANNEL_X_MAX_MM,
         spec.SPEAKER_WIRE_CHANNEL_Y_MAX_MM,
         spec.SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM,
         spec.DIFFUSER_TOP_Z_MM - 1.0,
-        spec.SHELL_INNER_CEILING_Z_MM,
+        spec.SPEAKER_WIRE_CHANNEL_Z_MAX_MM,
     )
     shell = shell - wire_channel
 
     # 2c. 2x integral Top Shell ceiling retention ribs (0 undercuts from -Z; positive -Y stop for CES-693118).
     retention_ribs = [
-        _make_box_bounds(
+        _make_rounded_rect_prism_xy(
             x_min,
             spec.SPEAKER_RETENTION_RIB_Y_MIN_MM,
-            spec.SPEAKER_RETENTION_RIB_Z_MIN_MM,
             x_max,
             spec.SPEAKER_RETENTION_RIB_Y_MAX_MM,
+            spec.SPEAKER_RETENTION_RIB_CORNER_RADIUS_MM,
+            spec.SPEAKER_RETENTION_RIB_Z_MIN_MM,
             spec.SHELL_INNER_CEILING_Z_MM + 0.50,
         )
         for x_min, x_max in spec.SPEAKER_RETENTION_RIB_X_SPANS_MM
     ]
     shell = shell + Compound(children=retention_ribs)
 
-    # 3. Full-height wall-tied H1/H2 bosses (sloped-trimmed to 35 deg ramp) + M2.5 tap drills.
+    # 3. Full-height corner-webbed H1/H2 bosses (Z >= 9.10 mm, sloped-trimmed to 35 deg ramp) + M2.5 tap drills.
     h1_h2_coords = spec.PCB_MOUNTING_HOLES_WORLD_XY_MM[:2]
     h1_boss_radius = spec.SHELL_M25_BOSS_OD_MM * 0.5
     h1_boss_raw_top_z = spec.boss_ramp_trim_z_at_y(h1_h2_coords[0][1] + h1_boss_radius) + 2.0
-    h1_boss_height = h1_boss_raw_top_z - spec.PCB_Z_TOP_MM
 
-    h1_boss_parts: list[Shape] = []
-    for hole_x, hole_y in h1_h2_coords:
-        wall_x = -inner_half_width - 0.5 if hole_x < 0.0 else +inner_half_width + 0.5
-        boss_cylinder = Pos(hole_x, hole_y, spec.PCB_Z_TOP_MM) * Cylinder(
-            h1_boss_radius, h1_boss_height, align=(Align.CENTER, Align.CENTER, Align.MIN)
-        )
-        wall_tie = _make_box_bounds(
-            min(hole_x, wall_x),
-            hole_y - h1_boss_radius * 0.85,
-            spec.PCB_Z_TOP_MM,
-            max(hole_x, wall_x),
-            hole_y + h1_boss_radius * 0.85,
-            h1_boss_raw_top_z,
-        )
-        h1_boss_parts.append(boss_cylinder + wall_tie)
     ramp_trim = _make_ramp_trim_cutter()
-    for boss in h1_boss_parts:
+    for hole_x, hole_y in h1_h2_coords:
+        boss = _make_webbed_h1_h2_boss(
+            hole_x_mm=hole_x,
+            hole_y_mm=hole_y,
+            boss_radius_mm=h1_boss_radius,
+            wall_tie_radius_mm=spec.SHELL_INTERNAL_WALL_TIE_FILLET_MM,
+            inner_half_width_mm=inner_half_width,
+            cavity_y_front_mm=spec.MAGNET_CHANNEL_Y_MAX_MM,
+            z_min_mm=spec.SHELL_M25_BOSS_Z_MIN_MM,
+            z_max_mm=h1_boss_raw_top_z,
+        )
         shell = shell + (boss - ramp_trim)
 
     shell = shell - _make_cylinders_z_compound(
         h1_h2_coords,
         spec.SHELL_M25_TAP_DRILL_MM * 0.5,
-        spec.PCB_Z_TOP_MM - 0.10,
-        spec.PCB_Z_TOP_MM + spec.SHELL_M25_DRILL_DEPTH_MM,
+        spec.SHELL_M25_BOSS_Z_MIN_MM - 0.10,
+        spec.SHELL_M25_BOSS_Z_MIN_MM + spec.SHELL_M25_DRILL_DEPTH_MM,
     )
 
-    # 4. Full-height rear corner columns + M1.6 tap drills + front cheek dowel bores.
-    rear_columns = [
-        _make_box_bounds(
-            -inner_half_width - 0.5 if side_sign < 0.0 else +spec.REAR_CORNER_COLUMN_INNER_X_MM,
-            spec.REAR_CORNER_COLUMN_Y_MIN_MM,
-            spec.DIFFUSER_TOP_Z_MM,
-            -spec.REAR_CORNER_COLUMN_INNER_X_MM if side_sign < 0.0 else +inner_half_width + 0.5,
-            spec.REAR_INNER_WEB_Y_MM + 0.5,
-            spec.SHELL_INNER_CEILING_Z_MM + 0.5,
-        )
-        for side_sign in (-1.0, +1.0)
-    ]
-    shell = shell + Compound(children=rear_columns)
+    # 4. Rear corner M1.6 tap drills (housed cleanly inside R3.00 rear cavity corner columns) + front cheek dowel bores.
     shell = shell - _make_cylinders_z_compound(
         spec.REAR_CORNER_SCREW_XY_MM,
         spec.REAR_CORNER_TAP_DRILL_MM * 0.5,
@@ -672,76 +784,77 @@ def build_top_shell_mjf() -> Shape:
         ],
         2.0 * inner_half_width,
     )
-    vertical_cavity_edges = [
+    front_mjf_edges = [
         edge
         for edge in cavity.edges().filter_by(Axis.Z)
         if abs(abs(edge.center().X) - inner_half_width) < 0.25
-        and (
-            abs(edge.center().Y - cavity_y_front) < 0.25
-            or abs(edge.center().Y - spec.REAR_INNER_WEB_Y_MM) < 0.25
-        )
+        and abs(edge.center().Y - cavity_y_front) < 0.25
     ]
-    if len(vertical_cavity_edges) != 4:
-        raise RuntimeError(f"Expected 4 vertical MJF cavity corner edges, found {len(vertical_cavity_edges)}")
-    cavity = fillet(vertical_cavity_edges, radius=spec.CAVITY_INTERNAL_FILLET_MM)
+    rear_mjf_edges = [
+        edge
+        for edge in cavity.edges().filter_by(Axis.Z)
+        if abs(abs(edge.center().X) - inner_half_width) < 0.25
+        and abs(edge.center().Y - spec.REAR_INNER_WEB_Y_MM) < 0.25
+    ]
+    if len(front_mjf_edges) != 2 or len(rear_mjf_edges) != 2:
+        raise RuntimeError(
+            f"Expected 2 front + 2 rear vertical MJF cavity corner edges, found {len(front_mjf_edges)} + {len(rear_mjf_edges)}"
+        )
+    cavity = fillet(rear_mjf_edges, radius=spec.CAVITY_INTERNAL_FILLET_MM)
+    cavity = fillet(front_mjf_edges, radius=spec.CAVITY_FRONT_CORNER_FILLET_MM)
     shell = shell - cavity
 
     # 2b. +X vertical speaker wire-exit relief channel.
     wire_channel = _make_rounded_rect_prism_xy(
-        inner_half_width - 3.00,
+        inner_half_width - 5.00,
         spec.SPEAKER_WIRE_CHANNEL_Y_MIN_MM,
         spec.SPEAKER_WIRE_CHANNEL_X_MAX_MM,
         spec.SPEAKER_WIRE_CHANNEL_Y_MAX_MM,
         spec.SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM,
         spec.DIFFUSER_TOP_Z_MM - 1.0,
-        spec.SHELL_INNER_CEILING_Z_MM,
+        spec.SPEAKER_WIRE_CHANNEL_Z_MAX_MM,
     )
     shell = shell - wire_channel
 
     # 2c. Speaker ceiling retention ribs with +0.18 mm MJF Y clearance.
     retention_ribs = [
-        _make_box_bounds(
+        _make_rounded_rect_prism_xy(
             x_min,
             spec.SPEAKER_RETENTION_RIB_Y_MIN_MM,
-            spec.SPEAKER_RETENTION_RIB_Z_MIN_MM,
             x_max,
             m["speaker_retention_rib_y_max_mm"],
+            spec.SPEAKER_RETENTION_RIB_CORNER_RADIUS_MM,
+            spec.SPEAKER_RETENTION_RIB_Z_MIN_MM,
             spec.SHELL_INNER_CEILING_Z_MM + 0.50,
         )
         for x_min, x_max in spec.SPEAKER_RETENTION_RIB_X_SPANS_MM
     ]
     shell = shell + Compound(children=retention_ribs)
 
-    # 3. Thickened H1/H2 bosses sized for M2.5 brass heat-set inserts (OD 6.40 mm, pilot Ø4.00 mm).
+    # 3. Thickened corner-webbed H1/H2 bosses for M2.5 brass heat-set inserts (Z >= 9.10 mm, OD 6.40 mm, pilot Ø4.00 mm).
     h1_h2_coords = spec.PCB_MOUNTING_HOLES_WORLD_XY_MM[:2]
     h1_boss_radius = m["m25_boss_od_mm"] * 0.5
     h1_boss_raw_top_z = spec.boss_ramp_trim_z_at_y(h1_h2_coords[0][1] + h1_boss_radius) + 2.0
-    h1_boss_height = h1_boss_raw_top_z - spec.PCB_Z_TOP_MM
 
-    h1_boss_parts: list[Shape] = []
-    for hole_x, hole_y in h1_h2_coords:
-        wall_x = -inner_half_width - 0.5 if hole_x < 0.0 else +inner_half_width + 0.5
-        boss_cylinder = Pos(hole_x, hole_y, spec.PCB_Z_TOP_MM) * Cylinder(
-            h1_boss_radius, h1_boss_height, align=(Align.CENTER, Align.CENTER, Align.MIN)
-        )
-        wall_tie = _make_box_bounds(
-            min(hole_x, wall_x),
-            hole_y - h1_boss_radius * 0.85,
-            spec.PCB_Z_TOP_MM,
-            max(hole_x, wall_x),
-            hole_y + h1_boss_radius * 0.85,
-            h1_boss_raw_top_z,
-        )
-        h1_boss_parts.append(boss_cylinder + wall_tie)
     ramp_trim = _make_ramp_trim_cutter()
-    for boss in h1_boss_parts:
+    for hole_x, hole_y in h1_h2_coords:
+        boss = _make_webbed_h1_h2_boss(
+            hole_x_mm=hole_x,
+            hole_y_mm=hole_y,
+            boss_radius_mm=h1_boss_radius,
+            wall_tie_radius_mm=spec.SHELL_INTERNAL_WALL_TIE_FILLET_MM,
+            inner_half_width_mm=inner_half_width,
+            cavity_y_front_mm=cavity_y_front,
+            z_min_mm=spec.SHELL_M25_BOSS_Z_MIN_MM,
+            z_max_mm=h1_boss_raw_top_z,
+        )
         shell = shell + (boss - ramp_trim)
 
     shell = shell - _make_cylinders_z_compound(
         h1_h2_coords,
         m["m25_heatset_pilot_mm"] * 0.5,
-        spec.PCB_Z_TOP_MM - 0.10,
-        spec.PCB_Z_TOP_MM + m["m25_pilot_depth_mm"],
+        spec.SHELL_M25_BOSS_Z_MIN_MM - 0.10,
+        spec.SHELL_M25_BOSS_Z_MIN_MM + m["m25_pilot_depth_mm"],
     )
 
     # 4. Widened rear corner columns (>= 0.90 mm wall around M1.6 PA12 pilot) + widened dowel slip bores.
@@ -770,45 +883,21 @@ def build_top_shell_mjf() -> Shape:
         spec.DIFFUSER_TOP_Z_MM + 5.50,
     )
 
-    # 5. MJF front dock recess (+0.18 mm/side, +0.16 mm axial), pogo cutout, 0.85 mm magnet skins, M2 heat-set bosses.
-    recess_half_w = m["dock_recess_width_mm"] * 0.5
-    notch_half_w = m["dock_recess_pogo_notch_half_width_mm"]
-    corner_r = spec.DOCK_RECESS_CORNER_RADIUS_MM
-    arc_diag = corner_r * (1.0 - math.sqrt(0.5))
-    z_min = m["dock_recess_z_min_mm"]
-    z_notch = m["dock_recess_pogo_notch_z_min_mm"]
-    z_max = m["dock_recess_z_max_mm"]
-    with BuildSketch(_plane_xz(-0.10)) as recess_sketch:
-        with BuildLine():
-            Line((-recess_half_w, z_min), (-notch_half_w, z_min))
-            Line((-notch_half_w, z_min), (-notch_half_w, z_notch))
-            Line((-notch_half_w, z_notch), (+notch_half_w, z_notch))
-            Line((+notch_half_w, z_notch), (+notch_half_w, z_min))
-            Line((+notch_half_w, z_min), (+recess_half_w, z_min))
-            Line((+recess_half_w, z_min), (+recess_half_w, z_max - corner_r))
-            ThreePointArc(
-                (+recess_half_w, z_max - corner_r),
-                (+recess_half_w - arc_diag, z_max - arc_diag),
-                (+recess_half_w - corner_r, z_max),
-            )
-            Line((+recess_half_w - corner_r, z_max), (-recess_half_w + corner_r, z_max))
-            ThreePointArc(
-                (-recess_half_w + corner_r, z_max),
-                (-recess_half_w + arc_diag, z_max - arc_diag),
-                (-recess_half_w, z_max - corner_r),
-            )
-            Line((-recess_half_w, z_max - corner_r), (-recess_half_w, z_min))
-        make_face()
-    shell = shell - extrude(recess_sketch.sketch, amount=-(m["dock_recess_depth_mm"] + 0.10))
+    # 5. MJF front dock recess (+0.18 mm/side, +0.16 mm axial), rounded pogo cutout, 0.85 mm magnet skins, M2 heat-set bosses.
+    shell = shell - _make_front_notched_recess_cutter(
+        recess_width_mm=m["dock_recess_width_mm"],
+        notch_half_width_mm=m["dock_recess_pogo_notch_half_width_mm"],
+        z_min=m["dock_recess_z_min_mm"],
+        z_notch=m["dock_recess_pogo_notch_z_min_mm"],
+        z_max=m["dock_recess_z_max_mm"],
+        depth_mm=m["dock_recess_depth_mm"],
+    )
 
-    pogo_half_w = m["pogo_cutout_width_mm"] * 0.5
-    shell = shell - _make_box_bounds(
-        -pogo_half_w,
-        -0.10,
-        m["pogo_cutout_z_min_mm"],
-        +pogo_half_w,
-        cavity_y_front + 0.50,
-        m["pogo_cutout_z_max_mm"],
+    shell = shell - _make_rounded_pogo_cutout_cutter(
+        width_mm=m["pogo_cutout_width_mm"],
+        z_min_mm=m["pogo_cutout_z_min_mm"],
+        z_max_mm=m["pogo_cutout_z_max_mm"],
+        y_end_mm=cavity_y_front + 0.50,
     )
 
     mag_half_w = m["magnet_channel_width_mm"] * 0.5
@@ -1512,14 +1601,14 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
                 f"AMOLED T1: {spec.DISPLAY_OUTER_POCKET_WIDTH_MM:.2f}x{spec.DISPLAY_OUTER_POCKET_HEIGHT_MM:.2f}x{spec.DISPLAY_OUTER_POCKET_DEPTH_MM:.2f} +/-0.03 (R{spec.DISPLAY_OUTER_POCKET_CORNER_RADIUS_MM:.2f})",
                 f"AMOLED T2: {spec.DISPLAY_INNER_CRADLE_WIDTH_MM:.2f}x{spec.DISPLAY_INNER_CRADLE_HEIGHT_MM:.2f}x{spec.DISPLAY_INNER_CRADLE_DEPTH_MM:.2f} +/-0.05 ({amoled_floor:.2f} floor)",
                 f"DOCK RECESS: {spec.DOCK_RECESS_WIDTH_MM:.2f} +0.05/-0 x {spec.DOCK_RECESS_HEIGHT_MM:.2f} +0.05/-0 x {spec.DOCK_RECESS_DEPTH_MM:.2f} +0.05/-0",
-                f"5-PIN POGO SLOT: {spec.POGO_CUTOUT_WIDTH_MM:.2f} +/-0.05 x {pogo_cutout_h:.2f} (CL Z={spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f})",
+                f"5-PIN POGO SLOT: {spec.POGO_CUTOUT_WIDTH_MM:.2f} +/-0.05 x {pogo_cutout_h:.2f} R{spec.POGO_CUTOUT_CORNER_RADIUS_MM:.2f} (CL Z={spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f})",
                 f"MAGNET CHANNELS: 2x X=+/-{spec.MAGNET_X_OFFSET_MM:.2f}, {spec.MAGNET_CHANNEL_WIDTH_MM:.2f}x{spec.MAGNET_CHANNEL_DEPTH_MM:.2f}, R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f}+X-DOGBONE, SKIN {spec.MAGNET_FRONT_SKIN_MM:.2f} +/-0.05",
                 f"REAR GRILLE: {grille_count}x Ø{spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} +/-0.05 HEX PITCH {spec.REAR_GRILLE_HEX_PITCH_MM:.2f} ({spec.REAR_LOCAL_WEB_THICKNESS_MM:.2f} WEB)",
                 f"REAR USB-C ARCHES: 2x X=+/-{usbc_x:.2f}, W={spec.REAR_USBC_PORTAL_WIDTH_MM:.2f}, Z={spec.DIFFUSER_TOP_Z_MM:.2f}..{spec.REAR_USBC_PORTAL_TOP_Z_MM:.2f} (R{spec.REAR_USBC_PORTAL_TOP_RADIUS_MM:.1f})",
                 f"THREADS: 2x M2.5-6H (+/-{abs(h1_x):.2f},{h1_y:.2f}) | 2x M1.6 (+/-{abs(rear_screw_x):.2f},{rear_screw_y:.2f})",
                 f"KEEPER/DOWELS: 2x M2.0 (+/-{keeper_screw_x:.2f},{spec.KEEPER_SCREW_Y_MM:.2f}) | 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 (+/-{abs(dowel_x):.2f},{dowel_y:.2f})",
                 "ANODIZE: Same tank lot as OWO-PAD-SHL-001. RACK IN TAPPED HOLES ONLY.",
-                f"3-AXIS CNC: 3 Setups, 0 Undercuts, R{spec.CAVITY_INTERNAL_FILLET_MM:.2f} Internal Cavity Corners.",
+                f"3-AXIS CNC: 3 Setups, 0 Undercuts, R{spec.CAVITY_INTERNAL_FILLET_MM:.2f} Rear / R{spec.CAVITY_FRONT_CORNER_FILLET_MM:.2f} Front Cavity Corners.",
             ],
         }
 
@@ -2027,8 +2116,8 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Batching : MUST anodize in the EXACT same tank lot as #11 OwO Pad (OWO-PAD-SHL-001)
       Racking  : RACK EXCLUSIVELY inside internal blind M2.5 or M2.0 tapped holes.
                  ZERO rack marks on flanks, 35.0 deg ramp, flat crown, or front/rear walls.
-      Threads  : 2x Front H1/H2 M2.5x0.45-6H (depth {spec.SHELL_M25_THREAD_DEPTH_MM:.1f} / Ø{spec.SHELL_M25_TAP_DRILL_MM:.2f} x {spec.SHELL_M25_DRILL_DEPTH_MM:.1f} drill) at (+/-{abs(h1_x):.2f}, {h1_y:.2f}) [full-height to 35 deg ramp]
-                 2x Rear Corner M1.6x0.35-6H (depth 5.5 / Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x 7.5 drill) at (+/-{abs(rc_x):.2f}, {rc_y:.2f}) [full-height columns X_in=+/-{spec.REAR_CORNER_COLUMN_INNER_X_MM:.2f}]
+      Threads  : 2x Front H1/H2 M2.5x0.45-6H (depth {spec.SHELL_M25_THREAD_DEPTH_MM:.1f} / Ø{spec.SHELL_M25_TAP_DRILL_MM:.2f} x {spec.SHELL_M25_DRILL_DEPTH_MM:.1f} drill) at (+/-{abs(h1_x):.2f}, {h1_y:.2f}) [corner-webbed to Y={spec.MAGNET_CHANNEL_Y_MAX_MM:.2f}, Z-stop {spec.SHELL_M25_BOSS_Z_MIN_MM:.2f} mm]
+                 2x Rear Corner M1.6x0.35-6H (depth 5.5 / Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x 7.5 drill) at (+/-{abs(rc_x):.2f}, {rc_y:.2f}) [housed in R{spec.CAVITY_INTERNAL_FILLET_MM:.2f} rear cavity corners]
                  2x Keeper M2.0x0.4-6H (depth 4.5 / Ø{spec.KEEPER_BOSS_TAP_DRILL_MM:.2f} x 6.0 drill) at (+/-{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f}, {spec.KEEPER_SCREW_Y_MM:.2f}) [full-height to ramp]
                  Mask/plug all tapped holes prior to anodizing OR chase post-anodize w/ 6H gauge.
       Dowels   : 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 locating bores (depth 5.5) at (+/-{abs(dw_x):.2f}, {dw_y:.2f}) in solid front dock cheeks.
@@ -2075,9 +2164,9 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Tier-2 AMOLED cradle    : {spec.DISPLAY_INNER_CRADLE_WIDTH_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_HEIGHT_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_DEPTH_MM:.2f} +/- 0.05 mm ({spec.DISPLAY_PORON_THICKNESS_MM:.2f} mm Poron; Note 7 rear gap {stackups['amoled_tier2_rear_gap']['wc_min_gap_mm']:.3f} mm WC > 0.30 mm, {stackups['amoled_tier2_rear_gap']['wc_max_poron_compression_pct']:.1f}% Poron compression)
       Flushness RSS           : +/-{stackups['amoled_path_b_flushness']['rss_mm']:.3f} mm ({stackups['amoled_path_b_flushness']['nominal_step_mm']:+.3f} mm nominal micro-recess)
   - Front 5-Pin Magnetic Pogo Dock (ADR-0012, Locked 1:1 w/ #11 OwO Pad):
-      Alignment recess        : {spec.DOCK_RECESS_WIDTH_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_HEIGHT_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_DEPTH_MM:.2f} +0.05/-0.00 mm (Z={spec.DOCK_RECESS_Z_MIN_MM:.2f}..{spec.DOCK_RECESS_Z_MAX_MM:.2f}, R{spec.DOCK_RECESS_CORNER_RADIUS_MM:.2f} top corners)
+      Alignment recess        : {spec.DOCK_RECESS_WIDTH_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_HEIGHT_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_DEPTH_MM:.2f} +0.05/-0.00 mm (Z={spec.DOCK_RECESS_Z_MIN_MM:.2f}..{spec.DOCK_RECESS_Z_MAX_MM:.2f}, R{spec.DOCK_RECESS_CORNER_RADIUS_MM:.2f} top/R{spec.DOCK_RECESS_BOTTOM_CORNER_RADIUS_MM:.2f} bottom/R{spec.DOCK_RECESS_NOTCH_CORNER_RADIUS_MM:.2f} notch)
                                 Explicitly notched across X in [-{spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM:.2f}, +{spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM:.2f}] down to Z={spec.DOCK_RECESS_POGO_NOTCH_Z_MIN_MM:.2f} mm!
-      5-Pin Pogo Cutout       : {spec.POGO_CUTOUT_WIDTH_MM:.2f} +/- 0.05 mm W (X in [-6.90, +6.90]) x Z in [{spec.POGO_CUTOUT_Z_MIN_MM:.2f}, {spec.POGO_CUTOUT_Z_MAX_MM:.2f}]
+      5-Pin Pogo Cutout       : {spec.POGO_CUTOUT_WIDTH_MM:.2f} +/- 0.05 mm W (X in [-6.90, +6.90]) x Z in [{spec.POGO_CUTOUT_Z_MIN_MM:.2f}, {spec.POGO_CUTOUT_Z_MAX_MM:.2f}] (R{spec.POGO_CUTOUT_CORNER_RADIUS_MM:.2f} corners)
                                 Centered on Mill-Max 829-22-005 contact CL Z_pogo = {spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f} mm (insulator top {spec.POGO_INSULATOR_TOP_Z_MM:.2f} mm).
       Axial Mated Stroke      : Terminal PTH Y={pogo_comp['terminal_pth_world_y_mm']:.3f} <-> Pad 399 target Y={pogo_comp['pad_target_world_y_mm']:.3f} -> {pogo_comp['nominal_compression_mm']:.3f} mm nom (RSS [{pogo_comp['rss_min_mm']:.3f}, {pogo_comp['rss_max_mm']:.3f}] mm).
       Captive Magnet Channels : 2x at X = +/-{spec.MAGNET_X_OFFSET_MM:.2f} +/- 0.05 mm, Z_center = {spec.MAGNET_Z_CENTER_MM:.2f} mm (milled from -Z, R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f} corners + swept R{spec.MAGNET_CHANNEL_DOGBONE_RADIUS_MM:.2f} front X-dogbones)
@@ -2108,16 +2197,16 @@ PART NAME   : OwO Terminal S1-Audio (V3) Upper Enclosure Shell
 MATERIAL    : Aluminum 6061-T6 (82 x 72 x 54 mm billet)
 FINISH      : #120-#150 Glass Bead Blast + Type II Matte Black Anodize (same tank batch as OWO-PAD-SHL-001)
 DATUMS      : A = Bottom Rim Z={spec.DIFFUSER_TOP_Z_MM:.2f} (flatness 0.03) | B = Front Dock Y=0.00 (perp 0.05|A) | C = X=0.00
-3-AXIS OPS  : Setup 1 (-Z cavity w/ R{spec.CAVITY_INTERNAL_FILLET_MM:.1f} corners, full-height H1/H2/keeper/rear-corner bosses, dowels, magnet channels, open rear web);
+3-AXIS OPS  : Setup 1 (-Z cavity w/ R{spec.CAVITY_INTERNAL_FILLET_MM:.1f} rear / R{spec.CAVITY_FRONT_CORNER_FILLET_MM:.1f} front corners, webbed H1/H2 Z>={spec.SHELL_M25_BOSS_Z_MIN_MM:.2f}, keeper/rear-corner bosses, dowels, magnet channels, open rear web);
               Setup 2 (0 deg crown + 35.0 deg sine-plate Path B AMOLED pocket R{spec.DISPLAY_OUTER_POCKET_CORNER_RADIUS_MM:.2f} + FPC slot R{spec.DISPLAY_FPC_SLOT_CORNER_RADIUS_MM:.1f});
-              Setup 3 (Front notched recess + pogo slot, Rear USB-C bottom-open arches + {grille_count}x hex grille, +/-X 6x ribs).
-THREADS     : 2x Front H1/H2 M2.5x0.45-6H depth {spec.SHELL_M25_THREAD_DEPTH_MM:.1f} (Ø{spec.SHELL_M25_TAP_DRILL_MM:.2f} x {spec.SHELL_M25_DRILL_DEPTH_MM:.1f}) at (+/-{abs(h1_x):.2f}, {h1_y:.2f})
+              Setup 3 (Front notched recess R{spec.DOCK_RECESS_BOTTOM_CORNER_RADIUS_MM:.1f}/R{spec.DOCK_RECESS_NOTCH_CORNER_RADIUS_MM:.1f} + pogo slot R{spec.POGO_CUTOUT_CORNER_RADIUS_MM:.2f}, Rear USB-C bottom-open arches + {grille_count}x hex grille, +/-X 6x ribs).
+THREADS     : 2x Front H1/H2 M2.5x0.45-6H depth {spec.SHELL_M25_THREAD_DEPTH_MM:.1f} (Ø{spec.SHELL_M25_TAP_DRILL_MM:.2f} x {spec.SHELL_M25_DRILL_DEPTH_MM:.1f}) at (+/-{abs(h1_x):.2f}, {h1_y:.2f}) [Z-stop {spec.SHELL_M25_BOSS_Z_MIN_MM:.2f} mm]
               2x Rear Corner M1.6x0.35-6H depth 5.5 (Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x 7.5) at (+/-{abs(rc_x):.2f}, {rc_y:.2f})
               2x Keeper M2.0x0.4-6H depth 4.5 (Ø{spec.KEEPER_BOSS_TAP_DRILL_MM:.2f} x 6.0) at (+/-{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f}, {spec.KEEPER_SCREW_Y_MM:.2f})
 DOWEL BORES : 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 depth 5.5 at (+/-{abs(dw_x):.2f}, {dw_y:.2f})
 CRITICAL    : {spec.MAGNET_FRONT_SKIN_MM:.2f} +/- 0.05 mm blind front magnet skin; {spec.DISPLAY_OUTER_POCKET_DEPTH_MM:.2f} +/- 0.03 mm Path B glass shelf;
               {spec.DOCK_RECESS_WIDTH_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_HEIGHT_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_DEPTH_MM:.2f} +0.05/-0.00 notched at X=[-{spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM:.2f},+{spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM:.2f}];
-              {spec.POGO_CUTOUT_WIDTH_MM:.2f} x 3.00 mm 5-pin pogo slot centered on Z_pogo = {spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f} mm; RACK INSIDE TAPPED HOLES ONLY.
+              {spec.POGO_CUTOUT_WIDTH_MM:.2f} x {spec.POGO_CUTOUT_Z_MAX_MM - spec.POGO_CUTOUT_Z_MIN_MM:.2f} mm (R{spec.POGO_CUTOUT_CORNER_RADIUS_MM:.2f}) 5-pin pogo slot (Z={spec.POGO_CUTOUT_Z_MIN_MM:.2f}..{spec.POGO_CUTOUT_Z_MAX_MM:.2f}, CL Z_pogo={spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f} mm); RACK INSIDE TAPPED HOLES ONLY.
 """,
         "03-cnc-weighted-base/DRAWING-NOTES.txt": hold + f"""PART NUMBER : OWO-V3-BAS-001 (Rev A — Preliminary Datasheet-Locked)
 PART NAME   : OwO Terminal S1-Audio (V3) Satin-Brass Weighted Base
@@ -2325,13 +2414,13 @@ def _build_verification_report_md(
 |---|---|---:|:---:|
 | **Outer V3 Envelope** | `78.0 × 67.0 × 50.0 mm`, `20.0 mm` front wall, `35.0°` ramp | `78.00 × 67.00 × 50.00 mm` (`42.84 mm` run / `24.16 mm` crown) | **PASS** |
 | **Coplanar Plinth Stack** | `1.0` foot → `3.5` brass (`1.0–4.5`) → `2.2` PC (`4.5–6.7`) | Exact `Z = 0.00 / 1.00 / 4.50 / 6.70 mm` (`0.50 mm` brass centering lip -> `0.15 mm/side` CTE slip) | **PASS** |
-| **Front 5-Pin Pogo Cutout** | `13.80 mm` W (`X ∈ [-6.90, +6.90]`), `Z ∈ [8.70, 11.70]` | Centered on `Z_pogo = 10.17 mm` CL (`11.44 mm` insulator top); `J3` PTH `Y = +9.730 mm` (`0.000 mm` match to `#11`) | **PASS** |
+| **Front 5-Pin Pogo Cutout** | `13.80 mm` W (`X ∈ [-6.90, +6.90]`), `Z ∈ [{spec.POGO_CUTOUT_Z_MIN_MM:.2f}, {spec.POGO_CUTOUT_Z_MAX_MM:.2f}]`, `R{spec.POGO_CUTOUT_CORNER_RADIUS_MM:.2f}` | `Z_pogo = 10.17 mm` CL (`11.44 mm` insulator top, `+{spec.POGO_CUTOUT_Z_MAX_MM - spec.POGO_INSULATOR_TOP_Z_MM:.2f} mm` nom / `+{spec.POGO_CUTOUT_Z_MAX_MM - spec.POGO_INSULATOR_TOP_Z_MM - 0.34:.2f} mm` WC); `J3` PTH `Y = +9.730 mm` (`0.000 mm` match to `#11`) | **PASS** |
 | **Front Alignment Recess** | `48.00 × 9.60 × 1.00 mm` (`0.05 mm` relief vs `#11` tongue) | `R2.00` top corners, notched at `X ∈ [-7.20, +7.20]` down to `Z = 8.70 mm` (zero pogo clip) | **PASS** |
 | **Captive Blind Magnets** | `2× Ø8.0×3.0 mm` N52 at `X = ±16.50, Z = 14.80 mm` | `8.16 × 3.12 mm` `-Z` U-channels (`R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f}` + front X-dogbone relief) behind `0.50 mm` skin (`0` Hall pocket, `0.0000 mm³` flush clash) | **PASS** |
 | **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `{spec.KEEPER_WIDTH_MM:.1f} × {spec.KEEPER_HEIGHT_MM:.1f} mm` + `{spec.KEEPER_FLANGE_DEPTH_MM:.1f} mm` flange | Shared `OWO-MAG-001` (`R{spec.KEEPER_INNER_BEND_RADIUS_MM:.1f}` bend), `{spec.KEEPER_POGO_NOTCH_WIDTH_MM:.2f} × {spec.KEEPER_POGO_NOTCH_HEIGHT_MM:.2f} mm` (`R{spec.KEEPER_POGO_NOTCH_CORNER_RADIUS_MM:.2f}`) notch, `2× M2.0` at `(±{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f}, {spec.KEEPER_SCREW_Y_MM:.2f})` | **PASS** |
 | **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.10 mm` cradle + `0.51 mm` Rogers PORON 4701-30 | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `4.8×18.5` `+X` short-edge FPC (`X=+22.0, S=0.0, R1.50`, `1.30 mm` floor) | **PASS** |
 | **Rear Micro-Dot Grille** | `X ∈ [-24, +24], Z ∈ [18.5, 38.5]`, `Ø1.50` hex `2.20 mm` | `{grille_count}` holes through `1.50 mm` open rear web (`0.70 mm` ligament) | **PASS** |
-| **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Full-height `H1/H2` shell columns + Brass Base tapped `H3/H4` + full-height rear-corner `M1.6` columns (`X_in=±35.80`) + `2× Ø2.0` front dowels | **PASS** |
+| **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Corner-webbed `H1/H2` shell columns (`Z ≥ {spec.SHELL_M25_BOSS_Z_MIN_MM:.2f} mm`, `R{spec.SHELL_INTERNAL_WALL_TIE_FILLET_MM:.2f}` ties) + Brass Base tapped `H3/H4` + `R{spec.CAVITY_INTERNAL_FILLET_MM:.2f}` rear-corner `M1.6` columns + `2× Ø2.0` front dowels | **PASS** |
 | **Dual Rear USB-C Reach** | `X = ±14.00`, `GCT USB4105` true `Z = 10.63 mm` | Bottom-open Al arches (`0` foil sliver) + split open-top Brass U-cradles (`0` foil roof, `0` Setup 3, open `D5` LED path) | **PASS** |
 | **Brass Relief Pockets** | `-X` RF `14.4×28.0` (`Z ≤ 3.50`) + `829` tail (`Z ≤ 4.20`) | `+3.80 mm` RF air gap & `+1.47 mm` `829` tail clearance; ballast lowered to `Z = 5.20 mm` (`+1.15 mm` clear of `USB4105` stakes) | **PASS** |
 | **Gate 1 `#22` Test Coupon** | `54.0 × 22.0 × 22.0 mm` front dock slice | `OWO-V3-COUPON-001` `.step` (`MANIFOLD_SOLID_BREP`) + `.stl` + `.pdf`; `49.0 mm` bay fits `{spec.KEEPER_WIDTH_MM:.1f} mm` keeper (`0` collisions) | **PASS** |
