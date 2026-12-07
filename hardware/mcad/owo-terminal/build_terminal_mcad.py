@@ -831,6 +831,19 @@ def build_top_shell_mjf() -> Shape:
     )
     shell = shell - cavity
 
+    # 2a. Lower PCB-zone front relief (Z <= 9.10 mm, strictly below H1/H2 boss base & Z=10.80..18.80 mm magnets)
+    # clears nominal (Y=4.68 mm) and worst-case +0.16 mm FR-4 PCBs while keeping 3.28 mm front dock wall (#177).
+    pcb_lower_relief = _make_rounded_rect_prism_xy(
+        -inner_half_width,
+        m["pcb_lower_cavity_y_front_mm"],
+        +inner_half_width,
+        cavity_y_front + 5.00,
+        spec.CAVITY_FRONT_CORNER_FILLET_MM,
+        spec.DIFFUSER_TOP_Z_MM - 1.0,
+        m["pcb_lower_cavity_z_max_mm"],
+    )
+    shell = shell - pcb_lower_relief
+
     # 2b. +X vertical speaker wire-exit relief channel.
     wire_channel = _make_rounded_rect_prism_xy(
         inner_half_width - 5.00,

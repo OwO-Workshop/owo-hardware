@@ -1271,6 +1271,9 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
         self.assertGreaterEqual(mjf["m2_heatset_pilot_mm"], 3.10)
         self.assertLessEqual(mjf["m2_heatset_pilot_mm"], 3.30)
         self.assertGreaterEqual(0.5 * (mjf["m2_keeper_boss_od_mm"] - mjf["m2_heatset_pilot_mm"]), 0.80)
+        self.assertGreaterEqual(audit["mjf_keeper_boss_bend_clearance_mm"], 0.13)
+        self.assertGreaterEqual(audit["pcb_lower_front_wall_mm"], 0.80)
+        self.assertGreaterEqual(audit["pcb_front_clearance_mm"], 0.18)
 
         # +0.15-0.20 mm/side mating clearances over CNC nominal.
         for label, delta in (
@@ -1319,6 +1322,38 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
         errors: list[str] = []
         validator.check_mjf_dir(mjf_dir, errors)
         self.assertEqual(errors, [], msg=f"PCBWay MJF validation errors: {errors}")
+
+    def test_mjf_shell_brep_zero_interference_with_mates(self) -> None:
+        """Full OpenCASCADE B-Rep .intersect() check for OWO-V3-SHL-001-MJF against all internal/external mates (#177)."""
+        from build123d import Pos
+
+        mjf_shell = build_terminal_mcad.build_top_shell_mjf()
+        base = build_terminal_mcad.build_brass_base()
+        diffuser = build_terminal_mcad.build_diffuser_rim()
+        keeper_mjf = build_terminal_mcad.build_steel_keeper().moved(
+            Pos(0.0, spec.MJF_SHELL_SPEC["keeper_y_shift_mm"], 0.0)
+        )
+        pcb_wc = build_terminal_mcad._make_rounded_rect_prism_xy(
+            -35.10,
+            spec.PCB_WORLD_Y_ORIGIN_MM - 0.05,
+            35.10,
+            spec.PCB_WORLD_Y_MAX_MM + 0.05,
+            1.40,
+            spec.PCB_Z_BOTTOM_MM,
+            spec.PCB_Z_TOP_MM + 0.16,
+        )
+        for mate_name, mate_shape in (
+            ("OWO-MAG-001-MJF-SHIFTED", keeper_mjf),
+            ("OWO-V3-PCB-WC", pcb_wc),
+            ("OWO-V3-BAS-001", base),
+            ("OWO-V3-DIF-001", diffuser),
+        ):
+            overlap = build_terminal_mcad._intersection_volume_mm3(mjf_shell, mate_shape)
+            self.assertLessEqual(
+                overlap,
+                1e-4,
+                msg=f"OWO-V3-SHL-001-MJF interferes with {mate_name}: {overlap:.6f} mm^3",
+            )
 
 
 if __name__ == "__main__":

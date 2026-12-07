@@ -864,6 +864,16 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
         self.assertLessEqual(mjf_spec.shell_m2_tap_drill_mm, 3.30)
         self.assertGreaterEqual(0.5 * (mjf_spec.shell_m2_boss_od_mm - mjf_spec.shell_m2_tap_drill_mm), 1.00)
         self.assertGreaterEqual(0.5 * (mjf_spec.keeper_boss_od_mm - mjf_spec.shell_m2_tap_drill_mm), 0.80)
+        self.assertGreaterEqual(audit["mjf_keeper_boss_bend_clearance_mm"], 0.13)
+        self.assertGreaterEqual(audit["h1_h4_boss_to_switch_plate_clearance_mm"], 0.35)
+        unstepped = dataclasses.replace(mjf_spec, shell_m2_boss_upper_od_mm=None, shell_m2_boss_step_z_mm=None)
+        self.assertTrue(
+            any("h1_h4_boss_to_switch_plate_clearance" in f for f in pad_mcad.audit_mjf_dfm(unstepped)["failures"])
+        )
+        oversized_keeper = dataclasses.replace(mjf_spec, keeper_boss_od_mm=6.00)
+        self.assertTrue(
+            any("mjf_keeper_boss_bend_clearance" in f for f in pad_mcad.audit_mjf_dfm(oversized_keeper)["failures"])
+        )
 
         # +0.15-0.20 mm/side mating clearances over CNC nominal (tongue top lowered further for Terminal lip).
         self.assertGreaterEqual(self.spec.tongue_z_max_mm - mjf_spec.tongue_z_max_mm, 0.15)
@@ -912,6 +922,71 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
         pcbway_errors: list[str] = []
         pcbway_validator.check_mjf_dir(mjf_dir, pcbway_errors)
         self.assertEqual(pcbway_errors, [], msg=f"Pad PCBWay MJF validator errors: {pcbway_errors}")
+
+    @unittest.skipUnless(importlib.util.find_spec("build123d") is not None, "build123d not installed in stdlib venv")
+    def test_mjf_shell_brep_zero_interference_and_switch_plate_clearance(self) -> None:
+        """Full OpenCASCADE B-Rep .intersect() & switch-plate radial clearance for OWO-PAD-SHL-001-MJF (#177)."""
+        import build123d as b3d
+
+        mjf_spec = pad_mcad.make_mjf_pad_spec(self.spec)
+        mjf_shell = pad_mcad.build_shell_mjf_solid(self.spec)
+        base = pad_mcad.build_brass_base_solid(self.spec)
+        diffuser = pad_mcad.build_diffuser_solid(self.spec)
+        keeper_y_shift = round(mjf_spec.magnet_channel_y_min_mm - self.spec.magnet_channel_y_min_mm, 4)
+        keeper_mjf = pad_mcad.build_keeper_solid(self.spec).moved(b3d.Pos(0.0, keeper_y_shift, 0.0))
+        pad_pcb = pad_mcad._prism_xy(
+            self.spec.pcb_origin_world_x_mm,
+            self.spec.pcb_origin_world_y_mm,
+            self.spec.pcb_origin_world_x_mm + 72.00,
+            self.spec.pcb_origin_world_y_mm + 34.50,
+            self.spec.pcb_z_bottom_mm,
+            self.spec.pcb_z_top_mm,
+            1.50,
+        )
+        plate_step = REPO_ROOT / "hardware" / "ecad" / "owo-pad" / "switch-plate" / "OwO-Pad-Switch-Plate-1p5mm.step"
+        self.assertTrue(plate_step.is_file(), msg=f"Missing Pad switch plate STEP: {plate_step}")
+        plate_raw = b3d.import_step(str(plate_step))
+        plate_bb = plate_raw.bounding_box()
+        switch_plate = plate_raw.moved(
+            b3d.Location(
+                (
+                    self.spec.switch_plate_origin_world_x_mm - plate_bb.min.X,
+                    self.spec.switch_plate_origin_world_y_mm - plate_bb.min.Y,
+                    self.spec.switch_plate_z_bottom_mm - plate_bb.min.Z,
+                )
+            )
+        )
+
+        for mate_name, mate_solid in (
+            ("OWO-MAG-001-MJF-SHIFTED", keeper_mjf),
+            ("OWO-PAD-PCB", pad_pcb),
+            ("OWO-PAD-SWITCH-PLATE-1P5MM", switch_plate),
+            ("OWO-PAD-BAS-001", base),
+            ("OWO-PAD-DIF-001", diffuser),
+        ):
+            overlap = pad_mcad._shape_volume_mm3(mjf_shell.intersect(mate_solid))
+            self.assertLessEqual(
+                overlap,
+                1e-4,
+                msg=f"OWO-PAD-SHL-001-MJF interferes with {mate_name}: {overlap:.6f} mm^3",
+            )
+
+        # Verify >= 0.35 mm radial clearance between MJF H1-H4 bosses and switch plate across Z=12.40..13.90 mm.
+        plate_zone_slab = pad_mcad._prism_xy(
+            -self.spec.body_width_mm,
+            -self.spec.body_depth_mm - 5.0,
+            self.spec.body_width_mm,
+            5.0,
+            self.spec.switch_plate_z_bottom_mm,
+            self.spec.switch_plate_z_top_mm,
+        )
+        mjf_plate_zone = b3d.Compound(mjf_shell.intersect(plate_zone_slab).solids())
+        radial_clearance_mm = float(mjf_plate_zone.distance_to(switch_plate))
+        self.assertGreaterEqual(
+            radial_clearance_mm,
+            0.35 - 1e-4,
+            msg=f"Pad MJF shell radial clearance to 1.5 mm FR-4 switch plate is {radial_clearance_mm:.4f} mm < 0.35 mm",
+        )
 
     @unittest.skipUnless(importlib.util.find_spec("build123d") is not None, "build123d not installed in stdlib venv")
     def test_terminal_and_pad_shared_keeper_owo_mag_001_geometric_parity(self) -> None:
