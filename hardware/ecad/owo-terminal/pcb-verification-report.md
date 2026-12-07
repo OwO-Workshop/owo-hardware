@@ -4,7 +4,7 @@
 
 - **Canonical Routed Board:** [`OwO-Terminal-S1-Audio-V3.brd`](./OwO-Terminal-S1-Audio-V3.brd)
 - **Board SHA-256:** `c9ce77165105d08834c438ee4b6cc59f78c9d9c827a9f1516dc70ac85af724f6`
-- **PCBWay Bundle:** [`pcbway/01-pcb-pcba/`](./pcbway/01-pcb-pcba/)
+- **PCBWay Bundle:** [`pcbway-kicad10/01-pcb-pcba/`](./pcbway-kicad10/01-pcb-pcba/)
 - **Board Envelope & Stackup:** `70.0 × 48.0 × 1.60 mm` (`R1.40 mm` corners, `Z = 7.30–8.90 mm`), 4-layer FR-4 TG150+ PCBWay `1×7628` (`1 oz` outer / `0.5 oz` inner)
 - **Locked Surface Finish:** **Black & Gold** — **Matte Black LPI solder mask** (`≥ 0.127 mm` dam) + **ENIG `2U"`** immersion gold + **White silkscreen** (zero HASL, zero green mask)
 

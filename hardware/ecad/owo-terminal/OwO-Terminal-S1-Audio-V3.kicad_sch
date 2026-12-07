@@ -7767,7 +7767,7 @@
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "c92ee4a9-c8d8-5354-a5a1-87e4b0f10772")
 		(property "Reference" "J3" (at 464.82 281.432 0) (effects (font (size 1.524 1.524) (bold yes)) (justify left bottom)))
 		(property "Value" "Mill-Max 829 (5-pin)" (at 464.82 313.182 0) (effects (font (size 1.27 1.27)) (justify left top)))

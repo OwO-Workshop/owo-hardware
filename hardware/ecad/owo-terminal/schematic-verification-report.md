@@ -127,7 +127,7 @@
 - **Library Source (`OwO-Custom-Parts.kicad_sym` + `OwO-Custom-Parts.pretty/`):** `100%` project-owned custom library covering all `154` placed board components and `107` electrical nets.
 - **Headless `kicad-cli sch erc`:** **`0` ERC errors** across all `4` hierarchical sheets.
 - **Headless `kicad-cli pcb drc` (`OwO-Terminal-S1-Audio-V3.kicad_dru`):** **`0` DRC errors**, **`0` unconnected items**, PCBWay validator **`GREEN`**.
-- **Committed KiCad 10 & Manufacturing Outputs:** [`OwO-Terminal-S1-Audio-V3.kicad_pro`](./OwO-Terminal-S1-Audio-V3.kicad_pro), [`OwO-Terminal-S1-Audio-V3.kicad_sch`](./OwO-Terminal-S1-Audio-V3.kicad_sch), [`OwO-Terminal-S1-Audio-V3.kicad_pcb`](./OwO-Terminal-S1-Audio-V3.kicad_pcb), [`OwO-Terminal-S1-Audio-V3-PCB.step`](./OwO-Terminal-S1-Audio-V3-PCB.step) (`406` solids), [`OwO-Terminal-S1-Audio-V3.pdf`](./OwO-Terminal-S1-Audio-V3.pdf) (`4` landscape sheets), [`OwO-Terminal-S1-Audio-V3-bom.csv`](./OwO-Terminal-S1-Audio-V3-bom.csv), and [`kicad-signoff.json`](./kicad-signoff.json).
+- **Committed KiCad 10 & Manufacturing Outputs:** [`OwO-Terminal-S1-Audio-V3.kicad_pro`](./OwO-Terminal-S1-Audio-V3.kicad_pro), [`OwO-Terminal-S1-Audio-V3.kicad_sch`](./OwO-Terminal-S1-Audio-V3.kicad_sch), [`OwO-Terminal-S1-Audio-V3.kicad_pcb`](./OwO-Terminal-S1-Audio-V3.kicad_pcb), [`OwO-Terminal-S1-Audio-V3-PCB.step`](./OwO-Terminal-S1-Audio-V3-PCB.step) (`406` solids), [`OwO-Terminal-S1-Audio-V3.pdf`](./OwO-Terminal-S1-Audio-V3.pdf) (`4` landscape sheets), [`owo-terminal-v3-kicad10-BOM.csv`](./pcbway-kicad10/01-pcb-pcba/owo-terminal-v3-kicad10-BOM.csv), and [`kicad-signoff.json`](./kicad-signoff.json).
 
 ## 7. Open Manufacturing Dry-Fit Gate & Logged Decisions
 

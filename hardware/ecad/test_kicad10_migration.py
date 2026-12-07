@@ -763,9 +763,8 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                 self.assertIn(front_code, combined, f"{gtp_member} {ref}: missing SHIELD_1/2 PIP aperture {front_code}")
                 self.assertIn(rear_code, combined, f"{gtp_member} {ref}: missing SHIELD_3/4 PIP aperture {rear_code}")
 
-        # 5. Pad BOM marks J1 as Type=Hybrid and retains J1 in CPL
+        # 5. Pad BOM marks J1 as Type=Hybrid and retains J1 in CPL (single source of truth in pcbway-kicad10)
         for bom_path in (
-            PAD_DIR / "OwO-Pad-2x1-BOM.csv",
             PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-BOM.csv",
         ):
             with bom_path.open(encoding="utf-8", newline="") as fh:
@@ -776,7 +775,6 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
             self.assertEqual(j1_rows[0]["Type"], "Hybrid", f"{bom_path.name}: J1 Type must be Hybrid")
 
         for cpl_path in (
-            PAD_DIR / "OwO-Pad-2x1-CPL.csv",
             PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-CPL.csv",
         ):
             with cpl_path.open(encoding="utf-8", newline="") as fh:
@@ -822,7 +820,6 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
 
         # 3. Pad R3 is RC0603FR-07300KL with no C22980 collision
         for bom_path in (
-            PAD_DIR / "OwO-Pad-2x1-BOM.csv",
             PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-BOM.csv",
         ):
             with bom_path.open(encoding="utf-8", newline="") as fh:
@@ -858,18 +855,18 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                 self.assertIn(expected_lcsc[mpn], bom_rows[mpn]["Supplier PN"], f"{bom_path.name} {mpn}: missing {expected_lcsc[mpn]}")
                 self.assertIn("LCSC", bom_rows[mpn]["Supplier"], f"{bom_path.name} {mpn}: Supplier missing LCSC")
 
-        # 5. Terminal J3 and Pad J2 Mill-Max THT pogos marked DNP — bench hand-solder for EVT
+        # 5. Terminal J3 and Pad J2 Mill-Max THT pogos marked DNP (Qty=0, Type=DNP) — bench hand-solder for EVT
         for bom_path, desig, mpn in (
             (term_bom_path, "J3", "829-22-005-20-001101"),
             (pad_bom_path, "J2", "399-10-105-10-008000"),
-            (PAD_DIR / "OwO-Pad-2x1-BOM.csv", "J2", "399-10-105-10-008000"),
         ):
             with bom_path.open(encoding="utf-8", newline="") as fh:
                 rows = list(csv.DictReader(fh))
             pogo_rows = [r for r in rows if r.get("Designator") == desig]
             self.assertEqual(len(pogo_rows), 1, f"{bom_path.name}: expected 1 {desig} row")
             self.assertEqual(pogo_rows[0]["MPN"], mpn)
-            self.assertEqual(pogo_rows[0]["Type"], "THT")
+            self.assertEqual(pogo_rows[0]["Qty"], "0", f"{bom_path.name}: {desig} Qty must be 0 for DNP (#189)")
+            self.assertEqual(pogo_rows[0]["Type"], "DNP", f"{bom_path.name}: {desig} Type must be DNP (#189)")
             self.assertIn("DNP", pogo_rows[0]["Remarks"], f"{bom_path.name}: {desig} Remarks must mark DNP for EVT")
             self.assertRegex(pogo_rows[0]["Remarks"], r"(?i)hand-solder.*EVT|EVT.*hand-solder")
 
