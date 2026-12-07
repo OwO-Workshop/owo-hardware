@@ -920,6 +920,7 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
             ("GRM1885C1H270JA01D", "C85976"),
             ("GRM188Z71C225KE43D", "C576485"),
             ("GRM188R61A475KE15D", "C71633"),
+            ("T520B157M010ATE070", "C2831185"),
             ("RC0603FR-07200KL", "C105574"),
             ("RC0603FR-0756KL", "C114630"),
             ("ABM8-24.000MHZ-B2-T", "C596897"),
@@ -953,6 +954,13 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
         self.assertNotIn("W25Q128JVSIQ", pad_rows["W25Q16JVSSIQ"]["Description"])
         self.assertIn("GD25Q16ESIGR", pad_rows["W25Q16JVSSIQ"]["Description"])
 
+        # 3b. Pad CPL MPN column matches Pad BOM for C7 and U2
+        pad_cpl_path = PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-CPL.csv"
+        with pad_cpl_path.open(encoding="utf-8", newline="") as fh:
+            pad_cpl_rows = {r["Designator"]: r for r in csv.DictReader(fh)}
+        self.assertEqual(pad_cpl_rows["C7"]["MPN"], "GRM188Z71C225KE43D")
+        self.assertEqual(pad_cpl_rows["U2"]["MPN"], "W25Q16JVSSIQ")
+
         # 4. Terminal U2 uses active Tape & Reel USB2514B-AEZC-TR (never tray USB2514B-AEZC)
         self.assertEqual(term_rows["USB2514B-AEZC-TR"]["Designator"], "U2")
         self.assertNotIn("USB2514B-AEZC", term_rows)
@@ -962,8 +970,8 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
         self.assertIn("X = -29.0 mm, Z = 10.63 mm", bom_md)
         self.assertIn("USB2514B-AEZC-TR", bom_md)
         self.assertIn("W25Q16JVSSIQ", bom_md)
-        self.assertIn("114", bom_md)
-        self.assertIn("55", bom_md)
+        self.assertIn("`114` pcs total", bom_md)
+        self.assertIn("`55` pcs total", bom_md)
         self.assertRegex(bom_md, r"(?i)Qty\s*5.*Qty\s*10.*EVT|EVT.*Prototype Cost")
 
 
