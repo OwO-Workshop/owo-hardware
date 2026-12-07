@@ -21,7 +21,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Racking  : RACK EXCLUSIVELY inside internal blind M2.5 or M2.0 tapped holes.
                  ZERO rack marks on flanks, 35.0 deg ramp, flat crown, or front/rear walls.
       Threads  : 2x Front H1/H2 M2.5x0.45-6H (depth 6.5 / Ø2.05 x 8.5 drill) at (+/-30.50, 8.68) [full-height to 35 deg ramp]
-                 2x Rear Corner M2.0x0.4-6H (depth 5.5 / Ø1.60 x 7.5 drill) at (+/-36.60, 64.60) [full-height corner columns]
+                 2x Rear Corner M1.6x0.35-6H (depth 5.5 / Ø1.25 x 7.5 drill) at (+/-37.00, 65.00) [full-height columns X_in=+/-35.80]
                  2x Keeper M2.0x0.4-6H (depth 4.5 / Ø1.60 x 6.0 drill) at (+/-11.00, 8.80) [full-height to ramp]
                  Mask/plug all tapped holes prior to anodizing OR chase post-anodize w/ 6H gauge.
       Dowels   : 2x Ø2.00 H7 locating bores (depth 5.5) at (+/-36.60, 2.40) in solid front dock cheeks.
@@ -34,14 +34,14 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Setups   : Pure 2-Setup 3-Axis CNC (+Z top features, -Z underside foot pocket & CBOREs)
       Features : Underside silicone foot pocket (70.4 x 59.4 x 0.50 +/- 0.03 mm);
                  2x concealed H1/H2 M2.5 flat CBOREs (Ø5.00 x 1.70 mm for low-head M2.5 SHCS);
-                 2x rear-corner M2.0 underside flat CBOREs (Ø4.00 x 1.40 mm) at (+/-36.60, 64.60);
+                 2x rear-corner M1.6 underside flat CBOREs (Ø3.20 x 1.40 mm) at (+/-37.00, 65.00);
                  2x H3/H4 top-down M2.5x0.45-6H tapped PCB standoffs at (+/-30.50, 48.68);
                  0.50 mm Diffuser centering lip (69.30 x 58.30 mm -> 0.15 mm/side CTE slip);
                  Internal ballast Z=5.20 mm (+1.15 mm clear of USB4105 stakes + bright RGB trough);
                  Mandatory -X 14.4x28.0 mm ESP32-S3 RF pocket (Z=3.50 mm, +3.80 mm air gap);
                  Front 5-pin Mill-Max 829 tail pocket (18.0x10.0 mm, Z=4.20 mm, +1.47 mm clearance);
                  2x integral Ø2.00 front locating dowels + 2x front-edge PCB datum stops;
-                 Split left/right open-top rear USB-C U-cradles (Y=53.00..62.50, open X=[-5,+5] for D5 LED).
+                 Split left/right open-top rear USB-C U-cradles (Y=53.00..62.50, top Z=14.95 speaker Z-datum, open X=[-5,+5] for D5 LED).
 
   [3] 04-diffuser-rim/OWO-V3-DIF-001.step + OWO-V3-DIF-001.pdf
       Material : Smoky-Grey Translucent Polycarbonate (~35-45% T), 76.8 x 65.8 x 2.20 mm
@@ -81,7 +81,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Grille zone             : X in [-24.0, +24.0], Z in [18.5, 38.5], 215x Ø1.50 +/- 0.05 mm
                                 staggered hex pitch 2.20 mm (min ligament 0.70 mm).
       Local rear web          : 1.50 +/- 0.10 mm (Y_inner = 65.50 mm open to Z=6.70 mm -> 0 undercuts).
-      Speaker clearances      : +2.07 mm normal to 35 deg ramp, +1.55 mm ceiling,
+      Speaker clearances      : +2.65 mm normal to 35 deg ramp, +1.55 mm ceiling,
                                 +1.70 mm/side X, +0.40 mm above USB-C arches,
                                 +1.80 mm above mated JST SM02B-GHS-TB.
   - Dual Rear USB-C Ports (X = +/-14.00 +/- 0.05 mm, GCT USB4105 true Z = 10.63 +/- 0.05 mm):

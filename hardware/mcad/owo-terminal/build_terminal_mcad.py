@@ -446,6 +446,32 @@ def build_top_shell() -> Shape:
     cavity = fillet(vertical_cavity_edges, radius=spec.CAVITY_INTERNAL_FILLET_MM)
     shell = shell - cavity
 
+    # 2b. +X full-height vertical speaker wire-exit relief channel (0 undercuts, behind flank ribs).
+    wire_channel = _make_rounded_rect_prism_xy(
+        inner_half_width - 3.00,
+        spec.SPEAKER_WIRE_CHANNEL_Y_MIN_MM,
+        spec.SPEAKER_WIRE_CHANNEL_X_MAX_MM,
+        spec.SPEAKER_WIRE_CHANNEL_Y_MAX_MM,
+        spec.SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM,
+        spec.DIFFUSER_TOP_Z_MM - 1.0,
+        spec.SHELL_INNER_CEILING_Z_MM,
+    )
+    shell = shell - wire_channel
+
+    # 2c. 2x integral Top Shell ceiling retention ribs (0 undercuts from -Z; positive -Y stop for CES-693118).
+    retention_ribs = [
+        _make_box_bounds(
+            x_min,
+            spec.SPEAKER_RETENTION_RIB_Y_MIN_MM,
+            spec.SPEAKER_RETENTION_RIB_Z_MIN_MM,
+            x_max,
+            spec.SPEAKER_RETENTION_RIB_Y_MAX_MM,
+            spec.SHELL_INNER_CEILING_Z_MM + 0.50,
+        )
+        for x_min, x_max in spec.SPEAKER_RETENTION_RIB_X_SPANS_MM
+    ]
+    shell = shell + Compound(children=retention_ribs)
+
     # 3. Full-height wall-tied H1/H2 bosses (sloped-trimmed to 35 deg ramp) + M2.5 tap drills.
     h1_h2_coords = spec.PCB_MOUNTING_HOLES_WORLD_XY_MM[:2]
     h1_boss_radius = spec.SHELL_M25_BOSS_OD_MM * 0.5
@@ -478,13 +504,13 @@ def build_top_shell() -> Shape:
         spec.PCB_Z_TOP_MM + spec.SHELL_M25_DRILL_DEPTH_MM,
     )
 
-    # 4. Full-height rear corner columns + M2.0 tap drills + front cheek dowel bores.
+    # 4. Full-height rear corner columns + M1.6 tap drills + front cheek dowel bores.
     rear_columns = [
         _make_box_bounds(
-            -inner_half_width - 0.5 if side_sign < 0.0 else +35.20,
-            63.20,
+            -inner_half_width - 0.5 if side_sign < 0.0 else +spec.REAR_CORNER_COLUMN_INNER_X_MM,
+            spec.REAR_CORNER_COLUMN_Y_MIN_MM,
             spec.DIFFUSER_TOP_Z_MM,
-            -35.20 if side_sign < 0.0 else +inner_half_width + 0.5,
+            -spec.REAR_CORNER_COLUMN_INNER_X_MM if side_sign < 0.0 else +inner_half_width + 0.5,
             spec.REAR_INNER_WEB_Y_MM + 0.5,
             spec.SHELL_INNER_CEILING_Z_MM + 0.5,
         )
@@ -750,7 +776,7 @@ def build_brass_base() -> Shape:
         ),
         _make_cylinders_z_compound(
             spec.REAR_CORNER_SCREW_XY_MM,
-            2.00,
+            spec.REAR_CORNER_CBORE_DIAMETER_MM * 0.5,
             spec.BRASS_SKIRT_BOTTOM_Z_MM - 0.10,
             spec.BRASS_SKIRT_BOTTOM_Z_MM + 1.40,
         ),
@@ -1171,7 +1197,7 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
                 f"MAGNET CHANNELS: 2x X=+/-{spec.MAGNET_X_OFFSET_MM:.2f}, {spec.MAGNET_CHANNEL_WIDTH_MM:.2f}x{spec.MAGNET_CHANNEL_DEPTH_MM:.2f}, R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f}+X-DOGBONE, SKIN {spec.MAGNET_FRONT_SKIN_MM:.2f} +/-0.05",
                 f"REAR GRILLE: {grille_count}x Ø{spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} +/-0.05 HEX PITCH {spec.REAR_GRILLE_HEX_PITCH_MM:.2f} ({spec.REAR_LOCAL_WEB_THICKNESS_MM:.2f} WEB)",
                 f"REAR USB-C ARCHES: 2x X=+/-{usbc_x:.2f}, W={spec.REAR_USBC_PORTAL_WIDTH_MM:.2f}, Z={spec.DIFFUSER_TOP_Z_MM:.2f}..{spec.REAR_USBC_PORTAL_TOP_Z_MM:.2f} (R{spec.REAR_USBC_PORTAL_TOP_RADIUS_MM:.1f})",
-                f"THREADS: 2x M2.5-6H (+/-{abs(h1_x):.2f},{h1_y:.2f}) | 2x M2.0 (+/-{abs(rear_screw_x):.2f},{rear_screw_y:.2f})",
+                f"THREADS: 2x M2.5-6H (+/-{abs(h1_x):.2f},{h1_y:.2f}) | 2x M1.6 (+/-{abs(rear_screw_x):.2f},{rear_screw_y:.2f})",
                 f"KEEPER/DOWELS: 2x M2.0 (+/-{keeper_screw_x:.2f},{spec.KEEPER_SCREW_Y_MM:.2f}) | 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 (+/-{abs(dowel_x):.2f},{dowel_y:.2f})",
                 "ANODIZE: Same tank lot as OWO-PAD-SHL-001. RACK IN TAPPED HOLES ONLY.",
                 f"3-AXIS CNC: 3 Setups, 0 Undercuts, R{spec.CAVITY_INTERNAL_FILLET_MM:.2f} Internal Cavity Corners.",
@@ -1206,8 +1232,8 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
                 f"PCB STANDOFFS (4x): Top Z={spec.PCB_Z_BOTTOM_MM:.2f} +/-0.05 mm at H1..H4",
                 f"H3/H4 TAPS: 2x M2.5-6H (Ø{spec.BRASS_H3_H4_TAP_DRILL_MM:.2f}x4.5) at (+/-{abs(h3_x):.2f},{h3_y:.2f})",
                 f"H1/H2 CBORES: 2x Ø{spec.PCB_MOUNTING_HOLE_DRILL_MM:.2f} THRU + Ø5.00x1.70 (-Z) at (+/-{abs(h1_x):.2f},{h1_y:.2f})",
-                f"REAR M2.0 CBORES: 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} THRU + Ø4.00x1.40 (-Z) at (+/-{abs(rear_screw_x):.2f},{rear_screw_y:.2f})",
-                f"USB-C CRADLES: Split open-top X=[-{cradle_outer_x:.0f},-{cradle_inner_x:.0f}],[+{cradle_inner_x:.0f},+{cradle_outer_x:.0f}], open D5",
+                f"REAR M1.6 CBORES: 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} THRU + Ø{spec.REAR_CORNER_CBORE_DIAMETER_MM:.2f}x1.40 (-Z) at (+/-{abs(rear_screw_x):.2f},{rear_screw_y:.2f})",
+                f"USB-C CRADLES / SPEAKER Z-DATUM: Open-top X=[-{cradle_outer_x:.0f},-{cradle_inner_x:.0f}],[+{cradle_inner_x:.0f},+{cradle_outer_x:.0f}], top Z={spec.BRASS_USBC_CRADLE_TOP_Z_MM:.2f}",
                 "PURE 2-SETUP 3-AXIS CNC (+Z top features, -Z foot pocket & CBOREs).",
             ],
         }
@@ -1232,7 +1258,7 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
                 f"COPLANAR Z BAND: Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}..{spec.DIFFUSER_TOP_Z_MM:.2f} mm (+/-{light_bar_rss:.3f} mm RSS vs OwO Pad)",
                 f"CTE RADIAL CLEARANCE: {spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM:.2f} mm/side over Brass centering lip",
                 f"FRONT DOWEL HOLES: 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM + 0.05:.2f} THRU at (+/-{abs(dowel_x):.2f}, {dowel_y:.2f})",
-                f"REAR M2.0 HOLES: 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} THRU at (+/-{abs(rear_screw_x):.2f}, {rear_screw_y:.2f})",
+                f"REAR M1.6 HOLES: 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} THRU at (+/-{abs(rear_screw_x):.2f}, {rear_screw_y:.2f})",
                 "OPTICAL FINISH: #220 Matte Bead Frost on outer vertical faces.",
                 "DO NOT GLOSS VAPOR-POLISH EXTERIOR (prevents 6x SK6812MINI-E hotspots).",
             ],
@@ -1602,7 +1628,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Racking  : RACK EXCLUSIVELY inside internal blind M2.5 or M2.0 tapped holes.
                  ZERO rack marks on flanks, 35.0 deg ramp, flat crown, or front/rear walls.
       Threads  : 2x Front H1/H2 M2.5x0.45-6H (depth {spec.SHELL_M25_THREAD_DEPTH_MM:.1f} / Ø{spec.SHELL_M25_TAP_DRILL_MM:.2f} x {spec.SHELL_M25_DRILL_DEPTH_MM:.1f} drill) at (+/-{abs(h1_x):.2f}, {h1_y:.2f}) [full-height to 35 deg ramp]
-                 2x Rear Corner M2.0x0.4-6H (depth 5.5 / Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x 7.5 drill) at (+/-{abs(rc_x):.2f}, {rc_y:.2f}) [full-height corner columns]
+                 2x Rear Corner M1.6x0.35-6H (depth 5.5 / Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x 7.5 drill) at (+/-{abs(rc_x):.2f}, {rc_y:.2f}) [full-height columns X_in=+/-{spec.REAR_CORNER_COLUMN_INNER_X_MM:.2f}]
                  2x Keeper M2.0x0.4-6H (depth 4.5 / Ø{spec.KEEPER_BOSS_TAP_DRILL_MM:.2f} x 6.0 drill) at (+/-{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f}, {spec.KEEPER_SCREW_Y_MM:.2f}) [full-height to ramp]
                  Mask/plug all tapped holes prior to anodizing OR chase post-anodize w/ 6H gauge.
       Dowels   : 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 locating bores (depth 5.5) at (+/-{abs(dw_x):.2f}, {dw_y:.2f}) in solid front dock cheeks.
@@ -1615,14 +1641,14 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Setups   : Pure 2-Setup 3-Axis CNC (+Z top features, -Z underside foot pocket & CBOREs)
       Features : Underside silicone foot pocket ({spec.SILICONE_FOOT_POCKET_WIDTH_MM:.1f} x {spec.SILICONE_FOOT_POCKET_DEPTH_Y_MM:.1f} x {spec.SILICONE_FOOT_POCKET_DEPTH_MM:.2f} +/- 0.03 mm);
                  2x concealed H1/H2 M2.5 flat CBOREs (Ø5.00 x 1.70 mm for low-head M2.5 SHCS);
-                 2x rear-corner M2.0 underside flat CBOREs (Ø4.00 x 1.40 mm) at (+/-{abs(rc_x):.2f}, {rc_y:.2f});
+                 2x rear-corner M1.6 underside flat CBOREs (Ø{spec.REAR_CORNER_CBORE_DIAMETER_MM:.2f} x 1.40 mm) at (+/-{abs(rc_x):.2f}, {rc_y:.2f});
                  2x H3/H4 top-down M2.5x0.45-6H tapped PCB standoffs at (+/-{abs(h3_x):.2f}, {h3_y:.2f});
                  {spec.BRASS_DIFFUSER_LIP_HEIGHT_MM:.2f} mm Diffuser centering lip ({spec.BRASS_DIFFUSER_LIP_WIDTH_MM:.2f} x {spec.BRASS_DIFFUSER_LIP_Y_MAX_MM - spec.BRASS_DIFFUSER_LIP_Y_MIN_MM:.2f} mm -> {spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM:.2f} mm/side CTE slip);
                  Internal ballast Z={spec.BRASS_BALLAST_TOP_Z_MM:.2f} mm (+1.15 mm clear of USB4105 stakes + bright RGB trough);
                  Mandatory -X {spec.BRASS_RF_POCKET_WIDTH_MM:.1f}x{spec.BRASS_RF_POCKET_DEPTH_MM:.1f} mm ESP32-S3 RF pocket (Z={spec.BRASS_RF_POCKET_FLOOR_Z_MM:.2f} mm, +3.80 mm air gap);
                  Front 5-pin Mill-Max 829 tail pocket ({spec.BRASS_POGO_POCKET_WIDTH_MM:.1f}x10.0 mm, Z={spec.BRASS_POGO_POCKET_FLOOR_Z_MM:.2f} mm, +1.47 mm clearance);
                  2x integral Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} front locating dowels + 2x front-edge PCB datum stops;
-                 Split left/right open-top rear USB-C U-cradles (Y={spec.BRASS_USBC_CRADLE_Y_MIN_MM:.2f}..{spec.BRASS_USBC_CRADLE_Y_MAX_MM:.2f}, open X=[-5,+5] for D5 LED).
+                 Split left/right open-top rear USB-C U-cradles (Y={spec.BRASS_USBC_CRADLE_Y_MIN_MM:.2f}..{spec.BRASS_USBC_CRADLE_Y_MAX_MM:.2f}, top Z={spec.BRASS_USBC_CRADLE_TOP_Z_MM:.2f} speaker Z-datum, open X=[-5,+5] for D5 LED).
 
   [3] 04-diffuser-rim/OWO-V3-DIF-001.step + OWO-V3-DIF-001.pdf
       Material : Smoky-Grey Translucent Polycarbonate (~35-45% T), {spec.DIFFUSER_OUTER_WIDTH_MM:.1f} x {spec.DIFFUSER_OUTER_DEPTH_MM:.1f} x {spec.DIFFUSER_HEIGHT_MM:.2f} mm
@@ -1686,7 +1712,7 @@ DATUMS      : A = Bottom Rim Z={spec.DIFFUSER_TOP_Z_MM:.2f} (flatness 0.03) | B 
               Setup 2 (0 deg crown + 35.0 deg sine-plate Path B AMOLED pocket R{spec.DISPLAY_OUTER_POCKET_CORNER_RADIUS_MM:.2f} + FPC slot R{spec.DISPLAY_FPC_SLOT_CORNER_RADIUS_MM:.1f});
               Setup 3 (Front notched recess + pogo slot, Rear USB-C bottom-open arches + {grille_count}x hex grille, +/-X 6x ribs).
 THREADS     : 2x Front H1/H2 M2.5x0.45-6H depth {spec.SHELL_M25_THREAD_DEPTH_MM:.1f} (Ø{spec.SHELL_M25_TAP_DRILL_MM:.2f} x {spec.SHELL_M25_DRILL_DEPTH_MM:.1f}) at (+/-{abs(h1_x):.2f}, {h1_y:.2f})
-              2x Rear Corner M2.0x0.4-6H depth 5.5 (Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x 7.5) at (+/-{abs(rc_x):.2f}, {rc_y:.2f})
+              2x Rear Corner M1.6x0.35-6H depth 5.5 (Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x 7.5) at (+/-{abs(rc_x):.2f}, {rc_y:.2f})
               2x Keeper M2.0x0.4-6H depth 4.5 (Ø{spec.KEEPER_BOSS_TAP_DRILL_MM:.2f} x 6.0) at (+/-{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f}, {spec.KEEPER_SCREW_Y_MM:.2f})
 DOWEL BORES : 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 depth 5.5 at (+/-{abs(dw_x):.2f}, {dw_y:.2f})
 CRITICAL    : {spec.MAGNET_FRONT_SKIN_MM:.2f} +/- 0.05 mm blind front magnet skin; {spec.DISPLAY_OUTER_POCKET_DEPTH_MM:.2f} +/- 0.03 mm Path B glass shelf;
@@ -1699,7 +1725,7 @@ MATERIAL    : C36000 Free-Machining Brass
 FINISH      : #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer
 DATUMS      : A = Top Diffuser Seating Ledge Z={spec.BRASS_SKIRT_TOP_Z_MM:.2f} (flatness 0.025) | B = Front Edge Y=0.00
 3-AXIS OPS  : Pure 2-Setup CNC: Setup 1 (+Z centering lip, ballast Z={spec.BRASS_BALLAST_TOP_Z_MM:.2f}, RF & pogo relief pockets, 4x standoffs, H3/H4 taps, 2x front dowels, PCB stops, split open-top USB-C U-cradles);
-              Setup 2 (-Z underside {spec.SILICONE_FOOT_POCKET_WIDTH_MM:.1f}x{spec.SILICONE_FOOT_POCKET_DEPTH_Y_MM:.1f}x{spec.SILICONE_FOOT_POCKET_DEPTH_MM:.2f} silicone foot pocket + 2x H1/H2 M2.5 CBOREs Ø5.00x1.70 + 2x rear-corner M2.0 CBOREs Ø4.00x1.40).
+              Setup 2 (-Z underside {spec.SILICONE_FOOT_POCKET_WIDTH_MM:.1f}x{spec.SILICONE_FOOT_POCKET_DEPTH_Y_MM:.1f}x{spec.SILICONE_FOOT_POCKET_DEPTH_MM:.2f} silicone foot pocket + 2x H1/H2 M2.5 CBOREs Ø5.00x1.70 + 2x rear-corner M1.6 CBOREs Ø{spec.REAR_CORNER_CBORE_DIAMETER_MM:.2f}x1.40).
 CRITICAL    : Exterior skirt {spec.BRASS_SKIRT_HEIGHT_MM:.2f} +/- 0.03 mm (Z={spec.BRASS_SKIRT_BOTTOM_Z_MM:.2f}..{spec.BRASS_SKIRT_TOP_Z_MM:.2f}); foot pocket {spec.SILICONE_FOOT_POCKET_DEPTH_MM:.2f} +/- 0.03 mm;
               PCB standoff top Z = {spec.PCB_Z_BOTTOM_MM:.2f} +/- 0.05 mm; H3/H4 tapped M2.5x0.45-6H depth 3.5 (Ø2.05 x 4.5) at (+/-{abs(h3_x):.2f}, {h3_y:.2f});
               -X RF pocket {spec.BRASS_RF_POCKET_WIDTH_MM:.1f}x{spec.BRASS_RF_POCKET_DEPTH_MM:.1f} mm floor Z <= {spec.BRASS_RF_POCKET_FLOOR_Z_MM:.2f} mm; front pogo tail pocket {spec.BRASS_POGO_POCKET_WIDTH_MM:.1f}x10.0 mm floor Z <= {spec.BRASS_POGO_POCKET_FLOOR_Z_MM:.2f} mm.
@@ -1895,7 +1921,7 @@ def _build_verification_report_md(
 | **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `46.0 × 9.2 mm` + `6.5 mm` flange | True `R1.0` inside bend modeled, `16.60 × 6.20 mm` notch, `2× M2.0` at `(±11.00, 8.80)` (`+9.2 mm` clear of `D1/D2`) | **PASS** |
 | **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.10 mm` cradle + `0.45 mm` Poron | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `4.8×18.5` `+X` short-edge FPC (`X=+22.0, S=0.0, R1.50`, `1.30 mm` floor) | **PASS** |
 | **Rear Micro-Dot Grille** | `X ∈ [-24, +24], Z ∈ [18.5, 38.5]`, `Ø1.50` hex `2.20 mm` | `{grille_count}` holes through `1.50 mm` open rear web (`0.70 mm` ligament) | **PASS** |
-| **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Full-height `H1/H2` shell columns + Brass Base tapped `H3/H4` + full-height rear-corner `M2.0` columns + `2× Ø2.0` front dowels | **PASS** |
+| **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Full-height `H1/H2` shell columns + Brass Base tapped `H3/H4` + full-height rear-corner `M1.6` columns (`X_in=±35.80`) + `2× Ø2.0` front dowels | **PASS** |
 | **Dual Rear USB-C Reach** | `X = ±14.00`, `GCT USB4105` true `Z = 10.63 mm` | Bottom-open Al arches (`0` foil sliver) + split open-top Brass U-cradles (`0` foil roof, `0` Setup 3, open `D5` LED path) | **PASS** |
 | **Brass Relief Pockets** | `-X` RF `14.4×28.0` (`Z ≤ 3.50`) + `829` tail (`Z ≤ 4.20`) | `+3.80 mm` RF air gap & `+1.47 mm` `829` tail clearance; ballast lowered to `Z = 5.20 mm` (`+1.15 mm` clear of `USB4105` stakes) | **PASS** |
 | **Gate 1 `#22` Test Coupon** | `54.0 × 22.0 × 22.0 mm` front dock slice | `OWO-V3-COUPON-001` `.step` (`MANIFOLD_SOLID_BREP`) + `.stl` + `.pdf`; `49.0 mm` bay fits `46.0 mm` keeper (`0` collisions) | **PASS** |
@@ -1907,6 +1933,9 @@ def _build_verification_report_md(
 | Normal to inner `35.0°` AMOLED ramp (`3.40 mm` wall) | `+{clearances['normal_to_inner_ramp_mm']:.2f} mm` (`+{clearances['horizontal_to_inner_ramp_mm']:.2f} mm` H) | `≥ +2.00 mm` | **PASS** |
 | Below CNC inner ceiling (`Z = 47.50 mm`) | `+{clearances['to_inner_ceiling_mm']:.2f} mm` | `≥ +1.50 mm` | **PASS** |
 | Left/Right inner side walls (`±36.50 mm`) | `+{clearances['side_x_per_side_mm']:.2f} mm / side` | `≥ +1.50 mm` | **PASS** |
+| Rear corner M1.6 columns (`X_in = ±{spec.REAR_CORNER_COLUMN_INNER_X_MM:.2f} mm`, `70.10 mm` WC) | `+{clearances['rear_corner_column_wc_per_side_mm']:.2f} mm / side` (`+{clearances['rear_corner_column_nom_per_side_mm']:.2f} mm` nom) | `≥ +0.50 mm` | **PASS** |
+| `+X` axial `30 AWG` wire-exit relief channel (`X = +{spec.SPEAKER_WIRE_CHANNEL_X_MAX_MM:.2f} mm`, `70.10 mm` WC) | `+{clearances['wire_exit_wc_mm']:.2f} mm` (`1.40 mm` Al wall) | `≥ +2.50 mm` | **PASS** |
+| Forward `-Y` ceiling retention ribs (`Y = {spec.SPEAKER_RETENTION_RIB_Y_MIN_MM:.2f}..{spec.SPEAKER_RETENTION_RIB_Y_MAX_MM:.2f} mm`, `18.40 mm` WC) | `+{clearances['retention_rib_wc_gap_mm']:.2f} mm` (`4×` Brass Z-datum at `Z = {spec.BRASS_USBC_CRADLE_TOP_Z_MM:.2f} mm`) | `≥ +0.25 mm` | **PASS** |
 | Above rear USB-C arches (`Z = {spec.REAR_USBC_PORTAL_TOP_Z_MM:.2f} mm`) | `+{clearances['above_usbc_overmold_portal_mm']:.2f} mm` | `≥ +0.40 mm` | **PASS** |
 | Above mated right-angle `JST SM02B-GHS-TB` (`Z = 13.15 mm`) | `+{clearances['above_mated_jst_gh_mm']:.2f} mm` | `≥ +1.25 mm` | **PASS** |
 

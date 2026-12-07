@@ -32,28 +32,28 @@ if str(MCAD_DIR) not in sys.path:
 import build_terminal_mcad  # noqa: E402
 import terminal_mcad_spec as spec  # noqa: E402
 
-# Locked Rev A + #108 STEP baselines (captured via build123d after #108 magnet X-dogbone & chunky USB-C arch fixes).
+# Locked Rev A + #108/#136 STEP baselines (updated after #136 speaker column, wire channel, and Z-datum ledge fixes).
 REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
     "OWO-V3-SHL-001": {
         "bbox_min_mm": (-39.0, 0.0, 6.7),
         "bbox_max_mm": (39.0, 67.0, 50.0),
         "size_mm": (78.0, 67.0, 43.3),
-        "volume_cm3": 30.517,
+        "volume_cm3": 30.515,
         "mass_g": 82.39,
     },
     "OWO-V3-BAS-001": {
         "bbox_min_mm": (-39.0, 0.0, 1.0),
-        "bbox_max_mm": (39.0, 67.0, 14.0),
-        "size_mm": (78.0, 67.0, 13.0),
-        "volume_cm3": 19.113,
-        "mass_g": 162.27,
+        "bbox_max_mm": (39.0, 67.0, 14.95),
+        "size_mm": (78.0, 67.0, 13.95),
+        "volume_cm3": 19.192,
+        "mass_g": 162.94,
     },
     "OWO-V3-DIF-001": {
         "bbox_min_mm": (-38.4, 0.6, 4.5),
         "bbox_max_mm": (38.4, 66.4, 6.7),
         "size_mm": (76.8, 65.8, 2.2),
-        "volume_cm3": 2.112184,
-        "mass_g": 2.53,
+        "volume_cm3": 2.118,
+        "mass_g": 2.54,
     },
     "OWO-V3-MAG-001": {
         "bbox_min_mm": (-23.0, 4.62, 10.5),
@@ -303,6 +303,42 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         self.assertGreaterEqual(clearances["above_usbc_overmold_portal_mm"], 0.40)
         self.assertGreaterEqual(clearances["above_mated_jst_gh_mm"], 1.25)
 
+    def test_rear_speaker_column_clearance_wire_relief_eva_depth_and_retention(self) -> None:
+        """Regression guard (#136): column clearance, +X wire relief, single EVA depth & retention."""
+        # 1. Non-double-counted 17.9 +/- 0.5 mm depth (includes factory T1.0 mm EVA)
+        self.assertAlmostEqual(spec.SPEAKER_MAX_WIDTH_MM, 70.10, places=3)
+        self.assertAlmostEqual(spec.SPEAKER_MAX_HEIGHT_MM, 31.50, places=3)
+        self.assertAlmostEqual(spec.SPEAKER_MAX_DEPTH_MM, 18.40, places=3)
+        self.assertAlmostEqual(
+            spec.SPEAKER_FRONT_Y_MM,
+            spec.REAR_INNER_WEB_Y_MM - spec.SPEAKER_DEPTH_MM,
+            places=3,
+        )
+        self.assertAlmostEqual(spec.SPEAKER_FRONT_Y_MM, 47.60, places=3)
+
+        # 2. Rear corner column solid inner face clears worst-case 70.10 mm speaker by >= 0.50 mm/side
+        wc_col_clearance = spec.REAR_CORNER_COLUMN_INNER_X_MM - spec.SPEAKER_MAX_WIDTH_MM * 0.5
+        nom_col_clearance = spec.REAR_CORNER_COLUMN_INNER_X_MM - spec.SPEAKER_WIDTH_MM * 0.5
+        self.assertGreaterEqual(wc_col_clearance, 0.50)
+        self.assertGreaterEqual(nom_col_clearance, 1.00)
+
+        # 3. +X axial 30 AWG wire-exit relief channel >= 2.50 mm WC & preserves >= 1.35 mm wall
+        wire_wc_clearance = spec.SPEAKER_WIRE_CHANNEL_X_MAX_MM - spec.SPEAKER_MAX_WIDTH_MM * 0.5
+        wire_remaining_wall = spec.TERMINAL_WIDTH_MM * 0.5 - spec.SPEAKER_WIRE_CHANNEL_X_MAX_MM
+        self.assertGreaterEqual(wire_wc_clearance, 2.50)
+        self.assertGreaterEqual(wire_remaining_wall, 1.35)
+        for z_level in spec.FLANK_RIB_Z_LEVELS_MM:
+            _, y_back = spec.compute_flank_rib_y_span(z_level)
+            self.assertLess(y_back, spec.SPEAKER_WIRE_CHANNEL_Y_MIN_MM - 0.50)
+
+        # 4. Positive Z-datum support on Brass Base + -Y ceiling retention stops on Top Shell
+        self.assertAlmostEqual(spec.BRASS_USBC_CRADLE_TOP_Z_MM, spec.SPEAKER_Z_BOTTOM_MM, places=3)
+        self.assertLess(spec.SPEAKER_RETENTION_RIB_Y_MAX_MM, spec.SPEAKER_FRONT_Y_WC_MM - 0.20)
+        self.assertLess(spec.SPEAKER_RETENTION_RIB_Z_MIN_MM, spec.SPEAKER_Z_TOP_MM - 4.0)
+        clearances = spec.compute_rear_speaker_clearances()
+        self.assertGreaterEqual(clearances["rear_corner_column_wc_per_side_mm"], 0.50)
+        self.assertGreaterEqual(clearances["wire_exit_wc_mm"], 2.50)
+
     def test_pcb_h1_h4_and_rear_usbc_parity_with_issue_7(self) -> None:
         self.assertAlmostEqual(spec.PCB_WORLD_Y_ORIGIN_MM, 4.68, places=3)
         self.assertAlmostEqual(spec.POGO_PTH_WORLD_Y_MM, 9.730, places=3)
@@ -358,6 +394,8 @@ class TestDfmToleranceStackupsAndCoupon(unittest.TestCase):
         self.assertIn("amoled_path_b_flushness", check_names)
         self.assertIn("amoled_note7_rear_gap", check_names)
         self.assertIn("amoled_poron_compression", check_names)
+        self.assertIn("speaker_wire_exit_relief_wall", check_names)
+        self.assertIn("speaker_mechanical_retention", check_names)
 
     def test_dock_test_coupon_matches_production_datums(self) -> None:
         coupon = spec.DOCK_TEST_COUPON_SPEC
@@ -542,6 +580,65 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
                         1e-4,
                         msg=f"Terminal USB-C clash at X={port_x} ({overmold_w}x{overmold_h}) vs {target_name}: {vol:.4f} mm^3",
                     )
+
+    def test_worst_case_speaker_envelope_wire_keepout_and_retention_brep(self) -> None:
+        """B-Rep regression (#136): WC 70.10x18.40x31.50 speaker + wire keepout clear; Z-datum & -Y stop engage."""
+        shell = self._parts["OWO-V3-SHL-001"]["shape"]
+        base = self._parts["OWO-V3-BAS-001"]["shape"]
+
+        # 1. Worst-case CES-693118-34L200 housing (70.10 x 17.40 x 31.50 mm, excluding 1.0 mm EVA) + EVA (66.5 x 1.0 x 31.5)
+        wc_housing = build_terminal_mcad._make_rounded_rect_prism_xy(
+            -spec.SPEAKER_MAX_WIDTH_MM * 0.5,
+            spec.SPEAKER_FRONT_Y_WC_MM,
+            +spec.SPEAKER_MAX_WIDTH_MM * 0.5,
+            spec.REAR_INNER_WEB_Y_MM - spec.SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM,
+            2.0,
+            spec.SPEAKER_Z_BOTTOM_MM,
+            spec.SPEAKER_Z_BOTTOM_MM + spec.SPEAKER_MAX_HEIGHT_MM,
+        )
+        wc_eva = build_terminal_mcad._make_box_bounds(
+            -33.25,
+            spec.REAR_INNER_WEB_Y_MM - spec.SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM,
+            spec.SPEAKER_Z_BOTTOM_MM,
+            +33.25,
+            spec.REAR_INNER_WEB_Y_MM,
+            spec.SPEAKER_Z_BOTTOM_MM + spec.SPEAKER_MAX_HEIGHT_MM,
+        )
+        for label, probe in (("wc_housing", wc_housing), ("wc_eva", wc_eva)):
+            for target_name, target_shape in (("OWO-V3-SHL-001", shell), ("OWO-V3-BAS-001", base)):
+                vol = build_terminal_mcad._intersection_volume_mm3(probe, target_shape)
+                self.assertLessEqual(vol, 1e-4, msg=f"{label} clashes with {target_name}: {vol:.4f} mm^3")
+
+        # 2. +X axial 30 AWG wire-exit bend keepout (2.50 mm deep x 3.00 mm Y-span past +35.05 mm WC speaker end face)
+        wire_keepout = build_terminal_mcad._make_box_bounds(
+            spec.SPEAKER_MAX_WIDTH_MM * 0.5,
+            spec.SPEAKER_WIRE_CHANNEL_Y_MIN_MM + spec.SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM + 0.05,
+            spec.SPEAKER_Z_BOTTOM_MM,
+            spec.SPEAKER_MAX_WIDTH_MM * 0.5 + 2.50,
+            spec.SPEAKER_WIRE_CHANNEL_Y_MAX_MM - spec.SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM - 0.05,
+            spec.SPEAKER_Z_BOTTOM_MM + spec.SPEAKER_HEIGHT_MM,
+        )
+        wire_clash = build_terminal_mcad._intersection_volume_mm3(wire_keepout, shell)
+        self.assertLessEqual(wire_clash, 1e-4, msg=f"+X wire keepout clashes with shell: {wire_clash:.4f} mm^3")
+
+        # 3. Positive Z-datum support: Brass Base cradles engage speaker bottom at Z = 14.95 mm
+        z_support_probe = build_terminal_mcad._make_box_bounds(
+            -23.00, 53.50, spec.SPEAKER_Z_BOTTOM_MM - 0.20, +23.00, 62.00, spec.SPEAKER_Z_BOTTOM_MM
+        )
+        support_vol = build_terminal_mcad._intersection_volume_mm3(z_support_probe, base)
+        self.assertGreater(support_vol, 5.0, msg="Brass Base missing positive Z-datum support under speaker")
+
+        # 4. Positive -Y mechanical retention: Shell ceiling ribs sit directly in front of upper speaker face
+        rib_probe = build_terminal_mcad._make_box_bounds(
+            -22.00,
+            spec.SPEAKER_RETENTION_RIB_Y_MIN_MM,
+            spec.SPEAKER_RETENTION_RIB_Z_MIN_MM,
+            +22.00,
+            spec.SPEAKER_RETENTION_RIB_Y_MAX_MM,
+            spec.SPEAKER_Z_TOP_MM,
+        )
+        rib_vol = build_terminal_mcad._intersection_volume_mm3(rib_probe, shell)
+        self.assertGreater(rib_vol, 100.0, msg="Top Shell missing integral -Y speaker retention ribs")
 
     def test_step_validation_fails_fast_on_empty_or_wrong_solid_count(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

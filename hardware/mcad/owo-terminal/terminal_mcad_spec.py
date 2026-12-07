@@ -136,13 +136,16 @@ SHELL_M25_THREAD_DEPTH_MM: float = 6.50
 SHELL_M25_DRILL_DEPTH_MM: float = 8.50
 BRASS_H3_H4_TAP_DRILL_MM: float = 2.05  # M2.5 top-down PCB screws into Brass Base standoffs
 
-# 2x full-height rear-corner M2.0 Shell-to-Base clamping screws (0 undercuts, clear of speaker & ribs)
+# 2x full-height rear-corner M1.6 Shell-to-Base clamping screws (0 undercuts, clears 70.10 mm WC speaker & ribs)
 REAR_CORNER_SCREW_XY_MM: tuple[tuple[float, float], ...] = (
-    (-36.60, 64.60),
-    (+36.60, 64.60),
+    (-37.00, 65.00),
+    (+37.00, 65.00),
 )
-REAR_CORNER_TAP_DRILL_MM: float = 1.60  # M2.0x0.4-6H straight up into solid corner column
-REAR_CORNER_CLEARANCE_DRILL_MM: float = 2.20
+REAR_CORNER_TAP_DRILL_MM: float = 1.25  # M1.6x0.35-6H minor tap drill straight up into solid corner column
+REAR_CORNER_CLEARANCE_DRILL_MM: float = 1.80
+REAR_CORNER_CBORE_DIAMETER_MM: float = 3.20  # ISO 14580 / DIN 912 M1.6 head Ø3.00 max
+REAR_CORNER_COLUMN_INNER_X_MM: float = 35.80  # Clears 70.10 mm WC speaker (+/-35.05) by +0.75 mm/side (+1.00 mm nom)
+REAR_CORNER_COLUMN_Y_MIN_MM: float = 63.60  # Behind +X wire-exit relief channel (Y <= 63.60 mm)
 
 # 2x Ø2.00 mm full-height front-cheek Shell-Diffuser-Base locating dowels (0 undercuts, ahead of PCB)
 SHELL_TO_BASE_DOWEL_DIAMETER_MM: float = 2.00
@@ -191,7 +194,7 @@ REAR_USBC_PORTAL_HEIGHT_MM: float = REAR_USBC_PORTAL_TOP_Z_MM - DIFFUSER_TOP_Z_M
 BRASS_USBC_CRADLE_OUTER_HALF_W_MM: float = 9.00  # Each cradle spans port_x +/- 9.00 -> X in [-23,-5] & [+5,+23]
 BRASS_USBC_CRADLE_Y_MIN_MM: float = 53.00  # +0.32 mm behind PCB rear edge Y = 52.68 mm
 BRASS_USBC_CRADLE_Y_MAX_MM: float = 62.50  # +0.15 mm inside centering lip / +0.30 mm clear of Diffuser
-BRASS_USBC_CRADLE_TOP_Z_MM: float = 14.00  # Open-top U-cradle (no 0.10 mm brass roof!)
+BRASS_USBC_CRADLE_TOP_Z_MM: float = 14.95  # Open-top U-cradle & 4x flat Z-datum support ledges under CES-693118
 BRASS_USBC_CRADLE_FLOOR_Z_MM: float = 6.55  # Leaves 2.05 mm solid brass below channel; clears 7.50 mm chunky cable
 
 # ---------------------------------------------------------------------------
@@ -309,13 +312,37 @@ DISPLAY_SLOPE_CENTER_S_MM: float = DISPLAY_RAMP_SLOPE_LENGTH_MM * 0.5
 # ---------------------------------------------------------------------------
 
 SPEAKER_WIDTH_MM: float = 69.60
+SPEAKER_WIDTH_TOL_MM: float = 0.50
+SPEAKER_MAX_WIDTH_MM: float = SPEAKER_WIDTH_MM + SPEAKER_WIDTH_TOL_MM  # 70.10 mm worst-case
 SPEAKER_HEIGHT_MM: float = 31.00
-SPEAKER_DEPTH_MM: float = 17.90
-SPEAKER_GASKET_THICKNESS_MM: float = 1.00
-SPEAKER_Z_BOTTOM_MM: float = 14.95
-SPEAKER_Z_TOP_MM: float = SPEAKER_Z_BOTTOM_MM + SPEAKER_HEIGHT_MM  # 45.95 mm
-SPEAKER_FRONT_Y_MM: float = REAR_INNER_WEB_Y_MM - SPEAKER_GASKET_THICKNESS_MM - SPEAKER_DEPTH_MM  # 46.60 mm
+SPEAKER_HEIGHT_TOL_MM: float = 0.50
+SPEAKER_MAX_HEIGHT_MM: float = SPEAKER_HEIGHT_MM + SPEAKER_HEIGHT_TOL_MM  # 31.50 mm worst-case
+SPEAKER_DEPTH_MM: float = 17.90  # Includes factory T1.0 mm single-sided adhesive EVA (datasheet p. 2)
+SPEAKER_DEPTH_TOL_MM: float = 0.50
+SPEAKER_MAX_DEPTH_MM: float = SPEAKER_DEPTH_MM + SPEAKER_DEPTH_TOL_MM  # 18.40 mm worst-case
+SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM: float = 1.00  # Included inside SPEAKER_DEPTH_MM (not additive)
+SPEAKER_GASKET_THICKNESS_MM: float = SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM
+SPEAKER_HOUSING_DEPTH_MM: float = SPEAKER_DEPTH_MM - SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM  # 16.90 mm ABS+PC body
+SPEAKER_Z_BOTTOM_MM: float = 14.95  # Positively seated on 4x Brass Base USB-C cradle Z-datum ledges
+SPEAKER_Z_TOP_MM: float = SPEAKER_Z_BOTTOM_MM + SPEAKER_HEIGHT_MM  # 45.95 mm (46.45 mm WC)
+SPEAKER_FRONT_Y_MM: float = REAR_INNER_WEB_Y_MM - SPEAKER_DEPTH_MM  # 47.60 mm (zero double-counted EVA)
+SPEAKER_FRONT_Y_WC_MM: float = REAR_INNER_WEB_Y_MM - SPEAKER_MAX_DEPTH_MM  # 47.10 mm worst-case front face
 MATED_JST_GH_TOP_Z_MM: float = PCB_Z_TOP_MM + 4.25  # 13.15 mm
+
+# +X 3-axis undercut-free vertical wire-exit relief channel (behind flank ribs, routes 30 AWG leads to J5)
+SPEAKER_WIRE_CHANNEL_X_MAX_MM: float = 37.60  # Leaves 1.40 mm solid Al wall (>= 1.35 mm) & +2.55 mm WC clearance
+SPEAKER_WIRE_CHANNEL_Y_MIN_MM: float = 57.50  # +1.00 mm behind flank rib y_back = 56.50 mm
+SPEAKER_WIRE_CHANNEL_Y_MAX_MM: float = REAR_CORNER_COLUMN_Y_MIN_MM  # 63.60 mm (clear of +X rear corner column)
+SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM: float = 1.50  # Ø3.0 mm endmill -> 3.10 mm flat X=+37.60 mm wire-exit zone
+
+# 2x integral Top Shell ceiling retention ribs (0 undercuts from -Z; positive -Y stop against speaker peel)
+SPEAKER_RETENTION_RIB_X_SPANS_MM: tuple[tuple[float, float], ...] = (
+    (-22.00, -14.00),
+    (+14.00, +22.00),
+)
+SPEAKER_RETENTION_RIB_Y_MIN_MM: float = 45.20  # Inside flat Z=47.50 mm top crown
+SPEAKER_RETENTION_RIB_Y_MAX_MM: float = 46.80  # +0.30 mm WC / +0.80 mm nominal clearance to speaker front face
+SPEAKER_RETENTION_RIB_Z_MIN_MM: float = 40.00  # Overlaps upper 5.95 mm of speaker Z=[14.95, 45.95]
 
 REAR_GRILLE_X_SPAN_MM: tuple[float, float] = (-24.00, +24.00)
 REAR_GRILLE_Z_SPAN_MM: tuple[float, float] = (18.50, 38.50)
@@ -423,7 +450,7 @@ def compute_flank_rib_y_span(rib_z_mm: float) -> tuple[float, float]:
     """Return (y_front_mm, y_back_mm) for a machined horizontal flank rib at rib_z_mm."""
     if rib_z_mm < DIFFUSER_TOP_Z_MM + 2.0 or rib_z_mm > TERMINAL_HEIGHT_MM - 4.0:
         raise ValueError(f"rib_z_mm={rib_z_mm} outside valid shell flank range")
-    y_back = TERMINAL_DEPTH_MM - 5.00
+    y_back = TERMINAL_DEPTH_MM - 10.50  # 56.50 mm: +1.00 mm ahead of +X speaker wire-exit relief channel
     if rib_z_mm <= FRONT_DOCK_WALL_HEIGHT_MM - 0.80:
         y_front = 5.50
     else:
@@ -465,6 +492,10 @@ def compute_rear_speaker_clearances() -> dict[str, float]:
     side_x_per_side = (inner_cavity_width - SPEAKER_WIDTH_MM) * 0.5
     above_usbc_portal = SPEAKER_Z_BOTTOM_MM - REAR_USBC_PORTAL_TOP_Z_MM
     above_mated_jst = SPEAKER_Z_BOTTOM_MM - MATED_JST_GH_TOP_Z_MM
+    rear_col_wc = REAR_CORNER_COLUMN_INNER_X_MM - SPEAKER_MAX_WIDTH_MM * 0.5
+    rear_col_nom = REAR_CORNER_COLUMN_INNER_X_MM - SPEAKER_WIDTH_MM * 0.5
+    wire_exit_wc = SPEAKER_WIRE_CHANNEL_X_MAX_MM - SPEAKER_MAX_WIDTH_MM * 0.5
+    retention_rib_wc = SPEAKER_FRONT_Y_WC_MM - SPEAKER_RETENTION_RIB_Y_MAX_MM
 
     return {
         "normal_to_inner_ramp_mm": round(normal_to_inner_ramp, 4),
@@ -473,6 +504,10 @@ def compute_rear_speaker_clearances() -> dict[str, float]:
         "side_x_per_side_mm": round(side_x_per_side, 4),
         "above_usbc_overmold_portal_mm": round(above_usbc_portal, 4),
         "above_mated_jst_gh_mm": round(above_mated_jst, 4),
+        "rear_corner_column_wc_per_side_mm": round(rear_col_wc, 4),
+        "rear_corner_column_nom_per_side_mm": round(rear_col_nom, 4),
+        "wire_exit_wc_mm": round(wire_exit_wc, 4),
+        "retention_rib_wc_gap_mm": round(retention_rib_wc, 4),
     }
 
 
@@ -706,11 +741,45 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
         True,
     ))
     rear_corner_x = abs(REAR_CORNER_SCREW_XY_MM[0][0])
-    rear_corner_speaker_gap = (rear_corner_x - REAR_CORNER_TAP_DRILL_MM * 0.5) - SPEAKER_WIDTH_MM * 0.5
+    rear_corner_speaker_wc_gap = REAR_CORNER_COLUMN_INNER_X_MM - SPEAKER_MAX_WIDTH_MM * 0.5
+    rear_corner_speaker_nom_gap = REAR_CORNER_COLUMN_INNER_X_MM - SPEAKER_WIDTH_MM * 0.5
+    rear_corner_tap_inner_wall = (rear_corner_x - REAR_CORNER_TAP_DRILL_MM * 0.5) - REAR_CORNER_COLUMN_INNER_X_MM
+    _, rib_y_back = compute_flank_rib_y_span(FLANK_RIB_Z_LEVELS_MM[0])
     checks.append((
         "rear_corner_columns_zero_undercut",
-        rear_corner_speaker_gap >= 0.80 and REAR_CORNER_SCREW_XY_MM[0][1] > TERMINAL_DEPTH_MM - 5.0 + 1.0,
-        f"Full-height rear corner M2.0 columns at (+/-{rear_corner_x:.2f}, {REAR_CORNER_SCREW_XY_MM[0][1]:.2f}) clear speaker by +{rear_corner_speaker_gap:.2f} mm",
+        rear_corner_speaker_wc_gap >= 0.50
+        and rear_corner_speaker_nom_gap >= 1.00
+        and rear_corner_tap_inner_wall >= 0.50
+        and REAR_CORNER_SCREW_XY_MM[0][1] > rib_y_back + 1.0,
+        (
+            f"Full-height rear corner M1.6 columns (X_in=+/-{REAR_CORNER_COLUMN_INNER_X_MM:.2f}, screw +/-{rear_corner_x:.2f}, {REAR_CORNER_SCREW_XY_MM[0][1]:.2f}) "
+            f"clear 70.10 mm WC speaker by +{rear_corner_speaker_wc_gap:.2f} mm/side (+{rear_corner_speaker_nom_gap:.2f} mm nom)"
+        ),
+        True,
+    ))
+    wire_channel_wall = TERMINAL_WIDTH_MM * 0.5 - SPEAKER_WIRE_CHANNEL_X_MAX_MM
+    wire_channel_wc_gap = SPEAKER_WIRE_CHANNEL_X_MAX_MM - SPEAKER_MAX_WIDTH_MM * 0.5
+    checks.append((
+        "speaker_wire_exit_relief_wall",
+        wire_channel_wall >= 1.35
+        and wire_channel_wc_gap >= 2.50
+        and SPEAKER_WIRE_CHANNEL_Y_MIN_MM >= rib_y_back + 0.80,
+        (
+            f"+X vertical wire-exit channel (X={SPEAKER_WIRE_CHANNEL_X_MAX_MM:.2f}, Y={SPEAKER_WIRE_CHANNEL_Y_MIN_MM:.1f}..{SPEAKER_WIRE_CHANNEL_Y_MAX_MM:.1f}) "
+            f"gives +{wire_channel_wc_gap:.2f} mm WC bend clearance & {wire_channel_wall:.2f} mm Al wall (>=1.35 mm, 0 undercuts)"
+        ),
+        True,
+    ))
+    retention_wc_gap = SPEAKER_FRONT_Y_WC_MM - SPEAKER_RETENTION_RIB_Y_MAX_MM
+    checks.append((
+        "speaker_mechanical_retention",
+        abs(BRASS_USBC_CRADLE_TOP_Z_MM - SPEAKER_Z_BOTTOM_MM) < 1e-6
+        and retention_wc_gap >= 0.25
+        and SPEAKER_RETENTION_RIB_Z_MIN_MM <= SPEAKER_Z_TOP_MM - 4.0,
+        (
+            f"4x Brass Z-datum ledges at Z={BRASS_USBC_CRADLE_TOP_Z_MM:.2f} mm + 2x Shell ceiling -Y stop ribs "
+            f"(+{retention_wc_gap:.2f} mm WC gap to 18.40 mm speaker, 0 undercuts)"
+        ),
         True,
     ))
     checks.append((
