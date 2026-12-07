@@ -45,6 +45,7 @@ CAPACITOR_MICROFARAD_BY_SYMBOL = {
     "CAPACITOR_0603_4UF7": 4.7,
     "CAPACITOR_0603_10UF": 10.0,
     "CAPACITOR_0805_22UF": 22.0,
+    "CAPACITOR_3528_150UF_POLYMER": 150.0,
 }
 
 CONSOLIDATED_RESISTOR_SYMBOLS = {
@@ -377,8 +378,10 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
             "GPIO5": ("OWO_PIN_POGO_DOCK_ID_ADC", 5),
             "GPIO1": ("OWO_PIN_POGO_DOCK_POWER_ENABLE", 1),
             "GPIO2": ("OWO_PIN_POGO_DOCK_PORT4_OVERCURRENT_N", 2),
-            "GPIO6": ("OWO_PIN_AUDIO_BCLK", 6),
-            "GPIO7": ("OWO_PIN_AUDIO_LRCLK", 7),
+            "GPIO6": ("OWO_PIN_USB_HOST_CC1_ADC", 6),
+            "GPIO7": ("OWO_PIN_USB_HOST_CC2_ADC", 7),
+            "GPIO47": ("OWO_PIN_AUDIO_BCLK", 47),
+            "GPIO48": ("OWO_PIN_AUDIO_LRCLK", 48),
             "GPIO15": ("OWO_PIN_AUDIO_DIN", 15),
             "GPIO16": ("OWO_PIN_AUDIO_SD_MODE", 16),
             "GPIO38": ("OWO_PIN_AUDIO_PWR_EN", 38),
@@ -433,8 +436,10 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
         self.assertEqual(all_syms.count("ANALOG_DEVICES_MAX98357A_CLASS_D_I2S_AMPLIFIER"), 1)
         self.assertEqual(all_syms.count("JST_SM02B_GHS_TB_SPEAKER_HEADER"), 1)
 
+        audio_150uf = self._capacitors_between("AUDIO_AMPLIFIER_5V", "GND", "CAPACITOR_3528_150UF_POLYMER")
+        self.assertEqual(len(audio_150uf), 1, "#193 requires 1x 150 uF 3528-21 polymer tantalum (C46) on AUDIO_AMPLIFIER_5V")
         audio_22uf = self._capacitors_between("AUDIO_AMPLIFIER_5V", "GND", "CAPACITOR_0805_22UF")
-        self.assertEqual(len(audio_22uf), 2, "ADR-0011 requires 2x 22 uF 0805 MLCCs on AUDIO_AMPLIFIER_5V")
+        self.assertEqual(len(audio_22uf), 1, "#193 pairs C46 polymer bulk with 1x 22 uF 0805 MLCC (C47) on AUDIO_AMPLIFIER_5V")
         audio_100nf = self._capacitors_between("AUDIO_AMPLIFIER_5V", "GND", "CAPACITOR_0603_100NF")
         self.assertGreaterEqual(len(audio_100nf), 1)
 
@@ -529,7 +534,7 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
         self.assertTrue(REPORT_PATH.exists(), f"Missing verification report: {REPORT_PATH}")
         report_text = REPORT_PATH.read_text(encoding="utf-8")
         self.assertIn("OwO-Terminal-S1-Audio-V3", report_text)
-        self.assertIn("`9.20 µF` nominal", report_text)
+        self.assertIn("`9.00 µF` nominal", report_text)
         self.assertIn("ADR-0012", report_text)
 
         for extension in ("fsch", "fbrd", "fprj", "sch", "brd"):

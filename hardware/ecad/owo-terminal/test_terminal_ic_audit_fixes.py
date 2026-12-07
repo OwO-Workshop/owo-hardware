@@ -823,6 +823,33 @@ class TerminalICAuditFixesTest(unittest.TestCase):
                 f"Embedded {fp_stem} in PCB rectangular F.Mask dam {emb_dam:.4f} mm < 0.127 mm (pads {emb_worst[0]}-{emb_worst[1]})",
             )
 
+    def test_13_issue_193_evt_power_integrity_and_cc_adc_sensing(self) -> None:
+        """Regression guard (#193): Port-1 150uF polymer + R19=33k, audio 150uF polymer, C2<=2.5mm from U4, CC1/CC2 ADC."""
+        # 1. C21 & C46 upgraded to EIA 3528-21 150 uF 10 V polymer tantalum (0% DC-bias derating at 5 V)
+        for ref in ("C21", "C46"):
+            fp_name, flayer, _x, _y, _rot, val = self.fp_pos[ref]
+            self.assertEqual(fp_name, "SMD_3528_21_TANTALUM_B", f"{ref} must use SMD_3528_21_TANTALUM_B")
+            self.assertEqual(flayer, "F.Cu")
+            self.assertEqual(val, "150uF")
+
+        # 2. Port 1 TPS2553DBVR (U5) current-limit resistor R19 = 33k (I_OSmin = 716 mA >= 550 mA)
+        self.assertEqual(self.fp_pos["R19"][5], "33k")
+
+        # 3. C2 (4.7 uF) relocated directly adjacent to U4 (<= 2.50 mm center-to-center) and C35/C49 removed
+        _, _, u4x, u4y, _, _ = self.fp_pos["U4"]
+        _, _, c2x, c2y, _, c2val = self.fp_pos["C2"]
+        self.assertEqual(c2val, "4.7uF")
+        dist_u4_c2 = math.hypot(c2x - u4x, c2y - u4y)
+        self.assertLessEqual(dist_u4_c2, 2.50, f"C2 center-to-center distance to U4 is {dist_u4_c2:.2f} mm > 2.50 mm")
+        self.assertNotIn("C35", self.fp_pos, "Redundant C35 must be removed to keep unswitched VBUS <= 9.00 uF nom")
+        self.assertNotIn("C49", self.fp_pos, "Redundant C49 must be removed to keep unswitched VBUS <= 9.00 uF nom")
+
+        # 4. Upstream USB-C host CC1/CC2 ADC1 sensing series resistors R57 & R58 (10k) placed on F.Cu
+        for ref in ("R57", "R58"):
+            self.assertIn(ref, self.fp_pos, f"Missing CC ADC sensing resistor {ref}")
+            self.assertEqual(self.fp_pos[ref][0], "SMD_0603_METRIC_1608")
+            self.assertEqual(self.fp_pos[ref][5], "10k")
+
 
 if __name__ == "__main__":
     unittest.main()
