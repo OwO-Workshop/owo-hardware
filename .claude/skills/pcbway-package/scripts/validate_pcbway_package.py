@@ -1096,6 +1096,15 @@ def check_cnc_dir(folder: Path, errors: list[str]) -> None:
     if not folder.is_dir():
         errors.append(f"Missing CNC directory: {folder}")
         return
+    mjf_stls = [
+        p.name
+        for p in sorted(folder.iterdir())
+        if p.is_file() and p.name.lower().endswith("-mjf.stl")
+    ]
+    if mjf_stls:
+        errors.append(
+            f"{folder.name}: MJF STL files {mjf_stls} are disallowed inside CNC directory (move to 05-mjf-prototype/)"
+        )
     steps = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in {".step", ".stp"}]
     pdfs = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".pdf")
     if not steps:
