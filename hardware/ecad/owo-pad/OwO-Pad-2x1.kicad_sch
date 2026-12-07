@@ -243,7 +243,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D"
+			(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D / C77050"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -308,7 +308,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "Description" "10 µF 10V X5R ±10% 0603 — SHARED: Terminal ESP32 3V3, VBUS_P4, OLED ELVDD/ELVSS/VDD3V3; Pad TPS2116 VIN1/VIN2 (<=10 uF inrush) & 3V3_SYS bulk."
+			(property "Description" "10 µF 10V X5R ±20% 0603 — SHARED: Terminal ESP32 3V3, VBUS_P4, OLED ELVDD/ELVSS/VDD3V3; Pad TPS2116 VIN1/VIN2 (<=10 uF inrush) & 3V3_SYS bulk."
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -508,7 +508,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "MPN" "GRM188R71C225KE15D"
+			(property "MPN" "GRM188Z71C225KE43D"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -522,7 +522,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER_PN" "81-GRM188R71C225KE15D"
+			(property "SUPPLIER_PN" "490-GRM188Z71C225KE43DCT-ND / 81-GRM188Z71C225KE3D / C576485"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1407,7 +1407,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER_PN" "311-300KHRCT-ND"
+			(property "SUPPLIER_PN" "311-300KHRCT-ND / C114667"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -3765,7 +3765,7 @@
 		(property "MANUFACTURER" "Yageo" (at 236.22 140.97 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MPN" "RC0603FR-07300KL" (at 236.22 140.97 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey" (at 236.22 140.97 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "311-300KHRCT-ND" (at 236.22 140.97 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "311-300KHRCT-ND / C114667" (at 236.22 140.97 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "22bc2f09-7a42-5aa3-a8b2-6c339b25fa82"))
 		(pin "2" (uuid "ff3739a6-951b-52e0-ade0-e8367b4049f3"))
 		(instances (project "OwO-Pad-2x1" (path "/4d59094e-4a27-5d70-aad6-e57fb43192f7" (reference "R3") (unit 1))))
@@ -3918,7 +3918,7 @@
 		(property "MANUFACTURER" "Murata" (at 247.65 210.82 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MPN" "GRM188R71E104KA01D" (at 247.65 210.82 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey / Mouser" (at 247.65 210.82 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D" (at 247.65 210.82 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D / C77050" (at 247.65 210.82 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "013b2fbe-c1cc-53ca-a52c-16affeacbdcb"))
 		(pin "2" (uuid "42b4fdf4-7fe0-5f01-a568-1c0a502341da"))
 		(instances (project "OwO-Pad-2x1" (path "/4d59094e-4a27-5d70-aad6-e57fb43192f7" (reference "C2") (unit 1))))
@@ -3992,7 +3992,7 @@
 		(property "MANUFACTURER" "Murata" (at 316.23 210.82 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MPN" "GRM188R71E104KA01D" (at 316.23 210.82 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey / Mouser" (at 316.23 210.82 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D" (at 316.23 210.82 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D / C77050" (at 316.23 210.82 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "70d84add-b11f-597f-92f0-1bc1f64e1632"))
 		(pin "2" (uuid "1357928a-abb0-53e2-8eb5-63bce95c18e4"))
 		(instances (project "OwO-Pad-2x1" (path "/4d59094e-4a27-5d70-aad6-e57fb43192f7" (reference "C4") (unit 1))))
@@ -4066,7 +4066,7 @@
 		(property "MANUFACTURER" "Murata" (at 384.81 210.82 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MPN" "GRM188R71E104KA01D" (at 384.81 210.82 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey / Mouser" (at 384.81 210.82 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D" (at 384.81 210.82 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D / C77050" (at 384.81 210.82 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "3b5da5ce-2a45-5d69-af56-60ef762c1341"))
 		(pin "2" (uuid "aadedc3a-46db-5e8c-94e1-144eb8b93990"))
 		(instances (project "OwO-Pad-2x1" (path "/4d59094e-4a27-5d70-aad6-e57fb43192f7" (reference "C6") (unit 1))))
@@ -4233,9 +4233,9 @@
 		(property "Footprint" "OwO-Custom-Parts:SMD_0603_METRIC_1608" (at 368.3 294.64 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "Datasheet" "" (at 368.3 294.64 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MANUFACTURER" "Murata" (at 368.3 294.64 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "MPN" "GRM188R71C225KE15D" (at 368.3 294.64 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "GRM188Z71C225KE43D" (at 368.3 294.64 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "Mouser" (at 368.3 294.64 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "81-GRM188R71C225KE15D" (at 368.3 294.64 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "490-GRM188Z71C225KE43DCT-ND / 81-GRM188Z71C225KE3D / C576485" (at 368.3 294.64 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "1cb05a09-cf84-554c-89ba-aaa55ce92aa4"))
 		(pin "2" (uuid "c322ea73-44aa-5cec-9488-3d1102605861"))
 		(instances (project "OwO-Pad-2x1" (path "/4d59094e-4a27-5d70-aad6-e57fb43192f7" (reference "C7") (unit 1))))
@@ -4256,7 +4256,7 @@
 		(property "MANUFACTURER" "Murata" (at 387.35 294.64 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MPN" "GRM188R71E104KA01D" (at 387.35 294.64 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey / Mouser" (at 387.35 294.64 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D" (at 387.35 294.64 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D / C77050" (at 387.35 294.64 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "78ae8c33-1183-556a-ab0d-97ebd3e1d302"))
 		(pin "2" (uuid "485584d6-3d99-526e-bf63-dedf312818e5"))
 		(instances (project "OwO-Pad-2x1" (path "/4d59094e-4a27-5d70-aad6-e57fb43192f7" (reference "C8") (unit 1))))
@@ -4558,7 +4558,7 @@
 		(property "MANUFACTURER" "Murata" (at 505.46 228.6 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MPN" "GRM188R71E104KA01D" (at 505.46 228.6 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey / Mouser" (at 505.46 228.6 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D" (at 505.46 228.6 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D / C77050" (at 505.46 228.6 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "f25829a8-8942-5f8b-8ba2-6457704b94f6"))
 		(pin "2" (uuid "09610263-5a0e-5775-a069-10b47c6ab9f8"))
 		(instances (project "OwO-Pad-2x1" (path "/4d59094e-4a27-5d70-aad6-e57fb43192f7" (reference "C10") (unit 1))))

@@ -148,7 +148,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D"
+			(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D / C77050"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -213,7 +213,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "Description" "10 µF 10V X5R ±10% 0603 — SHARED: Terminal ESP32 3V3, VBUS_P4, OLED ELVDD/ELVSS/VDD3V3; Pad TPS2116 VIN1/VIN2 (<=10 uF inrush) & 3V3_SYS bulk."
+			(property "Description" "10 µF 10V X5R ±20% 0603 — SHARED: Terminal ESP32 3V3, VBUS_P4, OLED ELVDD/ELVSS/VDD3V3; Pad TPS2116 VIN1/VIN2 (<=10 uF inrush) & 3V3_SYS bulk."
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -413,7 +413,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "MPN" "GRM188R61A475KA73D"
+			(property "MPN" "GRM188R61A475KE15D"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -427,7 +427,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER_PN" "81-GRM188R61A475KA73D"
+			(property "SUPPLIER_PN" "490-10477-2-ND / 81-GRM188R61A475KE15D / C71633"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2847,7 +2847,7 @@
 		(property "MANUFACTURER" "Murata" (at 66.04 342.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MPN" "GRM188R71E104KA01D" (at 66.04 342.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey / Mouser" (at 66.04 342.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D" (at 66.04 342.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D / C77050" (at 66.04 342.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "8d3708c3-1ac2-5c76-8f39-0432f3db4938"))
 		(pin "2" (uuid "e33f72a0-1775-5002-b771-d1df166dc84d"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee/44e7ef50-671b-5573-9123-39c9e961050c" (reference "C30") (unit 1))))
@@ -3159,9 +3159,9 @@
 		(property "Footprint" "OwO-Custom-Parts:SMD_0603_METRIC_1608" (at 424.18 195.58 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "Datasheet" "" (at 424.18 195.58 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MANUFACTURER" "Murata" (at 424.18 195.58 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "MPN" "GRM188R61A475KA73D" (at 424.18 195.58 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "GRM188R61A475KE15D" (at 424.18 195.58 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "Mouser" (at 424.18 195.58 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "81-GRM188R61A475KA73D" (at 424.18 195.58 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "490-10477-2-ND / 81-GRM188R61A475KE15D / C71633" (at 424.18 195.58 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "ac2ec328-462d-53eb-b149-4aa27f74dd08"))
 		(pin "2" (uuid "ac32b7d4-bf9e-5ef1-b5b1-a40b5f9bfab2"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee/44e7ef50-671b-5573-9123-39c9e961050c" (reference "C32") (unit 1))))
@@ -3182,7 +3182,7 @@
 		(property "MANUFACTURER" "Murata" (at 444.5 195.58 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MPN" "GRM188R71E104KA01D" (at 444.5 195.58 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey / Mouser" (at 444.5 195.58 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D" (at 444.5 195.58 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D / C77050" (at 444.5 195.58 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "770704ee-92bd-5ebe-9db5-75167e9960fc"))
 		(pin "2" (uuid "bcd18b38-ca18-5071-a3ec-e21a3bb50763"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee/44e7ef50-671b-5573-9123-39c9e961050c" (reference "C33") (unit 1))))

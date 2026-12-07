@@ -55,7 +55,7 @@ Revision: v1.0 (Locked ADR-0011 / ADR-0012)
    - Polarity: Follow Assembly-Top.pdf / Assembly-Bottom.pdf for Pin-1 markers, JST SM02B-GHS-TB orientation, and reverse-mount SK6812MINI-E cutouts.
    - THT Connectors: Seat 5-pin Mill-Max 829-22-005-20-001101 (Terminal) / 399-10-105-10-008000 (Pad) dead-flush to PCB top face (Z_pogo = 10.17 mm contact centerline / 11.44 mm insulator top).
    - DNP: Do not populate parts marked DNP in BOM (internal GND/EN/GPIO0 Recovery Pads).
-   - Sourcing: Tier-1 silicon MPNs — NO substitutions without written engineering approval (lock MAX98357AETE+T, USB2514B-AEZC/BI-AEZG, TPS2553DBVR, GD25Q16ESIGR 208-mil, 829-22-005-20-001101, 399-10-105-10-008000).
+   - Sourcing: Tier-1 silicon MPNs — NO substitutions without written engineering approval (lock MAX98357AETE+T, USB2514B-AEZC-TR/BI-AEZG-TR, TPS2553DBVR, W25Q16JVSSIQ/GD25Q16ESIGR 208-mil, 829-22-005-20-001101, 399-10-105-10-008000).
 
 5. QUALITY & TESTING
    - Fabrication: IPC-A-600 Class 2, 100% electrical flying-probe test.

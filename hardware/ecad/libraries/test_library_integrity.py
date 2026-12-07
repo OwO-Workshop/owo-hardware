@@ -47,7 +47,7 @@ REQUIRED_ACTIVE_AND_CONNECTOR_SPECS: dict[str, dict[str, Any]] = {
         "requires_rf_keepout": True,
     },
     "MICROCHIP_USB2514B_FOUR_PORT_USB2_HUB": {
-        "mpn": "USB2514B-AEZC",
+        "mpn": "USB2514B-AEZC-TR",
         "symbol_pins": 37,
         "smd_pads": 37,
         "pth_pads": 0,
@@ -138,7 +138,7 @@ REQUIRED_ACTIVE_AND_CONNECTOR_SPECS: dict[str, dict[str, Any]] = {
         "requires_gang_stop_mask": True,
     },
     "GIGADEVICE_GD25Q16ESIGR_QSPI_FLASH": {
-        "mpn": "GD25Q16ESIGR",
+        "mpn": "W25Q16JVSSIQ",
         "symbol_pins": 8,
         "smd_pads": 8,
         "pth_pads": 0,
@@ -985,10 +985,11 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
         self.assertAlmostEqual(xtal_dots[0]["x"], -2.20, places=3)
         self.assertAlmostEqual(xtal_dots[0]["y"], 1.65, places=3)
 
-        # Audit #14: GD25Q16ESIGR polish (C2922792 not C726386, wide SOP8 courtyard >= ±4.60)
+        # Audit #14 + #191: Pad QSPI Flash standardized on Winbond W25Q16JVSSIQ (2 MB, C131025) w/ GD25Q16ESIGR (2 MB, C2922792) 2nd source
         gd_props = self.symbols["GIGADEVICE_GD25Q16ESIGR_QSPI_FLASH"]["props"]
         self.assertNotIn("C726386", gd_props["SUPPLIER_PN"])
-        self.assertIn("C2922792", gd_props["SUPPLIER_PN"])
+        self.assertIn("C131025", gd_props["SUPPLIER_PN"])
+        self.assertIn("C2922792", gd_props["ALTERNATE_MPN"])
         self.assertIn("gigadevice-gd25q16e.pdf", gd_props["Datasheet"])
         sop8_fp = self.footprints["SOP8_208MIL_WIDE_1P27MM_PITCH"]
         self.assertGreaterEqual(get_courtyard_x_extent(sop8_fp), 4.60)

@@ -172,14 +172,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "535-9138-1-ND / 815-ABM8-24-B2-T"
+		(property "SUPPLIER_PN" "535-9138-1-ND / 815-ABM8-24-B2-T / C596897"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -559,14 +559,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D"
+		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D / C77050"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -631,7 +631,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Description" "10 µF 10V X5R ±10% 0603 — SHARED: Terminal ESP32 3V3, VBUS_P4, OLED ELVDD/ELVSS/VDD3V3; Pad TPS2116 VIN1/VIN2 (<=10 uF inrush) & 3V3_SYS bulk."
+		(property "Description" "10 µF 10V X5R ±20% 0603 — SHARED: Terminal ESP32 3V3, VBUS_P4, OLED ELVDD/ELVSS/VDD3V3; Pad TPS2116 VIN1/VIN2 (<=10 uF inrush) & 3V3_SYS bulk."
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -931,14 +931,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "490-1413-1-ND / 81-GRM1885C1H270JA01D"
+		(property "SUPPLIER_PN" "490-1413-1-ND / 81-GRM1885C1H270JA01D / C85976"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1017,21 +1017,21 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "MPN" "GRM188R71C225KE15D"
+		(property "MPN" "GRM188Z71C225KE43D"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "81-GRM188R71C225KE15D"
+		(property "SUPPLIER_PN" "490-GRM188Z71C225KE43DCT-ND / 81-GRM188Z71C225KE3D / C576485"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1110,21 +1110,21 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "MPN" "GRM188R61A475KA73D"
+		(property "MPN" "GRM188R61A475KE15D"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "81-GRM188R61A475KA73D"
+		(property "SUPPLIER_PN" "490-10477-2-ND / 81-GRM188R61A475KE15D / C71633"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1940,7 +1940,7 @@
 			(do_not_autoplace no)
 			(effects (font (size 1.524 1.524) (bold yes)) (justify left bottom))
 		)
-		(property "Value" "GD25Q16ESIGR"
+		(property "Value" "W25Q16JVSSIQ"
 			(at -15.24 -13.716 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1960,42 +1960,42 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Description" "GigaDevice GD25Q16ESIGR 16 Mbit QSPI NOR Flash (208-mil wide SOP-8 matching 2nd-source Winbond W25Q128JVSIQ)."
+		(property "Description" "Winbond W25Q16JVSSIQ 16 Mbit (2 MB) QSPI NOR Flash (208-mil wide SOP-8; capacity-matched 2nd-source GigaDevice GD25Q16ESIGR)."
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "MANUFACTURER" "GigaDevice"
+		(property "MANUFACTURER" "Winbond"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "MPN" "GD25Q16ESIGR"
+		(property "MPN" "W25Q16JVSSIQ"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "Mouser / LCSC"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "913-GD25Q16ESIGR / C2922792"
+		(property "SUPPLIER_PN" "256-W25Q16JVSSIQTR-ND / 454-W25Q16JVSSIQTR / C131025"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "ALTERNATE_MPN" "Winbond W25Q128JVSIQ (208-mil SOIC-8)"
+		(property "ALTERNATE_MPN" "GigaDevice GD25Q16ESIGR (16 Mbit / 2 MB, 208-mil SOP-8, Mouser 913-GD25Q16ESIGR / LCSC C2922792)"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2666,7 +2666,7 @@
 			(do_not_autoplace no)
 			(effects (font (size 1.524 1.524) (bold yes)) (justify left bottom))
 		)
-		(property "Value" "USB2514B-AEZC"
+		(property "Value" "USB2514B-AEZC-TR"
 			(at -20.32 -46.736 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2686,7 +2686,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Description" "Microchip USB2514B-AEZC 4-port Hi-Speed USB 2.0 Hub (36-QFN Legacy; pin/footprint-identical to 36-SQFN /M2). Pin 30=USBDM_UP, Pin 31=USBDP_UP per DS00001692E p.9."
+		(property "Description" "Microchip USB2514B-AEZC-TR 4-port Hi-Speed USB 2.0 Hub (36-QFN Tape & Reel; pin/footprint-identical to 36-SQFN /M2). Pin 30=USBDM_UP, Pin 31=USBDP_UP per DS00001692E p.9."
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2700,7 +2700,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "MPN" "USB2514B-AEZC"
+		(property "MPN" "USB2514B-AEZC-TR"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2714,14 +2714,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "USB2514B-AEZC-ND / 886-USB2514B-AEZC / C16251"
+		(property "SUPPLIER_PN" "USB2514B-AEZC-TR-ND / 886-USB2514B-AEZCTR / C16251"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "ALTERNATE_MPN" "USB2514B-AEZC-TR / USB2514BI-AEZG-TR / USB2514BT/M2 (NEVER commercial -AEZG)"
+		(property "ALTERNATE_MPN" "USB2514BI-AEZG-TR / USB2514BT/M2 (Tape & Reel; NEVER commercial -AEZG)"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4719,14 +4719,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "311-200KHRCT-ND"
+		(property "SUPPLIER_PN" "311-200KHRCT-ND / C105574"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4909,14 +4909,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "311-27.4HRCT-ND"
+		(property "SUPPLIER_PN" "311-27.4HRCT-ND / C22926"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5004,14 +5004,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "311-300KHRCT-ND"
+		(property "SUPPLIER_PN" "311-300KHRCT-ND / C114667"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5479,14 +5479,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "311-56.0KHRCT-ND"
+		(property "SUPPLIER_PN" "311-56.0KHRCT-ND / C114630"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6639,14 +6639,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "445-174476-1-ND / 810-SPM4020T-3R3M-LR"
+		(property "SUPPLIER_PN" "445-174476-1-ND / 810-SPM4020T-3R3M-LR / C494329"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)

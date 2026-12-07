@@ -11,9 +11,9 @@
 #define RP2040_BOOTLOADER_DOUBLE_TAP_RESET
 #define RP2040_BOOTLOADER_DOUBLE_TAP_RESET_TIMEOUT 250U
 
-/* --- Active GigaDevice GD25Q16ESIGR (208-mil SOP-8, 2 MB) QSPI Flash Boot2 ---
- * Default QMK RP2040 boot2 (W25Q080) is compatible with GD25Q16ESIGR and 2nd-source
- * Winbond W25Q128JVSIQ. Validate across 50x Rev A cold-boots; uncomment a fallback
+/* --- Active Winbond W25Q16JVSSIQ (208-mil SOP-8, 2 MB) QSPI Flash Boot2 ---
+ * Default QMK RP2040 boot2 (W25Q080) is compatible with W25Q16JVSSIQ and capacity-matched
+ * 2nd-source GigaDevice GD25Q16ESIGR (2 MB). Validate across 50x Rev A cold-boots; uncomment a fallback
  * below if any lot exhibits cold-boot XIP sensitivity:
  */
 /* #define RP2040_FLASH_GD25Q64CS */

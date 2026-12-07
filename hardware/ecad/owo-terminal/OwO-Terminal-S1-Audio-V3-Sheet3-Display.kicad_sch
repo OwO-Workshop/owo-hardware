@@ -243,7 +243,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D"
+			(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D / C77050"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -308,7 +308,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "Description" "10 µF 10V X5R ±10% 0603 — SHARED: Terminal ESP32 3V3, VBUS_P4, OLED ELVDD/ELVSS/VDD3V3; Pad TPS2116 VIN1/VIN2 (<=10 uF inrush) & 3V3_SYS bulk."
+			(property "Description" "10 µF 10V X5R ±20% 0603 — SHARED: Terminal ESP32 3V3, VBUS_P4, OLED ELVDD/ELVSS/VDD3V3; Pad TPS2116 VIN1/VIN2 (<=10 uF inrush) & 3V3_SYS bulk."
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -508,7 +508,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "MPN" "GRM188R71C225KE15D"
+			(property "MPN" "GRM188Z71C225KE43D"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -522,7 +522,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER_PN" "81-GRM188R71C225KE15D"
+			(property "SUPPLIER_PN" "490-GRM188Z71C225KE43DCT-ND / 81-GRM188Z71C225KE3D / C576485"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1283,7 +1283,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER_PN" "311-200KHRCT-ND"
+			(property "SUPPLIER_PN" "311-200KHRCT-ND / C105574"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1983,7 +1983,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "MPN" "GRM188R61A475KA73D"
+			(property "MPN" "GRM188R61A475KE15D"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1997,7 +1997,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER_PN" "81-GRM188R61A475KA73D"
+			(property "SUPPLIER_PN" "490-10477-2-ND / 81-GRM188R61A475KE15D / C71633"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -3130,9 +3130,9 @@
 		(property "Footprint" "OwO-Custom-Parts:SMD_0603_METRIC_1608" (at 33.02 134.62 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "Datasheet" "" (at 33.02 134.62 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MANUFACTURER" "Murata" (at 33.02 134.62 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "MPN" "GRM188R71C225KE15D" (at 33.02 134.62 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "GRM188Z71C225KE43D" (at 33.02 134.62 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "Mouser" (at 33.02 134.62 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "81-GRM188R71C225KE15D" (at 33.02 134.62 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "490-GRM188Z71C225KE43DCT-ND / 81-GRM188Z71C225KE3D / C576485" (at 33.02 134.62 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "9018b199-cedb-5410-ae30-6f1178564756"))
 		(pin "2" (uuid "b0701b50-8c7e-517b-b054-2116207f7b56"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee/4cdc6cdc-9d0a-5c7b-96f2-b2e8c08e1509" (reference "C34") (unit 1))))
@@ -3242,9 +3242,9 @@
 		(property "Footprint" "OwO-Custom-Parts:SMD_0603_METRIC_1608" (at 111.76 170.18 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "Datasheet" "" (at 111.76 170.18 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MANUFACTURER" "Murata" (at 111.76 170.18 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "MPN" "GRM188R61A475KA73D" (at 111.76 170.18 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "GRM188R61A475KE15D" (at 111.76 170.18 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "Mouser" (at 111.76 170.18 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "81-GRM188R61A475KA73D" (at 111.76 170.18 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "490-10477-2-ND / 81-GRM188R61A475KE15D / C71633" (at 111.76 170.18 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "925b9ced-8198-5f93-953b-ce9f2f9af02d"))
 		(pin "2" (uuid "bf499022-0d0a-5d95-92d0-783dda741af4"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee/4cdc6cdc-9d0a-5c7b-96f2-b2e8c08e1509" (reference "C37") (unit 1))))
@@ -3371,7 +3371,7 @@
 		(property "MANUFACTURER" "Yageo" (at 60.96 194.31 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MPN" "RC0603FR-07200KL" (at 60.96 194.31 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey" (at 60.96 194.31 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "311-200KHRCT-ND" (at 60.96 194.31 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "311-200KHRCT-ND / C105574" (at 60.96 194.31 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "e3d703fc-a6d5-50b1-98cf-349e6e91040d"))
 		(pin "2" (uuid "3f2ff712-4ed7-5094-ae56-5c2e7e6caa24"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee/4cdc6cdc-9d0a-5c7b-96f2-b2e8c08e1509" (reference "R41") (unit 1))))
@@ -3445,7 +3445,7 @@
 		(property "MANUFACTURER" "Yageo" (at 185.42 194.31 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MPN" "RC0603FR-07200KL" (at 185.42 194.31 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey" (at 185.42 194.31 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "311-200KHRCT-ND" (at 185.42 194.31 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "311-200KHRCT-ND / C105574" (at 185.42 194.31 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "79cadfd7-3df1-5bc7-9446-323a1f2c83ec"))
 		(pin "2" (uuid "4e1222ac-bdd4-5a78-98b6-b5c189b964fc"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee/4cdc6cdc-9d0a-5c7b-96f2-b2e8c08e1509" (reference "R43") (unit 1))))
@@ -4001,7 +4001,7 @@
 		(property "MANUFACTURER" "Murata" (at 297.18 274.32 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MPN" "GRM188R71E104KA01D" (at 297.18 274.32 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey / Mouser" (at 297.18 274.32 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D" (at 297.18 274.32 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D / C77050" (at 297.18 274.32 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "da8cbd37-dffb-5716-b1e2-61bec28dffa5"))
 		(pin "2" (uuid "079f8f2f-e0a6-5b42-8a7b-4a8e97cfd378"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee/4cdc6cdc-9d0a-5c7b-96f2-b2e8c08e1509" (reference "C44") (unit 1))))
@@ -4045,7 +4045,7 @@
 		(property "MANUFACTURER" "Murata" (at 358.14 274.32 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MPN" "GRM188R71E104KA01D" (at 358.14 274.32 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey / Mouser" (at 358.14 274.32 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D" (at 358.14 274.32 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D / C77050" (at 358.14 274.32 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "cf9d64a7-0bbd-5b55-a6fd-8a95cfbf1455"))
 		(pin "2" (uuid "7cd6941f-bd0d-5481-9d2c-8c70ccfc7e81"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee/4cdc6cdc-9d0a-5c7b-96f2-b2e8c08e1509" (reference "C39") (unit 1))))
@@ -4098,7 +4098,7 @@
 		(property "MANUFACTURER" "Murata" (at 358.14 342.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MPN" "GRM188R71E104KA01D" (at 358.14 342.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey / Mouser" (at 358.14 342.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D" (at 358.14 342.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D / C77050" (at 358.14 342.9 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "516169d3-c8ae-5bdf-b5fb-a8036cb433a8"))
 		(pin "2" (uuid "9580d44b-e33b-5df7-a1d6-a9107a130615"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee/4cdc6cdc-9d0a-5c7b-96f2-b2e8c08e1509" (reference "C41") (unit 1))))

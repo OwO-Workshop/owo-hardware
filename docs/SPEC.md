@@ -22,7 +22,7 @@ Primary goals:
 
 ```mermaid
 flowchart LR
-    HOST["Host PC / Mac (USB-C Power + Data)"] --> HUB["Microchip USB2514B-AEZC (4-Port USB 2.0 Hub)"]
+    HOST["Host PC / Mac (USB-C Power + Data)"] --> HUB["Microchip USB2514B-AEZC-TR (4-Port USB 2.0 Hub)"]
 
     HUB -->|"Port 1 + TPS2553DBVR + USBLC6-2SC6"| REAR_USB["Rear USB-C (GCT USB4105) -> Wooting UwU Stealth / Peripheral"]
     HUB -->|"Port 2 (Native USB)"| MCU["ESP32-S3-WROOM-1-N16R8 (CDC / WebSerial / JTAG)"]
@@ -30,7 +30,7 @@ flowchart LR
     HUB -->|"Port 4 + TPS2553DBVR + USBLC6-2SC6"| POGO["Front 5-Pin Magnetic Pogo Dock (Z=10.17 mm, Mill-Max 829-22-005)"]
     MCU <-->|"POGO_DOCK_ID ADC (1.35-1.95V) / POGO_DOCK_POWER_ENABLE"| POGO
     UART --> MCU
-    POGO -->|"Zero-Cable Snap-On (10k ID->GND)"| PAD["OwO Pad (RP2040 + GD25Q16ESIGR + 3-Key MX Hot-Swap + Rear USB-C)"]
+    POGO -->|"Zero-Cable Snap-On (10k ID->GND)"| PAD["OwO Pad (RP2040 + W25Q16JVSSIQ + 3-Key MX Hot-Swap + Rear USB-C)"]
 
     HOST -->|"5V VBUS (<=10uF unswitched)"| BUCK["TI TPS562201DDCR + TDK SPM4020T-3R3M-LR (3.3V Buck)"]
     BUCK --> MCU
@@ -57,7 +57,7 @@ The schematic and PCB layout are partitioned into cleanly decoupled functional s
 
 | Sub-Block | Core Components (Verified Tier-1 MPNs) | Clean Interface Boundary |
 |---|---|---|
-| **USB Hub & IO** | `Microchip USB2514B-AEZC` (alt `USB2514BI-AEZG`) + `Abracon ABM8-24.000MHZ-B2-T` (`27 pF C0G` load caps), `TI TPS2553DBVR` (×3 total: Port 1, Port 4, Audio soft-start), `ST USBLC6-2SC6` (×3: upstream, Port 1, Port 4), `Littelfuse SMF5.0A` `5 V` VBUS hot-plug TVS (`D7`), `Nexperia PESD5V0S1BA` Pin-5 ESD (`D8`), `GCT USB4105-GF-A` (×2 rear USB-C), `Silicon Labs CP2102N-A02-GQFN24R` + `2× onsemi MMBT3904LT1G` (auto-reset only), `TI TPS562201DDCR` + `TDK SPM4020T-3R3M-LR` (`3.3 µH`, `Isat 5.0 A / Itemp 3.5 A`), co-lowered 5-pin `Mill-Max 829-22-005-20-001101` (`12.70 mm` W, **`Z_pogo = 10.17 mm`** contact centerline / `11.44 mm` insulator top, `2× Ø1.45 mm` min NPTH alignment holes) + shared `10 kΩ / 100 nF` `POGO_DOCK_ID` divider & RC filter (`ADR-0012`) | 5V VBUS (`9.0 µF` nom unswitched + `SMF5.0A` TVS), regulated 3.3V rail, USB2 D+/D− to MCU, UART0 TX/RX + `EN`/`GPIO0`, Port 1 rear USB-C, Port 4 front 5-pin pogo (`1: 5V`, `2: GND`, `3: D-`, `4: D+`, `5: POGO_DOCK_ID` per `#192`), `POGO_DOCK_ID_ADC` & `POGO_DOCK_POWER_ENABLE` (`10 kΩ` PD), single-point chassis `GND` boss `H4` |
+| **USB Hub & IO** | `Microchip USB2514B-AEZC-TR` (Tape & Reel; alt `USB2514BI-AEZG-TR` / `USB2514BT/M2`) + `Abracon ABM8-24.000MHZ-B2-T` (`27 pF C0G` load caps), `TI TPS2553DBVR` (×3 total: Port 1, Port 4, Audio soft-start), `ST USBLC6-2SC6` (×3: upstream, Port 1, Port 4), `Littelfuse SMF5.0A` `5 V` VBUS hot-plug TVS (`D7`), `Nexperia PESD5V0S1BA` Pin-5 ESD (`D8`), `GCT USB4105-GF-A` (×2 rear USB-C), `Silicon Labs CP2102N-A02-GQFN24R` + `2× onsemi MMBT3904LT1G` (auto-reset only), `TI TPS562201DDCR` + `TDK SPM4020T-3R3M-LR` (`3.3 µH`, `Isat 5.0 A / Itemp 3.5 A`), co-lowered 5-pin `Mill-Max 829-22-005-20-001101` (`12.70 mm` W, **`Z_pogo = 10.17 mm`** contact centerline / `11.44 mm` insulator top, `2× Ø1.45 mm` min NPTH alignment holes) + shared `10 kΩ / 100 nF` `POGO_DOCK_ID` divider & RC filter (`ADR-0012`) | 5V VBUS (`9.0 µF` nom unswitched + `SMF5.0A` TVS), regulated 3.3V rail, USB2 D+/D− to MCU, UART0 TX/RX + `EN`/`GPIO0`, Port 1 rear USB-C, Port 4 front 5-pin pogo (`1: 5V`, `2: GND`, `3: D-`, `4: D+`, `5: POGO_DOCK_ID` per `#192`), `POGO_DOCK_ID_ADC` & `POGO_DOCK_POWER_ENABLE` (`10 kΩ` PD), single-point chassis `GND` boss `H4` |
 | **MCU** | `Espressif ESP32-S3-WROOM-1-N16R8` (16 MB Flash, 8 MB Octal PSRAM; **`GPIO35–37` strictly `NC`**; `-X` `9.5 × 23.0 mm` 4-layer antenna keepout), internal Recovery Pads | QSPI bus, I2S (`BCLK`/`LRCLK`/`DIN`/`SD_MODE`), RMT RGB GPIO, `POGO_DOCK_ID_ADC`, `POGO_DOCK_POWER_ENABLE`, USB D+/D−, UART0, reset/boot lines |
 | **Display + Rails** | `RM690B0` 2.41" AMOLED FPC connector (`Hirose FH35C-45S-0.3SHW(50)`, `0.10 mm` stencil, ENIG `2U"`), `TI LM27762DSSR` (`±3.6 V`), `TI TPS7A2033PDBVR` (`3.3 V`), reset/TE GPIOs | QSPI (`CS`, `CLK`, `D0–D3`), `RST`, `TE`, `PWR_EN`, 3.3V/5V input |
 | **Rear Audio (`V3`)** | `Analog Devices MAX98357AETE+T` (Tape & Reel, `3×3 mm` TQFN-16, `0 Ω` `R_GAIN` → `6 dB`), 3rd shared `TI TPS2553DBVR` soft-start switch (`R49 = 33.0 kΩ`) feeding `150 µF 10 V` EIA 3528-21 polymer tantalum (`KEMET T520B157M010ATE070`, `C46`) + `22 µF 10 V 0805` X5R MLCC (`C47`) + `100 nF 0603` (`C48`), right-angle `JST SM02B-GHS-TB` (`4.35 mm` mated H → `Z = 13.25 mm`) | I2S (`BCLK`=`GPIO47`, `LRCLK`=`GPIO48`, `DIN`=`GPIO15`), `AMP_EN`/`SD_MODE`, 5V VBUS, GND, 2-pin speaker output to `Same Sky CES-693118-34L200` |
@@ -69,7 +69,7 @@ The schematic and PCB layout are partitioned into cleanly decoupled functional s
 - **Standard packages:** `0603` passives (`0805` for `2× 22 µF 10 V` X5R audio MLCCs); `SOIC`, `QFN`, `WSON`, `SOT-23` ICs (zero BGA).
 - **Tier-1 longevity & verified stock:** Core silicon strictly from verified high-stock Tier-1 manufacturers (`Espressif`, `Microchip`, `TI`, `Silicon Labs`, `Analog Devices`, `Same Sky`, `ST`, `Hirose`, `Mill-Max`, `GCT`, `TDK`, `Cherry`) audited in [`hardware/datasheets/README.md`](../hardware/datasheets/README.md).
 - **Locked P0 Silicon Straps & Rules:**
-  - **`USB2514B-AEZC`** (2nd source: active industrial `USB2514BI-AEZG`; **never** discontinued commercial `USB2514B-AEZG`) MUST strap **`CFG_SEL[1:0] = 00`** (avoids macOS `100 mA` bus-powered rejection!), **`NON_REM[1:0] = 00`**, and **`10 kΩ` pull-ups on all 4 `OCS_N`** pins.
+  - **`USB2514B-AEZC-TR`** (Tape & Reel; 2nd source: active industrial `USB2514BI-AEZG-TR` / `USB2514BT/M2`; **never** tray `-AEZC` or discontinued commercial `USB2514B-AEZG`) MUST strap **`CFG_SEL[1:0] = 00`** (avoids macOS `100 mA` bus-powered rejection!), **`NON_REM[1:0] = 00`**, and **`10 kΩ` pull-ups on all 4 `OCS_N`** pins.
   - **`CP2102N-A02-GQFN24R`** (`4×4 mm` QFN-24 T&R) MUST include the mandatory **`VBUS` resistor divider (`49.9 kΩ / 100 kΩ`, `R30/R31` → `3.34 V` nom)** and tie **`VREGIN = VDD = 3V3_SYS`**.
   - **`ESP32-S3-WROOM-1-N16R8`** (`12-yr` longevity): **`GPIO35–37` strictly `NC`** (Octal PSRAM reserved); `-X` **`9.5 × 23.0 mm` 4-layer PCB antenna keepout** aligned to the `-X` brass RF relief pocket and smoky PC Diffuser Rim.
   - **5-Pin Resistive `POGO_DOCK_ID` Safety (`ADR-0012`):** OwO Pad ties Pin 5 (`POGO_DOCK_ID`) to `GND` via a shared `10 kΩ 0603` resistor; Terminal pulls Pin 5 up to `+3V3_SYSTEM` via a shared `10 kΩ 0603` resistor into an `ESP32-S3` ADC GPIO (`10 kΩ` series protection + `100 nF` RC filter). Firmware enables Port 4 `TPS2553DBVR` via `POGO_DOCK_POWER_ENABLE` (`10 kΩ` hardware pull-down ensuring `0.00 V` during boot/reset) **only** when `POGO_DOCK_ID_ADC` sits cleanly inside **`1.35–1.95 V`** (`~1.65 V` nominal), holding `0.00 V` when undocked (`> 2.8 V`) and rejecting dead shorts / paperclips / Wooting bezels (`< 0.5 V`). Eliminates `DRV5032FADBZR`, the Pad `Ø4×2 mm` trigger magnet, and the 3rd `MMBT3904LT1G` inverter.
@@ -180,7 +180,7 @@ Onboard audio is locked to a **drop-in factory-sealed pre-enclosed micro-speaker
 
 ### 7.4 Firmware & Zero-Install Web Configurator
 
-- **USB HID standard:** Runs native **QMK + Vial WebHID** on **`Raspberry Pi RP2040`** (`SC0914(7)`) clocked by Raspberry Pi's official **`Abracon ABM8-272-T3`** (`12.000 MHz`, `CL = 10 pF`, `50 Ω` max ESR, `15 pF C0G` load caps + `1 kΩ` XOUT damping resistor) + **`GigaDevice GD25Q16ESIGR`** (208-mil SOP-8; 100% footprint-identical 2nd source **`Winbond W25Q128JVSIQ`**), enumerating cleanly as a standard USB HID keyboard/media/macro keypad on macOS, Windows, and Linux with zero drivers.
+- **USB HID standard:** Runs native **QMK + Vial WebHID** on **`Raspberry Pi RP2040`** (`SC0914(7)`) clocked by Raspberry Pi's official **`Abracon ABM8-272-T3`** (`12.000 MHz`, `CL = 10 pF`, `50 Ω` max ESR, `15 pF C0G` load caps + `1 kΩ` XOUT damping resistor) + **`Winbond W25Q16JVSSIQ`** (16 Mbit / 2 MB, 208-mil SOP-8; 100% capacity- & footprint-matched 2nd source **`GigaDevice GD25Q16ESIGR`**), enumerating cleanly as a standard USB HID keyboard/media/macro keypad on macOS, Windows, and Linux with zero drivers.
 - **Web Configurator:** Configured directly in the shared GitHub Pages **Web Configurator** (keymaps, layers, macros, and coplanar RGB sync with **OwO Terminal**).
 
 ---

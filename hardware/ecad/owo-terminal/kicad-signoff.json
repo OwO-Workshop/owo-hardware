@@ -18,17 +18,17 @@
   "pcbway_validator_status": "GREEN",
   "gate1_issue_22_hold": true,
   "sha256": {
-    "OwO-Custom-Parts.kicad_sym": "d0808ad4bdf5377f9e93d40957ac02cc05ca144336a70c70570a2044838da964",
-    "OwO-Terminal-S1-Audio-V3.kicad_sch": "95ea9cf7c2ceee9d02dd54b10b1aad45cfb0f58407e47c6c39780cc056825513",
-    "OwO-Terminal-S1-Audio-V3-Sheet2-MCU.kicad_sch": "d729656bfb81c55c0e4baeeb207b43a4392864a5b2d01f191382a1bee0562aa9",
-    "OwO-Terminal-S1-Audio-V3-Sheet3-Display.kicad_sch": "cdf6a10e167205bcd7bc234951f131dfb8855499fbeeec1a2528504343e88129",
-    "OwO-Terminal-S1-Audio-V3-Sheet4-Audio-RGB.kicad_sch": "856177f6086708974c1de29c65a7df38840b4f053b7f505393443a9783ddf448",
-    "OwO-Terminal-S1-Audio-V3.kicad_pcb": "a84f8aba66ab4cd57c228687d7162fae710741c476fbea773c8149c529632958",
+    "OwO-Custom-Parts.kicad_sym": "2e07734a1bcd8bc58d0c06f24ad18703b65e0224f28124bbce69cad010a47565",
+    "OwO-Terminal-S1-Audio-V3.kicad_sch": "6adb5b6bda276a2a0cb79680495a9c20f76267c170d7bd1cb967e4d473249d77",
+    "OwO-Terminal-S1-Audio-V3-Sheet2-MCU.kicad_sch": "8718ffcb30b195ce188a697e959d91f615acb5fe41e08d1034430f99a2e611a9",
+    "OwO-Terminal-S1-Audio-V3-Sheet3-Display.kicad_sch": "0b8d68017eb58d36450b05d0a8801d5b741e765dc73bf8f6a813cdf77cdc7df4",
+    "OwO-Terminal-S1-Audio-V3-Sheet4-Audio-RGB.kicad_sch": "a0a5d46fd16ee1acecf0391bdd398ab60016b883257a1f3299ba50b08d0fe438",
+    "OwO-Terminal-S1-Audio-V3.kicad_pcb": "5d65b45e67ed443764aa523ca559644207f2e44c89bf6db33d05b92d2e77cbc9",
     "OwO-Terminal-S1-Audio-V3.kicad_pro": "b2b0fc24e9f49e82c451da824ed4f643bfa88bf4bf33ba703ccf123e5fb15f8a",
     "OwO-Terminal-S1-Audio-V3.kicad_dru": "3e79c4942cbfe7ef9eaf43ec5ebf0771f7b5eff408178006d83ea4f3e57b62ea",
     "OwO-Terminal-S1-Audio-V3.kicad_jobset": "9a4a2cb99daf242d4e06166eb2946b405029ad08be94c22b6ceb56165665e3c4",
     "OwO-Terminal-S1-Audio-V3-PCB.step": "f495dced522bf001bc1a1c294f66c3d5a6c9b60d4bb2608b4f920469bbef2c97",
-    "owo-terminal-v3-kicad10-gerbers.zip": "08d39fabf1ce4d383c39d652197788e4a636dae1f54e5828a989617dad2aca9e"
+    "owo-terminal-v3-kicad10-gerbers.zip": "4435598cf3baf24e55b70baa4c7bcc9c5f6f80dfc02944b98fc5516c78f03512"
   },
   "timestamp_utc": "2026-12-07T22:42:37Z",
   "unconnected_items": 0

@@ -7,6 +7,6 @@
 #define VIAL_UNLOCK_COMBO_ROWS { 0, 0 }
 #define VIAL_UNLOCK_COMBO_COLS { 0, 2 }
 
-/* Tap-dance and combo slot budgets inside 2 MB GD25Q16ESIGR QSPI flash. */
+/* Tap-dance and combo slot budgets inside 2 MB W25Q16JVSSIQ / GD25Q16ESIGR QSPI flash. */
 #define VIAL_TAP_DANCE_ENTRIES 8
 #define VIAL_COMBO_ENTRIES 8

@@ -831,7 +831,7 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
 
         # 4. Verified 1:1 LCSC C-numbers in symbol library and EVT BOM CSVs
         expected_lcsc = {
-            "USB2514B-AEZC": "C16251",
+            "USB2514B-AEZC-TR": "C16251",
             "CP2102N-A02-GQFN24R": "C969151",
             "MAX98357AETE+T": "C910544",
             "USB4105-GF-A": "C3020560",
@@ -845,7 +845,7 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
         term_bom_path = TERMINAL_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-terminal-v3-kicad10-BOM.csv"
         pad_bom_path = PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-BOM.csv"
         for bom_path, mpns in (
-            (term_bom_path, ("USB2514B-AEZC", "CP2102N-A02-GQFN24R", "MAX98357AETE+T", "USB4105-GF-A", "SM02B-GHS-TB")),
+            (term_bom_path, ("USB2514B-AEZC-TR", "CP2102N-A02-GQFN24R", "MAX98357AETE+T", "USB4105-GF-A", "SM02B-GHS-TB")),
             (pad_bom_path, ("USB4105-GF-A", "ABM8-272-T3")),
         ):
             with bom_path.open(encoding="utf-8", newline="") as fh:
@@ -881,6 +881,90 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                 rf"(?i){desig}.*DNP.*hand-solder|DNP.*{desig}.*hand-solder",
                 f"{fab_path}: missing DNP bench hand-solder EVT note for {desig}",
             )
+
+    def test_191_turnkey_lcsc_sourcing_and_bom_sync(self) -> None:
+        """#191: Verify LCSC C-numbers on all commodity 0603/0805 passives, GRM188R61A106ME69D ±20%,
+        capacity-matched Pad U2 flash (W25Q16JVSSIQ / GD25Q16ESIGR), Tape & Reel USB2514B-AEZC-TR,
+        and synced hardware/BOM.md (Pad USB-C coords, passive counts, Qty 5/10 EVT cost table)."""
+        term_bom_path = TERMINAL_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-terminal-v3-kicad10-BOM.csv"
+        pad_bom_path = PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-BOM.csv"
+        sym_txt = SYM_PATH.read_text(encoding="utf-8")
+        bom_md = (REPO_ROOT / "hardware" / "BOM.md").read_text(encoding="utf-8")
+
+        # 1. Every commodity 0603/0805 passive in both BOM CSVs has a verified LCSC C-number
+        for bom_path in (term_bom_path, pad_bom_path):
+            with bom_path.open(encoding="utf-8", newline="") as fh:
+                rows = list(csv.DictReader(fh))
+            for row in rows:
+                pkg = row.get("Package", "")
+                if pkg in ("SMD_0603_METRIC_1608", "SMD_0805_METRIC_2012"):
+                    self.assertIn(
+                        "LCSC",
+                        row.get("Supplier", ""),
+                        f"{bom_path.name} {row['MPN']}: Supplier missing LCSC",
+                    )
+                    self.assertRegex(
+                        row.get("Supplier PN", ""),
+                        r"\bC\d+\b",
+                        f"{bom_path.name} {row['MPN']}: Supplier PN missing LCSC C-number",
+                    )
+
+        # Verify specific newly-added LCSC C-numbers in Terminal & Pad BOMs
+        with term_bom_path.open(encoding="utf-8", newline="") as fh:
+            term_rows = {r["MPN"]: r for r in csv.DictReader(fh)}
+        with pad_bom_path.open(encoding="utf-8", newline="") as fh:
+            pad_rows = {r["MPN"]: r for r in csv.DictReader(fh)}
+
+        for mpn, lcsc in (
+            ("GRM188R71E104KA01D", "C77050"),
+            ("GRM1885C1H270JA01D", "C85976"),
+            ("GRM188Z71C225KE43D", "C576485"),
+            ("GRM188R61A475KE15D", "C71633"),
+            ("RC0603FR-07200KL", "C105574"),
+            ("RC0603FR-0756KL", "C114630"),
+            ("ABM8-24.000MHZ-B2-T", "C596897"),
+            ("SPM4020T-3R3M-LR", "C494329"),
+            ("USB2514B-AEZC-TR", "C16251"),
+        ):
+            self.assertIn(mpn, term_rows, f"Terminal BOM missing {mpn}")
+            self.assertIn(lcsc, term_rows[mpn]["Supplier PN"], f"Terminal BOM {mpn} missing {lcsc}")
+
+        for mpn, lcsc in (
+            ("GRM188R71E104KA01D", "C77050"),
+            ("GRM188Z71C225KE43D", "C576485"),
+            ("RC0603FR-07300KL", "C114667"),
+            ("RC0603FR-0727R4L", "C22926"),
+            ("W25Q16JVSSIQ", "C131025"),
+        ):
+            self.assertIn(mpn, pad_rows, f"Pad BOM missing {mpn}")
+            self.assertIn(lcsc, pad_rows[mpn]["Supplier PN"], f"Pad BOM {mpn} missing {lcsc}")
+
+        # 2. GRM188R61A106ME69D labeled ±20% (never ±10%)
+        self.assertIn("±20%", term_rows["GRM188R61A106ME69D"]["Description"])
+        self.assertNotIn("±10%", term_rows["GRM188R61A106ME69D"]["Description"])
+        self.assertIn("±20%", pad_rows["GRM188R61A106ME69D"]["Description"])
+        self.assertNotIn("±10%", pad_rows["GRM188R61A106ME69D"]["Description"])
+        self.assertNotIn("10 µF 10V X5R ±10% 0603", sym_txt)
+        self.assertIn("10 µF 10V X5R ±20% 0603", sym_txt)
+
+        # 3. Pad U2 standardized on W25Q16JVSSIQ (2 MB) with capacity-matched GD25Q16ESIGR (2 MB) 2nd source
+        self.assertEqual(pad_rows["W25Q16JVSSIQ"]["Designator"], "U2")
+        self.assertNotIn("GD25Q16ESIGR", pad_rows)
+        self.assertNotIn("W25Q128JVSIQ", pad_rows["W25Q16JVSSIQ"]["Description"])
+        self.assertIn("GD25Q16ESIGR", pad_rows["W25Q16JVSSIQ"]["Description"])
+
+        # 4. Terminal U2 uses active Tape & Reel USB2514B-AEZC-TR (never tray USB2514B-AEZC)
+        self.assertEqual(term_rows["USB2514B-AEZC-TR"]["Designator"], "U2")
+        self.assertNotIn("USB2514B-AEZC", term_rows)
+
+        # 5. hardware/BOM.md synced (Pad USB-C coords, exact passive counts, Qty 5/10 EVT cost table)
+        self.assertNotIn("-27.5 mm", bom_md)
+        self.assertIn("X = -29.0 mm, Z = 10.63 mm", bom_md)
+        self.assertIn("USB2514B-AEZC-TR", bom_md)
+        self.assertIn("W25Q16JVSSIQ", bom_md)
+        self.assertIn("114", bom_md)
+        self.assertIn("55", bom_md)
+        self.assertRegex(bom_md, r"(?i)Qty\s*5.*Qty\s*10.*EVT|EVT.*Prototype Cost")
 
 
 if __name__ == "__main__":

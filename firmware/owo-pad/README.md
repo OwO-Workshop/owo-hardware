@@ -22,7 +22,7 @@ Open-source `RP2040` QMK + Vial WebHID firmware and host-compiled C11 core test 
 | `RGB_DATA_3V3` | `GP16` (Pin 27) | Hardware PIO0 WS2812/SK6812 output via `TI SN74LV1T34DBVR` (`3.3V → 5V`) |
 | `USB_SRC_DET` | `GP29` (Pin 41) | `TI TPS2116DRLR` open-drain `ST` (`10 kΩ` PU to `3V3_SYS`): `HIGH` = Rear USB-C, `LOW` = Magnetic Pogo Dock |
 
-- **QSPI Flash:** `GigaDevice GD25Q16ESIGR` (`208-mil SOP-8`, 2 MB, QMK `W25Q080` `boot2` compatible; 2nd-source `Winbond W25Q128JVSIQ`).
+- **QSPI Flash:** `Winbond W25Q16JVSSIQ` (`208-mil SOP-8`, 2 MB, QMK `W25Q080` `boot2` compatible; capacity-matched 2nd-source `GigaDevice GD25Q16ESIGR`).
 
 ## `7× SK6812MINI-E` RGB Current Budget (`≤ 148.2 mA`)
 
