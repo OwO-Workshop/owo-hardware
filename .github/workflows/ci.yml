@@ -14,6 +14,13 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  verify-version-sync:
+    name: Verify Version Sync
+    uses: OwO-Workshop/.github/.github/workflows/verify-version-sync.yml@main
+    with:
+      package_json: host/package.json,host/mcp/package.json,host/protocol/package.json,host/web/package.json
+      pyproject_toml: hardware/pyproject.toml
+
   firmware-tests:
     name: Firmware & OwO Pad Host Tests
     runs-on: ubuntu-24.04
