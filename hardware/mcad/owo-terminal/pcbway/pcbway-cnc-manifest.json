@@ -23,7 +23,7 @@
         67.0,
         43.3
       ],
-      "mass_g": 84.24,
+      "mass_g": 83.98,
       "mass_source": "build123d_brep",
       "grille_hole_count": 215,
       "drawing_pdf": "02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf",
@@ -100,6 +100,30 @@
       "est_unit_usd_qty_10_25": 0.0,
       "est_unit_usd_qty_100": 0.0,
       "one_off_proto_est_usd": 10.0
+    },
+    {
+      "part_number": "OWO-V3-GLS-001",
+      "folder": "07-cover-glass",
+      "name": "Path B 2.41\" AMOLED Chemically Strengthened Optical Cover Glass",
+      "material": "Chemically Strengthened Aluminosilicate Glass",
+      "process": "CNC Ground + Micro-Chamfer + 2-Pass Side-B Matte-Black Silkscreen Bezel Mask",
+      "bom_category": "display",
+      "envelope_mm": [
+        53.56,
+        40.72,
+        0.55
+      ],
+      "mass_g": 2.94,
+      "mass_source": "build123d_brep",
+      "step_file": "07-cover-glass/OWO-V3-GLS-001.step",
+      "drawing_pdf": "07-cover-glass/OWO-V3-GLS-001.pdf",
+      "bezel_mask_dxf": "07-cover-glass/OWO-V3-GLS-001-bezel-mask.dxf",
+      "bezel_mask_svg": "07-cover-glass/OWO-V3-GLS-001-bezel-mask.svg",
+      "drawing_notes": "07-cover-glass/DRAWING-NOTES.txt",
+      "est_unit_usd_qty_10_25": 3.5,
+      "est_unit_usd_qty_100": 1.8,
+      "est_nre_usd": "150-300",
+      "lead_time_weeks": "2-3"
     }
   ],
   "cots_enclosure_items_usd": {
@@ -107,7 +131,15 @@
     "poron_vhb_dp420_fasteners_qty_10_25": 1.5,
     "silicone_foot_pad_qty_100": 1.45,
     "poron_vhb_dp420_fasteners_qty_100": 1.1,
-    "pressfit_dowel_pins": "2x ISO 2338 \u00d82.00 m6 x 6.0 mm hardened steel (included in poron_vhb_dp420_fasteners lot)"
+    "pressfit_dowel_pins": "2x ISO 2338 \u00d82.00 m6 x 6.0 mm hardened steel (included in poron_vhb_dp420_fasteners lot)",
+    "cut_templates_folder": "08-cots-cut-templates",
+    "cut_templates": [
+      "08-cots-cut-templates/OWO-V3-FOOT-001-silicone-foot.dxf",
+      "08-cots-cut-templates/OWO-V3-PORON-AMOLED-001.dxf",
+      "08-cots-cut-templates/OWO-V3-PORON-SPK-PRELOAD-001.dxf",
+      "08-cots-cut-templates/OWO-V3-VHB-AMOLED-001.dxf",
+      "08-cots-cut-templates/CUT-TEMPLATE-NOTES.txt"
+    ]
   },
   "cost_summary_usd": {
     "custom_fab_qty_10_25": 39.15,

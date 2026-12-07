@@ -1832,9 +1832,32 @@ def generate_manufacturing_pack(
         "   - Purpose         : Order 1x MJF PA12 (or CNC sample, ~$10) sharing Datum A Z_min=6.70 mm with OWO-V3-COUPON-001",
         f"                       to verify magnetic pull (~{stackups['magnet_net_pull_nominal_kgf']:.2f} kgf target via Ø{spec.coupon_pull_hole_diam_mm:.1f} mm pull-gauge hole), Mill-Max 399/829",
         f"                       {stackups['pogo_axial_nominal_compression_mm']:.2f} mm mid-stroke compression, and R{spec.tongue_corner_radius_mm:.2f} tongue fit BEFORE releasing production tooling.",
+        "",
+        "6. COTS Sheet Knife/Laser-Cut Templates — pcbway/07-cots-cut-templates/ (#176)",
+        "   - Silicone Foot   : OWO-PAD-FOOT-001-silicone-foot.dxf — COTS 1/16\" (1.59 mm) 50A matte-black silicone w/ factory silicone PSA.",
+        "                       MANDATORY SAME-SHEET-LOT CUTTING with OWO-V3-FOOT-001-silicone-foot.dxf for paired kits (eliminates lot-to-lot step).",
+        "                       71.20 x 32.00 mm R1.60 (0.20 mm/side perimeter relief), 48.0 x 14.0 mm R3.0 anti-rock center relief,",
+        "                       and 4x R2.50 mm open +/-X perimeter U-notches at H1-H4 for EVT Torx fastener service without peeling the foot.",
+        "   - Poron Foams     : OWO-PAD-PORON-PRELOAD-001.dxf (0.51 mm Rogers PORON 4701-30 H1-H4 washers) +",
+        "                       OWO-PAD-PORON-PLATE-001.dxf (1.00 mm Rogers PORON 4701-30 plate damping foam w/ 3x MX cutouts).",
     ]
     fab_notes_path = out_dir / "FAB-NOTES-CNC.txt"
     fab_notes_path.write_text("\n".join(fab_lines) + "\n", encoding="utf-8")
+
+    # Export COTS knife/laser-cut DXF templates into pcbway/07-cots-cut-templates/ (#176).
+    mcad_root = pathlib.Path(__file__).resolve().parent.parent
+    if str(mcad_root) not in sys.path:
+        sys.path.insert(0, str(mcad_root))
+    import cots_cut_templates  # noqa: E402
+
+    cots_dir = out_dir / "pcbway" / "07-cots-cut-templates"
+    cots_dir.mkdir(parents=True, exist_ok=True)
+    cots_cut_templates.export_pad_silicone_foot_dxf(cots_dir / "OWO-PAD-FOOT-001-silicone-foot.dxf")
+    cots_cut_templates.export_pad_poron_preload_dxf(cots_dir / "OWO-PAD-PORON-PRELOAD-001.dxf")
+    cots_cut_templates.export_pad_poron_plate_dxf(cots_dir / "OWO-PAD-PORON-PLATE-001.dxf")
+    (cots_dir / "CUT-TEMPLATE-NOTES.txt").write_text(
+        cots_cut_templates.render_pad_cut_template_notes(), encoding="utf-8"
+    )
 
     signoff_section: list[str] = []
     if signoff is not None:

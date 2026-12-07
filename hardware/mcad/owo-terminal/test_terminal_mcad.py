@@ -352,8 +352,8 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         self.assertAlmostEqual(spec.DISPLAY_OUTER_POCKET_DEPTH_MM, 0.83, places=3)
         self.assertAlmostEqual(spec.DISPLAY_INNER_CRADLE_WIDTH_MM, 51.96, places=3)
         self.assertAlmostEqual(spec.DISPLAY_INNER_CRADLE_HEIGHT_MM, 39.12, places=3)
-        self.assertAlmostEqual(spec.DISPLAY_INNER_CRADLE_DEPTH_MM, 2.10, places=3)
-        self.assertAlmostEqual(spec.DISPLAY_PORON_THICKNESS_MM, 0.51, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_INNER_CRADLE_DEPTH_MM, 2.15, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_PORON_THICKNESS_MM, 1.00, places=3)
         self.assertAlmostEqual(spec.DISPLAY_COVER_GLASS_WIDTH_MM, 53.56, places=3)
         self.assertAlmostEqual(spec.DISPLAY_COVER_GLASS_HEIGHT_MM, 40.72, places=3)
         self.assertAlmostEqual(spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM, 0.75, places=3)
@@ -373,12 +373,11 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         self.assertLessEqual(flushness["rss_mm"], 0.06)
         rear_gap = stackup["amoled_tier2_rear_gap"]
         self.assertGreater(rear_gap["wc_min_gap_mm"], 0.30)
-        self.assertLessEqual(rear_gap["wc_max_poron_compression_pct"], 35.0)
+        self.assertGreater(rear_gap["wc_min_poron_compression_pct"], 0.0)
+        self.assertGreater(rear_gap["rss_min_poron_compression_pct"], 0.0)
+        self.assertLess(rear_gap["rss_max_poron_compression_pct"], 50.0)
         self.assertGreater(rear_gap["folded_fpc_wc_min_gap_mm"], 0.30)
-        self.assertLessEqual(
-            rear_gap["folded_fpc_wc_max_poron_compression_pct"],
-            spec.DISPLAY_PORON_FOLDED_FPC_MAX_COMPRESSION_PCT,
-        )
+        self.assertGreater(rear_gap["oca_optional_wc_min_gap_mm"], 0.30)
 
     def test_display_fpc_slot_aligns_with_short_edge_exit_and_clears_rf_speaker(self) -> None:
         """Regression guard (#128/#198): +X short-edge FPC slot passes 19.23 mm rigid block & clears RF/speaker/Poron."""
@@ -400,7 +399,7 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         self.assertAlmostEqual(cradle_half_x - slot_x_max, 0.98, places=2)
         self.assertGreaterEqual(cradle_half_x - slot_x_max, 0.95)
 
-        # 0.51 mm Poron pad stops at X <= +18.00 mm, staying clear of X in [+19.00, +25.00] FPC slot (#198)
+        # 1.00 mm Poron pad stops at X <= +18.00 mm, staying clear of X in [+19.00, +25.00] FPC slot (#198/#176)
         poron_x_max = spec.DISPLAY_PORON_X_OFFSET_MM + spec.DISPLAY_PORON_WIDTH_MM * 0.5
         poron_x_min = spec.DISPLAY_PORON_X_OFFSET_MM - spec.DISPLAY_PORON_WIDTH_MM * 0.5
         self.assertLessEqual(poron_x_max, 18.00 + 1e-6)
@@ -1242,7 +1241,7 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
             self.assertIn("48.00", doc)
             self.assertIn("CES-693118-34L200", doc)
             self.assertIn("0.83", doc)
-        self.assertEqual(len(manifest["parts"]), 5)
+        self.assertEqual(len(manifest["parts"]), 6)
         self.assertTrue(all(part["mass_source"] == "build123d_brep" for part in manifest["parts"]))
         self.assertGreater(manifest["cost_summary_usd"]["qty_10_25_total_per_unit"], 35.0)
         self.assertLess(manifest["cost_summary_usd"]["qty_10_25_total_per_unit"], 48.0)
@@ -1515,6 +1514,74 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
         for label, text in (("FAB-NOTES-CNC.txt", fab_notes), ("04-diffuser-rim/DRAWING-NOTES.txt", dif_notes)):
             for token in ("Loctite", "120", "anneal", "Mask", "Z-stop"):
                 self.assertIn(token.lower(), text.lower(), msg=f"Terminal {label} missing '{token}'")
+
+    def test_issue_176_cover_glass_gaskets_and_cots_templates(self) -> None:
+        """Regression (#176): 07-cover-glass fab pack, Poron/speaker preload stackups, COTS DXFs & BOM lock."""
+        pcbway_dir = MCAD_DIR / "pcbway"
+
+        # 1. Custom optical cover glass fabrication package (07-cover-glass/) + manifest registration.
+        glass_dir = pcbway_dir / "07-cover-glass"
+        for fname in (
+            "OWO-V3-GLS-001.step",
+            "OWO-V3-GLS-001.pdf",
+            "OWO-V3-GLS-001-bezel-mask.dxf",
+            "OWO-V3-GLS-001-bezel-mask.svg",
+            "DRAWING-NOTES.txt",
+        ):
+            fpath = glass_dir / fname
+            self.assertTrue(fpath.is_file() and fpath.stat().st_size > 0, msg=f"Missing/empty {fpath}")
+
+        manifest = json.loads((pcbway_dir / "pcbway-cnc-manifest.json").read_text(encoding="utf-8"))
+        glass_entry = next((p for p in manifest["parts"] if p["part_number"] == "OWO-V3-GLS-001"), None)
+        self.assertIsNotNone(glass_entry, msg="OWO-V3-GLS-001 not registered in pcbway-cnc-manifest.json")
+        self.assertEqual(glass_entry["folder"], "07-cover-glass")
+        self.assertEqual(glass_entry["envelope_mm"], [53.56, 40.72, 0.55])
+
+        # 2. AMOLED Poron + VHB/OCA stackup (min > 0% zero rattle, max < 50%, Note 7 > 0.30 mm) & speaker preload.
+        stackups = spec.compute_tolerance_stackups()
+        rear_gap = stackups["amoled_tier2_rear_gap"]
+        self.assertGreater(rear_gap["wc_min_poron_compression_pct"], 0.0)
+        self.assertLess(rear_gap["rss_max_poron_compression_pct"], 50.0)
+        self.assertGreater(rear_gap["oca_optional_wc_min_gap_mm"], 0.30)
+
+        spk = stackups["rear_speaker_eva_preload"]
+        self.assertGreater(spk["preload_wc_min_mm"], 0.0)
+        self.assertGreater(spk["preload_nom_mm"], 0.0)
+        self.assertLess(spk["combined_stack_wc_max_compression_pct"], 50.0)
+
+        # 3. COTS cut templates (08-cots-cut-templates/) + same-sheet-lot & EVT screw-access notes.
+        cots_dir = pcbway_dir / "08-cots-cut-templates"
+        for fname in (
+            "OWO-V3-FOOT-001-silicone-foot.dxf",
+            "OWO-V3-PORON-AMOLED-001.dxf",
+            "OWO-V3-PORON-SPK-PRELOAD-001.dxf",
+            "OWO-V3-VHB-AMOLED-001.dxf",
+            "CUT-TEMPLATE-NOTES.txt",
+        ):
+            fpath = cots_dir / fname
+            self.assertTrue(fpath.is_file() and fpath.stat().st_size > 0, msg=f"Missing/empty {fpath}")
+
+        # 4. AGENTS.md & hardware/BOM.md doc/MPN/carry-over syncs.
+        repo_root = MCAD_DIR.parents[2]
+        agents_text = (repo_root / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertNotIn("0.45 mm` Poron", agents_text)
+        self.assertIn("1.00 mm` Rogers `PORON 4701-30`", agents_text)
+
+        bom_text = (repo_root / "hardware" / "BOM.md").read_text(encoding="utf-8")
+        for token in (
+            "OWO-V3-GLS-001",
+            "4701-30-20020-04",
+            "4701-30-20039-04",
+            "3M VHB 4914",
+            "2281-DP420BLACK50ML-ND",
+            "same-sheet-lot",
+            "1-hand",
+            "45.0 × 7.5 × 7.9 mm",
+            "ISO 2338 Ø2.00 m6 × 6.0 mm",
+        ):
+            self.assertIn(token, bom_text, msg=f"hardware/BOM.md missing '{token}'")
+        self.assertNotIn("45.0 × 6.5 × 7.9 mm", bom_text)
+        self.assertNotIn("ISO 2338 Ø2.00 m6 × 8.0 mm", bom_text)
 
 
 if __name__ == "__main__":

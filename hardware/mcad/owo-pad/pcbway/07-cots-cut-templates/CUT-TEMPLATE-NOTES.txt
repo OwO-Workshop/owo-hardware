@@ -1,0 +1,20 @@
+OwO Pad 2x1 — COTS Sheet Knife/Laser-Cut Templates (#176)
+=========================================================
+Units: Millimeters (1:1 R2010 DXF). Zero die NRE (drag-knife / CO2 laser cut for EVT).
+
+1. OWO-PAD-FOOT-001-silicone-foot.dxf
+   - Material : COTS 1/16" (1.59 mm) 50A matte-black silicone rubber sheet w/ factory silicone-compatible PSA.
+   - Lot Rule : MANDATORY SAME-SHEET-LOT CUTTING with OWO-V3-FOOT-001-silicone-foot.dxf for paired kits
+                to eliminate lot-to-lot (+/-0.120 mm) thickness step across the docked coplanar plinth.
+   - Geometry : 71.20 x 32.00 mm R1.60 (0.20 mm/side perimeter relief inside 71.60 x 32.40 x 0.59 mm brass pocket),
+                48.00 x 14.00 mm R3.00 central anti-rock relief cutout (perimeter/4-corner desk contact),
+                4x R2.50 mm open +/-X perimeter U-notches at (+/-33.00, -13.20 / +7.00 mm local) clearing H1-H4
+                M2.0 CSK Torx T6 heads with zero fragile edge slivers so EVT fasteners service without peeling.
+
+2. OWO-PAD-PORON-PRELOAD-001.dxf
+   - Material : 0.51 mm (0.020") Rogers PORON 4701-30 Very Soft black urethane foam (MPN 4701-30-20020-04).
+   - Geometry : 4x Ø6.00 mm OD / Ø2.40 mm ID washers for H1-H4 PCB-to-shell-boss compliant preload.
+
+3. OWO-PAD-PORON-PLATE-001.dxf
+   - Material : 1.00 mm (0.039") Rogers PORON 4701-30 Very Soft black urethane foam (MPN 4701-30-20039-04).
+   - Geometry : 60.00 x 21.00 mm R1.00 plate acoustic damping foam (+0.70 mm clear of H1-H4 M2.0 bosses) w/ 3x 14.00 x 14.00 mm MX cutouts.

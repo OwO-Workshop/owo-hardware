@@ -1,0 +1,25 @@
+OwO Terminal S1-Audio (V3) — COTS Sheet Knife/Laser-Cut Templates (#176)
+=======================================================================
+Units: Millimeters (1:1 R2010 DXF). Zero die NRE (drag-knife / CO2 laser cut for EVT).
+
+1. OWO-V3-FOOT-001-silicone-foot.dxf
+   - Material : COTS 1/16" (1.59 mm) 50A matte-black silicone rubber sheet w/ factory silicone-compatible PSA.
+   - Lot Rule : MANDATORY SAME-SHEET-LOT CUTTING with OWO-PAD-FOOT-001-silicone-foot.dxf for paired kits
+                to eliminate lot-to-lot (+/-0.120 mm) thickness step across the docked coplanar plinth.
+   - Geometry : 70.00 x 59.00 mm R1.20 (0.20 mm/side perimeter relief inside 70.40 x 59.40 x 0.59 mm brass pocket),
+                46.00 x 35.00 mm R4.00 central anti-rock relief cutout (perimeter/4-corner desk contact),
+                2x Ø6.00 mm EVT screw-access cutouts at (+/-30.50, -24.82 mm local) clearing H1/H2 M2.5 CBOREs
+                so bottom Torx fasteners can be serviced without peeling the silicone foot.
+
+2. OWO-V3-PORON-AMOLED-001.dxf
+   - Material : 1.00 mm (0.039") Rogers PORON 4701-30 Very Soft black urethane foam (MPN 4701-30-20039-04).
+   - Geometry : 43.00 x 37.00 mm R0.50; align to X in [-25.00, +18.00 mm] in Tier-2 cradle (+1.00 mm clear of +X FPC slot).
+
+3. OWO-V3-PORON-SPK-PRELOAD-001.dxf
+   - Material : Same 1.00 mm (0.039") Rogers PORON 4701-30 sheet (MPN 4701-30-20039-04), PSA-backed.
+   - Geometry : 4x 8.00 x 6.00 mm R0.50 pads (laminate 2x = 2.00 mm per Top Shell ceiling retention rib at Y=46.20 mm)
+                providing positive mechanical compression preload to CES-693118 factory T1.0 mm EVA gasket.
+
+4. OWO-V3-VHB-AMOLED-001.dxf
+   - Material : 0.25 mm (0.010") 3M VHB 4914 acrylic foam tape (alt: 0.20 mm black 3M VHB 5907).
+   - Geometry : 53.56 x 40.72 mm outer R0.75 / 51.96 x 39.12 mm inner R0.80 (0.80 mm perimeter bond ring).

@@ -1,0 +1,24 @@
+*** GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms bare AMOLED glass/COF chin, CES-693118, and Ø8×3 mm magnet pull calipers ***
+
+PART NUMBER : OWO-V3-GLS-001 (Rev A — Path B Optical Cover Glass)
+PART NAME   : OwO Terminal S1-Audio (V3) 2.41" AMOLED Protective Cover Glass
+FILES       : OWO-V3-GLS-001.step, OWO-V3-GLS-001.pdf,
+              OWO-V3-GLS-001-bezel-mask.dxf, OWO-V3-GLS-001-bezel-mask.svg
+MATERIAL    : Chemically Strengthened Aluminosilicate Glass (Corning Gorilla Glass 3 / AGC Dragontrail /
+              Schott Xensation equivalent; fallback: chemically strengthened soda-lime, CS >= 600 MPa, DOL >= 30 um).
+DIMENSIONS  : 53.56 +/- 0.05 x 40.72 +/- 0.05 x 0.55 +/- 0.03 mm; 4x R0.75 +/- 0.05 mm corners.
+FLATNESS    : <= 0.05 mm TIR across full 53.56 x 40.72 mm span.
+EDGE FINISH : Precision CNC ground perimeter + 0.05-0.10 mm x 45 deg safety micro-chamfer on BOTH sides
+              (zero edge chips > 0.05 mm; no raw score-and-break edges).
+BEZEL MASK  : Side B (rear/internal bonding face) opaque matte-black ceramic/silkscreen ink (2-pass, OD >= 4.0,
+              zero pinholes under 1000-lux backlight). Centered viewing aperture:
+              49.16 +/- 0.10 x 36.92 +/- 0.10 mm (R0.30 corners,
+              concentricity <= 0.10 mm to outer edges; borders 2.20 mm L/R x 1.90 mm T/B).
+              Frames 48.96 x 36.72 mm AMOLED active area (+0.10 mm/side) and hides 0.80 mm 3M VHB 4914 bond frame.
+OPTICAL     : Visible transmittance >= 91% (400-700 nm, bare) / >= 94% w/ optional Side-A AR coating.
+              Optional Side-A AR + oleophobic AF coating (water contact angle >= 110 deg, steel-wool 2500 cycles).
+COSMETIC    : MIL-PRF-13830B 40-20 scratch-dig inside viewing aperture; 60-40 outside aperture; zero bubbles/inclusions.
+PACKAGING   : Individual protective peel-off PET films on Side A and Side B; ship in slotted ESD foam tray.
+SOURCING    : Custom optical glass fab (Shenzhen optical glass partner — e.g., Saida Glass / Kela Glass / PCBWay Partner).
+NRE & COST  : Silkscreen + CNC fixture NRE ~$150-$300 one-time; unit est. $3.50/ea @ qty 10-25, $1.80/ea @ qty 100.
+LEAD TIME   : 2-3 weeks from artwork sign-off. ORDER +20% SPARES to cover assembly breakage.
