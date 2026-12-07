@@ -62,7 +62,7 @@ This compiles all `core/` modules, `keyboards/owo_pad/owo_pad.c`, `keyboards/owo
    ```sh
    ./firmware/owo-pad/scripts/build_vial_qmk.sh
    ```
-   Pass `--vial-qmk-dir /path/to/vial-qmk` to reuse an existing checkout or `--format info` to force legacy `info.json` staging.
+   Pass `--vial-qmk-dir /path/to/vial-qmk` to reuse an existing checkout.
 2. Enter the unbrickable RP2040 ROM UF2 bootloader (zero external buttons required):
    - **Bootmagic:** Hold **Key 0 (Left)** while plugging in rear USB-C or snapping onto **OwO Terminal**.
    - **Keymap chord:** Hold **Key 2 (Right)**, then hold **Key 1 (Middle)**, and tap **Key 0 (Left)** (`QK_BOOT`).

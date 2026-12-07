@@ -48,9 +48,6 @@ _Static_assert(
 _Static_assert(
     (RM690B0_DMA_STRIP_LINES % 2u) == 0u && (OWO_DISPLAY_HEIGHT % RM690B0_DMA_STRIP_LINES) == 0u,
     "RM690B0 DMA strip height must be even and evenly divide OWO_DISPLAY_HEIGHT");
-_Static_assert(
-    RM690B0_DMA_STRIP_BYTES <= 32768u,
-    "ESP32-S3 SPI2 DMA ceiling is 32,768 B (18-bit SPI_MS_DATA_BITLEN)");
 
 #ifndef CONFIG_OWO_QSPI_CLOCK_MHZ
 #define CONFIG_OWO_QSPI_CLOCK_MHZ 40

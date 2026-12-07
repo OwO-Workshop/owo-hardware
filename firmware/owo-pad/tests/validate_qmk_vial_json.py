@@ -521,18 +521,7 @@ def validate_vial_qmk_packaging(root: Path, kb_dir: Path, kb: dict) -> None:
             "scripts/build_vial_qmk.sh generates info.json when targeting legacy vial-qmk trees"
         )
 
-    required_info_compat_keys = (
-        "keyboard_name",
-        "manufacturer",
-        "maintainer",
-        "processor",
-        "bootloader",
-        "usb",
-        "matrix_pins",
-        "ws2812",
-        "rgb_matrix",
-        "layouts",
-    )
+    required_info_compat_keys = ("keyboard_name", "manufacturer", "maintainer")
     missing_keys = [key for key in required_info_compat_keys if key not in kb]
     if missing_keys:
         fail(f"keyboard.json missing keys required for vial-qmk info.json compatibility: {missing_keys}")

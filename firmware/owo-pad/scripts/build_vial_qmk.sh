@@ -14,17 +14,15 @@ VIAL_QMK_REPO="${VIAL_QMK_REPO:-https://github.com/vial-kb/vial-qmk.git}"
 VIAL_QMK_COMMIT="${VIAL_QMK_COMMIT:-dd43959ae5c08d8a28d38a1acf7b04e86b14a344}"
 VIAL_QMK_DIR="${VIAL_QMK_DIR:-}"
 OUTPUT_PATH="$PAD_ROOT/build_vial/owo_pad_vial.uf2"
-JSON_FORMAT="auto"
 
 usage() {
     cat <<'EOF'
 Usage: build_vial_qmk.sh [options]
 
 Options:
-  --vial-qmk-dir <dir>        Existing vial-qmk checkout (otherwise shallow-cloned)
-  --output <path>             Destination .uf2 path (default: firmware/owo-pad/build_vial/owo_pad_vial.uf2)
-  --format auto|keyboard|info Keyboard metadata filename in staged tree (default: auto)
-  -h, --help                  Show this help message
+  --vial-qmk-dir <dir>  Existing vial-qmk checkout (otherwise shallow-cloned)
+  --output <path>       Destination .uf2 path (default: firmware/owo-pad/build_vial/owo_pad_vial.uf2)
+  -h, --help            Show this help message
 EOF
 }
 
@@ -40,11 +38,6 @@ while [[ $# -gt 0 ]]; do
             OUTPUT_PATH="$2"
             shift 2
             ;;
-        --format)
-            [[ $# -ge 2 ]] || { echo "ERROR: --format requires an argument" >&2; exit 2; }
-            JSON_FORMAT="$2"
-            shift 2
-            ;;
         -h|--help)
             usage
             exit 0
@@ -57,15 +50,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-case "$JSON_FORMAT" in
-    auto|keyboard|info) ;;
-    *)
-        echo "ERROR: --format must be auto, keyboard, or info (got '$JSON_FORMAT')" >&2
-        exit 2
-        ;;
-esac
-
-for required_cmd in git make arm-none-eabi-gcc python3; do
+for required_cmd in git make arm-none-eabi-gcc python3 qmk; do
     if ! command -v "$required_cmd" >/dev/null 2>&1; then
         echo "ERROR: required command '$required_cmd' not found on PATH" >&2
         exit 1
@@ -111,17 +96,8 @@ rm -rf "$STAGED_KB_DIR"
 mkdir -p "$STAGED_KB_DIR"
 cp -R "$KB_SRC_DIR/." "$STAGED_KB_DIR/"
 
-USE_LEGACY_INFO_JSON=0
-if [[ "$JSON_FORMAT" == "info" ]]; then
-    USE_LEGACY_INFO_JSON=1
-elif [[ "$JSON_FORMAT" == "auto" ]]; then
-    if [[ ! -f "$VIAL_QMK_DIR/lib/python/qmk/info.py" ]] || \
-       ! grep -q "keyboard\.json" "$VIAL_QMK_DIR/lib/python/qmk/info.py"; then
-        USE_LEGACY_INFO_JSON=1
-    fi
-fi
-
-if [[ "$USE_LEGACY_INFO_JSON" -eq 1 ]]; then
+if [[ ! -f "$VIAL_QMK_DIR/lib/python/qmk/info.py" ]] || \
+   ! grep -q "keyboard\.json" "$VIAL_QMK_DIR/lib/python/qmk/info.py"; then
     echo "Staging legacy vial-qmk compatibility: keyboard.json -> info.json"
     mv "$STAGED_KB_DIR/keyboard.json" "$STAGED_KB_DIR/info.json"
 else

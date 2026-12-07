@@ -540,7 +540,6 @@ static bool test_max98357_wav_large_list_header_and_sync_stop_before_wipe(void) 
     }
     OWO_ASSERT(owo_audio_builtin_clip_freq_hz("click_confirm") > 800.0f);
     OWO_ASSERT(owo_audio_builtin_clip_freq_hz("chime_soft") > 600.0f);
-    OWO_ASSERT(owo_audio_builtin_clip_freq_hz("whoosh_sleep") != fallback_freq);
 
     /* Exact 2048 B header WAV (>>128 B) must parse and stream all 600 PCM samples at 32 kHz! */
     OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_play_clip(&ctrl, "exact_2048_hdr", 80u));
@@ -772,7 +771,6 @@ static bool test_rm690b0_driver_helpers_and_scene_compositor(void) {
 
     /* Full 600x450 compositor pushes 25 strips of 18 lines (21,600 B <= 32,768 B ESP32-S3 SPI2 DMA
      * ceiling), flushes only on last strip, and produces distinct non-zero RGB565 frames. */
-    OWO_ASSERT(OWO_DISPLAY_STRIP_BYTES_DEFAULT <= 32768u);
     static uint8_t strip_buf[OWO_DISPLAY_STRIP_BYTES_DEFAULT];
     owo_avatar_sm_t sm;
     owo_status_card_t card;

@@ -42,7 +42,9 @@ jobs:
         run: |
           set -euo pipefail
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          set +u
           . "$IDF_PATH/export.sh"
+          set -u
           idf.py -C firmware set-target esp32s3
           idf.py -C firmware build
           test -s firmware/build/owo_terminal.bin
