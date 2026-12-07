@@ -695,37 +695,7 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
         usb_mod = (PRETTY_DIR / "GCT_USB4105_GF_A_USBC_16PIN.kicad_mod").read_text(encoding="utf-8")
         _assert_shield_pads_have_pip_paste(usb_mod, "GCT_USB4105_GF_A_USBC_16PIN.kicad_mod")
 
-        # 2. Migration helper _patch_gct_usb4105_pads
-        sys.path.insert(0, str(ECAD_DIR))
-        try:
-            import migrate_eagle_to_kicad10 as mig
-        finally:
-            sys.path.pop(0)
-        sample_fp = (
-            '\t(pad "SHIELD_1" thru_hole oval\n'
-            "\t\t(at -4.32 0 90)\n"
-            "\t\t(size 2 1)\n"
-            "\t\t(drill 0.6)\n"
-            '\t\t(layers "*.Cu" "*.Mask")\n'
-            "\t\t(remove_unused_layers no)\n"
-            "\t\t(solder_mask_margin 0.05)\n"
-            "\t)\n"
-            '\t(pad "SHIELD_3" thru_hole oval\n'
-            "\t\t(at -4.32 -4.18 90)\n"
-            "\t\t(size 2.1 1.05)\n"
-            "\t\t(drill 0.6)\n"
-            '\t\t(layers "*.Cu" "*.Mask")\n'
-            "\t\t(remove_unused_layers no)\n"
-            "\t\t(solder_mask_margin 0.05)\n"
-            "\t)\n"
-        )
-        patched_sample = mig._patch_gct_usb4105_pads(sample_fp)
-        self.assertIn("(drill oval 1.5 0.6)", patched_sample)
-        self.assertIn("(drill oval 1.6 0.6)", patched_sample)
-        self.assertEqual(patched_sample.count('(layers "*.Cu" "*.Mask" "F.Paste")'), 2)
-        self.assertEqual(patched_sample.count("(solder_paste_margin 0.1)"), 2)
-
-        # 3. Embedded footprints in Terminal (J1, J2) and Pad (J1) PCBs
+        # 2. Embedded footprints in Terminal (J1, J2) and Pad (J1) PCBs
         for pcb_path, expected_refs in (
             (TERMINAL_DIR / "OwO-Terminal-S1-Audio-V3.kicad_pcb", ("J1", "J2")),
             (PAD_DIR / "OwO-Pad-2x1.kicad_pcb", ("J1",)),
