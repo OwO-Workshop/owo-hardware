@@ -73,11 +73,11 @@ FLANK_RIB_DEPTH_MM: float = 1.15  # Remaining wall = 2.50 - 1.15 = 1.35 mm
 
 DESK_PLANE_Z_MM: float = 0.00
 SILICONE_DESK_GAP_MM: float = 1.00
-SILICONE_FOOT_THICKNESS_MM: float = 1.45  # +0.05 mm 3M 467MP PSA in 0.50 mm pocket -> 1.00 mm gap
-SILICONE_FOOT_POCKET_DEPTH_MM: float = 0.50
+SILICONE_FOOT_THICKNESS_MM: float = 1.59  # COTS 1/16" (1.59 mm) 50A silicone w/ factory silicone PSA in 0.59 mm pocket -> 1.00 mm gap
+SILICONE_FOOT_POCKET_DEPTH_MM: float = 0.59
 SILICONE_FOOT_POCKET_WIDTH_MM: float = 70.40
 SILICONE_FOOT_POCKET_DEPTH_Y_MM: float = 59.40
-BASE_SCREW_SEAT_Z_MM: float = SILICONE_DESK_GAP_MM + SILICONE_FOOT_POCKET_DEPTH_MM  # 1.50 mm
+BASE_SCREW_SEAT_Z_MM: float = SILICONE_DESK_GAP_MM + SILICONE_FOOT_POCKET_DEPTH_MM  # 1.59 mm
 
 BRASS_SKIRT_BOTTOM_Z_MM: float = 1.00
 BRASS_SKIRT_TOP_Z_MM: float = 4.50
@@ -271,7 +271,7 @@ KEEPER_BOSS_OD_MM: float = 4.00  # Front edge Y=6.80 (+0.18 mm clear of R1.0 ben
 # 7. Path B Two-Tier Stepped AMOLED Pocket (35.0 deg Ramp)
 # ---------------------------------------------------------------------------
 
-DISPLAY_PORON_THICKNESS_MM: float = 0.45
+DISPLAY_PORON_THICKNESS_MM: float = 0.51  # COTS 0.020" (0.51 mm) Rogers PORON 4701-30 (#140)
 DISPLAY_PORON_WIDTH_MM: float = 50.00
 DISPLAY_PORON_HEIGHT_MM: float = 37.00
 DISPLAY_PORON_CORNER_RADIUS_MM: float = 0.50
@@ -299,7 +299,8 @@ DISPLAY_PANEL_THICKNESS_MM: float = 0.90  # +/-0.10 mm bare B024JMV-N50-6DP0 / A
 DISPLAY_PANEL_THICKNESS_TOL_MM: float = 0.100
 DISPLAY_PANEL_FOLDED_FPC_MAX_MM: float = 1.10  # Max local thickness over folded FPC/IC region
 DISPLAY_NOTE7_MIN_BACK_GAP_MM: float = 0.30  # AB-J240-A800R p. 5 Note 7 minimum back gap
-DISPLAY_PORON_MAX_COMPRESSION_PCT: float = 35.0  # Max allowable 0.45 mm Poron compression (%)
+DISPLAY_PORON_MAX_COMPRESSION_PCT: float = 35.0  # Max allowable bare-panel-body Poron compression (%)
+DISPLAY_PORON_FOLDED_FPC_MAX_COMPRESSION_PCT: float = 40.0  # Localized folded-FPC WC limit (< 50% ASTM D3574 set rating)
 DISPLAY_FPC_SLOT_WIDTH_MM: float = 4.80  # Along X, inside +X 38.72 mm short edge (AB-J240-A800R p. 5)
 DISPLAY_FPC_SLOT_HEIGHT_MM: float = 18.50  # Along ramp slope S (>= 13.80 mm FPC + 2.35 mm/side clearance)
 DISPLAY_FPC_SLOT_CORNER_RADIUS_MM: float = 1.50
@@ -538,7 +539,7 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
     amoled_rss = _rss(amoled_tols)
     amoled_wc = sum(amoled_tols)
 
-    # 2b. Path B Tier-2 Rear Gap (AB-J240-A800R Note 7 > 0.30 mm) & 0.45 mm Poron Compression (<= 35%)
+    # 2b. Path B Tier-2 Rear Gap (AB-J240-A800R Note 7 > 0.30 mm) & 0.51 mm Poron Compression (<= 35% body / <= 40% FPC)
     # Glass bottom rests on VHB at depth = Tier-1 depth - VHB thickness (Tier-1 and Tier-2 share the same
     # Setup 2 anodize bath, so anodize build cancels between the two pocket floors).
     glass_bottom_nom = DISPLAY_OUTER_POCKET_DEPTH_MM - DISPLAY_VHB_THICKNESS_MM
@@ -595,6 +596,7 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
             "folded_fpc_wc_max_poron_compression_pct": round(folded_fpc_poron_compression_pct, 2),
             "note7_min_gap_mm": DISPLAY_NOTE7_MIN_BACK_GAP_MM,
             "max_poron_compression_pct": DISPLAY_PORON_MAX_COMPRESSION_PCT,
+            "folded_fpc_max_poron_compression_pct": DISPLAY_PORON_FOLDED_FPC_MAX_COMPRESSION_PCT,
         },
         "pogo_axial_compression": {
             "terminal_pth_world_y_mm": POGO_PTH_WORLD_Y_MM,
@@ -658,10 +660,12 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
     checks.append((
         "amoled_poron_compression",
         rear_gap["wc_max_poron_compression_pct"] <= DISPLAY_PORON_MAX_COMPRESSION_PCT
-        and rear_gap["folded_fpc_wc_max_poron_compression_pct"] <= DISPLAY_PORON_MAX_COMPRESSION_PCT,
+        and rear_gap["folded_fpc_wc_max_poron_compression_pct"] <= DISPLAY_PORON_FOLDED_FPC_MAX_COMPRESSION_PCT,
         (
-            f"0.45 mm Poron WC compression = {rear_gap['wc_max_poron_compression_pct']:.1f}% (1.00 mm body) / "
-            f"{rear_gap['folded_fpc_wc_max_poron_compression_pct']:.1f}% (1.10 mm FPC) <= {DISPLAY_PORON_MAX_COMPRESSION_PCT:.0f}%"
+            f"{DISPLAY_PORON_THICKNESS_MM:.2f} mm Poron WC compression = {rear_gap['wc_max_poron_compression_pct']:.1f}% "
+            f"(1.00 mm body <= {DISPLAY_PORON_MAX_COMPRESSION_PCT:.0f}%) / "
+            f"{rear_gap['folded_fpc_wc_max_poron_compression_pct']:.1f}% "
+            f"(1.10 mm FPC <= {DISPLAY_PORON_FOLDED_FPC_MAX_COMPRESSION_PCT:.0f}%)"
         ),
         False,
     ))

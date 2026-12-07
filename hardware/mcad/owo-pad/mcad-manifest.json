@@ -32,7 +32,7 @@
     "diffuser_magnet_stop_z_max_mm": 10.7,
     "brass_foot_pocket_width_mm": 70.4,
     "brass_foot_pocket_depth_mm": 32.4,
-    "brass_foot_pocket_floor_z_mm": 1.5,
+    "brass_foot_pocket_floor_z_mm": 1.59,
     "brass_foot_pocket_corner_radius_mm": 1.6,
     "brass_pocket_floor_z_mm": 3.7,
     "brass_standoff_od_mm": 4.4,
@@ -220,7 +220,7 @@
       "roof_above_cavity_mm": 2.2,
       "roof_above_magnet_mm": 1.12,
       "roof_above_keeper_mm": 0.8,
-      "brass_floor_thickness_mm": 2.2,
+      "brass_floor_thickness_mm": 2.11,
       "diffuser_radial_thermal_slip_x_mm": 0.15,
       "diffuser_radial_thermal_slip_y_mm": 0.15,
       "kailh_to_brass_floor_clearance_mm": 1.75,
@@ -233,8 +233,8 @@
       "keeper_hole_to_flange_edge_mm": 1.27,
       "keeper_boss_to_magnet_channel_mm": 2.13,
       "diffuser_stop_to_magnet_gap_mm": 0.1,
-      "h1_h4_thread_engagement_mm": 4.4,
-      "h1_h4_blind_tip_clearance_mm": 5.8,
+      "h1_h4_thread_engagement_mm": 4.49,
+      "h1_h4_blind_tip_clearance_mm": 5.71,
       "h1_h4_pcb_wc_clearance_mm": 0.04
     }
   },

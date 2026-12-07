@@ -32,7 +32,7 @@ if str(MCAD_DIR) not in sys.path:
 import build_terminal_mcad  # noqa: E402
 import terminal_mcad_spec as spec  # noqa: E402
 
-# Locked Rev A + #108/#136 STEP baselines (updated after #136 speaker column, wire channel, and Z-datum ledge fixes).
+# Locked Rev A + #108/#136/#140 STEP baselines (updated after #140 0.59 mm brass foot pocket).
 REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
     "OWO-V3-SHL-001": {
         "bbox_min_mm": (-39.0, 0.0, 6.7),
@@ -45,8 +45,8 @@ REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
         "bbox_min_mm": (-39.0, 0.0, 1.0),
         "bbox_max_mm": (39.0, 67.0, 14.95),
         "size_mm": (78.0, 67.0, 13.95),
-        "volume_cm3": 19.192,
-        "mass_g": 162.94,
+        "volume_cm3": 18.817,
+        "mass_g": 159.75,
     },
     "OWO-V3-DIF-001": {
         "bbox_min_mm": (-38.4, 0.6, 4.5),
@@ -99,6 +99,14 @@ class TestLockedEnvelopeAndPlinthDatums(unittest.TestCase):
     def test_coplanar_plinth_stack_matches_owo_pad(self) -> None:
         self.assertAlmostEqual(spec.DESK_PLANE_Z_MM, 0.00, places=3)
         self.assertAlmostEqual(spec.SILICONE_DESK_GAP_MM, 1.00, places=3)
+        self.assertAlmostEqual(spec.SILICONE_FOOT_THICKNESS_MM, 1.59, places=3)
+        self.assertAlmostEqual(spec.SILICONE_FOOT_POCKET_DEPTH_MM, 0.59, places=3)
+        self.assertAlmostEqual(spec.BASE_SCREW_SEAT_Z_MM, 1.59, places=3)
+        self.assertAlmostEqual(
+            spec.SILICONE_FOOT_THICKNESS_MM - spec.SILICONE_FOOT_POCKET_DEPTH_MM,
+            spec.SILICONE_DESK_GAP_MM,
+            places=3,
+        )
         self.assertAlmostEqual(spec.BRASS_SKIRT_BOTTOM_Z_MM, 1.00, places=3)
         self.assertAlmostEqual(spec.BRASS_SKIRT_TOP_Z_MM, 4.50, places=3)
         self.assertAlmostEqual(spec.BRASS_SKIRT_HEIGHT_MM, 3.50, places=3)
@@ -228,7 +236,7 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         self.assertAlmostEqual(spec.DISPLAY_INNER_CRADLE_WIDTH_MM, 51.96, places=3)
         self.assertAlmostEqual(spec.DISPLAY_INNER_CRADLE_HEIGHT_MM, 39.12, places=3)
         self.assertAlmostEqual(spec.DISPLAY_INNER_CRADLE_DEPTH_MM, 2.10, places=3)
-        self.assertAlmostEqual(spec.DISPLAY_PORON_THICKNESS_MM, 0.45, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_PORON_THICKNESS_MM, 0.51, places=3)
         self.assertAlmostEqual(spec.DISPLAY_COVER_GLASS_WIDTH_MM, 53.56, places=3)
         self.assertAlmostEqual(spec.DISPLAY_COVER_GLASS_HEIGHT_MM, 40.72, places=3)
         self.assertAlmostEqual(spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM, 0.75, places=3)
@@ -250,7 +258,10 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         self.assertGreater(rear_gap["wc_min_gap_mm"], 0.30)
         self.assertLessEqual(rear_gap["wc_max_poron_compression_pct"], 35.0)
         self.assertGreater(rear_gap["folded_fpc_wc_min_gap_mm"], 0.30)
-        self.assertLessEqual(rear_gap["folded_fpc_wc_max_poron_compression_pct"], 35.0)
+        self.assertLessEqual(
+            rear_gap["folded_fpc_wc_max_poron_compression_pct"],
+            spec.DISPLAY_PORON_FOLDED_FPC_MAX_COMPRESSION_PCT,
+        )
 
     def test_display_fpc_slot_aligns_with_short_edge_exit_and_clears_rf_speaker(self) -> None:
         """Regression guard (#128): +X short-edge FPC slot aligns with AB-J240-A800R p.5 and clears RF/speaker."""

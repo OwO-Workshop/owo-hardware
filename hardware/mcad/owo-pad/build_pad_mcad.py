@@ -222,7 +222,7 @@ class PadMcadSpec:
 
     brass_foot_pocket_width_mm: float = 70.40
     brass_foot_pocket_depth_mm: float = 32.40
-    brass_foot_pocket_floor_z_mm: float = 1.50
+    brass_foot_pocket_floor_z_mm: float = 1.59
     brass_foot_pocket_corner_radius_mm: float = 1.60
     brass_pocket_floor_z_mm: float = 3.70
     brass_standoff_od_mm: float = 4.40
@@ -1498,7 +1498,7 @@ def generate_manufacturing_pack(
         f"                       (exterior bottom chamfer {spec.bottom_brass_chamfer_mm:.2f} mm ONLY; keep foot pocket rim sharp!).",
         f"                       Interior floor Z={spec.brass_pocket_floor_z_mm:.2f} +/-0.05 mm (+{dfm['metrics']['pogo_tail_to_brass_floor_clearance_mm']:.2f} mm below Mill-Max 399 tails, +{dfm['metrics']['kailh_to_brass_floor_clearance_mm']:.2f} mm below Kailh).",
         f"                       4x integral PCB standoffs at H1..H4 to Z={spec.pcb_z_bottom_mm:.2f} +/-0.03 mm (Ø{spec.brass_standoff_od_mm:.2f} OD, Ø{spec.brass_screw_through_diam_mm:.2f} thru, 90° CSK).",
-        f"   - Fastener Stack  : 4x M2.0 x {spec.h1_h4_screw_length_mm:.0f} mm ISO 14581 flat-head CSK Torx T6 screws + 4x compliant 0.50 mm Poron preload pads between PCB (Z={spec.pcb_z_top_mm:.2f}) & extended shell bosses (Z={spec.shell_m2_boss_z_min_mm:.2f} mm); floating 1.5 mm FR-4 switch plate registered by 3x MX switches + 3.5 mm Poron plate foam (zero rigid spacers, zero FR-4/Diffuser Rim Z-overconstraint).",
+        f"   - Fastener Stack  : 4x M2.0 x {spec.h1_h4_screw_length_mm:.0f} mm ISO 14581 flat-head CSK Torx T6 screws + 4x compliant 0.51 mm (0.020\") Rogers PORON 4701-30 preload pads between PCB (Z={spec.pcb_z_top_mm:.2f}) & extended shell bosses (Z={spec.shell_m2_boss_z_min_mm:.2f} mm); floating 1.5 mm FR-4 switch plate registered by 3x MX switches + COTS Rogers PORON 4701-30 plate/case foam (zero rigid spacers, zero FR-4/Diffuser Rim Z-overconstraint).",
         "",
         "3. OWO-PAD-DIF-001 — Coplanar Diffuser Rim (Smoky-Grey Translucent Polycarbonate, 3-Axis CNC)",
         "   - Finish          : Fine CNC + #220 Matte Bead Frost on outer vertical faces. DO NOT gloss vapor-polish!",
@@ -2219,7 +2219,7 @@ def build_brass_base_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
         )
         solid = solid - csk_cone
 
-    # Exclude foot pocket edges so the 0.50 mm silicone retaining lip is not chamfered away
+    # Exclude foot pocket edges so the 0.59 mm silicone retaining lip is not chamfered away
     foot_pocket_exclusion_box = (
         -0.5 * spec.brass_foot_pocket_width_mm - 1.0,
         0.5 * spec.brass_foot_pocket_width_mm + 1.0,
