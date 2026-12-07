@@ -130,6 +130,16 @@ jobs:
       - name: Run PCBWay package validator tests
         run: python3 -m unittest discover -s .claude/skills/pcbway-package/scripts -p "test_*.py" -v
 
+      - name: Validate committed Terminal and Pad PCBWay ECAD & MCAD bundles
+        run: |
+          set -euo pipefail
+          python3 .claude/skills/pcbway-package/scripts/validate_pcbway_package.py --pcb-only \
+            hardware/ecad/owo-terminal/pcbway-kicad10 \
+            hardware/ecad/owo-pad/pcbway-kicad10
+          python3 .claude/skills/pcbway-package/scripts/validate_pcbway_package.py --mcad-only \
+            hardware/mcad/owo-terminal/pcbway \
+            hardware/mcad/owo-pad/pcbway
+
   uninstall-script-tests:
     name: Clean Removal Script (scripts/uninstall.sh)
     runs-on: ubuntu-24.04

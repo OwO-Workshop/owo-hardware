@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 import csv
 import io
 import math
@@ -18,8 +19,21 @@ REQUIRED_GERBER_EXTS = {
     ".gtl", ".gl2", ".gl3", ".gbl",
     ".gts", ".gbs", ".gto", ".gbo", ".gtp",
 }
+GERBER_PLOT_EXTS = REQUIRED_GERBER_EXTS | {".gbp"}
 OUTLINE_EXTS = {".gko", ".gm1"}
 DRILL_EXTS = {".drl", ".txt", ".xln"}
+GERBER_BBOX_TOL_MM = 0.50
+GERBER_FS_RE = re.compile(r"%FS[LT][AI]X(\d)(\d)Y(\d)(\d)\*%")
+GERBER_COORD_RE = re.compile(r"(?:X(-?\d+))?(?:Y(-?\d+))?(?:I-?\d+)?(?:J-?\d+)?D0([123])\*")
+GERBER_GRAPHICS_RE = re.compile(r"D0[13]\*|G36\*")
+STEP_HEADER_PREFIX = "ISO-10303-21;"
+PDF_TITLE_BLOCK_RE = re.compile(r"\b(?:DESCRIPTION|PROJECT|PART|DRAWING|OWO-[A-Z0-9-]+)\b", re.IGNORECASE)
+PDF_MATERIAL_FINISH_RE = re.compile(
+    r"\b(?:MATERIAL|FINISH|6061|C36000|POLYCARBONATE|GLASS|1018|PA12|ANODIZ\w*|BEAD|NICKEL|SILKSCREEN)\b",
+    re.IGNORECASE,
+)
+PDF_DIM_NUM_RE = re.compile(r"(?<![A-Za-z0-9])\d+\.\d+(?![A-Za-z0-9])")
+KAILH_HOTSWAP_FP_SUFFIX = "KAILH_CPG151101S11_MX_5PIN_HOTSWAP"
 CANONICAL_BOM_HEADERS = (
     "Line #",
     "Designator",
@@ -280,6 +294,159 @@ def map_columns(headers: list[str], spec: dict[str, tuple[str, ...]]) -> tuple[d
     return found, missing
 
 
+def _parse_gerber_bbox(text: str) -> tuple[float, float, float, float] | None:
+    """Return (min_x, min_y, max_x, max_y) in mm for a Gerber file, or None if no coords exist."""
+    fs_match = GERBER_FS_RE.search(text)
+    if not fs_match:
+        return None
+    scale_x = 10 ** int(fs_match.group(2))
+    scale_y = 10 ** int(fs_match.group(4))
+    unit_scale = 25.4 if "%MOIN*%" in text else 1.0
+    xs: list[float] = []
+    ys: list[float] = []
+    cur_x: float | None = None
+    cur_y: float | None = None
+    for m in GERBER_COORD_RE.finditer(text):
+        if m.group(1) is not None:
+            cur_x = (int(m.group(1)) / scale_x) * unit_scale
+        if m.group(2) is not None:
+            cur_y = (int(m.group(2)) / scale_y) * unit_scale
+        if cur_x is not None and (m.group(1) is not None or m.group(2) is not None):
+            xs.append(cur_x)
+        if cur_y is not None and (m.group(1) is not None or m.group(2) is not None):
+            ys.append(cur_y)
+    if not xs or not ys:
+        return None
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _gerber_has_graphics(text: str) -> bool:
+    """Return True if a Gerber file contains actual draw, flash, or region-fill commands."""
+    return bool(GERBER_GRAPHICS_RE.search(text))
+
+
+def check_gerber_bboxes(
+    gerber_texts: dict[str, str],
+    zip_name: str,
+    errors: list[str],
+    tol_mm: float = GERBER_BBOX_TOL_MM,
+) -> None:
+    """Verify every plotted Gerber layer stays within the board outline (.GKO/.GM1) bbox."""
+    outline_entries = [
+        (name, txt) for name, txt in sorted(gerber_texts.items())
+        if Path(name).suffix.lower() in OUTLINE_EXTS
+    ]
+    if not outline_entries:
+        return
+    outline_name, outline_text = outline_entries[0]
+    outline_bbox = _parse_gerber_bbox(outline_text)
+    if outline_bbox is None:
+        errors.append(f"{zip_name}: board outline '{outline_name}' has no parseable coordinate geometry")
+        return
+    omin_x, omin_y, omax_x, omax_y = outline_bbox
+    for name, txt in sorted(gerber_texts.items()):
+        ext = Path(name).suffix.lower()
+        if ext not in GERBER_PLOT_EXTS:
+            continue
+        bbox = _parse_gerber_bbox(txt)
+        if bbox is None:
+            continue
+        lmin_x, lmin_y, lmax_x, lmax_y = bbox
+        if (
+            lmin_x < omin_x - tol_mm
+            or lmax_x > omax_x + tol_mm
+            or lmin_y < omin_y - tol_mm
+            or lmax_y > omax_y + tol_mm
+        ):
+            errors.append(
+                f"{zip_name}: layer '{name}' bbox X=[{lmin_x:.2f}, {lmax_x:.2f}] Y=[{lmin_y:.2f}, {lmax_y:.2f}] mm "
+                f"exceeds board outline '{outline_name}' bbox X=[{omin_x:.2f}, {omax_x:.2f}] "
+                f"Y=[{omin_y:.2f}, {omax_y:.2f}] mm by > {tol_mm:.2f} mm (check for A4 border or stray primitives)"
+            )
+
+
+def _find_sibling_kicad_pcb(pcb_dir: Path) -> Path | None:
+    pkg_root = pcb_dir.resolve().parent
+    if pkg_root.name != "pcbway-kicad10":
+        return None
+    pcb_files = sorted(pkg_root.parent.glob("*.kicad_pcb"))
+    return pcb_files[0] if len(pcb_files) == 1 else None
+
+
+def _parse_kicad_pcb_footprints(pcb_text: str) -> dict[str, dict[str, object]]:
+    """Extract footprint reference, position, rotation, layer, DNP flag, and SMD pads from .kicad_pcb."""
+    fps: dict[str, dict[str, object]] = {}
+    for match in re.finditer(r'\t\(footprint "([^"]+)"(.*?)\n\t\)', pcb_text, re.S):
+        fp_name, body = match.group(1), match.group(2)
+        ref_m = re.search(r'\(property "Reference" "([^"]+)"', body)
+        at_m = re.search(r"\n\t\t\(at ([^)]+)\)", body)
+        if not ref_m or not at_m:
+            continue
+        ref = ref_m.group(1).strip()
+        at_parts = at_m.group(1).split()
+        try:
+            px, py = float(at_parts[0]), float(at_parts[1])
+            prot = float(at_parts[2]) if len(at_parts) >= 3 else 0.0
+        except (IndexError, ValueError):
+            continue
+        lay_m = re.search(r'\n\t\t\(layer "([^"]+)"\)', body)
+        layer = "Bottom" if (lay_m and lay_m.group(1) == "B.Cu") else "Top"
+        is_dnp = bool(re.search(r"\n\t\t\(attr\b[^)]*\bdnp\b", body))
+        smd_pads = [
+            (float(pm.group(1)), float(pm.group(2)))
+            for pm in re.finditer(r'\(pad "[^"]*" smd [^()]*?\(at ([-0-9.]+) ([-0-9.]+)', body)
+        ]
+        fps[ref] = {
+            "fp_name": fp_name,
+            "x": px,
+            "y": py,
+            "rot": prot,
+            "layer": layer,
+            "dnp": is_dnp,
+            "smd_pads": smd_pads,
+            "body": body,
+        }
+    return fps
+
+
+def check_smt_sides_paste_and_fiducials(
+    pcb_dir: Path,
+    gerber_texts: dict[str, str],
+    zip_name: str,
+    bottom_smt_count: int,
+    errors: list[str],
+    pcb_fps: dict[str, dict[str, object]] | None = None,
+) -> None:
+    """Enforce single-sided vs dual-side .GBP paste presence and >=3 bottom fiducials on dual-side SMT."""
+    if not gerber_texts:
+        return
+    gbp_entries = [(n, t) for n, t in gerber_texts.items() if Path(n).suffix.lower() == ".gbp"]
+    has_nonempty_gbp = any(_gerber_has_graphics(txt) for _, txt in gbp_entries)
+
+    if bottom_smt_count == 0:
+        if has_nonempty_gbp:
+            errors.append(
+                f"{zip_name}: single-sided SMT board (0 Bottom placements in CPL) must not include "
+                f"a non-empty bottom solder paste (.GBP) layer"
+            )
+    else:
+        if not has_nonempty_gbp:
+            errors.append(
+                f"{zip_name}: dual-side SMT board ({bottom_smt_count} Bottom placements in CPL) "
+                f"requires a non-empty bottom solder paste (.GBP) layer"
+            )
+        if pcb_fps is not None:
+            bottom_fids = sorted(
+                ref for ref, fp in pcb_fps.items()
+                if ref.upper().startswith("FID") and fp["layer"] == "Bottom"
+            )
+            if len(bottom_fids) < 3:
+                errors.append(
+                    f"{pcb_dir.name}: dual-side SMT board ({bottom_smt_count} Bottom placements) "
+                    f"requires >= 3 bottom-side fiducials (FID* on B.Cu), found {len(bottom_fids)} ({bottom_fids})"
+                )
+
+
 def check_pcb_pcba(
     pcb_dir: Path,
     errors: list[str],
@@ -293,11 +460,14 @@ def check_pcb_pcba(
         supplier_pn_registry = {}
 
     bundled_fab_notes_texts: list[tuple[str, str]] = []
+    gerber_texts: dict[str, str] = {}
+    gerber_zip_name = ""
     zips = sorted(pcb_dir.glob("*.zip"))
     if len(zips) != 1:
         errors.append(f"{pcb_dir.name}: expected 1 Gerber .zip, found {len(zips)}")
     else:
         gerber_zip = zips[0]
+        gerber_zip_name = gerber_zip.name
         try:
             with zipfile.ZipFile(gerber_zip, "r") as zf:
                 bad = zf.testzip()
@@ -325,6 +495,13 @@ def check_pcb_pcba(
                 ]
                 if not drill_files:
                     errors.append(f"{gerber_zip.name}: missing Excellon drill file (.DRL/.TXT/.XLN)")
+                for name in names:
+                    if Path(name).suffix.lower() in (GERBER_PLOT_EXTS | OUTLINE_EXTS):
+                        try:
+                            gerber_texts[name] = zf.read(name).decode("utf-8", errors="replace")
+                        except (zipfile.BadZipFile, OSError, zlib.error, RuntimeError) as exc:
+                            errors.append(f"{gerber_zip.name}:{name}: failed to extract ({exc})")
+                check_gerber_bboxes(gerber_texts, gerber_zip.name, errors)
                 fab_notes_entries = [n for n in names if Path(n).name.lower() == "fab-notes.txt"]
                 if not fab_notes_entries:
                     warnings.append(f"{gerber_zip.name}: FAB-NOTES.txt not bundled inside Gerber ZIP")
@@ -383,6 +560,8 @@ def check_pcb_pcba(
 
     bom_smt_designators: set[str] = set()
     bom_all_designators: set[str] = set()
+    bom_populated_designators: set[str] = set()
+    bom_dnp_designators: set[str] = set()
 
     if len(bom_files) != 1:
         errors.append(f"{pcb_dir.name}: expected 1 BOM (.xlsx/.csv with 'BOM' in name), found {len(bom_files)}")
@@ -494,11 +673,16 @@ def check_pcb_pcba(
                                         )
 
                         bom_all_designators.update(desigs)
+                        if is_dnp:
+                            bom_dnp_designators.update(desigs)
+                        elif mount_type not in {"mechanical", "fiducial"}:
+                            bom_populated_designators.update(desigs)
                         if not is_dnp and mount_type not in {"tht", "dnp", "mechanical", "fiducial"}:
                             bom_smt_designators.update(desigs)
 
     cpl_designators: set[str] = set()
-    cpl_parsed: dict[str, tuple[float, float, float]] = {}
+    cpl_parsed: dict[str, tuple[float, float, float, str]] = {}
+    bottom_smt_count = 0
     if len(cpl_files) != 1:
         errors.append(f"{pcb_dir.name}: expected 1 CPL .csv (with 'CPL'/'PnP'/'Centroid' in name), found {len(cpl_files)}")
     else:
@@ -534,12 +718,19 @@ def check_pcb_pcba(
                                 parsed_nums[num_col] = float(val)
                             except ValueError:
                                 errors.append(f"{cpl_path.name} row {row_num}: non-numeric {num_col} '{cell(col_map[num_col])}'")
-                        if len(parsed_nums) == 3 and desig:
-                            cpl_parsed[desig] = (parsed_nums["mid x"], parsed_nums["mid y"], parsed_nums["rotation"])
-
                         layer = cell(col_map["layer"]).lower()
                         if layer not in {"top", "bottom"}:
                             errors.append(f"{cpl_path.name} row {row_num}: Layer '{cell(col_map['layer'])}' must be Top or Bottom")
+                        else:
+                            if layer == "bottom":
+                                bottom_smt_count += 1
+                            if len(parsed_nums) == 3 and desig:
+                                cpl_parsed[desig] = (
+                                    parsed_nums["mid x"],
+                                    parsed_nums["mid y"],
+                                    parsed_nums["rotation"],
+                                    "Bottom" if layer == "bottom" else "Top",
+                                )
 
     if (bom_smt_designators or bom_all_designators) and cpl_designators:
         missing_in_cpl = sorted(bom_smt_designators - cpl_designators)
@@ -551,55 +742,85 @@ def check_pcb_pcba(
                 f"BOM/CPL mismatch: CPL contains DNP/THT/non-SMT or unknown designators: {extra_in_cpl}"
             )
 
-    if cpl_parsed:
-        _check_cpl_geometry_against_pcb(pcb_dir, cpl_parsed, errors)
+    pcb_fps: dict[str, dict[str, object]] | None = None
+    pcb_file = _find_sibling_kicad_pcb(pcb_dir)
+    if pcb_file is not None:
+        try:
+            pcb_fps = _parse_kicad_pcb_footprints(pcb_file.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError) as exc:
+            errors.append(f"{pcb_file.name}: failed to read PCB for parity check ({exc})")
+
+    if cpl_designators:
+        check_smt_sides_paste_and_fiducials(
+            pcb_dir, gerber_texts, gerber_zip_name, bottom_smt_count, errors, pcb_fps=pcb_fps
+        )
+
+    if pcb_fps is not None:
+        _check_bom_cpl_against_pcb(
+            pcb_file.name, pcb_fps, bom_populated_designators, bom_dnp_designators, cpl_parsed, errors
+        )
+
+    pkg_root = pcb_dir.resolve().parent
+    if pkg_root.name == "pcbway-kicad10":
+        board_dir = pkg_root.parent
+        if (board_dir / "switch-plate").is_dir():
+            check_switch_plate(board_dir, standalone_fab_notes_text or "", errors)
+        check_dru_and_u13_epad_hygiene(board_dir, errors)
 
 
 USB4105_BODY_CENTROID_LOCAL_Y_MM = -1.075
 
 
-def _check_cpl_geometry_against_pcb(
-    pcb_dir: Path,
-    cpl_parsed: dict[str, tuple[float, float, float]],
+def _check_bom_cpl_against_pcb(
+    pcb_name: str,
+    pcb_fps: dict[str, dict[str, object]],
+    bom_populated: set[str],
+    bom_dnp: set[str],
+    cpl_parsed: dict[str, tuple[float, float, float, str]],
     errors: list[str],
 ) -> None:
-    """Verify USB4105 body-centroid offset and SOT-23-3 IPC-7351B rotation against sibling .kicad_pcb."""
-    pkg_root = pcb_dir.resolve().parent
-    if pkg_root.name != "pcbway-kicad10":
-        return
-    pcb_files = sorted(pkg_root.parent.glob("*.kicad_pcb"))
-    if len(pcb_files) != 1:
-        return
-    try:
-        pcb_text = pcb_files[0].read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        errors.append(f"{pcb_files[0].name}: failed to read PCB for CPL geometry check ({exc})")
-        return
+    """Cross-check BOM populated/DNP sets and CPL X/Y/rotation/layer against authoritative .kicad_pcb."""
+    pcb_populated = {
+        ref for ref, fp in pcb_fps.items()
+        if not fp["dnp"] and not PCB_FEATURE_DESIGNATOR_RE.match(ref)
+    }
+    pcb_dnp = {
+        ref for ref, fp in pcb_fps.items()
+        if fp["dnp"] and not PCB_FEATURE_DESIGNATOR_RE.match(ref)
+    }
+    if bom_populated or bom_dnp:
+        missing_in_bom = sorted(pcb_populated - bom_populated)
+        extra_in_bom = sorted(bom_populated - pcb_populated)
+        if missing_in_bom:
+            errors.append(f"{pcb_name}: PCB populated designators missing from BOM: {missing_in_bom}")
+        if extra_in_bom:
+            errors.append(f"{pcb_name}: BOM populated designators missing/DNP in PCB: {extra_in_bom}")
+        bad_dnp = sorted(bom_dnp - pcb_dnp)
+        if bad_dnp:
+            errors.append(f"{pcb_name}: BOM DNP designators not marked DNP in PCB: {bad_dnp}")
 
-    for match in re.finditer(r'\t\(footprint "([^"]+)"(.*?)\n\t\)', pcb_text, re.S):
-        fp_name, body = match.group(1), match.group(2)
-        if not (fp_name.endswith("GCT_USB4105_GF_A_USBC_16PIN") or fp_name.endswith("SOT23_3_0P95MM_PITCH")):
+    for ref, (cx, cy, crot, clay) in sorted(cpl_parsed.items()):
+        fp = pcb_fps.get(ref)
+        if fp is None:
+            errors.append(f"{pcb_name}: CPL designator '{ref}' not found in .kicad_pcb")
             continue
-        ref_m = re.search(r'\(property "Reference" "([^"]+)"', body)
-        at_m = re.search(r"\n\t\t\(at ([^)]+)\)", body)
-        if not ref_m or not at_m:
+        if fp["dnp"]:
+            errors.append(f"{pcb_name}: CPL designator '{ref}' is marked DNP in .kicad_pcb")
             continue
-        ref = ref_m.group(1).strip()
-        if ref not in cpl_parsed:
-            continue
-        if re.search(r'\n\t\t\(layer "B\.Cu"\)', body):
-            errors.append(f"CPL geometry check for {ref} ({fp_name}): B.Cu placement is not supported")
-            continue
-        at_parts = at_m.group(1).split()
-        try:
-            px, py = float(at_parts[0]), float(at_parts[1])
-            prot = float(at_parts[2]) if len(at_parts) >= 3 else 0.0
-        except (IndexError, ValueError) as exc:
-            errors.append(f"{pcb_files[0].name}: malformed (at ...) for {ref} ({exc})")
-            continue
-        cx, cy, crot = cpl_parsed[ref]
+        fp_name = str(fp["fp_name"])
+        px = float(fp["x"])
+        py = float(fp["y"])
+        prot = float(fp["rot"])
+        play = str(fp["layer"])
+        body = str(fp["body"])
+
+        if clay != play and not (fp_name.endswith(KAILH_HOTSWAP_FP_SUFFIX) and play == "Top" and clay == "Bottom"):
+            errors.append(f"{pcb_name}: CPL layer mismatch for {ref}: got {clay}, PCB has {play}")
 
         if fp_name.endswith("GCT_USB4105_GF_A_USBC_16PIN"):
+            if play == "Bottom":
+                errors.append(f"CPL geometry check for {ref} ({fp_name}): B.Cu placement is not supported")
+                continue
             rad = math.radians(prot)
             dx = USB4105_BODY_CENTROID_LOCAL_Y_MM * math.sin(rad)
             dy = USB4105_BODY_CENTROID_LOCAL_Y_MM * math.cos(rad)
@@ -610,7 +831,29 @@ def _check_cpl_geometry_against_pcb(
                     f"CPL centroid mismatch for {ref} (GCT_USB4105_GF_A_USBC_16PIN): "
                     f"got ({cx:.3f}, {cy:.3f}) mm, expected body centroid ({exp_x:.3f}, {exp_y:.3f}) mm"
                 )
-        elif fp_name.endswith("SOT23_3_0P95MM_PITCH"):
+        elif fp_name.endswith(KAILH_HOTSWAP_FP_SUFFIX) and fp["smd_pads"]:
+            smd_pads = fp["smd_pads"]
+            mx = sum(p[0] for p in smd_pads) / len(smd_pads)
+            my = sum(p[1] for p in smd_pads) / len(smd_pads)
+            rad = math.radians(prot)
+            rx = mx * math.cos(rad) + my * math.sin(rad)
+            ry = -mx * math.sin(rad) + my * math.cos(rad)
+            exp_x = px + rx
+            exp_y = -(py + ry)
+            if abs(cx - exp_x) > 0.05 or abs(cy - exp_y) > 0.05:
+                errors.append(
+                    f"{pcb_name}: CPL position mismatch for {ref} ({fp_name}): "
+                    f"got ({cx:.3f}, {cy:.3f}) mm, expected ({exp_x:.3f}, {exp_y:.3f}) mm"
+                )
+        else:
+            exp_x, exp_y = px, -py
+            if abs(cx - exp_x) > 0.05 or abs(cy - exp_y) > 0.05:
+                errors.append(
+                    f"{pcb_name}: CPL position mismatch for {ref}: "
+                    f"got ({cx:.3f}, {cy:.3f}) mm, expected ({exp_x:.3f}, {exp_y:.3f}) mm"
+                )
+
+        if fp_name.endswith("SOT23_3_0P95MM_PITCH"):
             pads = {
                 pm.group(1): (float(pm.group(2)), float(pm.group(3)))
                 for pm in re.finditer(
@@ -634,16 +877,18 @@ def _check_cpl_geometry_against_pcb(
                     errors.append(
                         f"Footprint {ref} (SOT23_3_0P95MM_PITCH) pads do not match IPC-7351B zero orientation: {pads}"
                     )
-            rot_diff = abs(((crot - prot) + 180.0) % 360.0 - 180.0)
-            if rot_diff > 0.5:
-                errors.append(
-                    f"CPL rotation mismatch for {ref} (SOT23_3_0P95MM_PITCH): "
-                    f"got {crot:.1f} deg, expected IPC-7351B {prot % 360.0:.1f} deg"
-                )
+
+        exp_rot = (prot + 180.0) % 360.0 if play == "Bottom" else prot % 360.0
+        rot_diff = abs(((crot - exp_rot) + 180.0) % 360.0 - 180.0)
+        if rot_diff > 1.0:
+            errors.append(
+                f"CPL rotation mismatch for {ref} ({fp_name}): "
+                f"got {crot:.1f} deg, expected {exp_rot:.1f} deg"
+            )
 
 
 def check_stale_root_bom_cpl(root: Path, errors: list[str]) -> None:
-    """Reject stale top-level BOM/CPL files sitting alongside pcbway-kicad10/."""
+    """Reject stale top-level or legacy pcbway/ BOM/CPL files sitting alongside pcbway-kicad10/."""
     resolved = root.resolve()
     if resolved.name != "pcbway-kicad10":
         return
@@ -662,6 +907,189 @@ def check_stale_root_bom_cpl(root: Path, errors: list[str]) -> None:
                 f"Stale root BOM/CPL file found alongside {resolved.name}: {candidate.name} "
                 f"(single source of truth is {resolved.name}/01-pcb-pcba/)"
             )
+    legacy_pcb_dir = board_dir / "pcbway" / "01-pcb-pcba"
+    if legacy_pcb_dir.is_dir():
+        for candidate in sorted(legacy_pcb_dir.iterdir()):
+            if not candidate.is_file():
+                continue
+            suffix = candidate.suffix.lower()
+            stem = candidate.stem.lower()
+            if (suffix in {".csv", ".xlsx"} and "bom" in stem) or (
+                suffix == ".csv" and any(k in stem for k in ("cpl", "pnp", "centroid", "pick"))
+            ):
+                errors.append(
+                    f"Legacy BOM/CPL file shadows {resolved.name}: pcbway/01-pcb-pcba/{candidate.name}"
+                )
+
+
+def check_switch_plate(board_dir: Path, parent_fab_notes: str, errors: list[str]) -> None:
+    """Validate companion 1.5 mm FR-4 switch-plate Gerber archive, dogbone arcs, finish, and pointers."""
+    plate_dir = board_dir / "switch-plate"
+    if not plate_dir.is_dir():
+        return
+    if (plate_dir / "gerbers").exists():
+        errors.append(
+            f"{board_dir.name}: obsolete switch-plate/gerbers/ directory exists; "
+            f"active path is switch-plate/gerbers-kicad10/"
+        )
+    if "switch-plate/gerbers/" in parent_fab_notes:
+        errors.append(
+            f"{board_dir.name}/FAB-NOTES.txt: obsolete pointer to 'switch-plate/gerbers/'; "
+            f"must reference 'switch-plate/gerbers-kicad10/'"
+        )
+    gerber_dir = plate_dir / "gerbers-kicad10"
+    if not gerber_dir.is_dir():
+        errors.append(f"{board_dir.name}: missing switch-plate/gerbers-kicad10/ directory")
+        return
+    zips = sorted(gerber_dir.glob("*.zip"))
+    if len(zips) != 1:
+        errors.append(f"{board_dir.name}/switch-plate/gerbers-kicad10: expected 1 Gerber .zip, found {len(zips)}")
+        return
+    sp_zip = zips[0]
+    try:
+        with zipfile.ZipFile(sp_zip, "r") as zf:
+            names = [i.filename for i in zf.infolist() if not i.is_dir()]
+            sp_gerbers: dict[str, str] = {}
+            for name in names:
+                if Path(name).suffix.lower() in (GERBER_PLOT_EXTS | OUTLINE_EXTS):
+                    sp_gerbers[name] = zf.read(name).decode("utf-8", errors="replace")
+            outline_entries = [(n, t) for n, t in sp_gerbers.items() if Path(n).suffix.lower() in OUTLINE_EXTS]
+            if not outline_entries:
+                errors.append(f"{sp_zip.name}: missing switch-plate outline (.GKO/.GM1)")
+            else:
+                check_gerber_bboxes(sp_gerbers, sp_zip.name, errors)
+                gko_name, gko_text = outline_entries[0]
+                arc_count = len(re.findall(r"I-?\d+J-?\d+D01\*", gko_text))
+                if arc_count < 12:
+                    errors.append(
+                        f"{sp_zip.name}:{gko_name}: expected >= 12 MX cutout corner dogbone arcs (I..J..D01*), "
+                        f"found {arc_count}"
+                    )
+            fab_entries = [n for n in names if Path(n).name.lower() == "fab-notes.txt"]
+            if not fab_entries:
+                errors.append(f"{sp_zip.name}: missing bundled FAB-NOTES.txt")
+            else:
+                _decode_and_validate_fab_notes(zf.read(fab_entries[0]), f"{sp_zip.name}:{fab_entries[0]}", errors)
+    except (zipfile.BadZipFile, OSError, zlib.error, RuntimeError) as exc:
+        errors.append(f"{sp_zip.name}: invalid switch-plate Gerber ZIP ({exc})")
+
+    readme_fab = plate_dir / "README-FAB-NOTES.txt"
+    if readme_fab.is_file():
+        try:
+            raw_readme = readme_fab.read_bytes()
+        except OSError as exc:
+            errors.append(f"{board_dir.name}/switch-plate/README-FAB-NOTES.txt: failed to read ({exc})")
+        else:
+            _decode_and_validate_fab_notes(raw_readme, f"{board_dir.name}/switch-plate/README-FAB-NOTES.txt", errors)
+
+
+def check_dru_and_u13_epad_hygiene(board_dir: Path, errors: list[str]) -> None:
+    """Validate .kicad_dru no-VIPPO rule hygiene (no blanket waivers) and U13 EPAD zero-via compliance."""
+    dru_files = sorted(board_dir.glob("*.kicad_dru"))
+    if len(dru_files) == 1:
+        dru_path = dru_files[0]
+        try:
+            dru_text = dru_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            errors.append(f"{dru_path.name}: failed to read .kicad_dru ({exc})")
+        else:
+            rule_m = re.search(r'\(rule\s+"PCBWay_No_Unfilled_Via_In_Pad"(.*?)\n\)', dru_text, re.S)
+            if not rule_m:
+                errors.append(f"{dru_path.name}: missing required 'PCBWay_No_Unfilled_Via_In_Pad' DRC rule")
+            else:
+                rule_body = rule_m.group(1)
+                if re.search(r"\(severity\s+ignore\)", rule_body, re.IGNORECASE):
+                    errors.append(
+                        f"{dru_path.name}: 'PCBWay_No_Unfilled_Via_In_Pad' must not use blanket '(severity ignore)' waiver"
+                    )
+                if re.search(r"MemberOfFootprint\s*\(\s*['\"]U13['\"]\s*\)", rule_body, re.IGNORECASE):
+                    errors.append(
+                        f"{dru_path.name}: U13 (MAX98357A) must not have a via-in-pad DRC exemption "
+                        f"(U13 EPAD uses offset external GND vias)"
+                    )
+                for fp_m in re.finditer(r"MemberOfFootprint\s*\(\s*['\"]([^'\"]+)['\"]\s*\)", rule_body, re.IGNORECASE):
+                    tail = rule_body[fp_m.end(): fp_m.end() + 60]
+                    if not re.search(r"Pad_Number\s*==\s*['\"][^'\"]+['\"]", tail):
+                        errors.append(
+                            f"{dru_path.name}: blanket footprint exemption for '{fp_m.group(1)}' in "
+                            f"PCBWay_No_Unfilled_Via_In_Pad must be narrowed to a specific Pad_Number"
+                        )
+
+    pcb_files = sorted(board_dir.glob("*.kicad_pcb"))
+    if len(pcb_files) == 1:
+        pcb_path = pcb_files[0]
+        try:
+            pcb_text = pcb_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            errors.append(f"{pcb_path.name}: failed to read .kicad_pcb for U13 EPAD check ({exc})")
+            return
+        fps = _parse_kicad_pcb_footprints(pcb_text)
+        u13 = fps.get("U13")
+        if u13 is not None:
+            ux, uy = float(u13["x"]), float(u13["y"])
+            for vm in re.finditer(r"\(via\s+\(at\s+([-0-9.]+)\s+([-0-9.]+)\)", pcb_text):
+                vx, vy = float(vm.group(1)), float(vm.group(2))
+                if abs(vx - ux) <= 0.60 and abs(vy - uy) <= 0.60:
+                    errors.append(
+                        f"{pcb_path.name}: U13 EPAD via-in-pad violation at ({vx:.3f}, {vy:.3f}) "
+                        f"inside U13 ({ux:.3f}, {uy:.3f}) exposed pad"
+                    )
+
+
+def extract_pdf_text(pdf_path: Path) -> str:
+    """Extract visible text strings from uncompressed and Flate-compressed PDF content streams."""
+    data = pdf_path.read_bytes()
+    chunks: list[bytes] = [data]
+    for m in re.finditer(rb"stream\r?\n", data):
+        start = m.end()
+        end = data.find(b"endstream", start)
+        if end == -1:
+            continue
+        raw = data[start:end]
+        try:
+            chunks.append(zlib.decompressobj().decompress(raw))
+        except zlib.error:
+            chunks.append(raw)
+
+    texts: list[str] = []
+    for chunk in chunks:
+        s = chunk.decode("latin1", errors="ignore")
+        for t in re.findall(r"\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*Tj", s):
+            texts.append(t)
+        for arr in re.findall(r"\[(.*?)\]\s*TJ", s, re.S):
+            parts = re.findall(r"\(([^()\\]*(?:\\.[^()\\]*)*)\)", arr)
+            if parts:
+                texts.append(" ".join(parts))
+    return " ".join(texts)
+
+
+def check_engineering_pdf(pdf_path: Path, folder_name: str, errors: list[str]) -> None:
+    """Verify a 2D engineering .pdf contains title-block metadata, material/finish callouts, and numeric dimensions."""
+    try:
+        raw = pdf_path.read_bytes()
+    except OSError as exc:
+        errors.append(f"{folder_name}/{pdf_path.name}: failed to read PDF ({exc})")
+        return
+    if not raw.startswith(b"%PDF-"):
+        errors.append(f"{folder_name}/{pdf_path.name}: invalid PDF header")
+        return
+    text = extract_pdf_text(pdf_path)
+    if not text.strip():
+        errors.append(
+            f"{folder_name}/{pdf_path.name}: 2D engineering PDF has no extractable text/annotations "
+            f"(blank or unlabeled drawing)"
+        )
+        return
+    if not PDF_TITLE_BLOCK_RE.search(text):
+        errors.append(f"{folder_name}/{pdf_path.name}: 2D PDF missing title-block metadata (DESCRIPTION/PROJECT/OWO-*)")
+    if not PDF_MATERIAL_FINISH_RE.search(text):
+        errors.append(f"{folder_name}/{pdf_path.name}: 2D PDF missing material/finish callout")
+    dim_values = set(PDF_DIM_NUM_RE.findall(text))
+    if len(dim_values) < 3:
+        errors.append(
+            f"{folder_name}/{pdf_path.name}: 2D PDF missing numeric dimension labels "
+            f"(found {len(dim_values)}, require >= 3)"
+        )
 
 
 def check_cnc_dir(folder: Path, errors: list[str]) -> None:
@@ -669,11 +1097,169 @@ def check_cnc_dir(folder: Path, errors: list[str]) -> None:
         errors.append(f"Missing CNC directory: {folder}")
         return
     steps = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in {".step", ".stp"}]
-    pdfs = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".pdf"]
+    pdfs = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".pdf")
     if not steps:
         errors.append(f"{folder.name}: missing .step/.stp 3D model")
     if not pdfs:
         errors.append(f"{folder.name}: missing 2D engineering drawing .pdf")
+    for pdf in pdfs:
+        check_engineering_pdf(pdf, folder.name, errors)
+
+
+def check_cover_glass_dir(folder: Path, errors: list[str]) -> None:
+    """Validate Terminal cover-glass fabrication deliverables (07-cover-glass/)."""
+    if not folder.is_dir():
+        errors.append(f"Missing cover-glass directory: {folder}")
+        return
+    steps = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in {".step", ".stp"}]
+    dxfs = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".dxf"]
+    pdfs = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".pdf")
+    if not steps:
+        errors.append(f"{folder.name}: missing cover-glass .step/.stp 3D model")
+    if not dxfs:
+        errors.append(f"{folder.name}: missing cover-glass CAD outline/mask .dxf")
+    if not pdfs:
+        errors.append(f"{folder.name}: missing cover-glass 2D engineering drawing .pdf")
+    for pdf in pdfs:
+        check_engineering_pdf(pdf, folder.name, errors)
+
+    notes_chunks: list[str] = []
+    notes_file = folder / "DRAWING-NOTES.txt"
+    if notes_file.is_file():
+        try:
+            notes_chunks.append(notes_file.read_text(encoding="utf-8", errors="replace"))
+        except OSError as exc:
+            errors.append(f"{folder.name}/DRAWING-NOTES.txt: failed to read ({exc})")
+    for pdf in pdfs:
+        try:
+            notes_chunks.append(extract_pdf_text(pdf))
+        except OSError as exc:
+            errors.append(f"{folder.name}/{pdf.name}: failed to extract PDF text ({exc})")
+    combined = "\n".join(notes_chunks).lower()
+    if not ("black" in combined and ("mask" in combined or "bezel" in combined)):
+        errors.append(f"{folder.name}: missing black bezel/mask callout in DRAWING-NOTES.txt or 2D PDF")
+    if not ("silkscreen" in combined or "ceramic" in combined):
+        errors.append(f"{folder.name}: missing silkscreen/ceramic ink callout in DRAWING-NOTES.txt or 2D PDF")
+
+
+def _parse_mjf_keeper_boss_y(mjf_dir: Path) -> float | None:
+    """Extract MJF steel-keeper boss Y coordinate (mm) from 05-mjf-prototype/PRINT-NOTES.txt if present."""
+    notes_path = mjf_dir / "PRINT-NOTES.txt"
+    if not notes_path.is_file():
+        return None
+    try:
+        text = notes_path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
+    m = re.search(r"keeper[^\n]*Y\s*=\s*([-+]?\d+(?:\.\d+)?)\s*mm", text, re.IGNORECASE)
+    return float(m.group(1)) if m else None
+
+
+def _compute_step_brep_intersection_mm3(
+    step_a: Path,
+    step_b: Path,
+    mjf_keeper_boss_y: float | None = None,
+) -> float | None:
+    """Compute exact OpenCASCADE B-Rep intersection volume (mm^3) if OCP is installed, else None."""
+    try:
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+        from OCP.BRepBndLib import BRepBndLib
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+        from OCP.BRepGProp import BRepGProp
+        from OCP.GProp import GProp_GProps
+        from OCP.IFSelect import IFSelect_RetDone
+        from OCP.STEPControl import STEPControl_Reader
+        from OCP.gp import gp_Trsf, gp_Vec
+    except ImportError:
+        return None
+
+    def _load(path: Path):
+        reader = STEPControl_Reader()
+        if reader.ReadFile(str(path)) != IFSelect_RetDone:
+            raise ValueError(f"OpenCASCADE failed to read STEP file: {path.name}")
+        reader.TransferRoots()
+        return reader.OneShape()
+
+    shape_a = _load(step_a)
+    shape_b = _load(step_b)
+    if mjf_keeper_boss_y is not None:
+        # Align CNC-datum keeper STEP to the MJF keeper boss Y datum (4.75 mm from keeper OML bend face).
+        bbox = Bnd_Box()
+        BRepBndLib.Add_s(shape_b, bbox)
+        ymin, ymax = bbox.CornerMin().Y(), bbox.CornerMax().Y()
+        cnc_bolt_y = (ymin + 4.75) if mjf_keeper_boss_y >= 0.0 else (ymax - 4.75)
+        dy = mjf_keeper_boss_y - cnc_bolt_y
+        if abs(dy) > 1e-6:
+            trsf = gp_Trsf()
+            trsf.SetTranslation(gp_Vec(0.0, dy, 0.0))
+            shape_b = BRepBuilderAPI_Transform(shape_b, trsf, True).Shape()
+    common = BRepAlgoAPI_Common(shape_a, shape_b)
+    common.Build()
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(common.Shape(), props)
+    return max(0.0, float(props.Mass()))
+
+
+def check_mjf_keeper_interference(
+    mjf_dir: Path,
+    keeper_dir: Path,
+    errors: list[str],
+    warnings: list[str],
+    intersect_fn: Callable[[Path, Path], float | None] | None = None,
+    require_brep: bool = False,
+) -> None:
+    """Verify zero B-Rep interference between 05-mjf-prototype/ and 05-steel-keeper/ STEP parts."""
+    if not mjf_dir.is_dir() or not keeper_dir.is_dir():
+        return
+    mjf_steps = sorted(p for p in mjf_dir.iterdir() if p.is_file() and p.suffix.lower() in {".step", ".stp"})
+    keeper_steps = sorted(p for p in keeper_dir.iterdir() if p.is_file() and p.suffix.lower() in {".step", ".stp"})
+    if not mjf_steps:
+        errors.append(f"{mjf_dir.name}: missing .step/.stp for MJF-vs-keeper B-Rep interference check")
+        return
+    if not keeper_steps:
+        errors.append(f"{keeper_dir.name}: missing .step/.stp for MJF-vs-keeper B-Rep interference check")
+        return
+    for step_file in mjf_steps + keeper_steps:
+        try:
+            header = step_file.read_text(encoding="utf-8", errors="ignore")[:64]
+        except OSError as exc:
+            errors.append(f"{step_file.parent.name}/{step_file.name}: failed to read STEP ({exc})")
+            return
+        if STEP_HEADER_PREFIX not in header:
+            errors.append(f"{step_file.parent.name}/{step_file.name}: invalid STEP header (missing {STEP_HEADER_PREFIX})")
+            return
+
+    mjf_boss_y = _parse_mjf_keeper_boss_y(mjf_dir)
+    checker = (
+        (lambda a, b: _compute_step_brep_intersection_mm3(a, b, mjf_keeper_boss_y=mjf_boss_y))
+        if intersect_fn is None
+        else intersect_fn
+    )
+    for mjf_step in mjf_steps:
+        for keeper_step in keeper_steps:
+            try:
+                vol_mm3 = checker(mjf_step, keeper_step)
+            except Exception as exc:
+                errors.append(
+                    f"MJF-vs-keeper B-Rep check failed for {mjf_step.name} vs {keeper_step.name}: {exc}"
+                )
+                continue
+            if vol_mm3 is None:
+                msg = (
+                    f"MJF-vs-keeper B-Rep interference check skipped ({mjf_step.name} vs {keeper_step.name}): "
+                    f"OpenCASCADE (OCP) not installed in current Python environment"
+                )
+                if require_brep:
+                    errors.append(msg)
+                else:
+                    warnings.append(msg)
+                return
+            if vol_mm3 > 1e-4:
+                errors.append(
+                    f"MJF-vs-keeper B-Rep interference detected between {mjf_step.name} and {keeper_step.name}: "
+                    f"overlap volume = {vol_mm3:.4f} mm^3 (> 0.0001 mm^3)"
+                )
 
 
 def check_mjf_dir(folder: Path, errors: list[str]) -> None:
@@ -696,6 +1282,12 @@ def main() -> int:
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--pcb-only", action="store_true", help="Validate only 01-pcb-pcba/")
     scope.add_argument("--mjf-only", action="store_true", help="Validate only 05-mjf-prototype/")
+    scope.add_argument("--mcad-only", action="store_true", help="Validate only CNC, cover glass, MJF, and steel keeper")
+    parser.add_argument(
+        "--require-brep",
+        action="store_true",
+        help="Fail instead of warning if OpenCASCADE (OCP) is unavailable for MJF-vs-keeper B-Rep check",
+    )
     args = parser.parse_args()
 
     roots: list[Path] = args.release_dir
@@ -718,16 +1310,24 @@ def main() -> int:
             if path.is_file() and path.stat().st_size == 0:
                 errors.append(f"Zero-byte file: {path.relative_to(root)}")
 
-        if not args.mjf_only:
+        if not args.mjf_only and not args.mcad_only:
             check_stale_root_bom_cpl(root, errors)
             check_pcb_pcba(root / "01-pcb-pcba", errors, warnings, supplier_pn_registry)
 
         if not args.pcb_only and not args.mjf_only:
             for dirname in CNC_DIRS:
                 check_cnc_dir(root / dirname, errors)
+            cover_glass_dir = root / "07-cover-glass"
+            if cover_glass_dir.exists() or "terminal" in str(root.resolve()).lower():
+                check_cover_glass_dir(cover_glass_dir, errors)
             mjf_dir = root / "05-mjf-prototype"
             if mjf_dir.exists():
                 check_mjf_dir(mjf_dir, errors)
+            keeper_dir = root / "05-steel-keeper"
+            if mjf_dir.exists() and keeper_dir.exists():
+                check_mjf_keeper_interference(
+                    mjf_dir, keeper_dir, errors, warnings, require_brep=args.require_brep
+                )
         elif args.mjf_only:
             check_mjf_dir(root / "05-mjf-prototype", errors)
 

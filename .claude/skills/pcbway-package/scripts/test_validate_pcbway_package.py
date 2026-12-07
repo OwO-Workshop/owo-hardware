@@ -82,8 +82,15 @@ def _write_minimal_pcb_package(
 
     gerber_zip = pcb_dir / "owo-mobo-v1-gerbers.zip"
     with zipfile.ZipFile(gerber_zip, "w") as zf:
-        for ext in (".GTL", ".GL2", ".GL3", ".GBL", ".GTS", ".GBS", ".GTO", ".GBO", ".GTP", ".GKO"):
-            zf.writestr(f"owo-mobo{ext}", f"G04 {ext}*\nM02*\n")
+        zf.writestr(
+            "owo-mobo.GKO",
+            "%MOMM*%\n%FSLAX46Y46*%\nX0Y0D02*\nX70000000Y0D01*\nX70000000Y48000000D01*\nX0Y48000000D01*\nX0Y0D01*\nM02*\n",
+        )
+        for ext in (".GTL", ".GL2", ".GL3", ".GBL", ".GTS", ".GBS", ".GTO", ".GBO", ".GTP"):
+            zf.writestr(
+                f"owo-mobo{ext}",
+                f"G04 {ext}*\n%MOMM*%\n%FSLAX46Y46*%\nX10000000Y10000000D03*\nM02*\n",
+            )
         zf.writestr("owo-mobo-PTH.DRL", "M48\nMETRIC\nM30\n")
         zip_content = fab_notes if zip_fab_notes is None else zip_fab_notes
         zf.writestr("FAB-NOTES.txt", zip_content)
@@ -808,6 +815,292 @@ class TestDnpHygieneAndSingleSourceOfTruth(unittest.TestCase):
             warnings_good: list[str] = []
             validate_pcbway_package.check_pcb_pcba(pkg_good / "01-pcb-pcba", errors_good, warnings_good)
             self.assertEqual(errors_good, [], errors_good)
+
+
+def _make_minimal_pdf(text_lines: list[str]) -> bytes:
+    """Build a minimal valid PDF with Flate-compressed text stream for unit tests."""
+    import zlib
+
+    ops = ["BT", "/F1 10 Tf"]
+    for line in text_lines:
+        escaped = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        ops.append(f"({escaped}) Tj")
+    ops.append("ET")
+    compressed = zlib.compress("\n".join(ops).encode("latin1"))
+    return (
+        b"%PDF-1.4\n1 0 obj\n<< /Length "
+        + str(len(compressed)).encode("ascii")
+        + b" /Filter /FlateDecode >>\nstream\n"
+        + compressed
+        + b"\nendstream\nendobj\n%%EOF\n"
+    )
+
+
+class TestHardenedPcbwayGatesIssue180(unittest.TestCase):
+    """Positive & negative regression tests for all hardened PCBWay pre-upload gates (#180)."""
+
+    def test_gerber_bbox_a4_border_overflow_rejected_and_inbounds_passes(self) -> None:
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-gerber-bbox-") as tmp:
+            pkg = _write_minimal_pcb_package(Path(tmp))
+            gerber_zip = pkg / "01-pcb-pcba" / "owo-mobo-v1-gerbers.zip"
+            with zipfile.ZipFile(gerber_zip, "a") as zf:
+                # Inject an A4 title-block border (297 x 210 mm) into .GTO exceeding 70 x 48 mm .GKO
+                zf.writestr(
+                    "owo-mobo-border.GTO",
+                    "%MOMM*%\n%FSLAX46Y46*%\nX0Y0D02*\nX297000000Y210000000D01*\nM02*\n",
+                )
+            errors: list[str] = []
+            warnings: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(pkg / "01-pcb-pcba", errors, warnings)
+            self.assertTrue(
+                any("bbox" in e.lower() or "outline" in e.lower() for e in errors),
+                f"Expected Gerber bbox overflow error, got {errors}",
+            )
+
+    def test_single_sided_board_rejects_nonempty_gbp_and_accepts_empty_gbp(self) -> None:
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-single-gbp-") as tmp:
+            pkg_bad = _write_minimal_pcb_package(Path(tmp) / "bad")
+            with zipfile.ZipFile(pkg_bad / "01-pcb-pcba" / "owo-mobo-v1-gerbers.zip", "a") as zf:
+                zf.writestr("owo-mobo.GBP", "%MOMM*%\n%FSLAX46Y46*%\nX10000000Y10000000D03*\nM02*\n")
+            errors_bad: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(pkg_bad / "01-pcb-pcba", errors_bad, [])
+            self.assertTrue(any(".gbp" in e.lower() for e in errors_bad), errors_bad)
+
+            pkg_ok = _write_minimal_pcb_package(Path(tmp) / "ok")
+            with zipfile.ZipFile(pkg_ok / "01-pcb-pcba" / "owo-mobo-v1-gerbers.zip", "a") as zf:
+                zf.writestr("owo-mobo.GBP", "%MOMM*%\n%FSLAX46Y46*%\nG04 empty bottom paste*\nM02*\n")
+            errors_ok: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(pkg_ok / "01-pcb-pcba", errors_ok, [])
+            self.assertEqual(errors_ok, [], errors_ok)
+
+    def test_dual_side_smt_requires_nonempty_gbp_and_three_bottom_fiducials(self) -> None:
+        bom = (
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+            "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU,SMD,SMT,LCSC,C2913202,\n"
+            "2,R1,1,Yageo,RC0603FR-0710KL,10k,0603,SMT,LCSC,C25804,\n"
+        )
+        cpl = (
+            "Designator,Mid X,Mid Y,Layer,Rotation\n"
+            "U1,15.0,20.0,Top,0\n"
+            "R1,25.0,15.0,Bottom,180\n"
+        )
+        pcb_no_fids = (
+            '(kicad_pcb (version 20260206)\n'
+            '\t(footprint "OwO:U1"\n\t\t(layer "F.Cu")\n\t\t(at 15 -20 0)\n'
+            '\t\t(property "Reference" "U1" (at 0 0 0) (layer "F.SilkS"))\n\t)\n'
+            '\t(footprint "OwO:R0603"\n\t\t(layer "B.Cu")\n\t\t(at 25 -15 0)\n'
+            '\t\t(property "Reference" "R1" (at 0 0 0) (layer "B.SilkS"))\n\t)\n'
+            ')\n'
+        )
+        pcb_three_fids = pcb_no_fids[:-2] + (
+            '\t(footprint "OwO:FID"\n\t\t(layer "B.Cu")\n\t\t(at 5 -5 0)\n'
+            '\t\t(property "Reference" "FID1" (at 0 0 0) (layer "B.SilkS"))\n\t)\n'
+            '\t(footprint "OwO:FID"\n\t\t(layer "B.Cu")\n\t\t(at 65 -5 0)\n'
+            '\t\t(property "Reference" "FID2" (at 0 0 0) (layer "B.SilkS"))\n\t)\n'
+            '\t(footprint "OwO:FID"\n\t\t(layer "B.Cu")\n\t\t(at 5 -40 0)\n'
+            '\t\t(property "Reference" "FID3" (at 0 0 0) (layer "B.SilkS"))\n\t)\n'
+            ')\n'
+        )
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-dual-smt-") as tmp:
+            board_bad = Path(tmp) / "board-bad"
+            board_bad.mkdir()
+            (board_bad / "Board.kicad_pcb").write_text(pcb_no_fids, encoding="utf-8")
+            pkg_bad = _write_minimal_pcb_package(board_bad / "pcbway-kicad10", bom_content=bom, cpl_content=cpl)
+            errors_bad: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(pkg_bad / "01-pcb-pcba", errors_bad, [])
+            self.assertTrue(any(".gbp" in e.lower() for e in errors_bad), errors_bad)
+            self.assertTrue(any("fiducial" in e.lower() for e in errors_bad), errors_bad)
+
+            board_ok = Path(tmp) / "board-ok"
+            board_ok.mkdir()
+            (board_ok / "Board.kicad_pcb").write_text(pcb_three_fids, encoding="utf-8")
+            pkg_ok = _write_minimal_pcb_package(board_ok / "pcbway-kicad10", bom_content=bom, cpl_content=cpl)
+            with zipfile.ZipFile(pkg_ok / "01-pcb-pcba" / "owo-mobo-v1-gerbers.zip", "a") as zf:
+                zf.writestr("owo-mobo.GBP", "%MOMM*%\n%FSLAX46Y46*%\nX25000000Y15000000D03*\nM02*\n")
+            errors_ok: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(pkg_ok / "01-pcb-pcba", errors_ok, [])
+            self.assertEqual(errors_ok, [], errors_ok)
+
+    def test_bom_cpl_vs_kicad_pcb_drift_and_legacy_pcbway_shadow_rejected(self) -> None:
+        pcb = (
+            '(kicad_pcb (version 20260206)\n'
+            '\t(footprint "OwO:U1"\n\t\t(layer "F.Cu")\n\t\t(at 15 -20 0)\n'
+            '\t\t(property "Reference" "U1" (at 0 0 0) (layer "F.SilkS"))\n\t)\n'
+            '\t(footprint "OwO:R0603"\n\t\t(layer "F.Cu")\n\t\t(at 30 -10 90)\n'
+            '\t\t(property "Reference" "R1" (at 0 0 0) (layer "F.SilkS"))\n\t)\n'
+            ')\n'
+        )
+        # Missing R1 from BOM/CPL and shifted X on U1 (20.0 vs 15.0)
+        drifted_cpl = (
+            "Designator,Mid X,Mid Y,Layer,Rotation\n"
+            "U1,20.0,20.0,Top,0\n"
+        )
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-pcb-drift-") as tmp:
+            board = Path(tmp) / "owo-board"
+            board.mkdir()
+            (board / "Board.kicad_pcb").write_text(pcb, encoding="utf-8")
+            legacy = board / "pcbway" / "01-pcb-pcba"
+            legacy.mkdir(parents=True)
+            (legacy / "legacy-BOM.csv").write_text("stale\n", encoding="utf-8")
+
+            pkg = _write_minimal_pcb_package(board / "pcbway-kicad10", cpl_content=drifted_cpl)
+            errors: list[str] = []
+            validate_pcbway_package.check_stale_root_bom_cpl(pkg, errors)
+            validate_pcbway_package.check_pcb_pcba(pkg / "01-pcb-pcba", errors, [])
+            self.assertTrue(any("legacy" in e.lower() or "stale" in e.lower() for e in errors), errors)
+            self.assertTrue(any("R1" in e for e in errors), errors)
+            self.assertTrue(any("U1" in e and ("position" in e.lower() or "mismatch" in e.lower()) for e in errors), errors)
+
+    def test_switch_plate_obsolete_pointer_and_missing_dogbone_arcs_rejected(self) -> None:
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-switch-plate-") as tmp:
+            board = Path(tmp) / "owo-pad"
+            plate_dir = board / "switch-plate"
+            gerber_dir = plate_dir / "gerbers-kicad10"
+            gerber_dir.mkdir(parents=True)
+            (plate_dir / "gerbers").mkdir()  # obsolete dir!
+
+            # Write switch plate zip WITHOUT arc commands (no dogbones)
+            sp_zip = gerber_dir / "OwO-Pad-Switch-Plate-1p5mm-gerbers.zip"
+            with zipfile.ZipFile(sp_zip, "w") as zf:
+                zf.writestr(
+                    "OwO-Pad-Switch-Plate-1p5mm.GKO",
+                    "%MOMM*%\n%FSLAX46Y46*%\nX0Y0D02*\nX71600000Y24400000D01*\nM02*\n",
+                )
+                zf.writestr("FAB-NOTES.txt", FULL_TEMPLATE_FAB_NOTES)
+            (plate_dir / "README-FAB-NOTES.txt").write_text(FULL_TEMPLATE_FAB_NOTES, encoding="utf-8")
+
+            errors: list[str] = []
+            validate_pcbway_package.check_switch_plate(board, "Ref: switch-plate/gerbers/old.zip", errors)
+            self.assertTrue(any("obsolete" in e.lower() for e in errors), errors)
+            self.assertTrue(any("arc" in e.lower() or "dogbone" in e.lower() for e in errors), errors)
+
+            # Fix: remove obsolete dir, add 16 arc commands in .GKO, update pointer
+            (plate_dir / "gerbers").rmdir()
+            arc_lines = "\n".join(f"G02*\nX{1000000 + i * 100000}Y10000000I850000J0D01*" for i in range(16))
+            with zipfile.ZipFile(sp_zip, "w") as zf:
+                zf.writestr(
+                    "OwO-Pad-Switch-Plate-1p5mm.GKO",
+                    f"%MOMM*%\n%FSLAX46Y46*%\nX0Y0D02*\nX71600000Y24400000D01*\n{arc_lines}\nM02*\n",
+                )
+                zf.writestr("FAB-NOTES.txt", FULL_TEMPLATE_FAB_NOTES)
+            errors_ok: list[str] = []
+            validate_pcbway_package.check_switch_plate(board, "Ref: switch-plate/gerbers-kicad10/", errors_ok)
+            self.assertEqual(errors_ok, [], errors_ok)
+
+    def test_cnc_2d_pdf_rejects_blank_unlabeled_and_accepts_dimensioned_pdf(self) -> None:
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-cnc-pdf-") as tmp:
+            cnc_dir = Path(tmp) / "02-cnc-aluminum-shell"
+            cnc_dir.mkdir()
+            (cnc_dir / "OWO-PAD-SHL-001.step").write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
+            (cnc_dir / "OWO-PAD-SHL-001.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+
+            errors_bad: list[str] = []
+            validate_pcbway_package.check_cnc_dir(cnc_dir, errors_bad)
+            self.assertTrue(any("pdf" in e.lower() for e in errors_bad), errors_bad)
+
+            (cnc_dir / "OWO-PAD-SHL-001.pdf").write_bytes(
+                _make_minimal_pdf([
+                    "DESCRIPTION OWO-PAD-SHL-001 CNC Aluminum Shell",
+                    "MATERIAL 6061-T6 Aluminum FINISH Matte Black Anodize",
+                    "78.00 mm x 40.00 mm x 20.00 mm R1.60",
+                ])
+            )
+            errors_ok: list[str] = []
+            validate_pcbway_package.check_cnc_dir(cnc_dir, errors_ok)
+            self.assertEqual(errors_ok, [], errors_ok)
+
+    def test_cover_glass_deliverables_checked_and_missing_rejected(self) -> None:
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-cover-glass-") as tmp:
+            glass_dir = Path(tmp) / "07-cover-glass"
+            errors_missing: list[str] = []
+            validate_pcbway_package.check_cover_glass_dir(glass_dir, errors_missing)
+            self.assertTrue(any("07-cover-glass" in e for e in errors_missing), errors_missing)
+
+            glass_dir.mkdir()
+            (glass_dir / "OWO-V3-GLS-001.step").write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
+            (glass_dir / "OWO-V3-GLS-001-bezel-mask.dxf").write_text("0\nSECTION\n0\nEOF\n", encoding="utf-8")
+            (glass_dir / "OWO-V3-GLS-001.pdf").write_bytes(
+                _make_minimal_pdf([
+                    "PROJECT OwO Terminal DESCRIPTION OWO-V3-GLS-001",
+                    "MATERIAL Chemically Strengthened Glass FINISH Side-B Matte-Black Silkscreen",
+                    "53.56 mm x 40.72 mm x 0.55 mm",
+                ])
+            )
+            (glass_dir / "DRAWING-NOTES.txt").write_text(
+                "BEZEL MASK: Side B opaque matte-black silkscreen bezel mask.\n",
+                encoding="utf-8",
+            )
+            errors_ok: list[str] = []
+            validate_pcbway_package.check_cover_glass_dir(glass_dir, errors_ok)
+            self.assertEqual(errors_ok, [], errors_ok)
+
+    def test_mjf_vs_keeper_brep_interference_hook_rejects_overlap_and_passes_zero(self) -> None:
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-mjf-keeper-") as tmp:
+            mjf_dir = Path(tmp) / "05-mjf-prototype"
+            keeper_dir = Path(tmp) / "05-steel-keeper"
+            mjf_dir.mkdir()
+            keeper_dir.mkdir()
+            (mjf_dir / "OWO-V3-SHL-001-MJF.step").write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
+            (keeper_dir / "OWO-MAG-001.step").write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
+
+            errors_clash: list[str] = []
+            validate_pcbway_package.check_mjf_keeper_interference(
+                mjf_dir, keeper_dir, errors_clash, [], intersect_fn=lambda _a, _b: 1.25
+            )
+            self.assertTrue(any("interference" in e.lower() for e in errors_clash), errors_clash)
+
+            errors_ok: list[str] = []
+            validate_pcbway_package.check_mjf_keeper_interference(
+                mjf_dir, keeper_dir, errors_ok, [], intersect_fn=lambda _a, _b: 0.0
+            )
+            self.assertEqual(errors_ok, [], errors_ok)
+
+    def test_u13_epad_dru_exemption_hygiene_rejects_waiver_and_via_in_epad(self) -> None:
+        good_dru = (
+            '(version 1)\n'
+            '(rule "PCBWay_No_Unfilled_Via_In_Pad"\n'
+            '\t(condition "A.Type == \'Via\' && B.Type == \'Pad\' && B.Pad_Type == \'SMD\' '
+            '&& !(B.MemberOfFootprint(\'U2\') && B.Pad_Number == \'37\')")\n'
+            '\t(constraint physical_hole_clearance (min 0.15mm))\n'
+            ')\n'
+        )
+        bad_dru_u13 = (
+            '(version 1)\n'
+            '(rule "PCBWay_No_Unfilled_Via_In_Pad"\n'
+            '\t(condition "A.Type == \'Via\' && B.Type == \'Pad\' && !(B.MemberOfFootprint(\'U13\'))")\n'
+            '\t(constraint physical_hole_clearance (min 0.15mm))\n'
+            '\t(severity ignore)\n'
+            ')\n'
+        )
+        pcb_with_u13_via = (
+            '(kicad_pcb (version 20260206)\n'
+            '\t(footprint "OwO:TQFN16"\n\t\t(layer "F.Cu")\n\t\t(at 60.4 -29.6 0)\n'
+            '\t\t(property "Reference" "U13" (at 0 0 0) (layer "F.SilkS"))\n\t)\n'
+            '\t(via (at 60.4 -29.6) (size 0.5) (drill 0.25) (layers "F.Cu" "B.Cu") (net 1))\n'
+            ')\n'
+        )
+        pcb_clean_u13 = (
+            '(kicad_pcb (version 20260206)\n'
+            '\t(footprint "OwO:TQFN16"\n\t\t(layer "F.Cu")\n\t\t(at 60.4 -29.6 0)\n'
+            '\t\t(property "Reference" "U13" (at 0 0 0) (layer "F.SilkS"))\n\t)\n'
+            '\t(via (at 62.0 -29.6) (size 0.5) (drill 0.25) (layers "F.Cu" "B.Cu") (net 1))\n'
+            ')\n'
+        )
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-u13-dru-") as tmp:
+            board = Path(tmp) / "owo-terminal"
+            board.mkdir()
+            (board / "Board.kicad_dru").write_text(bad_dru_u13, encoding="utf-8")
+            (board / "Board.kicad_pcb").write_text(pcb_with_u13_via, encoding="utf-8")
+            errors_bad: list[str] = []
+            validate_pcbway_package.check_dru_and_u13_epad_hygiene(board, errors_bad)
+            self.assertTrue(any("u13" in e.lower() for e in errors_bad), errors_bad)
+            self.assertTrue(any("ignore" in e.lower() or "waiver" in e.lower() for e in errors_bad), errors_bad)
+
+            (board / "Board.kicad_dru").write_text(good_dru, encoding="utf-8")
+            (board / "Board.kicad_pcb").write_text(pcb_clean_u13, encoding="utf-8")
+            errors_ok: list[str] = []
+            validate_pcbway_package.check_dru_and_u13_epad_hygiene(board, errors_ok)
+            self.assertEqual(errors_ok, [], errors_ok)
 
 
 class TestTmpRootHelper(unittest.TestCase):
