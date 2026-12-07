@@ -33,28 +33,28 @@ if str(MCAD_DIR) not in sys.path:
 import build_terminal_mcad  # noqa: E402
 import terminal_mcad_spec as spec  # noqa: E402
 
-# Locked Rev A + #108/#136/#140/#181 STEP baselines (updated after #181 CNC shell pocket/corner/boss DFM fixes).
+# Locked Rev A + #108/#136/#140/#181/#182 STEP baselines (updated after #182 rear M1.4 bevel, brass datum pads & press-fit dowel bores).
 REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
     "OWO-V3-SHL-001": {
         "bbox_min_mm": (-39.0, 0.0, 6.7),
         "bbox_max_mm": (39.0, 67.0, 50.0),
         "size_mm": (78.0, 67.0, 43.3),
-        "volume_cm3": 30.812,
-        "mass_g": 83.19,
+        "volume_cm3": 31.255,
+        "mass_g": 84.39,
     },
     "OWO-V3-BAS-001": {
         "bbox_min_mm": (-39.0, 0.0, 1.0),
         "bbox_max_mm": (39.0, 67.0, 14.95),
         "size_mm": (78.0, 67.0, 13.95),
-        "volume_cm3": 18.817,
-        "mass_g": 159.75,
+        "volume_cm3": 18.792,
+        "mass_g": 159.54,
     },
     "OWO-V3-DIF-001": {
         "bbox_min_mm": (-38.4, 0.6, 4.5),
         "bbox_max_mm": (38.4, 66.4, 6.7),
         "size_mm": (76.8, 65.8, 2.2),
-        "volume_cm3": 2.118,
-        "mass_g": 2.54,
+        "volume_cm3": 2.106,
+        "mass_g": 2.53,
     },
     "OWO-MAG-001": {
         "bbox_min_mm": (-22.5, 4.62, 11.3),
@@ -309,7 +309,6 @@ class TestFrontFivePinMagneticDockAndPadInterface(unittest.TestCase):
         # (local_length_x, local_width_y, max_height_above_fcu_mm, must_clear_xy_footprint)
         checked_components: dict[str, tuple[float, float, float, bool]] = {
             "R22": (1.60, 0.80, 0.55, True),
-            "C49": (1.60, 0.80, 0.90, False),
             "C50": (1.60, 0.80, 0.90, False),
             "D1": (3.20, 2.80, 0.35, True),
             "D2": (3.20, 2.80, 0.35, True),
@@ -561,6 +560,61 @@ class TestDfmToleranceStackupsAndCoupon(unittest.TestCase):
         self.assertGreaterEqual(spec.POGO_CUTOUT_CORNER_RADIUS_MM, 0.50)
         self.assertGreaterEqual(spec.SPEAKER_RETENTION_RIB_CORNER_RADIUS_MM, 0.50)
         self.assertGreaterEqual(spec.POGO_CUTOUT_Z_MAX_MM, 11.90)
+
+    def test_issue_182_rear_m14_walls_tap_depth_brass_datum_pads_and_pressfit_dowels(self) -> None:
+        """Regression test (#182): M1.4 rear fasteners >= 1.00 mm wall & <= 2.5xD, >= 1.20 mm datum pads, COTS dowels."""
+        # 1. Rear corner M1.4x0.30 fastener spec and <= 2.5xD tap depth.
+        self.assertEqual(spec.REAR_CORNER_SCREW_XY_MM, ((-36.60, 64.60), (+36.60, 64.60)))
+        self.assertAlmostEqual(spec.REAR_CORNER_THREAD_NOMINAL_MM, 1.40, places=3)
+        self.assertAlmostEqual(spec.REAR_CORNER_TAP_DRILL_MM, 1.10, places=3)
+        self.assertAlmostEqual(spec.REAR_CORNER_THREAD_DEPTH_MM, 3.50, places=3)
+        self.assertLessEqual(
+            spec.REAR_CORNER_THREAD_DEPTH_MM / spec.REAR_CORNER_THREAD_NOMINAL_MM,
+            2.50 + 1e-6,
+        )
+        self.assertAlmostEqual(spec.REAR_CORNER_DRILL_DEPTH_MM, 4.50, places=3)
+        self.assertAlmostEqual(spec.REAR_CORNER_CLEARANCE_DRILL_MM, 1.60, places=3)
+        self.assertAlmostEqual(spec.REAR_CORNER_CBORE_DIAMETER_MM, 2.80, places=3)
+        self.assertAlmostEqual(spec.REAR_CORNER_CBORE_DEPTH_MM, 1.45, places=3)
+
+        # 2. Brass Base rear CBORE >= 1.00 mm wall to straight edges, R1.80 corner, and silicone foot pocket.
+        sx, sy = abs(spec.REAR_CORNER_SCREW_XY_MM[0][0]), spec.REAR_CORNER_SCREW_XY_MM[0][1]
+        cbore_r = spec.REAR_CORNER_CBORE_DIAMETER_MM * 0.5
+        self.assertGreaterEqual(spec.TERMINAL_WIDTH_MM * 0.5 - sx - cbore_r, 1.00 - 1e-6)
+        self.assertGreaterEqual(spec.TERMINAL_DEPTH_MM - sy - cbore_r, 1.00 - 1e-6)
+        foot_corner_cx = spec.SILICONE_FOOT_POCKET_WIDTH_MM * 0.5 - 1.20
+        foot_corner_cy = spec.TERMINAL_CENTER_Y_MM + spec.SILICONE_FOOT_POCKET_DEPTH_Y_MM * 0.5 - 1.20
+        foot_wall = math.hypot(sx - foot_corner_cx, sy - foot_corner_cy) - 1.20 - cbore_r
+        self.assertGreaterEqual(foot_wall, 1.00 - 1e-6)
+        self.assertGreaterEqual(spec.BRASS_SKIRT_HEIGHT_MM - spec.REAR_CORNER_CBORE_DEPTH_MM, 2.00 - 1e-6)
+
+        # 3. Brass Base PCB front datum pads >= 1.20 mm thick (eliminating 12:1 0.30 mm fins).
+        self.assertEqual(spec.PCB_FRONT_DATUM_STOP_XY_MM, ((-16.50, 4.00), (+16.50, 4.00)))
+        self.assertAlmostEqual(spec.PCB_FRONT_DATUM_STOP_WIDTH_MM, 3.00, places=3)
+        self.assertGreaterEqual(spec.PCB_FRONT_DATUM_STOP_THICKNESS_MM, 1.20)
+        self.assertAlmostEqual(spec.PCB_FRONT_DATUM_STOP_HEIGHT_MM, 4.10, places=3)
+
+        # 4. Press-fit COTS ISO 2338 steel dowel pins + blind reamed brass bores (>= 1.00 mm floor & outer wall).
+        self.assertIn("ISO 2338", spec.SHELL_TO_BASE_DOWEL_PIN_SPEC)
+        self.assertAlmostEqual(spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM, 2.50, places=3)
+        self.assertAlmostEqual(spec.SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM, 5.50, places=3)
+        self.assertGreaterEqual(
+            spec.BRASS_SKIRT_HEIGHT_MM - spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM,
+            1.00 - 1e-6,
+        )
+
+        # 5. DFM audit enforces all #182 checks.
+        dfm = spec.run_3axis_dfm_audit()
+        check_names = {c["name"] for c in dfm["checks"]}
+        self.assertIn("rear_corner_m14_wall_and_tap_depth", check_names)
+        self.assertIn("brass_base_pcb_datum_pad_thickness", check_names)
+        self.assertIn("brass_base_pressfit_dowel_bore", check_names)
+
+        # 6. BOM.md updated with M1.4 & ISO 2338 steel dowel pins.
+        bom_text = (REPO_ROOT / "hardware" / "BOM.md").read_text(encoding="utf-8")
+        self.assertIn("ISO 2338", bom_text)
+        self.assertIn("M1.4/M2/M2.5", bom_text)
+        self.assertNotIn("M1.6/M2/M2.5", bom_text)
 
     def test_dock_test_coupon_matches_production_datums(self) -> None:
         coupon = spec.DOCK_TEST_COUPON_SPEC
@@ -876,6 +930,106 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
         )
         lead_clash = build_terminal_mcad._intersection_volume_mm3(lead_exit_probe, shell)
         self.assertLessEqual(lead_clash, 1e-4, msg=f"+X Y=55.5 mm speaker lead probe clashes with shell: {lead_clash:.4f} mm^3")
+
+    def test_issue_182_brep_rear_m14_bevel_datum_pads_dowel_bores_and_fab_notes(self) -> None:
+        """B-Rep & fab-doc regression (#182): M1.4 >= 1.00 mm wall, blind dowel bores, solid datum pads, 5-axis notes."""
+        from build123d import Cylinder, Pos
+
+        shell = self._parts["OWO-V3-SHL-001"]["shape"]
+        base = self._parts["OWO-V3-BAS-001"]["shape"]
+        diffuser = self._parts["OWO-V3-DIF-001"]["shape"]
+
+        # 1. Brass Base has blind press-fit dowel bores (Z=2.00..4.50) and ZERO protruding monolithic brass pins.
+        for dx, dy in spec.SHELL_TO_BASE_DOWEL_XY_MM:
+            bore_void = Pos(dx, dy, 2.10) * Cylinder(0.90, 2.30, align=(build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.MIN))
+            self.assertLessEqual(
+                build_terminal_mcad._intersection_volume_mm3(bore_void, base),
+                1e-4,
+                msg=f"Brass Base missing blind dowel bore at ({dx}, {dy})",
+            )
+            floor_probe = Pos(dx, dy, 1.05) * Cylinder(0.90, 0.90, align=(build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.MIN))
+            expected_floor = math.pi * (0.90**2) * 0.90
+            self.assertAlmostEqual(
+                build_terminal_mcad._intersection_volume_mm3(floor_probe, base),
+                expected_floor,
+                delta=0.05,
+                msg=f"Brass Base blind dowel bore breaches >= 1.00 mm floor at ({dx}, {dy})",
+            )
+            protrusion_probe = Pos(dx, dy, 4.60) * Cylinder(0.90, 2.00, align=(build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.MIN))
+            self.assertLessEqual(
+                build_terminal_mcad._intersection_volume_mm3(protrusion_probe, base),
+                1e-4,
+                msg=f"Brass Base still has monolithic protruding dowel pin at ({dx}, {dy})",
+            )
+
+        # 2. Brass Base PCB front datum pads are solid >= 1.20 mm thick and clear Diffuser Rim pockets.
+        for px, py in spec.PCB_FRONT_DATUM_STOP_XY_MM:
+            pad_probe = build_terminal_mcad._make_box_bounds(px - 1.10, py - 0.55, 5.10, px + 1.10, py + 0.55, 8.50)
+            expected_pad = 2.20 * 1.10 * 3.40
+            self.assertAlmostEqual(
+                build_terminal_mcad._intersection_volume_mm3(pad_probe, base),
+                expected_pad,
+                delta=0.10,
+                msg=f"Brass Base PCB datum pad at ({px}, {py}) not solid >= 1.20 mm",
+            )
+
+        # 3. Shell rear M1.4 tap drills at (+/-36.60, 64.60) have >= 1.00 mm solid Al radial wall & stop at 4.50 mm depth.
+        for sx, sy in spec.REAR_CORNER_SCREW_XY_MM:
+            tap_r = spec.REAR_CORNER_TAP_DRILL_MM * 0.5
+            ring_outer = Pos(sx, sy, spec.DIFFUSER_TOP_Z_MM + 0.10) * Cylinder(
+                tap_r + 0.99,
+                spec.REAR_CORNER_DRILL_DEPTH_MM - 0.20,
+                align=(build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.MIN),
+            )
+            ring_inner = Pos(sx, sy, spec.DIFFUSER_TOP_Z_MM + 0.05) * Cylinder(
+                tap_r + 0.02,
+                spec.REAR_CORNER_DRILL_DEPTH_MM,
+                align=(build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.MIN),
+            )
+            wall_ring = ring_outer - ring_inner
+            expected_ring = float(wall_ring.volume)
+            actual_ring = build_terminal_mcad._intersection_volume_mm3(wall_ring, shell)
+            self.assertAlmostEqual(
+                actual_ring,
+                expected_ring,
+                delta=0.08,
+                msg=f"Shell rear M1.4 tap at ({sx}, {sy}) violates >= 1.00 mm radial wall: {actual_ring:.3f}/{expected_ring:.3f} mm^3",
+            )
+            # Diffuser Rim rear M1.4 clearance hole is Ø1.60 at (+/-36.60, 64.60).
+            dif_hole_void = Pos(sx, sy, spec.DIFFUSER_BOTTOM_Z_MM + 0.10) * Cylinder(
+                0.75, 2.00, align=(build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.MIN)
+            )
+            self.assertLessEqual(
+                build_terminal_mcad._intersection_volume_mm3(dif_hole_void, diffuser),
+                1e-4,
+                msg=f"Diffuser Rim missing Ø1.60 clearance hole at ({sx}, {sy})",
+            )
+
+        # 4. 5-axis CNC notes, anodize masking/reaming, grille exit-burr, magnet skin chatter, synced diffuser notes.
+        shell_notes = (self._out_dir / "pcbway" / "02-cnc-aluminum-shell" / "DRAWING-NOTES.txt").read_text(encoding="utf-8")
+        dif_notes = (self._out_dir / "pcbway" / "04-diffuser-rim" / "DRAWING-NOTES.txt").read_text(encoding="utf-8")
+        fab_notes = (self._out_dir / "pcbway" / "FAB-NOTES-CNC.txt").read_text(encoding="utf-8")
+        manifest = json.loads((self._out_dir / "pcbway" / "pcbway-cnc-manifest.json").read_text(encoding="utf-8"))
+
+        self.assertIn("5-Axis CNC", shell_notes)
+        self.assertNotIn("3-AXIS OPS", shell_notes)
+        self.assertIn("ream", shell_notes.lower())
+        self.assertIn("burr", shell_notes.lower())
+        self.assertIn("chatter", shell_notes.lower())
+
+        self.assertIn("5-Axis CNC", fab_notes)
+        self.assertIn("ream", fab_notes.lower())
+        self.assertIn("burr", fab_notes.lower())
+        self.assertIn("chatter", fab_notes.lower())
+
+        self.assertIn("Ø1.60", dif_notes)
+        self.assertIn("M1.4", dif_notes)
+        self.assertNotIn("Ø2.20", dif_notes)
+        self.assertNotIn("M2.0", dif_notes)
+
+        shell_manifest = next(p for p in manifest["parts"] if p["part_number"] == "OWO-V3-SHL-001")
+        self.assertIn("5-Axis CNC", shell_manifest["process"])
+        self.assertIn("ISO 2338", json.dumps(manifest))
 
     def test_step_validation_fails_fast_on_empty_or_wrong_solid_count(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

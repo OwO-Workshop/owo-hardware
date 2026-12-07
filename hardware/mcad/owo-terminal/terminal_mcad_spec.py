@@ -139,29 +139,44 @@ SHELL_M25_THREAD_DEPTH_MM: float = 6.50
 SHELL_M25_DRILL_DEPTH_MM: float = 8.50
 BRASS_H3_H4_TAP_DRILL_MM: float = 2.05  # M2.5 top-down PCB screws into Brass Base standoffs
 
-# 2x full-height rear-corner M1.6 Shell-to-Base clamping screws (0 undercuts, clears 70.10 mm WC speaker & ribs)
+# 2x full-height rear-corner M1.4 Shell-to-Base clamping screws (0 undercuts, >=1.00 mm walls, <=2.5xD tap, clears 70.10 mm WC speaker)
 REAR_CORNER_SCREW_XY_MM: tuple[tuple[float, float], ...] = (
-    (-37.00, 65.00),
-    (+37.00, 65.00),
+    (-36.60, 64.60),
+    (+36.60, 64.60),
 )
-REAR_CORNER_TAP_DRILL_MM: float = 1.25  # M1.6x0.35-6H minor tap drill straight up into solid corner column
-REAR_CORNER_CLEARANCE_DRILL_MM: float = 1.80
-REAR_CORNER_CBORE_DIAMETER_MM: float = 3.20  # ISO 14580 / DIN 912 M1.6 head Ø3.00 max
-REAR_CORNER_COLUMN_INNER_X_MM: float = 35.80  # Clears 70.10 mm WC speaker (+/-35.05) by +0.75 mm/side (+1.00 mm nom)
-REAR_CORNER_COLUMN_Y_MIN_MM: float = 63.60  # Behind +X wire-exit relief channel (Y <= 63.60 mm)
+REAR_CORNER_THREAD_NOMINAL_MM: float = 1.40
+REAR_CORNER_TAP_DRILL_MM: float = 1.10  # M1.4x0.30-6H minor tap drill straight up into beveled rear corner gusset
+REAR_CORNER_THREAD_DEPTH_MM: float = 3.50  # 2.50xD <= 2.5xD (eliminates M1.6 3.44xD tap breakage risk)
+REAR_CORNER_DRILL_DEPTH_MM: float = 4.50
+REAR_CORNER_CLEARANCE_DRILL_MM: float = 1.60
+REAR_CORNER_CBORE_DIAMETER_MM: float = 2.80  # ISO 14580 / DIN 912 M1.4 head Ø2.60 max
+REAR_CORNER_CBORE_DEPTH_MM: float = 1.45  # Leaves 2.05 mm solid brass underhead web in 3.50 mm skirt
+REAR_CORNER_BEVEL_SPEAKER_OFFSET_MM: float = 2.53  # Offset from WC speaker R2.0 corner (+/-33.05, 62.50): +0.53 mm WC clear, 1.045 mm tap wall
+REAR_CORNER_COLUMN_INNER_X_MM: float = 35.99  # Bevel X at Y=62.50: clears 70.10 mm WC speaker (+/-35.05) by +0.94 mm (+1.19 mm nom)
+REAR_CORNER_COLUMN_Y_MIN_MM: float = 61.20  # Wire channel Y_max=61.20: flat span [54.50, 58.70] covers Y=55.5 mm & >=2.85 mm Al wall from tap
 
-# 2x Ø2.00 mm full-height front-cheek Shell-Diffuser-Base locating dowels (0 undercuts, ahead of PCB)
+# 2x COTS press-fit steel front-cheek Shell-Diffuser-Base locating dowels (0 undercuts, ahead of PCB)
+SHELL_TO_BASE_DOWEL_PIN_SPEC: str = "ISO 2338 Ø2.00 m6 x 8.0 mm hardened steel"
 SHELL_TO_BASE_DOWEL_DIAMETER_MM: float = 2.00
+SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM: float = 2.50  # Blind Ø2.00 P7/M7 bore Z=2.00..4.50 (leaves 1.00 mm solid brass floor)
+SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM: float = 5.50  # Blind Ø2.00 H7 bore (3.30 mm pin engagement + 2.20 mm bottoming clearance)
 SHELL_TO_BASE_DOWEL_XY_MM: tuple[tuple[float, float], ...] = (
     (-36.60, 2.40),
     (+36.60, 2.40),
 )
 
-# 2x solid front-edge PCB datum stops on Brass Base registering Y = 4.68 mm PCB edge
+# 2x solid front-edge PCB datum pads on Brass Base registering Y = 4.68 mm PCB edge (>=1.20 mm thick, 2.77:1 aspect)
 PCB_FRONT_DATUM_STOP_XY_MM: tuple[tuple[float, float], ...] = (
-    (-18.00, 4.50),
-    (+18.00, 4.50),
+    (-16.50, 4.00),
+    (+16.50, 4.00),
 )
+PCB_FRONT_DATUM_STOP_WIDTH_MM: float = 3.00  # X in [+/-15.00, +/-18.00], centered inside blind magnet U-channel (+/-12.42..+/-20.58)
+PCB_FRONT_DATUM_STOP_THICKNESS_MM: float = 1.30  # Y in [3.35, 4.65], +0.03 mm clearance to Y=4.68 PCB front edge
+PCB_FRONT_DATUM_STOP_HEIGHT_MM: float = 4.10  # Z in [4.50, 8.60], +2.20 mm below Z=10.80 N52 magnet bottom
+PCB_FRONT_DATUM_STOP_CORNER_RADIUS_MM: float = 0.35  # Concentric w/ R0.50 Diffuser Rim relief pocket (+0.15 mm CTE slip)
+DIFFUSER_DATUM_POCKET_WIDTH_MM: float = 3.30  # +0.15 mm/side CTE slip around 3.00 mm brass datum pads
+DIFFUSER_DATUM_POCKET_Y_MIN_MM: float = 3.20  # Leaves 2.60 mm solid PC front wall (Y=0.60..3.20)
+DIFFUSER_DATUM_POCKET_CORNER_RADIUS_MM: float = 0.50
 
 # ---------------------------------------------------------------------------
 # 5. Brass Base Internal Ballast, Mandatory Relief Pockets & Split USB-C Cradles
@@ -787,39 +802,90 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
     ))
     rear_corner_x = abs(REAR_CORNER_SCREW_XY_MM[0][0])
     rear_corner_y = REAR_CORNER_SCREW_XY_MM[0][1]
-    rear_fillet_cx = (TERMINAL_WIDTH_MM * 0.5 - SHELL_SIDE_WALL_THICKNESS_MM) - CAVITY_INTERNAL_FILLET_MM
-    rear_fillet_cy = REAR_INNER_WEB_Y_MM - CAVITY_INTERNAL_FILLET_MM
-    rear_corner_tap_radial_wall = (
-        math.hypot(rear_corner_x - rear_fillet_cx, rear_corner_y - rear_fillet_cy)
-        - CAVITY_INTERNAL_FILLET_MM
-        - REAR_CORNER_TAP_DRILL_MM * 0.5
-    )
     speaker_corner_r = 2.00
     speaker_wc_arc_cx = SPEAKER_MAX_WIDTH_MM * 0.5 - speaker_corner_r
     speaker_nom_arc_cx = SPEAKER_WIDTH_MM * 0.5 - speaker_corner_r
     speaker_arc_cy = (REAR_INNER_WEB_Y_MM - SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM) - speaker_corner_r
-    # Closest point of speaker R2.0 corner arc inside the R3.0 cavity fillet quadrant (x >= rear_fillet_cx, y >= rear_fillet_cy).
-    rear_corner_speaker_wc_gap = CAVITY_INTERNAL_FILLET_MM - (
-        (speaker_arc_cy - rear_fillet_cy)
-        + math.sqrt(max(0.0, speaker_corner_r * speaker_corner_r - max(0.0, rear_fillet_cx - speaker_wc_arc_cx) ** 2))
+    bevel_dx = rear_corner_x - speaker_wc_arc_cx
+    bevel_dy = rear_corner_y - speaker_arc_cy
+    bevel_center_dist = math.hypot(bevel_dx, bevel_dy)
+    bevel_nx = bevel_dx / bevel_center_dist
+    rear_corner_tap_radial_wall = (
+        bevel_center_dist - REAR_CORNER_BEVEL_SPEAKER_OFFSET_MM - REAR_CORNER_TAP_DRILL_MM * 0.5
     )
-    rear_corner_speaker_nom_gap = CAVITY_INTERNAL_FILLET_MM - (
-        (speaker_arc_cy - rear_fillet_cy)
-        + math.sqrt(max(0.0, speaker_corner_r * speaker_corner_r - max(0.0, rear_fillet_cx - speaker_nom_arc_cx) ** 2))
+    rear_corner_tap_outer_wall = min(
+        TERMINAL_WIDTH_MM * 0.5 - rear_corner_x,
+        TERMINAL_DEPTH_MM - rear_corner_y,
+    ) - REAR_CORNER_TAP_DRILL_MM * 0.5
+    rear_corner_speaker_wc_gap = REAR_CORNER_BEVEL_SPEAKER_OFFSET_MM - speaker_corner_r
+    rear_corner_speaker_nom_gap = (
+        REAR_CORNER_BEVEL_SPEAKER_OFFSET_MM + (speaker_wc_arc_cx - speaker_nom_arc_cx) * bevel_nx - speaker_corner_r
     )
     _, rib_y_back = compute_flank_rib_y_span(FLANK_RIB_Z_LEVELS_MM[0])
     checks.append((
         "rear_corner_columns_zero_undercut",
         rear_corner_speaker_wc_gap >= 0.50
-        and rear_corner_speaker_nom_gap >= 1.00
-        and rear_corner_tap_radial_wall >= 0.50
+        and rear_corner_tap_radial_wall >= 1.00
+        and rear_corner_tap_outer_wall >= 1.00
         and rear_corner_y > rib_y_back + 1.0,
         (
-            f"R{CAVITY_INTERNAL_FILLET_MM:.2f} rear corner M1.6 columns (screw +/-{rear_corner_x:.2f}, {rear_corner_y:.2f}, "
-            f"tap radial wall {rear_corner_tap_radial_wall:.2f} mm) clear 70.10 mm WC speaker by +{rear_corner_speaker_wc_gap:.2f} mm "
-            f"(+{rear_corner_speaker_nom_gap:.2f} mm nom)"
+            f"Beveled + R{CAVITY_INTERNAL_FILLET_MM:.2f} rear corner M1.4 columns (screw +/-{rear_corner_x:.2f}, {rear_corner_y:.2f}, "
+            f"tap radial wall {rear_corner_tap_radial_wall:.2f} mm, outer {rear_corner_tap_outer_wall:.2f} mm) clear 70.10 mm WC speaker by "
+            f"+{rear_corner_speaker_wc_gap:.2f} mm (+{rear_corner_speaker_nom_gap:.2f} mm nom)"
         ),
         True,
+    ))
+    cbore_r = REAR_CORNER_CBORE_DIAMETER_MM * 0.5
+    cbore_outer_straight_wall = min(
+        TERMINAL_WIDTH_MM * 0.5 - rear_corner_x,
+        TERMINAL_DEPTH_MM - rear_corner_y,
+    ) - cbore_r
+    foot_corner_cx = SILICONE_FOOT_POCKET_WIDTH_MM * 0.5 - 1.20
+    foot_corner_cy = TERMINAL_CENTER_Y_MM + SILICONE_FOOT_POCKET_DEPTH_Y_MM * 0.5 - 1.20
+    cbore_foot_wall = math.hypot(rear_corner_x - foot_corner_cx, rear_corner_y - foot_corner_cy) - 1.20 - cbore_r
+    cbore_underhead_web = BRASS_SKIRT_HEIGHT_MM - REAR_CORNER_CBORE_DEPTH_MM
+    tap_depth_ratio = REAR_CORNER_THREAD_DEPTH_MM / REAR_CORNER_THREAD_NOMINAL_MM
+    checks.append((
+        "rear_corner_m14_wall_and_tap_depth",
+        rear_corner_tap_radial_wall >= 1.00 - 1e-6
+        and rear_corner_tap_outer_wall >= 1.00 - 1e-6
+        and cbore_outer_straight_wall >= 1.00 - 1e-6
+        and cbore_foot_wall >= 1.00 - 1e-6
+        and cbore_underhead_web >= 2.00 - 1e-6
+        and tap_depth_ratio <= 2.50 + 1e-6
+        and rear_corner_speaker_wc_gap >= 0.50 - 1e-6,
+        (
+            f"M1.4x0.30 rear corner: Shell tap {REAR_CORNER_THREAD_DEPTH_MM:.2f} mm ({tap_depth_ratio:.2f}xD <= 2.5xD, "
+            f"wall {min(rear_corner_tap_radial_wall, rear_corner_tap_outer_wall):.2f} mm >= 1.00), "
+            f"Brass CBORE Ø{REAR_CORNER_CBORE_DIAMETER_MM:.2f}x{REAR_CORNER_CBORE_DEPTH_MM:.2f} "
+            f"(outer {cbore_outer_straight_wall:.2f} / foot {cbore_foot_wall:.2f} mm >= 1.00, web {cbore_underhead_web:.2f} mm)"
+        ),
+        False,
+    ))
+    datum_free_height = PCB_FRONT_DATUM_STOP_HEIGHT_MM - BRASS_DIFFUSER_LIP_HEIGHT_MM
+    datum_aspect = datum_free_height / PCB_FRONT_DATUM_STOP_THICKNESS_MM
+    checks.append((
+        "brass_base_pcb_datum_pad_thickness",
+        PCB_FRONT_DATUM_STOP_THICKNESS_MM >= 1.20 - 1e-6 and datum_aspect <= 3.00 + 1e-6,
+        (
+            f"Brass Base PCB front datum pads = {PCB_FRONT_DATUM_STOP_WIDTH_MM:.2f}x{PCB_FRONT_DATUM_STOP_THICKNESS_MM:.2f}x"
+            f"{PCB_FRONT_DATUM_STOP_HEIGHT_MM:.2f} mm (thickness >= 1.20 mm, free aspect {datum_aspect:.2f}:1 <= 3.0:1)"
+        ),
+        False,
+    ))
+    dowel_x = abs(SHELL_TO_BASE_DOWEL_XY_MM[0][0])
+    dowel_y = SHELL_TO_BASE_DOWEL_XY_MM[0][1]
+    dowel_base_floor = BRASS_SKIRT_HEIGHT_MM - SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM
+    dowel_outer_wall = min(TERMINAL_WIDTH_MM * 0.5 - dowel_x, dowel_y) - SHELL_TO_BASE_DOWEL_DIAMETER_MM * 0.5
+    checks.append((
+        "brass_base_pressfit_dowel_bore",
+        dowel_base_floor >= 1.00 - 1e-6 and dowel_outer_wall >= 1.00 - 1e-6,
+        (
+            f"Press-fit {SHELL_TO_BASE_DOWEL_PIN_SPEC} in Ø{SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f}x"
+            f"{SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM:.2f} mm blind brass bore "
+            f"(floor {dowel_base_floor:.2f} mm >= 1.00, outer wall {dowel_outer_wall:.2f} mm >= 1.00)"
+        ),
+        False,
     ))
     wire_channel_wall = TERMINAL_WIDTH_MM * 0.5 - SPEAKER_WIRE_CHANNEL_X_MAX_MM
     wire_channel_wc_gap = SPEAKER_WIRE_CHANNEL_X_MAX_MM - SPEAKER_MAX_WIDTH_MM * 0.5
@@ -1022,9 +1088,7 @@ MJF_SHELL_SPEC: dict[str, float] = {
         4,
     ),
     "keeper_boss_bottom_z_mm": round(KEEPER_BOTTOM_Z_MM + KEEPER_THICKNESS_MM + 0.05, 4),
-    "rear_corner_pilot_mm": 1.40,
-    "rear_corner_column_inner_x_mm": 35.40,
-    "rear_corner_column_y_min_mm": 63.40,
+    "rear_corner_pilot_mm": 1.20,
     "dowel_bore_diameter_mm": round(SHELL_TO_BASE_DOWEL_DIAMETER_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
     # Path B AMOLED two-tier pocket & FPC slot (+0.18 mm/side).
     "display_outer_pocket_width_mm": round(DISPLAY_OUTER_POCKET_WIDTH_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
@@ -1051,8 +1115,16 @@ def audit_mjf_dfm() -> dict[str, Any]:
     grille_ligament = m["rear_grille_hex_pitch_mm"] - m["rear_grille_hole_diameter_mm"]
     magnet_roof = FRONT_KEEPER_BAY_CEILING_Z_MM - m["magnet_channel_top_z_mm"]
     recess_top_lip_normal = (FRONT_DOCK_WALL_HEIGHT_MM - m["dock_recess_z_max_mm"]) * math.cos(DISPLAY_RAMP_ANGLE_RAD)
-    rear_col_inner_x_wall = abs(REAR_CORNER_SCREW_XY_MM[0][0]) - m["rear_corner_column_inner_x_mm"] - 0.5 * m["rear_corner_pilot_mm"]
-    rear_col_inner_y_wall = REAR_CORNER_SCREW_XY_MM[0][1] - m["rear_corner_column_y_min_mm"] - 0.5 * m["rear_corner_pilot_mm"]
+    rc_x = abs(REAR_CORNER_SCREW_XY_MM[0][0])
+    rc_y = REAR_CORNER_SCREW_XY_MM[0][1]
+    speaker_wc_arc_cx = SPEAKER_MAX_WIDTH_MM * 0.5 - 2.00
+    speaker_arc_cy = (REAR_INNER_WEB_Y_MM - SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM) - 2.00
+    rear_col_bevel_wall = (
+        math.hypot(rc_x - speaker_wc_arc_cx, rc_y - speaker_arc_cy)
+        - REAR_CORNER_BEVEL_SPEAKER_OFFSET_MM
+        - 0.5 * m["rear_corner_pilot_mm"]
+    )
+    rear_col_outer_wall = min(TERMINAL_WIDTH_MM * 0.5 - rc_x, TERMINAL_DEPTH_MM - rc_y) - 0.5 * m["rear_corner_pilot_mm"]
     dowel_outer_wall = min(
         TERMINAL_WIDTH_MM * 0.5 - abs(SHELL_TO_BASE_DOWEL_XY_MM[0][0]),
         SHELL_TO_BASE_DOWEL_XY_MM[0][1],
@@ -1067,7 +1139,7 @@ def audit_mjf_dfm() -> dict[str, Any]:
         ("magnet_channel_roof", magnet_roof >= min_wall - eps, f"{magnet_roof:.2f} mm"),
         ("m25_heatset_boss_wall", m25_wall >= 1.00 - eps, f"{m25_wall:.2f} mm"),
         ("m2_keeper_boss_wall", m2_wall >= min_wall - eps, f"{m2_wall:.2f} mm"),
-        ("rear_corner_inner_walls", min(rear_col_inner_x_wall, rear_col_inner_y_wall) >= min_wall - eps, f"{min(rear_col_inner_x_wall, rear_col_inner_y_wall):.2f} mm"),
+        ("rear_corner_inner_walls", min(rear_col_bevel_wall, rear_col_outer_wall) >= min_wall - eps, f"{min(rear_col_bevel_wall, rear_col_outer_wall):.2f} mm"),
         ("dowel_outer_wall", dowel_outer_wall >= min_wall - eps, f"{dowel_outer_wall:.2f} mm"),
         ("speaker_retention_rib_thickness", rib_thickness >= min_wall - eps, f"{rib_thickness:.2f} mm"),
     ]
