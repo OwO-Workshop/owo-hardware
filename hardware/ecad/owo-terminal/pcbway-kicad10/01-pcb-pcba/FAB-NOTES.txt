@@ -17,6 +17,35 @@ verified with headless kicad-cli 0-error ERC / 0-error DRC / 0 unconnected items
    - Finished Thickness: 1.60 mm (+/-10%)
    - Stackup: L1 (Top Signal/USB/QSPI) / L2 (Solid Unbroken GND) / L3 (Power Zones + GND Fill) / L4 (Bottom Signal + Stitched GND + DNP Recovery Pads)
    - Copper Weight: 1.0 oz outer layers (L1, L4), 0.5 oz inner layers (L2, L3)
+   - 4-Layer Dielectric Stackup Table (PCBWay 1 x 7628 Prepreg Pool, 1.60 mm nominal):
+       Layer / Material           | Thickness   | Weight / Role
+       ---------------------------+-------------+-----------------------------------------------
+       Top Matte Black LPI Mask   | 0.025 mm    | Matte Black LPI (>= 0.127 mm min dam)
+       L1 (Top Copper, .GTL)      | 0.035 mm    | 1.0 oz — Top Signal / USB 90 Ohm / QSPI 50 Ohm
+       Prepreg (1 x 7628, Er~4.5) | 0.2104 mm   | Controlled-impedance dielectric (L1-L2)
+       L2 (Inner 1, .GL2)         | 0.0175 mm   | 0.5 oz — Solid Unbroken GND Reference Plane
+       FR-4 Core (TG150+)         | 1.065 mm    | Central structural core (L2-L3)
+       L3 (Inner 2, .GL3)         | 0.0175 mm   | 0.5 oz — Power Zones (+5V/+3V3/+-3V6) + GND
+       Prepreg (1 x 7628, Er~4.5) | 0.2104 mm   | Controlled-impedance dielectric (L3-L4)
+       L4 (Bottom Copper, .GBL)   | 0.035 mm    | 1.0 oz — Bottom Signal + Stitched GND + TP1-3
+       Bottom Matte Black LPI     | 0.025 mm    | Matte Black LPI (>= 0.127 mm min dam)
+   - Gerber & Drill Filename-to-Layer Mapping (RS-274X / Excellon mm):
+       File                                | KiCad Layer | PCBWay CAM Function
+       ------------------------------------+-------------+--------------------------------------
+       owo-terminal-v3-kicad10.GTL         | F.Cu        | Top Copper (L1, 1.0 oz)
+       owo-terminal-v3-kicad10.GL2         | In1.Cu      | Inner Layer 1 — Solid GND (L2, 0.5 oz)
+       owo-terminal-v3-kicad10.GL3         | In2.Cu      | Inner Layer 2 — Power + GND (L3, 0.5 oz)
+       owo-terminal-v3-kicad10.GBL         | B.Cu        | Bottom Copper (L4, 1.0 oz)
+       owo-terminal-v3-kicad10.GTS         | F.Mask      | Top Matte Black Solder Mask
+       owo-terminal-v3-kicad10.GBS         | B.Mask      | Bottom Matte Black Solder Mask
+       owo-terminal-v3-kicad10.GTO         | F.SilkS     | Top White Silkscreen
+       owo-terminal-v3-kicad10.GBO         | B.SilkS     | Bottom White Silkscreen
+       owo-terminal-v3-kicad10.GTP         | F.Paste     | Top Solder Paste Stencil (0.10 mm)
+       owo-terminal-v3-kicad10.GBP         | B.Paste     | Bottom Solder Paste (empty — 0 bot SMT)
+       owo-terminal-v3-kicad10.GKO         | Edge.Cuts   | Board Outline (70.0 x 48.0 mm) & Cutouts
+       owo-terminal-v3-kicad10-PTH.DRL     | Drill PTH   | Plated Through-Hole Drills & USB-C Slots
+       owo-terminal-v3-kicad10-NPTH.DRL    | Drill NPTH  | Non-Plated Holes (H1-H4, J3 pegs)
+       FAB-NOTES.txt                       | Notes       | Fabrication, Stackup & Assembly Notes
    - RF Antenna Keepout: Maintain 9.5 x 23.0 mm 4-layer zero-copper keepout at -X ESP32-S3 antenna edge (X = 0.00..9.50 mm, Y = 10.50..33.50 mm).
    - Milled Cutouts & Plated Slots (.GKO):
        * 6x reverse-mount SK6812MINI-E non-plated cutouts (3.60 x 3.20 mm, R0.40 mm corners, >= 1.20 mm FR-4 web to board edge, >= 0.30 mm copper-to-cutout clearance on all 4 layers).

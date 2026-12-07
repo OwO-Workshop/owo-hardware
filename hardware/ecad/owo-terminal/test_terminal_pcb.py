@@ -14,11 +14,14 @@ Validates hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3.kicad_pcb against:
 from __future__ import annotations
 
 import csv
+import json
 import math
 import pathlib
+import re
 import subprocess
 import sys
 import unittest
+import zipfile
 from typing import Any
 
 
@@ -26,6 +29,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 TERM_DIR = pathlib.Path(__file__).resolve().parent
 PCB_PATH = TERM_DIR / "OwO-Terminal-S1-Audio-V3.kicad_pcb"
 DRU_PATH = TERM_DIR / "OwO-Terminal-S1-Audio-V3.kicad_dru"
+JOBSET_PATH = TERM_DIR / "OwO-Terminal-S1-Audio-V3.kicad_jobset"
 SCHEMATIC_SHEETS = (
     TERM_DIR / "OwO-Terminal-S1-Audio-V3.kicad_sch",
     TERM_DIR / "OwO-Terminal-S1-Audio-V3-Sheet2-MCU.kicad_sch",
@@ -35,6 +39,7 @@ SCHEMATIC_SHEETS = (
 SYM_LIB_PATH = REPO_ROOT / "hardware" / "ecad" / "libraries" / "OwO-Custom-Parts.kicad_sym"
 PCBWAY_DIR = TERM_DIR / "pcbway-kicad10"
 FAB_NOTES_PATH = PCBWAY_DIR / "01-pcb-pcba" / "FAB-NOTES.txt"
+GERBER_ZIP_PATH = PCBWAY_DIR / "01-pcb-pcba" / "owo-terminal-v3-kicad10-gerbers.zip"
 REPORT_PATH = TERM_DIR / "pcb-verification-report.md"
 VALIDATOR_SCRIPT = REPO_ROOT / ".claude" / "skills" / "pcbway-package" / "scripts" / "validate_pcbway_package.py"
 
@@ -467,6 +472,85 @@ class TestTerminalV3PCB(unittest.TestCase):
         self.assertGreaterEqual(len(rows), 38)
         bad_desc = [r["MPN"] for r in rows if len(r["Description"].strip()) < 6]
         self.assertEqual(bad_desc, [], f"Truncated BOM descriptions detected: {bad_desc}")
+
+    def test_08_jobset_gerber_envelope_empty_gbp_and_fab_notes_tables(self) -> None:
+        jobset = json.loads(JOBSET_PATH.read_text(encoding="utf-8"))
+        gerber_jobs = [j for j in jobset["jobs"] if j.get("id") == "pcbway_gerbers"]
+        self.assertEqual(len(gerber_jobs), 1, "Expected single pcbway_gerbers job")
+        self.assertIs(
+            gerber_jobs[0]["settings"].get("plot_drawing_sheet"),
+            False,
+            "pcbway_gerbers.settings must explicitly set plot_drawing_sheet: false",
+        )
+
+        self.assertTrue(GERBER_ZIP_PATH.is_file(), f"Missing {GERBER_ZIP_PATH}")
+        gerber_exts = (".GTL", ".GL2", ".GL3", ".GBL", ".GTS", ".GBS", ".GTO", ".GBO", ".GTP", ".GBP", ".GKO")
+
+        def _parse_gerber_xy_mm(text: str) -> tuple[list[tuple[float, float]], int]:
+            fmt = re.search(r"%FSLAX(\d)(\d)Y(\d)(\d)\*%", text)
+            self.assertIsNotNone(fmt, "Missing RS-274X %FSLAX...*% format statement")
+            x_scale = 10.0 ** int(fmt.group(2))
+            y_scale = 10.0 ** int(fmt.group(4))
+            pts: list[tuple[float, float]] = []
+            draw_or_flash = 0
+            cur_x: float | None = None
+            cur_y: float | None = None
+            for m in re.finditer(r"(?:X(-?\d+))?(?:Y(-?\d+))?D0([123])\*", text):
+                if m.group(1) is None and m.group(2) is None:
+                    continue
+                if m.group(1) is not None:
+                    cur_x = int(m.group(1)) / x_scale
+                if m.group(2) is not None:
+                    cur_y = int(m.group(2)) / y_scale
+                if cur_x is not None and cur_y is not None:
+                    pts.append((cur_x, cur_y))
+                if m.group(3) in ("1", "3"):
+                    draw_or_flash += 1
+            return pts, draw_or_flash
+
+        with zipfile.ZipFile(GERBER_ZIP_PATH) as zf:
+            gko_text = zf.read("owo-terminal-v3-kicad10.GKO").decode("utf-8")
+            gko_pts, gko_draws = _parse_gerber_xy_mm(gko_text)
+            self.assertGreater(gko_draws, 0, "GKO outline must contain plotted board edge draws")
+            gko_min_x = min(x for x, _ in gko_pts)
+            gko_max_x = max(x for x, _ in gko_pts)
+            gko_min_y = min(y for _, y in gko_pts)
+            gko_max_y = max(y for _, y in gko_pts)
+            self.assertAlmostEqual(gko_max_x - gko_min_x, BOARD_W, delta=0.10)
+            self.assertAlmostEqual(gko_max_y - gko_min_y, BOARD_H, delta=0.10)
+
+            gbp_bytes = zf.read("owo-terminal-v3-kicad10.GBP")
+            self.assertLess(len(gbp_bytes), 1024, f"GBP must be < 1 KB (empty paste), got {len(gbp_bytes)} B")
+            gbp_pts, gbp_draws = _parse_gerber_xy_mm(gbp_bytes.decode("utf-8"))
+            self.assertEqual(gbp_draws, 0, f"GBP must have zero draws/flashes, got {gbp_draws}")
+            self.assertEqual(gbp_pts, [], "GBP must contain zero plotted coordinates")
+
+            for ext in gerber_exts:
+                member = f"owo-terminal-v3-kicad10{ext}"
+                pts, _ = _parse_gerber_xy_mm(zf.read(member).decode("utf-8"))
+                if not pts:
+                    continue
+                min_x, max_x = min(x for x, _ in pts), max(x for x, _ in pts)
+                min_y, max_y = min(y for _, y in pts), max(y for _, y in pts)
+                # Top silkscreen includes J3 front-edge mating arrow at Y=-1.75 mm; all other layers stay within GKO +/-0.10 mm.
+                y_min_tol = 2.00 if ext == ".GTO" else 0.10
+                self.assertGreaterEqual(min_x, gko_min_x - 0.10, f"{member} min X {min_x:.2f} outside board outline")
+                self.assertLessEqual(max_x, gko_max_x + 0.10, f"{member} max X {max_x:.2f} outside board outline")
+                self.assertGreaterEqual(min_y, gko_min_y - y_min_tol, f"{member} min Y {min_y:.2f} outside board outline")
+                self.assertLessEqual(max_y, gko_max_y + 0.10, f"{member} max Y {max_y:.2f} outside board outline")
+
+            zip_fab_notes = zf.read("FAB-NOTES.txt").decode("utf-8")
+
+        standalone_fab_notes = FAB_NOTES_PATH.read_text(encoding="utf-8")
+        self.assertEqual(standalone_fab_notes, zip_fab_notes, "FAB-NOTES.txt in ZIP must match standalone copy")
+        for token in (
+            ".GTL", ".GL2", ".GL3", ".GBL",
+            ".GTS", ".GBS", ".GTO", ".GBO",
+            ".GTP", ".GBP", ".GKO",
+            "-PTH.DRL", "-NPTH.DRL",
+            "0.2104 mm", "1.065 mm",
+        ):
+            self.assertIn(token, standalone_fab_notes, f"FAB-NOTES.txt missing required CAM token: {token}")
 
 
 if __name__ == "__main__":
