@@ -41,7 +41,7 @@
         67.0,
         13.95
       ],
-      "mass_g": 159.59,
+      "mass_g": 160.03,
       "mass_source": "build123d_brep",
       "drawing_pdf": "03-cnc-weighted-base/OWO-V3-BAS-001.pdf",
       "est_unit_usd_qty_10_25": 11.3,
@@ -58,7 +58,7 @@
         65.8,
         2.2
       ],
-      "mass_g": 2.53,
+      "mass_g": 2.37,
       "mass_source": "build123d_brep",
       "drawing_pdf": "04-diffuser-rim/OWO-V3-DIF-001.pdf",
       "est_unit_usd_qty_10_25": 1.5,

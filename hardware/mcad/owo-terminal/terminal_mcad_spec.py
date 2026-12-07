@@ -85,8 +85,11 @@ BRASS_SKIRT_TOP_Z_MM: float = 4.50
 BRASS_SKIRT_HEIGHT_MM: float = BRASS_SKIRT_TOP_Z_MM - BRASS_SKIRT_BOTTOM_Z_MM  # 3.50 mm
 
 DIFFUSER_BOTTOM_Z_MM: float = 4.50
-DIFFUSER_TOP_Z_MM: float = 6.70  # Datum A (Shell-to-Diffuser mating plane)
-DIFFUSER_HEIGHT_MM: float = DIFFUSER_TOP_Z_MM - DIFFUSER_BOTTOM_Z_MM  # 2.20 mm
+DIFFUSER_TOP_Z_MM: float = 6.70  # Datum A (Shell-to-Base metal Z-stop plane & visible light-bar aperture top)
+DIFFUSER_HEIGHT_MM: float = DIFFUSER_TOP_Z_MM - DIFFUSER_BOTTOM_Z_MM  # 2.20 mm visible light-bar aperture
+DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM: float = 0.05  # Controlled Z float below metal Z-stops (zero clamp load on bare PC)
+DIFFUSER_BODY_TOP_Z_MM: float = round(DIFFUSER_TOP_Z_MM - DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM, 4)  # 6.65 mm
+DIFFUSER_BODY_HEIGHT_MM: float = round(DIFFUSER_BODY_TOP_Z_MM - DIFFUSER_BOTTOM_Z_MM, 4)  # 2.15 mm
 DIFFUSER_INSET_MM: float = 0.60
 DIFFUSER_OUTER_WIDTH_MM: float = TERMINAL_WIDTH_MM - 2.0 * DIFFUSER_INSET_MM  # 76.80 mm
 DIFFUSER_OUTER_DEPTH_MM: float = TERMINAL_DEPTH_MM - 2.0 * DIFFUSER_INSET_MM  # 65.80 mm
@@ -102,6 +105,25 @@ BRASS_DIFFUSER_LIP_HEIGHT_MM: float = 0.50  # Z = 4.50..5.00 mm positive XY regi
 BRASS_DIFFUSER_LIP_WIDTH_MM: float = DIFFUSER_INNER_WIDTH_MM - 2.0 * DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM  # 69.30 mm
 BRASS_DIFFUSER_LIP_Y_MIN_MM: float = DIFFUSER_INNER_Y_MIN_MM + DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM  # 4.35 mm
 BRASS_DIFFUSER_LIP_Y_MAX_MM: float = DIFFUSER_INNER_Y_MAX_MM - DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM  # 62.65 mm
+
+# 4x integral CNC brass Z-stop pads (Z = 4.50..6.70 mm) carrying Shell-to-Base preload metal-to-metal (#188)
+BRASS_Z_STOP_PADS_XY_BOUNDS_MM: tuple[tuple[float, float, float, float], ...] = (
+    (-28.00, 2.90, -24.00, 4.50),   # Front-left under solid shell front wall
+    (24.00, 2.90, 28.00, 4.50),     # Front-right under solid shell front wall
+    (-37.20, 57.00, -35.80, 61.00), # Rear-left under solid shell flank wall
+    (35.80, 57.00, 37.20, 61.00),   # Rear-right under solid shell flank wall
+)
+BRASS_Z_STOP_CORNER_RADIUS_MM: float = 0.35
+DIFFUSER_Z_STOP_RELIEF_CLEARANCE_MM: float = 0.15  # CTE slip; leaves >= 1.05 mm flank / 2.15 mm front PC wall
+DIFFUSER_Z_STOP_POCKET_CORNER_RADIUS_MM: float = 0.50
+
+# Realistic COTS plinth tolerance contributors (mm, +/-1-sigma / spec band, #188)
+PLINTH_SILICONE_SHEET_TOL_MM: float = 0.120  # COTS 1/16" (1.59 mm) 50A silicone sheet (+/-0.10-0.15 mm commercial)
+PLINTH_SILICONE_PSA_TOL_MM: float = 0.030    # Factory silicone PSA adhesive
+PLINTH_FOOT_POCKET_TOL_MM: float = 0.030     # CNC brass silicone foot pocket depth
+PLINTH_BRASS_SKIRT_TOL_MM: float = 0.030     # CNC brass exterior skirt height
+PLINTH_DIFFUSER_PC_TOL_MM: float = 0.080     # ISO 2768-c CNC polycarbonate diffuser rim height
+PLINTH_MAX_RELATIVE_RSS_MM: float = 0.280    # Honest COTS docked coplanar step limit (+/-0.20-0.28 mm band)
 
 # ---------------------------------------------------------------------------
 # 4. #7 PCB Mounting & #11 Dock Parity (70.0 x 48.0 x 1.60 mm, Z = 7.30-8.90 mm)
@@ -167,8 +189,8 @@ SHELL_TO_BASE_DOWEL_SHELL_ENGAGEMENT_MM: float = round(
 )  # 1.80 mm into Top Shell (<= 2.20 mm for hinged FPC serviceability)
 SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM: float = 3.00  # Blind Ø2.00 H7 bore Z=6.70..9.70 (1.80 mm pin engagement + 1.20 mm bottoming clearance)
 SHELL_TO_BASE_DOWEL_XY_MM: tuple[tuple[float, float], ...] = (
-    (-36.60, 2.40),
-    (+36.60, 2.40),
+    (-36.25, 2.75),
+    (+36.25, 2.75),
 )
 
 # 2x solid front-edge PCB datum pads on Brass Base registering Y = 4.68 mm PCB edge (>=1.20 mm thick, 2.93:1 full aspect)
@@ -593,9 +615,14 @@ def _rss(tolerances: tuple[float, ...]) -> float:
 
 def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
     """Compute all critical 1D/2D RSS and worst-case tolerance stackups from exact world datums."""
-    # 1. Coplanar RGB Light Bar (Z = 4.50 and Z = 6.70 mm across docked Terminal/Pad seam)
-    z450_unit_tols = (0.030, 0.020, 0.030, 0.030)
-    z670_unit_tols = z450_unit_tols + (0.040,)
+    # 1. Coplanar RGB Light Bar (Z = 4.50 and Z = 6.70 mm across docked Terminal/Pad seam, realistic COTS #188)
+    z450_unit_tols = (
+        PLINTH_SILICONE_SHEET_TOL_MM,
+        PLINTH_SILICONE_PSA_TOL_MM,
+        PLINTH_FOOT_POCKET_TOL_MM,
+        PLINTH_BRASS_SKIRT_TOL_MM,
+    )
+    z670_unit_tols = z450_unit_tols + (PLINTH_DIFFUSER_PC_TOL_MM,)
     z450_unit_rss = _rss(z450_unit_tols)
     z670_unit_rss = _rss(z670_unit_tols)
 
@@ -945,6 +972,33 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
             f"COTS {SHELL_TO_BASE_DOWEL_PIN_SPEC} engages {SHELL_TO_BASE_DOWEL_SHELL_ENGAGEMENT_MM:.2f} mm "
             f"into Top Shell (Z_top={SHELL_TO_BASE_DOWEL_TOP_Z_MM:.2f} mm <= 8.90, bore depth "
             f"{SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM:.2f} mm, +{dowel_bottom_clearance:.2f} mm bottoming clearance)"
+        ),
+        False,
+    ))
+    diffuser_outer_half_x = DIFFUSER_OUTER_WIDTH_MM * 0.5
+    dowel_pc_wall = min(
+        diffuser_outer_half_x - dowel_x,
+        dowel_y - DIFFUSER_INSET_MM,
+    ) - (SHELL_TO_BASE_DOWEL_DIAMETER_MM + 0.05) * 0.5
+    rear_pc_wall = min(
+        diffuser_outer_half_x - rear_corner_x,
+        (TERMINAL_DEPTH_MM - DIFFUSER_INSET_MM) - rear_corner_y,
+        rear_corner_x - DIFFUSER_INNER_WIDTH_MM * 0.5,
+        rear_corner_y - DIFFUSER_INNER_Y_MAX_MM,
+    ) - REAR_CORNER_CLEARANCE_DRILL_MM * 0.5
+    z_stop_flank_pc_wall = diffuser_outer_half_x - (
+        max(abs(b[0]) for b in BRASS_Z_STOP_PADS_XY_BOUNDS_MM[2:]) + DIFFUSER_Z_STOP_RELIEF_CLEARANCE_MM
+    )
+    checks.append((
+        "diffuser_pc_min_wall_and_z_stops",
+        dowel_pc_wall >= 1.00 - 1e-6
+        and rear_pc_wall >= 1.00 - 1e-6
+        and z_stop_flank_pc_wall >= 1.00 - 1e-6
+        and DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM >= 0.05 - 1e-6,
+        (
+            f"OWO-V3-DIF-001 min PC walls >= 1.00 mm (dowel outer {dowel_pc_wall:.3f} mm w/ inner U-relief, "
+            f"rear M1.4 {rear_pc_wall:.3f} mm, Z-stop flank {z_stop_flank_pc_wall:.3f} mm) + "
+            f"{DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM:.2f} mm axial float below 4x brass Z-stops"
         ),
         False,
     ))

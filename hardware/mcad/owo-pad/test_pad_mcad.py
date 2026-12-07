@@ -376,7 +376,7 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
                 "DATUM A",
                 "DATUM B",
                 "0.03",
-                "0.04",
+                "0.08",
                 "76.80",
                 "74.50",
                 "71.00",
@@ -1139,6 +1139,68 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
         self.assertIn("K=0.42", notes_text)
         self.assertNotIn("Y = 8.75", notes_text)
         self.assertNotIn("Y = 9.37", notes_text)
+
+    def test_issue_188_pad_diffuser_z_stops_esc_notes_and_realistic_plinth_stackup(self) -> None:
+        """Regression test (#188): Pad brass Z-stops, PC axial float, >=1.00 mm PC wall, ESC/anneal/mask notes, honest plinth RSS."""
+        spec = self.spec
+
+        # 1. Controlled axial float clearance so 4x M2.0 preload never clamps through bare polycarbonate.
+        self.assertGreaterEqual(spec.diffuser_axial_float_clearance_mm, 0.05 - 1e-6)
+        self.assertGreaterEqual(
+            0.5 * spec.diffuser_outer_width_mm - (spec.brass_z_stop_x_max_mm + spec.brass_z_stop_pc_clearance_mm),
+            1.00 - 1e-6,
+            msg="Pad diffuser outer PC wall around brass Z-stop relief notch must be >= 1.00 mm",
+        )
+
+        # 2. Verify all 4 brass Z-stop pads rise to Z=7.20 mm Shell rabbet ceiling with 0 interference vs diffuser/shell.
+        base = pad_mcad.build_brass_base_solid(spec)
+        shell = pad_mcad.build_shell_solid(spec)
+        diffuser = pad_mcad.build_diffuser_solid(spec)
+        self.assertLessEqual(pad_mcad._shape_volume_mm3(base.intersect(diffuser)), 1e-4)
+        self.assertLessEqual(pad_mcad._shape_volume_mm3(shell.intersect(diffuser)), 1e-4)
+        self.assertLessEqual(pad_mcad._shape_volume_mm3(shell.intersect(base)), 1e-4)
+
+        rabbet_ceiling_z = spec.z_diffuser_top_mm + spec.diffuser_rabbet_height_mm
+        for hole_x, hole_y in spec.mounting_holes_world_xy_mm:
+            if hole_x < 0.0:
+                x0, x1 = -spec.brass_z_stop_x_max_mm, -spec.brass_z_stop_x_min_mm
+            else:
+                x0, x1 = spec.brass_z_stop_x_min_mm, spec.brass_z_stop_x_max_mm
+            probe = pad_mcad._prism_xy(
+                x0 + 0.05,
+                hole_y - 0.5 * spec.brass_z_stop_length_y_mm + 0.05,
+                x1 - 0.05,
+                hole_y + 0.5 * spec.brass_z_stop_length_y_mm - 0.05,
+                rabbet_ceiling_z - 0.10,
+                rabbet_ceiling_z - 0.01,
+            )
+            self.assertGreater(
+                pad_mcad._shape_volume_mm3(base.intersect(probe)),
+                0.05,
+                msg=f"Missing Pad brass Z-stop pad near ({hole_x}, {hole_y})",
+            )
+            self.assertLessEqual(
+                pad_mcad._shape_volume_mm3(diffuser.intersect(probe)),
+                1e-4,
+                msg=f"Pad diffuser interferes with brass Z-stop near ({hole_x}, {hole_y})",
+            )
+
+        # 3. Realistic COTS silicone + CNC PC plinth stackup (0.18..0.28 mm relative RSS).
+        stackups = pad_mcad.compute_tolerance_stackups(spec)
+        self.assertGreaterEqual(stackups["plinth_z4p5_relative_rss_mm"], 0.18)
+        self.assertLessEqual(stackups["plinth_z4p5_relative_rss_mm"], 0.28)
+        self.assertGreaterEqual(stackups["plinth_z6p7_relative_rss_mm"], 0.20)
+        self.assertLessEqual(stackups["plinth_z6p7_relative_rss_mm"], 0.28)
+
+        # 4. Pad FAB-NOTES-CNC.txt & 04-diffuser-rim/DRAWING-NOTES.txt mandate ESC ban, 120 C anneal, & Z-face masking.
+        pad_mcad_dir = REPO_ROOT / "hardware" / "mcad" / "owo-pad"
+        fab_notes = (pad_mcad_dir / "FAB-NOTES-CNC.txt").read_text(encoding="utf-8")
+        dif_notes_path = pad_mcad_dir / "pcbway" / "04-diffuser-rim" / "DRAWING-NOTES.txt"
+        self.assertTrue(dif_notes_path.is_file(), msg=f"Missing {dif_notes_path}")
+        dif_notes = dif_notes_path.read_text(encoding="utf-8")
+        for label, text in (("FAB-NOTES-CNC.txt", fab_notes), ("04-diffuser-rim/DRAWING-NOTES.txt", dif_notes)):
+            for token in ("Loctite", "120", "anneal", "Mask", "Z-stop"):
+                self.assertIn(token.lower(), text.lower(), msg=f"Pad {label} missing '{token}'")
 
 
 if __name__ == "__main__":

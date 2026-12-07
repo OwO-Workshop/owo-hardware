@@ -1172,7 +1172,19 @@ def build_brass_base() -> Shape:
         )
         for stop_x, stop_y in spec.PCB_FRONT_DATUM_STOP_XY_MM
     ]
-    base = base + Compound(children=datum_stops)
+    z_stop_pads = [
+        _make_rounded_rect_prism_xy(
+            x0,
+            y0,
+            x1,
+            y1,
+            spec.BRASS_Z_STOP_CORNER_RADIUS_MM,
+            spec.BRASS_SKIRT_TOP_Z_MM,
+            spec.DIFFUSER_TOP_Z_MM,
+        )
+        for x0, y0, x1, y1 in spec.BRASS_Z_STOP_PADS_XY_BOUNDS_MM
+    ]
+    base = base + Compound(children=[*datum_stops, *z_stop_pads])
 
     # 8. Fastener holes, flat CBOREs & 2x blind reamed press-fit bores for COTS ISO 2338 steel dowel pins.
     h1_h2_coords = spec.PCB_MOUNTING_HOLES_WORLD_XY_MM[:2]
@@ -1219,9 +1231,11 @@ def build_brass_base() -> Shape:
 
 
 def build_diffuser_rim() -> Shape:
-    """Build OWO-V3-DIF-001 (Coplanar Smoky PC Diffuser Rim, 76.8x65.8x2.20 mm, Z = 4.5-6.7 mm)."""
+    """Build OWO-V3-DIF-001 (Coplanar Smoky PC Diffuser Rim, Z = 4.50..6.65 mm w/ +0.05 mm axial float)."""
     outer_half_width = spec.DIFFUSER_OUTER_WIDTH_MM * 0.5
     inner_half_width = spec.DIFFUSER_INNER_WIDTH_MM * 0.5
+    z_cut_min = spec.DIFFUSER_BOTTOM_Z_MM - 0.20
+    z_cut_max = spec.DIFFUSER_BODY_TOP_Z_MM + 0.20
 
     rim = _make_rounded_rect_prism_xy(
         -outer_half_width,
@@ -1230,7 +1244,7 @@ def build_diffuser_rim() -> Shape:
         spec.TERMINAL_DEPTH_MM - spec.DIFFUSER_INSET_MM,
         spec.DIFFUSER_CORNER_RADIUS_MM,
         spec.DIFFUSER_BOTTOM_Z_MM,
-        spec.DIFFUSER_TOP_Z_MM,
+        spec.DIFFUSER_BODY_TOP_Z_MM,
     )
     inner_cut = _make_rounded_rect_prism_xy(
         -inner_half_width,
@@ -1238,20 +1252,33 @@ def build_diffuser_rim() -> Shape:
         +inner_half_width,
         spec.DIFFUSER_INNER_Y_MAX_MM,
         spec.DIFFUSER_INNER_CORNER_RADIUS_MM,
-        spec.DIFFUSER_BOTTOM_Z_MM - 0.20,
-        spec.DIFFUSER_TOP_Z_MM + 0.20,
+        z_cut_min,
+        z_cut_max,
     )
+    dowel_cut_radius = (spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM + 0.05) * 0.5
     dowel_cuts = _make_cylinders_z_compound(
         spec.SHELL_TO_BASE_DOWEL_XY_MM,
-        (spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM + 0.05) * 0.5,
-        spec.DIFFUSER_BOTTOM_Z_MM - 0.20,
-        spec.DIFFUSER_TOP_Z_MM + 0.20,
+        dowel_cut_radius,
+        z_cut_min,
+        z_cut_max,
     )
+    # Open inner corner U-relief from each front dowel into the inner cavity (eliminates <1.00 mm inner PC web).
+    dowel_inner_reliefs = [
+        _make_box_bounds(
+            dowel_x if dowel_x < 0.0 else inner_half_width - 0.20,
+            dowel_y - dowel_cut_radius,
+            z_cut_min,
+            -inner_half_width + 0.20 if dowel_x < 0.0 else dowel_x,
+            spec.DIFFUSER_INNER_Y_MIN_MM + 0.20,
+            z_cut_max,
+        )
+        for dowel_x, dowel_y in spec.SHELL_TO_BASE_DOWEL_XY_MM
+    ]
     rear_screw_cuts = _make_cylinders_z_compound(
         spec.REAR_CORNER_SCREW_XY_MM,
         spec.REAR_CORNER_CLEARANCE_DRILL_MM * 0.5,
-        spec.DIFFUSER_BOTTOM_Z_MM - 0.20,
-        spec.DIFFUSER_TOP_Z_MM + 0.20,
+        z_cut_min,
+        z_cut_max,
     )
     datum_pocket_half_w = spec.DIFFUSER_DATUM_POCKET_WIDTH_MM * 0.5
     datum_pocket_y_max = spec.DIFFUSER_INNER_Y_MIN_MM + spec.DIFFUSER_DATUM_POCKET_CORNER_RADIUS_MM + 0.20
@@ -1262,12 +1289,54 @@ def build_diffuser_rim() -> Shape:
             stop_x + datum_pocket_half_w,
             datum_pocket_y_max,
             spec.DIFFUSER_DATUM_POCKET_CORNER_RADIUS_MM,
-            spec.DIFFUSER_BOTTOM_Z_MM - 0.20,
-            spec.DIFFUSER_TOP_Z_MM + 0.20,
+            z_cut_min,
+            z_cut_max,
         )
         for stop_x, _ in spec.PCB_FRONT_DATUM_STOP_XY_MM
     ]
-    return rim - Compound(children=[inner_cut, dowel_cuts, rear_screw_cuts, *datum_pad_pockets])
+    z_clr = spec.DIFFUSER_Z_STOP_RELIEF_CLEARANCE_MM
+    z_rad = spec.DIFFUSER_Z_STOP_POCKET_CORNER_RADIUS_MM
+    z_stop_pockets: list[Shape] = []
+    for x0, y0, x1, y1 in spec.BRASS_Z_STOP_PADS_XY_BOUNDS_MM:
+        if y1 <= spec.DIFFUSER_INNER_Y_MIN_MM + 1.0:
+            z_stop_pockets.append(
+                _make_rounded_rect_prism_xy(
+                    x0 - z_clr,
+                    y0 - z_clr,
+                    x1 + z_clr,
+                    spec.DIFFUSER_INNER_Y_MIN_MM + z_rad + 0.20,
+                    z_rad,
+                    z_cut_min,
+                    z_cut_max,
+                )
+            )
+        elif x0 < 0.0:
+            z_stop_pockets.append(
+                _make_rounded_rect_prism_xy(
+                    x0 - z_clr,
+                    y0 - z_clr,
+                    -inner_half_width + z_rad + 0.20,
+                    y1 + z_clr,
+                    z_rad,
+                    z_cut_min,
+                    z_cut_max,
+                )
+            )
+        else:
+            z_stop_pockets.append(
+                _make_rounded_rect_prism_xy(
+                    inner_half_width - z_rad - 0.20,
+                    y0 - z_clr,
+                    x1 + z_clr,
+                    y1 + z_clr,
+                    z_rad,
+                    z_cut_min,
+                    z_cut_max,
+                )
+            )
+    return rim - Compound(
+        children=[inner_cut, dowel_cuts, *dowel_inner_reliefs, rear_screw_cuts, *datum_pad_pockets, *z_stop_pockets]
+    )
 
 
 def build_steel_keeper() -> Shape:
@@ -1787,13 +1856,13 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
             "callouts": [
                 f"OUTER PROFILE: {spec.DIFFUSER_OUTER_WIDTH_MM:.2f} x {spec.DIFFUSER_OUTER_DEPTH_MM:.2f} +/-0.08 mm ({spec.DIFFUSER_INSET_MM:.2f} inset, R{spec.DIFFUSER_CORNER_RADIUS_MM:.2f})",
                 f"INNER WINDOW: {spec.DIFFUSER_INNER_WIDTH_MM:.2f} x {spec.DIFFUSER_INNER_DEPTH_MM:.2f} +/-0.08 mm (R{spec.DIFFUSER_INNER_CORNER_RADIUS_MM:.2f})",
-                f"CRITICAL HEIGHT: {spec.DIFFUSER_HEIGHT_MM:.2f} +/-0.04 mm (Parallelism 0.03 mm)",
-                f"COPLANAR Z BAND: Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}..{spec.DIFFUSER_TOP_Z_MM:.2f} mm (+/-{light_bar_rss:.3f} mm RSS vs OwO Pad)",
-                f"CTE RADIAL CLEARANCE: {spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM:.2f} mm/side over Brass centering lip",
-                f"FRONT DOWEL HOLES: 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM + 0.05:.2f} THRU at (+/-{abs(dowel_x):.2f}, {dowel_y:.2f})",
-                f"REAR M1.4 HOLES: 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} THRU at (+/-{abs(rear_screw_x):.2f}, {rear_screw_y:.2f})",
-                f"DATUM PAD RELIEF POCKETS: 2x {spec.DIFFUSER_DATUM_POCKET_WIDTH_MM:.2f} W (R{spec.DIFFUSER_DATUM_POCKET_CORNER_RADIUS_MM:.2f}, Y>={spec.DIFFUSER_DATUM_POCKET_Y_MIN_MM:.2f}) at X=+/-{abs(spec.PCB_FRONT_DATUM_STOP_XY_MM[0][0]):.2f}",
-                "OPTICAL FINISH: #220 Matte Bead Frost on outer vertical faces.",
+                f"MACHINED HEIGHT: {spec.DIFFUSER_BODY_HEIGHT_MM:.2f} +/-{spec.PLINTH_DIFFUSER_PC_TOL_MM:.2f} mm (Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}..{spec.DIFFUSER_BODY_TOP_Z_MM:.2f}, +{spec.DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM:.2f} mm float below 4x Brass Z-stops @ Z={spec.DIFFUSER_TOP_Z_MM:.2f})",
+                f"COPLANAR APERTURE: Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}..{spec.DIFFUSER_TOP_Z_MM:.2f} mm (+/-{light_bar_rss:.3f} mm realistic COTS RSS vs OwO Pad)",
+                f"CTE RADIAL CLEARANCE: {spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM:.2f} mm/side over Brass lip & 4x Brass Z-stop relief pockets (>=1.05 mm PC wall)",
+                f"FRONT DOWEL U-RELIEF: 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM + 0.05:.2f} inner-open at (+/-{abs(dowel_x):.2f}, {dowel_y:.2f}) (>=1.125 mm outer PC wall)",
+                f"REAR M1.4 HOLES: 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} THRU at (+/-{abs(rear_screw_x):.2f}, {rear_screw_y:.2f}) (>=1.00 mm PC wall)",
+                "ESC & COOLANT BAN: NO anaerobic threadlockers (Loctite/CA) or oil/ester CNC coolants; use PC-compatible water-soluble coolant or air-mist.",
+                "ANNEAL & MASKING: Mandatory 120 C x 2 hr post-CNC stress-relief anneal (slow oven cool); MASK Z=4.50 & Z=6.65 mating faces before #220 bead frost.",
                 "DO NOT GLOSS VAPOR-POLISH EXTERIOR (prevents 6x SK6812MINI-E hotspots).",
             ],
         }
@@ -2329,11 +2398,15 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
                  Split left/right open-top rear USB-C U-cradles (Y={spec.BRASS_USBC_CRADLE_Y_MIN_MM:.2f}..{spec.BRASS_USBC_CRADLE_Y_MAX_MM:.2f}, top Z={spec.BRASS_USBC_CRADLE_TOP_Z_MM:.2f} speaker Z-datum, open X=[-5,+5] for D5 LED).
 
   [3] 04-diffuser-rim/OWO-V3-DIF-001.step + OWO-V3-DIF-001.pdf
-      Material : Smoky-Grey Translucent Polycarbonate (~35-45% T), {spec.DIFFUSER_OUTER_WIDTH_MM:.1f} x {spec.DIFFUSER_OUTER_DEPTH_MM:.1f} x {spec.DIFFUSER_HEIGHT_MM:.2f} mm
-      Finish   : Fine CNC finish + #220 Matte Bead Frost on exterior walls.
+      Material : Smoky-Grey Translucent Polycarbonate (~35-45% T), {spec.DIFFUSER_OUTER_WIDTH_MM:.1f} x {spec.DIFFUSER_OUTER_DEPTH_MM:.1f} x {spec.DIFFUSER_BODY_HEIGHT_MM:.2f} mm
+      Z-Stops  : Fastener preload carried metal-to-metal by 4x integral CNC brass Z-stop pads (Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}..{spec.DIFFUSER_TOP_Z_MM:.2f} mm) on OWO-V3-BAS-001;
+                 PC diffuser floats with +{spec.DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM:.2f} mm nominal axial clearance (Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}..{spec.DIFFUSER_BODY_TOP_Z_MM:.2f} mm; ZERO clamp load through bare PC).
+      ESC/Anneal: BAN anaerobic threadlockers (Loctite, cyanoacrylates) and oil/ester-based CNC coolants; use PC-compatible water-soluble coolant or air-mist only.
+                  MANDATORY 120 C x 2 hr post-machining stress-relief anneal (slow oven cool <=20 C/hr).
+      Finish   : MASK top (Z={spec.DIFFUSER_BODY_TOP_Z_MM:.2f} mm) and bottom (Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f} mm) Z-mating faces before #220 Matte Bead Frost on exterior vertical walls only.
                  DO NOT GLOSS VAPOR-POLISH EXTERIOR FACES (prevents 6x SK6812MINI-E hotspots!).
-      Critical : Z height {spec.DIFFUSER_HEIGHT_MM:.2f} +/- 0.04 mm (parallelism 0.03 mm) -> coplanar Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}-{spec.DIFFUSER_TOP_Z_MM:.2f} mm
-                 light bar step +/-{stackups['light_bar_z670_step']['relative_rss_mm']:.3f} mm RSS across Terminal/Pad seam.
+      Critical : Machined Z height {spec.DIFFUSER_BODY_HEIGHT_MM:.2f} +/- {spec.PLINTH_DIFFUSER_PC_TOL_MM:.2f} mm (ISO 2768-c); coplanar Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}-{spec.DIFFUSER_TOP_Z_MM:.2f} mm
+                 realistic COTS light bar step +/-{stackups['light_bar_z450_step']['relative_rss_mm']:.3f} mm @ Z=4.50 / +/-{stackups['light_bar_z670_step']['relative_rss_mm']:.3f} mm @ Z=6.70 RSS (COTS 1/16" silicone +/-{spec.PLINTH_SILICONE_SHEET_TOL_MM:.3f}, PSA +/-{spec.PLINTH_SILICONE_PSA_TOL_MM:.3f}, foot pocket +/-{spec.PLINTH_FOOT_POCKET_TOL_MM:.3f}, brass skirt +/-{spec.PLINTH_BRASS_SKIRT_TOL_MM:.3f}, CNC PC +/-{spec.PLINTH_DIFFUSER_PC_TOL_MM:.3f} mm).
 
   [4] 05-steel-keeper/OWO-MAG-001.step + OWO-MAG-001-flat.dxf + OWO-MAG-001.pdf
       Material : {spec.KEEPER_THICKNESS_MM:.2f} mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS; NEVER 304/316 SS!)
@@ -2381,6 +2454,7 @@ def _build_per_part_drawing_notes(grille_count: int) -> dict[str, str]:
     h3_x, h3_y = spec.PCB_MOUNTING_HOLES_WORLD_XY_MM[2]
     rc_x, rc_y = spec.REAR_CORNER_SCREW_XY_MM[0]
     dw_x, dw_y = spec.SHELL_TO_BASE_DOWEL_XY_MM[0]
+    light_bar_z670_rss = spec.compute_tolerance_stackups()["light_bar_z670_step"]["relative_rss_mm"]
     return {
         "02-cnc-aluminum-shell/DRAWING-NOTES.txt": hold + f"""PART NUMBER : OWO-V3-SHL-001 (Rev A — Preliminary Datasheet-Locked)
 PART NAME   : OwO Terminal S1-Audio (V3) Upper Enclosure Shell
@@ -2415,11 +2489,14 @@ CRITICAL    : Exterior skirt {spec.BRASS_SKIRT_HEIGHT_MM:.2f} +/- 0.03 mm (Z={sp
         "04-diffuser-rim/DRAWING-NOTES.txt": hold + f"""PART NUMBER : OWO-V3-DIF-001 (Rev A — Preliminary Datasheet-Locked)
 PART NAME   : OwO Terminal S1-Audio (V3) Coplanar Smoky PC Diffuser Rim
 MATERIAL    : Smoky-Grey Translucent Polycarbonate (~35-45% T)
-FINISH      : Fine CNC step-over + #220 Matte Bead Frost on exterior walls (DO NOT GLOSS VAPOR-POLISH!)
-CRITICAL    : Height {spec.DIFFUSER_HEIGHT_MM:.2f} +/- 0.04 mm (parallelism 0.03 mm) -> laser-level Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}..{spec.DIFFUSER_TOP_Z_MM:.2f} mm coplanar with OwO Pad;
+ESC CONTROL : BAN anaerobic threadlockers (Loctite, cyanoacrylates) and oil/ester-based CNC coolants; machine with PC-compatible water-soluble coolant or air-mist only.
+ANNEAL      : MANDATORY 120 C x 2 hr post-machining stress-relief anneal (slow oven cool <=20 C/hr) before bead frost.
+FINISH      : MASK top (Z={spec.DIFFUSER_BODY_TOP_Z_MM:.2f} mm) and bottom (Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f} mm) Z-mating faces before #220 Matte Bead Frost on exterior vertical walls only (DO NOT GLOSS VAPOR-POLISH!).
+Z-STOPS     : Fastener preload is carried metal-to-metal by 4x integral brass Z-stop pads (Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}..{spec.DIFFUSER_TOP_Z_MM:.2f} mm) on OWO-V3-BAS-001; diffuser floats with +{spec.DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM:.2f} mm nominal axial clearance (ZERO clamping through bare PC).
+CRITICAL    : Machined height {spec.DIFFUSER_BODY_HEIGHT_MM:.2f} +/- {spec.PLINTH_DIFFUSER_PC_TOL_MM:.2f} mm (ISO 2768-c) inside Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}..{spec.DIFFUSER_TOP_Z_MM:.2f} mm coplanar aperture (+/-{light_bar_z670_rss:.3f} mm realistic COTS RSS step vs OwO Pad);
               Outer {spec.DIFFUSER_OUTER_WIDTH_MM:.2f} x {spec.DIFFUSER_OUTER_DEPTH_MM:.2f} +/- 0.08 mm ({spec.DIFFUSER_INSET_MM:.2f} mm inset); Inner {spec.DIFFUSER_INNER_WIDTH_MM:.2f} x {spec.DIFFUSER_INNER_DEPTH_MM:.2f} +/- 0.08 mm ({spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM:.2f} mm/side CTE slip onto Brass lip);
-              2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM + 0.05:.2f} front dowel holes at (+/-{abs(dw_x):.2f}, {dw_y:.2f}); 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} rear M1.4 clearance holes at (+/-{abs(rc_x):.2f}, {rc_y:.2f});
-              2x inner front-wall datum-pad relief pockets ({spec.DIFFUSER_DATUM_POCKET_WIDTH_MM:.2f} mm W, Y>={spec.DIFFUSER_DATUM_POCKET_Y_MIN_MM:.2f}, R{spec.DIFFUSER_DATUM_POCKET_CORNER_RADIUS_MM:.2f}) at X=+/-{abs(spec.PCB_FRONT_DATUM_STOP_XY_MM[0][0]):.2f} (0.15 mm/side CTE slip).
+              2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM + 0.05:.2f} inner-open front dowel U-reliefs at (+/-{abs(dw_x):.2f}, {dw_y:.2f}) (>=1.125 mm outer PC wall); 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} rear M1.4 clearance holes at (+/-{abs(rc_x):.2f}, {rc_y:.2f}) (>=1.00 mm PC wall);
+              2x inner front-wall datum-pad relief pockets ({spec.DIFFUSER_DATUM_POCKET_WIDTH_MM:.2f} mm W, Y>={spec.DIFFUSER_DATUM_POCKET_Y_MIN_MM:.2f}, R{spec.DIFFUSER_DATUM_POCKET_CORNER_RADIUS_MM:.2f}) at X=+/-{abs(spec.PCB_FRONT_DATUM_STOP_XY_MM[0][0]):.2f} + 4x inner brass Z-stop relief pockets (0.15 mm/side CTE slip, >=1.05 mm outer PC wall).
 """,
         "05-steel-keeper/DRAWING-NOTES.txt": keeper_flat_pattern.render_keeper_drawing_notes(
             hold_banner=keeper_flat_pattern.KEEPER_GATE1_HOLD_BANNER,
@@ -2665,8 +2742,8 @@ def _build_verification_report_md(
 
 | Stackup | Nominal | `3σ` RSS | Worst-Case | Requirement | Status |
 |---|---:|---:|---:|---|:---:|
-| Coplanar Light Bar (`Z = 4.50 mm` step) | `0.00 mm` | `±{stackups['light_bar_z450_step']['relative_rss_mm']:.3f} mm` | `±{stackups['light_bar_z450_step']['relative_wc_mm']:.3f} mm` | `≤ ±0.12 mm` RSS | **PASS** |
-| Coplanar Light Bar (`Z = 6.70 mm` step) | `0.00 mm` | `±{stackups['light_bar_z670_step']['relative_rss_mm']:.3f} mm` | `±{stackups['light_bar_z670_step']['relative_wc_mm']:.3f} mm` | `≤ ±0.12 mm` RSS | **PASS** |
+| Coplanar Light Bar (`Z = 4.50 mm` step, COTS silicone) | `0.00 mm` | `±{stackups['light_bar_z450_step']['relative_rss_mm']:.3f} mm` | `±{stackups['light_bar_z450_step']['relative_wc_mm']:.3f} mm` | `≤ ±{spec.PLINTH_MAX_RELATIVE_RSS_MM:.2f} mm` RSS | **PASS** |
+| Coplanar Light Bar (`Z = 6.70 mm` step, COTS + ISO 2768-c PC) | `0.00 mm` | `±{stackups['light_bar_z670_step']['relative_rss_mm']:.3f} mm` | `±{stackups['light_bar_z670_step']['relative_wc_mm']:.3f} mm` | `≤ ±{spec.PLINTH_MAX_RELATIVE_RSS_MM:.2f} mm` RSS | **PASS** |
 | Path B AMOLED Glass Flushness | `{stackups['amoled_path_b_flushness']['nominal_step_mm']:+.3f} mm` | `±{stackups['amoled_path_b_flushness']['rss_mm']:.3f} mm` | `[{stackups['amoled_path_b_flushness']['wc_min_mm']:+.3f}, {stackups['amoled_path_b_flushness']['wc_max_mm']:+.3f}] mm` | `≤ ±0.10 mm` RSS | **PASS** |
 | Path B Tier-2 Rear Gap (Note 7) | `{stackups['amoled_tier2_rear_gap']['nominal_gap_mm']:.3f} mm` | — | `≥ {stackups['amoled_tier2_rear_gap']['wc_min_gap_mm']:.3f} mm` (`{stackups['amoled_tier2_rear_gap']['wc_max_poron_compression_pct']:.1f}%` Poron) | `> 0.30 mm` / `≤ 35%` | **PASS** |
 | 5-Pin Pogo Radial Alignment (`X`/`Z`) | `0.00 mm` | `±{stackups['pogo_radial_alignment']['rss_mm']:.3f} mm` | `±{stackups['pogo_radial_alignment']['wc_mm']:.3f} mm` | `≤ ±0.381 mm` WC | **PASS** |

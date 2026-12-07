@@ -11,7 +11,7 @@ CNC PROCESS : 5-Axis CNC (3+2 indexed) + soft-jaw flip covering all 6 tool orien
 THREADS     : 2x Front H1/H2 M2.5x0.45-6H depth 6.5 (Ø2.05 x 8.5) at (+/-30.50, 8.68) [Z-stop 9.10 mm]
               2x Rear Corner M1.4x0.30-6H depth 3.5 [2.50xD] (Ø1.10 x 4.5) at (+/-36.60, 64.60) [>=1.00 mm wall]
               2x Keeper M2.0x0.4-6H depth 4.5 (Ø1.60 x 6.0) at (+/-16.50, 9.37)
-DOWEL BORES : 2x Ø2.00 H7 (+0.010/-0.000) depth 3.0 at (+/-36.60, 2.40) — MASK BEFORE ANODIZE OR POST-ANODIZE REAM to Ø2.00 H7 for COTS ISO 2338 Ø2.00 m6 x 6.0 mm hardened steel slip-fit.
+DOWEL BORES : 2x Ø2.00 H7 (+0.010/-0.000) depth 3.0 at (+/-36.25, 2.75) — MASK BEFORE ANODIZE OR POST-ANODIZE REAM to Ø2.00 H7 for COTS ISO 2338 Ø2.00 m6 x 6.0 mm hardened steel slip-fit.
 GRILLE BURR : 215x Ø1.50 staggered-hex rear grille (1.50 mm web, 0.70 mm ligament): use sacrificial internal backing & remove all internal exit burrs before bead-blast/anodize.
 MAGNET SKIN : 0.50 +/- 0.05 mm blind front magnet skin (7.61:1 L/D Ø1.60 mm long-reach carbide finish endmill): HIGH CHATTER RISK — light radial climb-mill finish pass required; inspect skin thickness from Datum B (Y=1.00 mm recess floor) via ultrasonic / pin-gauge.
 CRITICAL    : 0.83 +/- 0.03 mm Path B glass shelf;

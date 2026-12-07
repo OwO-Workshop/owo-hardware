@@ -25,7 +25,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
                  2x Rear Corner M1.4x0.30-6H (depth 3.5 [2.50xD] / Ø1.10 x 4.5 drill) at (+/-36.60, 64.60) [beveled + R3.00 rear cavity corners, >=1.00 mm wall]
                  2x Keeper M2.0x0.4-6H (depth 4.5 / Ø1.60 x 6.0 drill) at (+/-16.50, 9.37) [full-height to ramp]
                  Mask/plug all tapped holes prior to anodizing OR chase post-anodize w/ 6H gauge.
-      Dowels   : 2x Ø2.00 H7 (+0.010/-0.000) locating bores (depth 3.0) at (+/-36.60, 2.40) in solid front dock cheeks.
+      Dowels   : 2x Ø2.00 H7 (+0.010/-0.000) locating bores (depth 3.0) at (+/-36.25, 2.75) in solid front dock cheeks.
                  CRITICAL ANODIZE NOTE: Mask/plug Ø2.00 H7 dowel bores prior to Type II anodizing OR post-anodize ream to Ø2.00 H7 (+0.010/-0.000) so COTS ISO 2338 Ø2.00 m6 x 6.0 mm hardened steel pins seat slip-fit with zero bind.
       Exclusions: Zero external buttons, zero rotary dial, zero tally LEDs (ADR-0002),
                  zero DIY acoustic chamber, zero shell O-rings, zero Ø4x2 Hall pocket (ADR-0012).
@@ -47,11 +47,15 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
                  Split left/right open-top rear USB-C U-cradles (Y=53.00..62.50, top Z=14.95 speaker Z-datum, open X=[-5,+5] for D5 LED).
 
   [3] 04-diffuser-rim/OWO-V3-DIF-001.step + OWO-V3-DIF-001.pdf
-      Material : Smoky-Grey Translucent Polycarbonate (~35-45% T), 76.8 x 65.8 x 2.20 mm
-      Finish   : Fine CNC finish + #220 Matte Bead Frost on exterior walls.
+      Material : Smoky-Grey Translucent Polycarbonate (~35-45% T), 76.8 x 65.8 x 2.15 mm
+      Z-Stops  : Fastener preload carried metal-to-metal by 4x integral CNC brass Z-stop pads (Z=4.50..6.70 mm) on OWO-V3-BAS-001;
+                 PC diffuser floats with +0.05 mm nominal axial clearance (Z=4.50..6.65 mm; ZERO clamp load through bare PC).
+      ESC/Anneal: BAN anaerobic threadlockers (Loctite, cyanoacrylates) and oil/ester-based CNC coolants; use PC-compatible water-soluble coolant or air-mist only.
+                  MANDATORY 120 C x 2 hr post-machining stress-relief anneal (slow oven cool <=20 C/hr).
+      Finish   : MASK top (Z=6.65 mm) and bottom (Z=4.50 mm) Z-mating faces before #220 Matte Bead Frost on exterior vertical walls only.
                  DO NOT GLOSS VAPOR-POLISH EXTERIOR FACES (prevents 6x SK6812MINI-E hotspots!).
-      Critical : Z height 2.20 +/- 0.04 mm (parallelism 0.03 mm) -> coplanar Z=4.50-6.70 mm
-                 light bar step +/-0.097 mm RSS across Terminal/Pad seam.
+      Critical : Machined Z height 2.15 +/- 0.08 mm (ISO 2768-c); coplanar Z=4.50-6.70 mm
+                 realistic COTS light bar step +/-0.185 mm @ Z=4.50 / +/-0.217 mm @ Z=6.70 RSS (COTS 1/16" silicone +/-0.120, PSA +/-0.030, foot pocket +/-0.030, brass skirt +/-0.030, CNC PC +/-0.080 mm).
 
   [4] 05-steel-keeper/OWO-MAG-001.step + OWO-MAG-001-flat.dxf + OWO-MAG-001.pdf
       Material : 1.00 mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS; NEVER 304/316 SS!)
