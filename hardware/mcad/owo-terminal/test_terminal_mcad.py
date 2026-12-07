@@ -1583,6 +1583,86 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
         self.assertNotIn("45.0 × 6.5 × 7.9 mm", bom_text)
         self.assertNotIn("ISO 2338 Ø2.00 m6 × 8.0 mm", bom_text)
 
+    def test_issue_184_thermal_tim_pad_compression_keepouts_and_bom(self) -> None:
+        """Regression (#184): 2.50 mm 3 W/m·K silicone TIM pad compression, keepouts, fab notes, manifest & BOM."""
+        # 1. Locked TIM pad dimensions & world placement on Z=5.20..7.30 mm brass ballast.
+        self.assertAlmostEqual(spec.THERMAL_TIM_PAD_WIDTH_MM, 25.00, places=3)
+        self.assertAlmostEqual(spec.THERMAL_TIM_PAD_DEPTH_MM, 15.00, places=3)
+        self.assertAlmostEqual(spec.THERMAL_TIM_PAD_THICKNESS_MM, 2.50, places=3)
+        self.assertAlmostEqual(spec.THERMAL_TIM_PAD_CONDUCTIVITY_W_MK, 3.0, places=2)
+        self.assertAlmostEqual(spec.THERMAL_TIM_PAD_Z_BOTTOM_MM, spec.BRASS_BALLAST_TOP_Z_MM, places=3)
+        self.assertAlmostEqual(spec.THERMAL_TIM_PAD_Z_TOP_COMPRESSED_MM, spec.PCB_Z_BOTTOM_MM, places=3)
+        self.assertGreater(spec.THERMAL_TIM_PAD_X_MIN_MM, -spec.BRASS_BALLAST_WIDTH_MM * 0.5)
+        self.assertLess(spec.THERMAL_TIM_PAD_X_MAX_MM, spec.BRASS_BALLAST_WIDTH_MM * 0.5)
+        self.assertGreater(spec.THERMAL_TIM_PAD_Y_MIN_MM, spec.BRASS_BALLAST_Y_MIN_MM)
+        self.assertLess(spec.THERMAL_TIM_PAD_Y_MAX_MM, spec.PCB_WORLD_Y_MAX_MM)
+
+        # 2. Compression ratio: 10-30% nominal & PCB/standoff WC stackup; >0% & <=30% full datasheet WC.
+        stackups = spec.compute_tolerance_stackups()
+        self.assertIn("thermal_tim_pad_compression", stackups)
+        tim = stackups["thermal_tim_pad_compression"]
+        self.assertAlmostEqual(tim["nominal_gap_mm"], 2.10, places=3)
+        self.assertAlmostEqual(tim["nominal_compression_pct"], 16.0, places=1)
+        self.assertGreaterEqual(tim["nominal_compression_pct"], spec.THERMAL_TIM_PAD_MIN_COMPRESSION_PCT)
+        self.assertLessEqual(tim["nominal_compression_pct"], spec.THERMAL_TIM_PAD_MAX_COMPRESSION_PCT)
+        self.assertGreaterEqual(tim["gap_wc_min_compression_pct"], spec.THERMAL_TIM_PAD_MIN_COMPRESSION_PCT)
+        self.assertLessEqual(tim["gap_wc_max_compression_pct"], spec.THERMAL_TIM_PAD_MAX_COMPRESSION_PCT)
+        self.assertGreater(tim["full_wc_min_compression_pct"], 0.0)
+        self.assertLessEqual(tim["full_wc_max_compression_pct"], spec.THERMAL_TIM_PAD_MAX_COMPRESSION_PCT)
+
+        # 3. Analytical keepout checks: zero overlap with RF pocket, pogo pocket, H1..H4, B.Cu pads, USB-C stakes, LEDs.
+        clearances = spec.compute_thermal_tim_pad_clearances()
+        self.assertGreater(clearances["rf_pocket_clearance_mm"], 10.0)
+        self.assertGreater(clearances["pogo_pocket_clearance_mm"], 5.0)
+        self.assertGreater(clearances["min_standoff_clearance_mm"], 5.0)
+        self.assertGreater(clearances["min_bcu_testpad_clearance_mm"], 5.0)
+        self.assertGreater(clearances["usbc_stakes_clearance_mm"], 5.0)
+        self.assertGreater(clearances["min_rgb_led_clearance_mm"], 2.0)
+        self.assertGreater(clearances["usbc_cradle_clearance_mm"], 5.0)
+        self.assertGreater(clearances["ballast_edge_margin_mm"], 5.0)
+
+        # 4. DFM audit enforces TIM pad compression & keepouts.
+        dfm = spec.run_3axis_dfm_audit()
+        check_names = {c["name"] for c in dfm["checks"]}
+        self.assertIn("brass_base_thermal_tim_pad", check_names)
+        self.assertTrue(dfm["all_passed"], msg=f"DFM failures: {dfm['failures']}")
+
+        # 5. Regenerated fab pack, manifest & BOM.md list the Tier-1 COTS 2.50 mm 3 W/m·K TIM pad.
+        pcbway_dir = MCAD_DIR / "pcbway"
+        base_notes = (pcbway_dir / "03-cnc-weighted-base" / "DRAWING-NOTES.txt").read_text(encoding="utf-8")
+        fab_notes = (pcbway_dir / "FAB-NOTES-CNC.txt").read_text(encoding="utf-8")
+        report = (MCAD_DIR / "mcad-verification-report.md").read_text(encoding="utf-8")
+        manifest = json.loads((pcbway_dir / "pcbway-cnc-manifest.json").read_text(encoding="utf-8"))
+        bom_text = (REPO_ROOT / "hardware" / "BOM.md").read_text(encoding="utf-8")
+
+        for label, text in (
+            ("03-cnc-weighted-base/DRAWING-NOTES.txt", base_notes),
+            ("FAB-NOTES-CNC.txt", fab_notes),
+            ("mcad-verification-report.md", report),
+        ):
+            self.assertIn("TGP3000ULM", text, msg=f"{label} missing TGP3000ULM TIM pad SKU")
+            self.assertIn("2.50", text, msg=f"{label} missing 2.50 mm TIM pad thickness")
+        self.assertIn("debris", base_notes.lower())
+        self.assertIn("debris", fab_notes.lower())
+
+        cots = manifest["cots_enclosure_items_usd"]
+        self.assertIn("thermal_tim_pad", cots)
+        self.assertIn("TGP3000ULM-0.100-02-0816", cots["thermal_tim_pad"])
+        self.assertAlmostEqual(cots["thermal_tim_pad_qty_10_25"], 0.60, places=2)
+        self.assertAlmostEqual(cots["thermal_tim_pad_qty_100"], 0.30, places=2)
+
+        for token in (
+            "TGP3000ULM-0.100-02-0816",
+            "TG-A3500",
+            "3.0 W/m·K",
+            "25.0 × 15.0",
+            "$117.08",
+            "$88.33",
+            "$161.44",
+            "$119.05",
+        ):
+            self.assertIn(token, bom_text, msg=f"hardware/BOM.md missing '{token}'")
+
 
 if __name__ == "__main__":
     unittest.main()

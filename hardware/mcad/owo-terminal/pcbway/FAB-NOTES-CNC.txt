@@ -40,6 +40,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
                  2x H3/H4 top-down M2.5x0.45-6H tapped PCB standoffs at (+/-30.50, 48.68);
                  0.50 mm Diffuser centering lip (69.30 x 58.30 mm -> 0.15 mm/side CTE slip);
                  Internal ballast Z=5.20 mm (+1.15 mm clear of USB4105 stakes + bright RGB trough);
+                 Thermal TIM pad zone: X=[+1.50, +26.50], Y=[22.50, 37.50] at Z=5.20 +/- 0.03 mm (ref. Z=7.30 mm PCB standoffs) MUST be milled flat, smooth, and free of debris/burrs for 25.0x15.0x2.50 mm 3.0 W/m·K silicone pad (Henkel Bergquist TGP3000ULM-0.100-02-0816; 2nd src t-Global TG-A3500 (2.5 mm, 3.5 W/m·K));
                  Mandatory -X 14.4x28.0 mm ESP32-S3 RF pocket (Z=3.50 mm, +3.80 mm air gap);
                  Front 5-pin Mill-Max 829 tail pocket (18.0x10.0 mm, Z=4.20 mm, +1.47 mm clearance);
                  2x blind reamed Ø2.00 P7/M7 x 2.00 mm press-fit bores (1.50 mm solid floor) for COTS ISO 2338 Ø2.00 m6 x 6.0 mm hardened steel pins (NO monolithic machined brass pins);

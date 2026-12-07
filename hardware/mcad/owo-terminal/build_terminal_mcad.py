@@ -2497,6 +2497,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
                  2x H3/H4 top-down M2.5x0.45-6H tapped PCB standoffs at (+/-{abs(h3_x):.2f}, {h3_y:.2f});
                  {spec.BRASS_DIFFUSER_LIP_HEIGHT_MM:.2f} mm Diffuser centering lip ({spec.BRASS_DIFFUSER_LIP_WIDTH_MM:.2f} x {spec.BRASS_DIFFUSER_LIP_Y_MAX_MM - spec.BRASS_DIFFUSER_LIP_Y_MIN_MM:.2f} mm -> {spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM:.2f} mm/side CTE slip);
                  Internal ballast Z={spec.BRASS_BALLAST_TOP_Z_MM:.2f} mm (+1.15 mm clear of USB4105 stakes + bright RGB trough);
+                 Thermal TIM pad zone: X=[{spec.THERMAL_TIM_PAD_X_MIN_MM:+.2f}, {spec.THERMAL_TIM_PAD_X_MAX_MM:+.2f}], Y=[{spec.THERMAL_TIM_PAD_Y_MIN_MM:.2f}, {spec.THERMAL_TIM_PAD_Y_MAX_MM:.2f}] at Z={spec.BRASS_BALLAST_TOP_Z_MM:.2f} +/- {spec.THERMAL_TIM_PAD_CNC_STEP_TOL_MM:.2f} mm (ref. Z={spec.PCB_Z_BOTTOM_MM:.2f} mm PCB standoffs) MUST be milled flat, smooth, and free of debris/burrs for {spec.THERMAL_TIM_PAD_WIDTH_MM:.1f}x{spec.THERMAL_TIM_PAD_DEPTH_MM:.1f}x{spec.THERMAL_TIM_PAD_THICKNESS_MM:.2f} mm {spec.THERMAL_TIM_PAD_CONDUCTIVITY_W_MK:.1f} W/m·K silicone pad ({spec.THERMAL_TIM_PAD_SKU}; 2nd src {spec.THERMAL_TIM_PAD_ALT_SKU});
                  Mandatory -X {spec.BRASS_RF_POCKET_WIDTH_MM:.1f}x{spec.BRASS_RF_POCKET_DEPTH_MM:.1f} mm ESP32-S3 RF pocket (Z={spec.BRASS_RF_POCKET_FLOOR_Z_MM:.2f} mm, +3.80 mm air gap);
                  Front 5-pin Mill-Max 829 tail pocket ({spec.BRASS_POGO_POCKET_WIDTH_MM:.1f}x10.0 mm, Z={spec.BRASS_POGO_POCKET_FLOOR_Z_MM:.2f} mm, +1.47 mm clearance);
                  2x blind reamed Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} P7/M7 x {spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM:.2f} mm press-fit bores ({spec.BRASS_SKIRT_HEIGHT_MM - spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM:.2f} mm solid floor) for COTS {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC} pins (NO monolithic machined brass pins);
@@ -2603,6 +2604,7 @@ DOWEL PINS  : Press-fit 2x COTS {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC} pins into Ø
 CRITICAL    : Exterior skirt {spec.BRASS_SKIRT_HEIGHT_MM:.2f} +/- 0.03 mm (Z={spec.BRASS_SKIRT_BOTTOM_Z_MM:.2f}..{spec.BRASS_SKIRT_TOP_Z_MM:.2f}); foot pocket {spec.SILICONE_FOOT_POCKET_DEPTH_MM:.2f} +/- 0.03 mm;
               PCB standoff top Z = {spec.PCB_Z_BOTTOM_MM:.2f} +/- 0.05 mm; H3/H4 tapped M2.5x0.45-6H depth 3.5 (Ø2.05 x 4.5) at (+/-{abs(h3_x):.2f}, {h3_y:.2f});
               -X RF pocket {spec.BRASS_RF_POCKET_WIDTH_MM:.1f}x{spec.BRASS_RF_POCKET_DEPTH_MM:.1f} mm floor Z <= {spec.BRASS_RF_POCKET_FLOOR_Z_MM:.2f} mm; front pogo tail pocket {spec.BRASS_POGO_POCKET_WIDTH_MM:.1f}x10.0 mm floor Z <= {spec.BRASS_POGO_POCKET_FLOOR_Z_MM:.2f} mm.
+THERMAL TIM : Keep ballast pad zone X=[{spec.THERMAL_TIM_PAD_X_MIN_MM:+.2f}, {spec.THERMAL_TIM_PAD_X_MAX_MM:+.2f}], Y=[{spec.THERMAL_TIM_PAD_Y_MIN_MM:.2f}, {spec.THERMAL_TIM_PAD_Y_MAX_MM:.2f}] at Z={spec.BRASS_BALLAST_TOP_Z_MM:.2f} +/- {spec.THERMAL_TIM_PAD_CNC_STEP_TOL_MM:.2f} mm (ref. Z={spec.PCB_Z_BOTTOM_MM:.2f} mm PCB standoffs) flat, burr-free, and free of debris/oil for {spec.THERMAL_TIM_PAD_WIDTH_MM:.1f}x{spec.THERMAL_TIM_PAD_DEPTH_MM:.1f}x{spec.THERMAL_TIM_PAD_THICKNESS_MM:.2f} mm {spec.THERMAL_TIM_PAD_CONDUCTIVITY_W_MK:.1f} W/m·K silicone TIM pad ({spec.THERMAL_TIM_PAD_SKU}; 2nd src {spec.THERMAL_TIM_PAD_ALT_SKU}).
 """,
         "04-diffuser-rim/DRAWING-NOTES.txt": hold + f"""PART NUMBER : OWO-V3-DIF-001 (Rev A — Preliminary Datasheet-Locked)
 PART NAME   : OwO Terminal S1-Audio (V3) Coplanar Smoky PC Diffuser Rim
@@ -2794,9 +2796,17 @@ def _build_cost_manifest(
     cots = {
         "silicone_foot_pad_qty_10_25": 2.00,
         "poron_vhb_dp420_fasteners_qty_10_25": 1.50,
+        "thermal_tim_pad_qty_10_25": 0.60,
         "silicone_foot_pad_qty_100": 1.45,
         "poron_vhb_dp420_fasteners_qty_100": 1.10,
+        "thermal_tim_pad_qty_100": 0.30,
         "pressfit_dowel_pins": f"2x {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC} (included in poron_vhb_dp420_fasteners lot)",
+        "thermal_tim_pad": (
+            f"1x {spec.THERMAL_TIM_PAD_SKU} ({spec.THERMAL_TIM_PAD_THICKNESS_MM:.2f} mm, "
+            f"{spec.THERMAL_TIM_PAD_CONDUCTIVITY_W_MK:.1f} W/m·K silicone, cut "
+            f"{spec.THERMAL_TIM_PAD_WIDTH_MM:.1f} x {spec.THERMAL_TIM_PAD_DEPTH_MM:.1f} mm; "
+            f"2nd src: {spec.THERMAL_TIM_PAD_ALT_SKU})"
+        ),
         "cut_templates_folder": "08-cots-cut-templates",
         "cut_templates": [
             "08-cots-cut-templates/OWO-V3-FOOT-001-silicone-foot.dxf",
@@ -2810,10 +2820,18 @@ def _build_cost_manifest(
     custom_10_25 = round(sum(part["est_unit_usd_qty_10_25"] for part in enclosure_parts), 2)
     custom_100 = round(sum(part["est_unit_usd_qty_100"] for part in enclosure_parts), 2)
     total_10_25 = round(
-        custom_10_25 + cots["silicone_foot_pad_qty_10_25"] + cots["poron_vhb_dp420_fasteners_qty_10_25"], 2
+        custom_10_25
+        + cots["silicone_foot_pad_qty_10_25"]
+        + cots["poron_vhb_dp420_fasteners_qty_10_25"]
+        + cots["thermal_tim_pad_qty_10_25"],
+        2,
     )
     total_100 = round(
-        custom_100 + cots["silicone_foot_pad_qty_100"] + cots["poron_vhb_dp420_fasteners_qty_100"], 2
+        custom_100
+        + cots["silicone_foot_pad_qty_100"]
+        + cots["poron_vhb_dp420_fasteners_qty_100"]
+        + cots["thermal_tim_pad_qty_100"],
+        2,
     )
 
     return {
@@ -2829,9 +2847,9 @@ def _build_cost_manifest(
             "custom_fab_qty_10_25": custom_10_25,
             "qty_10_25_total_per_unit": total_10_25,
             "qty_100_total_per_unit": total_100,
-            "bom_budget_target_qty_10_25": 42.65,
-            "bom_budget_target_qty_100": 33.60,
-            "notes": "Computed directly from parts + COTS; aligned to hardware/BOM.md ($41.90 enclosure/base/rim/foot/misc + $0.75 keeper/magnet set).",
+            "bom_budget_target_qty_10_25": 43.25,
+            "bom_budget_target_qty_100": 33.90,
+            "notes": "Computed directly from parts + COTS; aligned to hardware/BOM.md ($42.50 enclosure/base/rim/foot/TIM/misc + $0.75 keeper/magnet set).",
         },
     }
 
@@ -2847,6 +2865,8 @@ def _build_verification_report_md(
     total_mass_g = sum(mass for part_number, mass in masses_g.items() if part_number != "OWO-V3-COUPON-001")
     mass_label = "OpenCASCADE build123d B-Rep Measured" if mcad_signoff else "Analytical Estimate"
     pogo_comp = stackups["pogo_axial_compression"]
+    tim_comp = stackups["thermal_tim_pad_compression"]
+    tim_clr = spec.compute_thermal_tim_pad_clearances()
     dfm_rows = "\n".join(
         f"| `{check['name']}` | {check['detail']} | {'**PASS**' if check['passed'] else '**FAIL**'} |"
         for check in dfm["checks"]
@@ -2892,6 +2912,7 @@ def _build_verification_report_md(
 | **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Corner-webbed `H1/H2` shell columns (`Z ≥ {spec.SHELL_M25_BOSS_Z_MIN_MM:.2f} mm`, `R{spec.SHELL_INTERNAL_WALL_TIE_FILLET_MM:.2f}` ties) + Brass Base tapped `H3/H4` + beveled `R{spec.CAVITY_INTERNAL_FILLET_MM:.2f}` rear-corner `M1.4` columns (`≥ 1.00 mm` wall, `2.50×D`) + `2× {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC}` press-fit front dowels + `2×` solid `{spec.PCB_FRONT_DATUM_STOP_THICKNESS_MM:.2f} mm` brass PCB datum pads | **PASS** |
 | **Dual Rear USB-C Reach** | `X = ±14.00`, `GCT USB4105` true `Z = 10.63 mm` | Bottom-open Al arches (`0` foil sliver) + split open-top Brass U-cradles (`0` foil roof, `0` Setup 3, open `D5` LED path) | **PASS** |
 | **Brass Relief Pockets** | `-X` RF `14.4×28.0` (`Z ≤ 3.50`) + `829` tail (`Z ≤ 4.20`) | `+3.80 mm` RF air gap & `+1.47 mm` `829` tail clearance; ballast lowered to `Z = 5.20 mm` (`+1.15 mm` clear of `USB4105` stakes) | **PASS** |
+| **Thermal TIM Gap Pad (`#184`)** | `{spec.THERMAL_TIM_PAD_WIDTH_MM:.1f} × {spec.THERMAL_TIM_PAD_DEPTH_MM:.1f} × {spec.THERMAL_TIM_PAD_THICKNESS_MM:.2f} mm` (`{spec.THERMAL_TIM_PAD_CONDUCTIVITY_W_MK:.1f} W/m·K`, `{spec.THERMAL_TIM_PAD_SKU}`) | Centered `({spec.THERMAL_TIM_PAD_CENTER_X_MM:+.1f}, {spec.THERMAL_TIM_PAD_CENTER_Y_MM:.1f})` on `Z = {spec.THERMAL_TIM_PAD_Z_BOTTOM_MM:.2f}..{spec.THERMAL_TIM_PAD_Z_TOP_COMPRESSED_MM:.2f} mm` (`{tim_comp['nominal_compression_pct']:.1f}%` nom); clears RF `+{tim_clr['rf_pocket_clearance_mm']:.2f}`, pogo `+{tim_clr['pogo_pocket_clearance_mm']:.2f}`, standoffs `+{tim_clr['min_standoff_clearance_mm']:.2f}`, `B.Cu` pads `+{tim_clr['min_bcu_testpad_clearance_mm']:.2f} mm` | **PASS** |
 | **Gate 1 `#22` Test Coupon** | `54.0 × 22.0 × 22.0 mm` front dock slice | `OWO-V3-COUPON-001` `.step` (`MANIFOLD_SOLID_BREP`) + `.stl` + `.pdf`; `49.0 mm` bay fits `{spec.KEEPER_WIDTH_MM:.1f} mm` keeper (`0` collisions) | **PASS** |
 
 ## 2. Rear Speaker (`Same Sky CES-693118-34L200`) Clearances
@@ -2918,6 +2939,7 @@ def _build_verification_report_md(
 | Rear Speaker Preload (`2.00 mm` Poron + `T1.0 mm` EVA) | `+{stackups['rear_speaker_eva_preload']['preload_nom_mm']:.2f} mm` (`{stackups['rear_speaker_eva_preload']['combined_stack_nom_compression_pct']:.1f}%`) | — | `[+{stackups['rear_speaker_eva_preload']['preload_wc_min_mm']:.2f}, +{stackups['rear_speaker_eva_preload']['preload_wc_max_mm']:.2f}] mm` (`{stackups['rear_speaker_eva_preload']['combined_stack_wc_min_compression_pct']:.1f}%–{stackups['rear_speaker_eva_preload']['combined_stack_wc_max_compression_pct']:.1f}%`) | `> 0%` / `< 50%` | **PASS** |
 | 5-Pin Pogo Radial Alignment (`X` / `Z`, controlled `1.60 ± 0.10 mm` FR-4 + `OWO-JIG-POGO-EVT`) | `0.00 mm` | `±{stackups['pogo_radial_alignment']['rss_mm']:.3f} mm` (`X ±{stackups['pogo_radial_alignment']['x_rss_mm']:.3f}` / `Z ±{stackups['pogo_radial_alignment']['z_rss_mm']:.3f}`) | `X ±{stackups['pogo_radial_alignment']['x_wc_mm']:.3f}` / `Z ±{stackups['pogo_radial_alignment']['z_wc_mm']:.3f} mm` | `≤ ±0.381 mm` `3σ` RSS | **PASS** |
 | 5-Pin Pogo Axial Stroke (`Y`, `829` → `#11` `399`, real Mill-Max + EVT jig) | `{pogo_comp['nominal_compression_mm']:.3f} mm` | `[{pogo_comp['rss_min_mm']:.3f}, {pogo_comp['rss_max_mm']:.3f}] mm` | `[{pogo_comp['wc_min_mm']:.3f}, {pogo_comp['wc_max_mm']:.3f}] mm` | Inside `[0.25, 1.25]` WC & `< 1.397` | **PASS** |
+| Brass Base Thermal TIM Pad (`{spec.THERMAL_TIM_PAD_THICKNESS_MM:.2f} mm` across `2.10 mm` gap) | `{tim_comp['nominal_compression_pct']:.1f}%` (`{tim_comp['nominal_gap_mm']:.2f} mm` gap) | `[{tim_comp['full_rss_min_compression_pct']:.1f}%, {tim_comp['full_rss_max_compression_pct']:.1f}%]` (incl. `±10%` pad) | `[{tim_comp['gap_wc_min_compression_pct']:.1f}%, {tim_comp['gap_wc_max_compression_pct']:.1f}%]` gap-WC (`[{tim_comp['full_wc_min_compression_pct']:.1f}%, {tim_comp['full_wc_max_compression_pct']:.1f}%]` full-WC) | `10–30%` nom/gap-WC; `> 0%` & `≤ 30%` full-WC | **PASS** |
 
 ## 4. 5-Axis / 3-Axis CNC & Sheet-Metal DFM Audit (`{dfm['undercut_count']}` Undercuts)
 

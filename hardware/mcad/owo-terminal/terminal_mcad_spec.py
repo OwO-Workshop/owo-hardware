@@ -230,6 +230,44 @@ BRASS_POGO_POCKET_Y_MIN_MM: float = 5.00
 BRASS_POGO_POCKET_Y_MAX_MM: float = 15.00
 BRASS_POGO_POCKET_FLOOR_Z_MM: float = 4.20  # +1.47 mm clearance below Z = 5.67 mm 829 tail tips
 
+# Silicone Thermal Gap Pad (TIM) bridging PCB bottom thermal zone (Z = 7.30 mm) to Brass Ballast (Z = 5.20 mm) (#184)
+THERMAL_TIM_PAD_SKU: str = "Henkel Bergquist TGP3000ULM-0.100-02-0816"
+THERMAL_TIM_PAD_ALT_SKU: str = "t-Global TG-A3500 (2.5 mm, 3.5 W/m·K)"
+THERMAL_TIM_PAD_CONDUCTIVITY_W_MK: float = 3.0
+THERMAL_TIM_PAD_WIDTH_MM: float = 25.00
+THERMAL_TIM_PAD_DEPTH_MM: float = 15.00
+THERMAL_TIM_PAD_THICKNESS_MM: float = 2.50
+THERMAL_TIM_PAD_THICKNESS_TOL_MM: float = 0.25  # +/-10% Henkel Bergquist ULM / silicone sheet tolerance
+THERMAL_TIM_PAD_CENTER_X_MM: float = +14.00  # Directly under TPS562201, MAX98357A, LM27762, TPS7A2033 & TPS2553
+THERMAL_TIM_PAD_CENTER_Y_MM: float = 30.00
+THERMAL_TIM_PAD_X_MIN_MM: float = round(THERMAL_TIM_PAD_CENTER_X_MM - THERMAL_TIM_PAD_WIDTH_MM * 0.5, 4)  # +1.50 mm
+THERMAL_TIM_PAD_X_MAX_MM: float = round(THERMAL_TIM_PAD_CENTER_X_MM + THERMAL_TIM_PAD_WIDTH_MM * 0.5, 4)  # +26.50 mm
+THERMAL_TIM_PAD_Y_MIN_MM: float = round(THERMAL_TIM_PAD_CENTER_Y_MM - THERMAL_TIM_PAD_DEPTH_MM * 0.5, 4)  # 22.50 mm
+THERMAL_TIM_PAD_Y_MAX_MM: float = round(THERMAL_TIM_PAD_CENTER_Y_MM + THERMAL_TIM_PAD_DEPTH_MM * 0.5, 4)  # 37.50 mm
+THERMAL_TIM_PAD_Z_BOTTOM_MM: float = BRASS_BALLAST_TOP_Z_MM  # 5.20 mm
+THERMAL_TIM_PAD_Z_TOP_COMPRESSED_MM: float = PCB_Z_BOTTOM_MM  # 7.30 mm
+THERMAL_TIM_PAD_CNC_STEP_TOL_MM: float = 0.030  # Same-setup CNC brass ballast-to-standoff step tolerance
+THERMAL_TIM_PAD_PCB_BOW_TOL_MM: float = 0.050  # Local PCB bow/flatness across 25 mm span between standoffs
+THERMAL_TIM_PAD_MIN_COMPRESSION_PCT: float = 10.0
+THERMAL_TIM_PAD_MAX_COMPRESSION_PCT: float = 30.0
+# PCB bottom-side & through-hole keepout coordinates (from #7 OwO-Terminal-S1-Audio-V3.kicad_pcb)
+PCB_BCU_RECOVERY_PADS_WORLD_XY_MM: tuple[tuple[float, float], ...] = (
+    (13.00, 13.18),  # TP1 GND
+    (16.50, 13.18),  # TP2 EN
+    (20.00, 13.18),  # TP3 GPIO0
+)
+PCB_BCU_RECOVERY_PAD_RADIUS_MM: float = 1.00
+PCB_USBC_STAKES_WORLD_Y_MIN_MM: float = 45.00  # Forward-most GCT USB4105-GF-A through-hole stake extent
+PCB_RGB_LEDS_WORLD_XY_MM: tuple[tuple[float, float], ...] = (
+    (-20.20, 7.48),   # D1
+    (+20.20, 7.48),   # D2
+    (+32.20, 28.68),  # D3
+    (+23.50, 49.88),  # D4
+    (0.00, 49.88),    # D5
+    (-23.50, 49.88),  # D6
+)
+PCB_RGB_LED_HALF_EXTENT_MM: float = 1.60  # SK6812MINI-E 3.2 x 2.8 mm reverse-mount package
+
 # Split Left/Right Open-Top Rear USB-C U-Cradles on Brass Base (0 foil walls, 0 Setup 3, open D5 optical path)
 REAR_USBC_X_OFFSETS_MM: tuple[float, float] = (-14.00, +14.00)
 REAR_USBC_Z_CENTER_MM: float = PCB_Z_TOP_MM + 1.73  # 10.63 mm exact GCT USB4105-GF-A centerline
@@ -644,6 +682,111 @@ def _rss(tolerances: tuple[float, ...]) -> float:
     return math.sqrt(sum(t * t for t in tolerances))
 
 
+def _box_to_box_signed_clearance(
+    a_bounds: tuple[float, float, float, float],
+    b_bounds: tuple[float, float, float, float],
+) -> float:
+    """Return Euclidean clearance (>0) between two 2D AABBs, or negative penetration depth when overlapping."""
+    ax0, ay0, ax1, ay1 = a_bounds
+    bx0, by0, bx1, by1 = b_bounds
+    dx = max(bx0 - ax1, ax0 - bx1)
+    dy = max(by0 - ay1, ay0 - by1)
+    if dx > 0.0 and dy > 0.0:
+        return math.hypot(dx, dy)
+    return max(dx, dy)
+
+
+def _point_to_box_signed_clearance(
+    px: float, py: float, radius: float, box_bounds: tuple[float, float, float, float]
+) -> float:
+    """Return signed clearance (>0 clear, <=0 overlapping) between a circle and a 2D AABB."""
+    bx0, by0, bx1, by1 = box_bounds
+    dx = max(bx0 - px, 0.0, px - bx1)
+    dy = max(by0 - py, 0.0, py - by1)
+    if dx > 0.0 or dy > 0.0:
+        return math.hypot(dx, dy) - radius
+    return -min(px - bx0, bx1 - px, py - by0, by1 - py) - radius
+
+
+def compute_thermal_tim_pad_clearances() -> dict[str, float]:
+    """Compute exact 2D XY clearances from the Brass Base thermal TIM pad to all keepouts (#184)."""
+    tim_box = (
+        THERMAL_TIM_PAD_X_MIN_MM,
+        THERMAL_TIM_PAD_Y_MIN_MM,
+        THERMAL_TIM_PAD_X_MAX_MM,
+        THERMAL_TIM_PAD_Y_MAX_MM,
+    )
+    rf_box = (
+        BRASS_RF_POCKET_X_MIN_MM,
+        BRASS_RF_POCKET_Y_MIN_MM,
+        BRASS_RF_POCKET_X_MAX_MM,
+        BRASS_RF_POCKET_Y_MAX_MM,
+    )
+    pogo_box = (
+        -BRASS_POGO_POCKET_WIDTH_MM * 0.5,
+        BRASS_POGO_POCKET_Y_MIN_MM,
+        +BRASS_POGO_POCKET_WIDTH_MM * 0.5,
+        BRASS_POGO_POCKET_Y_MAX_MM,
+    )
+    rf_clearance = _box_to_box_signed_clearance(tim_box, rf_box)
+    pogo_clearance = _box_to_box_signed_clearance(tim_box, pogo_box)
+    standoff_clearance = min(
+        _point_to_box_signed_clearance(hx, hy, PCB_STANDOFF_OD_MM * 0.5, tim_box)
+        for hx, hy in PCB_MOUNTING_HOLES_WORLD_XY_MM
+    )
+    bcu_testpad_clearance = min(
+        _point_to_box_signed_clearance(tx, ty, PCB_BCU_RECOVERY_PAD_RADIUS_MM, tim_box)
+        for tx, ty in PCB_BCU_RECOVERY_PADS_WORLD_XY_MM
+    )
+    rgb_led_clearance = min(
+        _box_to_box_signed_clearance(
+            tim_box,
+            (
+                lx - PCB_RGB_LED_HALF_EXTENT_MM,
+                ly - PCB_RGB_LED_HALF_EXTENT_MM,
+                lx + PCB_RGB_LED_HALF_EXTENT_MM,
+                ly + PCB_RGB_LED_HALF_EXTENT_MM,
+            ),
+        )
+        for lx, ly in PCB_RGB_LEDS_WORLD_XY_MM
+    )
+    usbc_stakes_clearance = min(
+        _box_to_box_signed_clearance(
+            tim_box,
+            (port_x - 5.50, PCB_USBC_STAKES_WORLD_Y_MIN_MM, port_x + 5.50, PCB_WORLD_Y_MAX_MM),
+        )
+        for port_x in REAR_USBC_X_OFFSETS_MM
+    )
+    usbc_cradle_clearance = min(
+        _box_to_box_signed_clearance(
+            tim_box,
+            (
+                port_x - BRASS_USBC_CRADLE_OUTER_HALF_W_MM,
+                BRASS_USBC_CRADLE_Y_MIN_MM,
+                port_x + BRASS_USBC_CRADLE_OUTER_HALF_W_MM,
+                BRASS_USBC_CRADLE_Y_MAX_MM,
+            ),
+        )
+        for port_x in REAR_USBC_X_OFFSETS_MM
+    )
+    ballast_edge_margin = min(
+        THERMAL_TIM_PAD_X_MIN_MM - (-BRASS_BALLAST_WIDTH_MM * 0.5),
+        (BRASS_BALLAST_WIDTH_MM * 0.5) - THERMAL_TIM_PAD_X_MAX_MM,
+        THERMAL_TIM_PAD_Y_MIN_MM - BRASS_BALLAST_Y_MIN_MM,
+        BRASS_BALLAST_Y_MAX_MM - THERMAL_TIM_PAD_Y_MAX_MM,
+    )
+    return {
+        "rf_pocket_clearance_mm": round(rf_clearance, 4),
+        "pogo_pocket_clearance_mm": round(pogo_clearance, 4),
+        "min_standoff_clearance_mm": round(standoff_clearance, 4),
+        "min_bcu_testpad_clearance_mm": round(bcu_testpad_clearance, 4),
+        "usbc_stakes_clearance_mm": round(usbc_stakes_clearance, 4),
+        "min_rgb_led_clearance_mm": round(rgb_led_clearance, 4),
+        "usbc_cradle_clearance_mm": round(usbc_cradle_clearance, 4),
+        "ballast_edge_margin_mm": round(ballast_edge_margin, 4),
+    }
+
+
 def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
     """Compute all critical 1D/2D RSS and worst-case tolerance stackups from exact world datums."""
     # 1. Coplanar RGB Light Bar (Z = 4.50 and Z = 6.70 mm across docked Terminal/Pad seam, realistic COTS #188)
@@ -794,6 +937,30 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
     pogo_radial_z_topref_wc = sum(pogo_radial_z_top_referenced.values())
     pogo_radial_2d_rss = math.hypot(pogo_radial_x_rss, pogo_radial_z_rss)
 
+    # 5. Silicone Thermal TIM Pad Compression across Brass Ballast Z=5.20..PCB Z=7.30 mm (#184)
+    tim_gap_nom = THERMAL_TIM_PAD_Z_TOP_COMPRESSED_MM - THERMAL_TIM_PAD_Z_BOTTOM_MM
+    tim_gap_wc_tol = THERMAL_TIM_PAD_CNC_STEP_TOL_MM + THERMAL_TIM_PAD_PCB_BOW_TOL_MM
+    tim_gap_wc_min = tim_gap_nom - tim_gap_wc_tol
+    tim_gap_wc_max = tim_gap_nom + tim_gap_wc_tol
+    tim_nom_pct = (THERMAL_TIM_PAD_THICKNESS_MM - tim_gap_nom) / THERMAL_TIM_PAD_THICKNESS_MM * 100.0
+    tim_gap_wc_min_pct = (THERMAL_TIM_PAD_THICKNESS_MM - tim_gap_wc_max) / THERMAL_TIM_PAD_THICKNESS_MM * 100.0
+    tim_gap_wc_max_pct = (THERMAL_TIM_PAD_THICKNESS_MM - tim_gap_wc_min) / THERMAL_TIM_PAD_THICKNESS_MM * 100.0
+    tim_full_rss_tol = _rss((
+        THERMAL_TIM_PAD_THICKNESS_TOL_MM,
+        THERMAL_TIM_PAD_CNC_STEP_TOL_MM,
+        THERMAL_TIM_PAD_PCB_BOW_TOL_MM,
+    ))
+    tim_full_rss_min_pct = (
+        (THERMAL_TIM_PAD_THICKNESS_MM - tim_gap_nom - tim_full_rss_tol) / THERMAL_TIM_PAD_THICKNESS_MM * 100.0
+    )
+    tim_full_rss_max_pct = (
+        (THERMAL_TIM_PAD_THICKNESS_MM - tim_gap_nom + tim_full_rss_tol) / THERMAL_TIM_PAD_THICKNESS_MM * 100.0
+    )
+    tim_t_min = THERMAL_TIM_PAD_THICKNESS_MM - THERMAL_TIM_PAD_THICKNESS_TOL_MM
+    tim_t_max = THERMAL_TIM_PAD_THICKNESS_MM + THERMAL_TIM_PAD_THICKNESS_TOL_MM
+    tim_full_wc_min_pct = (tim_t_min - tim_gap_wc_max) / tim_t_min * 100.0
+    tim_full_wc_max_pct = (tim_t_max - tim_gap_wc_min) / tim_t_max * 100.0
+
     return {
         "light_bar_z450_step": {
             "unit_rss_mm": round(z450_unit_rss, 4),
@@ -875,6 +1042,20 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
             "z_top_referenced_wc_mm": round(pogo_radial_z_topref_wc, 4),
             "x_contributors_mm": pogo_radial_x_contributors,
             "z_contributors_mm": pogo_radial_z_contributors,
+        },
+        "thermal_tim_pad_compression": {
+            "nominal_gap_mm": round(tim_gap_nom, 4),
+            "gap_wc_min_mm": round(tim_gap_wc_min, 4),
+            "gap_wc_max_mm": round(tim_gap_wc_max, 4),
+            "pad_thickness_mm": THERMAL_TIM_PAD_THICKNESS_MM,
+            "pad_thickness_tol_mm": THERMAL_TIM_PAD_THICKNESS_TOL_MM,
+            "nominal_compression_pct": round(tim_nom_pct, 2),
+            "gap_wc_min_compression_pct": round(tim_gap_wc_min_pct, 2),
+            "gap_wc_max_compression_pct": round(tim_gap_wc_max_pct, 2),
+            "full_rss_min_compression_pct": round(tim_full_rss_min_pct, 2),
+            "full_rss_max_compression_pct": round(tim_full_rss_max_pct, 2),
+            "full_wc_min_compression_pct": round(tim_full_wc_min_pct, 2),
+            "full_wc_max_compression_pct": round(tim_full_wc_max_pct, 2),
         },
     }
 
@@ -1316,6 +1497,32 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
         "adr0012_zero_hall_pocket",
         not HAS_HALL_TRIGGER_MAGNET_POCKET,
         "Zero Ø4x2 mm Hall trigger magnet pocket (ADR-0012 5-pin resistive POGO_DOCK_ID)",
+        False,
+    ))
+    tim_comp = stackups["thermal_tim_pad_compression"]
+    tim_clr = compute_thermal_tim_pad_clearances()
+    checks.append((
+        "brass_base_thermal_tim_pad",
+        THERMAL_TIM_PAD_MIN_COMPRESSION_PCT <= tim_comp["gap_wc_min_compression_pct"]
+        and tim_comp["gap_wc_max_compression_pct"] <= THERMAL_TIM_PAD_MAX_COMPRESSION_PCT
+        and tim_comp["full_wc_min_compression_pct"] > 0.0
+        and tim_comp["full_wc_max_compression_pct"] <= THERMAL_TIM_PAD_MAX_COMPRESSION_PCT
+        and tim_clr["rf_pocket_clearance_mm"] >= 5.0
+        and tim_clr["pogo_pocket_clearance_mm"] >= 3.0
+        and tim_clr["min_standoff_clearance_mm"] >= 3.0
+        and tim_clr["min_bcu_testpad_clearance_mm"] >= 3.0
+        and tim_clr["usbc_stakes_clearance_mm"] >= 3.0
+        and tim_clr["min_rgb_led_clearance_mm"] >= 2.0
+        and tim_clr["usbc_cradle_clearance_mm"] >= 3.0
+        and tim_clr["ballast_edge_margin_mm"] >= 3.0,
+        (
+            f"{THERMAL_TIM_PAD_WIDTH_MM:.1f}x{THERMAL_TIM_PAD_DEPTH_MM:.1f}x{THERMAL_TIM_PAD_THICKNESS_MM:.2f} mm "
+            f"{THERMAL_TIM_PAD_CONDUCTIVITY_W_MK:.1f} W/m·K TIM pad at ({THERMAL_TIM_PAD_CENTER_X_MM:+.1f}, {THERMAL_TIM_PAD_CENTER_Y_MM:.1f}): "
+            f"{tim_comp['nominal_compression_pct']:.1f}% nom / [{tim_comp['gap_wc_min_compression_pct']:.1f}%, {tim_comp['gap_wc_max_compression_pct']:.1f}%] gap-WC "
+            f"(full-WC [{tim_comp['full_wc_min_compression_pct']:.1f}%, {tim_comp['full_wc_max_compression_pct']:.1f}%] <= 30%); "
+            f"RF +{tim_clr['rf_pocket_clearance_mm']:.2f}, pogo +{tim_clr['pogo_pocket_clearance_mm']:.2f}, "
+            f"standoffs +{tim_clr['min_standoff_clearance_mm']:.2f}, B.Cu pads +{tim_clr['min_bcu_testpad_clearance_mm']:.2f} mm"
+        ),
         False,
     ))
 

@@ -129,9 +129,12 @@
   "cots_enclosure_items_usd": {
     "silicone_foot_pad_qty_10_25": 2.0,
     "poron_vhb_dp420_fasteners_qty_10_25": 1.5,
+    "thermal_tim_pad_qty_10_25": 0.6,
     "silicone_foot_pad_qty_100": 1.45,
     "poron_vhb_dp420_fasteners_qty_100": 1.1,
+    "thermal_tim_pad_qty_100": 0.3,
     "pressfit_dowel_pins": "2x ISO 2338 \u00d82.00 m6 x 6.0 mm hardened steel (included in poron_vhb_dp420_fasteners lot)",
+    "thermal_tim_pad": "1x Henkel Bergquist TGP3000ULM-0.100-02-0816 (2.50 mm, 3.0 W/m\u00b7K silicone, cut 25.0 x 15.0 mm; 2nd src: t-Global TG-A3500 (2.5 mm, 3.5 W/m\u00b7K))",
     "cut_templates_folder": "08-cots-cut-templates",
     "cut_templates": [
       "08-cots-cut-templates/OWO-V3-FOOT-001-silicone-foot.dxf",
@@ -143,10 +146,10 @@
   },
   "cost_summary_usd": {
     "custom_fab_qty_10_25": 39.15,
-    "qty_10_25_total_per_unit": 42.65,
-    "qty_100_total_per_unit": 33.6,
-    "bom_budget_target_qty_10_25": 42.65,
-    "bom_budget_target_qty_100": 33.6,
-    "notes": "Computed directly from parts + COTS; aligned to hardware/BOM.md ($41.90 enclosure/base/rim/foot/misc + $0.75 keeper/magnet set)."
+    "qty_10_25_total_per_unit": 43.25,
+    "qty_100_total_per_unit": 33.9,
+    "bom_budget_target_qty_10_25": 43.25,
+    "bom_budget_target_qty_100": 33.9,
+    "notes": "Computed directly from parts + COTS; aligned to hardware/BOM.md ($42.50 enclosure/base/rim/foot/TIM/misc + $0.75 keeper/magnet set)."
   }
 }
