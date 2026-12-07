@@ -286,7 +286,7 @@ class TestTerminalV3PCB(unittest.TestCase):
         self.assertFalse((TERM_DIR / "OwO-Terminal-S1-Audio-V3.brd").exists(), "Legacy EAGLE .brd must be removed")
 
     def test_02_exact_1to1_schematic_pcb_component_parity(self) -> None:
-        self.assertEqual(len(self.fps), 154, f"Expected 154 board footprints, got {len(self.fps)}")
+        self.assertEqual(len(self.fps), 156, f"Expected 156 board footprints, got {len(self.fps)}")
         self.assertEqual(set(self.fps.keys()), set(self.sch_parts.keys()))
         for ref, expected_fp in self.sch_parts.items():
             self.assertEqual(self.fps[ref]["library"], "OwO-Custom-Parts")

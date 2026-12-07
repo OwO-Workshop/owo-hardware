@@ -80,3 +80,5 @@ verified with headless kicad-cli 0-error ERC / 0-error DRC / 0 unconnected items
    - Panelization (Qty 5-100 PCBA): Tab-routed panel (2.0 mm route gap + 2.5 mm mouse-bite tabs inset 0.20 mm inside outline) with 5.0 mm breakaway tooling rails, 3x asymmetric panel fiducials, and 4x Ø3.00 mm tooling holes. Keep tabs clear of J1/J2 USB-C shells, J3 front pogo, and -X RF keepout. No V-score.
    - Fabrication Standard: IPC-A-600 Class 2, 100% electrical flying-probe continuity & isolation test.
    - Assembly Standard: IPC-A-610 Class 2, Lead-Free RoHS reflow, AOI + X-ray verification on QFN/WSON/TQFN thermal pads and FH35C leads.
+
+#192 EVT Safety: H4 (65.50, -44.00) is a single-point M2.5 PTH GND chassis ESD boss (exposed ENIG ring); H1-H3 remain NPTH isolated. D7 (SMF5.0A) on USB_HOST_5V_VBUS; D8 (PESD5V0S1BA) on POGO_DOCK_ID Pin 5; J3 pinout 1=5V, 2=GND, 3=D-, 4=D+, 5=ID.

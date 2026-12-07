@@ -172,7 +172,7 @@ class TestKiCad10LibraryParity(unittest.TestCase):
         """Verify every IC/connector symbol has >=12 mm center text clearance and outside Ref/Value."""
         sym_blocks = _extract_symbol_blocks(self.sym_text)
         for name, blk in sorted(sym_blocks.items()):
-            if name.startswith(("SUPPLY_", "POWER_RAIL_FLAG", "RESISTOR_", "CAPACITOR_", "TDK_SPM", "MOUNTING_", "OPTICAL_", "BENCH_", "ONSEMI_", "KAILH_")):
+            if name.startswith(("SUPPLY_", "POWER_RAIL_FLAG", "RESISTOR_", "CAPACITOR_", "TDK_SPM", "MOUNTING_", "OPTICAL_", "BENCH_", "ONSEMI_", "KAILH_", "LITTELFUSE_", "NEXPERIA_")):
                 continue
             rects = re.findall(
                 r"\(rectangle\s+\(start\s+([^ ]+)\s+([^)]+)\)\s+\(end\s+([^ ]+)\s+([^)]+)\)",
@@ -217,8 +217,8 @@ class TestKiCad10LibraryParity(unittest.TestCase):
         mod_files = {p.stem: p for p in PRETTY_DIR.glob("*.kicad_mod")}
         self.assertEqual(
             len(mod_files),
-            28,
-            f"Expected 28 footprints in OwO-Custom-Parts.pretty, found {len(mod_files)}",
+            32,
+            f"Expected 32 footprints in OwO-Custom-Parts.pretty, found {len(mod_files)}",
         )
 
         model_refs = 0
@@ -237,7 +237,7 @@ class TestKiCad10LibraryParity(unittest.TestCase):
                 self.assertTrue(step_file.is_file(), f"Missing 3D STEP model {step_file} referenced by {name}")
                 self.assertGreater(step_file.stat().st_size, 1024, f"Empty STEP model {step_file}")
 
-        self.assertEqual(model_refs, 24, "Expected 24 populated footprints to reference 3D STEP envelopes")
+        self.assertEqual(model_refs, 26, "Expected 26 populated footprints to reference 3D STEP envelopes")
 
         # Verify SK6812MINI-E cutout on Edge.Cuts and GCT_USB4105 plated oval slots + clean NPTH
         sk_txt = (PRETTY_DIR / "SK6812MINI_E_REVERSE_MOUNT_CUTOUT.kicad_mod").read_text(encoding="utf-8")
@@ -260,8 +260,8 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
 
     def test_01_all_kicad10_projects_parse_with_black_and_gold_stackup(self) -> None:
         pcb_specs = [
-            (TERMINAL_DIR / "OwO-Terminal-S1-Audio-V3.kicad_pcb", 154, 4),
-            (PAD_DIR / "OwO-Pad-2x1.kicad_pcb", 91, 4),
+            (TERMINAL_DIR / "OwO-Terminal-S1-Audio-V3.kicad_pcb", 156, 4),
+            (PAD_DIR / "OwO-Pad-2x1.kicad_pcb", 94, 4),
             (PLATE_DIR / "OwO-Pad-Switch-Plate-1p5mm.kicad_pcb", 0, 2),
         ]
         for pcb_path, expected_fps, expected_layers in pcb_specs:

@@ -1,0 +1,85 @@
+(footprint "MOUNTING_HOLE_M2_0_PTH_GND_2P2MM"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "OwO Pad M2.0 single-point chassis-to-GND ESD boss mounting hole (Ø2.20 mm PTH, Ø4.00 mm exposed ENIG annular ring on F.Cu/B.Cu, solid GND zone connect, Ø4.80 mm courtyard).")
+	(property "Reference" "REF**"
+		(at 0 -2.70 0)
+		(layer "F.SilkS")
+		(uuid "cb8ea103-d970-5418-97ff-e10b167df6a0")
+		(effects
+			(font
+				(size 0.736 0.736)
+				(thickness 0.064)
+			)
+			(justify bottom)
+		)
+	)
+	(property "Value" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "4db72a2c-e06d-51b6-ad82-3602c8dcf8d0")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "7db6e2b9-3149-580e-a595-0ac1c39b2359")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "557b2197-f2c3-57bd-99d9-d27f9fb0de85")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_circle
+		(center 0 0)
+		(end 2.25 0)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.SilkS")
+		(uuid "8e6fdd88-6a8d-5284-b17a-0b85b7f7422e")
+	)
+	(fp_circle
+		(center 0 0)
+		(end 2.40 0)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "3fccca5c-b561-501a-92b6-ecd93f21e85b")
+	)
+	(pad "1" thru_hole circle
+		(at 0 0)
+		(size 4.00 4.00)
+		(drill 2.20)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(solder_mask_margin 0.05)
+		(zone_connect 2)
+		(uuid "7ad750f1-9c45-5745-b5dd-772d7a7761bc")
+	)
+	(embedded_fonts no)
+)

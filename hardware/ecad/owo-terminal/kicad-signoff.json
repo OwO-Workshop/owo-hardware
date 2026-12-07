@@ -9,7 +9,7 @@
     48.0,
     1.6
   ],
-  "footprints": 154,
+  "footprints": 156,
   "nets": 109,
   "schematic_sheets": 4,
   "erc_errors": 0,
@@ -18,16 +18,16 @@
   "pcbway_validator_status": "GREEN",
   "gate1_issue_22_hold": true,
   "sha256": {
-    "OwO-Custom-Parts.kicad_sym": "7aafbea37fa9a9524222ad97ce60ba1e5719f6c4add4735e5df57e4ce48268e6",
-    "OwO-Terminal-S1-Audio-V3.kicad_sch": "ea0c5140a7edeecc9451a2fb85ecef136fe921a9dd8709849bbe79e4386302a9",
+    "OwO-Custom-Parts.kicad_sym": "ff22bf07129649fa71fc4e283878a269105ff7ebfbccf1e27c247894dea05655",
+    "OwO-Terminal-S1-Audio-V3.kicad_sch": "a3a40309006ed324dd03091d12443936f379e9f295cb8f8f8fb678b7bb82b486",
     "OwO-Terminal-S1-Audio-V3-Sheet2-MCU.kicad_sch": "deb3c83145629420abbc6f26cc9fe0164661b8bdb12fd0ef15f3e1089ec08146",
     "OwO-Terminal-S1-Audio-V3-Sheet3-Display.kicad_sch": "72b0b8a4a11f499bce7973ca70f01e5e84f84487a678254ac93340966303326a",
     "OwO-Terminal-S1-Audio-V3-Sheet4-Audio-RGB.kicad_sch": "70782b919ab1b8cb50e9eeab1c060f887adbc750bb1a6799d9e958cbdbfbe524",
-    "OwO-Terminal-S1-Audio-V3.kicad_pcb": "bc960338ce1607244b0cfbd104e0c8265038cd9ba9a7839cc8a1526853466cdc",
+    "OwO-Terminal-S1-Audio-V3.kicad_pcb": "9592a255261c25de765cf703c81a35abc4c2ebd31018424d1ee41fb8d6bc7a89",
     "OwO-Terminal-S1-Audio-V3.kicad_pro": "cc1f5793ce2922b3afb9758abba25546bda13e56a6f41f33bef821150435a8d0",
     "OwO-Terminal-S1-Audio-V3.kicad_dru": "f5f31cc91eda4ac862ff7e53138e4ef75811a6cb2dc796c5f5741cd93656e148",
     "OwO-Terminal-S1-Audio-V3.kicad_jobset": "9a4a2cb99daf242d4e06166eb2946b405029ad08be94c22b6ceb56165665e3c4",
-    "OwO-Terminal-S1-Audio-V3-PCB.step": "9b449a9270bbd4159de23d0440c16b23e844922d2d7fb75a26938762d2561e81",
-    "owo-terminal-v3-kicad10-gerbers.zip": "a4c60ea663f73d7a7833f7fcf84326da875728b41ee66cc66ae75cceb9228b23"
+    "OwO-Terminal-S1-Audio-V3-PCB.step": "595a5edd4acbc580929d74dce5c90f62c8986449a7825d02fdf72093bd5f09e3",
+    "owo-terminal-v3-kicad10-gerbers.zip": "9b4a3bf27174bad4f97f402a89c022ccabb207e4f2546c85a2d9c7cd1bbd14aa"
   }
 }

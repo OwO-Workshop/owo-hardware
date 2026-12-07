@@ -349,11 +349,11 @@ forbid_single_ended_stubs = true
 [[rules]]
 id = "terminal_usb_port4_pogo_diff_pair"
 kind = "diff_pair"
-description = "USB2514B Port 4 (U2) -> USBLC6-2SC6 (U12) -> Front 5-pin Mill-Max 829 Pogo Dock (J3) differential pair with zero stubs"
+description = "USB2514B Port 4 (U2) -> USBLC6-2SC6 (U12) -> Front 5-pin Mill-Max 829 Pogo Dock (J3 pins 4/3 per #192) differential pair with zero stubs"
 source_pos = { refdes = "U2", pin = "9" }
 source_neg = { refdes = "U2", pin = "8" }
-target_pos = { refdes = "J3", pin = "3" }
-target_neg = { refdes = "J3", pin = "2" }
+target_pos = { refdes = "J3", pin = "4" }
+target_neg = { refdes = "J3", pin = "3" }
 allowed_series_refdes = ["U12"]
 forbid_single_ended_stubs = true
 
@@ -484,11 +484,11 @@ same_net = [
 expected_net = "POGO_DOCK_PORT4_5V_VBUS"
 
 [[rules]]
-id = "terminal_pogo_j3_pin4_gnd"
+id = "terminal_pogo_j3_pin2_gnd"
 kind = "pin_assert"
-description = "Mill-Max 829 (J3) Pin 4 carries GND"
+description = "Mill-Max 829 (J3) Pin 2 carries GND separating 5V (Pin 1) from D-/D+ (Pins 3/4) (#192)"
 refdes = "J3"
-pin = "4"
+pin = "2"
 expected_net = "GND"
 
 [[rules]]
@@ -498,6 +498,36 @@ description = "Mill-Max 829 (J3) Pin 5 carries resistive POGO_DOCK_ID_PIN5_RAW (
 refdes = "J3"
 pin = "5"
 expected_net = "POGO_DOCK_ID_PIN5_RAW"
+
+[[rules]]
+id = "terminal_vbus_hotplug_tvs_smf5_0a"
+kind = "two_terminal"
+description = "Dedicated 5V low-clamping unidirectional TVS (D7 SMF5.0A) clamps USB_HOST_5V_VBUS hot-plug ringing adjacent to J1 (#192)"
+net_a = "USB_HOST_5V_VBUS"
+net_b = "GND"
+refdes = "D7"
+expected_deviceset = "LITTELFUSE_SMF5_0A_5V_VBUS_TVS"
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_pogo_pin5_esd_pesd5v0s1ba"
+kind = "two_terminal"
+description = "Dedicated low-leakage ESD diode (D8 PESD5V0S1BA, <=1 uA) clamps exposed POGO_DOCK_ID_PIN5_RAW adjacent to J3.5 (#192)"
+net_a = "POGO_DOCK_ID_PIN5_RAW"
+net_b = "GND"
+refdes = "D8"
+expected_deviceset = "NEXPERIA_PESD5V0S1BA_ESD_DIODE"
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_chassis_gnd_single_point_h4"
+kind = "pin_assert"
+description = "Single-point CNC aluminum shell ESD grounding boss H4 (M2.5 PTH ENIG) tied to GND (#192)"
+refdes = "H4"
+pin = "1"
+expected_net = "GND"
 
 [[rules]]
 id = "terminal_pogo_dock_id_pullup_10k"

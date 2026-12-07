@@ -23,7 +23,7 @@
 
 | Lock / Rule | Verified Implementation |
 |---|---|
-| **`ADR-0012` 5-Pin Pogo Target** | `J2` `Mill-Max 399-10-105-10-008000` @ `(36.00, 30.80, R0)` (`X_w = 0.00 mm`, `Z_pogo = 10.17 mm` centerline); 1:1 World-X polarity (`1:5V, 2:D-, 3:D+, 4:GND, 5:POGO_DOCK_ID`); Pin 5 tied to `GND` via shared `R13 = 10.0 kΩ` |
+| **`ADR-0012` 5-Pin Pogo Target** | `J2` `Mill-Max 399-10-105-10-008000` @ `(36.00, 30.80, R0)` (`X_w = 0.00 mm`, `Z_pogo = 10.17 mm` centerline); 1:1 World-X polarity (`1:5V, 2:GND, 3:D-, 4:D+, 5:POGO_DOCK_ID` per `#192`); Pin 5 tied to `GND` via shared `R13 = 10.0 kΩ` + `D10` `PESD5V0S1BA` ESD clamp |
 | **`ADR-0011` Shifted Rear USB-C** | `J1` `GCT USB4105-GF-A` @ `(7.00, 31.90, R180)` (`X_w = -29.00 mm`, `+1.06 mm` outer arch wall to `R0.80` dogbone, `+2.86 mm` inner web); independent `R1/R2 = 5.1 kΩ` CC1/CC2 pulldowns; `L3` non-GND pour pulled back from plated shield slots |
 | **Zero Back-Feed Power/USB Mux** | Split `USBLC6-2SC6` (`U5` → `PAD_USBC_5V_VBUS`, `U6` → `PAD_POGO_5V_VBUS`); `TPS2116` `MODE = VIN1`, purely resistive `PR1 = 330 kΩ / 100 kΩ` (`4.30 V`, NO cap on `PR1`), `C5 = 22 µF 0805` holdup, `ST` pulled up to `SYSTEM_3V3`; `TS3USB221A` `1D± = Pogo`, `2D± = USB-C`, `OE# = GND` |
 | **`PR #39` RP2040 Clock & Flash** | Official `Abracon ABM8-272-T3` (`12.000 MHz`, `CL = 10 pF`, `≤ 50 Ω` ESR) + `C23/C24 = 15 pF C0G` + `R9 = 1.0 kΩ` `XOUT` damping; `GigaDevice GD25Q16ESIGR` (`208-mil SOP-8` matching `W25Q128JVSIQ`) |

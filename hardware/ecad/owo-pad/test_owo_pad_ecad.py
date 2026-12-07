@@ -58,7 +58,9 @@ KEYBOARD_JSON_PATH = REPO_ROOT / "firmware" / "owo-pad" / "keyboards" / "owo_pad
 NON_POPULATED_SYMBOLS = {
     "BENCH_RECOVERY_TEST_PAD_DNP",
     "MOUNTING_HOLE_M2_0_NPTH",
+    "MOUNTING_HOLE_M2_0_PTH_GND",
     "MOUNTING_HOLE_M2_5_NPTH",
+    "MOUNTING_HOLE_M2_5_PTH_GND",
     "OPTICAL_FIDUCIAL_MARK_1MM",
 }
 
@@ -404,21 +406,33 @@ class TestOwOPadSchematic(unittest.TestCase):
 
     def test_adr0012_5pin_pogo_target_and_resistive_id(self) -> None:
         self.assertEqual(self.parts["J2"]["symbol"], "MILL_MAX_399_5PIN_FLAT_POGO_TARGET")
-        # Exact 1:1 pinout matching Terminal Mill-Max 829-22-005 (flow-through ESD via U6 -> POGO_DOCK_USB_D_+/-)
+        # Exact 1:1 safety-reordered pinout (#192) matching Terminal Mill-Max 829-22-005: 1=5V, 2=GND, 3=D-, 4=D+, 5=ID
         self.assertEqual(self.p2n[("J2", "1")], "PAD_POGO_5V_VBUS")
-        self.assertEqual(self.p2n[("J2", "2")], "PAD_POGO_CONN_D_NEGATIVE")
-        self.assertEqual(self.p2n[("J2", "3")], "PAD_POGO_CONN_D_POSITIVE")
-        self.assertEqual(self.p2n[("J2", "4")], "GND")
+        self.assertEqual(self.p2n[("J2", "2")], "GND")
+        self.assertEqual(self.p2n[("J2", "3")], "PAD_POGO_CONN_D_NEGATIVE")
+        self.assertEqual(self.p2n[("J2", "4")], "PAD_POGO_CONN_D_POSITIVE")
         pogo_id_net = self.p2n[("J2", "5")]
         self.assertEqual(pogo_id_net, "POGO_DOCK_ID")
 
-        # Must be tied to GND strictly via a single shared 10.0 kOhm resistor
-        id_parts = [(p, pad) for p, pad in self.net_pads[pogo_id_net] if p != "J2"]
-        self.assertEqual(len(id_parts), 1, "POGO_DOCK_ID must connect only to 10k resistor")
-        r_ref, r_pad = id_parts[0]
-        self.assertEqual(self.parts[r_ref]["symbol"], "RESISTOR_0603_10K")
-        other_pad = "2" if r_pad == "1" else "1"
-        self.assertEqual(self.p2n[(r_ref, other_pad)], "GND")
+        # Must connect to shared 10.0 kOhm resistor (R13) and dedicated low-leakage ESD diode (D10 PESD5V0S1BA)
+        id_parts = {p: pad for p, pad in self.net_pads[pogo_id_net] if p != "J2"}
+        self.assertEqual(set(id_parts.keys()), {"R13", "D10"}, "POGO_DOCK_ID must connect to R13 (10k) and D10 (PESD5V0S1BA)")
+        self.assertEqual(self.parts["R13"]["symbol"], "RESISTOR_0603_10K")
+        r_other = "2" if id_parts["R13"] == "1" else "1"
+        self.assertEqual(self.p2n[("R13", r_other)], "GND")
+        self.assertEqual(self.parts["D10"]["symbol"], "NEXPERIA_PESD5V0S1BA_ESD_DIODE")
+        self.assertEqual(self.p2n[("D10", "1")], "POGO_DOCK_ID")
+        self.assertEqual(self.p2n[("D10", "2")], "GND")
+
+        # Dedicated 5V VBUS hot-plug TVS diodes (D8 on USB-C, D9 on Pogo) and single-point chassis GND boss H3 (#192)
+        self.assertEqual(self.parts["D8"]["symbol"], "LITTELFUSE_SMF5_0A_5V_VBUS_TVS")
+        self.assertEqual(self.p2n[("D8", "1")], "PAD_USBC_5V_VBUS")
+        self.assertEqual(self.p2n[("D8", "2")], "GND")
+        self.assertEqual(self.parts["D9"]["symbol"], "LITTELFUSE_SMF5_0A_5V_VBUS_TVS")
+        self.assertEqual(self.p2n[("D9", "1")], "PAD_POGO_5V_VBUS")
+        self.assertEqual(self.p2n[("D9", "2")], "GND")
+        self.assertEqual(self.parts["H3"]["symbol"], "MOUNTING_HOLE_M2_0_PTH_GND")
+        self.assertEqual(self.p2n[("H3", "1")], "GND")
 
     def test_zero_backfeed_power_and_usb_mux_topology(self) -> None:
         # Independent 5.1k CC1/CC2 pulldowns on J1

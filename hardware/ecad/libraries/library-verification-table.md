@@ -51,13 +51,15 @@
 | `ABRACON_ABM8_24MHZ_CRYSTAL` | OwO Terminal V3 | `ABM8-24.000MHZ-B2-T` | `CRYSTAL_SMD_3225_4PAD_ABM8` | `hardware/datasheets/abracon-abm8.pdf` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 | `ABRACON_ABM8_12MHZ_CRYSTAL` | OwO Pad 2x1 | `ABM8-272-T3` | `CRYSTAL_SMD_3225_4PAD_ABM8` | `hardware/datasheets/abracon-abm8.pdf` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 | `TDK_SPM4020T_3R3M_POWER_INDUCTOR` | OwO Terminal V3 | `SPM4020T-3R3M-LR` | `INDUCTOR_SMD_4441_SPM4020T` | `hardware/datasheets/tdk-spm4020-lr.pdf (2nd-src: hardware/datasheets/bourns-srp4020ta-3r3m-alt.pdf)` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
+| `LITTELFUSE_SMF5_0A_5V_VBUS_TVS` | SHARED (Terminal x1, Pad x2) | `SMF5.0A` | `DIODE_SOD123FL_SMF` | `Littelfuse SMF Series Datasheet (SOD-123FL, 5.0 V V_RWM, 200 W 10/1000 us)` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
+| `NEXPERIA_PESD5V0S1BA_ESD_DIODE` | SHARED (Terminal x1, Pad x1) | `PESD5V0S1BA` | `DIODE_SOD323_SC76` | `Nexperia PESDXS1BX_SER Datasheet (SOD-323, 5.0 V V_RWM, I_RM <= 1 uA, +/-30 kV IEC 61000-4-2)` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 
 ## Additional Library Entries
 
-- **Consolidated Passive R/C Devices:** `22` (`14` `0603` resistors + `8` MLCC capacitors — see [`passive-bom-consolidation.md`](./passive-bom-consolidation.md)).
-- **Mechanical, Bench Recovery & Optical Features:** `4` (`BENCH_RECOVERY_TEST_PAD_DNP`, `MOUNTING_HOLE_M2_5_NPTH`, `MOUNTING_HOLE_M2_0_NPTH`, `OPTICAL_FIDUCIAL_MARK_1MM`) — fiducial & mounting holes include `layer 41/42` (`tRestrict`/`bRestrict`) copper-pour barriers.
+- **Consolidated Passive R/C Devices:** `23` (`14` `0603` resistors + `9` capacitors including `150 uF` polymer tantalum — see [`passive-bom-consolidation.md`](./passive-bom-consolidation.md)).
+- **Mechanical, Bench Recovery & Optical Features:** `6` (`BENCH_RECOVERY_TEST_PAD_DNP`, `MOUNTING_HOLE_M2_5_NPTH`, `MOUNTING_HOLE_M2_5_PTH_GND`, `MOUNTING_HOLE_M2_0_NPTH`, `MOUNTING_HOLE_M2_0_PTH_GND`, `OPTICAL_FIDUCIAL_MARK_1MM`) — NPTH holes include copper-pour barriers; PTH `GND` holes expose an ENIG annular ring for single-point CNC aluminum shell ESD grounding (`#192`).
 - **Verbose Power & Ground Supply Symbols:** `13` (`SUPPLY_GROUND_GND`, `SUPPLY_USB_HOST_5V_VBUS`, `SUPPLY_SYSTEM_3V3`, `SUPPLY_SYSTEM_5V`, `SUPPLY_AUDIO_AMPLIFIER_5V`, `SUPPLY_DISPLAY_LOGIC_3V3`, `SUPPLY_DISPLAY_POSITIVE_3V6_ELVDD`, `SUPPLY_DISPLAY_NEGATIVE_3V6_ELVSS`, `SUPPLY_USB_PORT1_5V_VBUS`, `SUPPLY_POGO_DOCK_PORT4_5V_VBUS`, `SUPPLY_PAD_USBC_5V_VBUS`, `SUPPLY_PAD_POGO_5V_VBUS`, `SUPPLY_RP2040_CORE_1V1_DVDD`).
-- **Grand Total Devicesets in `OwO-Custom-Parts.lbr`:** **`64`**.
+- **Grand Total Devicesets in `OwO-Custom-Parts.kicad_sym`:** **`69`** *(including `150 µF` polymer tantalum from `#193`, plus `SMF5.0A`, `PESD5V0S1BA`, and M2.5/M2.0 PTH `GND` chassis bosses from `#192`)*.
 
 ## Gate 5 — Live Fusion Cloud Sync & 3D STEP Package Gate
 

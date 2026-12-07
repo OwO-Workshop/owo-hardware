@@ -57,9 +57,9 @@ forbid_single_ended_stubs = false
 [[rules]]
 id = "pad_pogo_esd_flow_through_diff_pair"
 kind = "diff_pair"
-description = "Rear 5-pin Pogo (J2 3/2) -> USBLC6-2SC6 (U6 1->6, 3->4) -> TS3USB221A (U4 1/2) split flow-through differential pair with zero stubs"
-source_pos = { refdes = "J2", pin = "3" }
-source_neg = { refdes = "J2", pin = "2" }
+description = "Rear 5-pin Pogo (J2 4/3 per #192) -> USBLC6-2SC6 (U6 1->6, 3->4) -> TS3USB221A (U4 1/2) split flow-through differential pair with zero stubs"
+source_pos = { refdes = "J2", pin = "4" }
+source_neg = { refdes = "J2", pin = "3" }
 target_pos = { refdes = "U4", pin = "1" }
 target_neg = { refdes = "U4", pin = "2" }
 allowed_series_refdes = ["U6"]
@@ -205,11 +205,11 @@ min_count = 1
 max_count = 1
 
 [[rules]]
-id = "pad_pogo_j2_pin4_gnd"
+id = "pad_pogo_j2_pin2_gnd"
 kind = "pin_assert"
-description = "Mill-Max 399 (J2) Pin 4 carries GND"
+description = "Mill-Max 399 (J2) Pin 2 carries GND separating 5V (Pin 1) from D-/D+ (Pins 3/4) (#192)"
 refdes = "J2"
-pin = "4"
+pin = "2"
 expected_net = "GND"
 
 [[rules]]
@@ -219,6 +219,47 @@ description = "Mill-Max 399 (J2) Pin 5 carries POGO_DOCK_ID"
 refdes = "J2"
 pin = "5"
 expected_net = "POGO_DOCK_ID"
+
+[[rules]]
+id = "pad_usbc_vbus_hotplug_tvs_smf5_0a"
+kind = "two_terminal"
+description = "Dedicated 5V low-clamping unidirectional TVS (D8 SMF5.0A) clamps PAD_USBC_5V_VBUS hot-plug ringing adjacent to J1 (#192)"
+net_a = "PAD_USBC_5V_VBUS"
+net_b = "GND"
+refdes = "D8"
+expected_deviceset = "LITTELFUSE_SMF5_0A_5V_VBUS_TVS"
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "pad_pogo_vbus_hotplug_tvs_smf5_0a"
+kind = "two_terminal"
+description = "Dedicated 5V low-clamping unidirectional TVS (D9 SMF5.0A) clamps PAD_POGO_5V_VBUS hot-plug ringing adjacent to J2.1 (#192)"
+net_a = "PAD_POGO_5V_VBUS"
+net_b = "GND"
+refdes = "D9"
+expected_deviceset = "LITTELFUSE_SMF5_0A_5V_VBUS_TVS"
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "pad_pogo_pin5_esd_pesd5v0s1ba"
+kind = "two_terminal"
+description = "Dedicated low-leakage ESD diode (D10 PESD5V0S1BA, <=1 uA) clamps exposed POGO_DOCK_ID adjacent to J2.5 (#192)"
+net_a = "POGO_DOCK_ID"
+net_b = "GND"
+refdes = "D10"
+expected_deviceset = "NEXPERIA_PESD5V0S1BA_ESD_DIODE"
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "pad_chassis_gnd_single_point_h3"
+kind = "pin_assert"
+description = "Single-point CNC aluminum shell ESD grounding boss H3 (M2.0 PTH ENIG) tied to GND (#192)"
+refdes = "H3"
+pin = "1"
+expected_net = "GND"
 
 [[rules]]
 id = "pad_forbidden_legacy_and_hall_mpns"

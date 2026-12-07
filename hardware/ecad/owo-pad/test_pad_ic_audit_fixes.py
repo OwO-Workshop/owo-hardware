@@ -567,6 +567,46 @@ class TestOwOPadICAuditFixes(unittest.TestCase):
                 "GND",
             )
 
+    def test_issue192_pogo_pinout_reorder_tvs_esd_and_chassis_gnd(self) -> None:
+        """#192: J2 safety pinout (1=5V, 2=GND, 3=D-, 4=D+, 5=ID), D8/D9 SMF5.0A VBUS TVS, D10 PESD5V0S1BA Pin-5 ESD, H3 PTH GND."""
+        fps = self.pcb_geometry["footprints"]
+        j2_pads = {p["num"]: p["net"] for p in fps["J2"]["pads"] if p["num"]}
+        self.assertEqual(
+            j2_pads,
+            {
+                "1": "PAD_POGO_5V_VBUS",
+                "2": "GND",
+                "3": "PAD_POGO_CONN_D_NEGATIVE",
+                "4": "PAD_POGO_CONN_D_POSITIVE",
+                "5": "POGO_DOCK_ID",
+            },
+            "J2 must enforce #192 safety pinout (GND separating 5V from D-/D+)",
+        )
+        # D8 (USB-C VBUS TVS) & D9 (Pogo VBUS TVS)
+        self.assertEqual({p["num"]: p["net"] for p in fps["D8"]["pads"]}, {"1": "PAD_USBC_5V_VBUS", "2": "GND"})
+        self.assertEqual({p["num"]: p["net"] for p in fps["D9"]["pads"]}, {"1": "PAD_POGO_5V_VBUS", "2": "GND"})
+        self.assertLessEqual(
+            math.hypot(fps["D8"]["x"] - fps["J1"]["x"], fps["D8"]["y"] - fps["J1"]["y"]),
+            5.0,
+            "D8 SMF5.0A must sit adjacent to J1",
+        )
+        self.assertLessEqual(
+            math.hypot(fps["D9"]["x"] - (fps["J2"]["x"] - 5.08), fps["D9"]["y"] - fps["J2"]["y"]),
+            5.0,
+            "D9 SMF5.0A must sit adjacent to J2.1",
+        )
+        # D10 (Pin-5 POGO_DOCK_ID ESD)
+        self.assertEqual({p["num"]: p["net"] for p in fps["D10"]["pads"]}, {"1": "POGO_DOCK_ID", "2": "GND"})
+        self.assertLessEqual(
+            math.hypot(fps["D10"]["x"] - (fps["J2"]["x"] + 5.08), fps["D10"]["y"] - fps["J2"]["y"]),
+            5.0,
+            "D10 PESD5V0S1BA must sit adjacent to J2.5",
+        )
+        # H3 converted to single-point PTH GND chassis boss
+        h3_pads = [p for p in fps["H3"]["pads"] if p["num"] == "1"]
+        self.assertEqual(len(h3_pads), 1, "H3 must be a single-point PTH GND chassis mounting hole")
+        self.assertEqual(h3_pads[0]["net"], "GND")
+
 
 if __name__ == "__main__":
     unittest.main()
