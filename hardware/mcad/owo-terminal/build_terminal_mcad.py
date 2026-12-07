@@ -1352,6 +1352,83 @@ def build_dock_test_coupon() -> Shape:
     )
 
 
+def build_dock_test_coupon_mjf() -> Shape:
+    """Build OWO-V3-COUPON-001-MJF (HP MJF PA12 / 0.12 mm FDM Gate 1 #22 bench coupon, >= 0.80 mm skin & M2 heat-set)."""
+    coupon = spec.DOCK_TEST_COUPON_SPEC
+    m = spec.MJF_SHELL_SPEC
+    half_width = coupon["width_mm"] * 0.5
+    z_min = coupon["z_min_mm"]
+    z_max = coupon["z_max_mm"]
+    wall_thickness = coupon["wall_thickness_mm"]
+
+    block = _make_box_bounds(-half_width, 0.0, z_min, +half_width, coupon["depth_mm"], z_max)
+    rear_bay = _make_box_bounds(
+        -(half_width - wall_thickness),
+        m["magnet_channel_y_max_mm"],
+        z_min - 0.20,
+        +(half_width - wall_thickness),
+        coupon["depth_mm"] + 1.00,
+        spec.FRONT_KEEPER_BAY_CEILING_Z_MM,
+    )
+    coupon_solid = block - rear_bay
+
+    coupon_solid = coupon_solid - _make_front_notched_recess_cutter(
+        recess_width_mm=m["dock_recess_width_mm"],
+        notch_half_width_mm=m["dock_recess_pogo_notch_half_width_mm"],
+        z_min=m["dock_recess_z_min_mm"],
+        z_notch=m["dock_recess_pogo_notch_z_min_mm"],
+        z_max=m["dock_recess_z_max_mm"],
+        depth_mm=m["dock_recess_depth_mm"],
+    )
+    coupon_solid = coupon_solid - _make_rounded_pogo_cutout_cutter(
+        width_mm=m["pogo_cutout_width_mm"],
+        z_min_mm=m["pogo_cutout_z_min_mm"],
+        z_max_mm=m["pogo_cutout_z_max_mm"],
+        y_end_mm=m["magnet_channel_y_max_mm"] + 0.50,
+    )
+
+    mag_half_w = m["magnet_channel_width_mm"] * 0.5
+    dogbone_r = m["magnet_channel_dogbone_radius_mm"]
+    dogbone_cy = m["magnet_channel_y_min_mm"] + dogbone_r
+    dogbone_w = 2.0 * (m["magnet_channel_dogbone_half_flat_x_mm"] + dogbone_r)
+    mag_cut_z_min = z_min - 0.10
+    mag_cut_h = m["magnet_channel_top_z_mm"] - mag_cut_z_min
+    mag_cutters: list[Shape] = []
+    for side_sign in (-1.0, +1.0):
+        mag_cx = side_sign * spec.MAGNET_X_OFFSET_MM
+        main_ch = _make_rounded_rect_prism_xy(
+            mag_cx - mag_half_w,
+            m["magnet_channel_y_min_mm"],
+            mag_cx + mag_half_w,
+            m["magnet_channel_y_max_mm"] + 1.00,
+            m["magnet_channel_corner_radius_mm"],
+            mag_cut_z_min,
+            m["magnet_channel_top_z_mm"],
+        )
+        with BuildSketch(Plane.XY.offset(mag_cut_z_min)) as db_sketch:
+            with Locations((mag_cx, dogbone_cy)):
+                SlotOverall(dogbone_w, 2.0 * dogbone_r)
+        mag_cutters.append(main_ch + extrude(db_sketch.sketch, amount=mag_cut_h))
+    coupon_solid = coupon_solid - Compound(children=mag_cutters)
+
+    keeper_boss_bottom_z = m["keeper_boss_bottom_z_mm"]
+    keeper_screw_y = m["keeper_screw_y_mm"]
+    keeper_centers = tuple((kx, keeper_screw_y) for kx in spec.KEEPER_SCREW_X_COORDS_MM)
+    coupon_solid = coupon_solid + _make_cylinders_z_compound(
+        keeper_centers,
+        m["m2_keeper_boss_od_mm"] * 0.5,
+        keeper_boss_bottom_z,
+        spec.FRONT_KEEPER_BAY_CEILING_Z_MM + 0.50,
+    )
+    coupon_solid = coupon_solid - _make_cylinders_z_compound(
+        keeper_centers,
+        m["m2_heatset_pilot_mm"] * 0.5,
+        keeper_boss_bottom_z - 0.10,
+        keeper_boss_bottom_z + m["m2_keeper_pilot_depth_mm"],
+    )
+    return coupon_solid
+
+
 def build_all_parts() -> dict[str, dict[str, Any]]:
     """Build all 5 OwO Terminal S1-Audio V3 B-Rep components and return structured part metadata."""
     parts: dict[str, dict[str, Any]] = {
@@ -2088,11 +2165,40 @@ def build_and_export_assembly(
     )
     mesher.write(mjf_3mf_path)
     _record_export(mjf_3mf_path)
-    # Keep legacy 02-cnc-aluminum-shell/OWO-V3-SHL-001-MJF.stl path synced with the true MJF mesh.
-    legacy_mjf_stl_path = pcbway_dir / "02-cnc-aluminum-shell" / "OWO-V3-SHL-001-MJF.stl"
-    legacy_mjf_stl_path.write_bytes(mjf_stl_path.read_bytes())
-    _record_export(legacy_mjf_stl_path)
     mjf_metrics = _extract_shape_metrics(mjf_shell_shape, spec.MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"])
+
+    # Dedicated HP MJF PA12 / 0.12 mm FDM Gate 1 #22 dock test coupon (0.85 mm skin, M2 heat-set, >=0.25 mm/side slip).
+    mjf_coupon_shape = build_dock_test_coupon_mjf()
+    if not mjf_coupon_shape.is_valid or len(mjf_coupon_shape.solids()) != 1:
+        raise RuntimeError("OWO-V3-COUPON-001-MJF must be a valid single manifold solid")
+    check_brep_interferences(
+        [
+            {"part_number": "OWO-V3-COUPON-001-MJF", "name": "MJF_Dock_Coupon", "shape": mjf_coupon_shape},
+            {"part_number": "OWO-MAG-001-SHIFTED", "name": "Steel_Keeper_MJF_Pos", "shape": shifted_keeper},
+        ],
+        "Terminal_MJF_Coupon_Keeper",
+    )
+    coupon_dir = pcbway_dir / "06-dock-test-coupon"
+    coupon_dir.mkdir(parents=True, exist_ok=True)
+    mjf_coupon_step = coupon_dir / "OWO-V3-COUPON-001-MJF.step"
+    mjf_coupon_stl = coupon_dir / "OWO-V3-COUPON-001-MJF.stl"
+    mjf_coupon_3mf = coupon_dir / "OWO-V3-COUPON-001-MJF.3mf"
+    mjf_coupon_labeled = mjf_coupon_shape.moved(Pos(0, 0, 0))
+    mjf_coupon_labeled.label = "OWO-V3-COUPON-001-MJF_Dock_Test_Coupon_HP_PA12"
+    export_step(mjf_coupon_labeled, str(mjf_coupon_step), unit=Unit.MM, timestamp=DETERMINISTIC_STEP_TIMESTAMP)
+    _record_export(mjf_coupon_step, expected_step_solids=1)
+    export_stl(mjf_coupon_shape, str(mjf_coupon_stl), tolerance=spec.MJF_MESH_CHORD_DEVIATION_MM, angular_tolerance=0.1)
+    _record_export(mjf_coupon_stl)
+    coupon_mesher = Mesher()
+    coupon_mesher.add_shape(
+        mjf_coupon_labeled,
+        linear_deflection=spec.MJF_MESH_CHORD_DEVIATION_MM,
+        angular_deflection=0.1,
+        part_number="OWO-V3-COUPON-001-MJF",
+    )
+    coupon_mesher.write(mjf_coupon_3mf)
+    _record_export(mjf_coupon_3mf)
+    mjf_coupon_metrics = _extract_shape_metrics(mjf_coupon_shape, spec.MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"])
 
     exported_sha256 = {
         rel_path: hashlib.sha256((output_dir / rel_path).read_bytes()).hexdigest()
@@ -2120,6 +2226,14 @@ def build_and_export_assembly(
             "fastener_notes": f"M2.5 H1/H2 brass heat-set inserts (pilot 4.00 mm), M2 keeper brass heat-set inserts (pilot 3.20 mm), M1.4 rear-corner PA12 thread-forming screws (pilot {spec.MJF_SHELL_SPEC['rear_corner_pilot_mm']:.2f} mm x {spec.REAR_CORNER_DRILL_DEPTH_MM:.2f} mm)",
             "dfm_audit": mjf_dfm_audit,
             **mjf_metrics,
+        },
+        "mjf_coupon": {
+            "part_number": "OWO-V3-COUPON-001-MJF",
+            "material": "HP PA12 Nylon (MJF Dyed Black) or 0.12 mm FDM PLA/PETG",
+            "magnet_front_skin_mm": spec.MJF_SHELL_SPEC["magnet_front_skin_mm"],
+            "m2_heatset_pilot_mm": spec.MJF_SHELL_SPEC["m2_heatset_pilot_mm"],
+            "keeper_y_shift_mm": spec.MJF_SHELL_SPEC["keeper_y_shift_mm"],
+            **mjf_coupon_metrics,
         },
     }
     signoff_path = output_dir / "mcad-signoff.json"
@@ -2322,12 +2436,40 @@ CRITICAL    : Height {spec.DIFFUSER_HEIGHT_MM:.2f} +/- 0.04 mm (parallelism 0.03
             hole_diameter_mm=spec.KEEPER_SCREW_CLEARANCE_DRILL_MM,
             k_factor=spec.KEEPER_K_FACTOR,
         ),
-        "06-dock-test-coupon/PRINT-NOTES.txt": hold + f"""PART NUMBER : OWO-V3-COUPON-001 (Gate 1 #22 Bench Test Coupon)
-PART NAME   : OwO Terminal Front Dock 1:1 Slice ({spec.DOCK_TEST_COUPON_SPEC['width_mm']:.1f} x {spec.DOCK_TEST_COUPON_SPEC['depth_mm']:.1f} x {spec.DOCK_TEST_COUPON_SPEC['height_mm']:.1f} mm)
-PROCESS     : HP Multi Jet Fusion PA12 (Dyed Black, ~$10) OR 0.12 mm layer FDM PLA/PETG
-BENCH TESTS : (1) Verify 2x Ø8.0x3.0 mm N52 + production {spec.KEEPER_WIDTH_MM:.1f} mm 1018 steel keeper pull force across {spec.MAGNET_FRONT_SKIN_MM:.2f} mm skin (target 1.0-1.5 kgf net);
-              (2) Verify 5-pin Mill-Max 829-22-005 <-> 399-10-105 alignment & 0.25-1.25 mm compression stroke (nominal 0.699 mm);
-              (3) Verify notched {spec.DOCK_RECESS_WIDTH_MM:.1f}x{spec.DOCK_RECESS_HEIGHT_MM:.1f}x{spec.DOCK_RECESS_DEPTH_MM:.1f} mm recess mates zero-bind with #11 OwO Pad {spec.PAD_TONGUE_WIDTH_MM:.1f}x{spec.PAD_TONGUE_HEIGHT_MM:.1f}x{spec.PAD_TONGUE_PROTRUSION_MM:.2f} mm tongue.
+        "05-mjf-prototype/PRINT-NOTES.txt": hold + f"""PART NUMBER : OWO-V3-SHL-001-MJF (OwO Terminal S1-Audio V3 EVT MJF Prototype Shell)
+FILES       : OWO-V3-SHL-001-MJF.3mf (preferred), OWO-V3-SHL-001-MJF.stl, OWO-V3-SHL-001-MJF.step
+PROCESS     : PCBWay 3D Printing — HP Multi Jet Fusion PA12 (Nylon 12), Dyed Black, glass bead-blasted (NO vapor smoothing).
+              Standard tolerance +/-0.20 mm (min 0.3%). All walls >= {spec.MJF_SHELL_SPEC['min_wall_mm']:.2f} mm; mating clearances widened +{spec.MJF_CLEARANCE_PER_SIDE_MM:.2f} mm/side over CNC.
+HEAT-SET    : (1) Front PCB H1/H2 bosses (+/-30.50, 8.68 mm): 2x M2.5 brass heat-set inserts
+                  MPN: McMaster-Carr 94180A321 (M2.5x0.45, L=3.8 mm, OD=4.6 mm) OR CNC Kitchen M2.5x4.0 Standard / Ruthex M2.5x5.7
+                  Pilot bore: Ø{spec.MJF_SHELL_SPEC['m25_heatset_pilot_mm']:.2f} mm x {spec.MJF_SHELL_SPEC['m25_pilot_depth_mm']:.2f} mm deep in Ø{spec.MJF_SHELL_SPEC['m25_boss_od_mm']:.2f} mm boss (1.20 mm wall).
+              (2) Steel keeper (OWO-MAG-001) bosses (+/-16.50, Y={spec.MJF_SHELL_SPEC['keeper_screw_y_mm']:.2f} mm): 2x M2 short brass heat-set inserts
+                  MPN: McMaster-Carr 94180A311 (M2x0.4, L=3.0 mm, OD=3.6 mm) OR CNC Kitchen M2x3.0 Short
+                  Pilot bore: Ø{spec.MJF_SHELL_SPEC['m2_heatset_pilot_mm']:.2f} mm x {spec.MJF_SHELL_SPEC['m2_keeper_pilot_depth_mm']:.2f} mm deep in Ø{spec.MJF_SHELL_SPEC['m2_keeper_boss_od_mm']:.2f} mm bend-clear boss (0.81 mm wall).
+REAR SCREWS : 2x Rear-corner PA12 thread-forming screws (+/-35.15, 64.15 mm): M1.4 thread-forming for thermoplastics
+              (e.g., EJOT DELTA PT 14x8 / BN 13262 or M1.4x0.30 self-tapping; supersedes earlier M1.6 Ø1.40 mm draft per #182 beveled rear-corner update).
+              Pilot bore: Ø{spec.MJF_SHELL_SPEC['rear_corner_pilot_mm']:.2f} mm x {spec.REAR_CORNER_DRILL_DEPTH_MM:.2f} mm deep (install gently; do not over-torque PA12).
+MAGNET PULL : MJF blind magnet front skin is {spec.MJF_SHELL_SPEC['magnet_front_skin_mm']:.2f} mm (vs {spec.MAGNET_FRONT_SKIN_MM:.2f} mm CNC 6061-T6).
+              Paired with OWO-PAD-SHL-001-MJF (0.95 mm skin), the combined MJF skin gap is 1.80 mm (0.85 mm + 0.95 mm)
+              vs. 1.00 mm CNC (0.50 mm + 0.50 mm). Expect reduced magnetic bench pull force on MJF prints; use CNC coupons
+              (OWO-V3-COUPON-001 + OWO-PAD-COUPON-001) or a 1.00 mm shim fixture for final 1.0-1.5 kgf pull signoff.
+""",
+        "06-dock-test-coupon/PRINT-NOTES.txt": hold + f"""PART NUMBERS: OWO-V3-COUPON-001-MJF (.step/.stl/.3mf) — MJF PA12 / FDM PLA/PETG Gate 1 #22 Bench Coupon (USE FOR 3D PRINTING)
+              OWO-V3-COUPON-001     (.step/.stl/.pdf) — CNC 6061-T6 Reference Coupon (0.50 mm skin, Ø1.60 mm M2 tap, 0.10 mm/side slip)
+ENVELOPE    : {spec.DOCK_TEST_COUPON_SPEC['width_mm']:.1f} x {spec.DOCK_TEST_COUPON_SPEC['depth_mm']:.1f} x {spec.DOCK_TEST_COUPON_SPEC['height_mm']:.1f} mm (Z={spec.DOCK_TEST_COUPON_SPEC['z_min_mm']:.2f}..{spec.DOCK_TEST_COUPON_SPEC['z_max_mm']:.2f} mm, mates OWO-PAD-COUPON-001-MJF)
+PROCESS     : (1) PCBWay HP Multi Jet Fusion PA12 (Dyed Black, bead-blasted, ~$10, +/-0.20 mm tolerance); OR
+              (2) Bench FDM fallback: 0.12 mm layer height, 0.40 mm nozzle, PLA or PETG, 4 perimeters, 25-30% gyroid infill,
+                  print flat on Datum A (Z={spec.DOCK_TEST_COUPON_SPEC['z_min_mm']:.2f} mm) with NO supports inside magnet pockets.
+HEAT-SET    : 2x M2 short brass heat-set inserts for OWO-MAG-001 steel keeper (+/-16.50, Y={spec.MJF_SHELL_SPEC['keeper_screw_y_mm']:.2f} mm):
+              MPN: McMaster-Carr 94180A311 (M2x0.4, L=3.0 mm, OD=3.6 mm) OR CNC Kitchen M2x3.0 Short
+              Pilot bore: Ø{spec.MJF_SHELL_SPEC['m2_heatset_pilot_mm']:.2f} mm x {spec.MJF_SHELL_SPEC['m2_keeper_pilot_depth_mm']:.2f} mm deep in Ø{spec.MJF_SHELL_SPEC['m2_keeper_boss_od_mm']:.2f} mm bend-clear boss (0.81 mm wall).
+              (Terminal full-shell H1/H2 uses M2.5 McMaster 94180A321 Ø4.00 x 7.00 mm pilot and rear corners use M1.4 Ø1.20 mm PA12 thread-forming; not present on front-dock coupon slice.)
+SLIP FIT    : MJF notched recess ({spec.MJF_SHELL_SPEC['dock_recess_width_mm']:.2f} mm W, Z={spec.MJF_SHELL_SPEC['dock_recess_z_min_mm']:.2f}..{spec.MJF_SHELL_SPEC['dock_recess_z_max_mm']:.2f} mm, depth {spec.MJF_SHELL_SPEC['dock_recess_depth_mm']:.2f} mm)
+              provides 0.46 mm/side X, 0.46 mm bottom Z, and 0.36 mm top Z slip (>= 0.25 mm/side) against OWO-PAD-COUPON-001-MJF so MJF/FDM prints mate zero-bind.
+BENCH TESTS : (1) Verify 5-pin Mill-Max 829-22-005 <-> 399-10-105 alignment & 0.25-1.25 mm compression stroke (nominal 0.699 mm);
+              (2) Verify zero-bind tongue/recess mating and OWO-MAG-001 bolted keeper retention with 2x Ø8.0x3.0 mm N52 magnets;
+              (3) MAGNET PULL NOTE: MJF combined skin gap is 1.80 mm (0.85 mm Terminal + 0.95 mm Pad) vs. 1.00 mm CNC (0.50 mm + 0.50 mm),
+                  yielding reduced bench pull force on MJF/FDM prints. Use CNC coupons (OWO-V3-COUPON-001 + OWO-PAD-COUPON-001) or a 1.00 mm shim test for final 1.0-1.5 kgf pull signoff.
 """,
     }
 

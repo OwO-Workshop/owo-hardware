@@ -1311,17 +1311,91 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
         mjf_sha = hashlib.sha256(mjf_step.read_bytes()).hexdigest()
         self.assertNotEqual(cnc_sha, mjf_sha, msg="MJF STEP must differ from CNC aluminum STEP")
 
-        # Legacy 02-cnc-aluminum-shell/OWO-V3-SHL-001-MJF.stl must match the MJF STL.
-        legacy_mjf_stl = MCAD_DIR / "pcbway" / "02-cnc-aluminum-shell" / "OWO-V3-SHL-001-MJF.stl"
+        # Zero *-MJF.stl duplicates may pollute 02-cnc-aluminum-shell/ (#178).
+        cnc_shell_dir = MCAD_DIR / "pcbway" / "02-cnc-aluminum-shell"
         self.assertEqual(
-            hashlib.sha256(legacy_mjf_stl.read_bytes()).hexdigest(),
-            hashlib.sha256(mjf_stl.read_bytes()).hexdigest(),
+            list(cnc_shell_dir.glob("*-MJF.stl")),
+            [],
+            msg="02-cnc-aluminum-shell/ must not contain duplicate *-MJF.stl meshes",
         )
 
         validator = _load_pcbway_validator()
         errors: list[str] = []
         validator.check_mjf_dir(mjf_dir, errors)
         self.assertEqual(errors, [], msg=f"PCBWay MJF validation errors: {errors}")
+
+    def test_mjf_dock_test_coupon_brep_zero_interference_and_exports(self) -> None:
+        """Verify MJF/FDM-compliant Gate 1 dock test coupon (OWO-V3-COUPON-001-MJF, #178)."""
+        from build123d import Pos
+
+        cnc_coupon = build_terminal_mcad.build_dock_test_coupon()
+        mjf_coupon = build_terminal_mcad.build_dock_test_coupon_mjf()
+        self.assertTrue(mjf_coupon.is_valid)
+        self.assertEqual(len(mjf_coupon.solids()), 1)
+        self.assertNotAlmostEqual(float(cnc_coupon.volume), float(mjf_coupon.volume), places=1)
+
+        bb = mjf_coupon.bounding_box()
+        self.assertAlmostEqual(float(bb.size.X), spec.DOCK_TEST_COUPON_SPEC["width_mm"], places=2)
+        self.assertAlmostEqual(float(bb.size.Y), spec.DOCK_TEST_COUPON_SPEC["depth_mm"], places=2)
+        self.assertAlmostEqual(float(bb.size.Z), spec.DOCK_TEST_COUPON_SPEC["height_mm"], places=2)
+
+        keeper_mjf = build_terminal_mcad.build_steel_keeper().moved(
+            Pos(0.0, spec.MJF_SHELL_SPEC["keeper_y_shift_mm"], 0.0)
+        )
+        overlap = build_terminal_mcad._intersection_volume_mm3(mjf_coupon, keeper_mjf)
+        self.assertLessEqual(
+            overlap,
+            1e-4,
+            msg=f"OWO-V3-COUPON-001-MJF interferes with shifted OWO-MAG-001: {overlap:.6f} mm^3",
+        )
+
+        coupon_dir = MCAD_DIR / "pcbway" / "06-dock-test-coupon"
+        cnc_step = coupon_dir / "OWO-V3-COUPON-001.step"
+        mjf_step = coupon_dir / "OWO-V3-COUPON-001-MJF.step"
+        mjf_stl = coupon_dir / "OWO-V3-COUPON-001-MJF.stl"
+        mjf_3mf = coupon_dir / "OWO-V3-COUPON-001-MJF.3mf"
+        for artifact in (mjf_step, mjf_stl, mjf_3mf):
+            self.assertTrue(artifact.is_file(), msg=f"Missing Terminal MJF coupon export: {artifact}")
+            self.assertGreater(artifact.stat().st_size, 1024, msg=f"Empty/tiny Terminal MJF coupon export: {artifact}")
+        build_terminal_mcad.validate_step_file(mjf_step, expected_solids=1)
+        self.assertNotEqual(
+            hashlib.sha256(cnc_step.read_bytes()).hexdigest(),
+            hashlib.sha256(mjf_step.read_bytes()).hexdigest(),
+            msg="MJF coupon STEP must differ from CNC coupon STEP",
+        )
+
+        signoff = json.loads((MCAD_DIR / "mcad-signoff.json").read_text(encoding="utf-8"))
+        self.assertIn("mjf_coupon", signoff)
+        self.assertEqual(signoff["mjf_coupon"]["part_number"], "OWO-V3-COUPON-001-MJF")
+
+    def test_mjf_and_coupon_print_notes_and_board_toml(self) -> None:
+        """Verify complete PRINT-NOTES.txt in 05-mjf-prototype & 06-dock-test-coupon and canonical owo-board.toml (#178)."""
+        mjf_notes = (MCAD_DIR / "pcbway" / "05-mjf-prototype" / "PRINT-NOTES.txt").read_text(encoding="utf-8")
+        coupon_notes = (MCAD_DIR / "pcbway" / "06-dock-test-coupon" / "PRINT-NOTES.txt").read_text(encoding="utf-8")
+        for label, notes in (("05-mjf-prototype", mjf_notes), ("06-dock-test-coupon", coupon_notes)):
+            for token in (
+                "GATE 1 #22 HOLD",
+                "HP Multi Jet Fusion PA12",
+                "94180A311",
+                "3.20 mm",
+                "1.80 mm",
+                "0.85 mm",
+                "0.95 mm",
+                "1.00 mm",
+            ):
+                self.assertIn(token, notes, msg=f"Terminal {label}/PRINT-NOTES.txt missing '{token}'")
+        for token in ("94180A321", "4.00", "M1.4", "1.20 mm"):
+            self.assertIn(token, mjf_notes, msg=f"Terminal 05-mjf-prototype/PRINT-NOTES.txt missing '{token}'")
+        self.assertIn("OWO-V3-COUPON-001-MJF", coupon_notes)
+        self.assertIn("0.12 mm", coupon_notes)
+
+        board_toml = (MCAD_DIR.parent.parent / "owo-board.toml").read_text(encoding="utf-8")
+        self.assertIn(
+            'mjf_stl = "hardware/mcad/owo-terminal/pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.stl"',
+            board_toml,
+        )
+        self.assertNotIn("02-cnc-aluminum-shell/OWO-V3-SHL-001-MJF.stl", board_toml)
+        self.assertIn("OWO-V3-COUPON-001-MJF.step", board_toml)
 
     def test_mjf_shell_brep_zero_interference_with_mates(self) -> None:
         """Full OpenCASCADE B-Rep .intersect() check for OWO-V3-SHL-001-MJF against all internal/external mates (#177)."""

@@ -1,0 +1,19 @@
+*** GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms bare AMOLED glass/COF chin, CES-693118, and Ø8×3 mm magnet pull calipers ***
+
+PART NUMBER : OWO-V3-SHL-001-MJF (OwO Terminal S1-Audio V3 EVT MJF Prototype Shell)
+FILES       : OWO-V3-SHL-001-MJF.3mf (preferred), OWO-V3-SHL-001-MJF.stl, OWO-V3-SHL-001-MJF.step
+PROCESS     : PCBWay 3D Printing — HP Multi Jet Fusion PA12 (Nylon 12), Dyed Black, glass bead-blasted (NO vapor smoothing).
+              Standard tolerance +/-0.20 mm (min 0.3%). All walls >= 0.80 mm; mating clearances widened +0.18 mm/side over CNC.
+HEAT-SET    : (1) Front PCB H1/H2 bosses (+/-30.50, 8.68 mm): 2x M2.5 brass heat-set inserts
+                  MPN: McMaster-Carr 94180A321 (M2.5x0.45, L=3.8 mm, OD=4.6 mm) OR CNC Kitchen M2.5x4.0 Standard / Ruthex M2.5x5.7
+                  Pilot bore: Ø4.00 mm x 7.00 mm deep in Ø6.40 mm boss (1.20 mm wall).
+              (2) Steel keeper (OWO-MAG-001) bosses (+/-16.50, Y=10.06 mm): 2x M2 short brass heat-set inserts
+                  MPN: McMaster-Carr 94180A311 (M2x0.4, L=3.0 mm, OD=3.6 mm) OR CNC Kitchen M2x3.0 Short
+                  Pilot bore: Ø3.20 mm x 5.00 mm deep in Ø4.82 mm bend-clear boss (0.81 mm wall).
+REAR SCREWS : 2x Rear-corner PA12 thread-forming screws (+/-35.15, 64.15 mm): M1.4 thread-forming for thermoplastics
+              (e.g., EJOT DELTA PT 14x8 / BN 13262 or M1.4x0.30 self-tapping; supersedes earlier M1.6 Ø1.40 mm draft per #182 beveled rear-corner update).
+              Pilot bore: Ø1.20 mm x 4.50 mm deep (install gently; do not over-torque PA12).
+MAGNET PULL : MJF blind magnet front skin is 0.85 mm (vs 0.50 mm CNC 6061-T6).
+              Paired with OWO-PAD-SHL-001-MJF (0.95 mm skin), the combined MJF skin gap is 1.80 mm (0.85 mm + 0.95 mm)
+              vs. 1.00 mm CNC (0.50 mm + 0.50 mm). Expect reduced magnetic bench pull force on MJF prints; use CNC coupons
+              (OWO-V3-COUPON-001 + OWO-PAD-COUPON-001) or a 1.00 mm shim fixture for final 1.0-1.5 kgf pull signoff.

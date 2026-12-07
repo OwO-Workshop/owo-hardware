@@ -90,7 +90,7 @@
 - **OpenCASCADE `build123d` B-Rep Verification (`v0.13.0`):** **COMPLETE (`0` Interferences)**
   - Locked Design Parameters (`terminal_mcad_spec.py`): `31`
   - Exact B-Rep `.intersect()` collisions: **`0`** (4-part Terminal) / **`0`** (Coupon + Keeper)
-  - Exported FOSS CAD & CNC artifacts (`MANIFOLD_SOLID_BREP` STEP, 2D CNC PDF drawings, STL, millimeter OBJ, SHA-256 verified): `21` files (zero Autodesk cloud URNs or `.f3d` archives)
+  - Exported FOSS CAD & CNC artifacts (`MANIFOLD_SOLID_BREP` STEP, 2D CNC PDF drawings, STL, millimeter OBJ, SHA-256 verified): `23` files (zero Autodesk cloud URNs or `.f3d` archives)
   - **Note for `#31` Blender Bridge:** `build123d` `.obj` meshes export directly in **millimeters** (`+Y` rearward, `+Z` up).
   - `OWO-V3-SHL-001` (`6061-T6 Aluminum (Bead Blast #120 + Type II Matte Black Anodize)`): bbox `78.00 × 67.00 × 43.30 mm`, vol `31.199 cm³`, mass **`84.24 g`**
   - `OWO-V3-BAS-001` (`C36000 Free-Machining Brass (Bead Blast #120 + Matte Clear Lacquer)`): bbox `78.00 × 67.00 × 13.95 mm`, vol `18.798 cm³`, mass **`159.59 g`**
