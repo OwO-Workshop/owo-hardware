@@ -192,11 +192,16 @@ function bootstrapHardwareUi(): void {
   requireEl<HTMLButtonElement>("terminal-apply-rgb-btn").addEventListener("click", () => {
     const mode = (terminalRgbMode.value as OwoRgbMode) || "follow_avatar";
     const color = terminalRgbColor.value.trim();
-    const brightness = Math.max(0, Math.min(100, Number.parseInt(terminalRgbBrightness.value, 10) || 65));
-    const capMa = Math.max(
-      OWO_RGB_MIN_CAP_MA,
-      Math.min(OWO_RGB_HARD_MAX_CAP_MA, Number.parseInt(terminalRgbCap.value, 10) || OWO_RGB_DEFAULT_CAP_MA),
-    );
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) {
+      notify("Enter a valid 6-digit hex color (e.g. #7C5CFF).", "warn");
+      return;
+    }
+    const parsedBrightness = Number.parseInt(terminalRgbBrightness.value, 10);
+    const brightness = Number.isNaN(parsedBrightness) ? 65 : Math.max(0, Math.min(100, parsedBrightness));
+    const parsedCap = Number.parseInt(terminalRgbCap.value, 10);
+    const capMa = Number.isNaN(parsedCap)
+      ? OWO_RGB_DEFAULT_CAP_MA
+      : Math.max(OWO_RGB_MIN_CAP_MA, Math.min(OWO_RGB_HARD_MAX_CAP_MA, parsedCap));
     void controlClient
       .setAmbientRgb({ mode, color, brightness, capMa })
       .then(() => notify(`Applied Ambient RGB (${mode}, ${capMa} mA cap)`, "ok"))
@@ -213,8 +218,8 @@ function bootstrapHardwareUi(): void {
 
   requireEl<HTMLButtonElement>("terminal-flash-btn").addEventListener("click", () => {
     const imagePath = terminalFlashPath.value.trim();
-    if (!imagePath) {
-      notify("Enter a local .bin firmware path before requesting espflash.", "warn");
+    if (!imagePath || !imagePath.toLowerCase().endsWith(".bin") || imagePath.split("/").includes("..")) {
+      notify("Enter a valid local .bin firmware path without '..' traversal.", "warn");
       return;
     }
     void controlClient
