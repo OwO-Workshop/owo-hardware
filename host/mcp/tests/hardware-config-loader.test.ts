@@ -204,4 +204,130 @@ describe("loadHardwareConfig", () => {
     expect(caught).toBeInstanceOf(HardwareConfigError);
     expect((caught as HardwareConfigError).code).toBe("SIZE_LIMIT_ERROR");
   });
+
+  it("rejects invalid OWO_SERIAL_PORT (path traversal, whitespace-only, raw control chars, >256 chars)", () => {
+    const invalidPorts = [
+      "   ",
+      "/dev/../etc/passwd",
+      "../cu.usbmodem",
+      "/dev/cu.usbmodem\n",
+      "\t/dev/cu.usbmodem",
+      "/dev/cu.usbmodem\0",
+      "a".repeat(257),
+    ];
+
+    for (const badPort of invalidPorts) {
+      let caught: unknown;
+      try {
+        applyHardwareEnvOverrides(HARDWARE_CONFIG_DEFAULTS, { OWO_SERIAL_PORT: badPort });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught, `expected ENV_ERROR for OWO_SERIAL_PORT=${JSON.stringify(badPort)}`).toBeInstanceOf(
+        HardwareConfigError,
+      );
+      expect((caught as HardwareConfigError).code).toBe("ENV_ERROR");
+    }
+  });
+
+  it("rejects raw control characters in OWO_RESPONSE_TIMEOUT_MS", () => {
+    for (const badTimeout of ["1500\n", "\t1500", "1500\r\n", "1500\0"]) {
+      let caught: unknown;
+      try {
+        applyHardwareEnvOverrides(HARDWARE_CONFIG_DEFAULTS, {
+          OWO_RESPONSE_TIMEOUT_MS: badTimeout,
+        });
+      } catch (error) {
+        caught = error;
+      }
+      expect(
+        caught,
+        `expected ENV_ERROR for OWO_RESPONSE_TIMEOUT_MS=${JSON.stringify(badTimeout)}`,
+      ).toBeInstanceOf(HardwareConfigError);
+      expect((caught as HardwareConfigError).code).toBe("ENV_ERROR");
+    }
+  });
+
+  it("returns fresh cloned terminal and pad objects from applyHardwareEnvOverrides", () => {
+    const result = applyHardwareEnvOverrides(HARDWARE_CONFIG_DEFAULTS, {});
+    expect(result.terminal).not.toBe(HARDWARE_CONFIG_DEFAULTS.terminal);
+    expect(result.pad).not.toBe(HARDWARE_CONFIG_DEFAULTS.pad);
+  });
+
+  it("rejects a non-regular file (directory) at hardware.toml", () => {
+    const homeDir = createTempDir();
+    const owoDir = path.join(homeDir, ".config", "owo");
+    mkdirSync(owoDir, { recursive: true });
+    chmodSync(path.join(homeDir, ".config"), 0o700);
+    chmodSync(owoDir, 0o700);
+    const dirAsFile = path.join(owoDir, "hardware.toml");
+    mkdirSync(dirAsFile, { mode: 0o700 });
+
+    let caught: unknown;
+    try {
+      loadHardwareConfig({ homeDir, env: {} });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(HardwareConfigError);
+    expect((caught as HardwareConfigError).code).toBe("PERMISSION_ERROR");
+  });
+
+  it("rejects ancestor symlink escape (~/.config symlink)", () => {
+    const homeDir = createTempDir();
+    const realConfigRoot = path.join(homeDir, "real-config");
+    const realOwoDir = path.join(realConfigRoot, "owo");
+    mkdirSync(realOwoDir, { recursive: true });
+    chmodSync(realConfigRoot, 0o700);
+    chmodSync(realOwoDir, 0o700);
+    const filePath = path.join(realOwoDir, "hardware.toml");
+    writeFileSync(filePath, "schema_version = 1\n", { mode: 0o600 });
+    chmodSync(filePath, 0o600);
+
+    symlinkSync(realConfigRoot, path.join(homeDir, ".config"));
+
+    let caught: unknown;
+    try {
+      loadHardwareConfig({ homeDir, env: {} });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(HardwareConfigError);
+    expect((caught as HardwareConfigError).code).toBe("SYMLINK_ERROR");
+  });
+
+  it("returns defaults when hardware.toml is missing inside a 0775 ~/.config/owo directory", () => {
+    const homeDir = createTempDir();
+    const owoDir = path.join(homeDir, ".config", "owo");
+    mkdirSync(owoDir, { recursive: true });
+    chmodSync(path.join(homeDir, ".config"), 0o775);
+    chmodSync(owoDir, 0o775);
+
+    const config = loadHardwareConfig({ homeDir, env: {} });
+    expect(config).toEqual(HARDWARE_CONFIG_DEFAULTS);
+  });
+
+  it("rejects empty or relative homeDir and configPath", () => {
+    const invalidOptions = [
+      { homeDir: "" },
+      { homeDir: "relative/home" },
+      { homeDir: "/tmp/bad\0home" },
+      { configPath: "" },
+      { configPath: "relative/hardware.toml" },
+      { configPath: "/tmp/bad\0/hardware.toml" },
+    ];
+
+    for (const opts of invalidOptions) {
+      let caught: unknown;
+      try {
+        loadHardwareConfig({ ...opts, env: {} });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught, `expected IO_ERROR for ${JSON.stringify(opts)}`).toBeInstanceOf(
+        HardwareConfigError,
+      );
+      expect((caught as HardwareConfigError).code).toBe("IO_ERROR");
+    }
+  });
 });

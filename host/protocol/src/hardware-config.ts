@@ -1,16 +1,11 @@
+import { OWO_AVATAR_STATES, type OwoAvatarState } from "./constants.js";
+
 export const HARDWARE_CONFIG_SCHEMA_VERSION = 1 as const;
 export const HARDWARE_CONFIG_MAX_BYTES = 65_536;
 
-export const HARDWARE_CONFIG_AVATAR_STATES = [
-  "idle",
-  "thinking",
-  "working",
-  "happy",
-  "alert",
-  "sleeping",
-] as const;
+export const HARDWARE_CONFIG_AVATAR_STATES = OWO_AVATAR_STATES;
 
-export type HardwareConfigAvatarState = (typeof HARDWARE_CONFIG_AVATAR_STATES)[number];
+export type HardwareConfigAvatarState = OwoAvatarState;
 
 export interface TerminalHardwareConfig {
   readonly enabled: boolean;
@@ -40,9 +35,9 @@ export interface HardwareConfig {
   readonly pad: PadHardwareConfig;
 }
 
-export const HARDWARE_CONFIG_DEFAULTS: HardwareConfig = {
+export const HARDWARE_CONFIG_DEFAULTS: HardwareConfig = Object.freeze({
   schema_version: HARDWARE_CONFIG_SCHEMA_VERSION,
-  terminal: {
+  terminal: Object.freeze({
     enabled: true,
     usb_vid: "0x303A",
     response_timeout_ms: 1500,
@@ -51,8 +46,8 @@ export const HARDWARE_CONFIG_DEFAULTS: HardwareConfig = {
     foley_volume: 0.6,
     broker_socket_path: "~/Library/Application Support/owo/hardware/broker.sock",
     default_state: "idle",
-  },
-  pad: {
+  }),
+  pad: Object.freeze({
     enabled: true,
     usb_vid: "0x1209",
     vial_usage_page: "0xFF60",
@@ -60,8 +55,8 @@ export const HARDWARE_CONFIG_DEFAULTS: HardwareConfig = {
     rgb_brightness_cap: 85,
     sync_rgb_with_terminal: true,
     default_layer: 0,
-  },
-};
+  }),
+});
 
 export type HardwareConfigErrorCode =
   | "SYNTAX_ERROR"
@@ -109,15 +104,62 @@ const AVATAR_STATE_SET = new Set<string>(HARDWARE_CONFIG_AVATAR_STATES);
 const HEX_16_PATTERN = /^0x[0-9A-Fa-f]{4}$/;
 const HEX_8_TO_16_PATTERN = /^0x[0-9A-Fa-f]{2,4}$/;
 const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F]/;
+const PATH_TRAVERSAL_PATTERN = /(?:^|[\\/])\.\.(?:$|[\\/])/;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9_-]+$/;
 const INT_PATTERN = /^[+-]?(?:0|[1-9](?:_?[0-9])*)$/;
 const FLOAT_PATTERN =
   /^[+-]?(?:0|[1-9](?:_?[0-9])*)(?:\.[0-9](?:_?[0-9])*|(?:\.[0-9](?:_?[0-9])*)?[eE][+-]?[0-9](?:_?[0-9])*)$/;
+const BASIC_STRING_ESCAPES: Readonly<Record<string, string>> = {
+  '"': '"',
+  "\\": "\\",
+  b: "\b",
+  f: "\f",
+  n: "\n",
+  r: "\r",
+  t: "\t",
+};
 
 const textEncoder = new TextEncoder();
 
-function hasOwn(record: Record<string, unknown>, key: string): boolean {
-  return Object.prototype.hasOwnProperty.call(record, key);
+export function hasControlCharacters(value: string): boolean {
+  return CONTROL_CHAR_PATTERN.test(value);
+}
+
+export function assertValidHardwarePath(
+  field: string,
+  value: unknown,
+  maxLength: number,
+  errorCode: HardwareConfigErrorCode = "SCHEMA_ERROR",
+): string {
+  if (typeof value !== "string") {
+    throw new HardwareConfigError(
+      errorCode,
+      `${field} must be a string with length 1..${maxLength}`,
+    );
+  }
+  if (CONTROL_CHAR_PATTERN.test(value)) {
+    throw new HardwareConfigError(
+      errorCode,
+      `${field} must not contain control characters`,
+    );
+  }
+  if (value.length < 1 || value.length > maxLength) {
+    throw new HardwareConfigError(
+      errorCode,
+      `${field} must be a string with length 1..${maxLength}`,
+    );
+  }
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    throw new HardwareConfigError(errorCode, `${field} must not be whitespace-only`);
+  }
+  if (PATH_TRAVERSAL_PATTERN.test(value) || PATH_TRAVERSAL_PATTERN.test(trimmed)) {
+    throw new HardwareConfigError(
+      errorCode,
+      `${field} must not contain path traversal segments ("..")`,
+    );
+  }
+  return value;
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -149,64 +191,31 @@ function parseBasicString(raw: string, lineNumber: number): string {
       if (esc === undefined) {
         throw new HardwareConfigError("SYNTAX_ERROR", `Line ${lineNumber}: unterminated escape`);
       }
-      switch (esc) {
-        case '"':
-          result += '"';
-          break;
-        case "\\":
-          result += "\\";
-          break;
-        case "b":
-          result += "\b";
-          break;
-        case "f":
-          result += "\f";
-          break;
-        case "n":
-          result += "\n";
-          break;
-        case "r":
-          result += "\r";
-          break;
-        case "t":
-          result += "\t";
-          break;
-        case "u": {
-          const hex = raw.slice(index + 1, index + 5);
-          if (!/^[0-9A-Fa-f]{4}$/.test(hex)) {
-            throw new HardwareConfigError(
-              "SYNTAX_ERROR",
-              `Line ${lineNumber}: invalid \\u escape`,
-            );
-          }
-          result += String.fromCodePoint(Number.parseInt(hex, 16));
-          index += 4;
-          break;
-        }
-        case "U": {
-          const hex = raw.slice(index + 1, index + 9);
-          if (!/^[0-9A-Fa-f]{8}$/.test(hex)) {
-            throw new HardwareConfigError(
-              "SYNTAX_ERROR",
-              `Line ${lineNumber}: invalid \\U escape`,
-            );
-          }
-          const codePoint = Number.parseInt(hex, 16);
-          if (codePoint > 0x10ffff) {
-            throw new HardwareConfigError(
-              "SYNTAX_ERROR",
-              `Line ${lineNumber}: out-of-range \\U code point`,
-            );
-          }
-          result += String.fromCodePoint(codePoint);
-          index += 8;
-          break;
-        }
-        default:
+      if (Object.hasOwn(BASIC_STRING_ESCAPES, esc)) {
+        result += BASIC_STRING_ESCAPES[esc]!;
+      } else if (esc === "u" || esc === "U") {
+        const width = esc === "u" ? 4 : 8;
+        const hex = raw.slice(index + 1, index + 1 + width);
+        if (hex.length !== width || !/^[0-9A-Fa-f]+$/.test(hex)) {
           throw new HardwareConfigError(
             "SYNTAX_ERROR",
-            `Line ${lineNumber}: unsupported escape sequence "\\${esc}"`,
+            `Line ${lineNumber}: invalid \\${esc} escape`,
           );
+        }
+        const codePoint = Number.parseInt(hex, 16);
+        if (codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
+          throw new HardwareConfigError(
+            "SYNTAX_ERROR",
+            `Line ${lineNumber}: invalid Unicode scalar value in \\${esc} escape`,
+          );
+        }
+        result += String.fromCodePoint(codePoint);
+        index += width;
+      } else {
+        throw new HardwareConfigError(
+          "SYNTAX_ERROR",
+          `Line ${lineNumber}: unsupported escape sequence "\\${esc}"`,
+        );
       }
       index += 1;
       continue;
@@ -301,7 +310,7 @@ export function parseHardwareToml(source: string): Record<string, unknown> {
   const normalized = source.startsWith("\uFEFF") ? source.slice(1) : source;
   const lines = normalized.split(/\r?\n/);
 
-  const root: Record<string, unknown> = {};
+  const root = Object.create(null) as Record<string, unknown>;
   let currentTable: Record<string, unknown> = root;
   const seenTables = new Set<string>();
 
@@ -313,7 +322,7 @@ export function parseHardwareToml(source: string): Record<string, unknown> {
     }
 
     if (trimmed.startsWith("[")) {
-      const tableMatch = /^\[([A-Za-z0-9_-]+)\]\s*(?:#.*)?$/.exec(trimmed);
+      const tableMatch = /^\[\s*([A-Za-z0-9_-]+)\s*\]\s*(?:#.*)?$/.exec(trimmed);
       if (!tableMatch) {
         throw new HardwareConfigError(
           "SYNTAX_ERROR",
@@ -327,14 +336,14 @@ export function parseHardwareToml(source: string): Record<string, unknown> {
           `Line ${lineNumber}: forbidden table name "${tableName}"`,
         );
       }
-      if (seenTables.has(tableName) || hasOwn(root, tableName)) {
+      if (seenTables.has(tableName) || Object.hasOwn(root, tableName)) {
         throw new HardwareConfigError(
           "SYNTAX_ERROR",
           `Line ${lineNumber}: duplicate table "[${tableName}]"`,
         );
       }
       seenTables.add(tableName);
-      const table: Record<string, unknown> = {};
+      const table = Object.create(null) as Record<string, unknown>;
       root[tableName] = table;
       currentTable = table;
       continue;
@@ -352,7 +361,7 @@ export function parseHardwareToml(source: string): Record<string, unknown> {
     if (!IDENTIFIER_PATTERN.test(key) || FORBIDDEN_KEYS.has(key)) {
       throw new HardwareConfigError("SYNTAX_ERROR", `Line ${lineNumber}: invalid key "${key}"`);
     }
-    if (hasOwn(currentTable, key)) {
+    if (Object.hasOwn(currentTable, key)) {
       throw new HardwareConfigError("SYNTAX_ERROR", `Line ${lineNumber}: duplicate key "${key}"`);
     }
 
@@ -384,29 +393,10 @@ function readBoolean(
   fallback: boolean,
   scope: string,
 ): boolean {
-  if (!hasOwn(record, key) || record[key] === undefined) return fallback;
+  if (!Object.hasOwn(record, key) || record[key] === undefined) return fallback;
   const value = record[key];
   if (typeof value !== "boolean") {
     throw new HardwareConfigError("SCHEMA_ERROR", `${scope}.${key} must be a boolean`);
-  }
-  return value;
-}
-
-function readIntegerInRange(
-  record: Record<string, unknown>,
-  key: string,
-  min: number,
-  max: number,
-  fallback: number,
-  scope: string,
-): number {
-  if (!hasOwn(record, key) || record[key] === undefined) return fallback;
-  const value = record[key];
-  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
-    throw new HardwareConfigError(
-      "SCHEMA_ERROR",
-      `${scope}.${key} must be an integer in ${min}..${max}`,
-    );
   }
   return value;
 }
@@ -418,13 +408,19 @@ function readNumberInRange(
   max: number,
   fallback: number,
   scope: string,
+  integerOnly: boolean,
 ): number {
-  if (!hasOwn(record, key) || record[key] === undefined) return fallback;
+  if (!Object.hasOwn(record, key) || record[key] === undefined) return fallback;
   const value = record[key];
-  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
+  if (
+    typeof value !== "number" ||
+    (integerOnly ? !Number.isInteger(value) : !Number.isFinite(value)) ||
+    value < min ||
+    value > max
+  ) {
     throw new HardwareConfigError(
       "SCHEMA_ERROR",
-      `${scope}.${key} must be a finite number in ${min}..${max}`,
+      `${scope}.${key} must be ${integerOnly ? "an integer" : "a finite number"} in ${min}..${max}`,
     );
   }
   return value;
@@ -437,28 +433,12 @@ function readStringMatching(
   fallback: string,
   scope: string,
 ): string {
-  if (!hasOwn(record, key) || record[key] === undefined) return fallback;
+  if (!Object.hasOwn(record, key) || record[key] === undefined) return fallback;
   const value = record[key];
   if (typeof value !== "string" || !pattern.test(value)) {
     throw new HardwareConfigError(
       "SCHEMA_ERROR",
       `${scope}.${key} must match ${pattern.source}`,
-    );
-  }
-  return value;
-}
-
-function validatePathString(value: unknown, maxLength: number, fieldPath: string): string {
-  if (typeof value !== "string" || value.length < 1 || value.length > maxLength) {
-    throw new HardwareConfigError(
-      "SCHEMA_ERROR",
-      `${fieldPath} must be a string with length 1..${maxLength}`,
-    );
-  }
-  if (CONTROL_CHAR_PATTERN.test(value)) {
-    throw new HardwareConfigError(
-      "SCHEMA_ERROR",
-      `${fieldPath} must not contain control characters`,
     );
   }
   return value;
@@ -474,7 +454,7 @@ export function validateHardwareConfig(raw: unknown): HardwareConfig {
   }
   assertAllowedKeys(raw, TOP_LEVEL_KEYS, "");
 
-  if (!hasOwn(raw, "schema_version") || raw.schema_version !== HARDWARE_CONFIG_SCHEMA_VERSION) {
+  if (!Object.hasOwn(raw, "schema_version") || raw.schema_version !== HARDWARE_CONFIG_SCHEMA_VERSION) {
     throw new HardwareConfigError(
       "SCHEMA_ERROR",
       `schema_version is required and must equal ${HARDWARE_CONFIG_SCHEMA_VERSION}`,
@@ -482,7 +462,7 @@ export function validateHardwareConfig(raw: unknown): HardwareConfig {
   }
 
   let terminalRaw: Record<string, unknown> = {};
-  if (hasOwn(raw, "terminal") && raw.terminal !== undefined) {
+  if (Object.hasOwn(raw, "terminal") && raw.terminal !== undefined) {
     if (!isPlainRecord(raw.terminal)) {
       throw new HardwareConfigError("SCHEMA_ERROR", "terminal must be an object");
     }
@@ -491,7 +471,7 @@ export function validateHardwareConfig(raw: unknown): HardwareConfig {
   }
 
   let padRaw: Record<string, unknown> = {};
-  if (hasOwn(raw, "pad") && raw.pad !== undefined) {
+  if (Object.hasOwn(raw, "pad") && raw.pad !== undefined) {
     if (!isPlainRecord(raw.pad)) {
       throw new HardwareConfigError("SCHEMA_ERROR", "pad must be an object");
     }
@@ -500,17 +480,17 @@ export function validateHardwareConfig(raw: unknown): HardwareConfig {
   }
 
   const serialPort =
-    hasOwn(terminalRaw, "serial_port") && terminalRaw.serial_port !== undefined
-      ? validatePathString(terminalRaw.serial_port, 256, "terminal.serial_port")
+    Object.hasOwn(terminalRaw, "serial_port") && terminalRaw.serial_port !== undefined
+      ? assertValidHardwarePath("terminal.serial_port", terminalRaw.serial_port, 256)
       : undefined;
 
   const brokerSocketPath =
-    hasOwn(terminalRaw, "broker_socket_path") && terminalRaw.broker_socket_path !== undefined
-      ? validatePathString(terminalRaw.broker_socket_path, 512, "terminal.broker_socket_path")
+    Object.hasOwn(terminalRaw, "broker_socket_path") && terminalRaw.broker_socket_path !== undefined
+      ? assertValidHardwarePath("terminal.broker_socket_path", terminalRaw.broker_socket_path, 512)
       : HARDWARE_CONFIG_DEFAULTS.terminal.broker_socket_path;
 
   let defaultState: HardwareConfigAvatarState = HARDWARE_CONFIG_DEFAULTS.terminal.default_state;
-  if (hasOwn(terminalRaw, "default_state") && terminalRaw.default_state !== undefined) {
+  if (Object.hasOwn(terminalRaw, "default_state") && terminalRaw.default_state !== undefined) {
     const candidate = terminalRaw.default_state;
     if (typeof candidate !== "string" || !AVATAR_STATE_SET.has(candidate)) {
       throw new HardwareConfigError(
@@ -531,21 +511,23 @@ export function validateHardwareConfig(raw: unknown): HardwareConfig {
       HARDWARE_CONFIG_DEFAULTS.terminal.usb_vid,
       "terminal",
     ),
-    response_timeout_ms: readIntegerInRange(
+    response_timeout_ms: readNumberInRange(
       terminalRaw,
       "response_timeout_ms",
       100,
       10000,
       HARDWARE_CONFIG_DEFAULTS.terminal.response_timeout_ms,
       "terminal",
+      true,
     ),
-    rgb_current_cap_ma: readIntegerInRange(
+    rgb_current_cap_ma: readNumberInRange(
       terminalRaw,
       "rgb_current_cap_ma",
       20,
       200,
       HARDWARE_CONFIG_DEFAULTS.terminal.rgb_current_cap_ma,
       "terminal",
+      true,
     ),
     foley_enabled: readBoolean(
       terminalRaw,
@@ -560,6 +542,7 @@ export function validateHardwareConfig(raw: unknown): HardwareConfig {
       1.0,
       HARDWARE_CONFIG_DEFAULTS.terminal.foley_volume,
       "terminal",
+      false,
     ),
     broker_socket_path: brokerSocketPath,
     default_state: defaultState,
@@ -588,13 +571,14 @@ export function validateHardwareConfig(raw: unknown): HardwareConfig {
       HARDWARE_CONFIG_DEFAULTS.pad.vial_usage,
       "pad",
     ),
-    rgb_brightness_cap: readIntegerInRange(
+    rgb_brightness_cap: readNumberInRange(
       padRaw,
       "rgb_brightness_cap",
       0,
       85,
       HARDWARE_CONFIG_DEFAULTS.pad.rgb_brightness_cap,
       "pad",
+      true,
     ),
     sync_rgb_with_terminal: readBoolean(
       padRaw,
@@ -602,13 +586,14 @@ export function validateHardwareConfig(raw: unknown): HardwareConfig {
       HARDWARE_CONFIG_DEFAULTS.pad.sync_rgb_with_terminal,
       "pad",
     ),
-    default_layer: readIntegerInRange(
+    default_layer: readNumberInRange(
       padRaw,
       "default_layer",
       0,
       3,
       HARDWARE_CONFIG_DEFAULTS.pad.default_layer,
       "pad",
+      true,
     ),
   };
 

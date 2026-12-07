@@ -227,4 +227,75 @@ default_layer = 2
       expect((error as HardwareConfigError).code).toBe("SIZE_LIMIT_ERROR");
     }
   });
+
+  it("deep-freezes HARDWARE_CONFIG_DEFAULTS", () => {
+    expect(Object.isFrozen(HARDWARE_CONFIG_DEFAULTS)).toBe(true);
+    expect(Object.isFrozen(HARDWARE_CONFIG_DEFAULTS.terminal)).toBe(true);
+    expect(Object.isFrozen(HARDWARE_CONFIG_DEFAULTS.pad)).toBe(true);
+  });
+
+  it("rejects path traversal (..) and whitespace-only values in serial_port and broker_socket_path", () => {
+    const invalidPaths = [
+      "   ",
+      "\t  ",
+      "..",
+      "../etc/passwd",
+      "/dev/../etc/passwd",
+      "foo/..",
+      "C:\\foo\\..\\bar",
+    ];
+
+    for (const badPath of invalidPaths) {
+      expect(
+        () =>
+          validateHardwareConfig({
+            schema_version: 1,
+            terminal: { serial_port: badPath },
+          }),
+        `expected serial_port rejection for ${JSON.stringify(badPath)}`,
+      ).toThrowError(HardwareConfigError);
+
+      expect(
+        () =>
+          validateHardwareConfig({
+            schema_version: 1,
+            terminal: { broker_socket_path: badPath },
+          }),
+        `expected broker_socket_path rejection for ${JSON.stringify(badPath)}`,
+      ).toThrowError(HardwareConfigError);
+    }
+  });
+
+  it("rejects UTF-16 surrogate code points in \\u and \\U escapes", () => {
+    for (const escapeSeq of ["\\uD800", "\\uDFFF", "\\U0000D800", "\\U0000DFFF"]) {
+      let caught: unknown;
+      try {
+        parseHardwareToml(`schema_version = 1\n[terminal]\nserial_port = "${escapeSeq}"\n`);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught, `expected SYNTAX_ERROR for ${escapeSeq}`).toBeInstanceOf(HardwareConfigError);
+      expect((caught as HardwareConfigError).code).toBe("SYNTAX_ERROR");
+    }
+  });
+
+  it("accepts interior whitespace in table headers and handles UTF-8 BOM with CRLF", () => {
+    const toml =
+      "\uFEFFschema_version = 1\r\n[ terminal ]\r\nresponse_timeout_ms = 2200\r\n[  pad  ] # comment\r\ndefault_layer = 3\r\n";
+    const config = parseAndValidateHardwareToml(toml);
+    expect(config.terminal.response_timeout_ms).toBe(2200);
+    expect(config.pad.default_layer).toBe(3);
+  });
+
+  it("rejects __proto__ as a TOML key/table or unknown JSON property", () => {
+    expect(() => parseHardwareToml("schema_version = 1\n__proto__ = 1\n")).toThrowError(
+      HardwareConfigError,
+    );
+    expect(() => parseHardwareToml("schema_version = 1\n[__proto__]\na = 1\n")).toThrowError(
+      HardwareConfigError,
+    );
+
+    const jsonWithProto = JSON.parse('{"schema_version":1,"__proto__":{"polluted":true}}') as unknown;
+    expect(() => validateHardwareConfig(jsonWithProto)).toThrowError(/__proto__/);
+  });
 });
