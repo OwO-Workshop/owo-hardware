@@ -26,9 +26,9 @@
   "gate1_issue_22_hold": true,
   "sha256": {
     "OwO-Custom-Parts.kicad_sym": "d0808ad4bdf5377f9e93d40957ac02cc05ca144336a70c70570a2044838da964",
-    "OwO-Pad-2x1.kicad_sch": "5799216507fe56148d89d4fe83771c933c8ae8a11da57fea9f040d0a57430020",
+    "OwO-Pad-2x1.kicad_sch": "d2b1f40e362a7e8868c1c82d91435e89bbd82dd645ab362e8ea24f5f359f704c",
     "OwO-Pad-2x1-Sheet2-MCU-Keys-RGB.kicad_sch": "59a0bcc12fe90c0f4bfa8eacf307322aa19a12d4ca36fb157e406b0dc7c121df",
-    "OwO-Pad-2x1.kicad_pcb": "cebaa0c9f30ad1244d1eb2819ace5c1f86887f99fda8e6b10ca184df4d923d12",
+    "OwO-Pad-2x1.kicad_pcb": "9189733907d638ba0b6595a3c817f7c4d4958080b7e1c50a8627f9e307d53bf9",
     "OwO-Pad-2x1.kicad_pro": "1a9ef7e230d2c04b4daabc047af05bedcd6b940a48f10c07222c36b0b8f78f7c",
     "OwO-Pad-2x1.kicad_dru": "76f6f4d47c6266a89cb366b9cd93006310efac98659dcc35ee97387c3b6dc361",
     "OwO-Pad-2x1.kicad_jobset": "be686d9009d58fe091fb26575b76dca81aa91ec6ae67846a4d643cc1be3f95d1",

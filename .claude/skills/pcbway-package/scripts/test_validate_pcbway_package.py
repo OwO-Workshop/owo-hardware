@@ -451,10 +451,7 @@ class TestStrictCplParity(unittest.TestCase):
             "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,DigiKey / LCSC,1965-ESP32-S3-WROOM-1-N16R8CT-ND / C2913202,\n"
             "2,J1,1,GCT,USB4105-GF-A,USB-C Receptacle,USB-C-16P,Hybrid,DigiKey / Mouser,2073-USB4105-GF-ACT-ND / 640-USB4105-GF-A,Paste-in-hole\n"
             "3,J3,1,Mill-Max,829-22-005-20-001101,5-Pin Pogo Header,Pogo-5P,THT,Mouser,575-8292200520001101,\n"
-            "4,TP1,1,PCB Feature,DNP_PAD,Recovery Pad,PAD-1P6,SMT,PCBWay,DNP,DNP\n"
-            "5,TP2,1,PCB Feature,DNP_PAD2,Extra Test Pad,PAD-1P6,DNP,PCBWay,DNP,\n"
-            "6,H1,1,PCB Feature,NPTH_M25,Mounting Hole,NPTH-2P7,Mechanical,PCBWay,DNP,\n"
-            "7,FID1,1,PCB Feature,FID_1MM,Optical Fiducial,FID-1MM,Fiducial,PCBWay,DNP,\n"
+            "4,J4,0,Mill-Max,399-10-105-10-008000,5-Pin Pogo Target,Pogo-5P,DNP,Mouser,575-3991010510008000,DNP — bench hand-solder for EVT\n"
         )
         cpl = (
             "Designator,Mid X,Mid Y,Layer,Rotation\n"
@@ -473,25 +470,22 @@ class TestStrictCplParity(unittest.TestCase):
         bom = (
             "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
             "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,DigiKey / LCSC,1965-ESP32-S3-WROOM-1-N16R8CT-ND / C2913202,\n"
-            "2,TP1,1,PCB Feature,DNP_PAD,Recovery Pad,PAD-1P6,SMT,PCBWay,DNP,DNP\n"
-            "3,TP2,1,PCB Feature,DNP_PAD2,Recovery Pad 2,PAD-1P6,DNP,PCBWay,DNP,\n"
+            "2,J3,0,Mill-Max,829-22-005-20-001101,5-Pin Pogo Header,Pogo-5P,DNP,Mouser,575-8292200520001101,DNP — bench hand-solder for EVT\n"
         )
-        for bad_desig in ("TP1", "TP2"):
-            with self.subTest(bad_desig=bad_desig):
-                cpl = (
-                    "Designator,Mid X,Mid Y,Layer,Rotation\n"
-                    "U1,15.0,20.0,Top,0\n"
-                    f"{bad_desig},5.0,5.0,Bottom,0\n"
-                )
-                with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-strict-cpl-") as tmp:
-                    package_root = _write_minimal_pcb_package(Path(tmp), bom_content=bom, cpl_content=cpl)
-                    errors: list[str] = []
-                    warnings: list[str] = []
-                    validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
-                    self.assertTrue(
-                        any("BOM/CPL mismatch" in err and bad_desig in err for err in errors),
-                        errors,
-                    )
+        cpl = (
+            "Designator,Mid X,Mid Y,Layer,Rotation\n"
+            "U1,15.0,20.0,Top,0\n"
+            "J3,35.0,5.0,Top,0\n"
+        )
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-strict-cpl-") as tmp:
+            package_root = _write_minimal_pcb_package(Path(tmp), bom_content=bom, cpl_content=cpl)
+            errors: list[str] = []
+            warnings: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+            self.assertTrue(
+                any("BOM/CPL mismatch" in err and "J3" in err for err in errors),
+                errors,
+            )
 
     def test_tht_designator_in_cpl_rejected_red(self) -> None:
         bom = (
@@ -677,6 +671,74 @@ class TestBomSupplierAndSchemaHardening(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn("GREEN:", proc.stdout)
+
+
+class TestDnpHygieneAndSingleSourceOfTruth(unittest.TestCase):
+    """Verify PCB-feature BOM row rejection, DNP Qty=0/Type=DNP rules, and root CSV drift rejection (#189)."""
+
+    def test_pcb_feature_rows_rejected_in_bom(self) -> None:
+        cases = (
+            ("TP smt qty>0", "2,TP1,1,PCB Feature,DNP_PAD,Recovery Pad,PAD-1P6,SMT,PCBWay,DNP,DNP\n"),
+            ("TP dnp qty=0", "2,TP1,0,PCB Feature,DNP_PAD,Recovery Pad,PAD-1P6,DNP,PCBWay,DNP,DNP\n"),
+            ("H mechanical", "2,H1,1,PCB Feature,NPTH_M25,Mounting Hole,NPTH-2P7,Mechanical,PCBWay,DNP,DNP\n"),
+            ("FID fiducial", "2,FID1,1,PCB Feature,FID_1MM,Optical Fiducial,FID-1MM,Fiducial,PCBWay,DNP,DNP\n"),
+            ("TP designator non-pcb-feature mfr", "2,TP3,1,Generic,TP_1P6,Test Pad,PAD-1P6,SMT,DigiKey,1234-ND,\n"),
+        )
+        for label, bad_row in cases:
+            with self.subTest(case=label):
+                bom = (
+                    "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+                    "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,DigiKey / LCSC,1965-ESP32-S3-WROOM-1-N16R8CT-ND / C2913202,\n"
+                    + bad_row
+                )
+                with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-dnp-feature-") as tmp:
+                    package_root = _write_minimal_pcb_package(Path(tmp), bom_content=bom)
+                    errors: list[str] = []
+                    warnings: list[str] = []
+                    validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+                    self.assertTrue(
+                        any("pcb feature" in err.lower() or "non-component" in err.lower() for err in errors),
+                        f"{label}: expected PCB feature rejection, got {errors}",
+                    )
+
+    def test_dnp_component_requires_qty_zero_and_type_dnp(self) -> None:
+        bad_cases = (
+            ("DNP remark with Qty=1 Type=THT", "2,J3,1,Mill-Max,829-22-005-20-001101,Pogo Header,Pogo-5P,THT,Mouser,575-8292200520001101,DNP — bench hand-solder\n"),
+            ("Type=DNP with Qty=1", "2,J3,1,Mill-Max,829-22-005-20-001101,Pogo Header,Pogo-5P,DNP,Mouser,575-8292200520001101,DNP — bench hand-solder\n"),
+            ("DNP remark with Qty=0 Type=THT", "2,J3,0,Mill-Max,829-22-005-20-001101,Pogo Header,Pogo-5P,THT,Mouser,575-8292200520001101,DNP — bench hand-solder\n"),
+        )
+        for label, bad_row in bad_cases:
+            with self.subTest(case=label):
+                bom = (
+                    "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+                    "1,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,DigiKey / LCSC,1965-ESP32-S3-WROOM-1-N16R8CT-ND / C2913202,\n"
+                    + bad_row
+                )
+                with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-dnp-qty-") as tmp:
+                    package_root = _write_minimal_pcb_package(Path(tmp), bom_content=bom)
+                    errors: list[str] = []
+                    warnings: list[str] = []
+                    validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+                    self.assertTrue(
+                        any("dnp" in err.lower() for err in errors),
+                        f"{label}: expected DNP Qty=0/Type=DNP error, got {errors}",
+                    )
+
+    def test_stale_root_bom_or_cpl_csv_alongside_pcbway_kicad10_rejected_red(self) -> None:
+        for stale_name in ("OwO-Pad-2x1-BOM.csv", "OwO-Pad-2x1-CPL.csv", "OwO-Terminal-S1-Audio-V3-bom.csv"):
+            with self.subTest(stale_name=stale_name):
+                with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-stale-root-") as tmp:
+                    board_dir = Path(tmp) / "owo-board"
+                    package_root = _write_minimal_pcb_package(board_dir / "pcbway-kicad10")
+                    (board_dir / stale_name).write_text("stale,csv\n1,2\n", encoding="utf-8")
+                    proc = subprocess.run(
+                        [sys.executable, str(SCRIPT_DIR / "validate_pcbway_package.py"), "--pcb-only", str(package_root)],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertNotEqual(proc.returncode, 0, f"{stale_name} should fail validation")
+                    self.assertIn(stale_name, proc.stderr)
 
 
 class TestTmpRootHelper(unittest.TestCase):

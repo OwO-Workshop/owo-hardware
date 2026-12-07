@@ -1,7 +1,7 @@
 OwO Pad 2x1 Rev A — PCBWay 4-Layer PCB & PCBA Fabrication Notes
 ===============================================================
 Board Dimensions     : 72.00 x 34.50 mm (R1.20 mm corners), seated at Z = 7.30-8.90 mm
-Layer Count / Stack  : 4-Layer FR-4 TG150+, 1.60 mm +/- 10%, PCBWay Standard 1x7628
+Layer Count / Stack  : 4-Layer FR-4 TG150+, 1.60 ± 0.10 mm (controlled FR-4 thickness per #175 pogo/enclosure Z-stackup), PCBWay Standard 1x7628
                        L1 Top (1 oz) | L2 Solid GND (0.5 oz) | L3 Power+GND (0.5 oz) | L4 Bot (1 oz)
 Impedance Control    : 90 Ohm +/- 10% USB 2.0 Differential Pairs on L1 (0.24 mm W / 0.15 mm S)
                        CAM authorized to tune L1 differential pair trace width within 0.20-0.27 mm.

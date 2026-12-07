@@ -44,8 +44,8 @@ PDF_PATH = PAD_DIR / "OwO-Pad-2x1.pdf"
 PLATE_BOARD_PATH = PAD_DIR / "switch-plate" / "OwO-Pad-Switch-Plate-1p5mm.kicad_pcb"
 PLATE_GERBER_DIR = PAD_DIR / "switch-plate" / "gerbers-kicad10"
 PLATE_FAB_NOTES_PATH = PAD_DIR / "switch-plate" / "README-FAB-NOTES.txt"
-BOM_CSV_PATH = PAD_DIR / "OwO-Pad-2x1-BOM.csv"
-CPL_CSV_PATH = PAD_DIR / "OwO-Pad-2x1-CPL.csv"
+BOM_CSV_PATH = PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-BOM.csv"
+CPL_CSV_PATH = PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-CPL.csv"
 FAB_NOTES_PATH = PAD_DIR / "FAB-NOTES.txt"
 REPORT_PATH = PAD_DIR / "ecad-verification-report.md"
 PCBWAY_VALIDATOR_PATH = REPO_ROOT / ".claude" / "skills" / "pcbway-package" / "scripts" / "validate_pcbway_package.py"
@@ -821,6 +821,8 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
     def test_bom_cpl_kailh_offset_and_black_gold_fab_notes(self) -> None:
         self.assertTrue(BOM_CSV_PATH.exists())
         self.assertTrue(CPL_CSV_PATH.exists())
+        self.assertFalse((PAD_DIR / "OwO-Pad-2x1-BOM.csv").exists(), "Stale root OwO-Pad-2x1-BOM.csv must be removed (#189)")
+        self.assertFalse((PAD_DIR / "OwO-Pad-2x1-CPL.csv").exists(), "Stale root OwO-Pad-2x1-CPL.csv must be removed (#189)")
         self.assertTrue(FAB_NOTES_PATH.exists())
         self.assertTrue(REPORT_PATH.exists())
 
@@ -835,31 +837,50 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
 
         with BOM_CSV_PATH.open(encoding="utf-8", newline="") as bom_fh:
             bom_all_rows = list(csv.reader(bom_fh))
-        self.assertGreater(len(bom_all_rows), 1, "OwO-Pad-2x1-BOM.csv has no data rows")
+        self.assertGreater(len(bom_all_rows), 1, f"{BOM_CSV_PATH.name} has no data rows")
         bom_cols, bom_missing = validator.map_columns(bom_all_rows[0], validator.BOM_REQUIRED_COLS)
-        self.assertEqual(bom_missing, [], f"OwO-Pad-2x1-BOM.csv missing PCBWay columns: {bom_missing}")
+        self.assertEqual(bom_missing, [], f"{BOM_CSV_PATH.name} missing PCBWay columns: {bom_missing}")
 
         bom_refs: set[str] = set()
         for row in bom_all_rows[1:]:
             refs = [r.strip() for r in row[bom_cols["designator"]].split(",") if r.strip()]
-            self.assertEqual(int(row[bom_cols["qty"]]), len(refs), f"BOM qty mismatch on {refs}")
             self.assertTrue(row[bom_cols["description"]].strip(), f"Empty BOM description on {refs}")
             mount_type = row[bom_cols["type"]].strip()
-            self.assertIn(mount_type, {"SMT", "Hybrid", "THT"})
+            self.assertIn(mount_type, {"SMT", "Hybrid", "THT", "DNP"})
             if "J1" in refs:
                 self.assertEqual(mount_type, "Hybrid", "J1 GCT USB4105-GF-A must be Type=Hybrid (PIP) in BOM")
             if "J2" in refs:
-                self.assertEqual(mount_type, "THT", "J2 Mill-Max 399 must be Type=THT in BOM")
+                self.assertEqual(mount_type, "DNP", "J2 Mill-Max 399 must be Type=DNP for EVT bench hand-solder (#189)")
+                self.assertEqual(int(row[bom_cols["qty"]]), 0, "J2 Mill-Max 399 must have Qty=0 in PCBWay BOM (#189)")
+            else:
+                self.assertEqual(int(row[bom_cols["qty"]]), len(refs), f"BOM qty mismatch on {refs}")
+            for ref in refs:
+                self.assertFalse(
+                    re.match(r"^(?:TP|H|FID)\d+$", ref),
+                    f"PCB feature {ref} must not appear in PCBWay BOM (#189)",
+                )
             bom_refs.update(refs)
         self.assertEqual(bom_refs, expected_pop_refs, "BOM designators do not match populated schematic parts")
+
+        sch_txt = (PAD_DIR / "OwO-Pad-2x1.kicad_sch").read_text(encoding="utf-8")
+        j2_match = re.search(
+            r"\(symbol\s+\(lib_id \"OwO-Custom-Parts:MILL_MAX_399_5PIN_FLAT_POGO_TARGET\"\)[\s\S]*?\(property \"Reference\" \"J2\"",
+            sch_txt,
+        )
+        self.assertIsNotNone(j2_match, "J2 symbol block not found in OwO-Pad-2x1.kicad_sch")
+        self.assertIn("(dnp yes)", j2_match.group(0), "J2 must have (dnp yes) in OwO-Pad-2x1.kicad_sch (#189)")
 
         with CPL_CSV_PATH.open(encoding="utf-8", newline="") as cpl_fh:
             cpl_reader = csv.DictReader(cpl_fh)
             _, cpl_missing = validator.map_columns(cpl_reader.fieldnames or [], validator.CPL_REQUIRED_COLS)
-            self.assertEqual(cpl_missing, [], f"OwO-Pad-2x1-CPL.csv missing PCBWay columns: {cpl_missing}")
+            self.assertEqual(cpl_missing, [], f"{CPL_CSV_PATH.name} missing PCBWay columns: {cpl_missing}")
             rows = {r["Designator"]: r for r in cpl_reader}
 
-        self.assertEqual(set(rows.keys()), expected_pop_refs, "CPL designators do not match BOM/schematic parts")
+        self.assertEqual(
+            set(rows.keys()),
+            expected_pop_refs - {"J2"},
+            "CPL designators must match populated SMT/Hybrid schematic parts (excluding DNP/THT J2)",
+        )
         for sw, base_x in (("SW1", 16.95), ("SW2", 36.00), ("SW3", 55.05)):
             self.assertIn(sw, rows)
             self.assertEqual(rows[sw]["Layer"], "Bottom")
@@ -872,6 +893,7 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
             self.assertEqual(rows[ref]["Layer"], "Top")
 
         fab_text = FAB_NOTES_PATH.read_text(encoding="utf-8")
+        self.assertIn("1.60 ± 0.10 mm", fab_text)
         self.assertIn("Matte Black", fab_text)
         self.assertIn('ENIG 2U"', fab_text)
         self.assertIn("White", fab_text)

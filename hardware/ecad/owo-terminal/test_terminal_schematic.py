@@ -552,11 +552,27 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
         pdf_pages = re.findall(rb"/Type\s*/Page\b", pdf_path.read_bytes())
         self.assertEqual(len(pdf_pages), 4, f"Expected 4 pages in schematic PDF, found {len(pdf_pages)}")
 
+        non_component_prefixes = (
+            "SUPPLY_",
+            "BENCH_RECOVERY_TEST_PAD_",
+            "TEST_PAD_",
+            "MOUNTING_HOLE_",
+            "OPTICAL_FIDUCIAL_",
+        )
         expected_bom_refs = {
             part_name
             for part_name, part in self.parts.items()
-            if not part["symbol"].startswith("SUPPLY_")
+            if not part["symbol"].startswith(non_component_prefixes)
         }
+
+        self.assertFalse(
+            (TERMINAL_DIR / "OwO-Terminal-S1-Audio-V3-bom.csv").exists(),
+            "Stale root OwO-Terminal-S1-Audio-V3-bom.csv must be removed (#189)",
+        )
+        self.assertFalse(
+            (TERMINAL_DIR / "pcbway").exists(),
+            "Legacy superseded hardware/ecad/owo-terminal/pcbway/ must be removed (#189)",
+        )
 
         bom_path = TERMINAL_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-terminal-v3-kicad10-BOM.csv"
         self.assertTrue(bom_path.exists(), f"Missing KiCad 10 BOM CSV: {bom_path}")
@@ -564,10 +580,27 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
         with bom_path.open(encoding="utf-8", newline="") as handle:
             for row in csv.DictReader(handle):
                 refdes_set = {token.strip() for token in row["Designator"].split(",") if token.strip()}
-                self.assertEqual(int(row["Qty"]), len(refdes_set))
+                for ref in refdes_set:
+                    self.assertFalse(
+                        re.match(r"^(?:TP|H|FID)\d+$", ref),
+                        f"PCB feature {ref} must not appear in PCBWay BOM (#189)",
+                    )
+                if "J3" in refdes_set:
+                    self.assertEqual(int(row["Qty"]), 0, "J3 Mill-Max 829 must have Qty=0 in PCBWay BOM (#189)")
+                    self.assertEqual(row["Type"].strip(), "DNP", "J3 Mill-Max 829 must have Type=DNP (#189)")
+                else:
+                    self.assertEqual(int(row["Qty"]), len(refdes_set))
                 self.assertTrue(row["Description"].strip(), f"Blank Description on BOM row {row['Designator']}")
                 actual_bom_refs.update(refdes_set)
         self.assertEqual(actual_bom_refs, expected_bom_refs)
+
+        sch_txt = (TERMINAL_DIR / "OwO-Terminal-S1-Audio-V3.kicad_sch").read_text(encoding="utf-8")
+        j3_match = re.search(
+            r"\(symbol\s+\(lib_id \"OwO-Custom-Parts:MILL_MAX_829_5PIN_SPRING_POGO_HEADER\"\)[\s\S]*?\(property \"Reference\" \"J3\"",
+            sch_txt,
+        )
+        self.assertIsNotNone(j3_match, "J3 symbol block not found in OwO-Terminal-S1-Audio-V3.kicad_sch")
+        self.assertIn("(dnp yes)", j3_match.group(0), "J3 must have (dnp yes) in OwO-Terminal-S1-Audio-V3.kicad_sch (#189)")
 
         self.assertTrue(KICAD_SIGNOFF_PATH.exists(), f"Missing KiCad 10 sign-off manifest: {KICAD_SIGNOFF_PATH}")
         signoff = json.loads(KICAD_SIGNOFF_PATH.read_text(encoding="utf-8"))

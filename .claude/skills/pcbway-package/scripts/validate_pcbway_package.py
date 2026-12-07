@@ -48,6 +48,7 @@ BOM_REQUIRED_COLS = {
 SUPPLIER_PN_PLACEHOLDERS = {"dnp", "tbd", "n/a", "na", "none", "unknown", "todo", "-"}
 LCSC_LIKE_TOKEN_RE = re.compile(r"^C\d+$", re.IGNORECASE)
 SUPPLIER_PN_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._()+-]{3,}$")
+PCB_FEATURE_DESIGNATOR_RE = re.compile(r"^(?:TP|H|FID)\d+$", re.IGNORECASE)
 CPL_REQUIRED_COLS = {
     "designator": ("designator", "refdes", "name"),
     "mid x": ("mid x", "x", "pos x", "center-x(mm)"),
@@ -426,8 +427,9 @@ def check_pcb_pcba(
 
                         remarks = cell(remarks_idx).lower()
                         mount_type = cell(col_map["type"]).lower()
-                        is_dnp = "dnp" in remarks or "do not populate" in remarks
-                        is_unpopulated = is_dnp or mount_type in {"dnp", "mechanical", "fiducial"}
+                        manufacturer = cell(col_map["manufacturer"]).lower()
+                        is_dnp = "dnp" in remarks or "do not populate" in remarks or mount_type == "dnp"
+                        is_unpopulated = is_dnp or mount_type in {"mechanical", "fiducial"}
                         for col_name, idx in col_map.items():
                             if col_name == "remarks":
                                 continue
@@ -437,10 +439,28 @@ def check_pcb_pcba(
                                 errors.append(f"{bom_path.name} row {row_num}: empty '{col_name}'")
 
                         desigs = split_designators(cell(col_map["designator"]))
+                        is_pcb_feature = manufacturer == "pcb feature" or any(
+                            PCB_FEATURE_DESIGNATOR_RE.match(d) for d in desigs
+                        )
+                        if is_pcb_feature:
+                            errors.append(
+                                f"{bom_path.name} row {row_num}: non-component PCB feature "
+                                f"({cell(col_map['designator'])}) must be omitted from PCBWay BOM"
+                            )
+
                         qty_raw = cell(col_map["qty"])
                         try:
                             qty_val = int(float(qty_raw))
-                            if qty_val != len(desigs):
+                            if is_dnp:
+                                if qty_val != 0:
+                                    errors.append(
+                                        f"{bom_path.name} row {row_num}: DNP row ({desigs}) must have Qty=0, got Qty={qty_val}"
+                                    )
+                                if mount_type != "dnp":
+                                    errors.append(
+                                        f"{bom_path.name} row {row_num}: DNP row ({desigs}) must have Type=DNP, got Type='{cell(col_map['type'])}'"
+                                    )
+                            elif qty_val != len(desigs):
                                 errors.append(
                                     f"{bom_path.name} row {row_num}: Qty={qty_val} does not match {len(desigs)} designators ({desigs})"
                                 )
@@ -521,6 +541,24 @@ def check_pcb_pcba(
             )
 
 
+def check_stale_root_bom_cpl(root: Path, errors: list[str]) -> None:
+    """Reject stale top-level BOM/CPL CSVs sitting alongside pcbway-kicad10/."""
+    if root.name != "pcbway-kicad10":
+        return
+    board_dir = root.parent
+    if not board_dir.is_dir():
+        return
+    for candidate in sorted(board_dir.iterdir()):
+        if not candidate.is_file() or candidate.suffix.lower() != ".csv":
+            continue
+        stem = candidate.stem.lower()
+        if "bom" in stem or any(k in stem for k in ("cpl", "pnp", "centroid", "pick")):
+            errors.append(
+                f"Stale root BOM/CPL CSV found alongside {root.name}: {candidate.name} "
+                f"(single source of truth is {root.name}/01-pcb-pcba/)"
+            )
+
+
 def check_cnc_dir(folder: Path, errors: list[str]) -> None:
     if not folder.is_dir():
         errors.append(f"Missing CNC directory: {folder}")
@@ -576,6 +614,7 @@ def main() -> int:
                 errors.append(f"Zero-byte file: {path.relative_to(root)}")
 
         if not args.mjf_only:
+            check_stale_root_bom_cpl(root, errors)
             check_pcb_pcba(root / "01-pcb-pcba", errors, warnings, supplier_pn_registry)
 
         if not args.pcb_only and not args.mjf_only:
