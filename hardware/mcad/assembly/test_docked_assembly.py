@@ -125,7 +125,7 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         self.assertAlmostEqual(datums["brass_skirt_z_min_mm"], 1.0, places=3)
         self.assertAlmostEqual(datums["brass_skirt_z_max_mm"], 4.5, places=3)
         self.assertAlmostEqual(datums["diffuser_rim_z_min_mm"], 4.5, places=3)
-        self.assertAlmostEqual(datums["diffuser_rim_z_max_mm"], 6.7, places=3)
+        self.assertAlmostEqual(datums["diffuser_rim_z_max_mm"], 6.65, places=3)
         self.assertAlmostEqual(datums["coplanar_diffuser_step_mm"], 0.0, places=3)
         self.assertAlmostEqual(datums["coplanar_brass_step_mm"], 0.0, places=3)
         self.assertAlmostEqual(datums["pcb_z_bottom_mm"], 7.3, places=2)
@@ -186,13 +186,18 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         self.assertGreaterEqual(usbc["ports"]["pad_standalone_j1"]["pad_inner_web_to_left_magnet_mm"], 2.05)
         self.assertGreaterEqual(usbc["ports"]["pad_standalone_j1"]["pad_outer_web_to_left_magnet_mm"], 0.30)
 
-        # #108 5-pin pogo 3-state kinematics verification.
+        # #108 / #175 5-pin pogo 3-state kinematics & real IPC/Mill-Max stackup verification.
         pogo = data["pogo_kinematics"]
         self.assertTrue(pogo["all_passed"])
         self.assertAlmostEqual(pogo["states_mm"]["unmated_compression_mm"], 0.0, places=3)
         self.assertAlmostEqual(pogo["states_mm"]["nominal_docked_compression_mm"], 0.698, delta=0.02)
         self.assertGreaterEqual(pogo["states_mm"]["wc_min_compression_mm"], 0.25)
         self.assertLessEqual(pogo["states_mm"]["wc_max_compression_mm"], 1.30)
+        self.assertLessEqual(pogo["radial_alignment_mm"]["rss_mm"], pogo["radial_alignment_mm"]["allowable_mm"])
+        self.assertLessEqual(pogo["radial_alignment_mm"]["z_rss_mm"], pogo["radial_alignment_mm"]["allowable_mm"])
+        self.assertLessEqual(pogo["radial_alignment_mm"]["x_wc_mm"], pogo["radial_alignment_mm"]["allowable_mm"])
+        self.assertIn("mill_max_829_insulator_height_mm", pogo["radial_alignment_mm"]["z_contributors_mm"])
+        self.assertIn("mill_max_829_plunger_length_mm", pogo["states_mm"]["axial_contributors_mm"])
 
         # #108 Magnet force balance & 0.0000 mm^3 clash verification.
         mag = data["magnet_force_and_clearance"]
@@ -365,7 +370,7 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         self.assertAlmostEqual(datums["brass_skirt_z_min_mm"], 1.0, places=3)
         self.assertAlmostEqual(datums["brass_skirt_z_max_mm"], 4.5, places=3)
         self.assertAlmostEqual(datums["diffuser_rim_z_min_mm"], 4.5, places=3)
-        self.assertAlmostEqual(datums["diffuser_rim_z_max_mm"], 6.7, places=3)
+        self.assertAlmostEqual(datums["diffuser_rim_z_max_mm"], 6.65, places=3)
         self.assertAlmostEqual(datums["coplanar_diffuser_step_mm"], 0.0, places=3)
         self.assertAlmostEqual(datums["coplanar_brass_step_mm"], 0.0, places=3)
         self.assertAlmostEqual(datums["shell_bottom_datum_a_z_mm"], 6.7, places=3)

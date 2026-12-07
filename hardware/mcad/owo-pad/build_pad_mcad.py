@@ -99,6 +99,32 @@ MIN_USBC_TO_MAGNET_OUTER_WEB_MM = 0.80
 MIN_DIFFUSER_THERMAL_SLIP_MM = 0.12
 #: IPC-4101 +/-10% worst-case thickness tolerance on 1.60 mm FR-4 PCB (mm).
 FR4_PCB_THICKNESS_TOL_MM = 0.16
+#: Controlled 1.60 +/- 0.10 mm FR-4 PCB thickness tolerance callout (mm, #175).
+FR4_PCB_THICKNESS_TOL_CONTROLLED_MM = 0.10
+#: Mill-Max 829/399 insulator height tolerance (+/-0.005 in = +/-0.130 mm, #175).
+MILL_MAX_INSULATOR_HEIGHT_TOL_MM = 0.130
+#: Mill-Max 829 plunger axial length tolerance (+/-0.006 in = +/-0.152 mm, #175).
+MILL_MAX_829_PLUNGER_LENGTH_TOL_MM = 0.152
+#: Mill-Max 399 target axial length tolerance (+/-0.005 in = +/-0.127 mm, #175).
+MILL_MAX_399_TARGET_LENGTH_TOL_MM = 0.127
+#: Unfixtured Pad J2 (Mill-Max 399) bench hand-solder PTH float (+/-0.102 mm, zero alignment pegs, #175).
+PAD_399_SOLDER_FLOAT_FREEHAND_MM = 0.102
+#: Fixtured Pad J2 (Mill-Max 399) PTH solder float using OWO-JIG-POGO-EVT alignment jig (mm, #175).
+PAD_399_SOLDER_FLOAT_JIG_MM = 0.040
+#: Unfixtured Pad J2 bench hand-solder pitch tilt (> 0.5 deg, #175).
+PAD_399_PITCH_TILT_FREEHAND_DEG = 1.00
+#: Fixtured Pad J2 pitch tilt using OWO-JIG-POGO-EVT alignment jig (< 0.5 deg, #175).
+PAD_399_PITCH_TILT_JIG_DEG = 0.25
+#: Pegged Terminal J3 (2x Ø1.45 mm NPTH) + EVT jig pitch tilt (deg, #175).
+TERM_829_PITCH_TILT_DEG = 0.15
+#: Terminal J3 NPTH alignment peg axial / lateral play (mm, #175).
+TERM_829_NPTH_PLAY_Y_MM = 0.035
+TERM_829_NPTH_PLAY_X_MM = 0.050
+#: Precision CNC PCB Y/Z/X datum and dock seam axial seating tolerances (mm, #175).
+POGO_CNC_PCB_Y_DATUM_TOL_MM = 0.030
+POGO_CNC_PCB_Z_DATUM_TOL_MM = 0.030
+POGO_CNC_PCB_X_DATUM_TOL_MM = 0.050
+POGO_DOCK_SEAM_AXIAL_SEATING_TOL_MM = 0.025
 #: Minimum M2.0 thread engagement into 6061-T6 aluminum bosses (1.75D = 3.50 mm).
 MIN_M2_THREAD_ENGAGEMENT_MM = 3.50
 #: Minimum blind tap-hole tip clearance above M2.0 screw tip (mm).
@@ -510,22 +536,90 @@ def compute_tolerance_stackups(spec: PadMcadSpec) -> dict[str, float]:
 
     terminal_uncompressed_tip_y = spec.terminal_pogo_pth_y_mm - MILL_MAX_829_UNCOMPRESSED_FROM_PTH_MM
     axial_nominal_compression = spec.pogo_target_face_y_mm - terminal_uncompressed_tip_y
-    axial_contributors = (0.08, 0.08, 0.08, 0.06, 0.05)
+    axial_contributors = (
+        MILL_MAX_829_PLUNGER_LENGTH_TOL_MM,
+        MILL_MAX_399_TARGET_LENGTH_TOL_MM,
+        PAD_399_SOLDER_FLOAT_JIG_MM,
+        TERM_829_NPTH_PLAY_Y_MM,
+        POGO_CNC_PCB_Y_DATUM_TOL_MM,
+        POGO_CNC_PCB_Y_DATUM_TOL_MM,
+        POGO_DOCK_SEAM_AXIAL_SEATING_TOL_MM,
+    )
+    axial_unfix_contributors = (
+        MILL_MAX_829_PLUNGER_LENGTH_TOL_MM,
+        MILL_MAX_399_TARGET_LENGTH_TOL_MM,
+        PAD_399_SOLDER_FLOAT_FREEHAND_MM,
+        TERM_829_NPTH_PLAY_Y_MM,
+        POGO_CNC_PCB_Y_DATUM_TOL_MM,
+        POGO_CNC_PCB_Y_DATUM_TOL_MM,
+        POGO_DOCK_SEAM_AXIAL_SEATING_TOL_MM,
+    )
     axial_rss = _rss(axial_contributors)
     axial_worst_case = sum(axial_contributors)
+    axial_unfix_wc = sum(axial_unfix_contributors)
 
     radial_allowable = 0.5 * (MILL_MAX_399_TARGET_DIAM_MM - MILL_MAX_829_PLUNGER_DIAM_MM)
     tongue_slip_x = 0.5 * (spec.terminal_recess_width_mm - spec.tongue_width_mm)
     tongue_slip_z = 0.5 * (spec.terminal_recess_height_mm - spec.tongue_height_mm)
-    tongue_slip_nominal = max(tongue_slip_x, tongue_slip_z)
-    tongue_slip_wc = tongue_slip_nominal + 0.05
-    tongue_slip_rss = _rss((tongue_slip_nominal, 0.05))
-    terminal_pcb_pogo_wc = 0.08
-    terminal_pcb_pogo_rss = 0.06
-    pad_pcb_pogo_wc = 0.10
-    pad_pcb_pogo_rss = 0.07
-    radial_worst_case = tongue_slip_wc + terminal_pcb_pogo_wc + pad_pcb_pogo_wc
-    radial_rss = _rss((tongue_slip_rss, terminal_pcb_pogo_rss, pad_pcb_pogo_rss))
+    pad_399_tilt_jig = MILL_MAX_399_TARGET_FACE_FROM_PTH_MM * math.tan(math.radians(PAD_399_PITCH_TILT_JIG_DEG))
+    pad_399_tilt_freehand = MILL_MAX_399_TARGET_FACE_FROM_PTH_MM * math.tan(
+        math.radians(PAD_399_PITCH_TILT_FREEHAND_DEG)
+    )
+    term_829_tilt = MILL_MAX_829_UNCOMPRESSED_FROM_PTH_MM * math.tan(math.radians(TERM_829_PITCH_TILT_DEG))
+
+    radial_x_contributors = (
+        tongue_slip_x,
+        POGO_CNC_PCB_X_DATUM_TOL_MM,
+        POGO_CNC_PCB_X_DATUM_TOL_MM,
+        TERM_829_NPTH_PLAY_X_MM,
+        PAD_399_SOLDER_FLOAT_JIG_MM,
+    )
+    radial_z_contributors = (
+        tongue_slip_z,
+        POGO_CNC_PCB_Z_DATUM_TOL_MM,
+        POGO_CNC_PCB_Z_DATUM_TOL_MM,
+        FR4_PCB_THICKNESS_TOL_CONTROLLED_MM,
+        FR4_PCB_THICKNESS_TOL_CONTROLLED_MM,
+        MILL_MAX_INSULATOR_HEIGHT_TOL_MM,
+        MILL_MAX_INSULATOR_HEIGHT_TOL_MM,
+        PAD_399_SOLDER_FLOAT_JIG_MM,
+        pad_399_tilt_jig,
+        term_829_tilt,
+    )
+    radial_z_unmitigated = (
+        tongue_slip_z,
+        POGO_CNC_PCB_Z_DATUM_TOL_MM,
+        POGO_CNC_PCB_Z_DATUM_TOL_MM,
+        FR4_PCB_THICKNESS_TOL_MM,
+        FR4_PCB_THICKNESS_TOL_MM,
+        MILL_MAX_INSULATOR_HEIGHT_TOL_MM,
+        MILL_MAX_INSULATOR_HEIGHT_TOL_MM,
+        PAD_399_SOLDER_FLOAT_FREEHAND_MM,
+        pad_399_tilt_freehand,
+        term_829_tilt,
+    )
+    radial_z_top_referenced = (
+        tongue_slip_z,
+        POGO_CNC_PCB_Z_DATUM_TOL_MM,
+        POGO_CNC_PCB_Z_DATUM_TOL_MM,
+        0.000,
+        0.000,
+        MILL_MAX_INSULATOR_HEIGHT_TOL_MM,
+        MILL_MAX_INSULATOR_HEIGHT_TOL_MM,
+        PAD_399_SOLDER_FLOAT_JIG_MM,
+        pad_399_tilt_jig,
+        term_829_tilt,
+    )
+    radial_x_rss = _rss(radial_x_contributors)
+    radial_x_wc = sum(radial_x_contributors)
+    radial_z_rss = _rss(radial_z_contributors)
+    radial_z_wc = sum(radial_z_contributors)
+    radial_z_unmit_rss = _rss(radial_z_unmitigated)
+    radial_z_unmit_wc = sum(radial_z_unmitigated)
+    radial_z_topref_rss = _rss(radial_z_top_referenced)
+    radial_z_topref_wc = sum(radial_z_top_referenced)
+    radial_rss = math.hypot(radial_x_rss, radial_z_rss)
+    radial_worst_case = radial_z_wc
 
     axial_relief_mm = spec.terminal_recess_depth_y_mm - spec.tongue_protrusion_y_mm
     magnet_gap_nominal = 0.50 + spec.magnet_skin_thickness_mm + axial_relief_mm + 0.07 + 0.08
@@ -552,9 +646,19 @@ def compute_tolerance_stackups(spec: PadMcadSpec) -> dict[str, float]:
         "pogo_axial_rss_mm": round(axial_rss, 4),
         "pogo_axial_wc_min_mm": round(axial_nominal_compression - axial_worst_case, 4),
         "pogo_axial_wc_max_mm": round(axial_nominal_compression + axial_worst_case, 4),
+        "pogo_axial_unfixtured_wc_min_mm": round(axial_nominal_compression - axial_unfix_wc, 4),
+        "pogo_axial_unfixtured_wc_max_mm": round(axial_nominal_compression + axial_unfix_wc, 4),
         "pogo_radial_allowable_mm": round(radial_allowable, 4),
         "pogo_radial_rss_mm": round(radial_rss, 4),
         "pogo_radial_wc_mm": round(radial_worst_case, 4),
+        "pogo_radial_x_rss_mm": round(radial_x_rss, 4),
+        "pogo_radial_x_wc_mm": round(radial_x_wc, 4),
+        "pogo_radial_z_rss_mm": round(radial_z_rss, 4),
+        "pogo_radial_z_wc_mm": round(radial_z_wc, 4),
+        "pogo_radial_z_unmitigated_rss_mm": round(radial_z_unmit_rss, 4),
+        "pogo_radial_z_unmitigated_wc_mm": round(radial_z_unmit_wc, 4),
+        "pogo_radial_z_top_referenced_rss_mm": round(radial_z_topref_rss, 4),
+        "pogo_radial_z_top_referenced_wc_mm": round(radial_z_topref_wc, 4),
         "magnet_gap_nominal_mm": round(magnet_gap_nominal, 4),
         "pogo_5pin_pushback_n": round(pogo_5pin_pushback_n, 4),
         "magnet_net_pull_nominal_kgf": round(net_pull_nominal_kgf, 4),
@@ -1764,7 +1868,11 @@ def generate_manufacturing_pack(
         stackups["pogo_axial_wc_min_mm"] >= POGO_SAFE_MIN_COMP_MM
         and stackups["pogo_axial_wc_max_mm"] <= POGO_SAFE_MAX_COMP_MM
     )
-    pogo_radial_ok = stackups["pogo_radial_wc_mm"] < stackups["pogo_radial_allowable_mm"]
+    pogo_radial_ok = (
+        stackups["pogo_radial_rss_mm"] <= stackups["pogo_radial_allowable_mm"]
+        and stackups["pogo_radial_z_rss_mm"] <= stackups["pogo_radial_allowable_mm"]
+        and stackups["pogo_radial_x_wc_mm"] <= stackups["pogo_radial_allowable_mm"]
+    )
     magnet_pull_ok = stackups["magnet_net_pull_wc_kgf"] >= 1.00
     keycap_ok = stackups["keycap_bottom_out_clearance_mm"] >= 1.50
 
@@ -1791,7 +1899,7 @@ def generate_manufacturing_pack(
         f"| Coplanar Plinth Step @ `Z = 4.50 mm` (Rel RSS) | `±{stackups['plinth_z4p5_relative_rss_mm']:.3f} mm` | `≤ ±{MAX_PLINTH_RELATIVE_RSS_MM:.3f} mm` | {_status_badge(plinth_z4p5_ok)} |",
         f"| Coplanar Plinth Step @ `Z = 6.70 mm` (Rel RSS) | `±{stackups['plinth_z6p7_relative_rss_mm']:.3f} mm` | `≤ ±{MAX_PLINTH_RELATIVE_RSS_MM:.3f} mm` | {_status_badge(plinth_z6p7_ok)} |",
         f"| 5-Pin Pogo Axial Compression (Nom / WC Range) | `{stackups['pogo_axial_nominal_compression_mm']:.3f} mm` (`[{stackups['pogo_axial_wc_min_mm']:.2f}, {stackups['pogo_axial_wc_max_mm']:.2f}]`) | `[{POGO_SAFE_MIN_COMP_MM:.2f}, {POGO_SAFE_MAX_COMP_MM:.2f} mm]` | {_status_badge(pogo_axial_ok)} |",
-        f"| 5-Pin Pogo Radial Misalignment (RSS / WC) | `±{stackups['pogo_radial_rss_mm']:.3f} / ±{stackups['pogo_radial_wc_mm']:.3f} mm` | `≤ ±{stackups['pogo_radial_allowable_mm']:.3f} mm` | {_status_badge(pogo_radial_ok)} |",
+        f"| 5-Pin Pogo Radial Misalignment (2D `3σ` RSS / `X` WC / `Z` 10-term WC, controlled `1.60 ± 0.10 mm` FR-4 + `OWO-JIG-POGO-EVT`) | `±{stackups['pogo_radial_rss_mm']:.3f}` / `±{stackups['pogo_radial_x_wc_mm']:.3f}` / `±{stackups['pogo_radial_z_wc_mm']:.3f} mm` | `≤ ±{stackups['pogo_radial_allowable_mm']:.3f} mm` RSS | {_status_badge(pogo_radial_ok)} |",
         f"| Captive N52 Net Pull After `{stackups['pogo_5pin_pushback_n']:.2f} N` Pogo (Nom / WC) | `{stackups['magnet_net_pull_nominal_kgf']:.2f} / {stackups['magnet_net_pull_wc_kgf']:.2f} kgf` | `≥ 1.00 kgf` WC | {_status_badge(magnet_pull_ok)} |",
         f"| Keycap Bottom-Out Clearance to FR-4 Plate | `+{stackups['keycap_bottom_out_clearance_mm']:.2f} mm` | `≥ +1.50 mm` | {_status_badge(keycap_ok)} |",
         "",

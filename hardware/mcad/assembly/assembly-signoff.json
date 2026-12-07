@@ -15,9 +15,9 @@
     "pad_brass_skirt_z_min_mm": 1.0,
     "pad_brass_skirt_z_max_mm": 4.5,
     "diffuser_rim_z_min_mm": 4.5,
-    "diffuser_rim_z_max_mm": 6.7,
+    "diffuser_rim_z_max_mm": 6.65,
     "pad_diffuser_rim_z_min_mm": 4.5,
-    "pad_diffuser_rim_z_max_mm": 6.7,
+    "pad_diffuser_rim_z_max_mm": 6.65,
     "coplanar_diffuser_step_mm": 0.0,
     "coplanar_brass_step_mm": 0.0,
     "shell_bottom_datum_a_z_mm": 6.7,
@@ -43,7 +43,7 @@
     "pad_switch_plate_z_max_mm": 13.9,
     "pad_keycap_top_z_mm": 28.8
   },
-  "total_assembly_mass_g": 441.0,
+  "total_assembly_mass_g": 443.86,
   "component_count": 26,
   "total_solid_count": 657,
   "pairs_checked": 325,
@@ -301,8 +301,8 @@
             "passed": true
           }
         },
-        "pad_inner_web_to_left_magnet_mm": 2.86,
-        "pad_outer_web_to_left_magnet_mm": 1.06,
+        "pad_inner_web_to_left_magnet_mm": 2.63,
+        "pad_outer_web_to_left_magnet_mm": 0.83,
         "pad_solid_inner_wall_mm": 1.45
       }
     }
@@ -315,19 +315,58 @@
     "insulator_top_z_mm": 11.446,
     "full_stroke_limit_mm": 1.397,
     "recommended_mid_stroke_mm": 0.699,
+    "pcb_thickness_control_note": "Controlled 1.60 +/- 0.10 mm FR-4 thickness callout + OWO-JIG-POGO-EVT alignment jig required to hold J2/J3 pitch tilt < 0.5 deg and solder float <= +/-0.040 mm (#175).",
     "states_mm": {
       "unmated_compression_mm": 0.0,
       "nominal_docked_compression_mm": 0.698,
-      "rss_min_compression_mm": 0.54,
-      "rss_max_compression_mm": 0.858,
-      "wc_min_compression_mm": 0.349,
-      "wc_max_compression_mm": 1.049,
-      "anti_bottoming_margin_wc_mm": 0.348
+      "rss_min_compression_mm": 0.488,
+      "rss_max_compression_mm": 0.91,
+      "wc_min_compression_mm": 0.26,
+      "wc_max_compression_mm": 1.138,
+      "unfixtured_wc_min_compression_mm": 0.198,
+      "unfixtured_wc_max_compression_mm": 1.2,
+      "anti_bottoming_margin_wc_mm": 0.259,
+      "axial_contributors_mm": {
+        "mill_max_829_plunger_length_mm": 0.152,
+        "mill_max_399_target_length_mm": 0.127,
+        "pad_399_pth_solder_float_y_mm": 0.04,
+        "term_829_npth_y_play_mm": 0.035,
+        "term_cnc_pcb_y_datum_mm": 0.03,
+        "pad_cnc_pcb_y_datum_mm": 0.03,
+        "dock_seam_axial_seating_mm": 0.025
+      }
     },
     "radial_alignment_mm": {
       "allowable_mm": 0.381,
-      "rss_mm": 0.1449,
-      "wc_mm": 0.33
+      "rss_mm": 0.2961,
+      "wc_mm": 0.712,
+      "x_rss_mm": 0.1382,
+      "x_wc_mm": 0.29,
+      "z_rss_mm": 0.2618,
+      "z_wc_mm": 0.712,
+      "z_unmitigated_rss_mm": 0.3428,
+      "z_unmitigated_wc_mm": 0.9671,
+      "z_top_referenced_rss_mm": 0.2204,
+      "z_top_referenced_wc_mm": 0.512,
+      "x_contributors_mm": {
+        "tongue_recess_x_slip_mm": 0.1,
+        "term_cnc_pcb_x_datum_mm": 0.05,
+        "pad_cnc_pcb_x_datum_mm": 0.05,
+        "term_829_npth_x_play_mm": 0.05,
+        "pad_399_pth_solder_float_x_mm": 0.04
+      },
+      "z_contributors_mm": {
+        "tongue_recess_z_slip_mm": 0.1,
+        "term_cnc_z_datum_mm": 0.03,
+        "pad_cnc_z_datum_mm": 0.03,
+        "term_fr4_pcb_thickness_mm": 0.1,
+        "pad_fr4_pcb_thickness_mm": 0.1,
+        "mill_max_829_insulator_height_mm": 0.13,
+        "mill_max_399_insulator_height_mm": 0.13,
+        "pad_399_pth_solder_float_z_mm": 0.04,
+        "pad_399_pitch_tilt_z_mm": 0.0244,
+        "term_829_pitch_tilt_z_mm": 0.0276
+      }
     },
     "shell_aperture_clearance_mm": {
       "insulator_size_mm": [
@@ -336,11 +375,11 @@
       ],
       "cutout_size_mm": [
         13.8,
-        3.0
+        3.25
       ],
       "x_per_side_mm": 0.55,
       "z_bottom_mm": 0.2,
-      "z_top_mm": 0.26
+      "z_top_mm": 0.51
     },
     "tail_clearances_over_brass_mm": {
       "terminal_829_clearance_mm": 1.476,
@@ -441,8 +480,8 @@
         67.0,
         43.3
       ],
-      "volume_cm3": 30.479,
-      "mass_g": 82.29
+      "volume_cm3": 31.199,
+      "mass_g": 84.24
     },
     {
       "name": "OwO_Terminal_V3_Weighted_Base_Brass",
@@ -467,8 +506,8 @@
         67.0,
         13.95
       ],
-      "volume_cm3": 18.817,
-      "mass_g": 159.75
+      "volume_cm3": 18.849,
+      "mass_g": 160.03
     },
     {
       "name": "OwO_Terminal_V3_Diffuser_Rim_Polycarbonate",
@@ -486,15 +525,15 @@
       "bbox_max_mm": [
         38.4,
         66.4,
-        6.7
+        6.65
       ],
       "size_mm": [
         76.8,
         65.8,
-        2.2
+        2.15
       ],
-      "volume_cm3": 2.118,
-      "mass_g": 2.54
+      "volume_cm3": 1.972,
+      "mass_g": 2.37
     },
     {
       "name": "OwO_Terminal_V3_Steel_Magnet_Keeper",
@@ -571,8 +610,8 @@
         53.54,
         7.48
       ],
-      "volume_cm3": 7.172,
-      "mass_g": 15.42
+      "volume_cm3": 7.205,
+      "mass_g": 15.49
     },
     {
       "name": "OwO_Terminal_V3_Speaker_CES693118",
@@ -692,17 +731,17 @@
         22.677
       ],
       "bbox_max_mm": [
-        25.0,
+        18.0,
         37.775,
         44.317
       ],
       "size_mm": [
-        50.0,
+        43.0,
         30.601,
         21.64
       ],
-      "volume_cm3": 0.943,
-      "mass_g": 0.3
+      "volume_cm3": 0.811,
+      "mass_g": 0.26
     },
     {
       "name": "OwO_Terminal_V3_Dock_Magnet_Left_N52",
@@ -779,8 +818,8 @@
         40.95,
         13.3
       ],
-      "volume_cm3": 9.827,
-      "mass_g": 26.53
+      "volume_cm3": 10.01,
+      "mass_g": 27.03
     },
     {
       "name": "OwO_Pad_Weighted_Base_Brass",
@@ -805,8 +844,8 @@
         40.0,
         6.3
       ],
-      "volume_cm3": 7.555,
-      "mass_g": 64.14
+      "volume_cm3": 7.606,
+      "mass_g": 64.58
     },
     {
       "name": "OwO_Pad_Diffuser_Rim_Polycarbonate",
@@ -831,8 +870,8 @@
         38.8,
         6.65
       ],
-      "volume_cm3": 1.507,
-      "mass_g": 1.81
+      "volume_cm3": 1.387,
+      "mass_g": 1.66
     },
     {
       "name": "OwO_Pad_Steel_Magnet_Keeper",
@@ -1096,23 +1135,23 @@
     }
   ],
   "exported_sha256": {
-    "OwO-Docked-System-Assembly.step": "b020c73a821be40b0630bfba6aca3daddec700b1298531fdc900d05895a1404b",
-    "exports/OwO_Terminal_V3_Aluminum_Top_Shell.obj": "76d0f99669d140e5dac97002e2208ed116a51464a435b2c1fdaa069bf5351ff5",
-    "exports/OwO_Terminal_V3_Weighted_Base_Brass.obj": "f7c6693bcd7fa1775b480feaf00a996f025f240f1d5d5976fbb29fbbfc4d5635",
-    "exports/OwO_Terminal_V3_Diffuser_Rim_Polycarbonate.obj": "22c8e362baf2b1d4f532f36343f6d7ae517ba8ca21cc5e5b504d8abc98b6abd3",
+    "OwO-Docked-System-Assembly.step": "ae4ae6f754e52fa0da5a26614e2e36723d99f00f3fafe98b903644ba8418b824",
+    "exports/OwO_Terminal_V3_Aluminum_Top_Shell.obj": "7ef48241011fc991b2208634c9f989080447391a52e2428fa66ab6a6dae26f1e",
+    "exports/OwO_Terminal_V3_Weighted_Base_Brass.obj": "77e49a02a7008ccad2d9cc51ae537990d331aaa0045c7ce6efcfecb3ba57f00b",
+    "exports/OwO_Terminal_V3_Diffuser_Rim_Polycarbonate.obj": "cc42278beb2b78a3b392f4df903be0a4ce8f1795c704f9fc63dd20024c2020f0",
     "exports/OwO_Terminal_V3_Steel_Magnet_Keeper.obj": "0aaaeafd9593cc16c7bf06c9e947072a3c089e6b08de393f682b3ac05873eb82",
     "exports/OwO_Terminal_V3_Silicone_Desk_Foot.obj": "40b3197551078fe8d95bb9e5decbdae6c42999083b8a01866da8f112827ea68a",
-    "exports/OwO_Terminal_V3_Main_PCB_FR4_ENIG.obj": "3c8bb560332149a36242efcc0dea01c22163f5795b759281ccbfe848e15c9d67",
+    "exports/OwO_Terminal_V3_Main_PCB_FR4_ENIG.obj": "2bf10d62997b138c9d6688dfa3a165e7621d2b8fafb56703c5644f87d12f71f9",
     "exports/OwO_Terminal_V3_Speaker_CES693118.obj": "902fecbd9338dc80f8eb9e4400d00411a8e5f184c9b3e8ae06ade9319c8e5553",
     "exports/OwO_Terminal_V3_Speaker_Poron_Gasket.obj": "ebb95bdc937b3fe8947f2a788610dd402a0cadfc50a3aaf08b049ad26fecb982",
     "exports/OwO_Terminal_V3_AMOLED_Cover_Glass.obj": "1e6ff021b13b0633169e6a8b3127e32087c985641e974c0520382b0388edd0f5",
     "exports/OwO_Terminal_V3_AMOLED_Panel_Module.obj": "3e1ad933ee2991ce0bfd36b1dd9b0374a8282b1acdcc9d894c50414af7616bb7",
-    "exports/OwO_Terminal_V3_AMOLED_Poron_Cushion.obj": "1c89e237994bd64de48657b5f1bbbe7cda07d7a9117beefdc0e8aa14c70dec48",
+    "exports/OwO_Terminal_V3_AMOLED_Poron_Cushion.obj": "c14036607e4e26eed3a33bef983e48674d7972532e3a36657f041aad567e7229",
     "exports/OwO_Terminal_V3_Dock_Magnet_Left_N52.obj": "8e28b08fec4d93e234298cef1c663d489811546cf63c0d6fdb576efc4992ccbd",
     "exports/OwO_Terminal_V3_Dock_Magnet_Right_N52.obj": "f39684bd99612723233dbbc927596f0ba4ec40cdfca6606c4d83f13d77f5d99a",
-    "exports/OwO_Pad_Aluminum_Top_Shell.obj": "a062bb389720c1bdcaacc75dcc4629a76ce0e6ffefa364eccef4a92d779187cf",
-    "exports/OwO_Pad_Weighted_Base_Brass.obj": "d708e23a093604a14d416341e42a0680df6adacd96f92bc078722a7575aa0ba0",
-    "exports/OwO_Pad_Diffuser_Rim_Polycarbonate.obj": "44e56d33fc837fe18fc4d42d01aa9e838ee2410ba7d747cbe5eedb6b0e17a1f0",
+    "exports/OwO_Pad_Aluminum_Top_Shell.obj": "f938c16b695ff6ac553cf8f1e786b81312c62c1c4880fecea0fc65e40ce3e8e7",
+    "exports/OwO_Pad_Weighted_Base_Brass.obj": "bdb6781f41d456d508a58beff6e063be30687d27f7a5684856669d1ec1bc229b",
+    "exports/OwO_Pad_Diffuser_Rim_Polycarbonate.obj": "1f99fbeace6000192782d394f097484502329a36866bb44cdafd788066861a85",
     "exports/OwO_Pad_Steel_Magnet_Keeper.obj": "3a045338fe726262eac59206bf1b355095860ca907a4fa268e4bcc7bc056260f",
     "exports/OwO_Pad_Silicone_Desk_Foot.obj": "a1810e836619a4a94c23c431f832fd39d3bea5ac7fc43ad4aceaef381e48370e",
     "exports/OwO_Pad_Main_PCB_FR4_ENIG.obj": "1842299de7182db5b6323a7ac5ea7fb67b28c5a91ca046fa2ae58c87030c5fef",
@@ -1124,6 +1163,6 @@
     "exports/USBC_Cable_Terminal_Host_J1.obj": "c3f06ec4e5b33bcc8117a3f26c9633c77fc4c2227ba7fe56bf7cf55c09848768",
     "exports/USBC_Cable_Terminal_Hub1_J2.obj": "82142038be9938abc275b1ceb3fd047067114f9d4f86205175b8a228f89517d7",
     "exports/USBC_Cable_Pad_Standalone_J1.obj": "ce473409af3e9e9293f3304f4b51d669f5eb3ae1ede2ced00d8e01796bc3c268",
-    "OwO-USBC-Cable-Clearance-Models.step": "a51ca3fde6d884de8e21cc75c307bfe502323105946b92dd25fa567bc934f379"
+    "OwO-USBC-Cable-Clearance-Models.step": "8bfb27989cf785861f33bb6634f239b5d38958d8c21c31a27fb94c3446b9e235"
   }
 }

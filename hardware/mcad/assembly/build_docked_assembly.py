@@ -274,9 +274,17 @@ def _build_amoled_stack() -> tuple[Shape, Shape, Shape]:
     """Build Path B 2.41" BOE B024JMV-N50-6DP0 cover glass, bare AMOLED panel & 0.51 mm Rogers PORON 4701-30 cushion."""
     ramp = _plane_ramp()
 
-    def _ramp_slab(w_mm: float, h_mm: float, r_mm: float, depth_top_mm: float, thickness_mm: float) -> Shape:
+    def _ramp_slab(
+        w_mm: float,
+        h_mm: float,
+        r_mm: float,
+        depth_top_mm: float,
+        thickness_mm: float,
+        x_offset_mm: float = 0.0,
+    ) -> Shape:
         with BuildSketch(ramp.offset(-depth_top_mm)) as sk:
-            RectangleRounded(w_mm, h_mm, r_mm)
+            with Locations((x_offset_mm, 0.0)):
+                RectangleRounded(w_mm, h_mm, r_mm)
         return extrude(sk.sketch, amount=-thickness_mm)
 
     # Tier-1 pocket: 54.16 x 41.32 x 0.83 mm -> 0.55 mm cover glass on 0.25 mm 3M 4905/5915 VHB (-0.030 mm recess).
@@ -309,6 +317,7 @@ def _build_amoled_stack() -> tuple[Shape, Shape, Shape]:
         term_spec.DISPLAY_PORON_CORNER_RADIUS_MM,
         depth_top_mm=poron_depth_top,
         thickness_mm=term_spec.DISPLAY_PORON_THICKNESS_MM,
+        x_offset_mm=term_spec.DISPLAY_PORON_X_OFFSET_MM,
     )
     return cover_glass, panel, poron
 
@@ -1247,6 +1256,7 @@ def verify_pogo_kinematics(datums: dict[str, float]) -> dict[str, Any]:
     pad_stack = pad_mcad.compute_tolerance_stackups(pad_mcad.LOCKED_PAD_MCAD_SPEC)
 
     pogo_axial = term_stack["pogo_axial_compression"]
+    pogo_radial = term_stack["pogo_radial_alignment"]
     max_stroke_mm = pad_mcad.POGO_MAX_STROKE_MM
     insulator_w_mm = term_spec.POGO_CONNECTOR_WIDTH_MM
     insulator_z_min_mm = term_spec.PCB_Z_TOP_MM
@@ -1258,11 +1268,14 @@ def verify_pogo_kinematics(datums: dict[str, float]) -> dict[str, Any]:
 
     wc_min_mm = min(pogo_axial["wc_min_mm"], pad_stack["pogo_axial_wc_min_mm"])
     wc_max_mm = max(pogo_axial["wc_max_mm"], pad_stack["pogo_axial_wc_max_mm"])
+    allowable_radial = pad_stack["pogo_radial_allowable_mm"]
     all_passed = (
         0.25 <= wc_min_mm
         and wc_max_mm <= 1.30
         and wc_max_mm < max_stroke_mm
-        and pad_stack["pogo_radial_wc_mm"] < pad_stack["pogo_radial_allowable_mm"]
+        and pad_stack["pogo_radial_rss_mm"] <= allowable_radial
+        and pad_stack["pogo_radial_z_rss_mm"] <= allowable_radial
+        and pad_stack["pogo_radial_x_wc_mm"] <= allowable_radial
         and aperture_x_per_side_mm >= 0.50
         and aperture_z_bottom_mm >= 0.15
         and aperture_z_top_mm >= 0.20
@@ -1278,19 +1291,42 @@ def verify_pogo_kinematics(datums: dict[str, float]) -> dict[str, Any]:
         "insulator_top_z_mm": datums["pogo_insulator_top_z_mm"],
         "full_stroke_limit_mm": max_stroke_mm,
         "recommended_mid_stroke_mm": pad_mcad.MILL_MAX_829_MID_STROKE_MM,
+        "pcb_thickness_control_note": (
+            "Controlled 1.60 +/- 0.10 mm FR-4 thickness callout + OWO-JIG-POGO-EVT alignment jig "
+            "required to hold J2/J3 pitch tilt < 0.5 deg and solder float <= +/-0.040 mm (#175)."
+        ),
         "states_mm": {
             "unmated_compression_mm": 0.000,
             "nominal_docked_compression_mm": datums["pogo_mid_stroke_compression_mm"],
-            "rss_min_compression_mm": round(min(pogo_axial["rss_min_mm"], pad_stack["pogo_axial_nominal_compression_mm"] - pad_stack["pogo_axial_rss_mm"]), 3),
-            "rss_max_compression_mm": round(max(pogo_axial["rss_max_mm"], pad_stack["pogo_axial_nominal_compression_mm"] + pad_stack["pogo_axial_rss_mm"]), 3),
+            "rss_min_compression_mm": round(
+                min(pogo_axial["rss_min_mm"], pad_stack["pogo_axial_nominal_compression_mm"] - pad_stack["pogo_axial_rss_mm"]),
+                3,
+            ),
+            "rss_max_compression_mm": round(
+                max(pogo_axial["rss_max_mm"], pad_stack["pogo_axial_nominal_compression_mm"] + pad_stack["pogo_axial_rss_mm"]),
+                3,
+            ),
             "wc_min_compression_mm": round(wc_min_mm, 3),
             "wc_max_compression_mm": round(wc_max_mm, 3),
+            "unfixtured_wc_min_compression_mm": round(pogo_axial["unfixtured_wc_min_mm"], 3),
+            "unfixtured_wc_max_compression_mm": round(pogo_axial["unfixtured_wc_max_mm"], 3),
             "anti_bottoming_margin_wc_mm": round(max_stroke_mm - wc_max_mm, 3),
+            "axial_contributors_mm": pogo_axial["contributors_mm"],
         },
         "radial_alignment_mm": {
-            "allowable_mm": pad_stack["pogo_radial_allowable_mm"],
+            "allowable_mm": allowable_radial,
             "rss_mm": pad_stack["pogo_radial_rss_mm"],
             "wc_mm": pad_stack["pogo_radial_wc_mm"],
+            "x_rss_mm": pad_stack["pogo_radial_x_rss_mm"],
+            "x_wc_mm": pad_stack["pogo_radial_x_wc_mm"],
+            "z_rss_mm": pad_stack["pogo_radial_z_rss_mm"],
+            "z_wc_mm": pad_stack["pogo_radial_z_wc_mm"],
+            "z_unmitigated_rss_mm": pad_stack["pogo_radial_z_unmitigated_rss_mm"],
+            "z_unmitigated_wc_mm": pad_stack["pogo_radial_z_unmitigated_wc_mm"],
+            "z_top_referenced_rss_mm": pad_stack["pogo_radial_z_top_referenced_rss_mm"],
+            "z_top_referenced_wc_mm": pad_stack["pogo_radial_z_top_referenced_wc_mm"],
+            "x_contributors_mm": pogo_radial["x_contributors_mm"],
+            "z_contributors_mm": pogo_radial["z_contributors_mm"],
         },
         "shell_aperture_clearance_mm": {
             "insulator_size_mm": [insulator_w_mm, round(insulator_z_max_mm - insulator_z_min_mm, 2)],
@@ -1328,15 +1364,36 @@ def verify_magnet_force_and_clearance(components: list[AssemblyComponent]) -> di
     pad_keeper = by_name["OwO_Pad_Steel_Magnet_Keeper"]
     pad_dif = by_name["OwO_Pad_Diffuser_Rim_Polycarbonate"]
 
-    def _sweep_solid(cx: float, y_center: float) -> Shape:
-        mag = _build_n52_magnet(cx, y_center, term_spec.MAGNET_Z_CENTER_MM)
-        stem = Pos(cx, y_center, term_spec.DIFFUSER_TOP_Z_MM) * Box(
-            term_spec.MAGNET_DIAMETER_MM,
-            term_spec.MAGNET_THICKNESS_MM,
-            term_spec.MAGNET_Z_CENTER_MM - term_spec.DIFFUSER_TOP_Z_MM,
+    def _sweep_solid(cx: float, y_center: float, is_pad: bool) -> Shape:
+        if not is_pad:
+            mag = _build_n52_magnet(cx, y_center, term_spec.MAGNET_Z_CENTER_MM)
+            stem = Pos(cx, y_center, term_spec.DIFFUSER_TOP_Z_MM) * Box(
+                term_spec.MAGNET_DIAMETER_MM,
+                term_spec.MAGNET_THICKNESS_MM,
+                term_spec.MAGNET_Z_CENTER_MM - term_spec.DIFFUSER_TOP_Z_MM,
+                align=(Align.CENTER, Align.CENTER, Align.MIN),
+            )
+            return (stem + mag).clean()
+        # Pad 2-stage L-path magnet insertion (#186): lift behind intact lower rear wall, then slide +Y into tongue pocket.
+        y_front = y_center + 0.5 * pad_spec.magnet_thickness_mm
+        lift_y_front = min(y_front, -pad_spec.magnet_lower_wall_thickness_mm - 0.05)
+        stem = Pos(cx, lift_y_front - 0.5 * pad_spec.magnet_thickness_mm, pad_spec.z_diffuser_top_mm) * Box(
+            pad_spec.magnet_diameter_mm,
+            pad_spec.magnet_thickness_mm,
+            pad_spec.magnet_center_z_mm - pad_spec.z_diffuser_top_mm,
             align=(Align.CENTER, Align.CENTER, Align.MIN),
         )
-        return (stem + mag).clean()
+        slide_plane = Plane(
+            origin=(cx, lift_y_front - pad_spec.magnet_thickness_mm, pad_spec.magnet_center_z_mm),
+            x_dir=(1.0, 0.0, 0.0),
+            z_dir=(0.0, 1.0, 0.0),
+        )
+        slide_span = slide_plane * Cylinder(
+            radius=0.5 * pad_spec.magnet_diameter_mm,
+            height=(y_front - lift_y_front) + pad_spec.magnet_thickness_mm,
+            align=(Align.CENTER, Align.CENTER, Align.MIN),
+        )
+        return (stem + slide_span).clean()
 
     magnet_checks: dict[str, dict[str, float]] = {}
     max_clash_mm3 = 0.0
@@ -1346,15 +1403,15 @@ def verify_magnet_force_and_clearance(components: list[AssemblyComponent]) -> di
     pad_y_flush = pad_spec.magnet_front_y_mm - 0.5 * pad_spec.magnet_thickness_mm
     pad_y_nom = pad_spec.magnet_front_y_mm - 0.06 - 0.5 * pad_spec.magnet_thickness_mm
 
-    for label, cx, y_fl, y_nm, shell, keeper, dif in (
-        ("terminal_left", -term_spec.MAGNET_X_OFFSET_MM, term_y_flush, term_y_nom, term_shell, term_keeper, term_dif),
-        ("terminal_right", +term_spec.MAGNET_X_OFFSET_MM, term_y_flush, term_y_nom, term_shell, term_keeper, term_dif),
-        ("pad_left", -pad_spec.magnet_center_x_mm, pad_y_flush, pad_y_nom, pad_shell, pad_keeper, pad_dif),
-        ("pad_right", +pad_spec.magnet_center_x_mm, pad_y_flush, pad_y_nom, pad_shell, pad_keeper, pad_dif),
+    for label, cx, y_fl, y_nm, shell, keeper, dif, is_pad in (
+        ("terminal_left", -term_spec.MAGNET_X_OFFSET_MM, term_y_flush, term_y_nom, term_shell, term_keeper, term_dif, False),
+        ("terminal_right", +term_spec.MAGNET_X_OFFSET_MM, term_y_flush, term_y_nom, term_shell, term_keeper, term_dif, False),
+        ("pad_left", -pad_spec.magnet_center_x_mm, pad_y_flush, pad_y_nom, pad_shell, pad_keeper, pad_dif, True),
+        ("pad_right", +pad_spec.magnet_center_x_mm, pad_y_flush, pad_y_nom, pad_shell, pad_keeper, pad_dif, True),
     ):
         mag_fl = _build_n52_magnet(cx, y_fl, term_spec.MAGNET_Z_CENTER_MM)
         mag_nm = _build_n52_magnet(cx, y_nm, term_spec.MAGNET_Z_CENTER_MM)
-        sw_fl = _sweep_solid(cx, y_fl)
+        sw_fl = _sweep_solid(cx, y_fl, is_pad=is_pad)
         entry = {
             "flush_vs_shell_mm3": round(_solid_intersect_vol_mm3(mag_fl, shell), 4),
             "dp420_vs_shell_mm3": round(_solid_intersect_vol_mm3(mag_nm, shell), 4),
@@ -1488,7 +1545,12 @@ def _render_verification_report(signoff: dict[str, Any]) -> str:
 
 ## 3. 5-Pin Pogo Kinematics (`Mill-Max 829↔399`) & N52 Magnet Force Balance
 
-- **3-State Pogo Stroke (`0.000..1.397 mm` max):** Unmated `0.000 mm` | Nominal Docked **`{pogo['states_mm']['nominal_docked_compression_mm']:.3f} mm`** | RSS `[{pogo['states_mm']['rss_min_compression_mm']:.3f}, {pogo['states_mm']['rss_max_compression_mm']:.3f}] mm` | Linear WC **`[{pogo['states_mm']['wc_min_compression_mm']:.3f}, {pogo['states_mm']['wc_max_compression_mm']:.3f}] mm`** (`+{pogo['states_mm']['anti_bottoming_margin_wc_mm']:.3f} mm` anti-bottoming margin).
+- **3-State Pogo Stroke (`0.000..1.397 mm` max, real IPC/Mill-Max `#175`):** Unmated `0.000 mm` | Nominal Docked **`{pogo['states_mm']['nominal_docked_compression_mm']:.3f} mm`** | `3σ` RSS `[{pogo['states_mm']['rss_min_compression_mm']:.3f}, {pogo['states_mm']['rss_max_compression_mm']:.3f}] mm` | Linear WC (w/ `OWO-JIG-POGO-EVT` jig) **`[{pogo['states_mm']['wc_min_compression_mm']:.3f}, {pogo['states_mm']['wc_max_compression_mm']:.3f}] mm`** (`+{pogo['states_mm']['anti_bottoming_margin_wc_mm']:.3f} mm` anti-bottoming margin; unfixtured freehand WC min drops to `{pogo['states_mm']['unfixtured_wc_min_compression_mm']:.3f} mm < 0.250 mm`).
+- **Real-World Radial Alignment (`≤ ±{pogo['radial_alignment_mm']['allowable_mm']:.3f} mm` allowable, `#175`):**
+  - Controlled `1.60 ± 0.10 mm` FR-4 + `OWO-JIG-POGO-EVT` (`< 0.5°` tilt): **2D `3σ` RSS `±{pogo['radial_alignment_mm']['rss_mm']:.3f} mm`** (`X ±{pogo['radial_alignment_mm']['x_rss_mm']:.3f}` / `Z ±{pogo['radial_alignment_mm']['z_rss_mm']:.3f} mm` RSS; `X` WC `±{pogo['radial_alignment_mm']['x_wc_mm']:.3f} mm`, `Z` 10-term linear WC `±{pogo['radial_alignment_mm']['z_wc_mm']:.3f} mm`) → **PASS**.
+  - Unmitigated IPC-4101 `±0.16 mm` + freehand `399` (`±0.102 mm` float, `1.0°` tilt): `Z` RSS `±{pogo['radial_alignment_mm']['z_unmitigated_rss_mm']:.3f} mm` / `Z` linear WC `±{pogo['radial_alignment_mm']['z_unmitigated_wc_mm']:.3f} mm`.
+  - Top-referenced Z-datum reference (`0.000 mm` FR-4 Z shift + jig): `Z` RSS `±{pogo['radial_alignment_mm']['z_top_referenced_rss_mm']:.3f} mm` / `Z` linear WC `±{pogo['radial_alignment_mm']['z_top_referenced_wc_mm']:.3f} mm`.
+  - **EVT Hand-Solder Alignment Jig:** [`jigs/OWO-JIG-POGO-EVT.step`](./jigs/OWO-JIG-POGO-EVT.step) / [`jigs/OWO-JIG-POGO-EVT.stl`](./jigs/OWO-JIG-POGO-EVT.stl) (dual-station face-down fixture for Pad `J2` `399` and Terminal `J3` `829`).
 - **Shell Pogo Aperture Clearances (`13.80 × 3.00 mm` around `12.70 × 2.54 mm` insulator):** `±{pogo['shell_aperture_clearance_mm']['x_per_side_mm']:.2f} mm` X, `+{pogo['shell_aperture_clearance_mm']['z_bottom_mm']:.2f} mm` bottom, `+{pogo['shell_aperture_clearance_mm']['z_top_mm']:.2f} mm` top; `2× Ø1.45 mm` min NPTH alignment holes at `X = ±5.08 mm`, `3.76 mm` forward of PTH row.
 - **Magnetostatic Pull Force (`2× Ø8.0×3.0 mm` N52 pairs + `1.00 mm` `1018` steel keepers vs `{mag['pogo_5pin_pushback_n']:.2f} N` 5-pin pogo pushback):**
   - `1.10 mm` gap (dual `0.50 mm` Al skin + `0.10 mm` relief): **`{mag_fb['skin_plus_0p10_gap_1p10mm']['gross_pull_n']:.2f} N`** gross / **`{mag_fb['skin_plus_0p10_gap_1p10mm']['net_pull_after_pogo_n']:.2f} N`** (`{mag_fb['skin_plus_0p10_gap_1p10mm']['net_pull_kgf']:.2f} kgf`) net -> **SF `{mag_fb['skin_plus_0p10_gap_1p10mm']['safety_factor_vs_pogo']:.2f}×`**

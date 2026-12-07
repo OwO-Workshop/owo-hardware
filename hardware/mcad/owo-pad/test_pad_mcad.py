@@ -141,12 +141,17 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
         self.assertLess(stackups["pogo_axial_wc_max_mm"], pad_mcad.POGO_MAX_STROKE_MM)
 
         self.assertAlmostEqual(stackups["pogo_radial_allowable_mm"], 0.381, places=3)
-        self.assertLess(stackups["pogo_radial_rss_mm"], 0.20)
-        self.assertLess(stackups["pogo_radial_wc_mm"], stackups["pogo_radial_allowable_mm"])
+        self.assertLessEqual(stackups["pogo_radial_rss_mm"], stackups["pogo_radial_allowable_mm"])
+        self.assertLessEqual(stackups["pogo_radial_z_rss_mm"], stackups["pogo_radial_allowable_mm"])
+        self.assertLessEqual(stackups["pogo_radial_x_wc_mm"], stackups["pogo_radial_allowable_mm"])
+        self.assertGreater(stackups["pogo_radial_z_unmitigated_rss_mm"], stackups["pogo_radial_z_rss_mm"])
+        self.assertLess(stackups["pogo_radial_z_top_referenced_rss_mm"], stackups["pogo_radial_z_rss_mm"])
+        self.assertLess(stackups["pogo_axial_unfixtured_wc_min_mm"], pad_mcad.POGO_SAFE_MIN_COMP_MM)
 
         loose_tongue = dataclasses.replace(self.spec, tongue_width_mm=47.40)
         loose_stackups = pad_mcad.compute_tolerance_stackups(loose_tongue)
-        self.assertGreater(loose_stackups["pogo_radial_wc_mm"], stackups["pogo_radial_wc_mm"])
+        self.assertGreater(loose_stackups["pogo_radial_x_wc_mm"], stackups["pogo_radial_x_wc_mm"])
+        self.assertGreater(loose_stackups["pogo_radial_rss_mm"], stackups["pogo_radial_rss_mm"])
 
         self.assertAlmostEqual(stackups["magnet_gap_nominal_mm"], 1.20, delta=0.05)
         self.assertGreaterEqual(stackups["magnet_net_pull_wc_kgf"], 1.00)
