@@ -138,12 +138,26 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 10
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
       - name: Download built release parts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: release-part-*
           merge-multiple: true
           path: ${{ runner.temp }}/release-stage
+
+      - name: Verify and bundle scripts/uninstall.sh
+        env:
+          VERSION: ${{ needs.verify-version-sync.outputs.version }}
+        run: |
+          set -euo pipefail
+          /bin/bash -n scripts/uninstall.sh
+          /bin/bash scripts/uninstall.sh --dry-run
+          /bin/bash scripts/uninstall.sh --purge-data --dry-run
+          cp -- scripts/uninstall.sh "$RUNNER_TEMP/release-stage/owo-hardware-uninstall-${VERSION}.sh"
+          chmod 755 -- "$RUNNER_TEMP/release-stage/owo-hardware-uninstall-${VERSION}.sh"
 
       - name: Verify staged release artifacts
         run: |
@@ -152,6 +166,7 @@ jobs:
           test -s "$RUNNER_TEMP/release-stage/owo-hardware-terminal-${{ needs.verify-version-sync.outputs.version }}.bin"
           test -s "$RUNNER_TEMP/release-stage/owo-hardware-pad-${{ needs.verify-version-sync.outputs.version }}.uf2"
           test -s "$RUNNER_TEMP/release-stage/owo-hardware-pad-${{ needs.verify-version-sync.outputs.version }}-NOTICE-GPLv2.md"
+          test -x "$RUNNER_TEMP/release-stage/owo-hardware-uninstall-${{ needs.verify-version-sync.outputs.version }}.sh"
 
       - name: Upload combined release artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

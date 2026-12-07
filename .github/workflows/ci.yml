@@ -130,6 +130,27 @@ jobs:
       - name: Run PCBWay package validator tests
         run: python3 -m unittest discover -s .claude/skills/pcbway-package/scripts -p "test_*.py" -v
 
+  uninstall-script-tests:
+    name: Clean Removal Script (scripts/uninstall.sh)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Syntax check and shellcheck
+        run: |
+          set -euo pipefail
+          bash -n scripts/uninstall.sh scripts/test_uninstall.sh
+          shellcheck scripts/uninstall.sh scripts/test_uninstall.sh
+
+      - name: Run uninstall.sh automated test suite and dry-run checks
+        run: |
+          set -euo pipefail
+          ./scripts/test_uninstall.sh
+          ./scripts/uninstall.sh --dry-run
+          ./scripts/uninstall.sh --purge-data --dry-run
+
   privacy-leak-gate:
     name: ADR-0002 Privacy & Secret Leak Gate
     runs-on: ubuntu-24.04
