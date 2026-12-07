@@ -2717,6 +2717,7 @@ def export_part_drawing_pdf(
     part_meta: dict[str, Any],
     mass_g: float,
     pdf_path: pathlib.Path,
+    spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC,
 ) -> pathlib.Path:
     """Generate a 4-view A4-landscape 2D CNC engineering drawing PDF via build123d + cairosvg."""
     cairosvg = _import_cairosvg()
@@ -2739,11 +2740,32 @@ def export_part_drawing_pdf(
     ]
 
     if part_num == "OWO-MAG-001":
+        mcad_root = pathlib.Path(__file__).resolve().parent.parent
+        if str(mcad_root) not in sys.path:
+            sys.path.insert(0, str(mcad_root))
+        import keeper_flat_pattern  # noqa: E402
+
+        bolt_x_abs = abs(spec.keeper_bolt_xy_mm[0][0])
+        hole_oml_mm = round(spec.keeper_y_max_mm - spec.keeper_bolt_xy_mm[0][1], 4)
+        flat = keeper_flat_pattern.compute_keeper_flat_pattern_metrics(
+            width_mm=spec.keeper_width_mm,
+            height_mm=round(spec.keeper_z_max_mm - spec.keeper_z_min_mm, 4),
+            flange_depth_mm=spec.keeper_flange_depth_y_mm,
+            thickness_mm=spec.keeper_thickness_mm,
+            inner_bend_radius_mm=spec.keeper_inner_bend_radius_mm,
+            notch_width_mm=spec.keeper_pogo_notch_width_mm,
+            notch_height_mm=round(spec.keeper_pogo_notch_z_max_mm - spec.keeper_z_min_mm, 4),
+            notch_corner_radius_mm=spec.keeper_pogo_notch_corner_radius_mm,
+            hole_x_offset_mm=bolt_x_abs,
+            hole_oml_offset_mm=hole_oml_mm,
+            hole_diameter_mm=spec.keeper_bolt_hole_diam_mm,
+            k_factor=spec.keeper_k_factor,
+        )
         bbox_lines = [
-            f'  <text x="154" y="175.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" font-weight="bold" fill="#111827">LOCAL OML DATUMS (mm)</text>',
+            '  <text x="154" y="175.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" font-weight="bold" fill="#111827">LOCAL OML DATUMS (mm)</text>',
             f'  <text x="154" y="181.0" font-family="Helvetica,Arial,sans-serif" font-size="3.0" fill="#1F2937">W: {dx:.2f} | Flange: {dy:.2f} | H: {dz:.2f}</text>',
-            '  <text x="154" y="186.5" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#1F2937">Holes: X=+/-16.50, 4.75 from OML</text>',
-            '  <text x="154" y="192.0" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#1F2937">Flat DXF: 45.00x13.63 (K=0.42)</text>',
+            f'  <text x="154" y="186.5" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#1F2937">Holes: X=+/-{bolt_x_abs:.2f}, {hole_oml_mm:.2f} from OML</text>',
+            f'  <text x="154" y="192.0" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#1F2937">Flat DXF: {flat["width_mm"]:.2f}x{flat["flat_length_mm"]:.2f} (K={flat["k_factor"]:.2f})</text>',
         ]
         notes_line = '  <text x="14" y="196.0" font-family="Helvetica,Arial,sans-serif" font-size="2.5" fill="#4B5563">All dims mm | Local OML datums (A=flange, B=OML, C=X=0) | Flat: OWO-MAG-001-flat.dxf</text>'
     else:
@@ -2893,7 +2915,7 @@ def build_and_export_pad_cad(
                 raise RuntimeError(f"OpenCASCADE STL export failed for {part_number}: {stl_path}")
 
         mass_g = (float(solid.volume) / 1000.0) * PART_DENSITIES_G_CM3[part_number]
-        export_part_drawing_pdf(solid, part_meta, mass_g, pdf_path)
+        export_part_drawing_pdf(solid, part_meta, mass_g, pdf_path, spec=spec)
         entry = _part_signoff_entry(part_meta, solid, step_path, pdf_path)
         if part_number == "OWO-MAG-001":
             mcad_root = pathlib.Path(__file__).resolve().parent.parent

@@ -12,9 +12,6 @@ import pathlib
 from typing import Any
 
 KEEPER_K_FACTOR_DEFAULT: float = 0.42  # 1.00 mm AISI 1018 CRS, R1.00 90 deg air-bend (0.40-0.44 range)
-KEEPER_MIN_HOLE_TO_BEND_MM: float = 1.50  # >= 1.5t press-brake DFM
-KEEPER_MIN_HOLE_TO_EDGE_MM: float = 1.50  # >= 1.5t flange edge DFM
-KEEPER_MIN_BOSS_TO_BEND_MM: float = 0.50  # Clears +/-0.25 mm air-bend tolerance
 KEEPER_GATE1_HOLD_BANNER: str = (
     "GATE 1 #22 HOLD: Do NOT release CNC aluminum or sheet-metal tooling until #22 confirms "
     "Ø8×3 mm magnet pull calipers and Mill-Max 829/399 dock bench fit"
@@ -44,8 +41,12 @@ def compute_keeper_flat_pattern_metrics(
         raise ValueError(f"K-factor {k_factor} outside 1.00 mm AISI 1018 CRS air-bend range [0.40, 0.44]")
     if thickness_mm <= 0.0 or inner_bend_radius_mm <= 0.0:
         raise ValueError("Keeper thickness and inner bend radius must be positive")
-
     outside_setback_mm = inner_bend_radius_mm + thickness_mm
+    if flange_depth_mm <= outside_setback_mm or height_mm <= outside_setback_mm:
+        raise ValueError("Keeper flange depth and height must exceed outside setback (R_in + t)")
+    if width_mm <= notch_width_mm or notch_corner_radius_mm <= 0.0 or hole_diameter_mm <= 0.0:
+        raise ValueError("Keeper width must exceed notch width, and notch radius / hole diameter must be positive")
+
     bend_allowance_mm = 0.5 * math.pi * (inner_bend_radius_mm + k_factor * thickness_mm)
     bend_deduction_mm = 2.0 * outside_setback_mm - bend_allowance_mm
     flat_flange_leg_mm = flange_depth_mm - outside_setback_mm
@@ -67,15 +68,10 @@ def compute_keeper_flat_pattern_metrics(
         "thickness_mm": round(thickness_mm, 4),
         "inner_bend_radius_mm": round(inner_bend_radius_mm, 4),
         "k_factor": round(k_factor, 4),
-        "outside_setback_mm": round(outside_setback_mm, 4),
         "bend_allowance_mm": round(bend_allowance_mm, 4),
         "bend_deduction_mm": round(bend_deduction_mm, 4),
-        "flat_flange_leg_mm": round(flat_flange_leg_mm, 4),
-        "flat_vertical_leg_mm": round(flat_vertical_leg_mm, 4),
         "flat_length_mm": round(flat_length_mm, 4),
         "bend_centerline_y_mm": round(bend_centerline_y_mm, 4),
-        "bend_tangent_flange_y_mm": round(flat_flange_leg_mm, 4),
-        "bend_tangent_vertical_y_mm": round(flat_flange_leg_mm + bend_allowance_mm, 4),
         "hole_x_offset_mm": round(hole_x_offset_mm, 4),
         "hole_oml_offset_mm": round(hole_oml_offset_mm, 4),
         "hole_center_y_mm": round(hole_center_y_mm, 4),
@@ -125,74 +121,78 @@ def export_keeper_flat_pattern_dxf(
         k_factor=k_factor,
     )
 
+    prev_fixed_meta = ezdxf.options.write_fixed_meta_data_for_testing
     ezdxf.options.write_fixed_meta_data_for_testing = True
-    doc = ezdxf.new("R2010", setup=["linetypes"])
-    doc.units = units.MM
-    doc.header["$INSUNITS"] = 4
-    doc.header["$MEASUREMENT"] = 1
-    doc.header["$TDCREATE"] = 0.0
-    doc.header["$TDUPDATE"] = 0.0
-    doc.header["$TDUCREATE"] = 0.0
-    doc.header["$TDUUPDATE"] = 0.0
-    doc.header["$FINGERPRINTGUID"] = _DETERMINISTIC_FINGERPRINT_GUID
-    doc.header["$VERSIONGUID"] = _DETERMINISTIC_VERSION_GUID
+    try:
+        doc = ezdxf.new("R2010", setup=["linetypes"])
+        doc.units = units.MM
+        doc.header["$INSUNITS"] = 4
+        doc.header["$MEASUREMENT"] = 1
+        doc.header["$TDCREATE"] = 0.0
+        doc.header["$TDUPDATE"] = 0.0
+        doc.header["$TDUCREATE"] = 0.0
+        doc.header["$TDUUPDATE"] = 0.0
+        doc.header["$FINGERPRINTGUID"] = _DETERMINISTIC_FINGERPRINT_GUID
+        doc.header["$VERSIONGUID"] = _DETERMINISTIC_VERSION_GUID
 
-    doc.layers.add("OUTLINE", color=7, linetype="CONTINUOUS")
-    doc.layers.add("BEND_CENTERLINE", color=1, linetype="DASHED")
-    doc.layers.add("NOTES", color=3, linetype="CONTINUOUS")
+        doc.layers.add("OUTLINE", color=7, linetype="CONTINUOUS")
+        doc.layers.add("BEND_CENTERLINE", color=1, linetype="DASHED")
+        doc.layers.add("NOTES", color=3, linetype="CONTINUOUS")
 
-    msp = doc.modelspace()
-    half_w = 0.5 * metrics["width_mm"]
-    half_notch = 0.5 * metrics["notch_width_mm"]
-    flat_len = metrics["flat_length_mm"]
-    notch_y = metrics["notch_top_y_mm"]
-    r_notch = metrics["notch_corner_radius_mm"]
-    cw_90_bulge = -(math.sqrt(2.0) - 1.0)
+        msp = doc.modelspace()
+        half_w = 0.5 * metrics["width_mm"]
+        half_notch = 0.5 * metrics["notch_width_mm"]
+        flat_len = metrics["flat_length_mm"]
+        notch_y = metrics["notch_top_y_mm"]
+        r_notch = metrics["notch_corner_radius_mm"]
+        cw_90_bulge = -(math.sqrt(2.0) - 1.0)
 
-    outline_points = [
-        (-half_w, 0.0, 0.0, 0.0, 0.0),
-        (-half_notch, 0.0, 0.0, 0.0, 0.0),
-        (-half_notch, notch_y - r_notch, 0.0, 0.0, cw_90_bulge),
-        (-half_notch + r_notch, notch_y, 0.0, 0.0, 0.0),
-        (half_notch - r_notch, notch_y, 0.0, 0.0, cw_90_bulge),
-        (half_notch, notch_y - r_notch, 0.0, 0.0, 0.0),
-        (half_notch, 0.0, 0.0, 0.0, 0.0),
-        (half_w, 0.0, 0.0, 0.0, 0.0),
-        (half_w, flat_len, 0.0, 0.0, 0.0),
-        (-half_w, flat_len, 0.0, 0.0, 0.0),
-    ]
-    msp.add_lwpolyline(outline_points, format="xyseb", close=True, dxfattribs={"layer": "OUTLINE"})
+        outline_points = [
+            (-half_w, 0.0, 0.0, 0.0, 0.0),
+            (-half_notch, 0.0, 0.0, 0.0, 0.0),
+            (-half_notch, notch_y - r_notch, 0.0, 0.0, cw_90_bulge),
+            (-half_notch + r_notch, notch_y, 0.0, 0.0, 0.0),
+            (half_notch - r_notch, notch_y, 0.0, 0.0, cw_90_bulge),
+            (half_notch, notch_y - r_notch, 0.0, 0.0, 0.0),
+            (half_notch, 0.0, 0.0, 0.0, 0.0),
+            (half_w, 0.0, 0.0, 0.0, 0.0),
+            (half_w, flat_len, 0.0, 0.0, 0.0),
+            (-half_w, flat_len, 0.0, 0.0, 0.0),
+        ]
+        msp.add_lwpolyline(outline_points, format="xyseb", close=True, dxfattribs={"layer": "OUTLINE"})
 
-    hole_y = metrics["hole_center_y_mm"]
-    hole_r = 0.5 * metrics["hole_diameter_mm"]
-    for sign in (-1.0, +1.0):
-        msp.add_circle(
-            (sign * metrics["hole_x_offset_mm"], hole_y),
-            radius=hole_r,
-            dxfattribs={"layer": "OUTLINE"},
+        hole_y = metrics["hole_center_y_mm"]
+        hole_r = 0.5 * metrics["hole_diameter_mm"]
+        for sign in (-1.0, +1.0):
+            msp.add_circle(
+                (sign * metrics["hole_x_offset_mm"], hole_y),
+                radius=hole_r,
+                dxfattribs={"layer": "OUTLINE"},
+            )
+
+        bend_y = metrics["bend_centerline_y_mm"]
+        msp.add_line((-half_w, bend_y), (-half_notch, bend_y), dxfattribs={"layer": "BEND_CENTERLINE"})
+        msp.add_line((half_notch, bend_y), (half_w, bend_y), dxfattribs={"layer": "BEND_CENTERLINE"})
+
+        note_text = (
+            f"OWO-MAG-001 FLAT | {metrics['thickness_mm']:.2f}mm AISI 1018 CRS | "
+            f"1x 90 DEG UP BEND R{metrics['inner_bend_radius_mm']:.2f} K={metrics['k_factor']:.2f} "
+            f"(BA={metrics['bend_allowance_mm']:.2f} BD={metrics['bend_deduction_mm']:.2f}) | "
+            f"FLAT {metrics['width_mm']:.2f}x{metrics['flat_length_mm']:.2f}mm | "
+            f"HOLES 2x DIA {metrics['hole_diameter_mm']:.2f} @ X=+/-{metrics['hole_x_offset_mm']:.2f}, "
+            f"{metrics['hole_oml_offset_mm']:.2f}mm FROM OML"
+        )
+        msp.add_text(
+            note_text,
+            height=0.8,
+            dxfattribs={"layer": "NOTES", "insert": (-half_w, flat_len + 2.0)},
         )
 
-    bend_y = metrics["bend_centerline_y_mm"]
-    msp.add_line((-half_w, bend_y), (-half_notch, bend_y), dxfattribs={"layer": "BEND_CENTERLINE"})
-    msp.add_line((half_notch, bend_y), (half_w, bend_y), dxfattribs={"layer": "BEND_CENTERLINE"})
-
-    note_text = (
-        f"OWO-MAG-001 FLAT | {metrics['thickness_mm']:.2f}mm AISI 1018 CRS | "
-        f"1x 90 DEG UP BEND R{metrics['inner_bend_radius_mm']:.2f} K={metrics['k_factor']:.2f} "
-        f"(BA={metrics['bend_allowance_mm']:.2f} BD={metrics['bend_deduction_mm']:.2f}) | "
-        f"FLAT {metrics['width_mm']:.2f}x{metrics['flat_length_mm']:.2f}mm | "
-        f"HOLES 2x DIA {metrics['hole_diameter_mm']:.2f} @ X=+/-{metrics['hole_x_offset_mm']:.2f}, "
-        f"{metrics['hole_oml_offset_mm']:.2f}mm FROM OML"
-    )
-    msp.add_text(
-        note_text,
-        height=0.8,
-        dxfattribs={"layer": "NOTES", "insert": (-half_w, flat_len + 2.0)},
-    )
-
-    doc.classes.classes = dict(sorted(doc.classes.classes.items()))
-    dxf_path.parent.mkdir(parents=True, exist_ok=True)
-    doc.saveas(str(dxf_path))
+        doc.classes.classes = dict(sorted(doc.classes.classes.items()))
+        dxf_path.parent.mkdir(parents=True, exist_ok=True)
+        doc.saveas(str(dxf_path))
+    finally:
+        ezdxf.options.write_fixed_meta_data_for_testing = prev_fixed_meta
     if not dxf_path.is_file() or dxf_path.stat().st_size < 500:
         raise RuntimeError(f"Generated flat-pattern DXF is missing or empty: {dxf_path}")
     return metrics
