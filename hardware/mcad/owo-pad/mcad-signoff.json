@@ -3,7 +3,7 @@
   "interference_count": 0,
   "interference_details": [],
   "assembly_step_relpath": "OwO-Pad-2x1-Enclosure-ASM.step",
-  "assembly_step_sha256": "4f4ad9ad0ac6a45a4eae3c284ac6a332cd4e150473295bbd8eb6413232352749",
+  "assembly_step_sha256": "b00192b7f39f93cd36d026d44eb4d6b6e43cead99d267d02232047a2fe806c82",
   "render_relpaths": [
     "renders/owo-pad-iso-front.png",
     "renders/owo-pad-rear-dock.png",
@@ -33,7 +33,7 @@
       "stl_relpath": "pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001-MJF.stl",
       "pdf_relpath": "pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.pdf",
       "step_sha256": "7b4600be8b673974317d795e64bacf044d4f990345e1478d45bb9197ca124d91",
-      "pdf_sha256": "4900b3ba2d9f9e12b52389d813c3ab999ef39502e93d22671976a4ebcc7dbd2b"
+      "pdf_sha256": "1bf6cb5200f47adbd1206f3a54f08955318aa0503262366dca02ce36c1b06b02"
     },
     {
       "part_number": "OWO-PAD-BAS-001",
@@ -58,7 +58,7 @@
       "stl_relpath": "pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.stl",
       "pdf_relpath": "pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.pdf",
       "step_sha256": "c09f9c78ad33348cf4d3cad209bb6c57379ecf497e03f618062449df194f01e2",
-      "pdf_sha256": "cc39c7440ef6acbe743133b3ca87d46804d6fcfe93b817535fb43745dccfc26b"
+      "pdf_sha256": "9bc657d5fdf7a81b661f8764c622f02b9cac989b01f3ad6e2df4e06713d95048"
     },
     {
       "part_number": "OWO-PAD-DIF-001",
@@ -83,10 +83,10 @@
       "stl_relpath": "pcbway/04-diffuser-rim/OWO-PAD-DIF-001.stl",
       "pdf_relpath": "pcbway/04-diffuser-rim/OWO-PAD-DIF-001.pdf",
       "step_sha256": "2639245537dd6022e5eb9f23e15ec09f2f3fab1c4e42018de22c0afffca4eb5b",
-      "pdf_sha256": "b5d1a23464b18a6db9b0289510b517c512c7d2418b4be6ea0ea32033d93fb302"
+      "pdf_sha256": "472f1d985b8c59f5dcfc71a069b768e50cfc700ce215b040d7b5c90f1d6c45ea"
     },
     {
-      "part_number": "OWO-PAD-MAG-001",
+      "part_number": "OWO-MAG-001",
       "name": "OwO_Pad_Magnet_Keeper_1018Steel",
       "volume_cm3": 0.4212,
       "mass_g": 3.31,
@@ -104,11 +104,11 @@
           19.2
         ]
       },
-      "step_relpath": "pcbway/05-steel-keeper/OWO-PAD-MAG-001.step",
-      "stl_relpath": "pcbway/05-steel-keeper/OWO-PAD-MAG-001.stl",
-      "pdf_relpath": "pcbway/05-steel-keeper/OWO-PAD-MAG-001.pdf",
-      "step_sha256": "a2ca3af1dbabff33afaa3b95ae88c4c08eb3ec88e0bd5bc45a3e5365000a4e92",
-      "pdf_sha256": "599396c8f54a21f318bea3367c6f7e84646d308affd39f8752aeb5046f36cf75"
+      "step_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.step",
+      "stl_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.stl",
+      "pdf_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.pdf",
+      "step_sha256": "24e53605f38c4ef3cf793a73d4e503c0613017347d905b6fea40571e0274ed55",
+      "pdf_sha256": "50db2cb98848e6dcbf42b40759979659a2877c1413fefc879e164415c0e2de18"
     },
     {
       "part_number": "OWO-PAD-COUPON-001",
@@ -133,7 +133,7 @@
       "stl_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.stl",
       "pdf_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.pdf",
       "step_sha256": "ab05e764d5f205d675adfa932e778c146426ede65808e2a89c97cab8fd78312f",
-      "pdf_sha256": "c55090a5c70f5b5d61858519db599defa7de9087cf21f6b8918ee825311b07f5"
+      "pdf_sha256": "4a06796d76d3fa248b8cf46c85af88d46552a0b65ed111043cd8f88c5a8c2f73"
     }
   ],
   "mjf_prototype": {
@@ -148,7 +148,7 @@
     "threemf_relpath": "pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.3mf",
     "step_sha256": "d4073b30aebc8363e1c28794b3987722482c7f2715b4dd499062e67209f9d32f",
     "stl_sha256": "442580a7786002a7bd50981cefbded785054a3c9099367f0614c4eeb373e5f8d",
-    "threemf_sha256": "a1b9dc6697a18d64437d36233e87599067a1a3314fa788ef3b0cb85555bddf7d",
+    "threemf_sha256": "fe77301940ff614e5b5bea361a4b0c23070a623c2eb9fcfa5dc1a027cf7743d9",
     "dfm_audit": {
       "passed": true,
       "failures": [],

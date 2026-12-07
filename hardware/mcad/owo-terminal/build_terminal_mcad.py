@@ -7,7 +7,7 @@ of Gate 1 #22 physical caliper freeze):
       1. OWO-V3-SHL-001    (CNC 6061-T6 Matte-Black Anodized Top Shell, 78.0x67.0x50.0 mm)
       2. OWO-V3-BAS-001    (CNC C36000 Satin-Brass Weighted Base w/ RF, Pogo & Split USB-C Cradles)
       3. OWO-V3-DIF-001    (CNC Smoky Polycarbonate Coplanar Diffuser Rim, Z = 4.5-6.7 mm)
-      4. OWO-V3-MAG-001    (1.00 mm Ni-Plated AISI 1018 Steel Bolted L-Flange Keeper w/ R1.0 bend)
+      4. OWO-MAG-001    (1.00 mm Ni-Plated AISI 1018 Steel Bolted L-Flange Keeper w/ R1.0 bend)
       5. OWO-V3-COUPON-001 (54.0x22.0x22.0 mm Gate 1 #22 Front Dock Bench Test Coupon)
   - Runs exact OpenCASCADE B-Rep .intersect() interference checks (4-part assembled Terminal AND
     Coupon+Keeper, failing fast on any collision), verifies MANIFOLD_SOLID_BREP counts in every
@@ -103,14 +103,14 @@ ALL_PART_NUMBERS: tuple[str, ...] = (
     "OWO-V3-SHL-001",
     "OWO-V3-BAS-001",
     "OWO-V3-DIF-001",
-    "OWO-V3-MAG-001",
+    "OWO-MAG-001",
     "OWO-V3-COUPON-001",
 )
 ASSEMBLED_PART_NUMBERS: tuple[str, ...] = (
     "OWO-V3-SHL-001",
     "OWO-V3-BAS-001",
     "OWO-V3-DIF-001",
-    "OWO-V3-MAG-001",
+    "OWO-MAG-001",
 )
 
 
@@ -1134,7 +1134,7 @@ def build_diffuser_rim() -> Shape:
 
 
 def build_steel_keeper() -> Shape:
-    """Build OWO-V3-MAG-001 (1.00 mm Ni-Plated AISI 1018 Steel Bolted L-Flange Keeper w/ true R1.0 bend)."""
+    """Build OWO-MAG-001 (1.00 mm Ni-Plated AISI 1018 Steel Bolted L-Flange Keeper w/ true R1.0 bend)."""
     y_front = spec.KEEPER_FRONT_Y_MM
     thickness_mm = spec.KEEPER_THICKNESS_MM
     inner_bend_radius_mm = spec.KEEPER_INNER_BEND_RADIUS_MM
@@ -1166,15 +1166,20 @@ def build_steel_keeper() -> Shape:
         make_face()
     keeper = extrude(sketch_l.sketch, amount=spec.KEEPER_WIDTH_MM * 0.5, both=True)
 
-    notch_half_width = spec.KEEPER_POGO_NOTCH_WIDTH_MM * 0.5
-    notch_cutter = _make_box_bounds(
-        -notch_half_width,
-        y_front - 0.50,
-        z_bottom - 0.50,
-        +notch_half_width,
-        y_rear + 0.50,
-        z_bottom + spec.KEEPER_POGO_NOTCH_HEIGHT_MM,
-    )
+    notch_z_min = z_bottom - 0.50
+    notch_z_max = z_bottom + spec.KEEPER_POGO_NOTCH_HEIGHT_MM
+    notch_height = notch_z_max - notch_z_min
+    notch_center_z = 0.5 * (notch_z_min + notch_z_max)
+    notch_y_start = y_front - 1.00
+    notch_y_depth = (y_rear + 1.00) - notch_y_start
+    with BuildSketch(_plane_xz(notch_y_start)) as sketch_notch:
+        with Locations((0.0, notch_center_z)):
+            RectangleRounded(
+                spec.KEEPER_POGO_NOTCH_WIDTH_MM,
+                notch_height,
+                spec.KEEPER_POGO_NOTCH_CORNER_RADIUS_MM,
+            )
+    notch_cutter = extrude(sketch_notch.sketch, amount=-notch_y_depth)
     hole_cuts = _make_cylinders_z_compound(
         tuple((keeper_x, spec.KEEPER_SCREW_Y_MM) for keeper_x in spec.KEEPER_SCREW_X_COORDS_MM),
         spec.KEEPER_SCREW_CLEARANCE_DRILL_MM * 0.5,
@@ -1237,8 +1242,8 @@ def build_all_parts() -> dict[str, dict[str, Any]]:
             "density_key": "POLYCARBONATE",
             "shape": build_diffuser_rim(),
         },
-        "OWO-V3-MAG-001": {
-            "part_number": "OWO-V3-MAG-001",
+        "OWO-MAG-001": {
+            "part_number": "OWO-MAG-001",
             "name": "Dock_1018_Steel_Bolted_L_Flange_Keeper",
             "folder": "05-steel-keeper",
             "material": "AISI 1018 Cold-Rolled Steel (1.00 mm Laser + R1.0 90 deg Bend + 5-10 um Electroless Ni)",
@@ -1575,7 +1580,7 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
             ],
         }
 
-    if part_number == "OWO-V3-MAG-001":
+    if part_number == "OWO-MAG-001":
         keeper_y_rear = spec.KEEPER_FRONT_Y_MM + spec.KEEPER_FLANGE_DEPTH_MM
         keeper_bridge_h = spec.KEEPER_HEIGHT_MM - spec.KEEPER_POGO_NOTCH_HEIGHT_MM
         return {
@@ -1773,7 +1778,7 @@ def build_and_export_assembly(
     parts = prebuilt_parts if prebuilt_parts is not None else build_all_parts()
     assembled_parts = [parts[part_number] for part_number in ASSEMBLED_PART_NUMBERS]
     coupon_info = parts["OWO-V3-COUPON-001"]
-    keeper_info = parts["OWO-V3-MAG-001"]
+    keeper_info = parts["OWO-MAG-001"]
 
     # Fail-fast OpenCASCADE B-Rep interference checks.
     interference_pairs = check_brep_interferences(assembled_parts, "Terminal_4Part_Assembly")
@@ -1858,13 +1863,13 @@ def build_and_export_assembly(
     mjf_shell_shape = build_top_shell_mjf()
     if not mjf_shell_shape.is_valid or len(mjf_shell_shape.solids()) != 1:
         raise RuntimeError("OWO-V3-SHL-001-MJF must be a valid single manifold solid")
-    shifted_keeper = parts["OWO-V3-MAG-001"]["shape"].moved(Pos(0.0, spec.MJF_SHELL_SPEC["keeper_y_shift_mm"], 0.0))
+    shifted_keeper = parts["OWO-MAG-001"]["shape"].moved(Pos(0.0, spec.MJF_SHELL_SPEC["keeper_y_shift_mm"], 0.0))
     check_brep_interferences(
         [
             {"part_number": "OWO-V3-SHL-001-MJF", "name": "MJF_Shell", "shape": mjf_shell_shape},
             parts["OWO-V3-BAS-001"],
             parts["OWO-V3-DIF-001"],
-            {"part_number": "OWO-V3-MAG-001-SHIFTED", "name": "Steel_Keeper_MJF_Pos", "shape": shifted_keeper},
+            {"part_number": "OWO-MAG-001-SHIFTED", "name": "Steel_Keeper_MJF_Pos", "shape": shifted_keeper},
         ],
         "Terminal_MJF_4Part_Assembly",
     )
@@ -2018,7 +2023,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Critical : Z height {spec.DIFFUSER_HEIGHT_MM:.2f} +/- 0.04 mm (parallelism 0.03 mm) -> coplanar Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}-{spec.DIFFUSER_TOP_Z_MM:.2f} mm
                  light bar step +/-{stackups['light_bar_z670_step']['relative_rss_mm']:.3f} mm RSS across Terminal/Pad seam.
 
-  [4] 05-steel-keeper/OWO-V3-MAG-001.step + OWO-V3-MAG-001.pdf
+  [4] 05-steel-keeper/OWO-MAG-001.step + OWO-MAG-001.pdf
       Material : {spec.KEEPER_THICKNESS_MM:.2f} mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS; NEVER 304/316 SS!)
       Process  : Fiber laser cut + single 90 deg R{spec.KEEPER_INNER_BEND_RADIUS_MM:.1f} bend ({spec.KEEPER_FLANGE_DEPTH_MM:.2f} mm bottom L-flange) + 5-10 um Electroless Ni
       Features : {spec.KEEPER_WIDTH_MM:.2f} x {spec.KEEPER_HEIGHT_MM:.2f} mm vertical plate, {spec.KEEPER_POGO_NOTCH_WIDTH_MM:.2f} x {spec.KEEPER_POGO_NOTCH_HEIGHT_MM:.2f} mm 5-pin pogo central U-notch,
@@ -2026,7 +2031,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
 
   [5] 06-dock-test-coupon/OWO-V3-COUPON-001.step, .stl & .pdf (Gate 1 #22 Bench Fixture)
       Material : HP PA12 (MJF Dyed Black) or FDM PLA/PETG (~$10 bench pull & pogo test slice)
-      Features : {spec.DOCK_TEST_COUPON_SPEC['width_mm']:.1f} x {spec.DOCK_TEST_COUPON_SPEC['depth_mm']:.1f} x {spec.DOCK_TEST_COUPON_SPEC['height_mm']:.1f} mm 1:1 front dock slice (49.0 mm rear bay fits production 46.0 mm steel keeper).
+      Features : {spec.DOCK_TEST_COUPON_SPEC['width_mm']:.1f} x {spec.DOCK_TEST_COUPON_SPEC['depth_mm']:.1f} x {spec.DOCK_TEST_COUPON_SPEC['height_mm']:.1f} mm 1:1 front dock slice (49.0 mm rear bay fits production {spec.KEEPER_WIDTH_MM:.1f} mm steel keeper).
 
 2. BOXED CRITICAL TOLERANCES (2D ENGINEERING DRAWINGS)
 --------------------------------------------------------------------------------
@@ -2099,7 +2104,7 @@ CRITICAL    : Height {spec.DIFFUSER_HEIGHT_MM:.2f} +/- 0.04 mm (parallelism 0.03
               Outer {spec.DIFFUSER_OUTER_WIDTH_MM:.2f} x {spec.DIFFUSER_OUTER_DEPTH_MM:.2f} +/- 0.08 mm ({spec.DIFFUSER_INSET_MM:.2f} mm inset); Inner {spec.DIFFUSER_INNER_WIDTH_MM:.2f} x {spec.DIFFUSER_INNER_DEPTH_MM:.2f} +/- 0.08 mm ({spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM:.2f} mm/side CTE slip onto Brass lip);
               2x Ø2.05 front dowel holes at (+/-{abs(dw_x):.2f}, {dw_y:.2f}); 2x Ø2.20 rear M2.0 holes at (+/-{abs(rc_x):.2f}, {rc_y:.2f}).
 """,
-        "05-steel-keeper/DRAWING-NOTES.txt": hold + f"""PART NUMBER : OWO-V3-MAG-001 (Rev A — Preliminary Datasheet-Locked)
+        "05-steel-keeper/DRAWING-NOTES.txt": hold + f"""PART NUMBER : OWO-MAG-001 (Rev A — Preliminary Datasheet-Locked)
 PART NAME   : 1018 Steel Bolted L-Flange Magnetic Flux Keeper (5-Pin Pogo Notch)
 MATERIAL    : {spec.KEEPER_THICKNESS_MM:.2f} mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS — NEVER 304/316 SS!)
 PROCESS     : Fiber Laser Cut + 1x 90 deg Bend ({spec.KEEPER_FLANGE_DEPTH_MM:.2f} mm bottom L-flange, R{spec.KEEPER_INNER_BEND_RADIUS_MM:.1f} inside) + 5-10 um Electroless Ni
@@ -2109,7 +2114,7 @@ CRITICAL    : {spec.KEEPER_WIDTH_MM:.2f} x {spec.KEEPER_HEIGHT_MM:.2f} mm vertic
         "06-dock-test-coupon/PRINT-NOTES.txt": hold + f"""PART NUMBER : OWO-V3-COUPON-001 (Gate 1 #22 Bench Test Coupon)
 PART NAME   : OwO Terminal Front Dock 1:1 Slice ({spec.DOCK_TEST_COUPON_SPEC['width_mm']:.1f} x {spec.DOCK_TEST_COUPON_SPEC['depth_mm']:.1f} x {spec.DOCK_TEST_COUPON_SPEC['height_mm']:.1f} mm)
 PROCESS     : HP Multi Jet Fusion PA12 (Dyed Black, ~$10) OR 0.12 mm layer FDM PLA/PETG
-BENCH TESTS : (1) Verify 2x Ø8.0x3.0 mm N52 + production 46.0 mm 1018 steel keeper pull force across {spec.MAGNET_FRONT_SKIN_MM:.2f} mm skin (target 1.0-1.5 kgf net);
+BENCH TESTS : (1) Verify 2x Ø8.0x3.0 mm N52 + production {spec.KEEPER_WIDTH_MM:.1f} mm 1018 steel keeper pull force across {spec.MAGNET_FRONT_SKIN_MM:.2f} mm skin (target 1.0-1.5 kgf net);
               (2) Verify 5-pin Mill-Max 829-22-005 <-> 399-10-105 alignment & 0.25-1.25 mm compression stroke (nominal 0.699 mm);
               (3) Verify notched {spec.DOCK_RECESS_WIDTH_MM:.1f}x{spec.DOCK_RECESS_HEIGHT_MM:.1f}x{spec.DOCK_RECESS_DEPTH_MM:.1f} mm recess mates zero-bind with #11 OwO Pad {spec.PAD_TONGUE_WIDTH_MM:.1f}x{spec.PAD_TONGUE_HEIGHT_MM:.1f}x{spec.PAD_TONGUE_PROTRUSION_MM:.2f} mm tongue.
 """,
@@ -2163,15 +2168,15 @@ def _build_cost_manifest(
             "est_unit_usd_qty_100": 1.10,
         },
         {
-            "part_number": "OWO-V3-MAG-001",
+            "part_number": "OWO-MAG-001",
             "folder": "05-steel-keeper",
             "name": "1018 Steel Bolted L-Flange Flux Keeper",
             "material": "AISI 1018 Steel + Electroless Ni",
             "process": "Fiber Laser + 90 deg R1.0 Press-Brake Bend",
             "envelope_mm": [spec.KEEPER_WIDTH_MM, spec.KEEPER_FLANGE_DEPTH_MM, spec.KEEPER_HEIGHT_MM],
-            "mass_g": masses_g["OWO-V3-MAG-001"],
+            "mass_g": masses_g["OWO-MAG-001"],
             "mass_source": mass_source,
-            "drawing_pdf": "05-steel-keeper/OWO-V3-MAG-001.pdf",
+            "drawing_pdf": "05-steel-keeper/OWO-MAG-001.pdf",
             "est_unit_usd_qty_10_25": 0.75,
             "est_unit_usd_qty_100": 0.45,
         },
@@ -2279,13 +2284,13 @@ def _build_verification_report_md(
 | **Front 5-Pin Pogo Cutout** | `13.80 mm` W (`X ∈ [-6.90, +6.90]`), `Z ∈ [8.70, 11.70]` | Centered on `Z_pogo = 10.17 mm` CL (`11.44 mm` insulator top); `J3` PTH `Y = +9.730 mm` (`0.000 mm` match to `#11`) | **PASS** |
 | **Front Alignment Recess** | `48.00 × 9.60 × 1.00 mm` (`0.05 mm` relief vs `#11` tongue) | `R2.00` top corners, notched at `X ∈ [-7.20, +7.20]` down to `Z = 8.70 mm` (zero pogo clip) | **PASS** |
 | **Captive Blind Magnets** | `2× Ø8.0×3.0 mm` N52 at `X = ±16.50, Z = 14.80 mm` | `8.16 × 3.12 mm` `-Z` U-channels (`R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f}` + front X-dogbone relief) behind `0.50 mm` skin (`0` Hall pocket, `0.0000 mm³` flush clash) | **PASS** |
-| **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `46.0 × 9.2 mm` + `6.5 mm` flange | True `R1.0` inside bend modeled, `16.60 × 6.20 mm` notch, `2× M2.0` at `(±11.00, 8.80)` (`+9.2 mm` clear of `D1/D2`) | **PASS** |
+| **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `{spec.KEEPER_WIDTH_MM:.1f} × {spec.KEEPER_HEIGHT_MM:.1f} mm` + `{spec.KEEPER_FLANGE_DEPTH_MM:.1f} mm` flange | Shared `OWO-MAG-001` (`R{spec.KEEPER_INNER_BEND_RADIUS_MM:.1f}` bend), `{spec.KEEPER_POGO_NOTCH_WIDTH_MM:.2f} × {spec.KEEPER_POGO_NOTCH_HEIGHT_MM:.2f} mm` (`R{spec.KEEPER_POGO_NOTCH_CORNER_RADIUS_MM:.2f}`) notch, `2× M2.0` at `(±{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f}, {spec.KEEPER_SCREW_Y_MM:.2f})` | **PASS** |
 | **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.10 mm` cradle + `0.51 mm` Rogers PORON 4701-30 | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `4.8×18.5` `+X` short-edge FPC (`X=+22.0, S=0.0, R1.50`, `1.30 mm` floor) | **PASS** |
 | **Rear Micro-Dot Grille** | `X ∈ [-24, +24], Z ∈ [18.5, 38.5]`, `Ø1.50` hex `2.20 mm` | `{grille_count}` holes through `1.50 mm` open rear web (`0.70 mm` ligament) | **PASS** |
 | **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Full-height `H1/H2` shell columns + Brass Base tapped `H3/H4` + full-height rear-corner `M1.6` columns (`X_in=±35.80`) + `2× Ø2.0` front dowels | **PASS** |
 | **Dual Rear USB-C Reach** | `X = ±14.00`, `GCT USB4105` true `Z = 10.63 mm` | Bottom-open Al arches (`0` foil sliver) + split open-top Brass U-cradles (`0` foil roof, `0` Setup 3, open `D5` LED path) | **PASS** |
 | **Brass Relief Pockets** | `-X` RF `14.4×28.0` (`Z ≤ 3.50`) + `829` tail (`Z ≤ 4.20`) | `+3.80 mm` RF air gap & `+1.47 mm` `829` tail clearance; ballast lowered to `Z = 5.20 mm` (`+1.15 mm` clear of `USB4105` stakes) | **PASS** |
-| **Gate 1 `#22` Test Coupon** | `54.0 × 22.0 × 22.0 mm` front dock slice | `OWO-V3-COUPON-001` `.step` (`MANIFOLD_SOLID_BREP`) + `.stl` + `.pdf`; `49.0 mm` bay fits `46.0 mm` keeper (`0` collisions) | **PASS** |
+| **Gate 1 `#22` Test Coupon** | `54.0 × 22.0 × 22.0 mm` front dock slice | `OWO-V3-COUPON-001` `.step` (`MANIFOLD_SOLID_BREP`) + `.stl` + `.pdf`; `49.0 mm` bay fits `{spec.KEEPER_WIDTH_MM:.1f} mm` keeper (`0` collisions) | **PASS** |
 
 ## 2. Rear Speaker (`Same Sky CES-693118-34L200`) Clearances
 
@@ -2319,7 +2324,7 @@ def _build_verification_report_md(
 
 ## 5. Mechanical Mass Budget ({mass_label}) & FOSS B-Rep Sign-Off
 
-- **4-Part Assembled Mechanical Mass:** `OWO-V3-SHL-001` `{masses_g['OWO-V3-SHL-001']} g` (`6061-T6`) + `OWO-V3-BAS-001` `{masses_g['OWO-V3-BAS-001']} g` (`C36000` brass) + `OWO-V3-DIF-001` `{masses_g['OWO-V3-DIF-001']} g` (`PC`) + `OWO-V3-MAG-001` `{masses_g['OWO-V3-MAG-001']} g` (`1018` steel) = **`{total_mass_g:.2f} g`** (`~355–375 g` fully populated with PCB, AMOLED, `CES-693118`, magnets, and silicone foot).
+- **4-Part Assembled Mechanical Mass:** `OWO-V3-SHL-001` `{masses_g['OWO-V3-SHL-001']} g` (`6061-T6`) + `OWO-V3-BAS-001` `{masses_g['OWO-V3-BAS-001']} g` (`C36000` brass) + `OWO-V3-DIF-001` `{masses_g['OWO-V3-DIF-001']} g` (`PC`) + `OWO-MAG-001` `{masses_g['OWO-MAG-001']} g` (`1018` steel) = **`{total_mass_g:.2f} g`** (`~355–375 g` fully populated with PCB, AMOLED, `CES-693118`, magnets, and silicone foot).
 - **Parametric Spec, 3-Axis DFM, TDD & CNC Fab Pack:** **COMPLETE (100% GREEN)**.
 {phase_b_section}"""
 

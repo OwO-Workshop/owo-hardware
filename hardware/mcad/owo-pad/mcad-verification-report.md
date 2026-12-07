@@ -31,7 +31,7 @@
 - **Max Switch Center Error (`SW1..SW3`):** `0.0000 mm`
 - **`J1` USB-C World X / `J2` Pogo Target Face Y:** `-29.00 mm` / `-0.112 mm`
 - **Underglow LEDs (`D4..D7`) Inside Diffuser Optical Window:** `4 / 4`
-- **Closest Bottom Cap (`C5`) to Diffuser Inner Rear Wall:** `+0.55 mm`
+- **Closest Bottom Cap (`C5`) to Diffuser Inner Rear Wall:** `+1.05 mm`
 
 ## 4. 3-Axis CNC DFM Metrics
 
@@ -54,5 +54,5 @@
 | `OWO-PAD-SHL-001` | `OwO_Pad_Shell_6061T6` | `9.827` | `26.5` | `pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.step` | `pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.pdf` |
 | `OWO-PAD-BAS-001` | `OwO_Pad_Weighted_Base_C36000` | `7.555` | `64.1` | `pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.step` | `pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.pdf` |
 | `OWO-PAD-DIF-001` | `OwO_Pad_Diffuser_Rim_SmokyPC` | `1.508` | `1.8` | `pcbway/04-diffuser-rim/OWO-PAD-DIF-001.step` | `pcbway/04-diffuser-rim/OWO-PAD-DIF-001.pdf` |
-| `OWO-PAD-MAG-001` | `OwO_Pad_Magnet_Keeper_1018Steel` | `0.421` | `3.3` | `pcbway/05-steel-keeper/OWO-PAD-MAG-001.step` | `pcbway/05-steel-keeper/OWO-PAD-MAG-001.pdf` |
+| `OWO-MAG-001` | `OwO_Pad_Magnet_Keeper_1018Steel` | `0.421` | `3.3` | `pcbway/05-steel-keeper/OWO-MAG-001.step` | `pcbway/05-steel-keeper/OWO-MAG-001.pdf` |
 | `OWO-PAD-COUPON-001` | `OwO_Pad_Dock_Test_Coupon` | `15.923` | `16.1` | `pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.step` | `pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.pdf` |

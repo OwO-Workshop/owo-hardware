@@ -23,7 +23,7 @@
         67.0,
         43.3
       ],
-      "mass_g": 82.32,
+      "mass_g": 82.26,
       "mass_source": "build123d_brep",
       "grille_hole_count": 215,
       "drawing_pdf": "02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf",
@@ -65,19 +65,19 @@
       "est_unit_usd_qty_100": 1.1
     },
     {
-      "part_number": "OWO-V3-MAG-001",
+      "part_number": "OWO-MAG-001",
       "folder": "05-steel-keeper",
       "name": "1018 Steel Bolted L-Flange Flux Keeper",
       "material": "AISI 1018 Steel + Electroless Ni",
       "process": "Fiber Laser + 90 deg R1.0 Press-Brake Bend",
       "envelope_mm": [
-        46.0,
+        45.0,
         6.5,
-        9.2
+        7.9
       ],
-      "mass_g": 3.58,
+      "mass_g": 3.31,
       "mass_source": "build123d_brep",
-      "drawing_pdf": "05-steel-keeper/OWO-V3-MAG-001.pdf",
+      "drawing_pdf": "05-steel-keeper/OWO-MAG-001.pdf",
       "est_unit_usd_qty_10_25": 0.75,
       "est_unit_usd_qty_100": 0.45
     },
@@ -92,7 +92,7 @@
         22.0,
         22.0
       ],
-      "mass_g": 13.72,
+      "mass_g": 13.7,
       "mass_source": "build123d_brep",
       "drawing_pdf": "06-dock-test-coupon/OWO-V3-COUPON-001.pdf",
       "est_unit_usd_qty_10_25": 0.0,

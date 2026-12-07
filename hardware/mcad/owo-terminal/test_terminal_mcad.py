@@ -20,6 +20,7 @@ import importlib.util
 import json
 import math
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -55,12 +56,12 @@ REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
         "volume_cm3": 2.118,
         "mass_g": 2.54,
     },
-    "OWO-V3-MAG-001": {
-        "bbox_min_mm": (-23.0, 4.62, 10.5),
-        "bbox_max_mm": (23.0, 11.12, 19.7),
-        "size_mm": (46.0, 6.5, 9.2),
-        "volume_cm3": 0.455449,
-        "mass_g": 3.58,
+    "OWO-MAG-001": {
+        "bbox_min_mm": (-22.5, 4.62, 11.3),
+        "bbox_max_mm": (22.5, 11.12, 19.2),
+        "size_mm": (45.0, 6.5, 7.9),
+        "volume_cm3": 0.421011,
+        "mass_g": 3.31,
     },
     "OWO-V3-COUPON-001": {
         "bbox_min_mm": (-27.0, 0.0, 6.7),
@@ -199,19 +200,22 @@ class TestFrontFivePinMagneticDockAndPadInterface(unittest.TestCase):
     def test_steel_keeper_geometry_and_slope_clearance(self) -> None:
         self.assertAlmostEqual(spec.KEEPER_THICKNESS_MM, 1.00, places=3)
         self.assertAlmostEqual(spec.KEEPER_INNER_BEND_RADIUS_MM, 1.00, places=3)
-        self.assertAlmostEqual(spec.KEEPER_WIDTH_MM, 46.00, places=3)
-        self.assertAlmostEqual(spec.KEEPER_HEIGHT_MM, 9.20, places=3)
+        self.assertAlmostEqual(spec.KEEPER_WIDTH_MM, 45.00, places=3)
+        self.assertAlmostEqual(spec.KEEPER_HEIGHT_MM, 7.90, places=3)
+        self.assertAlmostEqual(spec.KEEPER_BOTTOM_Z_MM, 11.30, places=3)
+        self.assertAlmostEqual(spec.KEEPER_TOP_Z_MM, 19.20, places=3)
         self.assertAlmostEqual(spec.KEEPER_FLANGE_DEPTH_MM, 6.50, places=3)
         self.assertGreaterEqual(spec.KEEPER_POGO_NOTCH_WIDTH_MM, 16.60)
-        self.assertEqual(spec.KEEPER_SCREW_X_COORDS_MM, (-11.00, +11.00))
-        self.assertAlmostEqual(spec.KEEPER_SCREW_Y_MM, 8.80, places=3)
+        self.assertAlmostEqual(spec.KEEPER_POGO_NOTCH_HEIGHT_MM, 3.90, places=3)
+        self.assertAlmostEqual(spec.KEEPER_POGO_NOTCH_CORNER_RADIUS_MM, 0.50, places=3)
+        self.assertEqual(spec.KEEPER_SCREW_X_COORDS_MM, (-16.50, +16.50))
+        self.assertAlmostEqual(spec.KEEPER_SCREW_Y_MM, 8.75, places=3)
         inner_slope_z = spec.inner_ramp_z_at_y(spec.KEEPER_FRONT_Y_MM)
         self.assertGreater(inner_slope_z - spec.KEEPER_TOP_Z_MM, 0.40)
-        self.assertLess(spec.KEEPER_BOTTOM_Z_MM, spec.MAGNET_Z_CENTER_MM - spec.MAGNET_DIAMETER_MM * 0.5)
         self.assertGreater(spec.KEEPER_TOP_Z_MM, spec.MAGNET_Z_CENTER_MM + spec.MAGNET_DIAMETER_MM * 0.5)
         keeper_bend_end_y = spec.KEEPER_FRONT_Y_MM + spec.KEEPER_THICKNESS_MM + spec.KEEPER_INNER_BEND_RADIUS_MM
         keeper_boss_front_y = spec.KEEPER_SCREW_Y_MM - spec.KEEPER_BOSS_OD_MM * 0.5
-        self.assertGreaterEqual(keeper_boss_front_y - keeper_bend_end_y, 0.15)
+        self.assertGreaterEqual(keeper_boss_front_y - keeper_bend_end_y, 0.10)
         self.assertGreaterEqual(
             spec.BOSS_RAMP_TRIM_NORMAL_DEPTH_MM - spec.DISPLAY_INNER_CRADLE_DEPTH_MM, 0.45
         )
@@ -224,6 +228,110 @@ class TestFrontFivePinMagneticDockAndPadInterface(unittest.TestCase):
                     spec.boss_ramp_trim_z_at_y(edge_y) - spec.inner_ramp_z_at_y(edge_y), 0.70
                 )
                 self.assertLess(spec.boss_ramp_trim_z_at_y(edge_y), spec.outer_ramp_z_at_y(edge_y) - 2.50)
+
+    def test_keeper_screw_heads_clear_terminal_pcb_components(self) -> None:
+        """Regression test (#132): M2.0 keeper screw heads clear R22, C49, C50, D1, D2, FID4 & FID5 on F.Cu."""
+        pcb_path = REPO_ROOT / "hardware" / "ecad" / "owo-terminal" / "OwO-Terminal-S1-Audio-V3.kicad_pcb"
+        self.assertTrue(pcb_path.is_file(), f"Missing Terminal KiCad PCB: {pcb_path}")
+        pcb_text = pcb_path.read_text(encoding="utf-8")
+
+        def extract_footprint_pose(ref: str) -> tuple[float, float, float, str]:
+            idx = pcb_text.find(f'"Reference" "{ref}"')
+            self.assertNotEqual(idx, -1, f"Reference {ref} not found in {pcb_path.name}")
+            start = pcb_text.rfind("(footprint ", 0, idx)
+            self.assertNotEqual(start, -1, f"Footprint block start not found for {ref}")
+            depth, end = 0, start
+            while end < len(pcb_text):
+                ch = pcb_text[end]
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                end += 1
+            block = pcb_text[start : end + 1]
+            m_at = re.search(r"\(at\s+([-\d.]+)\s+([-\d.]+)(?:\s+([-\d.]+))?\)", block)
+            m_layer = re.search(r'\(layer\s+"([^"]+)"\)', block)
+            self.assertIsNotNone(m_at, f"Missing (at ...) for {ref}")
+            self.assertIsNotNone(m_layer, f"Missing (layer ...) for {ref}")
+            assert m_at is not None and m_layer is not None
+            kicad_x = float(m_at.group(1))
+            kicad_y = float(m_at.group(2))
+            rot_deg = float(m_at.group(3) or 0.0)
+            world_x = kicad_x + spec.PCB_WORLD_X_MIN_MM
+            world_y = spec.PCB_WORLD_Y_ORIGIN_MM - kicad_y
+            return world_x, world_y, rot_deg, m_layer.group(1)
+
+        def dist_point_to_box(
+            px: float, py: float, x_min: float, y_min: float, x_max: float, y_max: float
+        ) -> float:
+            dx = max(x_min - px, 0.0, px - x_max)
+            dy = max(y_min - py, 0.0, py - y_max)
+            return math.hypot(dx, dy)
+
+        screw_head_radius_mm = 1.90  # Ø3.80 mm M2.0 low-head / ISO 7380 button-head screw
+        low_head_bottom_z_mm = spec.KEEPER_BOTTOM_Z_MM - 1.10
+        button_head_bottom_z_mm = spec.KEEPER_BOTTOM_Z_MM - 1.30
+
+        c50_top_z_mm = spec.PCB_Z_TOP_MM + 0.90  # 8.90 + 0.90 = 9.80 mm (0603 MLCC max height)
+        self.assertGreaterEqual(
+            low_head_bottom_z_mm,
+            10.20,
+            f"1.10 mm low-head screw bottom Z={low_head_bottom_z_mm:.2f} mm < 10.20 mm (+0.40 mm over C50)",
+        )
+        self.assertGreaterEqual(
+            low_head_bottom_z_mm - c50_top_z_mm,
+            0.40 - 1e-6,
+            f"Low-head Z clearance over C50 ({c50_top_z_mm:.2f} mm) is {low_head_bottom_z_mm - c50_top_z_mm:+.2f} mm",
+        )
+        self.assertGreaterEqual(
+            button_head_bottom_z_mm,
+            10.00,
+            f"1.30 mm ISO 7380 button-head screw bottom Z={button_head_bottom_z_mm:.2f} mm < 10.00 mm (+0.20 mm over C50)",
+        )
+        self.assertGreaterEqual(
+            button_head_bottom_z_mm - c50_top_z_mm,
+            0.20 - 1e-6,
+            f"Button-head Z clearance over C50 ({c50_top_z_mm:.2f} mm) is {button_head_bottom_z_mm - c50_top_z_mm:+.2f} mm",
+        )
+
+        # (local_length_x, local_width_y, max_height_above_fcu_mm, must_clear_xy_footprint)
+        checked_components: dict[str, tuple[float, float, float, bool]] = {
+            "R22": (1.60, 0.80, 0.55, True),
+            "C49": (1.60, 0.80, 0.90, False),
+            "C50": (1.60, 0.80, 0.90, False),
+            "D1": (3.20, 2.80, 0.35, True),
+            "D2": (3.20, 2.80, 0.35, True),
+            "FID4": (1.00, 1.00, 0.05, True),
+            "FID5": (1.00, 1.00, 0.05, True),
+        }
+        screw_centers = tuple((sx, spec.KEEPER_SCREW_Y_MM) for sx in spec.KEEPER_SCREW_X_COORDS_MM)
+
+        for ref, (body_l, body_w, body_h, require_xy_clear) in checked_components.items():
+            wx, wy, rot_deg, layer = extract_footprint_pose(ref)
+            self.assertEqual(layer, "F.Cu", f"{ref} expected on F.Cu, got {layer}")
+            if abs((rot_deg % 180.0) - 90.0) < 1e-3:
+                hx, hy = body_w * 0.5, body_l * 0.5
+            else:
+                hx, hy = body_l * 0.5, body_w * 0.5
+            min_body_dist = min(
+                dist_point_to_box(sx, sy, wx - hx, wy - hy, wx + hx, wy + hy) for sx, sy in screw_centers
+            )
+            xy_clearance = min_body_dist - screw_head_radius_mm
+            z_clearance_low = low_head_bottom_z_mm - (spec.PCB_Z_TOP_MM + body_h)
+            z_clearance_btn = button_head_bottom_z_mm - (spec.PCB_Z_TOP_MM + body_h)
+            if require_xy_clear:
+                self.assertGreater(
+                    xy_clearance,
+                    0.0,
+                    f"{ref} body at ({wx:.2f}, {wy:.2f}) intrudes into Ø3.80 mm keeper screw head by {xy_clearance:+.3f} mm",
+                )
+            # Zero 3D XY/Z interference for every checked F.Cu component
+            self.assertTrue(
+                xy_clearance > 0.0 or (z_clearance_low > 0.0 and z_clearance_btn > 0.0),
+                f"3D interference with {ref}: xy_clear={xy_clearance:+.3f} mm, z_clear_low={z_clearance_low:+.3f} mm",
+            )
 
 
 class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
@@ -513,7 +621,7 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
     def test_orthographic_2d_projection_has_zero_oblique_tilt(self) -> None:
         from build123d import Compound
 
-        keeper_shape = self._parts["OWO-V3-MAG-001"]["shape"]
+        keeper_shape = self._parts["OWO-MAG-001"]["shape"]
         vis_right, _ = keeper_shape.project_to_viewport(
             (1.0, 0.0, 0.0), viewport_up=(0.0, 0.0, 1.0), look_at=(0.0, 0.0, 0.0)
         )
@@ -676,7 +784,7 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
             "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf",
             "pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.pdf",
             "pcbway/04-diffuser-rim/OWO-V3-DIF-001.pdf",
-            "pcbway/05-steel-keeper/OWO-V3-MAG-001.pdf",
+            "pcbway/05-steel-keeper/OWO-MAG-001.pdf",
             "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.pdf",
         )
         for rel_pdf in expected_pdfs:

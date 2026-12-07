@@ -246,7 +246,7 @@
     "j1_usbc_world_x_mm": -29.0,
     "j2_pogo_target_face_y_mm": -0.112,
     "underglow_leds_inside_diffuser_window": 4,
-    "c5_to_diffuser_clearance_mm": 0.55,
+    "c5_to_diffuser_clearance_mm": 1.05,
     "collisions": [],
     "failures": []
   },
@@ -303,7 +303,7 @@
       "stl_relpath": "pcbway/04-diffuser-rim/OWO-PAD-DIF-001.stl"
     },
     {
-      "part_number": "OWO-PAD-MAG-001",
+      "part_number": "OWO-MAG-001",
       "name": "OwO_Pad_Magnet_Keeper_1018Steel",
       "pcbway_dir": "pcbway/05-steel-keeper",
       "material": "1.00 mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS; NEVER 304/316!)",
@@ -315,9 +315,9 @@
         6.5,
         7.9
       ],
-      "step_relpath": "pcbway/05-steel-keeper/OWO-PAD-MAG-001.step",
-      "pdf_relpath": "pcbway/05-steel-keeper/OWO-PAD-MAG-001.pdf",
-      "stl_relpath": "pcbway/05-steel-keeper/OWO-PAD-MAG-001.stl"
+      "step_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.step",
+      "pdf_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.pdf",
+      "stl_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.stl"
     },
     {
       "part_number": "OWO-PAD-COUPON-001",

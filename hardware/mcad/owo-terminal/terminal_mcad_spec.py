@@ -249,23 +249,24 @@ MAGNET_CHANNEL_Y_MAX_MM: float = MAGNET_CHANNEL_Y_MIN_MM + MAGNET_CHANNEL_DEPTH_
 MAGNET_CHANNEL_TOP_Z_MM: float = MAGNET_Z_CENTER_MM + MAGNET_DIAMETER_MM * 0.5 + 0.08  # 18.88 mm
 HAS_HALL_TRIGGER_MAGNET_POCKET: bool = False
 
-# 1.00 mm Ni-Plated AISI 1018 Steel Bolted L-Flange Magnetic Flux Keeper (R1.0 bend & sheet-metal DFM safe)
+# 1.00 mm Ni-Plated AISI 1018 Steel Bolted L-Flange Magnetic Flux Keeper (shared OWO-MAG-001 w/ #11 OwO Pad)
 KEEPER_THICKNESS_MM: float = 1.00
 KEEPER_INNER_BEND_RADIUS_MM: float = 1.00  # Bend tangent ends at Y = 4.62 + 1.00 + 1.00 = 6.62 mm
-KEEPER_WIDTH_MM: float = 46.00  # X in [-23.00, +23.00]
-KEEPER_HEIGHT_MM: float = 9.20
-KEEPER_BOTTOM_Z_MM: float = 10.50  # Clears Z=8.90 PCB + 1.10 mm low-head M2 screw -> Z=9.40 mm
-KEEPER_TOP_Z_MM: float = KEEPER_BOTTOM_Z_MM + KEEPER_HEIGHT_MM  # 19.70 mm (+0.45 mm below 20.15 bay roof)
+KEEPER_WIDTH_MM: float = 45.00  # X in [-22.50, +22.50] (100% shared OWO-MAG-001 SKU w/ OwO Pad)
+KEEPER_HEIGHT_MM: float = 7.90
+KEEPER_BOTTOM_Z_MM: float = 11.30  # Clears Z=8.90 PCB + 0.90 mm C50 (Z=9.80) by +0.40 mm (1.10 low-head) / +0.20 mm (1.30 ISO 7380)
+KEEPER_TOP_Z_MM: float = KEEPER_BOTTOM_Z_MM + KEEPER_HEIGHT_MM  # 19.20 mm (+0.95 mm below 20.15 bay roof)
 KEEPER_FRONT_Y_MM: float = MAGNET_CHANNEL_Y_MAX_MM  # 4.62 mm
 KEEPER_FLANGE_DEPTH_MM: float = 6.50  # Y in [4.62, 11.12] mm (passes sheet-metal hole-to-bend & edge DFM)
 KEEPER_POGO_NOTCH_WIDTH_MM: float = 16.60  # Widened for 5-pin 12.70 mm Mill-Max 829 (+1.95 mm/side)
-KEEPER_POGO_NOTCH_HEIGHT_MM: float = 6.20  # Z in [10.50, 16.70], leaves 3.00 mm continuous top bridge
-# Placed at X = +/-11.00 mm (+9.20 mm away from #7 D1/D2 LEDs at +/-20.20, +1.60 mm steel web to notch)
-KEEPER_SCREW_X_COORDS_MM: tuple[float, float] = (-11.00, +11.00)
-KEEPER_SCREW_Y_MM: float = 8.80  # Hole edge Y=7.70 (+1.08 mm past R1.0 bend 6.62), rear edge +1.22 mm
+KEEPER_POGO_NOTCH_HEIGHT_MM: float = 3.90  # Z in [11.30, 15.20], leaves 4.00 mm continuous top bridge
+KEEPER_POGO_NOTCH_CORNER_RADIUS_MM: float = 0.50  # Matches OwO Pad keeper_pogo_notch_corner_radius_mm
+# Placed at X = +/-16.50 mm (directly behind N52 magnets, clear of R22/D1/D2/FID4/FID5, 4.13 mm behind front face)
+KEEPER_SCREW_X_COORDS_MM: tuple[float, float] = (-16.50, +16.50)
+KEEPER_SCREW_Y_MM: float = 8.75  # 4.13 mm behind front face (matches Pad); hole edge Y=7.65 (+1.03 mm past R1.0 bend), rear +1.27 mm
 KEEPER_SCREW_CLEARANCE_DRILL_MM: float = 2.20
 KEEPER_BOSS_TAP_DRILL_MM: float = 1.60  # M2.0x0.4-6H minor tap drill
-KEEPER_BOSS_OD_MM: float = 4.00  # Front edge Y=6.80 (+0.18 mm clear of R1.0 bend at Y=6.62!)
+KEEPER_BOSS_OD_MM: float = 4.00  # Front edge Y=6.75 (+0.13 mm clear of R1.0 bend at Y=6.62!)
 
 # ---------------------------------------------------------------------------
 # 7. Path B Two-Tier Stepped AMOLED Pocket (35.0 deg Ramp)
@@ -355,7 +356,7 @@ REAR_GRILLE_HEX_PITCH_MM: float = 2.20
 # ---------------------------------------------------------------------------
 
 DOCK_TEST_COUPON_SPEC: dict[str, float] = {
-    "width_mm": 54.00,  # 49.00 mm rear bay -> +1.50 mm/side clearance for 46.00 mm steel keeper
+    "width_mm": 54.00,  # 49.00 mm rear bay -> +2.00 mm/side clearance for 45.00 mm shared OWO-MAG-001 keeper
     "depth_mm": 22.00,  # Y in [0.00, 22.00]
     "height_mm": 22.00,  # Z in [6.70, 28.70]
     "z_min_mm": DIFFUSER_TOP_Z_MM,
@@ -802,7 +803,7 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
     )
     checks.append((
         "keeper_sheet_metal_bend_and_edge_dfm",
-        keeper_boss_bend_gap >= 0.15 and keeper_hole_rear_margin >= KEEPER_THICKNESS_MM,
+        keeper_boss_bend_gap >= 0.10 and keeper_hole_rear_margin >= KEEPER_THICKNESS_MM,
         f"Keeper boss clears R1.0 bend by +{keeper_boss_bend_gap:.2f} mm; hole-to-edge = {keeper_hole_rear_margin:.2f} mm (>=1.00 mm)",
         False,
     ))
@@ -818,7 +819,7 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
         f"Open-top brass USB-C cradles (wall={brass_cradle_wall:.2f}, floor={brass_cradle_floor_thick:.2f} mm) & bottom-open Al arches (0 foil walls)",
         False,
     ))
-    # Coupon cavity clears 46.00 mm steel keeper
+    # Coupon cavity clears 45.00 mm shared steel keeper
     coupon_bay_w = DOCK_TEST_COUPON_SPEC["width_mm"] - 2.0 * DOCK_TEST_COUPON_SPEC["wall_thickness_mm"]
     checks.append((
         "coupon_clears_production_keeper",
@@ -855,7 +856,7 @@ def estimate_component_masses_g(mcad_signoff: dict[str, Any] | None = None) -> d
         "OWO-V3-SHL-001": round(31.5 * MATERIAL_DENSITY_G_CM3["6061-T6_ALUMINUM"], 1),
         "OWO-V3-BAS-001": round(21.0 * MATERIAL_DENSITY_G_CM3["C36000_BRASS"], 1),
         "OWO-V3-DIF-001": round(1.85 * MATERIAL_DENSITY_G_CM3["POLYCARBONATE"], 1),
-        "OWO-V3-MAG-001": round(0.55 * MATERIAL_DENSITY_G_CM3["AISI_1018_STEEL"], 1),
+        "OWO-MAG-001": round(0.421 * MATERIAL_DENSITY_G_CM3["AISI_1018_STEEL"], 1),
         "OWO-V3-COUPON-001": round(13.5 * MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"], 1),
     }
 

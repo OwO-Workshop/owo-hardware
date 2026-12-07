@@ -48,7 +48,7 @@ General Tolerances   : ISO 2768-m (Metals) | ISO 2768-c (Polycarbonate) | Units:
                        2x integral vertical magnet-stop risers at X=+/-16.50 (7.96 mm W, Y=[-1.80,-0.60], Z=6.70..10.70 mm)
                        seal the -Z magnet entry slots and provide true 6-DOF lower mechanical capture.
 
-4. OWO-PAD-MAG-001 — Bolted Magnet Flux Keeper (1.00 mm AISI 1018 Steel, Laser + 1 Bend)
+4. OWO-MAG-001 — Bolted Magnet Flux Keeper (1.00 mm AISI 1018 Steel, Laser + 1 Bend)
    - Material Rule   : AISI 1018 Cold-Rolled Steel + 5-10 um Electroless Nickel (Alt: 430 Ferritic SS).
                        NEVER substitute 304 or 316 Austenitic Stainless Steel (non-magnetic, 0% flux boost!).
    - Geometry        : 45.00 x 7.90 mm vertical plate (Z=11.30..19.20 mm), true R1.00 inner bend,

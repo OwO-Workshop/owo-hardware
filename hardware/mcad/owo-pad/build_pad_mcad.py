@@ -12,7 +12,7 @@ Architecture:
        - OWO-PAD-SHL-001     (CNC 6061-T6 matte-black anodized aluminum upper shell)
        - OWO-PAD-BAS-001     (CNC C36000 satin-brass weighted base)
        - OWO-PAD-DIF-001     (CNC smoky-grey polycarbonate coplanar diffuser rim)
-       - OWO-PAD-MAG-001     (1.00 mm Ni-plated 1018 steel bolted L-flange magnet keeper)
+       - OWO-MAG-001     (1.00 mm Ni-plated 1018 steel bolted L-flange magnet keeper)
        - OWO-PAD-COUPON-001  (50 x 20 x 22 mm Gate 1 #22 rear dock bench test coupon)
      exporting PCBWay-structured .step, .stl, automated 2D multi-view engineering drawing
      .pdf files (via build123d project_to_viewport + cairosvg), preview .png renders, and
@@ -160,7 +160,7 @@ PART_DENSITIES_G_CM3: dict[str, float] = {
     "OWO-PAD-SHL-001": 2.70,
     "OWO-PAD-BAS-001": 8.49,
     "OWO-PAD-DIF-001": 1.20,
-    "OWO-PAD-MAG-001": 7.87,
+    "OWO-MAG-001": 7.87,
     "OWO-PAD-COUPON-001": 1.01,
 }
 #: Regular expression parsing EAGLE element rotation strings (e.g., R0, R90, MR180, SMR270).
@@ -1054,7 +1054,7 @@ def _mcad_keepout_solids(spec: PadMcadSpec) -> list[Aabb3D]:
     solids.extend(
         [
             Aabb3D(
-                name="OWO-PAD-MAG-001_vertical_left",
+                name="OWO-MAG-001_vertical_left",
                 x0=-keeper_half_x,
                 x1=-notch_half_x,
                 y0=spec.keeper_y_min_mm,
@@ -1063,7 +1063,7 @@ def _mcad_keepout_solids(spec: PadMcadSpec) -> list[Aabb3D]:
                 z1=spec.keeper_z_max_mm,
             ),
             Aabb3D(
-                name="OWO-PAD-MAG-001_vertical_right",
+                name="OWO-MAG-001_vertical_right",
                 x0=notch_half_x,
                 x1=keeper_half_x,
                 y0=spec.keeper_y_min_mm,
@@ -1072,7 +1072,7 @@ def _mcad_keepout_solids(spec: PadMcadSpec) -> list[Aabb3D]:
                 z1=spec.keeper_z_max_mm,
             ),
             Aabb3D(
-                name="OWO-PAD-MAG-001_vertical_bridge",
+                name="OWO-MAG-001_vertical_bridge",
                 x0=-notch_half_x,
                 x1=notch_half_x,
                 y0=spec.keeper_y_min_mm,
@@ -1081,7 +1081,7 @@ def _mcad_keepout_solids(spec: PadMcadSpec) -> list[Aabb3D]:
                 z1=spec.keeper_z_max_mm,
             ),
             Aabb3D(
-                name="OWO-PAD-MAG-001_flange_left",
+                name="OWO-MAG-001_flange_left",
                 x0=-keeper_half_x,
                 x1=-notch_half_x,
                 y0=spec.keeper_flange_y_min_mm,
@@ -1090,7 +1090,7 @@ def _mcad_keepout_solids(spec: PadMcadSpec) -> list[Aabb3D]:
                 z1=spec.keeper_z_min_mm + spec.keeper_thickness_mm,
             ),
             Aabb3D(
-                name="OWO-PAD-MAG-001_flange_right",
+                name="OWO-MAG-001_flange_right",
                 x0=notch_half_x,
                 x1=keeper_half_x,
                 y0=spec.keeper_flange_y_min_mm,
@@ -1438,7 +1438,7 @@ def part_catalog(spec: PadMcadSpec) -> list[dict[str, Any]]:
             "stl_relpath": "pcbway/04-diffuser-rim/OWO-PAD-DIF-001.stl",
         },
         {
-            "part_number": "OWO-PAD-MAG-001",
+            "part_number": "OWO-MAG-001",
             "name": "OwO_Pad_Magnet_Keeper_1018Steel",
             "pcbway_dir": "pcbway/05-steel-keeper",
             "material": "1.00 mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS; NEVER 304/316!)",
@@ -1452,9 +1452,9 @@ def part_catalog(spec: PadMcadSpec) -> list[dict[str, Any]]:
                     spec.keeper_z_max_mm - spec.keeper_z_min_mm,
                 )
             ),
-            "step_relpath": "pcbway/05-steel-keeper/OWO-PAD-MAG-001.step",
-            "pdf_relpath": "pcbway/05-steel-keeper/OWO-PAD-MAG-001.pdf",
-            "stl_relpath": "pcbway/05-steel-keeper/OWO-PAD-MAG-001.stl",
+            "step_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.step",
+            "pdf_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.pdf",
+            "stl_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.stl",
         },
         {
             "part_number": "OWO-PAD-COUPON-001",
@@ -1560,7 +1560,7 @@ def generate_manufacturing_pack(
         f"                       2x integral vertical magnet-stop risers at X=+/-{spec.magnet_center_x_mm:.2f} ({spec.diffuser_magnet_stop_width_mm:.2f} mm W, Y=[{spec.diffuser_magnet_stop_y_min_mm:.2f},{spec.diffuser_magnet_stop_y_max_mm:.2f}], Z={spec.z_diffuser_top_mm:.2f}..{spec.diffuser_magnet_stop_z_max_mm:.2f} mm)",
         "                       seal the -Z magnet entry slots and provide true 6-DOF lower mechanical capture.",
         "",
-        "4. OWO-PAD-MAG-001 — Bolted Magnet Flux Keeper (1.00 mm AISI 1018 Steel, Laser + 1 Bend)",
+        "4. OWO-MAG-001 — Bolted Magnet Flux Keeper (1.00 mm AISI 1018 Steel, Laser + 1 Bend)",
         "   - Material Rule   : AISI 1018 Cold-Rolled Steel + 5-10 um Electroless Nickel (Alt: 430 Ferritic SS).",
         "                       NEVER substitute 304 or 316 Austenitic Stainless Steel (non-magnetic, 0% flux boost!).",
         f"   - Geometry        : {spec.keeper_width_mm:.2f} x {keeper_height_mm:.2f} mm vertical plate (Z={spec.keeper_z_min_mm:.2f}..{spec.keeper_z_max_mm:.2f} mm), true R{spec.keeper_inner_bend_radius_mm:.2f} inner bend,",
@@ -2337,7 +2337,7 @@ def build_diffuser_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
 
 
 def build_keeper_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
-    """Build OWO-PAD-MAG-001 (1.00 mm Ni-plated 1018 steel L-flange keeper with true R1.0 bend)."""
+    """Build OWO-MAG-001 (1.00 mm Ni-plated 1018 steel L-flange keeper with true R1.0 bend)."""
     import build123d as b3d  # type: ignore[import-not-found]
 
     y_front = spec.keeper_y_max_mm
@@ -2398,7 +2398,7 @@ def build_keeper_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
             z_bottom - 0.50,
             z_bottom + thickness_mm + 0.50,
         )
-    solid.label = "OWO-PAD-MAG-001"
+    solid.label = "OWO-MAG-001"
     return solid
 
 
@@ -2444,7 +2444,7 @@ def build_all_pad_solids(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> dict[str, 
         "OWO-PAD-SHL-001": build_shell_solid(spec),
         "OWO-PAD-BAS-001": build_brass_base_solid(spec),
         "OWO-PAD-DIF-001": build_diffuser_solid(spec),
-        "OWO-PAD-MAG-001": build_keeper_solid(spec),
+        "OWO-MAG-001": build_keeper_solid(spec),
         "OWO-PAD-COUPON-001": build_dock_coupon_solid(spec),
     }
 
@@ -2463,7 +2463,7 @@ def analyze_brep_interferences(solids: dict[str, Any], spec: PadMcadSpec = LOCKE
     """Run exact OpenCASCADE .intersect() checks across the 4 assembled parts, magnet sweeps & USB-C wall integrity."""
     import build123d as b3d  # type: ignore[import-not-found]
 
-    production_names = ("OWO-PAD-SHL-001", "OWO-PAD-BAS-001", "OWO-PAD-DIF-001", "OWO-PAD-MAG-001")
+    production_names = ("OWO-PAD-SHL-001", "OWO-PAD-BAS-001", "OWO-PAD-DIF-001", "OWO-MAG-001")
     interferences: list[str] = []
     for idx_a in range(len(production_names)):
         for idx_b in range(idx_a + 1, len(production_names)):
@@ -2490,7 +2490,7 @@ def analyze_brep_interferences(solids: dict[str, Any], spec: PadMcadSpec = LOCKE
                     align=(b3d.Align.CENTER, b3d.Align.CENTER, b3d.Align.MIN),
                 )
             )
-            for check_name in ("OWO-PAD-SHL-001", "OWO-PAD-COUPON-001", "OWO-PAD-DIF-001", "OWO-PAD-MAG-001"):
+            for check_name in ("OWO-PAD-SHL-001", "OWO-PAD-COUPON-001", "OWO-PAD-DIF-001", "OWO-MAG-001"):
                 if check_name not in solids:
                     continue
                 vol_mm3 = _shape_volume_mm3(seated_magnet.intersect(solids[check_name]))
@@ -2860,11 +2860,11 @@ def build_and_export_pad_cad(
     if not mjf_shell_solid.is_valid or len(mjf_shell_solid.solids()) != 1:
         raise RuntimeError("OWO-PAD-SHL-001-MJF must be a valid single manifold solid")
     keeper_y_shift = round(mjf_spec.magnet_channel_y_min_mm - spec.magnet_channel_y_min_mm, 4)
-    shifted_keeper = solids["OWO-PAD-MAG-001"].moved(b3d.Pos(0.0, keeper_y_shift, 0.0))
+    shifted_keeper = solids["OWO-MAG-001"].moved(b3d.Pos(0.0, keeper_y_shift, 0.0))
     for mate_name, mate_solid in (
         ("OWO-PAD-BAS-001", solids["OWO-PAD-BAS-001"]),
         ("OWO-PAD-DIF-001", solids["OWO-PAD-DIF-001"]),
-        ("OWO-PAD-MAG-001-SHIFTED", shifted_keeper),
+        ("OWO-MAG-001-SHIFTED", shifted_keeper),
     ):
         overlap = _shape_volume_mm3(mjf_shell_solid.intersect(mate_solid))
         if overlap > INTERFERENCE_VOLUME_EPS_MM3:
@@ -2913,7 +2913,7 @@ def build_and_export_pad_cad(
             solids["OWO-PAD-SHL-001"],
             solids["OWO-PAD-BAS-001"],
             solids["OWO-PAD-DIF-001"],
-            solids["OWO-PAD-MAG-001"],
+            solids["OWO-MAG-001"],
         ],
     )
     assembly_step_relpath = "OwO-Pad-2x1-Enclosure-ASM.step"
