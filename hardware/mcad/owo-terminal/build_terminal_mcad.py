@@ -2455,8 +2455,6 @@ def _build_fab_notes_cnc_text(
     rc_x, rc_y = spec.REAR_CORNER_SCREW_XY_MM[0]
     dw_x, dw_y = spec.SHELL_TO_BASE_DOWEL_XY_MM[0]
     pogo_comp = stackups["pogo_axial_compression"]
-    tim_comp = stackups["thermal_tim_pad_compression"]
-    tim_clr = spec.compute_thermal_tim_pad_clearances()
     return f"""================================================================================
 OwO Terminal S1-Audio (V3) — PCBWay Turnkey CNC, Laser & Prototype Fab Notes (#73)
 ================================================================================
@@ -2499,7 +2497,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
                  2x H3/H4 top-down M2.5x0.45-6H tapped PCB standoffs at (+/-{abs(h3_x):.2f}, {h3_y:.2f});
                  {spec.BRASS_DIFFUSER_LIP_HEIGHT_MM:.2f} mm Diffuser centering lip ({spec.BRASS_DIFFUSER_LIP_WIDTH_MM:.2f} x {spec.BRASS_DIFFUSER_LIP_Y_MAX_MM - spec.BRASS_DIFFUSER_LIP_Y_MIN_MM:.2f} mm -> {spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM:.2f} mm/side CTE slip);
                  Internal ballast Z={spec.BRASS_BALLAST_TOP_Z_MM:.2f} mm (+1.15 mm clear of USB4105 stakes + bright RGB trough);
-                 Thermal TIM pad zone: X=[{spec.THERMAL_TIM_PAD_X_MIN_MM:+.2f}, {spec.THERMAL_TIM_PAD_X_MAX_MM:+.2f}], Y=[{spec.THERMAL_TIM_PAD_Y_MIN_MM:.2f}, {spec.THERMAL_TIM_PAD_Y_MAX_MM:.2f}] at Z={spec.BRASS_BALLAST_TOP_Z_MM:.2f} mm MUST be milled flat, smooth, and free of debris/burrs for {spec.THERMAL_TIM_PAD_WIDTH_MM:.1f}x{spec.THERMAL_TIM_PAD_DEPTH_MM:.1f}x{spec.THERMAL_TIM_PAD_THICKNESS_MM:.2f} mm {spec.THERMAL_TIM_PAD_CONDUCTIVITY_W_MK:.1f} W/m·K silicone pad ({spec.THERMAL_TIM_PAD_SKU}; 2nd src {spec.THERMAL_TIM_PAD_ALT_SKU});
+                 Thermal TIM pad zone: X=[{spec.THERMAL_TIM_PAD_X_MIN_MM:+.2f}, {spec.THERMAL_TIM_PAD_X_MAX_MM:+.2f}], Y=[{spec.THERMAL_TIM_PAD_Y_MIN_MM:.2f}, {spec.THERMAL_TIM_PAD_Y_MAX_MM:.2f}] at Z={spec.BRASS_BALLAST_TOP_Z_MM:.2f} +/- {spec.THERMAL_TIM_PAD_CNC_STEP_TOL_MM:.2f} mm (ref. Z={spec.PCB_Z_BOTTOM_MM:.2f} mm PCB standoffs) MUST be milled flat, smooth, and free of debris/burrs for {spec.THERMAL_TIM_PAD_WIDTH_MM:.1f}x{spec.THERMAL_TIM_PAD_DEPTH_MM:.1f}x{spec.THERMAL_TIM_PAD_THICKNESS_MM:.2f} mm {spec.THERMAL_TIM_PAD_CONDUCTIVITY_W_MK:.1f} W/m·K silicone pad ({spec.THERMAL_TIM_PAD_SKU}; 2nd src {spec.THERMAL_TIM_PAD_ALT_SKU});
                  Mandatory -X {spec.BRASS_RF_POCKET_WIDTH_MM:.1f}x{spec.BRASS_RF_POCKET_DEPTH_MM:.1f} mm ESP32-S3 RF pocket (Z={spec.BRASS_RF_POCKET_FLOOR_Z_MM:.2f} mm, +3.80 mm air gap);
                  Front 5-pin Mill-Max 829 tail pocket ({spec.BRASS_POGO_POCKET_WIDTH_MM:.1f}x10.0 mm, Z={spec.BRASS_POGO_POCKET_FLOOR_Z_MM:.2f} mm, +1.47 mm clearance);
                  2x blind reamed Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} P7/M7 x {spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM:.2f} mm press-fit bores ({spec.BRASS_SKIRT_HEIGHT_MM - spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM:.2f} mm solid floor) for COTS {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC} pins (NO monolithic machined brass pins);
@@ -2606,7 +2604,7 @@ DOWEL PINS  : Press-fit 2x COTS {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC} pins into Ø
 CRITICAL    : Exterior skirt {spec.BRASS_SKIRT_HEIGHT_MM:.2f} +/- 0.03 mm (Z={spec.BRASS_SKIRT_BOTTOM_Z_MM:.2f}..{spec.BRASS_SKIRT_TOP_Z_MM:.2f}); foot pocket {spec.SILICONE_FOOT_POCKET_DEPTH_MM:.2f} +/- 0.03 mm;
               PCB standoff top Z = {spec.PCB_Z_BOTTOM_MM:.2f} +/- 0.05 mm; H3/H4 tapped M2.5x0.45-6H depth 3.5 (Ø2.05 x 4.5) at (+/-{abs(h3_x):.2f}, {h3_y:.2f});
               -X RF pocket {spec.BRASS_RF_POCKET_WIDTH_MM:.1f}x{spec.BRASS_RF_POCKET_DEPTH_MM:.1f} mm floor Z <= {spec.BRASS_RF_POCKET_FLOOR_Z_MM:.2f} mm; front pogo tail pocket {spec.BRASS_POGO_POCKET_WIDTH_MM:.1f}x10.0 mm floor Z <= {spec.BRASS_POGO_POCKET_FLOOR_Z_MM:.2f} mm.
-THERMAL TIM : Keep ballast pad zone X=[{spec.THERMAL_TIM_PAD_X_MIN_MM:+.2f}, {spec.THERMAL_TIM_PAD_X_MAX_MM:+.2f}], Y=[{spec.THERMAL_TIM_PAD_Y_MIN_MM:.2f}, {spec.THERMAL_TIM_PAD_Y_MAX_MM:.2f}] at Z={spec.BRASS_BALLAST_TOP_Z_MM:.2f} mm flat, burr-free, and free of debris/oil for {spec.THERMAL_TIM_PAD_WIDTH_MM:.1f}x{spec.THERMAL_TIM_PAD_DEPTH_MM:.1f}x{spec.THERMAL_TIM_PAD_THICKNESS_MM:.2f} mm {spec.THERMAL_TIM_PAD_CONDUCTIVITY_W_MK:.1f} W/m·K silicone TIM pad ({spec.THERMAL_TIM_PAD_SKU}; 2nd src {spec.THERMAL_TIM_PAD_ALT_SKU}).
+THERMAL TIM : Keep ballast pad zone X=[{spec.THERMAL_TIM_PAD_X_MIN_MM:+.2f}, {spec.THERMAL_TIM_PAD_X_MAX_MM:+.2f}], Y=[{spec.THERMAL_TIM_PAD_Y_MIN_MM:.2f}, {spec.THERMAL_TIM_PAD_Y_MAX_MM:.2f}] at Z={spec.BRASS_BALLAST_TOP_Z_MM:.2f} +/- {spec.THERMAL_TIM_PAD_CNC_STEP_TOL_MM:.2f} mm (ref. Z={spec.PCB_Z_BOTTOM_MM:.2f} mm PCB standoffs) flat, burr-free, and free of debris/oil for {spec.THERMAL_TIM_PAD_WIDTH_MM:.1f}x{spec.THERMAL_TIM_PAD_DEPTH_MM:.1f}x{spec.THERMAL_TIM_PAD_THICKNESS_MM:.2f} mm {spec.THERMAL_TIM_PAD_CONDUCTIVITY_W_MK:.1f} W/m·K silicone TIM pad ({spec.THERMAL_TIM_PAD_SKU}; 2nd src {spec.THERMAL_TIM_PAD_ALT_SKU}).
 """,
         "04-diffuser-rim/DRAWING-NOTES.txt": hold + f"""PART NUMBER : OWO-V3-DIF-001 (Rev A — Preliminary Datasheet-Locked)
 PART NAME   : OwO Terminal S1-Audio (V3) Coplanar Smoky PC Diffuser Rim

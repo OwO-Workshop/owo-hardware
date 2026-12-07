@@ -750,8 +750,25 @@ def compute_thermal_tim_pad_clearances() -> dict[str, float]:
         )
         for lx, ly in PCB_RGB_LEDS_WORLD_XY_MM
     )
-    usbc_stakes_clearance = PCB_USBC_STAKES_WORLD_Y_MIN_MM - THERMAL_TIM_PAD_Y_MAX_MM
-    usbc_cradle_clearance = BRASS_USBC_CRADLE_Y_MIN_MM - THERMAL_TIM_PAD_Y_MAX_MM
+    usbc_stakes_clearance = min(
+        _box_to_box_signed_clearance(
+            tim_box,
+            (port_x - 5.50, PCB_USBC_STAKES_WORLD_Y_MIN_MM, port_x + 5.50, PCB_WORLD_Y_MAX_MM),
+        )
+        for port_x in REAR_USBC_X_OFFSETS_MM
+    )
+    usbc_cradle_clearance = min(
+        _box_to_box_signed_clearance(
+            tim_box,
+            (
+                port_x - BRASS_USBC_CRADLE_OUTER_HALF_W_MM,
+                BRASS_USBC_CRADLE_Y_MIN_MM,
+                port_x + BRASS_USBC_CRADLE_OUTER_HALF_W_MM,
+                BRASS_USBC_CRADLE_Y_MAX_MM,
+            ),
+        )
+        for port_x in REAR_USBC_X_OFFSETS_MM
+    )
     ballast_edge_margin = min(
         THERMAL_TIM_PAD_X_MIN_MM - (-BRASS_BALLAST_WIDTH_MM * 0.5),
         (BRASS_BALLAST_WIDTH_MM * 0.5) - THERMAL_TIM_PAD_X_MAX_MM,
