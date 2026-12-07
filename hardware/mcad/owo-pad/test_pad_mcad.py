@@ -954,8 +954,6 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
         )
 
         # Mated Terminal MJF coupon <-> Pad MJF coupon B-Rep .intersect() check at nominal Y=0.00 dock plane.
-        if str(TERMINAL_MCAD_DIR) not in sys.path:
-            sys.path.insert(0, str(TERMINAL_MCAD_DIR))
         import build_terminal_mcad  # noqa: E402
 
         terminal_mjf_coupon = build_terminal_mcad.build_dock_test_coupon_mjf()
@@ -984,6 +982,9 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
         signoff = json.loads((MCAD_DIR / "mcad-signoff.json").read_text(encoding="utf-8"))
         self.assertIn("mjf_coupon", signoff)
         self.assertEqual(signoff["mjf_coupon"]["part_number"], "OWO-PAD-COUPON-001-MJF")
+        self.assertEqual(signoff["mjf_coupon"]["step_sha256"], hashlib.sha256(mjf_step.read_bytes()).hexdigest())
+        self.assertEqual(signoff["mjf_coupon"]["stl_sha256"], hashlib.sha256(mjf_stl.read_bytes()).hexdigest())
+        self.assertEqual(signoff["mjf_coupon"]["threemf_sha256"], hashlib.sha256(mjf_3mf.read_bytes()).hexdigest())
 
     def test_mjf_and_coupon_print_notes_and_board_toml(self) -> None:
         """Verify complete PRINT-NOTES.txt in 05-mjf-prototype & 06-dock-test-coupon and canonical owo-board.toml (#178)."""
@@ -1004,6 +1005,8 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
         self.assertIn("2.40 mm", mjf_notes)
         self.assertIn("OWO-PAD-COUPON-001-MJF", coupon_notes)
         self.assertIn("0.12 mm", coupon_notes)
+        self.assertIn("5.00 mm", coupon_notes)
+        self.assertIn("-16.25 mm", coupon_notes)
 
         board_toml = (REPO_ROOT / "hardware" / "owo-board.toml").read_text(encoding="utf-8")
         self.assertIn(

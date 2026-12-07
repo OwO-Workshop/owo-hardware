@@ -1384,7 +1384,7 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
                 "1.00 mm",
             ):
                 self.assertIn(token, notes, msg=f"Terminal {label}/PRINT-NOTES.txt missing '{token}'")
-        for token in ("94180A321", "4.00", "M1.4", "1.20 mm"):
+        for token in ("94180A321", "4.00", "M1.4", "1.20 mm", "36.60", "64.60"):
             self.assertIn(token, mjf_notes, msg=f"Terminal 05-mjf-prototype/PRINT-NOTES.txt missing '{token}'")
         self.assertIn("OWO-V3-COUPON-001-MJF", coupon_notes)
         self.assertIn("0.12 mm", coupon_notes)

@@ -2446,7 +2446,7 @@ HEAT-SET    : (1) Front PCB H1/H2 bosses (+/-30.50, 8.68 mm): 2x M2.5 brass heat
               (2) Steel keeper (OWO-MAG-001) bosses (+/-16.50, Y={spec.MJF_SHELL_SPEC['keeper_screw_y_mm']:.2f} mm): 2x M2 short brass heat-set inserts
                   MPN: McMaster-Carr 94180A311 (M2x0.4, L=3.0 mm, OD=3.6 mm) OR CNC Kitchen M2x3.0 Short
                   Pilot bore: Ø{spec.MJF_SHELL_SPEC['m2_heatset_pilot_mm']:.2f} mm x {spec.MJF_SHELL_SPEC['m2_keeper_pilot_depth_mm']:.2f} mm deep in Ø{spec.MJF_SHELL_SPEC['m2_keeper_boss_od_mm']:.2f} mm bend-clear boss (0.81 mm wall).
-REAR SCREWS : 2x Rear-corner PA12 thread-forming screws (+/-35.15, 64.15 mm): M1.4 thread-forming for thermoplastics
+REAR SCREWS : 2x Rear-corner PA12 thread-forming screws (+/-{abs(spec.REAR_CORNER_SCREW_XY_MM[0][0]):.2f}, {spec.REAR_CORNER_SCREW_XY_MM[0][1]:.2f} mm): M1.4 thread-forming for thermoplastics
               (e.g., EJOT DELTA PT 14x8 / BN 13262 or M1.4x0.30 self-tapping; supersedes earlier M1.6 Ø1.40 mm draft per #182 beveled rear-corner update).
               Pilot bore: Ø{spec.MJF_SHELL_SPEC['rear_corner_pilot_mm']:.2f} mm x {spec.REAR_CORNER_DRILL_DEPTH_MM:.2f} mm deep (install gently; do not over-torque PA12).
 MAGNET PULL : MJF blind magnet front skin is {spec.MJF_SHELL_SPEC['magnet_front_skin_mm']:.2f} mm (vs {spec.MAGNET_FRONT_SKIN_MM:.2f} mm CNC 6061-T6).

@@ -1871,7 +1871,7 @@ def generate_manufacturing_pack(
         f"SLIP FIT    : MJF tongue ({mjf_spec.tongue_width_mm:.2f} mm W, Z={mjf_spec.tongue_z_min_mm:.2f}..{mjf_spec.tongue_z_max_mm:.2f} mm, protrusion {mjf_spec.tongue_protrusion_y_mm:.2f} mm)\n"
         f"              provides 0.46 mm/side X, 0.46 mm bottom Z, and 0.36 mm top Z slip (>= 0.25 mm/side) into OWO-V3-COUPON-001-MJF so MJF/FDM prints mate zero-bind.\n"
         f"BENCH TESTS : (1) Verify 5-pin Mill-Max 399-10-105 <-> 829-22-005 alignment & 0.25-1.25 mm compression stroke (nominal 0.699 mm);\n"
-        f"              (2) Verify zero-bind tongue/recess mating and OWO-MAG-001 bolted keeper retention with 2x Ø8.0x3.0 mm N52 magnets (Ø6.0 mm pull-gauge hole at Y={spec.coupon_pull_hole_y_mm:.1f} mm);\n"
+        f"              (2) Verify zero-bind tongue/recess mating and OWO-MAG-001 bolted keeper retention with 2x Ø8.0x3.0 mm N52 magnets (Ø{spec.coupon_pull_hole_diam_mm:.2f} mm pull-gauge hole at Y={spec.coupon_pull_hole_y_mm:.2f} mm);\n"
         f"              (3) MAGNET PULL NOTE: MJF combined skin gap is 1.80 mm (0.85 mm Terminal + 0.95 mm Pad) vs. 1.00 mm CNC (0.50 mm + 0.50 mm),\n"
         f"                  yielding reduced bench pull force on MJF/FDM prints. Use CNC coupons (OWO-PAD-COUPON-001 + OWO-V3-COUPON-001) or a 1.00 mm shim test for final 1.0-1.5 kgf pull signoff.\n",
         encoding="utf-8",
@@ -3564,6 +3564,8 @@ def build_and_export_pad_cad(
         part_number="OWO-PAD-COUPON-001-MJF",
     )
     coupon_mesher.write(mjf_coupon_3mf)
+    if not mjf_coupon_3mf.is_file() or mjf_coupon_3mf.stat().st_size == 0:
+        raise RuntimeError(f"OpenCASCADE MJF coupon 3MF export failed: {mjf_coupon_3mf}")
     mjf_coupon_volume_cm3 = float(mjf_coupon_solid.volume) / 1000.0
     mjf_coupon_signoff_entry = {
         "part_number": "OWO-PAD-COUPON-001-MJF",
