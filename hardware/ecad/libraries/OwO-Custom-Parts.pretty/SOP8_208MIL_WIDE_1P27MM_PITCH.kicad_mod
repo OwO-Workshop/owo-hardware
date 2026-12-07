@@ -3,7 +3,7 @@
 	(generator "pcbnew")
 	(generator_version "10.0")
 	(layer "F.Cu")
-	(descr "208-mil wide SOP-8 (5.28 mm body, 7.90 mm lead span, 1.27 mm pitch, ±4.65 mm courtyard) for GigaDevice GD25Q16ESIGR and 100% drop-in 2nd-source Winbond W25Q128JVSIQ (NOT 150-mil narrow SOP-8).")
+	(descr "208-mil wide SOP-8 (5.28 mm body, 7.90 mm lead span, 1.27 mm pitch, ±4.65 mm courtyard) for Winbond W25Q16JVSSIQ and 100% capacity-matched 2nd-source GigaDevice GD25Q16ESIGR (16 Mbit / 2 MB; NOT 150-mil narrow SOP-8).")
 	(property "Reference" "REF**"
 		(at 0 -3.8 0)
 		(layer "F.SilkS")
