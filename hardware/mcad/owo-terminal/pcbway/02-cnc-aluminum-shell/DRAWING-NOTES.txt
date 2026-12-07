@@ -9,7 +9,7 @@ DATUMS      : A = Bottom Rim Z=6.70 (flatness 0.03) | B = Front Dock Y=0.00 (per
               Setup 2 (0 deg crown + 35.0 deg sine-plate Path B AMOLED pocket R0.80 + FPC slot R1.5);
               Setup 3 (Front notched recess + pogo slot, Rear USB-C bottom-open arches + 215x hex grille, +/-X 6x ribs).
 THREADS     : 2x Front H1/H2 M2.5x0.45-6H depth 6.5 (Ø2.05 x 8.5) at (+/-30.50, 8.68)
-              2x Rear Corner M2.0x0.4-6H depth 5.5 (Ø1.60 x 7.5) at (+/-36.60, 64.60)
+              2x Rear Corner M1.6x0.35-6H depth 5.5 (Ø1.25 x 7.5) at (+/-37.00, 65.00)
               2x Keeper M2.0x0.4-6H depth 4.5 (Ø1.60 x 6.0) at (+/-11.00, 8.80)
 DOWEL BORES : 2x Ø2.00 H7 depth 5.5 at (+/-36.60, 2.40)
 CRITICAL    : 0.50 +/- 0.05 mm blind front magnet skin; 0.83 +/- 0.03 mm Path B glass shelf;

@@ -239,29 +239,29 @@ def _plane_ramp() -> Plane:
 
 
 def _build_speaker_and_gasket() -> tuple[Shape, Shape]:
-    """Build Same Sky CES-693118-34L200 (69.6 x 17.9 x 31.0 mm) + 1.0 mm Poron perimeter gasket."""
+    """Build Same Sky CES-693118-34L200 (69.6 x 17.9 x 31.0 mm incl. factory T1.0 mm adhesive EVA)."""
     half_w = 0.5 * term_spec.SPEAKER_WIDTH_MM
     y_front = term_spec.SPEAKER_FRONT_Y_MM
-    y_rear = y_front + term_spec.SPEAKER_DEPTH_MM
+    y_rear = y_front + term_spec.SPEAKER_HOUSING_DEPTH_MM
     z_bot = term_spec.SPEAKER_Z_BOTTOM_MM
     z_top = term_spec.SPEAKER_Z_TOP_MM
 
     # Round vertical corners by R2.0 mm to clear Terminal internal cavity fillets cleanly.
     speaker = _rounded_prism_xy(-half_w, y_front, +half_w, y_rear, 2.0, z_bot, z_top)
 
-    # Perimeter Poron/EPDM acoustic seal frames the 48 x 20 mm rear micro-dot speaker grille.
-    # Width 68.80 mm clears Terminal R2.00 mm rear internal cavity corner fillets at X = +/-34.50 mm.
+    # Factory T1.0 mm single-sided adhesive EVA gasket (included in 17.9 +/- 0.5 mm datasheet depth,
+    # 66.0 mm wide per same-sky-ces-693118-34l200.pdf p. 2) frames the 48 x 20 mm rear micro-dot grille.
     gasket_y_front = y_rear + 0.02
-    gasket_thickness = term_spec.SPEAKER_GASKET_THICKNESS_MM - 0.04
+    gasket_thickness = term_spec.SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM - 0.04
     gasket_plane = Plane(
         origin=(0.0, gasket_y_front, 0.5 * (z_bot + z_top)),
         x_dir=(1.0, 0.0, 0.0),
         z_dir=(0.0, 1.0, 0.0),
     )
     # Inner window 50.0 x 24.5 mm (Z in [18.20, 42.70]) leaves 100% of rear micro-dot grille holes
-    # (Z in [18.50, 38.50]) unobstructed while keeping >= 3.25 mm Poron perimeter seal on the 31.0 mm housing.
+    # (Z in [18.50, 38.50]) unobstructed while keeping >= 3.25 mm EVA perimeter seal on the 31.0 mm housing.
     with BuildSketch(gasket_plane) as g_outer:
-        RectangleRounded(68.80, term_spec.SPEAKER_HEIGHT_MM, 2.0)
+        RectangleRounded(66.00, term_spec.SPEAKER_HEIGHT_MM, 2.0)
     with BuildSketch(gasket_plane) as g_inner:
         RectangleRounded(50.0, 24.5, 1.5)
     gasket = extrude(g_outer.sketch, amount=gasket_thickness) - extrude(
@@ -567,11 +567,11 @@ def assemble_docked_system() -> list[AssemblyComponent]:
         ),
         AssemblyComponent(
             name="OwO_Terminal_V3_Speaker_Poron_Gasket",
-            part_number="OWO-V3-GSK-001",
+            part_number="CES-693118-EVA-GASKET",
             subsystem="OwO Terminal V3 Audio",
             source_kind="cots_parametric",
             source_relpath=None,
-            material_label="1.0 mm Die-Cut Poron/EPDM Perimeter Acoustic Gasket",
+            material_label="Factory T1.0 mm Single-Sided Adhesive EVA Gasket (included in 17.9 mm CES-693118 depth)",
             density_key="PORON_FOAM",
             shape=speaker_gasket,
         ),

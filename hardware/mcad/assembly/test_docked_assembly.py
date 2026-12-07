@@ -151,6 +151,15 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         self.assertNotIn("0.70 mm", cover_glass_meta["material"])
         self.assertAlmostEqual(cover_glass_meta["volume_cm3"], 1.199, delta=0.02)
 
+        # #136 Speaker + factory T1.0 mm EVA depth reconciled to 17.90 mm (not double-counted 18.90 mm)
+        # and Brass Base USB-C cradles provide positive Z-datum support at Z = 14.95 mm.
+        speaker_meta = next(c for c in data["components"] if c["name"] == "OwO_Terminal_V3_Speaker_CES693118")
+        eva_meta = next(c for c in data["components"] if c["name"] == "OwO_Terminal_V3_Speaker_Poron_Gasket")
+        brass_meta = next(c for c in data["components"] if c["name"] == "OwO_Terminal_V3_Weighted_Base_Brass")
+        self.assertAlmostEqual(speaker_meta["bbox_min_mm"][1], 47.60, delta=0.02)
+        self.assertAlmostEqual(eva_meta["bbox_max_mm"][1] - speaker_meta["bbox_min_mm"][1], 17.88, delta=0.05)
+        self.assertAlmostEqual(brass_meta["bbox_max_mm"][2], speaker_meta["bbox_min_mm"][2], delta=0.02)
+
         # #108 USB-C cable clearance verification on all 3 ports (both USB-IF max & chunky braided).
         usbc = data["usbc_cable_clearance"]
         self.assertTrue(usbc["all_passed"])
