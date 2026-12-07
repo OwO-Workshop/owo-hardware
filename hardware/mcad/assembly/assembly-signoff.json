@@ -1096,7 +1096,7 @@
     }
   ],
   "exported_sha256": {
-    "OwO-Docked-System-Assembly.step": "a7a52fa87fd3250e236face91cad2465daa3e6f0cf40c6408b9c582d5d79d59d",
+    "OwO-Docked-System-Assembly.step": "b020c73a821be40b0630bfba6aca3daddec700b1298531fdc900d05895a1404b",
     "exports/OwO_Terminal_V3_Aluminum_Top_Shell.obj": "76d0f99669d140e5dac97002e2208ed116a51464a435b2c1fdaa069bf5351ff5",
     "exports/OwO_Terminal_V3_Weighted_Base_Brass.obj": "f7c6693bcd7fa1775b480feaf00a996f025f240f1d5d5976fbb29fbbfc4d5635",
     "exports/OwO_Terminal_V3_Diffuser_Rim_Polycarbonate.obj": "22c8e362baf2b1d4f532f36343f6d7ae517ba8ca21cc5e5b504d8abc98b6abd3",
@@ -1124,6 +1124,6 @@
     "exports/USBC_Cable_Terminal_Host_J1.obj": "c3f06ec4e5b33bcc8117a3f26c9633c77fc4c2227ba7fe56bf7cf55c09848768",
     "exports/USBC_Cable_Terminal_Hub1_J2.obj": "82142038be9938abc275b1ceb3fd047067114f9d4f86205175b8a228f89517d7",
     "exports/USBC_Cable_Pad_Standalone_J1.obj": "ce473409af3e9e9293f3304f4b51d669f5eb3ae1ede2ced00d8e01796bc3c268",
-    "OwO-USBC-Cable-Clearance-Models.step": "93ae54c71e740e4f598688e4ac6f9d4130e17dec349900e52c5b8805a7d2c3b7"
+    "OwO-USBC-Cable-Clearance-Models.step": "a51ca3fde6d884de8e21cc75c307bfe502323105946b92dd25fa567bc934f379"
   }
 }

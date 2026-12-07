@@ -295,7 +295,7 @@ class TestMergedEcadCrossCheckAndClearances(unittest.TestCase):
 
     def test_exact_1to1_alignment_and_zero_collision_across_all_88_components(self) -> None:
         audit = pad_mcad.audit_ecad_clearances(self.spec, PAD_BRD_PATH, PLATE_BRD_PATH)
-        self.assertEqual(audit["total_pcb_elements_audited"], 88)
+        self.assertEqual(audit["total_pcb_elements_audited"], 91)
         self.assertTrue(audit["passed"], msg=f"ECAD clearance failures: {audit['failures']}")
         self.assertEqual(audit["collisions"], [])
         self.assertAlmostEqual(audit["max_mounting_hole_error_mm"], 0.000, places=4)

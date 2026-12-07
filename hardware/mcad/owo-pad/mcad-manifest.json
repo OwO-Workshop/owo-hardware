@@ -241,7 +241,7 @@
   },
   "ecad_clearance_audit": {
     "passed": true,
-    "total_pcb_elements_audited": 88,
+    "total_pcb_elements_audited": 91,
     "max_mounting_hole_error_mm": 0.0,
     "max_switch_center_error_mm": 0.0,
     "j1_usbc_world_x_mm": -29.0,
