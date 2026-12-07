@@ -23,7 +23,7 @@
         67.0,
         43.3
       ],
-      "mass_g": 82.29,
+      "mass_g": 83.19,
       "mass_source": "build123d_brep",
       "grille_hole_count": 215,
       "drawing_pdf": "02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf",
@@ -94,7 +94,7 @@
         22.0,
         22.0
       ],
-      "mass_g": 13.7,
+      "mass_g": 13.69,
       "mass_source": "build123d_brep",
       "drawing_pdf": "06-dock-test-coupon/OWO-V3-COUPON-001.pdf",
       "est_unit_usd_qty_10_25": 0.0,

@@ -70,7 +70,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
   - Front 5-Pin Magnetic Pogo Dock (ADR-0012, Locked 1:1 w/ #11 OwO Pad):
       Alignment recess        : 48.00 +0.05/-0.00 x 9.60 +0.05/-0.00 x 1.00 +0.05/-0.00 mm (Z=9.70..19.30, R2.00 top corners)
                                 Explicitly notched across X in [-7.20, +7.20] down to Z=8.70 mm!
-      5-Pin Pogo Cutout       : 13.80 +/- 0.05 mm W (X in [-6.90, +6.90]) x Z in [8.70, 11.70]
+      5-Pin Pogo Cutout       : 13.80 +/- 0.05 mm W (X in [-6.90, +6.90]) x Z in [8.70, 11.95]
                                 Centered on Mill-Max 829-22-005 contact CL Z_pogo = 10.17 mm (insulator top 11.44 mm).
       Axial Mated Stroke      : Terminal PTH Y=9.730 <-> Pad 399 target Y=-0.112 -> 0.699 mm nom (RSS [0.554, 0.844] mm).
       Captive Magnet Channels : 2x at X = +/-16.50 +/- 0.05 mm, Z_center = 14.80 mm (milled from -Z, R0.80 corners + swept R0.80 front X-dogbones)

@@ -12,7 +12,7 @@
 |---|---|---:|:---:|
 | **Outer V3 Envelope** | `78.0 × 67.0 × 50.0 mm`, `20.0 mm` front wall, `35.0°` ramp | `78.00 × 67.00 × 50.00 mm` (`42.84 mm` run / `24.16 mm` crown) | **PASS** |
 | **Coplanar Plinth Stack** | `1.0` foot → `3.5` brass (`1.0–4.5`) → `2.2` PC (`4.5–6.7`) | Exact `Z = 0.00 / 1.00 / 4.50 / 6.70 mm` (`0.50 mm` brass centering lip -> `0.15 mm/side` CTE slip) | **PASS** |
-| **Front 5-Pin Pogo Cutout** | `13.80 mm` W (`X ∈ [-6.90, +6.90]`), `Z ∈ [8.70, 11.70]` | Centered on `Z_pogo = 10.17 mm` CL (`11.44 mm` insulator top); `J3` PTH `Y = +9.730 mm` (`0.000 mm` match to `#11`) | **PASS** |
+| **Front 5-Pin Pogo Cutout** | `13.80 mm` W (`X ∈ [-6.90, +6.90]`), `Z ∈ [8.70, 11.95]`, `R0.60` | `Z_pogo = 10.17 mm` CL (`11.44 mm` insulator top, `+0.51 mm` nom / `+0.17 mm` WC); `J3` PTH `Y = +9.730 mm` (`0.000 mm` match to `#11`) | **PASS** |
 | **Front Alignment Recess** | `48.00 × 9.60 × 1.00 mm` (`0.05 mm` relief vs `#11` tongue) | `R2.00` top corners, notched at `X ∈ [-7.20, +7.20]` down to `Z = 8.70 mm` (zero pogo clip) | **PASS** |
 | **Captive Blind Magnets** | `2× Ø8.0×3.0 mm` N52 at `X = ±16.50, Z = 14.80 mm` | `8.16 × 3.12 mm` `-Z` U-channels (`R0.80` + front X-dogbone relief) behind `0.50 mm` skin (`0` Hall pocket, `0.0000 mm³` flush clash) | **PASS** |
 | **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `45.0 × 7.9 mm` + `7.5 mm` flange | Shared `OWO-MAG-001` (`R1.0` bend), `16.60 × 3.90 mm` (`R0.50`) notch, `2× M2.0` at `(±16.50, 9.37)` | **PASS** |
@@ -61,11 +61,16 @@
 | `flank_rib_endmill_ld` | Flank rib Ø1.5 mm endmill L/D = 0.77 (max 2.00) | **PASS** |
 | `pogo_to_magnet_web` | Solid 6061 web between pogo recess notch & magnet X-dogbone = 4.46 mm (min 3.70 mm) | **PASS** |
 | `magnet_channel_dogbone_flush_relief` | Blind magnet channel R0.80 + X-dogbone +/-4.04 mm clears Ø8.0 N52 flush | **PASS** |
-| `cavity_internal_fillets` | Internal cavity corner radius = R2.00 mm (min R2.00 mm) | **PASS** |
-| `h1_h2_bosses_full_height_zero_undercut` | H1/H2 bosses sloped-trimmed 2.60 mm inside outer ramp (min ceiling overlap +0.79 mm, +4.79 mm above drill, 0 undercuts) | **PASS** |
+| `cavity_internal_fillets` | Internal cavity corners = R3.00 mm rear / R2.50 mm front | **PASS** |
+| `cavity_corner_endmill_ld` | Cavity corner endmill L/D = 6.80:1 rear (Ø6.0 mm, max 7.0:1) / 2.69:1 front (Ø5.0 mm) | **PASS** |
+| `h1_h2_bosses_full_height_zero_undercut` | H1/H2 bosses sloped-trimmed 2.60 mm inside outer ramp (min ceiling overlap +0.79 mm, +4.59 mm above drill, 0 undercuts) | **PASS** |
+| `h1_h2_boss_z_stop_and_front_web` | H1/H2 bosses webbed solid to Y=4.62 mm front wall (0 blind slot, R2.00 tie L/D=4.30:1) & Z-stop 9.10 mm (+0.20 mm over nominal PCB top) | **PASS** |
 | `keeper_bosses_full_height_zero_undercut` | M2.0 keeper bosses sloped-trimmed 2.60 mm inside outer ramp (+0.50 mm below Tier-2 AMOLED, +0.98 mm overlap, 0 undercuts) | **PASS** |
 | `rear_corner_columns_zero_undercut` | Full-height rear corner M1.6 columns (X_in=+/-35.80, screw +/-37.00, 65.00) clear 70.10 mm WC speaker by +0.75 mm/side (+1.00 mm nom) | **PASS** |
-| `speaker_wire_exit_relief_wall` | +X vertical wire-exit channel (X=37.60, Y=57.5..63.6) gives +2.55 mm WC bend clearance & 1.40 mm Al wall (>=1.35 mm, 0 undercuts) | **PASS** |
+| `speaker_wire_exit_relief_wall` | +X vertical wire-exit channel (X=37.60, Y=52.0..63.6, Z<=34.7) gives +2.55 mm WC bend clearance & 1.40 mm Al wall (>=1.35 mm, 0 undercuts) | **PASS** |
+| `speaker_wire_channel_endmill_ld` | +X wire-exit channel Ø5.0 mm endmill L/D = 5.60:1 (depth 28.0 mm, max 6.0:1); flat Y=[54.5, 61.1] covers Y=55.5 mm lead exit | **PASS** |
+| `pogo_cutout_z_stackup_clearance` | Front 5-pin pogo cutout Z_max=11.95 mm (+0.51 mm over 11.44 mm nom / +0.17 mm over +0.34 mm FR-4 + Mill-Max WC stackup) | **PASS** |
+| `front_dock_and_internal_corner_radii` | Zero sharp R0.00 corners: recess bottom R2.00 / notch R0.50, pogo R0.60, H1/H2 tie R2.00, ribs R0.50 | **PASS** |
 | `speaker_mechanical_retention` | 4x Brass Z-datum ledges at Z=14.95 mm + 2x Shell ceiling -Y stop ribs (+0.30 mm WC gap to 18.40 mm speaker, 0 undercuts) | **PASS** |
 | `rear_web_zero_undercut` | Rear local web 1.50 mm open to Z=6.70 mm (0 undercuts) | **PASS** |
 | `keeper_sheet_metal_bend_and_edge_dfm` | Keeper boss-to-bend +0.75 mm (>=0.50), hole-to-bend 1.65 mm (>=1.50), hole-to-edge 1.65 mm (>=1.50) | **PASS** |
@@ -75,15 +80,15 @@
 
 ## 5. Mechanical Mass Budget (OpenCASCADE build123d B-Rep Measured) & FOSS B-Rep Sign-Off
 
-- **4-Part Assembled Mechanical Mass:** `OWO-V3-SHL-001` `82.29 g` (`6061-T6`) + `OWO-V3-BAS-001` `159.75 g` (`C36000` brass) + `OWO-V3-DIF-001` `2.54 g` (`PC`) + `OWO-MAG-001` `3.54 g` (`1018` steel) = **`248.12 g`** (`~355–375 g` fully populated with PCB, AMOLED, `CES-693118`, magnets, and silicone foot).
+- **4-Part Assembled Mechanical Mass:** `OWO-V3-SHL-001` `83.19 g` (`6061-T6`) + `OWO-V3-BAS-001` `159.75 g` (`C36000` brass) + `OWO-V3-DIF-001` `2.54 g` (`PC`) + `OWO-MAG-001` `3.54 g` (`1018` steel) = **`249.02 g`** (`~355–375 g` fully populated with PCB, AMOLED, `CES-693118`, magnets, and silicone foot).
 - **Parametric Spec, 3-Axis DFM, TDD & CNC Fab Pack:** **COMPLETE (100% GREEN)**.
 - **OpenCASCADE `build123d` B-Rep Verification (`v0.13.0`):** **COMPLETE (`0` Interferences)**
   - Locked Design Parameters (`terminal_mcad_spec.py`): `31`
   - Exact B-Rep `.intersect()` collisions: **`0`** (4-part Terminal) / **`0`** (Coupon + Keeper)
   - Exported FOSS CAD & CNC artifacts (`MANIFOLD_SOLID_BREP` STEP, 2D CNC PDF drawings, STL, millimeter OBJ, SHA-256 verified): `21` files (zero Autodesk cloud URNs or `.f3d` archives)
   - **Note for `#31` Blender Bridge:** `build123d` `.obj` meshes export directly in **millimeters** (`+Y` rearward, `+Z` up).
-  - `OWO-V3-SHL-001` (`6061-T6 Aluminum (Bead Blast #120 + Type II Matte Black Anodize)`): bbox `78.00 × 67.00 × 43.30 mm`, vol `30.479 cm³`, mass **`82.29 g`**
+  - `OWO-V3-SHL-001` (`6061-T6 Aluminum (Bead Blast #120 + Type II Matte Black Anodize)`): bbox `78.00 × 67.00 × 43.30 mm`, vol `30.812 cm³`, mass **`83.19 g`**
   - `OWO-V3-BAS-001` (`C36000 Free-Machining Brass (Bead Blast #120 + Matte Clear Lacquer)`): bbox `78.00 × 67.00 × 13.95 mm`, vol `18.817 cm³`, mass **`159.75 g`**
   - `OWO-V3-DIF-001` (`Smoky-Grey Translucent Polycarbonate (#220 Matte Bead Frost, NO gloss polish)`): bbox `76.80 × 65.80 × 2.20 mm`, vol `2.118 cm³`, mass **`2.54 g`**
   - `OWO-MAG-001` (`AISI 1018 Cold-Rolled Steel (1.00 mm Laser + R1.0 90 deg Bend + 5-10 um Electroless Ni)`): bbox `45.00 × 7.50 × 7.90 mm`, vol `0.450 cm³`, mass **`3.54 g`**
-  - `OWO-V3-COUPON-001` (`HP PA12 (MJF) or PLA/PETG (Gate 1 #22 ~$10 bench pull/pogo coupon)`): bbox `54.00 × 22.00 × 22.00 mm`, vol `13.565 cm³`, mass **`13.70 g`**
+  - `OWO-V3-COUPON-001` (`HP PA12 (MJF) or PLA/PETG (Gate 1 #22 ~$10 bench pull/pogo coupon)`): bbox `54.00 × 22.00 × 22.00 mm`, vol `13.556 cm³`, mass **`13.69 g`**
