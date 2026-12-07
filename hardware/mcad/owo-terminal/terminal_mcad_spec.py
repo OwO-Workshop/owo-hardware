@@ -260,6 +260,30 @@ POGO_FREE_TIP_WORLD_Y_MM: float = round(POGO_PTH_WORLD_Y_MM - POGO_PTH_TO_FREE_T
 # Verified from merged #29 OwO-Pad-2x1.brd & #11 build_pad_mcad.py: J2 PTH Y=-5.700 + 5.588 = -0.112 mm
 PAD_399_TARGET_WORLD_Y_MM: float = -0.112
 
+# Real-world IPC-4101 & Mill-Max 829<->399 pogo tolerance contributors (mm / deg, #175)
+POGO_RADIAL_ALLOWABLE_MM: float = 0.381  # (1.829 - 1.067) / 2
+POGO_MAX_STROKE_MM: float = 1.397        # Mill-Max 829 full plunger stroke (0.055 in)
+POGO_SAFE_MIN_COMP_MM: float = 0.250     # Min reliable gold-on-gold wipe compression
+POGO_SAFE_MAX_COMP_MM: float = 1.250     # Max safe compression (>= 0.147 mm anti-bottoming cushion)
+POGO_FR4_THICKNESS_TOL_STANDARD_MM: float = 0.160    # IPC-4101 1.60 mm +/- 10%
+POGO_FR4_THICKNESS_TOL_CONTROLLED_MM: float = 0.100  # Controlled 1.60 +/- 0.10 mm fab callout
+POGO_MILL_MAX_829_INSULATOR_TOL_MM: float = 0.130    # Mill-Max 829 +/- 0.005" insulator height
+POGO_MILL_MAX_399_INSULATOR_TOL_MM: float = 0.130    # Mill-Max 399 +/- 0.005" insulator height
+POGO_MILL_MAX_829_PLUNGER_LENGTH_TOL_MM: float = 0.152  # Mill-Max 829 +/- 0.006" axial length
+POGO_MILL_MAX_399_TARGET_LENGTH_TOL_MM: float = 0.127   # Mill-Max 399 +/- 0.005" axial length
+POGO_PAD_399_SOLDER_FLOAT_FREEHAND_MM: float = 0.102    # Unfixtured Pad J2 PTH hand-solder float (0 pegs)
+POGO_PAD_399_SOLDER_FLOAT_JIG_MM: float = 0.040         # Fixtured Pad J2 PTH float w/ OWO-JIG-POGO-EVT
+POGO_PAD_399_PITCH_TILT_FREEHAND_DEG: float = 1.00      # Unfixtured Pad J2 hand-solder pitch tilt (> 0.5 deg)
+POGO_PAD_399_PITCH_TILT_JIG_DEG: float = 0.25           # Fixtured Pad J2 pitch tilt (< 0.5 deg) w/ EVT jig
+POGO_TERM_829_PITCH_TILT_DEG: float = 0.15              # Pegged Terminal J3 (2x Ø1.45 mm NPTH) + EVT jig
+POGO_TERM_829_NPTH_PLAY_Y_MM: float = 0.035             # Terminal J3 NPTH alignment peg axial play
+POGO_TERM_829_NPTH_PLAY_X_MM: float = 0.050             # Terminal J3 NPTH alignment peg lateral play
+POGO_CNC_PCB_Y_DATUM_TOL_MM: float = 0.030              # ISO 2768-f CNC PCB Y datum stop / boss
+POGO_CNC_PCB_Z_DATUM_TOL_MM: float = 0.030              # Metal Z-stop Datum A to PCB standoff Z
+POGO_CNC_PCB_X_DATUM_TOL_MM: float = 0.050              # CNC PCB X registration
+POGO_DOCK_SEAM_AXIAL_SEATING_TOL_MM: float = 0.025      # Flush anodized dock wall seating
+PAD_399_TARGET_FROM_PTH_MM: float = 5.588               # Mill-Max 399 0.220" PTH-to-target lever arm
+
 POGO_CUTOUT_WIDTH_MM: float = 13.80  # X in [-6.90, +6.90]
 POGO_CUTOUT_Z_MIN_MM: float = 8.70
 POGO_CUTOUT_Z_MAX_MM: float = 11.95  # +0.51 mm over 11.44 mm nom Mill-Max 829 top (+0.17 mm over +0.34 mm WC stackup)
@@ -659,15 +683,74 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
         0.0, (DISPLAY_PORON_THICKNESS_MM - folded_fpc_wc_min) / DISPLAY_PORON_THICKNESS_MM * 100.0
     )
 
-    # 3. 5-Pin Mill-Max 829 -> #11/#29 Pad Mill-Max 399 Axial Compression (computed strictly from world Y)
+    # 3. 5-Pin Mill-Max 829 -> #11/#29 Pad Mill-Max 399 Axial Compression (real IPC/Mill-Max model, #175)
     nominal_pogo_compression = round(PAD_399_TARGET_WORLD_Y_MM - POGO_FREE_TIP_WORLD_Y_MM, 4)
-    pogo_axial_tols = (0.050, 0.060, 0.080, 0.050, 0.060, 0.050)
-    pogo_axial_rss = _rss(pogo_axial_tols)
-    pogo_axial_wc = sum(pogo_axial_tols)
+    pogo_axial_contributors = {
+        "mill_max_829_plunger_length_mm": POGO_MILL_MAX_829_PLUNGER_LENGTH_TOL_MM,
+        "mill_max_399_target_length_mm": POGO_MILL_MAX_399_TARGET_LENGTH_TOL_MM,
+        "pad_399_pth_solder_float_y_mm": POGO_PAD_399_SOLDER_FLOAT_JIG_MM,
+        "term_829_npth_y_play_mm": POGO_TERM_829_NPTH_PLAY_Y_MM,
+        "term_cnc_pcb_y_datum_mm": POGO_CNC_PCB_Y_DATUM_TOL_MM,
+        "pad_cnc_pcb_y_datum_mm": POGO_CNC_PCB_Y_DATUM_TOL_MM,
+        "dock_seam_axial_seating_mm": POGO_DOCK_SEAM_AXIAL_SEATING_TOL_MM,
+    }
+    pogo_axial_unfixtured_contributors = dict(
+        pogo_axial_contributors,
+        pad_399_pth_solder_float_y_mm=POGO_PAD_399_SOLDER_FLOAT_FREEHAND_MM,
+    )
+    pogo_axial_rss = _rss(tuple(pogo_axial_contributors.values()))
+    pogo_axial_wc = sum(pogo_axial_contributors.values())
+    pogo_axial_unfix_rss = _rss(tuple(pogo_axial_unfixtured_contributors.values()))
+    pogo_axial_unfix_wc = sum(pogo_axial_unfixtured_contributors.values())
 
-    # 4. 5-Pin Pogo Radial Alignment (X & Z, allowable = (1.829 - 1.067) / 2 = +/-0.381 mm)
-    pogo_radial_wc_contributors = (0.150, 0.080, 0.080)
-    pogo_radial_rss_contributors = (0.110, 0.060, 0.060)
+    # 4. 5-Pin Pogo Radial Alignment (X & Z, allowable = (1.829 - 1.067) / 2 = +/-0.381 mm, #175)
+    tongue_slip_x = round(0.5 * (DOCK_RECESS_WIDTH_MM - PAD_TONGUE_WIDTH_MM), 4)
+    tongue_slip_z = round(0.5 * (DOCK_RECESS_HEIGHT_MM - PAD_TONGUE_HEIGHT_MM), 4)
+    pogo_radial_x_contributors = {
+        "tongue_recess_x_slip_mm": tongue_slip_x,
+        "term_cnc_pcb_x_datum_mm": POGO_CNC_PCB_X_DATUM_TOL_MM,
+        "pad_cnc_pcb_x_datum_mm": POGO_CNC_PCB_X_DATUM_TOL_MM,
+        "term_829_npth_x_play_mm": POGO_TERM_829_NPTH_PLAY_X_MM,
+        "pad_399_pth_solder_float_x_mm": POGO_PAD_399_SOLDER_FLOAT_JIG_MM,
+    }
+    pad_399_tilt_jig_mm = round(PAD_399_TARGET_FROM_PTH_MM * math.tan(math.radians(POGO_PAD_399_PITCH_TILT_JIG_DEG)), 4)
+    pad_399_tilt_freehand_mm = round(
+        PAD_399_TARGET_FROM_PTH_MM * math.tan(math.radians(POGO_PAD_399_PITCH_TILT_FREEHAND_DEG)), 4
+    )
+    term_829_tilt_mm = round(POGO_PTH_TO_FREE_TIP_MM * math.tan(math.radians(POGO_TERM_829_PITCH_TILT_DEG)), 4)
+    pogo_radial_z_contributors = {
+        "tongue_recess_z_slip_mm": tongue_slip_z,
+        "term_cnc_z_datum_mm": POGO_CNC_PCB_Z_DATUM_TOL_MM,
+        "pad_cnc_z_datum_mm": POGO_CNC_PCB_Z_DATUM_TOL_MM,
+        "term_fr4_pcb_thickness_mm": POGO_FR4_THICKNESS_TOL_CONTROLLED_MM,
+        "pad_fr4_pcb_thickness_mm": POGO_FR4_THICKNESS_TOL_CONTROLLED_MM,
+        "mill_max_829_insulator_height_mm": POGO_MILL_MAX_829_INSULATOR_TOL_MM,
+        "mill_max_399_insulator_height_mm": POGO_MILL_MAX_399_INSULATOR_TOL_MM,
+        "pad_399_pth_solder_float_z_mm": POGO_PAD_399_SOLDER_FLOAT_JIG_MM,
+        "pad_399_pitch_tilt_z_mm": pad_399_tilt_jig_mm,
+        "term_829_pitch_tilt_z_mm": term_829_tilt_mm,
+    }
+    pogo_radial_z_unmitigated = dict(
+        pogo_radial_z_contributors,
+        term_fr4_pcb_thickness_mm=POGO_FR4_THICKNESS_TOL_STANDARD_MM,
+        pad_fr4_pcb_thickness_mm=POGO_FR4_THICKNESS_TOL_STANDARD_MM,
+        pad_399_pth_solder_float_z_mm=POGO_PAD_399_SOLDER_FLOAT_FREEHAND_MM,
+        pad_399_pitch_tilt_z_mm=pad_399_tilt_freehand_mm,
+    )
+    pogo_radial_z_top_referenced = dict(
+        pogo_radial_z_contributors,
+        term_fr4_pcb_thickness_mm=0.000,
+        pad_fr4_pcb_thickness_mm=0.000,
+    )
+    pogo_radial_x_rss = _rss(tuple(pogo_radial_x_contributors.values()))
+    pogo_radial_x_wc = sum(pogo_radial_x_contributors.values())
+    pogo_radial_z_rss = _rss(tuple(pogo_radial_z_contributors.values()))
+    pogo_radial_z_wc = sum(pogo_radial_z_contributors.values())
+    pogo_radial_z_unmit_rss = _rss(tuple(pogo_radial_z_unmitigated.values()))
+    pogo_radial_z_unmit_wc = sum(pogo_radial_z_unmitigated.values())
+    pogo_radial_z_topref_rss = _rss(tuple(pogo_radial_z_top_referenced.values()))
+    pogo_radial_z_topref_wc = sum(pogo_radial_z_top_referenced.values())
+    pogo_radial_2d_rss = math.hypot(pogo_radial_x_rss, pogo_radial_z_rss)
 
     return {
         "light_bar_z450_step": {
@@ -706,13 +789,28 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
             "rss_mm": round(pogo_axial_rss, 4),
             "rss_min_mm": round(nominal_pogo_compression - pogo_axial_rss, 4),
             "rss_max_mm": round(nominal_pogo_compression + pogo_axial_rss, 4),
+            "wc_mm": round(pogo_axial_wc, 4),
             "wc_min_mm": round(nominal_pogo_compression - pogo_axial_wc, 4),
             "wc_max_mm": round(nominal_pogo_compression + pogo_axial_wc, 4),
+            "unfixtured_rss_mm": round(pogo_axial_unfix_rss, 4),
+            "unfixtured_wc_min_mm": round(nominal_pogo_compression - pogo_axial_unfix_wc, 4),
+            "unfixtured_wc_max_mm": round(nominal_pogo_compression + pogo_axial_unfix_wc, 4),
+            "contributors_mm": pogo_axial_contributors,
         },
         "pogo_radial_alignment": {
-            "allowable_mm": 0.381,
-            "rss_mm": round(_rss(pogo_radial_rss_contributors), 4),
-            "wc_mm": round(sum(pogo_radial_wc_contributors), 4),
+            "allowable_mm": POGO_RADIAL_ALLOWABLE_MM,
+            "rss_mm": round(pogo_radial_2d_rss, 4),
+            "wc_mm": round(pogo_radial_z_wc, 4),
+            "x_rss_mm": round(pogo_radial_x_rss, 4),
+            "x_wc_mm": round(pogo_radial_x_wc, 4),
+            "z_rss_mm": round(pogo_radial_z_rss, 4),
+            "z_wc_mm": round(pogo_radial_z_wc, 4),
+            "z_unmitigated_rss_mm": round(pogo_radial_z_unmit_rss, 4),
+            "z_unmitigated_wc_mm": round(pogo_radial_z_unmit_wc, 4),
+            "z_top_referenced_rss_mm": round(pogo_radial_z_topref_rss, 4),
+            "z_top_referenced_wc_mm": round(pogo_radial_z_topref_wc, 4),
+            "x_contributors_mm": pogo_radial_x_contributors,
+            "z_contributors_mm": pogo_radial_z_contributors,
         },
     }
 

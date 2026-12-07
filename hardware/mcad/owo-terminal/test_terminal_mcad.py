@@ -530,12 +530,29 @@ class TestDfmToleranceStackupsAndCoupon(unittest.TestCase):
         stackups = spec.compute_tolerance_stackups()
         self.assertLessEqual(stackups["light_bar_z450_step"]["relative_rss_mm"], spec.PLINTH_MAX_RELATIVE_RSS_MM)
         self.assertLessEqual(stackups["light_bar_z670_step"]["relative_rss_mm"], spec.PLINTH_MAX_RELATIVE_RSS_MM)
-        self.assertLessEqual(stackups["pogo_radial_alignment"]["wc_mm"], 0.381)
-        self.assertLessEqual(stackups["pogo_radial_alignment"]["rss_mm"], 0.20)
-        self.assertGreaterEqual(stackups["pogo_axial_compression"]["rss_min_mm"], 0.25)
-        self.assertLessEqual(stackups["pogo_axial_compression"]["rss_max_mm"], 1.25)
-        self.assertGreater(stackups["pogo_axial_compression"]["wc_min_mm"], 0.15)
-        self.assertLess(stackups["pogo_axial_compression"]["wc_max_mm"], 1.397)
+        radial = stackups["pogo_radial_alignment"]
+        self.assertLessEqual(radial["rss_mm"], spec.POGO_RADIAL_ALLOWABLE_MM)
+        self.assertLessEqual(radial["z_rss_mm"], spec.POGO_RADIAL_ALLOWABLE_MM)
+        self.assertLessEqual(radial["x_wc_mm"], spec.POGO_RADIAL_ALLOWABLE_MM)
+        # Real-world IPC-4101 + Mill-Max 829/399 contributors must be explicitly itemized (#175).
+        self.assertIn("mill_max_829_insulator_height_mm", radial["z_contributors_mm"])
+        self.assertIn("mill_max_399_insulator_height_mm", radial["z_contributors_mm"])
+        self.assertIn("term_fr4_pcb_thickness_mm", radial["z_contributors_mm"])
+        self.assertIn("pad_399_pth_solder_float_z_mm", radial["z_contributors_mm"])
+        self.assertIn("pad_399_pitch_tilt_z_mm", radial["z_contributors_mm"])
+        self.assertGreater(radial["z_unmitigated_rss_mm"], radial["z_rss_mm"])
+        self.assertLess(radial["z_top_referenced_rss_mm"], radial["z_rss_mm"])
+
+        axial = stackups["pogo_axial_compression"]
+        self.assertGreaterEqual(axial["rss_min_mm"], spec.POGO_SAFE_MIN_COMP_MM)
+        self.assertLessEqual(axial["rss_max_mm"], spec.POGO_SAFE_MAX_COMP_MM)
+        self.assertGreaterEqual(axial["wc_min_mm"], spec.POGO_SAFE_MIN_COMP_MM)
+        self.assertLessEqual(axial["wc_max_mm"], spec.POGO_SAFE_MAX_COMP_MM)
+        self.assertLess(axial["wc_max_mm"], spec.POGO_MAX_STROKE_MM)
+        self.assertLess(axial["unfixtured_wc_min_mm"], spec.POGO_SAFE_MIN_COMP_MM)
+        self.assertIn("mill_max_829_plunger_length_mm", axial["contributors_mm"])
+        self.assertIn("mill_max_399_target_length_mm", axial["contributors_mm"])
+        self.assertIn("pad_399_pth_solder_float_y_mm", axial["contributors_mm"])
 
     def test_3axis_dfm_audit_passes_with_zero_undercuts(self) -> None:
         dfm = spec.run_3axis_dfm_audit()

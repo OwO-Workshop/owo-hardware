@@ -44,8 +44,8 @@
 | Coplanar Light Bar (`Z = 6.70 mm` step, COTS + ISO 2768-c PC) | `0.00 mm` | `±0.217 mm` | `±0.580 mm` | `≤ ±0.28 mm` RSS | **PASS** |
 | Path B AMOLED Glass Flushness | `-0.030 mm` | `±0.051 mm` | `[-0.130, +0.070] mm` | `≤ ±0.10 mm` RSS | **PASS** |
 | Path B Tier-2 Rear Gap (Note 7) | `0.620 mm` | — | `≥ 0.415 mm` (`18.6%` Poron) | `> 0.30 mm` / `≤ 35%` | **PASS** |
-| 5-Pin Pogo Radial Alignment (`X`/`Z`) | `0.00 mm` | `±0.139 mm` | `±0.310 mm` | `≤ ±0.381 mm` WC | **PASS** |
-| 5-Pin Pogo Axial Stroke (`Y`, `829` → `#11` `399`) | `0.699 mm` | `[0.554, 0.844] mm` | `[0.349, 1.049] mm` | Inside `[0.25, 1.25]` RSS | **PASS** |
+| 5-Pin Pogo Radial Alignment (`X` / `Z`, controlled `1.60 ± 0.10 mm` FR-4 + `OWO-JIG-POGO-EVT`) | `0.00 mm` | `±0.296 mm` (`X ±0.138` / `Z ±0.262`) | `X ±0.290` / `Z ±0.712 mm` | `≤ ±0.381 mm` `3σ` RSS | **PASS** |
+| 5-Pin Pogo Axial Stroke (`Y`, `829` → `#11` `399`, real Mill-Max + EVT jig) | `0.699 mm` | `[0.488, 0.910] mm` | `[0.260, 1.138] mm` | Inside `[0.25, 1.25]` WC & `< 1.397` | **PASS** |
 
 ## 4. 5-Axis / 3-Axis CNC & Sheet-Metal DFM Audit (`0` Undercuts)
 

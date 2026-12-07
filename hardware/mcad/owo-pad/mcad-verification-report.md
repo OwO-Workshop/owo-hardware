@@ -19,8 +19,8 @@
 |---|---:|---:|---|
 | Coplanar Plinth Step @ `Z = 4.50 mm` (Rel RSS) | `±0.185 mm` | `≤ ±0.280 mm` | **PASS** |
 | Coplanar Plinth Step @ `Z = 6.70 mm` (Rel RSS) | `±0.217 mm` | `≤ ±0.280 mm` | **PASS** |
-| 5-Pin Pogo Axial Compression (Nom / WC Range) | `0.699 mm` (`[0.35, 1.05]`) | `[0.25, 1.25 mm]` | **PASS** |
-| 5-Pin Pogo Radial Misalignment (RSS / WC) | `±0.145 / ±0.330 mm` | `≤ ±0.381 mm` | **PASS** |
+| 5-Pin Pogo Axial Compression (Nom / WC Range) | `0.699 mm` (`[0.26, 1.14]`) | `[0.25, 1.25 mm]` | **PASS** |
+| 5-Pin Pogo Radial Misalignment (2D `3σ` RSS / `X` WC / `Z` 10-term WC, controlled `1.60 ± 0.10 mm` FR-4 + `OWO-JIG-POGO-EVT`) | `±0.296` / `±0.290` / `±0.712 mm` | `≤ ±0.381 mm` RSS | **PASS** |
 | Captive N52 Net Pull After `2.94 N` Pogo (Nom / WC) | `1.39 / 1.03 kgf` | `≥ 1.00 kgf` WC | **PASS** |
 | Keycap Bottom-Out Clearance to FR-4 Plate | `+2.10 mm` | `≥ +1.50 mm` | **PASS** |
 

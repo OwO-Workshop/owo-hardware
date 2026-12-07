@@ -1,0 +1,73 @@
+{
+  "part_number": "OWO-JIG-POGO-EVT",
+  "all_passed": true,
+  "solid_count": 1,
+  "bbox_size_mm": [
+    82.0,
+    46.0,
+    10.2
+  ],
+  "volume_cm3": 13.727,
+  "est_mass_pla_g": 17.02,
+  "stations": {
+    "pad_j2_399": {
+      "pcb_step_relpath": "hardware/ecad/owo-pad/OwO-Pad-2x1-PCB.step",
+      "pcb_solid_count": 223,
+      "clashing_solid_count": 0,
+      "total_clash_mm3": 0.0,
+      "datum_lever_arm_mm": 13.3,
+      "max_pitch_tilt_deg": 0.345,
+      "pitch_tilt_limit_deg": 0.5,
+      "passed": true
+    },
+    "terminal_j3_829": {
+      "pcb_step_relpath": "hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3-PCB.step",
+      "pcb_solid_count": 406,
+      "clashing_solid_count": 0,
+      "total_clash_mm3": 0.0,
+      "datum_lever_arm_mm": 9.5,
+      "max_pitch_tilt_deg": 0.482,
+      "pitch_tilt_limit_deg": 0.5,
+      "passed": true
+    }
+  },
+  "spec": {
+    "body_width_mm": 82.0,
+    "body_depth_mm": 46.0,
+    "body_corner_radius_mm": 2.0,
+    "base_floor_z_mm": 2.0,
+    "pcb_seat_z_mm": 8.0,
+    "edge_fence_top_z_mm": 9.8,
+    "pin_top_z_mm": 10.2,
+    "pin_top_chamfer_mm": 0.35,
+    "connector_width_mm": 12.7,
+    "connector_height_mm": 2.54,
+    "cradle_width_mm": 12.9,
+    "cradle_depth_mm": 2.55,
+    "cradle_wall_thickness_mm": 0.9,
+    "pad_pcb_width_mm": 72.0,
+    "pad_pcb_depth_mm": 34.5,
+    "pad_edge_y_mm": 8.0,
+    "pad_pin_x_offset_mm": 33.0,
+    "pad_pin_inboard_y_mm": 11.0,
+    "pad_pin_diam_mm": 2.0,
+    "pad_boss_od_mm": 4.4,
+    "pad_399_inboard_extent_mm": 4.18,
+    "pad_399_outboard_stop_mm": 2.3,
+    "term_pcb_width_mm": 70.0,
+    "term_pcb_depth_mm": 48.0,
+    "term_edge_y_mm": -8.0,
+    "term_pin_x_offset_mm": 30.5,
+    "term_pin_inboard_y_mm": 4.0,
+    "term_pin_diam_mm": 2.5,
+    "term_boss_od_mm": 5.0,
+    "term_829_inboard_extent_mm": 5.5,
+    "term_829_plunger_overhang_mm": 5.8,
+    "print_z_tol_mm": 0.08,
+    "edge_slip_mm": 0.15
+  },
+  "exported_sha256": {
+    "OWO-JIG-POGO-EVT.step": "e8e2810a91da30f67f0e8a0f4179b8e1b145ff01a3e0951036365773616e99d5",
+    "OWO-JIG-POGO-EVT.stl": "e1f34a4c8cdba5409612fb047d3cd3350487e24c05d73164eff9c32bfaf75460"
+  }
+}
