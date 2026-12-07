@@ -33,21 +33,21 @@ if str(MCAD_DIR) not in sys.path:
 import build_terminal_mcad  # noqa: E402
 import terminal_mcad_spec as spec  # noqa: E402
 
-# Locked Rev A + #108/#136/#140/#181/#182 STEP baselines (updated after #182 rear M1.4 bevel, brass datum pads & press-fit dowel bores).
+# Locked Rev A + #108/#136/#140/#181/#182/#198 STEP baselines (updated after #198 widened 6.0x24.0 mm FPC slot & shortened dowel bores).
 REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
     "OWO-V3-SHL-001": {
         "bbox_min_mm": (-39.0, 0.0, 6.7),
         "bbox_max_mm": (39.0, 67.0, 50.0),
         "size_mm": (78.0, 67.0, 43.3),
-        "volume_cm3": 31.255,
-        "mass_g": 84.39,
+        "volume_cm3": 31.199,
+        "mass_g": 84.24,
     },
     "OWO-V3-BAS-001": {
         "bbox_min_mm": (-39.0, 0.0, 1.0),
         "bbox_max_mm": (39.0, 67.0, 14.95),
         "size_mm": (78.0, 67.0, 13.95),
-        "volume_cm3": 18.795,
-        "mass_g": 159.57,
+        "volume_cm3": 18.798,
+        "mass_g": 159.59,
     },
     "OWO-V3-DIF-001": {
         "bbox_min_mm": (-38.4, 0.6, 4.5),
@@ -381,27 +381,51 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         )
 
     def test_display_fpc_slot_aligns_with_short_edge_exit_and_clears_rf_speaker(self) -> None:
-        """Regression guard (#128): +X short-edge FPC slot aligns with AB-J240-A800R p.5 and clears RF/speaker."""
-        self.assertAlmostEqual(spec.DISPLAY_FPC_SLOT_WIDTH_MM, 4.80, places=3)
-        self.assertAlmostEqual(spec.DISPLAY_FPC_SLOT_HEIGHT_MM, 18.50, places=3)
+        """Regression guard (#128/#198): +X short-edge FPC slot passes 19.23 mm rigid block & clears RF/speaker/Poron."""
+        self.assertAlmostEqual(spec.DISPLAY_FPC_SLOT_WIDTH_MM, 6.00, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_FPC_SLOT_HEIGHT_MM, 24.00, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_FPC_SLOT_CORNER_RADIUS_MM, 1.50, places=3)
         self.assertAlmostEqual(spec.DISPLAY_FPC_SLOT_X_OFFSET_MM, 22.00, places=3)
         self.assertAlmostEqual(spec.DISPLAY_FPC_SLOT_SLOPE_OFFSET_MM, 0.00, places=3)
+
+        # Flat S-span >= 20.50 mm (21.00 mm nominal) clears 19.23 mm AB-J240-A800R rigid component block (#198)
+        flat_s_span = spec.DISPLAY_FPC_SLOT_HEIGHT_MM - 2.0 * spec.DISPLAY_FPC_SLOT_CORNER_RADIUS_MM
+        self.assertGreaterEqual(flat_s_span, 20.50)
+        self.assertAlmostEqual(flat_s_span, 21.00, places=3)
 
         slot_x_min = spec.DISPLAY_FPC_SLOT_X_OFFSET_MM - spec.DISPLAY_FPC_SLOT_WIDTH_MM * 0.5
         slot_x_max = spec.DISPLAY_FPC_SLOT_X_OFFSET_MM + spec.DISPLAY_FPC_SLOT_WIDTH_MM * 0.5
         cradle_half_x = spec.DISPLAY_INNER_CRADLE_WIDTH_MM * 0.5
         self.assertGreater(slot_x_min, 0.0)
-        self.assertLessEqual(slot_x_max, cradle_half_x - 1.0)
+        self.assertAlmostEqual(cradle_half_x - slot_x_max, 0.98, places=2)
+        self.assertGreaterEqual(cradle_half_x - slot_x_max, 0.95)
+
+        # 0.51 mm Poron pad stops at X <= +18.00 mm, staying clear of X in [+19.00, +25.00] FPC slot (#198)
+        poron_x_max = spec.DISPLAY_PORON_X_OFFSET_MM + spec.DISPLAY_PORON_WIDTH_MM * 0.5
+        poron_x_min = spec.DISPLAY_PORON_X_OFFSET_MM - spec.DISPLAY_PORON_WIDTH_MM * 0.5
+        self.assertLessEqual(poron_x_max, 18.00 + 1e-6)
+        self.assertGreaterEqual(poron_x_min, -cradle_half_x + 0.50)
+        self.assertLessEqual(poron_x_max, slot_x_min - 1.00 + 1e-6)
+
+        # MJF PA12 shell inherits +0.18 mm/side clearance -> 6.36 x 24.36 mm (21.36 mm flat S-span) (#198)
+        self.assertAlmostEqual(spec.MJF_SHELL_SPEC["display_fpc_slot_width_mm"], 6.36, places=3)
+        self.assertAlmostEqual(spec.MJF_SHELL_SPEC["display_fpc_slot_height_mm"], 24.36, places=3)
 
         # Clears -X ESP32-S3 RF keepout by > 40 mm
         pcb_rf_x_max = spec.PCB_WORLD_X_MIN_MM + spec.PCB_RF_KEEPOUT_LOCAL_BOUNDS_MM[2]
         self.assertGreater(slot_x_min - pcb_rf_x_max, 40.0)
 
-        # Clears rear speaker (Y >= 46.60 mm) and stays centered on 38.72 mm short edge
+        # Clears rear speaker (Y >= 47.10 mm WC) and stays centered on 38.72 mm short edge
         ang = math.radians(spec.DISPLAY_RAMP_ANGLE_DEG)
         s_top = spec.DISPLAY_SLOPE_CENTER_S_MM + spec.DISPLAY_FPC_SLOT_HEIGHT_MM * 0.5
         y_inner_max = s_top * math.cos(ang) + spec.RAMP_NORMAL_WALL_THICKNESS_MM * math.sin(ang)
         self.assertLess(y_inner_max, spec.SPEAKER_FRONT_Y_MM - 14.0)
+
+        # DFM audit enforces FPC slot rigid-block clearance & dowel serviceability (#198)
+        dfm = spec.run_3axis_dfm_audit()
+        check_names = {c["name"] for c in dfm["checks"]}
+        self.assertIn("display_fpc_slot_rigid_block_and_poron_clearance", check_names)
+        self.assertIn("dowel_shell_engagement_serviceability", check_names)
 
     def test_rear_micro_dot_grille_pattern_and_ligament(self) -> None:
         holes = spec.generate_rear_grille_hole_centers()
@@ -613,10 +637,15 @@ class TestDfmToleranceStackupsAndCoupon(unittest.TestCase):
             3.00 + 1e-6,
         )
 
-        # 4. Press-fit COTS ISO 2338 steel dowel pins + blind reamed brass bores (>= 1.00 mm floor & outer wall).
+        # 4. Press-fit COTS ISO 2338 steel dowel pins + blind reamed brass bores (>= 1.00 mm floor & outer wall, <= 2.20 mm shell engagement per #198).
         self.assertIn("ISO 2338", spec.SHELL_TO_BASE_DOWEL_PIN_SPEC)
-        self.assertAlmostEqual(spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM, 2.50, places=3)
-        self.assertAlmostEqual(spec.SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM, 5.50, places=3)
+        self.assertIn("6.0 mm", spec.SHELL_TO_BASE_DOWEL_PIN_SPEC)
+        self.assertAlmostEqual(spec.SHELL_TO_BASE_DOWEL_PIN_LENGTH_MM, 6.00, places=3)
+        self.assertAlmostEqual(spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM, 2.00, places=3)
+        self.assertAlmostEqual(spec.SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM, 3.00, places=3)
+        self.assertAlmostEqual(spec.SHELL_TO_BASE_DOWEL_TOP_Z_MM, 8.50, places=3)
+        self.assertAlmostEqual(spec.SHELL_TO_BASE_DOWEL_SHELL_ENGAGEMENT_MM, 1.80, places=3)
+        self.assertLessEqual(spec.SHELL_TO_BASE_DOWEL_SHELL_ENGAGEMENT_MM, 2.20)
         self.assertGreaterEqual(
             spec.BRASS_SKIRT_HEIGHT_MM - spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM,
             1.00 - 1e-6,
@@ -958,27 +987,41 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
         base = self._parts["OWO-V3-BAS-001"]["shape"]
         diffuser = self._parts["OWO-V3-DIF-001"]["shape"]
 
-        # 1. Brass Base has blind press-fit dowel bores (Z=2.00..4.50) and ZERO protruding monolithic brass pins.
+        # 1. Brass Base has blind press-fit dowel bores (Z=2.50..4.50) and Top Shell has shortened 3.00 mm bores (Z=6.70..9.70) (#182/#198).
         for dx, dy in spec.SHELL_TO_BASE_DOWEL_XY_MM:
-            bore_void = Pos(dx, dy, 2.10) * Cylinder(0.90, 2.30, align=(build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.MIN))
+            bore_void = Pos(dx, dy, 2.60) * Cylinder(0.90, 1.80, align=(build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.MIN))
             self.assertLessEqual(
                 build_terminal_mcad._intersection_volume_mm3(bore_void, base),
                 1e-4,
                 msg=f"Brass Base missing blind dowel bore at ({dx}, {dy})",
             )
-            floor_probe = Pos(dx, dy, 1.05) * Cylinder(0.90, 0.90, align=(build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.MIN))
-            expected_floor = math.pi * (0.90**2) * 0.90
+            floor_probe = Pos(dx, dy, 1.05) * Cylinder(0.90, 1.40, align=(build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.MIN))
+            expected_floor = math.pi * (0.90**2) * 1.40
             self.assertAlmostEqual(
                 build_terminal_mcad._intersection_volume_mm3(floor_probe, base),
                 expected_floor,
                 delta=0.05,
-                msg=f"Brass Base blind dowel bore breaches >= 1.00 mm floor at ({dx}, {dy})",
+                msg=f"Brass Base blind dowel bore breaches >= 1.50 mm floor at ({dx}, {dy})",
             )
             protrusion_probe = Pos(dx, dy, 4.60) * Cylinder(0.90, 2.00, align=(build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.MIN))
             self.assertLessEqual(
                 build_terminal_mcad._intersection_volume_mm3(protrusion_probe, base),
                 1e-4,
                 msg=f"Brass Base still has monolithic protruding dowel pin at ({dx}, {dy})",
+            )
+            shell_bore_void = Pos(dx, dy, 6.80) * Cylinder(0.90, 2.80, align=(build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.MIN))
+            self.assertLessEqual(
+                build_terminal_mcad._intersection_volume_mm3(shell_bore_void, shell),
+                1e-4,
+                msg=f"Top Shell missing 3.00 mm blind dowel bore at ({dx}, {dy})",
+            )
+            shell_above_bore = Pos(dx, dy, 9.85) * Cylinder(0.90, 1.20, align=(build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.CENTER, build_terminal_mcad.Align.MIN))
+            expected_above = math.pi * (0.90**2) * 1.20
+            self.assertAlmostEqual(
+                build_terminal_mcad._intersection_volume_mm3(shell_above_bore, shell),
+                expected_above,
+                delta=0.05,
+                msg=f"Top Shell dowel bore deeper than 3.00 mm (Z=9.70) at ({dx}, {dy})",
             )
 
         # 2. Brass Base PCB front datum pads are solid >= 1.20 mm thick and clear Diffuser Rim pockets.

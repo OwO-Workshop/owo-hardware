@@ -154,11 +154,18 @@ REAR_CORNER_CBORE_DEPTH_MM: float = 1.45  # Leaves 2.05 mm solid brass underhead
 REAR_CORNER_BEVEL_SPEAKER_OFFSET_MM: float = 2.53  # Offset from WC speaker R2.0 corner (+/-33.05, 62.50): +0.53 mm WC clear, 1.045 mm minor tap wall
 REAR_CORNER_COLUMN_Y_MIN_MM: float = 61.20  # Wire channel Y_max=61.20: flat span [54.50, 58.70] covers Y=55.5 mm & >=2.85 mm Al wall from tap
 
-# 2x COTS press-fit steel front-cheek Shell-Diffuser-Base locating dowels (0 undercuts, ahead of PCB)
-SHELL_TO_BASE_DOWEL_PIN_SPEC: str = "ISO 2338 Ø2.00 m6 x 8.0 mm hardened steel"
+# 2x COTS press-fit steel front-cheek Shell-Diffuser-Base locating dowels (0 undercuts, ahead of PCB, #182/#198)
+SHELL_TO_BASE_DOWEL_PIN_SPEC: str = "ISO 2338 Ø2.00 m6 x 6.0 mm hardened steel"
 SHELL_TO_BASE_DOWEL_DIAMETER_MM: float = 2.00
-SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM: float = 2.50  # Blind Ø2.00 P7/M7 bore Z=2.00..4.50 (leaves 1.00 mm solid brass floor)
-SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM: float = 5.50  # Blind Ø2.00 H7 bore (3.30 mm pin engagement + 2.20 mm bottoming clearance)
+SHELL_TO_BASE_DOWEL_PIN_LENGTH_MM: float = 6.00  # Standard ISO 2338 COTS length with built-in chamfered ends
+SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM: float = 2.00  # Blind Ø2.00 P7/M7 bore Z=2.50..4.50 (1.0xD press-fit, 1.50 mm solid brass floor)
+SHELL_TO_BASE_DOWEL_TOP_Z_MM: float = round(
+    BRASS_SKIRT_TOP_Z_MM - SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM + SHELL_TO_BASE_DOWEL_PIN_LENGTH_MM, 4
+)  # 8.50 mm (passes cleanly through Z=4.50..6.70 Diffuser Rim)
+SHELL_TO_BASE_DOWEL_SHELL_ENGAGEMENT_MM: float = round(
+    SHELL_TO_BASE_DOWEL_TOP_Z_MM - DIFFUSER_TOP_Z_MM, 4
+)  # 1.80 mm into Top Shell (<= 2.20 mm for hinged FPC serviceability)
+SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM: float = 3.00  # Blind Ø2.00 H7 bore Z=6.70..9.70 (1.80 mm pin engagement + 1.20 mm bottoming clearance)
 SHELL_TO_BASE_DOWEL_XY_MM: tuple[tuple[float, float], ...] = (
     (-36.60, 2.40),
     (+36.60, 2.40),
@@ -295,7 +302,8 @@ KEEPER_BOSS_OD_MM: float = 4.00  # Front edge Y=7.37 (+0.75 mm clear of R1.0 ben
 # ---------------------------------------------------------------------------
 
 DISPLAY_PORON_THICKNESS_MM: float = 0.51  # COTS 0.020" (0.51 mm) Rogers PORON 4701-30 (#140)
-DISPLAY_PORON_WIDTH_MM: float = 50.00
+DISPLAY_PORON_WIDTH_MM: float = 43.00  # X in [-25.00, +18.00], stops +1.00 mm clear of +X FPC slot (#198)
+DISPLAY_PORON_X_OFFSET_MM: float = -3.50  # Terminates at X_max = +18.00 mm (clear of X in [+19.00, +25.00] slot)
 DISPLAY_PORON_HEIGHT_MM: float = 37.00
 DISPLAY_PORON_CORNER_RADIUS_MM: float = 0.50
 DISPLAY_OUTER_POCKET_WIDTH_MM: float = 54.16
@@ -324,10 +332,11 @@ DISPLAY_PANEL_FOLDED_FPC_MAX_MM: float = 1.10  # Max local thickness over folded
 DISPLAY_NOTE7_MIN_BACK_GAP_MM: float = 0.30  # AB-J240-A800R p. 5 Note 7 minimum back gap
 DISPLAY_PORON_MAX_COMPRESSION_PCT: float = 35.0  # Max allowable bare-panel-body Poron compression (%)
 DISPLAY_PORON_FOLDED_FPC_MAX_COMPRESSION_PCT: float = 40.0  # Localized folded-FPC WC limit (< 50% ASTM D3574 set rating)
-DISPLAY_FPC_SLOT_WIDTH_MM: float = 4.80  # Along X, inside +X 38.72 mm short edge (AB-J240-A800R p. 5)
-DISPLAY_FPC_SLOT_HEIGHT_MM: float = 18.50  # Along ramp slope S (>= 13.80 mm FPC + 2.35 mm/side clearance)
+DISPLAY_FPC_RIGID_BLOCK_WIDTH_MM: float = 19.23  # AB-J240-A800R p. 5 potted rigid component block along ramp slope S
+DISPLAY_FPC_SLOT_WIDTH_MM: float = 6.00  # Along X, inside +X 38.72 mm short edge (X in [+19.00, +25.00], #198)
+DISPLAY_FPC_SLOT_HEIGHT_MM: float = 24.00  # Along ramp slope S (R1.50 -> 21.00 mm flat S-span, +1.77 mm over 19.23 mm block)
 DISPLAY_FPC_SLOT_CORNER_RADIUS_MM: float = 1.50
-DISPLAY_FPC_SLOT_X_OFFSET_MM: float = +22.00  # +X short edge (X in [+19.60, +24.40], clear of -X ESP32 RF keepout)
+DISPLAY_FPC_SLOT_X_OFFSET_MM: float = +22.00  # +X short edge (X in [+19.00, +25.00], +0.98 mm lip inside Tier-2 cradle)
 DISPLAY_FPC_SLOT_SLOPE_OFFSET_MM: float = 0.00  # Centered on 38.72 mm short edge (World Y=23.37, Z=32.21 mm)
 DISPLAY_SLOPE_CENTER_S_MM: float = DISPLAY_RAMP_SLOPE_LENGTH_MM * 0.5
 
@@ -923,6 +932,52 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
             f"Press-fit {SHELL_TO_BASE_DOWEL_PIN_SPEC} in Ø{SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f}x"
             f"{SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM:.2f} mm blind brass bore "
             f"(floor {dowel_base_floor:.2f} mm >= 1.00, outer wall {dowel_outer_wall:.2f} mm >= 1.00)"
+        ),
+        False,
+    ))
+    dowel_bottom_clearance = SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM - SHELL_TO_BASE_DOWEL_SHELL_ENGAGEMENT_MM
+    checks.append((
+        "dowel_shell_engagement_serviceability",
+        1.50 - 1e-6 <= SHELL_TO_BASE_DOWEL_SHELL_ENGAGEMENT_MM <= 2.20 + 1e-6
+        and dowel_bottom_clearance >= 1.00 - 1e-6
+        and SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM >= SHELL_TO_BASE_DOWEL_DIAMETER_MM - 1e-6,
+        (
+            f"COTS {SHELL_TO_BASE_DOWEL_PIN_SPEC} engages {SHELL_TO_BASE_DOWEL_SHELL_ENGAGEMENT_MM:.2f} mm "
+            f"into Top Shell (Z_top={SHELL_TO_BASE_DOWEL_TOP_Z_MM:.2f} mm <= 8.90, bore depth "
+            f"{SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM:.2f} mm, +{dowel_bottom_clearance:.2f} mm bottoming clearance)"
+        ),
+        False,
+    ))
+    fpc_slot_flat_s = DISPLAY_FPC_SLOT_HEIGHT_MM - 2.0 * DISPLAY_FPC_SLOT_CORNER_RADIUS_MM
+    fpc_slot_x_min = DISPLAY_FPC_SLOT_X_OFFSET_MM - DISPLAY_FPC_SLOT_WIDTH_MM * 0.5
+    fpc_slot_x_max = DISPLAY_FPC_SLOT_X_OFFSET_MM + DISPLAY_FPC_SLOT_WIDTH_MM * 0.5
+    fpc_cradle_lip_x = DISPLAY_INNER_CRADLE_WIDTH_MM * 0.5 - fpc_slot_x_max
+    fpc_cradle_lip_s = DISPLAY_INNER_CRADLE_HEIGHT_MM * 0.5 - DISPLAY_FPC_SLOT_HEIGHT_MM * 0.5
+    poron_x_max = DISPLAY_PORON_X_OFFSET_MM + DISPLAY_PORON_WIDTH_MM * 0.5
+    ang = math.radians(DISPLAY_RAMP_ANGLE_DEG)
+    s_bot = DISPLAY_SLOPE_CENTER_S_MM - DISPLAY_FPC_SLOT_HEIGHT_MM * 0.5
+    y_slot_inner_min = s_bot * math.cos(ang) + RAMP_NORMAL_WALL_THICKNESS_MM * math.sin(ang)
+    h2_boss_x, h2_boss_y = PCB_MOUNTING_HOLES_WORLD_XY_MM[1]
+    h2_x_gap = (h2_boss_x - SHELL_M25_BOSS_OD_MM * 0.5) - fpc_slot_x_max
+    h2_y_gap = y_slot_inner_min - (h2_boss_y + SHELL_M25_BOSS_OD_MM * 0.5)
+    keeper_x_gap = fpc_slot_x_min - (KEEPER_SCREW_X_COORDS_MM[1] + KEEPER_BOSS_OD_MM * 0.5)
+    keeper_y_gap = y_slot_inner_min - (KEEPER_SCREW_Y_MM + KEEPER_BOSS_OD_MM * 0.5)
+    checks.append((
+        "display_fpc_slot_rigid_block_and_poron_clearance",
+        fpc_slot_flat_s >= 20.50 - 1e-6
+        and fpc_cradle_lip_x >= 0.90 - 1e-6
+        and fpc_cradle_lip_s >= 5.00 - 1e-6
+        and poron_x_max <= 18.00 + 1e-6
+        and poron_x_max <= fpc_slot_x_min - 1.00 + 1e-6
+        and h2_x_gap >= 2.00 - 1e-6
+        and h2_y_gap >= 1.50 - 1e-6
+        and keeper_x_gap >= 0.50 - 1e-6
+        and keeper_y_gap >= 1.50 - 1e-6,
+        (
+            f"AMOLED FPC slot {DISPLAY_FPC_SLOT_WIDTH_MM:.2f}x{DISPLAY_FPC_SLOT_HEIGHT_MM:.2f} mm (R{DISPLAY_FPC_SLOT_CORNER_RADIUS_MM:.2f} -> "
+            f"{fpc_slot_flat_s:.2f} mm flat S-span >= 20.50 mm for {DISPLAY_FPC_RIGID_BLOCK_WIDTH_MM:.2f} mm rigid block; "
+            f"+{fpc_cradle_lip_x:.2f} mm X / +{fpc_cradle_lip_s:.2f} mm S Tier-2 cradle lip; "
+            f"Poron X_max={poron_x_max:.2f} <= +18.00 mm; H2 +{h2_x_gap:.2f}X/+{h2_y_gap:.2f}Y, Keeper +{keeper_x_gap:.2f}X/+{keeper_y_gap:.2f}Y)"
         ),
         False,
     ))

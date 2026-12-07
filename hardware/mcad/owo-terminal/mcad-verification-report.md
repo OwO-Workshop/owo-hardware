@@ -16,9 +16,9 @@
 | **Front Alignment Recess** | `48.00 × 9.60 × 1.00 mm` (`0.05 mm` relief vs `#11` tongue) | `R2.00` top corners, notched at `X ∈ [-7.20, +7.20]` down to `Z = 8.70 mm` (zero pogo clip) | **PASS** |
 | **Captive Blind Magnets** | `2× Ø8.0×3.0 mm` N52 at `X = ±16.50, Z = 14.80 mm` | `8.16 × 3.12 mm` `-Z` U-channels (`R0.80` + front X-dogbone relief) behind `0.50 mm` skin (`0` Hall pocket, `0.0000 mm³` flush clash) | **PASS** |
 | **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `45.0 × 7.9 mm` + `7.5 mm` flange | Shared `OWO-MAG-001` (`R1.0` bend), `16.60 × 3.90 mm` (`R0.50`) notch, `2× M2.0` at `(±16.50, 9.37)` | **PASS** |
-| **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.10 mm` cradle + `0.51 mm` Rogers PORON 4701-30 | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `4.8×18.5` `+X` short-edge FPC (`X=+22.0, S=0.0, R1.50`, `1.30 mm` floor) | **PASS** |
+| **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.10 mm` cradle + `0.51 mm` Rogers PORON 4701-30 | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `6.0×24.0` `+X` short-edge FPC (`X=+22.0, S=0.0, R1.50`, `1.30 mm` floor; Poron `X ≤ +18.0 mm`) | **PASS** |
 | **Rear Micro-Dot Grille** | `X ∈ [-24, +24], Z ∈ [18.5, 38.5]`, `Ø1.50` hex `2.20 mm` | `215` holes through `1.50 mm` open rear web (`0.70 mm` ligament) | **PASS** |
-| **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Corner-webbed `H1/H2` shell columns (`Z ≥ 9.10 mm`, `R2.00` ties) + Brass Base tapped `H3/H4` + beveled `R3.00` rear-corner `M1.4` columns (`≥ 1.00 mm` wall, `2.50×D`) + `2× ISO 2338 Ø2.00 m6 x 8.0 mm hardened steel` press-fit front dowels + `2×` solid `1.40 mm` brass PCB datum pads | **PASS** |
+| **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Corner-webbed `H1/H2` shell columns (`Z ≥ 9.10 mm`, `R2.00` ties) + Brass Base tapped `H3/H4` + beveled `R3.00` rear-corner `M1.4` columns (`≥ 1.00 mm` wall, `2.50×D`) + `2× ISO 2338 Ø2.00 m6 x 6.0 mm hardened steel` press-fit front dowels + `2×` solid `1.40 mm` brass PCB datum pads | **PASS** |
 | **Dual Rear USB-C Reach** | `X = ±14.00`, `GCT USB4105` true `Z = 10.63 mm` | Bottom-open Al arches (`0` foil sliver) + split open-top Brass U-cradles (`0` foil roof, `0` Setup 3, open `D5` LED path) | **PASS** |
 | **Brass Relief Pockets** | `-X` RF `14.4×28.0` (`Z ≤ 3.50`) + `829` tail (`Z ≤ 4.20`) | `+3.80 mm` RF air gap & `+1.47 mm` `829` tail clearance; ballast lowered to `Z = 5.20 mm` (`+1.15 mm` clear of `USB4105` stakes) | **PASS** |
 | **Gate 1 `#22` Test Coupon** | `54.0 × 22.0 × 22.0 mm` front dock slice | `OWO-V3-COUPON-001` `.step` (`MANIFOLD_SOLID_BREP`) + `.stl` + `.pdf`; `49.0 mm` bay fits `45.0 mm` keeper (`0` collisions) | **PASS** |
@@ -69,7 +69,9 @@
 | `rear_corner_columns_zero_undercut` | Beveled + R3.00 rear corner M1.4 columns (screw +/-36.60, 64.60, tap minor wall 1.045 mm / major crest 0.895 mm, outer 1.85 mm) clear 70.10 mm WC speaker by +0.53 mm (+0.75 mm nom) | **PASS** |
 | `rear_corner_m14_wall_and_tap_depth` | M1.4x0.30 rear corner: Shell tap 3.50 mm (2.50xD <= 2.5xD, minor wall 1.045 mm >= 1.00 / major crest 0.895 mm), Brass CBORE Ø2.80x1.45 (straight 1.00 / R1.80 corner 1.074 / foot 1.077 mm >= 1.00, web 2.05 mm) | **PASS** |
 | `brass_base_pcb_datum_pad_thickness` | Brass Base PCB front datum pads = 3.00x1.40x4.10 mm (thickness >= 1.20 mm, full aspect 2.93:1 <= 3.0:1) | **PASS** |
-| `brass_base_pressfit_dowel_bore` | Press-fit ISO 2338 Ø2.00 m6 x 8.0 mm hardened steel in Ø2.00x2.50 mm blind brass bore (floor 1.00 mm >= 1.00, outer wall 1.40 mm >= 1.00) | **PASS** |
+| `brass_base_pressfit_dowel_bore` | Press-fit ISO 2338 Ø2.00 m6 x 6.0 mm hardened steel in Ø2.00x2.00 mm blind brass bore (floor 1.50 mm >= 1.00, outer wall 1.40 mm >= 1.00) | **PASS** |
+| `dowel_shell_engagement_serviceability` | COTS ISO 2338 Ø2.00 m6 x 6.0 mm hardened steel engages 1.80 mm into Top Shell (Z_top=8.50 mm <= 8.90, bore depth 3.00 mm, +1.20 mm bottoming clearance) | **PASS** |
+| `display_fpc_slot_rigid_block_and_poron_clearance` | AMOLED FPC slot 6.00x24.00 mm (R1.50 -> 21.00 mm flat S-span >= 20.50 mm for 19.23 mm rigid block; +0.98 mm X / +7.56 mm S Tier-2 cradle lip; Poron X_max=18.00 <= +18.00 mm; H2 +2.70X/+2.06Y, Keeper +0.50X/+2.17Y) | **PASS** |
 | `speaker_wire_exit_relief_wall` | +X vertical wire-exit channel (X=37.60, Y=52.0..61.2, Z<=34.7) gives +2.55 mm WC bend clearance & 1.40 mm Al wall (>=1.35 mm, 0 undercuts) | **PASS** |
 | `speaker_wire_channel_endmill_ld` | +X wire-exit channel Ø5.0 mm endmill L/D = 5.60:1 (depth 28.0 mm, max 6.0:1); flat Y=[54.5, 58.7] covers Y=55.5 mm lead exit | **PASS** |
 | `pogo_cutout_z_stackup_clearance` | Front 5-pin pogo cutout Z_max=11.95 mm (+0.51 mm over 11.44 mm nom / +0.17 mm over +0.34 mm FR-4 + Mill-Max WC stackup) | **PASS** |
@@ -83,15 +85,15 @@
 
 ## 5. Mechanical Mass Budget (OpenCASCADE build123d B-Rep Measured) & FOSS B-Rep Sign-Off
 
-- **4-Part Assembled Mechanical Mass:** `OWO-V3-SHL-001` `84.39 g` (`6061-T6`) + `OWO-V3-BAS-001` `159.57 g` (`C36000` brass) + `OWO-V3-DIF-001` `2.53 g` (`PC`) + `OWO-MAG-001` `3.54 g` (`1018` steel) = **`250.03 g`** (`~355–375 g` fully populated with PCB, AMOLED, `CES-693118`, magnets, and silicone foot).
+- **4-Part Assembled Mechanical Mass:** `OWO-V3-SHL-001` `84.24 g` (`6061-T6`) + `OWO-V3-BAS-001` `159.59 g` (`C36000` brass) + `OWO-V3-DIF-001` `2.53 g` (`PC`) + `OWO-MAG-001` `3.54 g` (`1018` steel) = **`249.90 g`** (`~355–375 g` fully populated with PCB, AMOLED, `CES-693118`, magnets, and silicone foot).
 - **Parametric Spec, CNC DFM, TDD & CNC Fab Pack:** **COMPLETE (100% GREEN)**.
 - **OpenCASCADE `build123d` B-Rep Verification (`v0.13.0`):** **COMPLETE (`0` Interferences)**
   - Locked Design Parameters (`terminal_mcad_spec.py`): `31`
   - Exact B-Rep `.intersect()` collisions: **`0`** (4-part Terminal) / **`0`** (Coupon + Keeper)
   - Exported FOSS CAD & CNC artifacts (`MANIFOLD_SOLID_BREP` STEP, 2D CNC PDF drawings, STL, millimeter OBJ, SHA-256 verified): `21` files (zero Autodesk cloud URNs or `.f3d` archives)
   - **Note for `#31` Blender Bridge:** `build123d` `.obj` meshes export directly in **millimeters** (`+Y` rearward, `+Z` up).
-  - `OWO-V3-SHL-001` (`6061-T6 Aluminum (Bead Blast #120 + Type II Matte Black Anodize)`): bbox `78.00 × 67.00 × 43.30 mm`, vol `31.255 cm³`, mass **`84.39 g`**
-  - `OWO-V3-BAS-001` (`C36000 Free-Machining Brass (Bead Blast #120 + Matte Clear Lacquer)`): bbox `78.00 × 67.00 × 13.95 mm`, vol `18.795 cm³`, mass **`159.57 g`**
+  - `OWO-V3-SHL-001` (`6061-T6 Aluminum (Bead Blast #120 + Type II Matte Black Anodize)`): bbox `78.00 × 67.00 × 43.30 mm`, vol `31.199 cm³`, mass **`84.24 g`**
+  - `OWO-V3-BAS-001` (`C36000 Free-Machining Brass (Bead Blast #120 + Matte Clear Lacquer)`): bbox `78.00 × 67.00 × 13.95 mm`, vol `18.798 cm³`, mass **`159.59 g`**
   - `OWO-V3-DIF-001` (`Smoky-Grey Translucent Polycarbonate (#220 Matte Bead Frost, NO gloss polish)`): bbox `76.80 × 65.80 × 2.20 mm`, vol `2.105 cm³`, mass **`2.53 g`**
   - `OWO-MAG-001` (`AISI 1018 Cold-Rolled Steel (1.00 mm Laser + R1.0 90 deg Bend + 5-10 um Electroless Ni)`): bbox `45.00 × 7.50 × 7.90 mm`, vol `0.450 cm³`, mass **`3.54 g`**
   - `OWO-V3-COUPON-001` (`HP PA12 (MJF) or PLA/PETG (Gate 1 #22 ~$10 bench pull/pogo coupon)`): bbox `54.00 × 22.00 × 22.00 mm`, vol `13.556 cm³`, mass **`13.69 g`**
