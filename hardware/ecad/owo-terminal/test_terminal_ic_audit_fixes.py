@@ -744,7 +744,8 @@ class TerminalICAuditFixesTest(unittest.TestCase):
                 min_d = min(min_d, math.hypot(px - (ax + t * vx), py - (ay + t * vy)))
             return -min_d if inside else min_d
 
-        for ref_target, epad_pnum in (("U2", "37"), ("U3", "25"), ("U7", "13"), ("U13", "17")):
+        # U2/U3/U7 use offset EPAD thermal vias outside F.Paste; U13 Pad 17 fans out outside the 1.1x1.1 mm EPAD (#196)
+        for ref_target, epad_pnum in (("U2", "37"), ("U3", "25"), ("U7", "13")):
             fm = next(
                 m for m in re.finditer(r'\t\(footprint "OwO-Custom-Parts:([^"]+)"(.*?)\n\t\)', self.pcb_text, re.S)
                 if re.search(rf'\(property "Reference" "{ref_target}"', m.group(2))

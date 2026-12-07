@@ -14,14 +14,14 @@ verified with headless kicad-cli 0-error ERC / 0-error DRC / 0 unconnected items
 1. BOARD STACKUP & DIMENSIONS
    - Dimensions: 70.0 x 48.0 mm (R1.40 mm corners, Z = 7.30-8.90 mm datum)
    - Layers: 4-Layer FR-4 TG150+ (PCBWay Standard 1 x 7628 Prepreg Pool)
-   - Finished Thickness: 1.60 mm (+/-10%)
+   - Finished Thickness: 1.60 ± 0.10 mm (controlled FR-4 thickness per #175 pogo/enclosure Z-stackup)
    - Stackup: L1 (Top Signal/USB/QSPI) / L2 (Solid Unbroken GND) / L3 (Power Zones + GND Fill) / L4 (Bottom Signal + Stitched GND + DNP Recovery Pads)
    - Copper Weight: 1.0 oz outer layers (L1, L4), 0.5 oz inner layers (L2, L3)
    - 4-Layer Dielectric Stackup Table (PCBWay 1 x 7628 Prepreg Pool, 1.60 mm nominal):
        Layer / Material           | Thickness   | Weight / Role
        ---------------------------+-------------+-----------------------------------------------
        Top Matte Black LPI Mask   | 0.025 mm    | Matte Black LPI (>= 0.127 mm min dam)
-       L1 (Top Copper, .GTL)      | 0.035 mm    | 1.0 oz — Top Signal / USB 90 Ohm / QSPI 50 Ohm
+       L1 (Top Copper, .GTL)      | 0.035 mm    | 1.0 oz — Top Signal / USB 90 Ohm / QSPI (33 Ohm series-damped)
        Prepreg (1 x 7628, Er~4.5) | 0.2104 mm   | Controlled-impedance dielectric (L1-L2)
        L2 (Inner 1, .GL2)         | 0.0175 mm   | 0.5 oz — Solid Unbroken GND Reference Plane
        FR-4 Core (TG150+)         | 1.065 mm    | Central structural core (L2-L3)
@@ -54,9 +54,9 @@ verified with headless kicad-cli 0-error ERC / 0-error DRC / 0 unconnected items
    - Unswitched Upstream VBUS Capacitance: 9.20 uF nominal (16 caps: C2 4.7 uF + C34 2.2 uF + C42 1.0 uF + 13x 100 nF; strictly <= 10.0 uF USB 2.0 §7.2.4.1).
 
 2. CONTROLLED IMPEDANCE (OUTER LAYERS OVER ADJACENT REFERENCE PLANES)
-   - 90 Ohm (+/-10%) differential impedance on outer-layer USB 2.0 D+/D- pairs (5 ports: Host Upstream, Port 1 Rear USB-C, Port 2 ESP32-S3 Native, Port 3 CP2102N, Port 4 Front 5-Pin Pogo), routed W = 0.24 mm on 1 x 7628 prepreg.
-   - 50 Ohm (+/-10%) single-ended impedance on 40-80 MHz RM690B0 Display QSPI bus.
-   - PCBWay CAM is authorized to adjust outer-layer 90 Ohm USB differential width within 0.20-0.27 mm per production prepreg Polar Si9000 model.
+   - 90 Ohm (+/-10%) differential impedance on outer-layer USB 2.0 D+/D- pairs (5 ports: Host Upstream, Port 1 Rear USB-C, Port 2 ESP32-S3 Native, Port 3 CP2102N, Port 4 Front 5-Pin Pogo), routed W = 0.24 mm on locked PCBWay 1 x 7628 prepreg (0.2104 mm).
+   - Display QSPI bus (40-80 MHz RM690B0): standard non-impedance-controlled routing on L1 over unbroken L2 GND with 33 Ohm source series damping (R33-R38) — NO 50 Ohm impedance coupon required.
+   - PCBWay CAM is authorized to adjust outer-layer 90 Ohm USB differential width within 0.20-0.27 mm per production 1 x 7628 prepreg Polar Si9000 model.
 
 3. SURFACE FINISH, SOLDER MASK & SILKSCREEN (LOCKED BLACK & GOLD)
    - Surface Finish: ENIG 2U" (2 uin immersion gold over 120 uin Ni), Lead-Free RoHS — DO NOT SUBSTITUTE HASL (required for 0.30 mm pitch Hirose FH35C-45S-0.3SHW(50) and QFN/WSON coplanarity).
@@ -68,8 +68,8 @@ verified with headless kicad-cli 0-error ERC / 0-error DRC / 0 unconnected items
 4. SMT ASSEMBLY, THT, STENCIL & MSL HANDLING
    - Assembly Sides: Single-sided Top SMT (L1) + Hybrid paste-in-hole J1/J2 (GCT USB4105-GF-A); THT J3 (Mill-Max 829-22-005-20-001101) is DNP — bench hand-solder for EVT (from Gate 1 #22 kit). Bottom side (L4) holds signal routing, stitched GND pour, and 3x DNP ENIG recovery pads (TP1-TP3) — zero bottom-side populated components.
    - Stencil: 0.10 mm (4 mil) electropolished laser-cut stainless steel stencil for 0.30 mm staggered Hirose FH35C-45S-0.3SHW(50), 12-WSON LM27762DSSR, TQFN-16 MAX98357AETE+T, QFN-24 CP2102N, and QFN-36 USB2514B-AEZC.
-   - Zero Unfilled Via-in-Pad (NO VIPPO Required): Standard tented vias ONLY (no IPC-4761 Type VII resin-fill/cap required). ZERO vias inside any non-EPAD SMD pad.
-   - Thermal Pad Paste & Tented Vias: Window-pane 45-60% solder paste coverage on QFN/WSON/TQFN/ESP32 exposed pads (U2 50.9%, U3 50.9%, U7 45.6%, U13 53.8%, U1 60.5%); ALL EPAD thermal vias are positioned >= 0.15 mm (drill edge) strictly outside F.Paste apertures (U1 uses 4 tented vias at the 4 solder-mask-covered 3x3 grid intersections).
+   - Zero Unfilled Via-in-Pad (NO VIPPO Required): Standard tented vias ONLY (no IPC-4761 Type VII resin-fill/cap required). ZERO vias inside any non-EPAD SMD pad and ZERO vias inside U13 Pad 17 (fanned out to offset GND vias outside the 1.1 x 1.1 mm EPAD).
+   - Thermal Pad Paste & EPAD Vias: Window-pane 45-60% solder paste coverage on QFN/WSON/TQFN/ESP32 exposed pads (U2 50.9%, U3 50.9%, U7 45.6%, U13 53.8%, U1 60.5%); U2 (Pad 37), U3 (Pad 25), and U7 (Pad 13) use bottom-side tented / top-side open-mask EPAD thermal vias with >= 0.15 mm drill-to-paste pull-back strictly outside F.Paste apertures (NO VIPPO required); U1 uses 4 tented vias at the 4 solder-mask-covered 3x3 grid intersections.
    - MSL-5a & Reflow Profile: Opsco SK6812MINI-E (6x) is MSL-5a (24 h floor life @ <=30°C/60% RH, <=0.5 h pasted-on-PCB prior to reflow; bake 70°C +/-5°C >=12 h if exposed >2 h) with strict LEAD-FREE PEAK REFLOW TEMP <= 240°C MAX (<10 s within 5°C per Opsco Rev. 02 Sec. 3.7). Bake ESP32-S3-WROOM-1-N16R8 per Espressif JEDEC J-STD-033 MSL-3 spec if opened >168 h.
    - THT Front Pogo Header (J3 — DNP — bench hand-solder for EVT): Do NOT populate J3 at PCBWay EVT PCBA (hand-solder from Gate 1 #22 bench kit during EVT bring-up; keep footprints/drills unchanged). When hand-soldering or in production, seat 5-pin Mill-Max 829-22-005-20-001101 dead-flush to PCB top face (plunger centerline Z_pogo = 10.17 mm / insulator top 11.44 mm above desk, 2x Ø1.50 mm NPTH pegs fully seated).
    - Polarity & Orientation: Follow Assembly-Top.pdf for IC Pin-1 dots, reverse-mount SK6812MINI-E cutouts (6x), JST SM02B-GHS-TB Pin-1 (+), and FH35C Pin-1 (GATED ON #22!).

@@ -20,9 +20,9 @@
 	(constraint edge_clearance (min 0.30mm))
 )
 
-# Forbid unfilled via-in-pad on SMD pads (thermal EPADs on U2/U3/U7/U13 carry offset thermal vias outside F.Paste; U1 uses 4 mask-covered intersections)
+# Forbid unfilled via-in-pad on SMD pads (thermal EPADs on U2/U3/U7 carry offset thermal vias outside F.Paste; U1 uses 4 mask-covered intersections; U13 Pad 17 fans out to offset GND vias outside the EPAD)
 (rule "PCBWay_No_Unfilled_Via_In_Pad"
-	(condition "A.Type == 'Via' && B.Type == 'Pad' && B.Pad_Type == 'SMD' && !(B.MemberOfFootprint('U2') && B.Pad_Number == '37') && !(B.MemberOfFootprint('U3') && B.Pad_Number == '25') && !(B.MemberOfFootprint('U7') && B.Pad_Number == '13') && !(B.MemberOfFootprint('U13') && B.Pad_Number == '17')")
+	(condition "A.Type == 'Via' && B.Type == 'Pad' && B.Pad_Type == 'SMD' && !(B.MemberOfFootprint('U2') && B.Pad_Number == '37') && !(B.MemberOfFootprint('U3') && B.Pad_Number == '25') && !(B.MemberOfFootprint('U7') && B.Pad_Number == '13')")
 	(constraint physical_clearance (min 0.05mm))
 	(constraint physical_hole_clearance (min 0.15mm))
 )

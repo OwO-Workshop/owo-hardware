@@ -532,11 +532,9 @@ class TestTerminalV3PCB(unittest.TestCase):
                     continue
                 min_x, max_x = min(x for x, _ in pts), max(x for x, _ in pts)
                 min_y, max_y = min(y for _, y in pts), max(y for _, y in pts)
-                # Top silkscreen includes J3 front-edge mating arrow at Y=-1.75 mm; all other layers stay within GKO +/-0.10 mm.
-                y_min_tol = 2.00 if ext == ".GTO" else 0.10
                 self.assertGreaterEqual(min_x, gko_min_x - 0.10, f"{member} min X {min_x:.2f} outside board outline")
                 self.assertLessEqual(max_x, gko_max_x + 0.10, f"{member} max X {max_x:.2f} outside board outline")
-                self.assertGreaterEqual(min_y, gko_min_y - y_min_tol, f"{member} min Y {min_y:.2f} outside board outline")
+                self.assertGreaterEqual(min_y, gko_min_y - 0.10, f"{member} min Y {min_y:.2f} outside board outline")
                 self.assertLessEqual(max_y, gko_max_y + 0.10, f"{member} max Y {max_y:.2f} outside board outline")
 
             zip_fab_notes = zf.read("FAB-NOTES.txt").decode("utf-8")
@@ -551,6 +549,87 @@ class TestTerminalV3PCB(unittest.TestCase):
             "0.2104 mm", "1.065 mm",
         ):
             self.assertIn(token, standalone_fab_notes, f"FAB-NOTES.txt missing required CAM token: {token}")
+
+    def test_09_dfm_u13_no_vippo_silkscreen_and_usb_diff_symmetry(self) -> None:
+        """Regression guard (#196): U13 no-VIPPO, >=0.15 mm silkscreen, FAB-NOTES impedance/thickness, USB2 symmetry."""
+        # 1. U13 Pad 17 (60.40, -29.60, 1.1x1.1 mm) must contain ZERO vias and zero .kicad_dru exemption.
+        u13 = self.fps["U13"]
+        u13_epad = (u13["x"] - 0.55, u13["y"] - 0.55, u13["x"] + 0.55, u13["y"] + 0.55)
+        for nname, via_list in self.pcb["vias"].items():
+            for v in via_list:
+                self.assertFalse(
+                    point_in_rect(v["x"], v["y"], u13_epad, eps=0.05),
+                    f"U13 Pad 17 unfilled via-in-pad violation: net={nname} at ({v['x']}, {v['y']})",
+                )
+        dru_txt = DRU_PATH.read_text(encoding="utf-8")
+        self.assertNotIn("MemberOfFootprint('U13')", dru_txt, "U13 Pad 17 must not be exempted from no-VIPPO DRC")
+
+        # 2. FAB-NOTES.txt: 1.60 ± 0.10 mm thickness, no 50 Ohm Display QSPI coupon claim, bottom-tented EPAD note.
+        fab_txt = FAB_NOTES_PATH.read_text(encoding="utf-8")
+        self.assertIn("1.60 ± 0.10 mm", fab_txt, "FAB-NOTES.txt missing #175 controlled FR-4 thickness 1.60 ± 0.10 mm")
+        self.assertNotIn("QSPI 50 Ohm", fab_txt, "FAB-NOTES.txt stackup table must not claim 50 Ohm on Display QSPI")
+        self.assertNotIn("50 Ohm (+/-10%) single-ended", fab_txt, "FAB-NOTES.txt must not claim 50 Ohm QSPI coupon")
+        self.assertIn("bottom-side tented", fab_txt.lower(), "FAB-NOTES.txt must clarify bottom-side tented EPAD vias")
+
+        # 3. .kicad_pro silkscreen defaults >= 0.15 mm
+        pro = json.loads((TERM_DIR / "OwO-Terminal-S1-Audio-V3.kicad_pro").read_text(encoding="utf-8"))
+        defs = pro["board"]["design_settings"]["defaults"]
+        self.assertGreaterEqual(defs["silk_line_width"], 0.15)
+        self.assertGreaterEqual(defs["silk_text_thickness"], 0.15)
+
+        # 4. All .GTO / .GBO Gerber draw apertures >= 0.15 mm
+        with zipfile.ZipFile(GERBER_ZIP_PATH) as zf:
+            for ext in (".GTO", ".GBO"):
+                gt = zf.read(f"owo-terminal-v3-kicad10{ext}").decode("utf-8")
+                thin_aps = [
+                    (m.group(1), float(m.group(2)))
+                    for m in re.finditer(r"%ADD(\d+)C,([0-9.]+)\*%", gt)
+                    if float(m.group(2)) < 0.15 - 1e-6
+                ]
+                self.assertEqual(thin_aps, [], f"{ext} has silkscreen apertures < 0.15 mm: {thin_aps}")
+
+        # 5. All USB 2.0 diff pairs have symmetric via counts, matching layer sets, nearby GND stitching vias, and 0.24 mm coupled routing
+        gnd_vias = self.pcb["vias"].get("GND", [])
+        usb_pairs = [
+            ("USB_UPSTREAM_HOST_CONNECTOR_D_POSITIVE", "USB_UPSTREAM_HOST_CONNECTOR_D_NEGATIVE"),
+            ("USB_UPSTREAM_HUB_D_POSITIVE", "USB_UPSTREAM_HUB_D_NEGATIVE"),
+            ("USB_DOWNSTREAM_PORT1_HUB_D_POSITIVE", "USB_DOWNSTREAM_PORT1_HUB_D_NEGATIVE"),
+            ("USB_DOWNSTREAM_PORT1_CONNECTOR_D_POSITIVE", "USB_DOWNSTREAM_PORT1_CONNECTOR_D_NEGATIVE"),
+            ("USB_PORT2_ESP32_NATIVE_D_POSITIVE", "USB_PORT2_ESP32_NATIVE_D_NEGATIVE"),
+            ("USB_PORT3_CP2102N_BRIDGE_D_POSITIVE", "USB_PORT3_CP2102N_BRIDGE_D_NEGATIVE"),
+            ("USB_PORT4_POGO_HUB_D_POSITIVE", "USB_PORT4_POGO_HUB_D_NEGATIVE"),
+            ("POGO_DOCK_CONNECTOR_D_POSITIVE", "POGO_DOCK_CONNECTOR_D_NEGATIVE"),
+        ]
+        for dp, dn in usb_pairs:
+            vp = self.pcb["vias"].get(dp, [])
+            vn = self.pcb["vias"].get(dn, [])
+            self.assertEqual(len(vp), len(vn), f"Asymmetric via count on {dp} ({len(vp)}) vs {dn} ({len(vn)})")
+            lp = {s["layer"] for s in self.pcb["segments"].get(dp, [])}
+            ln = {s["layer"] for s in self.pcb["segments"].get(dn, [])}
+            self.assertEqual(lp, ln, f"Asymmetric layer set on {dp} ({lp}) vs {dn} ({ln})")
+            for net in (dp, dn):
+                segs = self.pcb["segments"].get(net, [])
+                total_len = sum(math.hypot(s["x2"] - s["x1"], s["y2"] - s["y1"]) for s in segs)
+                coupled_len = sum(
+                    math.hypot(s["x2"] - s["x1"], s["y2"] - s["y1"])
+                    for s in segs
+                    if s["width"] >= 0.235
+                )
+                self.assertGreaterEqual(
+                    coupled_len / total_len if total_len else 0.0,
+                    0.50,
+                    f"{net}: coupled 0.24 mm fraction {coupled_len:.2f}/{total_len:.2f} mm < 50%",
+                )
+                for v in self.pcb["vias"].get(net, []):
+                    nearest_gnd = min(
+                        (math.hypot(g["x"] - v["x"], g["y"] - v["y"]) for g in gnd_vias),
+                        default=99.0,
+                    )
+                    self.assertLessEqual(
+                        nearest_gnd,
+                        2.60,
+                        f"{net} via at ({v['x']},{v['y']}) missing adjacent GND stitching via (nearest {nearest_gnd:.2f} mm)",
+                    )
 
 
 if __name__ == "__main__":
