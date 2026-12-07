@@ -631,6 +631,40 @@ class TestTerminalV3PCB(unittest.TestCase):
                         f"{net} via at ({v['x']},{v['y']}) missing adjacent GND stitching via (nearest {nearest_gnd:.2f} mm)",
                     )
 
+        # 6. Live kicad-cli DRC WITHOUT --refill-zones (guards against stale saved copper pours in Gerbers)
+        import shutil
+        import tempfile
+
+        kicad_cli = shutil.which("kicad-cli")
+        if kicad_cli is None:
+            mac_cli = pathlib.Path("/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli")
+            if mac_cli.is_file():
+                kicad_cli = str(mac_cli)
+        if kicad_cli is not None:
+            with tempfile.TemporaryDirectory() as tmp:
+                drc_out = pathlib.Path(tmp) / "drc_no_refill.json"
+                proc = subprocess.run(
+                    [
+                        kicad_cli, "pcb", "drc",
+                        "--schematic-parity",
+                        "--format", "json",
+                        "--severity-error",
+                        "--exit-code-violations",
+                        "-o", str(drc_out),
+                        str(PCB_PATH),
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(
+                    proc.returncode,
+                    0,
+                    f"Live DRC without --refill-zones failed (stale copper zones?):\n{proc.stdout}\n{proc.stderr}",
+                )
+                drc_data = json.loads(drc_out.read_text(encoding="utf-8"))
+                self.assertEqual(drc_data.get("violations", []), [])
+                self.assertEqual(drc_data.get("unconnected_items", []), [])
+
 
 if __name__ == "__main__":
     unittest.main()
