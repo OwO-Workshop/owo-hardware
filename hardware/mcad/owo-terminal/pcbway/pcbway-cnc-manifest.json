@@ -23,7 +23,7 @@
         67.0,
         43.3
       ],
-      "mass_g": 84.39,
+      "mass_g": 84.24,
       "mass_source": "build123d_brep",
       "grille_hole_count": 215,
       "drawing_pdf": "02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf",
@@ -41,7 +41,7 @@
         67.0,
         13.95
       ],
-      "mass_g": 159.57,
+      "mass_g": 159.59,
       "mass_source": "build123d_brep",
       "drawing_pdf": "03-cnc-weighted-base/OWO-V3-BAS-001.pdf",
       "est_unit_usd_qty_10_25": 11.3,
@@ -107,7 +107,7 @@
     "poron_vhb_dp420_fasteners_qty_10_25": 1.5,
     "silicone_foot_pad_qty_100": 1.45,
     "poron_vhb_dp420_fasteners_qty_100": 1.1,
-    "pressfit_dowel_pins": "2x ISO 2338 \u00d82.00 m6 x 8.0 mm hardened steel (included in poron_vhb_dp420_fasteners lot)"
+    "pressfit_dowel_pins": "2x ISO 2338 \u00d82.00 m6 x 6.0 mm hardened steel (included in poron_vhb_dp420_fasteners lot)"
   },
   "cost_summary_usd": {
     "custom_fab_qty_10_25": 39.15,
