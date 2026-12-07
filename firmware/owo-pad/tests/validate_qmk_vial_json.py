@@ -510,6 +510,34 @@ def validate_usb_ids(kb: dict) -> None:
             )
 
 
+def validate_vial_qmk_packaging(root: Path, kb_dir: Path, kb: dict) -> None:
+    # Modern vial-kb/vial-qmk errors if info.json coexists with keyboard.json in the same dir;
+    # legacy vial-qmk trees require info.json, handled by scripts/build_vial_qmk.sh staging.
+    sibling_info = kb_dir / "info.json"
+    if sibling_info.exists():
+        fail(
+            "keyboards/owo_pad/info.json must not coexist with keyboard.json "
+            "(vial-qmk _validate_build_target rejects sibling info.json); "
+            "scripts/build_vial_qmk.sh generates info.json when targeting legacy vial-qmk trees"
+        )
+
+    required_info_compat_keys = ("keyboard_name", "manufacturer", "maintainer")
+    missing_keys = [key for key in required_info_compat_keys if key not in kb]
+    if missing_keys:
+        fail(f"keyboard.json missing keys required for vial-qmk info.json compatibility: {missing_keys}")
+
+    build_script = root / "scripts" / "build_vial_qmk.sh"
+    if not build_script.is_file():
+        fail(f"missing reproducible vial-qmk build script: {build_script}")
+    if not os.access(build_script, os.X_OK):
+        fail(f"reproducible vial-qmk build script must be executable: {build_script}")
+
+    script_text = read_text_file(build_script)
+    for required_token in ("info.json", "keyboard.json", "OWO_PAD_CORE_DIR", "owo_pad"):
+        if required_token not in script_text:
+            fail(f"scripts/build_vial_qmk.sh missing expected token {required_token!r}")
+
+
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
     kb_dir = root / "keyboards" / "owo_pad"
@@ -521,10 +549,11 @@ def main() -> None:
     validate_headers_and_single_source_of_truth(root, kb_dir, vial_dir, kb)
     validate_build_graph_and_live_qmk_wiring(root, kb_dir, vial_dir)
     validate_real_keymap_and_config_sync(root, kb_dir, vial_dir, kb)
+    validate_vial_qmk_packaging(root, kb_dir, kb)
 
     print(
-        "OwO Pad QMK/Vial JSON, keymap, header & build-graph validation: PASS "
-        "(3 keys, 7 LEDs, 5 unique pins, 100% live core/*.c QMK wiring, valid Vial UID)"
+        "OwO Pad QMK/Vial JSON, keymap, header, packaging & build-graph validation: PASS "
+        "(3 keys, 7 LEDs, 5 unique pins, 100% live core/*.c QMK wiring, valid Vial UID, vial-qmk packaging)"
     )
 
 

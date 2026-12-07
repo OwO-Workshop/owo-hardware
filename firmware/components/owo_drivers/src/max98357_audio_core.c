@@ -49,6 +49,7 @@ float owo_audio_builtin_clip_freq_hz(const char *clip_id) {
     if (strcmp(clip_id, "pulse_think") == 0) return 520.0f;
     if (strcmp(clip_id, "ding_happy") == 0) return 880.0f;
     if (strcmp(clip_id, "tone_alert") == 0) return 740.0f;
+    if (strcmp(clip_id, "whoosh_sleep") == 0) return 380.0f;
     return 440.0f;
 }
 

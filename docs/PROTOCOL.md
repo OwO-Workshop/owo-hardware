@@ -494,7 +494,7 @@ For high-rate custom graphics, shaders, or Web Configurator frame previews, the 
 
 ### Encoding Details & Strip Chunking
 - **Max pixel payload per frame:** `4096 - 6 (frame header+CRC) - 12 (pixel header) = 4078` bytes (`2039` raw RGB565 pixels per frame, e.g., `64×30` raw = `3840` bytes). Larger updates split into even-aligned strips with `flags = 0` on intermediate strips and `flags = 1` on the final strip.
-- **`RGB565_RLE` (`encoding = 1`) wire format:** Sequence of 3-byte run-length triples `[uint8_t run_count (1..255), uint8_t rgb565_hi, uint8_t rgb565_lo]` expanding to exactly `w * h` pixels (`≤ 36000` bytes / `30`-line DMA staging strip per tile).
+- **`RGB565_RLE` (`encoding = 1`) wire format:** Sequence of 3-byte run-length triples `[uint8_t run_count (1..255), uint8_t rgb565_hi, uint8_t rgb565_lo]` expanding to exactly `w * h` pixels (`≤ 21600` bytes / `18`-line DMA staging strip per tile, within ESP32-S3's `32768`-byte SPI2 DMA ceiling).
 - **RM690B0 Alignment & GRAM Offset Rule:** Host coordinates are always logical `(0..599, 0..449)` with even `x, y, w, h`. Firmware internally applies the panel's `+16` GRAM Y-offset (`0x36 = 0x30` landscape mode).
 
 ### Success Response

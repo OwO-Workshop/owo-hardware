@@ -64,6 +64,13 @@ bool owo_foley_is_builtin_clip(const char *clip_id) {
     return false;
 }
 
+const char *const *owo_foley_builtin_clips(size_t *count_out) {
+    if (count_out != NULL) {
+        *count_out = sizeof(k_builtin_foley_clips) / sizeof(k_builtin_foley_clips[0]);
+    }
+    return k_builtin_foley_clips;
+}
+
 owo_error_t owo_factory_wipe_execute(
     const char *confirm_token,
     owo_device_config_t *config,

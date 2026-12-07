@@ -522,7 +522,22 @@ static bool test_max98357_wav_large_list_header_and_sync_stop_before_wipe(void) 
     OWO_ASSERT_EQ_INT(OWO_OK, owo_audio_ctrl_tick(&ctrl, 125u));
     OWO_ASSERT(owo_audio_ctrl_is_rail_ready(&ctrl));
 
-    /* Builtin clip frequency table sanity. */
+    /* Builtin clip frequency table sanity: every registered built-in clip in owo_state.c
+     * must have an explicit, distinct frequency above the 300 Hz HPF cutoff (not the fallback). */
+    size_t builtin_count = 0u;
+    const char *const *builtin_clips = owo_foley_builtin_clips(&builtin_count);
+    OWO_ASSERT(builtin_clips != NULL && builtin_count == 6u);
+    float fallback_freq = owo_audio_builtin_clip_freq_hz("__unknown_clip__");
+    OWO_ASSERT(fallback_freq == owo_audio_builtin_clip_freq_hz(NULL));
+    for (size_t i = 0u; i < builtin_count; i++) {
+        OWO_ASSERT(owo_foley_is_builtin_clip(builtin_clips[i]));
+        float f_i = owo_audio_builtin_clip_freq_hz(builtin_clips[i]);
+        OWO_ASSERT(f_i > (float)OWO_AUDIO_HPF_CUTOFF_HZ);
+        OWO_ASSERT(f_i != fallback_freq);
+        for (size_t j = i + 1u; j < builtin_count; j++) {
+            OWO_ASSERT(f_i != owo_audio_builtin_clip_freq_hz(builtin_clips[j]));
+        }
+    }
     OWO_ASSERT(owo_audio_builtin_clip_freq_hz("click_confirm") > 800.0f);
     OWO_ASSERT(owo_audio_builtin_clip_freq_hz("chime_soft") > 600.0f);
 
@@ -754,8 +769,8 @@ static bool test_rm690b0_driver_helpers_and_scene_compositor(void) {
     owo_pixel_push_header_t oob_hdr = {.x = 0u, .y = 0u, .w = 46341u, .h = 46341u, .encoding = OWO_PIXEL_ENC_RGB565_RAW, .flags = 0u, .data_len = 8u};
     OWO_ASSERT_EQ_INT(OWO_ERR_BOUNDS, owo_rm690b0_prepare_window_payload(&oob_hdr, raw_px, 8u, dma_small, sizeof(dma_small), &decoded_bytes));
 
-    /* Finding #2: full 600x450 compositor pushes 15 strips of 30 lines, flushes only on last strip,
-     * and produces distinct non-zero RGB565 frames for different avatar states, anim, and status cards. */
+    /* Full 600x450 compositor pushes 25 strips of 18 lines (21,600 B <= 32,768 B ESP32-S3 SPI2 DMA
+     * ceiling), flushes only on last strip, and produces distinct non-zero RGB565 frames. */
     static uint8_t strip_buf[OWO_DISPLAY_STRIP_BYTES_DEFAULT];
     owo_avatar_sm_t sm;
     owo_status_card_t card;
@@ -764,7 +779,7 @@ static bool test_rm690b0_driver_helpers_and_scene_compositor(void) {
 
     scene_capture_t cap_idle = {0};
     OWO_ASSERT_EQ_INT(OWO_OK, owo_display_composite_scene(&sm, &card, strip_buf, sizeof(strip_buf), OWO_DISPLAY_STRIP_LINES_DEFAULT, capture_strip_cb, &cap_idle));
-    OWO_ASSERT_EQ_INT(15, cap_idle.strip_calls);
+    OWO_ASSERT_EQ_INT(25, cap_idle.strip_calls);
     OWO_ASSERT_EQ_INT(1, cap_idle.flush_flag_count);
     OWO_ASSERT(cap_idle.last_had_flush);
     OWO_ASSERT(cap_idle.nonzero_bytes > 1000u);

@@ -538,12 +538,12 @@ static bool test_display_dirty_and_render_dispatch_for_avatar_card_anim(void) {
     sim_env_t env;
     OWO_ASSERT(init_sim_engine(&eng, &env));
 
-    /* Engine starts dirty so boot flush draws the stock idle avatar (15 strips = 600x450). */
+    /* Engine starts dirty so boot flush draws the stock idle avatar (25 strips = 600x450). */
     OWO_ASSERT(eng.display_dirty);
     OWO_ASSERT_EQ_INT(OWO_OK, owo_protocol_flush_display(&eng));
     OWO_ASSERT(!eng.display_dirty);
     OWO_ASSERT_EQ_INT(1, env.render_display_calls);
-    OWO_ASSERT_EQ_INT(15, env.scene_strip_push_calls);
+    OWO_ASSERT_EQ_INT(25, env.scene_strip_push_calls);
     OWO_ASSERT_EQ_INT(OWO_AVATAR_IDLE, env.last_rendered_avatar);
 
     /* Second flush with nothing dirty is a clean no-op. */

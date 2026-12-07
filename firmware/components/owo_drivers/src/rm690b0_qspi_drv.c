@@ -27,8 +27,12 @@ static const char *TAG = "rm690b0_qspi";
 #define RM690B0_VDD_SETTLE_MS       15u
 #define RM690B0_RST_LOW_MS          15u
 #define RM690B0_RST_POST_MS         25u
-#define RM690B0_EL_SETTLE_MS        85u
+#define RM690B0_EL_SETTLE_MS        120u
 #define RM690B0_TE_WAIT_TIMEOUT_MS  20u
+
+_Static_assert(
+    RM690B0_EL_SETTLE_MS >= 120u,
+    "RM690B0 Sec 8.4 requires >= 120 ms EL power-on/off settle time");
 
 /* Waveshare V2 TCA9554 I2C expander registers. */
 #define TCA9554_I2C_ADDR            0x20u
@@ -37,7 +41,7 @@ static const char *TAG = "rm690b0_qspi";
 #define TCA9554_EXIO0_MASK          0x01u
 #define TCA9554_I2C_TIMEOUT_MS      100
 
-/* Even divisor of OWO_DISPLAY_HEIGHT (450 / 30 = 15 strips) satisfying 2-px alignment. */
+/* Even divisor of OWO_DISPLAY_HEIGHT (450 / 18 = 25 strips) satisfying 2-px alignment and ESP32-S3 SPI2 DMA ceiling. */
 #define RM690B0_DMA_STRIP_LINES     OWO_DISPLAY_STRIP_LINES_DEFAULT
 #define RM690B0_DMA_STRIP_BYTES     OWO_DISPLAY_STRIP_BYTES_DEFAULT
 
@@ -310,7 +314,7 @@ owo_error_t rm690b0_qspi_init(uint8_t initial_brightness) {
         return OWO_ERR_OVERFLOW;
     }
 
-    /* Flush true-black GRAM in even 30-line strips before DISPON. */
+    /* Flush true-black GRAM in even 18-line strips before DISPON. */
     for (uint16_t y = 0u; y < OWO_DISPLAY_HEIGHT; y = (uint16_t)(y + RM690B0_DMA_STRIP_LINES)) {
         owo_rect_t strip = {0u, y, OWO_DISPLAY_WIDTH, RM690B0_DMA_STRIP_LINES};
         owo_rm690b0_window_t win;
@@ -409,7 +413,7 @@ owo_error_t rm690b0_qspi_render_scene(
     if (s_dma_strip == NULL || s_spi_dev == NULL) {
         return OWO_ERR_INVALID_ARG;
     }
-    /* Synchronize to TE VSYNC once BEFORE strip 0 so all 15 strips land tear-free. */
+    /* Synchronize to TE VSYNC once BEFORE strip 0 so all 25 strips land tear-free. */
     qspi_wait_te_vsync();
     return owo_display_composite_scene(
         avatar_sm,

@@ -28,6 +28,55 @@ jobs:
       - name: Run OwO Pad C host tests and QMK/Vial JSON validation
         run: make -C firmware/owo-pad CC=clang test
 
+  esp32s3-target-build:
+    name: OwO Terminal ESP32-S3 Cross-Compile (ESP-IDF)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: espressif/idf:v5.3.2
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Build OwO Terminal firmware for ESP32-S3
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          set +u
+          . "$IDF_PATH/export.sh"
+          set -u
+          idf.py -C firmware set-target esp32s3
+          idf.py -C firmware build
+          test -s firmware/build/owo_terminal.bin
+
+  rp2040-vial-qmk-build:
+    name: OwO Pad RP2040 Cross-Compile (Vial-QMK)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install ARM toolchain and QMK CLI
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-none-eabi \
+            libnewlib-arm-none-eabi \
+            python3-venv
+          python3 -m venv "$RUNNER_TEMP/qmk-venv"
+          "$RUNNER_TEMP/qmk-venv/bin/pip" install --no-cache-dir qmk
+
+      - name: Build OwO Pad RP2040 Vial UF2
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/qmk-venv/bin:$PATH"
+          ./firmware/owo-pad/scripts/build_vial_qmk.sh \
+            --output "$RUNNER_TEMP/owo_pad_vial.uf2"
+          test -s "$RUNNER_TEMP/owo_pad_vial.uf2"
+
   host-tests:
     name: Host Protocol, MCP & Web CI
     runs-on: ubuntu-24.04
