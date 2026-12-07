@@ -16,7 +16,6 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = [
     "test_foss_toolchain.py",
-    "cad-mcp/python/tests",
     "ecad",
     "mcad",
 ]

@@ -3,7 +3,7 @@
 # Single source of truth connecting the native KiCad 10 ECAD projects (#72),
 # parametric build123d MCAD enclosures & docked assembly (#11, #73, #31),
 # Gate 1 bench fit coupons, headless Blender 5.2.1 LTS verification scenes,
-# and PCBWay turnkey validation into the zero-GUI `owo-cad-mcp` workflow.
+# and PCBWay turnkey validation into the external OwO-Workshop/owo-maker workflow.
 
 schema_version = 1
 family = "OwO v1 (OwO Terminal S1-Audio V3 + 2x1 OwO Pad)"

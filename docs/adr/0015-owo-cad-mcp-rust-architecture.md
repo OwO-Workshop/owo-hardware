@@ -4,11 +4,13 @@ status: accepted
 
 # OwO CAD MCP Zero-GUI Local Rust 2024 Architecture
 
-Offline CAD compilation, PCB routing verification, mechanical B-Rep generation, headless Blender visual/BVH inspection, and PCBWay turnkey packaging for the **OwO** hardware family (**OwO Terminal S1-Audio `V3`** and **`2×1` OwO Pad**) are unified behind a **zero-GUI, zero-network, local-only Rust 2024 Cargo workspace** at [`hardware/cad-mcp/`](../../hardware/cad-mcp/Cargo.toml), targeting Apple Silicon macOS (`aarch64-apple-darwin`, `-C target-cpu=apple-m1`) under **Apache-2.0** (`LICENSE`):
+> **Extracted to [`OwO-Workshop/owo-maker`](https://github.com/OwO-Workshop/owo-maker):** Under `.owo-spec/products/owo-hardware.md` and `.owo-spec/products/owo-maker.md`, the generic 8-crate Rust workspace and Python/Blender runner bridges formerly at `hardware/cad-mcp/` were extracted into standalone [`OwO-Workshop/owo-maker`](https://github.com/OwO-Workshop/owo-maker) (paired with [`OwO-Workshop/owo-print`](https://github.com/OwO-Workshop/owo-print) for prototyping). This ADR is retained in `owo-hardware` as the historical architecture decision record for the external `owo-maker` toolchain.
+
+Offline CAD compilation, PCB routing verification, mechanical B-Rep generation, headless Blender visual/BVH inspection, and PCBWay turnkey packaging for the **OwO** hardware family (**OwO Terminal S1-Audio `V3`** and **`2×1` OwO Pad**) are unified behind a **zero-GUI, zero-network, local-only Rust 2024 Cargo workspace** in [`OwO-Workshop/owo-maker`](https://github.com/OwO-Workshop/owo-maker) (formerly `hardware/cad-mcp/`), targeting Apple Silicon macOS (`aarch64-apple-darwin`, `-C target-cpu=apple-m1`) under **Apache-2.0** (`LICENSE`):
 
 1. **Workspace Layout & Parallel Worktree Ergonomics (`hardware/cad-mcp/`)**
    - Uses Rust `edition = "2024"`, `resolver = "2"`, and **`members = ["crates/*"]`** so parallel implementation worktrees (`#80`–`#86`) can add crates without conflicting on the workspace root `Cargo.toml`.
-   - Pins the Rust toolchain in [`hardware/cad-mcp/rust-toolchain.toml`](../../hardware/cad-mcp/rust-toolchain.toml) (`1.98.0`, `aarch64-apple-darwin`, `rustfmt`, `clippy`), pins every external crate in `[workspace.dependencies]` to an exact version (`=x.y.z`, zero wildcards), and commits [`hardware/cad-mcp/Cargo.lock`](../../hardware/cad-mcp/Cargo.lock) so all local and CI builds run with `--locked`.
+   - Pins the Rust toolchain in `rust-toolchain.toml` (`1.98.0`, `aarch64-apple-darwin`, `rustfmt`, `clippy`), pins every external crate in `[workspace.dependencies]` to an exact version (`=x.y.z`, zero wildcards), and commits `Cargo.lock` so all local and CI builds run with `--locked`.
    - Enforces fail-closed workspace lints (`unsafe_op_in_unsafe_fn = "deny"`, `missing_docs = "warn"`, and Clippy denies on `unwrap_used`, `expect_used`, `panic`, `todo`, `unimplemented`, and `dbg_macro`) plus hardened release defaults (`opt-level = 3`, `lto = "thin"`, `codegen-units = 1`, `panic = "abort"`, `strip = "symbols"`).
 
 2. **Unidirectional 8-Crate Architecture**
@@ -27,8 +29,8 @@ Offline CAD compilation, PCB routing verification, mechanical B-Rep generation, 
    - All tool outputs and diagnostics are deterministic and machine-readable JSON.
 
 4. **Zero-Network Guarantee**
-   - [`hardware/cad-mcp/deny.toml`](../../hardware/cad-mcp/deny.toml) enforces an offline-only dependency graph on `aarch64-apple-darwin`: `wildcards = "deny"`, `unknown-registry = "deny"`, `unknown-git = "deny"`, an explicit OSI-permissive license allowlist, and explicit bans on all 16 network/HTTP/TLS/socket crates (`reqwest`, `hyper`, `ureq`, `curl`, `curl-sys`, `socket2`, `tokio-rustls`, `rustls`, `native-tls`, `openssl-sys`, `h2`, `quinn`, `tungstenite`, `surf`, `isahc`, `attohttpc`).
-   - [`hardware/cad-mcp/scripts/ci.sh`](../../hardware/cad-mcp/scripts/ci.sh) runs on every PR in `.github/workflows/ci.yml` (`cad-mcp-tests` on `macos-15` with `permissions: contents: read`), enforcing the `ADR-0002` privacy leak gate, `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --locked`, and `cargo deny check bans licenses sources`.
+   - `deny.toml` (in [`OwO-Workshop/owo-maker`](https://github.com/OwO-Workshop/owo-maker)) enforces an offline-only dependency graph on `aarch64-apple-darwin`: `wildcards = "deny"`, `unknown-registry = "deny"`, `unknown-git = "deny"`, an explicit OSI-permissive license allowlist, and explicit bans on all 16 network/HTTP/TLS/socket crates (`reqwest`, `hyper`, `ureq`, `curl`, `curl-sys`, `socket2`, `tokio-rustls`, `rustls`, `native-tls`, `openssl-sys`, `h2`, `quinn`, `tungstenite`, `surf`, `isahc`, `attohttpc`).
+   - CI in [`OwO-Workshop/owo-maker`](https://github.com/OwO-Workshop/owo-maker) runs on `macos-15` with `permissions: contents: read`, enforcing the `ADR-0002` privacy leak gate, `cargo fmt`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`, and `cargo deny --locked check`.
 
 5. **Atomic Staging & Path-Hygiene Policy**
    - Staging roots resolve strictly in order: `OWO_CAD_TMPDIR` → `OWO_TMP_DIR` → `RUNNER_TEMP` → `<workspace_root>/.owo-cad-tmp`.
@@ -64,4 +66,4 @@ This ADR extends the 100% FOSS toolchain locked in [`ADR-0014`](0014-foss-build1
 
 - Every crate added under `hardware/cad-mcp/crates/*` automatically inherits workspace lints, edition `2024`, `Apache-2.0` licensing, `aarch64-apple-darwin` targeting, and `deny.toml` zero-network checks.
 - All filesystem staging and CLI tool invocations across `hardware/cad-mcp/` MUST go through `owo-cad-fs` rather than `std::env::temp_dir()`, raw `std::fs::write`, or bare `std::process::Command`.
-- CI verifies every PR touching the repository on GitHub Actions `macos-15` via the `cad-mcp-tests` job running `./hardware/cad-mcp/scripts/ci.sh`.
+- CI in [`OwO-Workshop/owo-maker`](https://github.com/OwO-Workshop/owo-maker) verifies every PR on GitHub Actions `macos-15` (`cargo fmt`, `cargo clippy`, `cargo test`, `cargo deny`).
