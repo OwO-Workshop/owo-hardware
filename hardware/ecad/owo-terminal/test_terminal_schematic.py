@@ -322,7 +322,7 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
             "SYSTEM_3V3",
             "USB_PORT1_5V_VBUS",
             "POGO_DOCK_PORT4_5V_VBUS",
-            "DISPLAY_LOGIC_3V3",
+            "DISPLAY_LOGIC_3V3_LDO_OUT",
             "DISPLAY_POSITIVE_3V6_ELVDD",
             "DISPLAY_NEGATIVE_3V6_ELVSS",
             "AUDIO_AMPLIFIER_5V",
@@ -499,8 +499,11 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
             self.assertEqual(dtr_level == 1 and rts_level == 0, expected_en_low)
             self.assertEqual(rts_level == 1 and dtr_level == 0, expected_io0_low)
 
-        # Buck TPS562201 & Bipolar LM27762 dividers
-        self.assertTrue(self._has_resistor_between("SYSTEM_3V3", "SYSTEM_BUCK_FEEDBACK_NODE", "RESISTOR_0603_33K"))
+        # Buck TPS562201 (feedback on SYSTEM_3V3_BUCK_OUT upstream of 0R jumper R59) & Bipolar LM27762 dividers
+        self.assertTrue(self._has_resistor_between("SYSTEM_3V3_BUCK_OUT", "SYSTEM_BUCK_FEEDBACK_NODE", "RESISTOR_0603_33K"))
+        self.assertTrue(self._has_resistor_between("SYSTEM_3V3_BUCK_OUT", "SYSTEM_3V3", "RESISTOR_0603_0R"))
+        self.assertTrue(self._has_resistor_between("DISPLAY_LOGIC_3V3_LDO_OUT", "DISPLAY_LOGIC_3V3", "RESISTOR_0603_0R"))
+        self.assertTrue(self._has_resistor_between("AUDIO_5V_SWITCH_OUT", "AUDIO_AMPLIFIER_5V", "RESISTOR_0603_0R"))
         self.assertTrue(self._has_resistor_between("SYSTEM_BUCK_FEEDBACK_NODE", "GND", "RESISTOR_0603_10K"))
         self.assertTrue(self._has_resistor_between("DISPLAY_POSITIVE_3V6_ELVDD", "DISPLAY_PMIC_POSITIVE_FEEDBACK", "RESISTOR_0603_200K"))
         self.assertTrue(self._has_resistor_between("DISPLAY_PMIC_POSITIVE_FEEDBACK", "GND", "RESISTOR_0603_100K"))

@@ -154,28 +154,54 @@ required_connected_pins = [
 [[rules]]
 id = "pad_power_system_5v_holdup"
 kind = "power_rail"
-description = "SYSTEM_5V mux output has 22 uF 0805 switchover holdup (C5) + local bulk/HF decoupling"
+description = "SYSTEM_5V mux output upstream of 0R RGB jumper R17 has 22 uF 0805 switchover holdup (C5) + local bulk/HF decoupling (#194)"
 net = "SYSTEM_5V"
 ground_net = "GND"
-min_capacitance_uf = 24.0
+min_capacitance_uf = 22.0
 require_local_bulk_and_hf = true
 required_connected_pins = [
   { refdes = "U3", pin = "2" },
   { refdes = "U3", pin = "7" },
   { refdes = "U7", pin = "1" },
+  { refdes = "R17", pin = "1" },
+]
+
+[[rules]]
+id = "pad_power_ambient_rgb_5v_rail"
+kind = "power_rail"
+description = "AMBIENT_RGB_5V downstream of 0R isolation jumper R17 powers SN74LV1T34 (U8) and 7x SK6812MINI-E with 1 uF bulk + 8x 100 nF HF decoupling (#194)"
+net = "AMBIENT_RGB_5V"
+ground_net = "GND"
+min_capacitance_uf = 1.7
+require_local_bulk_and_hf = true
+required_connected_pins = [
+  { refdes = "R17", pin = "2" },
   { refdes = "U8", pin = "5" },
+]
+
+[[rules]]
+id = "pad_power_system_3v3_ldo_out_rail"
+kind = "power_rail"
+description = "TPS7A2033 (U7) SYSTEM_3V3_LDO_OUT upstream of 0R jumper R16 has 2.2 uF + 100 nF local decoupling (#194)"
+net = "SYSTEM_3V3_LDO_OUT"
+ground_net = "GND"
+min_capacitance_uf = 2.2
+require_local_bulk_and_hf = true
+required_connected_pins = [
+  { refdes = "U7", pin = "5" },
+  { refdes = "R16", pin = "1" },
 ]
 
 [[rules]]
 id = "pad_power_system_3v3_rail"
 kind = "power_rail"
-description = "TPS7A2033 (U7) SYSTEM_3V3 output has bulk + HF decoupling feeding RP2040 and GD25Q16ESIGR"
+description = "SYSTEM_3V3 downstream of 0R isolation jumper R16 has bulk + HF decoupling feeding RP2040 and GD25Q16ESIGR (#194)"
 net = "SYSTEM_3V3"
 ground_net = "GND"
 min_capacitance_uf = 14.0
 require_local_bulk_and_hf = true
 required_connected_pins = [
-  { refdes = "U7", pin = "5" },
+  { refdes = "R16", pin = "2" },
   { refdes = "U1", pin = "1" },
   { refdes = "U2", pin = "8" },
 ]
@@ -456,7 +482,75 @@ pin = "4"
 expected_net = "AMBIENT_RGB_CHAIN_D6_TO_D7"
 
 # ---------------------------------------------------------------------------
-# 7. Rules 5-7 — Zero Dangling Nets, 100% OwO-Custom-Parts & Passive BOM Cap
+# 7. EVT Bring-Up 0R Rail-Isolation Jumpers & Labeled Test Points (#194)
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "pad_evt_0r_jumper_r16_system_3v3"
+kind = "two_terminal"
+description = "0R 0603 rail-isolation jumper R16 bridges SYSTEM_3V3_LDO_OUT to SYSTEM_3V3 (#194)"
+net_a = "SYSTEM_3V3_LDO_OUT"
+net_b = "SYSTEM_3V3"
+refdes = "R16"
+expected_deviceset = "RESISTOR_0603_0R"
+expected_ohms = 0.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "pad_evt_0r_jumper_r17_ambient_rgb_5v"
+kind = "two_terminal"
+description = "0R 0603 rail-isolation jumper R17 bridges SYSTEM_5V to AMBIENT_RGB_5V (#194)"
+net_a = "SYSTEM_5V"
+net_b = "AMBIENT_RGB_5V"
+refdes = "R17"
+expected_deviceset = "RESISTOR_0603_0R"
+expected_ohms = 0.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "pad_evt_tp6_usbc_5v"
+kind = "pin_assert"
+description = "EVT bring-up test point TP6 (USBC_5V) connects to PAD_USBC_5V_VBUS (#194)"
+refdes = "TP6"
+pin = "1"
+expected_net = "PAD_USBC_5V_VBUS"
+
+[[rules]]
+id = "pad_evt_tp7_pogo_5v"
+kind = "pin_assert"
+description = "EVT bring-up test point TP7 (POGO_5V) connects to PAD_POGO_5V_VBUS (#194)"
+refdes = "TP7"
+pin = "1"
+expected_net = "PAD_POGO_5V_VBUS"
+
+[[rules]]
+id = "pad_evt_tp8_5v_sys"
+kind = "pin_assert"
+description = "EVT bring-up test point TP8 (5V_SYS) connects to SYSTEM_5V (#194)"
+refdes = "TP8"
+pin = "1"
+expected_net = "SYSTEM_5V"
+
+[[rules]]
+id = "pad_evt_tp9_3v3_sys"
+kind = "pin_assert"
+description = "EVT bring-up test point TP9 (3V3_SYS) connects to SYSTEM_3V3 (#194)"
+refdes = "TP9"
+pin = "1"
+expected_net = "SYSTEM_3V3"
+
+[[rules]]
+id = "pad_evt_tp10_pogo_id"
+kind = "pin_assert"
+description = "EVT bring-up test point TP10 (POGO_ID) connects to POGO_DOCK_ID (#194)"
+refdes = "TP10"
+pin = "1"
+expected_net = "POGO_DOCK_ID"
+
+# ---------------------------------------------------------------------------
+# 8. Rules 5-7 — Zero Dangling Nets, 100% OwO-Custom-Parts & Passive BOM Cap
 # ---------------------------------------------------------------------------
 
 [[rules]]
@@ -469,9 +563,9 @@ forbid_dangling = true
 [[rules]]
 id = "pad_bom_consolidation_and_library_purity"
 kind = "bom_consolidation"
-description = "100% OwO-Custom-Parts library purity and consolidated passive R/C/L BOM SKUs (7R / 6C / 0L = 13 total)"
+description = "100% OwO-Custom-Parts library purity and consolidated passive R/C/L BOM SKUs (8R / 6C / 0L = 14 total; 0R reuses Terminal SKU)"
 required_library = "OwO-Custom-Parts"
-max_resistor_skus = 7
+max_resistor_skus = 8
 max_capacitor_skus = 6
 max_inductor_skus = 0
-max_total_passive_skus = 13
+max_total_passive_skus = 14

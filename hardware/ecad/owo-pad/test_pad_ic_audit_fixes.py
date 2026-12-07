@@ -560,7 +560,7 @@ class TestOwOPadICAuditFixes(unittest.TestCase):
             self.assertEqual(int(round(float(cpl_by_ref[ref]["Rotation"]))), 0)
             self.assertEqual(
                 next(p for p in self.pcb_geometry["footprints"][ref]["pads"] if p["num"] == "1")["net"],
-                "SYSTEM_5V",
+                "AMBIENT_RGB_5V",
             )
             self.assertEqual(
                 next(p for p in self.pcb_geometry["footprints"][ref]["pads"] if p["num"] == "3")["net"],

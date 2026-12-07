@@ -13,7 +13,7 @@ Single consolidated resistor, capacitor, and inductor feeder specification share
 
 | Deviceset (`OwO-Custom-Parts.flbr`) | Value / Spec | Manufacturer & MPN | Supplier P/N | Term Qty | Pad Qty | Consolidation Rationale & Circuit Usage |
 |---|---|---|---|---:|---:|---|
-| `RESISTOR_0603_0R` | `0 Ω Jumper 1/10W 0603` | `Yageo` `RC0603JR-070RL` | `311-0.0GRCT-ND / C95177` | 1 | 0 | Terminal: MAX98357A R_GAIN to VDD (6 dB = 1.61 W 0% clip per ADR-0011). |
+| `RESISTOR_0603_0R` | `0 Ω Jumper 1/10W 0603` | `Yageo` `RC0603JR-070RL` | `311-0.0GRCT-ND / C95177` | 4 | 2 | SHARED (#194): Terminal MAX98357A R_GAIN (R53, 6 dB) + EVT rail-isolation jumpers (R59 3V3, R60 DISP_3V3, R61 AUDIO_5V); Pad EVT rail-isolation jumpers (R16 3V3, R17 RGB_5V). |
 | `RESISTOR_0603_27R4` | `27.4 Ω ±1% 1/10W 0603` | `Yageo` `RC0603FR-0727R4L` | `311-27.4HRCT-ND` | 0 | 2 | Pad: RP2040 USB_DP/USB_DM series termination (Raspberry Pi HDG mandatory). |
 | `RESISTOR_0603_33R` | `33.0 Ω ±1% 1/10W 0603` | `Yageo` `RC0603FR-0733RL` | `311-33.0HRCT-ND / C108661` | 7 | 0 | Terminal: AMOLED RM690B0 QSPI CLK/CS/D0-D3/RST series damping within 5 mm of ESP32-S3. |
 | `RESISTOR_0603_220R` | `220 Ω ±1% 1/10W 0603` | `Yageo` `RC0603FR-07220RL` | `311-220HRCT-ND / C107696` | 1 | 1 | SHARED: SN74LV1T34 -> first SK6812MINI-E DIN series damping on both boards. |
@@ -21,10 +21,10 @@ Single consolidated resistor, capacitor, and inductor feeder specification share
 | `RESISTOR_0603_5K1` | `5.10 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-075K1L` | `311-5.10KHRCT-ND / C105580` | 2 | 2 | SHARED: Mandatory independent USB-C CC1/CC2 Rd sink pulldowns (Terminal Host J1 + Pad J1). |
 | `RESISTOR_0603_10K` | `10.0 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0710KL` | `311-10.0KHRCT-ND / C98220` | 17 | 6 | SHARED (ADR-0012): Terminal POGO_DOCK_ID 10k pull-up + Pad POGO_DOCK_ID 10k pull-down (0 new SKUs!), USB2514B OCS_N1-4 & RESET_N, TPS562201 R2, 2x MMBT3904 auto-reset, ESP32 EN/IO0, CP2102N RSTb, MAX98357A/Audio EN PD, Display enables/RESX/IM1, RGB PD, Pad RUN/CS#/ST PU. |
 | `RESISTOR_0603_12K` | `12.0 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0712KL` | `311-12.0KHRCT-ND / C114659` | 1 | 0 | Terminal: Mandatory USB2514B Pin 35 RBIAS ±1% precision transceiver bias resistor. |
-| `RESISTOR_0603_33K` | `33.0 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0733KL` | `311-33.0KHRCT-ND / C126359` | 2 | 0 | Terminal: TPS562201 R1 (3.302 V exact) + consolidated top leg of CP2102N VBUS divider (33.0k/49.9k -> 3.01 V, eliminates 22.1k SKU). |
-| `RESISTOR_0603_49K9` | `49.9 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0749K9L` | `311-49.9KHRCT-ND / C114624` | 4 | 0 | Terminal: 3x TPS2553DBVR R_ILIM (490 mA min / 520 mA typ per SLVS841G p.7) + consolidated CP2102N VBUS bottom divider (eliminates 44.2k & 47.5k SKUs). |
+| `RESISTOR_0603_33K` | `33.0 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0733KL` | `311-33.0KHRCT-ND / C126359` | 3 | 0 | Terminal: TPS562201 R4 (3.302 V exact) + U5 Port-1 R19 & U14 Audio R49 TPS2553DBVR R_ILIM (716 mA min / 787 mA typ per #193). |
+| `RESISTOR_0603_49K9` | `49.9 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0749K9L` | `311-49.9KHRCT-ND / C114624` | 2 | 0 | Terminal: U6 Port-4 Pogo R23 TPS2553DBVR R_ILIM (475 mA min / 520 mA typ) + CP2102N VBUS divider top leg R30 (49.9 kΩ / 100 kΩ -> 3.34 V nom). |
 | `RESISTOR_0603_56K` | `56.0 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-0756KL` | `311-56.0KHRCT-ND` | 2 | 0 | Terminal: Port 1 Rear Downstream USB-C CC1/CC2 Rp pull-ups to switched VBUS_P1 (Default 500 mA USB-C DFP spec). |
-| `RESISTOR_0603_100K` | `100 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-07100KL` | `311-100KHRCT-ND / C14675` | 10 | 1 | SHARED: Terminal USB2514B CFG_SEL/NON_REM/VBUS_DET, TPS562201 EN, TPS2553 P1 EN PD, LM27762 FB+/FB- bottom; Pad TPS2116 PR1 bottom. |
+| `RESISTOR_0603_100K` | `100 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-07100KL` | `311-100KHRCT-ND / C14675` | 11 | 1 | SHARED: Terminal USB2514B CFG_SEL/NON_REM/VBUS_DET, TPS562201 EN, TPS2553 P1 EN PD, CP2102N VBUS divider bottom leg R31 (49.9 kΩ / 100 kΩ -> 3.34 V nom), LM27762 FB+/FB- bottom; Pad TPS2116 PR1 bottom. |
 | `RESISTOR_0603_200K` | `200 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-07200KL` | `311-200KHRCT-ND` | 2 | 0 | Terminal: LM27762 FB+ (+3.60 V) + consolidated FB- (-3.66 V, eliminates one-off 196 kΩ SKU inside AMOLED spec). |
 | `RESISTOR_0603_330K` | `330 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-07330KL` | `311-330KHRCT-ND / C114618` | 0 | 1 | Pad: TPS2116 PR1 top divider with 100 kΩ (4.30 V USB-C switchover matching hardware/BOM.md; omit C9 on PR1 in #29 — never place 100 nF on PR1). |
 

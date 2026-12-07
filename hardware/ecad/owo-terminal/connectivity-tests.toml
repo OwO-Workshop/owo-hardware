@@ -32,12 +32,26 @@ required_connected_pins = [
 ]
 
 [[rules]]
+id = "terminal_system_3v3_buck_out_rail"
+kind = "power_rail"
+description = "TPS562201DDCR (U4) buck output SYSTEM_3V3_BUCK_OUT upstream of 0R jumper R59 has 2x 22 uF + 100 nF local bulk/HF decoupling (#194)"
+net = "SYSTEM_3V3_BUCK_OUT"
+ground_net = "GND"
+min_capacitance_uf = 44.0
+require_local_bulk_and_hf = true
+required_connected_pins = [
+  { refdes = "L1", pin = "2" },
+  { refdes = "R4", pin = "1" },
+  { refdes = "R59", pin = "1" },
+]
+
+[[rules]]
 id = "terminal_system_3v3_rail_decoupling"
 kind = "power_rail"
-description = "SYSTEM_3V3 synchronous buck output must have local bulk (>= 22 uF) and HF (100 nF) decoupling"
+description = "SYSTEM_3V3 load bus downstream of 0R isolation jumper R59 has local bulk (>= 10 uF) and HF (100 nF) decoupling for U1/U2/U3 (#194)"
 net = "SYSTEM_3V3"
 ground_net = "GND"
-min_capacitance_uf = 50.0
+min_capacitance_uf = 20.0
 require_local_bulk_and_hf = true
 required_connected_pins = [
   { refdes = "U1", pin = "2" },
@@ -50,8 +64,8 @@ required_connected_pins = [
 [[rules]]
 id = "terminal_buck_feedback_divider_3v3"
 kind = "voltage_divider"
-description = "TPS562201DDCR (U4) 33.0 kOhm / 10.0 kOhm feedback divider regulates SYSTEM_3V3 to 3.30 V (V_FB = 0.768 V)"
-top_net = "SYSTEM_3V3"
+description = "TPS562201DDCR (U4) 33.0 kOhm / 10.0 kOhm feedback divider senses SYSTEM_3V3_BUCK_OUT (upstream of R59) to regulate 3.30 V (V_FB = 0.768 V)"
+top_net = "SYSTEM_3V3_BUCK_OUT"
 tap_net = "SYSTEM_BUCK_FEEDBACK_NODE"
 bottom_net = "GND"
 input_voltage_v = 3.302
@@ -64,9 +78,9 @@ bottom_refdes = "R5"
 [[rules]]
 id = "terminal_buck_inductor_spm4020t"
 kind = "two_terminal"
-description = "TDK SPM4020T-3R3M-LR 3.3 uH power inductor (L1) bridges TPS562201 switch node to SYSTEM_3V3"
+description = "TDK SPM4020T-3R3M-LR 3.3 uH power inductor (L1) bridges TPS562201 switch node to SYSTEM_3V3_BUCK_OUT (upstream of 0R jumper R59)"
 net_a = "SYSTEM_BUCK_SWITCH_NODE"
-net_b = "SYSTEM_3V3"
+net_b = "SYSTEM_3V3_BUCK_OUT"
 refdes = "L1"
 expected_deviceset = "TDK_SPM4020T_3R3M_POWER_INDUCTOR"
 min_count = 1
@@ -613,13 +627,13 @@ nets = [
 [[rules]]
 id = "terminal_audio_5v_rail_behind_3rd_tps2553"
 kind = "power_rail"
-description = "ADR-0011 + #193 MAX98357A (U13) powered strictly from switched AUDIO_AMPLIFIER_5V behind 3rd TPS2553 (U14) with 150 uF polymer (C46) + 22 uF MLCC (C47) + 100 nF (C48)"
+description = "ADR-0011 + #193 + #194 MAX98357A (U13) powered strictly from switched AUDIO_AMPLIFIER_5V behind 3rd TPS2553 (U14) + 0R jumper R61 with 150 uF polymer (C46) + 22 uF MLCC (C47) + 100 nF (C48)"
 net = "AUDIO_AMPLIFIER_5V"
 ground_net = "GND"
 min_capacitance_uf = 150.0
 require_local_bulk_and_hf = true
 required_connected_pins = [
-  { refdes = "U14", pin = "6" },
+  { refdes = "R61", pin = "2" },
   { refdes = "U13", pin = "7" },
   { refdes = "U13", pin = "8" },
 ]
@@ -769,18 +783,28 @@ min_count = 1
 max_count = 1
 
 [[rules]]
-id = "terminal_display_logic_3v3_ldo_rail"
+id = "terminal_display_logic_3v3_ldo_out_rail"
 kind = "power_rail"
-description = "TPS7A2033 (U8) low-noise DISPLAY_LOGIC_3V3 feeds Hirose FH35C (J4.37/35, mirrored panel pins 9/11) with bulk + HF decoupling"
-net = "DISPLAY_LOGIC_3V3"
+description = "TPS7A2033 (U8) low-noise DISPLAY_LOGIC_3V3_LDO_OUT upstream of 0R jumper R60 has 10 uF + 100 nF bulk/HF decoupling (#194)"
+net = "DISPLAY_LOGIC_3V3_LDO_OUT"
 ground_net = "GND"
 min_capacitance_uf = 10.0
 require_local_bulk_and_hf = true
 required_connected_pins = [
   { refdes = "U8", pin = "5" },
+  { refdes = "R60", pin = "1" },
+]
+
+[[rules]]
+id = "terminal_display_logic_3v3_load_pins"
+kind = "pin_assert"
+description = "DISPLAY_LOGIC_3V3 downstream of 0R isolation jumper R60 feeds Hirose FH35C (J4.37/35, mirrored panel pins 9/11) (#194)"
+same_net = [
+  { refdes = "R60", pin = "2" },
   { refdes = "J4", pin = "37" },
   { refdes = "J4", pin = "35" },
 ]
+expected_net = "DISPLAY_LOGIC_3V3"
 
 # ---------------------------------------------------------------------------
 # 9. Ambient RGB — 6x SK6812MINI-E via SN74LV1T34 + 220 Ohm Damping
@@ -811,7 +835,119 @@ pin = "4"
 expected_net = "AMBIENT_RGB_CHAIN_LED5_TO_LED6"
 
 # ---------------------------------------------------------------------------
-# 10. Rules 5-7 — Zero Dangling Nets, 100% OwO-Custom-Parts & Passive BOM Cap
+# 10. EVT Bring-Up 0R Rail-Isolation Jumpers & Labeled Test Points (#194)
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "terminal_evt_0r_jumper_r59_system_3v3"
+kind = "two_terminal"
+description = "0R 0603 rail-isolation jumper R59 bridges SYSTEM_3V3_BUCK_OUT to SYSTEM_3V3 (#194)"
+net_a = "SYSTEM_3V3_BUCK_OUT"
+net_b = "SYSTEM_3V3"
+refdes = "R59"
+expected_deviceset = "RESISTOR_0603_0R"
+expected_ohms = 0.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_evt_0r_jumper_r60_display_3v3"
+kind = "two_terminal"
+description = "0R 0603 rail-isolation jumper R60 bridges DISPLAY_LOGIC_3V3_LDO_OUT to DISPLAY_LOGIC_3V3 (#194)"
+net_a = "DISPLAY_LOGIC_3V3_LDO_OUT"
+net_b = "DISPLAY_LOGIC_3V3"
+refdes = "R60"
+expected_deviceset = "RESISTOR_0603_0R"
+expected_ohms = 0.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_evt_0r_jumper_r61_audio_5v"
+kind = "two_terminal"
+description = "0R 0603 rail-isolation jumper R61 bridges AUDIO_5V_SWITCH_OUT (U14.6) to AUDIO_AMPLIFIER_5V (#194)"
+net_a = "AUDIO_5V_SWITCH_OUT"
+net_b = "AUDIO_AMPLIFIER_5V"
+refdes = "R61"
+expected_deviceset = "RESISTOR_0603_0R"
+expected_ohms = 0.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_evt_tp4_5v_vbus"
+kind = "pin_assert"
+description = "EVT bring-up test point TP4 (5V_VBUS) connects to USB_HOST_5V_VBUS (#194)"
+refdes = "TP4"
+pin = "1"
+expected_net = "USB_HOST_5V_VBUS"
+
+[[rules]]
+id = "terminal_evt_tp5_3v3_sys"
+kind = "pin_assert"
+description = "EVT bring-up test point TP5 (3V3_SYS) connects to SYSTEM_3V3 (#194)"
+refdes = "TP5"
+pin = "1"
+expected_net = "SYSTEM_3V3"
+
+[[rules]]
+id = "terminal_evt_tp6_elvdd"
+kind = "pin_assert"
+description = "EVT bring-up test point TP6 (ELVDD) connects to DISPLAY_POSITIVE_3V6_ELVDD (#194)"
+refdes = "TP6"
+pin = "1"
+expected_net = "DISPLAY_POSITIVE_3V6_ELVDD"
+
+[[rules]]
+id = "terminal_evt_tp7_elvss"
+kind = "pin_assert"
+description = "EVT bring-up test point TP7 (ELVSS) connects to DISPLAY_NEGATIVE_3V6_ELVSS (#194)"
+refdes = "TP7"
+pin = "1"
+expected_net = "DISPLAY_NEGATIVE_3V6_ELVSS"
+
+[[rules]]
+id = "terminal_evt_tp8_audio_5v"
+kind = "pin_assert"
+description = "EVT bring-up test point TP8 (AUDIO_5V) connects to AUDIO_AMPLIFIER_5V (#194)"
+refdes = "TP8"
+pin = "1"
+expected_net = "AUDIO_AMPLIFIER_5V"
+
+[[rules]]
+id = "terminal_evt_tp9_pogo_id"
+kind = "pin_assert"
+description = "EVT bring-up test point TP9 (POGO_ID) connects to POGO_DOCK_ID_ADC (#194)"
+refdes = "TP9"
+pin = "1"
+expected_net = "POGO_DOCK_ID_ADC"
+
+[[rules]]
+id = "terminal_evt_tp10_uart0_tx"
+kind = "pin_assert"
+description = "EVT bring-up test point TP10 (UART0_TX) connects to ESP32_UART0_TX_MCU (#194)"
+refdes = "TP10"
+pin = "1"
+expected_net = "ESP32_UART0_TX_MCU"
+
+[[rules]]
+id = "terminal_evt_tp11_uart0_rx"
+kind = "pin_assert"
+description = "EVT bring-up test point TP11 (UART0_RX) connects to ESP32_UART0_RX_MCU (#194)"
+refdes = "TP11"
+pin = "1"
+expected_net = "ESP32_UART0_RX_MCU"
+
+[[rules]]
+id = "terminal_evt_tp12_gnd"
+kind = "pin_assert"
+description = "EVT bring-up test point TP12 (GND) connects to GND (#194)"
+refdes = "TP12"
+pin = "1"
+expected_net = "GND"
+
+# ---------------------------------------------------------------------------
+# 11. Rules 5-7 — Zero Dangling Nets, 100% OwO-Custom-Parts & Passive BOM Cap
 # ---------------------------------------------------------------------------
 
 [[rules]]

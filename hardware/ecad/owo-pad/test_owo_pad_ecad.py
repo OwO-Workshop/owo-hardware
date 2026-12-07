@@ -414,9 +414,9 @@ class TestOwOPadSchematic(unittest.TestCase):
         pogo_id_net = self.p2n[("J2", "5")]
         self.assertEqual(pogo_id_net, "POGO_DOCK_ID")
 
-        # Must connect to shared 10.0 kOhm resistor (R13) and dedicated low-leakage ESD diode (D10 PESD5V0S1BA)
+        # Must connect to shared 10.0 kOhm resistor (R13), low-leakage ESD diode (D10), and EVT test pad (TP10)
         id_parts = {p: pad for p, pad in self.net_pads[pogo_id_net] if p != "J2"}
-        self.assertEqual(set(id_parts.keys()), {"R13", "D10"}, "POGO_DOCK_ID must connect to R13 (10k) and D10 (PESD5V0S1BA)")
+        self.assertEqual(set(id_parts.keys()), {"R13", "D10", "TP10"}, "POGO_DOCK_ID must connect to R13 (10k), D10 (PESD5V0S1BA), and TP10 (EVT pad)")
         self.assertEqual(self.parts["R13"]["symbol"], "RESISTOR_0603_10K")
         r_other = "2" if id_parts["R13"] == "1" else "1"
         self.assertEqual(self.p2n[("R13", r_other)], "GND")
@@ -484,10 +484,12 @@ class TestOwOPadSchematic(unittest.TestCase):
         self.assertEqual(self.p2n[("U4", "6")], "GND")
         self.assertEqual(self.p2n[("U4", "10")], "SYSTEM_3V3")
 
-        # TPS7A2033: 1=IN, 2=GND, 3=EN, 5=OUT
+        # TPS7A2033: 1=IN, 2=GND, 3=EN, 5=OUT (isolated from SYSTEM_3V3 via 0R EVT jumper R16)
         self.assertEqual(self.p2n[("U7", "1")], "SYSTEM_5V")
         self.assertEqual(self.p2n[("U7", "3")], "SYSTEM_5V")
-        self.assertEqual(self.p2n[("U7", "5")], "SYSTEM_3V3")
+        self.assertEqual(self.p2n[("U7", "5")], "SYSTEM_3V3_LDO_OUT")
+        self.assertEqual({self.p2n[("R16", "1")], self.p2n[("R16", "2")]}, {"SYSTEM_3V3_LDO_OUT", "SYSTEM_3V3"})
+        self.assertEqual(self.parts["R16"]["symbol"], "RESISTOR_0603_0R")
 
     def test_firmware_gpio_and_7_led_chain_lock(self) -> None:
         fw_pins = parse_firmware_pins()
@@ -509,10 +511,12 @@ class TestOwOPadSchematic(unittest.TestCase):
         for sw in ("SW1", "SW2", "SW3"):
             self.assertEqual(self.p2n[(sw, "2")], "GND")
 
-        # GP16(27) -> SN74LV1T34(2=A, 5=VCC, 4=Y) -> 220R R15 -> D1..D7 (1=VDD, 2=DOUT, 3=GND, 4=DIN)
+        # GP16(27) -> SN74LV1T34(2=A, 5=VCC, 4=Y) -> 220R R15 -> D1..D7 (1=VDD on AMBIENT_RGB_5V via 0R jumper R17)
         rgb3v3 = self.p2n[("U1", "27")]
         self.assertEqual(self.p2n[("U8", "2")], rgb3v3)
-        self.assertEqual(self.p2n[("U8", "5")], "SYSTEM_5V")
+        self.assertEqual(self.p2n[("U8", "5")], "AMBIENT_RGB_5V")
+        self.assertEqual({self.p2n[("R17", "1")], self.p2n[("R17", "2")]}, {"SYSTEM_5V", "AMBIENT_RGB_5V"})
+        self.assertEqual(self.parts["R17"]["symbol"], "RESISTOR_0603_0R")
         shifter_out = self.p2n[("U8", "4")]
         self.assertEqual(self.p2n[("R15", "1")], shifter_out)
         self.assertEqual(self.parts["R15"]["symbol"], "RESISTOR_0603_220R")
@@ -524,7 +528,7 @@ class TestOwOPadSchematic(unittest.TestCase):
                 f"Broken LED daisy chain between D{i} and D{i+1}",
             )
         for i in range(1, 8):
-            self.assertEqual(self.p2n[(f"D{i}", "1")], "SYSTEM_5V")
+            self.assertEqual(self.p2n[(f"D{i}", "1")], "AMBIENT_RGB_5V")
             self.assertEqual(self.p2n[(f"D{i}", "3")], "GND")
 
         # GP29(41) via 1k series R6 from USB_SOURCE_DETECT_STATUS (U3 pin 8)
@@ -578,12 +582,12 @@ class TestOwOPadSchematic(unittest.TestCase):
         self.assertAlmostEqual(usbc_uf, 10.1, places=2)
         self.assertAlmostEqual(pogo_uf, 10.1, places=2)
 
-        # SYSTEM_5V holdup >= 22 uF
-        sys5v_uf = sum(v for _, v in cap_uf_by_rail["SYSTEM_5V"])
+        # SYSTEM_5V + AMBIENT_RGB_5V (bridged via 0R R17) holdup >= 24 uF
+        sys5v_uf = sum(v for _, v in cap_uf_by_rail["SYSTEM_5V"]) + sum(v for _, v in cap_uf_by_rail["AMBIENT_RGB_5V"])
         self.assertGreaterEqual(sys5v_uf, 24.0)
 
-        # SYSTEM_3V3 has 10 uF + 2.2 uF + 1 uF caps + >= 11x 100 nF HF bypass
-        sys3v3_vals = [v for _, v in cap_uf_by_rail["SYSTEM_3V3"]]
+        # SYSTEM_3V3 + SYSTEM_3V3_LDO_OUT (bridged via 0R R16) has 10 uF + 2.2 uF + 1 uF caps + >= 11x 100 nF HF bypass
+        sys3v3_vals = [v for _, v in cap_uf_by_rail["SYSTEM_3V3"]] + [v for _, v in cap_uf_by_rail["SYSTEM_3V3_LDO_OUT"]]
         self.assertGreaterEqual(sum(sys3v3_vals), 15.0)
         self.assertGreaterEqual(sum(1 for v in sys3v3_vals if abs(v - 0.1) < 1e-4), 11)
 
@@ -1050,6 +1054,29 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
                 banned_types = {"courtyards_overlap", "silk_edge_clearance", "lib_footprint_mismatch", "silk_overlap"}
                 bad_warns = [v for v in drc.get("violations", []) if v.get("type") in banned_types]
                 self.assertEqual(bad_warns, [], f"KiCad DRC banned warnings: {bad_warns[:10]}")
+
+    def test_evt_bringup_test_points_and_0r_jumpers_issue_194(self) -> None:
+        """Regression guard (#194): Pad EVT power/POGO_ID TPs (TP6-TP10) and 0R rail-isolation jumpers (R16/R17)."""
+        pcb = load_pcb(BOARD_PATH)
+        p2n = pcb["p2n"]
+        pcb_txt = BOARD_PATH.read_text(encoding="utf-8")
+        expected_tps = {
+            "TP6": ("USBC_5V", "PAD_USBC_5V_VBUS"),
+            "TP7": ("POGO_5V", "PAD_POGO_5V_VBUS"),
+            "TP8": ("5V_SYS", "SYSTEM_5V"),
+            "TP9": ("3V3_SYS", "SYSTEM_3V3"),
+            "TP10": ("POGO_ID", "POGO_DOCK_ID"),
+        }
+        for ref, (lbl, net) in expected_tps.items():
+            self.assertIn(ref, pcb["footprints"], f"Missing Pad EVT test point {ref}")
+            self.assertEqual(p2n[(ref, "1")], net, f"{ref} net mismatch")
+            self.assertIn(f'(gr_text "{lbl}"', pcb_txt, f"Missing B.SilkS label '{lbl}' for {ref}")
+        for ref, nets in (
+            ("R16", {"SYSTEM_3V3_LDO_OUT", "SYSTEM_3V3"}),
+            ("R17", {"SYSTEM_5V", "AMBIENT_RGB_5V"}),
+        ):
+            self.assertIn(ref, pcb["footprints"], f"Missing Pad 0R isolation jumper {ref}")
+            self.assertEqual({p2n[(ref, "1")], p2n[(ref, "2")]}, nets)
 
 
 if __name__ == "__main__":
