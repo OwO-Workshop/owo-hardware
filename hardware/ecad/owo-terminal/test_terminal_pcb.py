@@ -754,7 +754,6 @@ class TestTerminalV3PCB(unittest.TestCase):
         self.assertIn('"A1/B12"', usb_mod)
         self.assertIn('"MATING"', usb_mod)
         sk_mod = (pretty_dir / "SK6812MINI_E_REVERSE_MOUNT_CUTOUT.kicad_mod").read_text(encoding="utf-8")
-        self.assertIn('(layer "F.Fab")', sk_mod)
         self.assertRegex(sk_mod, r'\(fp_circle[\s\S]*?\(layer "F\.Fab"\)')
         fh_mod = (pretty_dir / "HIROSE_FH35C_45PIN_0P3MM_STAGGERED.kicad_mod").read_text(encoding="utf-8")
         self.assertRegex(fh_mod, r'\(fp_circle[\s\S]*?\(layer "F\.Fab"\)')

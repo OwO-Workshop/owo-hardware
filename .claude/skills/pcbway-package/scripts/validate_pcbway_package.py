@@ -572,11 +572,14 @@ def _check_cpl_geometry_against_pcb(
         return
     try:
         pcb_text = pcb_files[0].read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError) as exc:
+        errors.append(f"{pcb_files[0].name}: failed to read PCB for CPL geometry check ({exc})")
         return
 
     for match in re.finditer(r'\t\(footprint "([^"]+)"(.*?)\n\t\)', pcb_text, re.S):
         fp_name, body = match.group(1), match.group(2)
+        if not (fp_name.endswith("GCT_USB4105_GF_A_USBC_16PIN") or fp_name.endswith("SOT23_3_0P95MM_PITCH")):
+            continue
         ref_m = re.search(r'\(property "Reference" "([^"]+)"', body)
         at_m = re.search(r"\n\t\t\(at ([^)]+)\)", body)
         if not ref_m or not at_m:
@@ -584,9 +587,16 @@ def _check_cpl_geometry_against_pcb(
         ref = ref_m.group(1).strip()
         if ref not in cpl_parsed:
             continue
+        if re.search(r'\n\t\t\(layer "B\.Cu"\)', body):
+            errors.append(f"CPL geometry check for {ref} ({fp_name}): B.Cu placement is not supported")
+            continue
         at_parts = at_m.group(1).split()
-        px, py = float(at_parts[0]), float(at_parts[1])
-        prot = float(at_parts[2]) if len(at_parts) >= 3 else 0.0
+        try:
+            px, py = float(at_parts[0]), float(at_parts[1])
+            prot = float(at_parts[2]) if len(at_parts) >= 3 else 0.0
+        except (IndexError, ValueError) as exc:
+            errors.append(f"{pcb_files[0].name}: malformed (at ...) for {ref} ({exc})")
+            continue
         cx, cy, crot = cpl_parsed[ref]
 
         if fp_name.endswith("GCT_USB4105_GF_A_USBC_16PIN"):
@@ -607,7 +617,11 @@ def _check_cpl_geometry_against_pcb(
                     r'\(pad "([123])"[^()]*?\(at ([-0-9.]+) ([-0-9.]+)', body
                 )
             }
-            if len(pads) == 3:
+            if len(pads) != 3:
+                errors.append(
+                    f"Footprint {ref} (SOT23_3_0P95MM_PITCH) expected 3 pads (1/2/3), parsed {sorted(pads)}"
+                )
+            else:
                 ipc_ok = (
                     abs(pads["1"][0] - (-0.975)) <= 0.05
                     and abs(pads["1"][1] - (-0.95)) <= 0.05
