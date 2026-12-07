@@ -418,7 +418,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -1756,7 +1756,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -3676,7 +3676,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -5401,7 +5401,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -7543,7 +7543,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -8024,7 +8024,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -8264,7 +8264,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -9207,7 +9207,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -9447,7 +9447,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -10167,7 +10167,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -10407,7 +10407,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -11075,7 +11075,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -11315,7 +11315,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -11555,7 +11555,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -14378,7 +14378,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -15728,7 +15728,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -16636,7 +16636,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -17160,7 +17160,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -17400,7 +17400,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -17640,7 +17640,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -18120,7 +18120,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -19136,7 +19136,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -19895,7 +19895,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -20135,7 +20135,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -20615,7 +20615,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -20855,7 +20855,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -22203,7 +22203,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -23438,7 +23438,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -23678,7 +23678,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -25025,7 +25025,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -25265,7 +25265,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -28243,7 +28243,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -29576,7 +29576,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -29816,7 +29816,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -31072,7 +31072,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -31979,7 +31979,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -34009,7 +34009,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -35691,7 +35691,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -36460,7 +36460,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -38026,7 +38026,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -39701,7 +39701,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -40636,7 +40636,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -40877,7 +40877,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -41117,7 +41117,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -41652,7 +41652,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)

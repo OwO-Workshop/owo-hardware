@@ -27,6 +27,7 @@ Single consolidated resistor, capacitor, and inductor feeder specification share
 | `RESISTOR_0603_100K` | `100 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-07100KL` | `311-100KHRCT-ND / C14675` | 11 | 1 | SHARED: Terminal USB2514B CFG_SEL/NON_REM/VBUS_DET, TPS562201 EN, TPS2553 P1 EN PD, CP2102N VBUS divider bottom leg R31 (49.9 kΩ / 100 kΩ -> 3.34 V nom), LM27762 FB+/FB- bottom; Pad TPS2116 PR1 bottom. |
 | `RESISTOR_0603_200K` | `200 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-07200KL` | `311-200KHRCT-ND / C105574` | 2 | 0 | Terminal: LM27762 FB+ (+3.60 V) + consolidated FB- (-3.66 V, eliminates one-off 196 kΩ SKU inside AMOLED spec). |
 | `RESISTOR_0603_300K` | `300 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-07300KL` | `311-300KHRCT-ND / C114667` | 0 | 1 | Pad: TPS2116 PR1 top divider with 100 kΩ (4.00 V nom / 4.41 V max USB-C switchover < 4.50 V USB droop min per #102; omit C9 on PR1 — never place 100 nF on PR1). |
+| `RESISTOR_0603_330K` | `330 kΩ ±1% 1/10W 0603` | `Yageo` `RC0603FR-07330KL` | `311-330KHRCT-ND / C114618` | 0 | 0 | Legacy library spare (superseded on Pad R3 by `RESISTOR_0603_300K` per #102). |
 
 ## 2. Consolidated Capacitors (`9` Unique SKUs)
 
