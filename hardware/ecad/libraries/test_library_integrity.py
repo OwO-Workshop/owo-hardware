@@ -223,12 +223,28 @@ REQUIRED_ACTIVE_AND_CONNECTOR_SPECS: dict[str, dict[str, Any]] = {
         "pth_pads": 0,
         "npth_holes": 0,
     },
+    "LITTELFUSE_SMF5_0A_5V_VBUS_TVS": {
+        "mpn": "SMF5.0A",
+        "symbol_pins": 2,
+        "smd_pads": 2,
+        "pth_pads": 0,
+        "npth_holes": 0,
+    },
+    "NEXPERIA_PESD5V0S1BA_ESD_DIODE": {
+        "mpn": "PESD5V0S1BA",
+        "symbol_pins": 2,
+        "smd_pads": 2,
+        "pth_pads": 0,
+        "npth_holes": 0,
+    },
 }
 
 REQUIRED_MECHANICAL_AND_TEST_DEVICES = (
     "BENCH_RECOVERY_TEST_PAD_DNP",
     "MOUNTING_HOLE_M2_5_NPTH",
+    "MOUNTING_HOLE_M2_5_PTH_GND",
     "MOUNTING_HOLE_M2_0_NPTH",
+    "MOUNTING_HOLE_M2_0_PTH_GND",
     "OPTICAL_FIDUCIAL_MARK_1MM",
 )
 
@@ -671,13 +687,14 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
         self.assertEqual(esp_pins["9"], "GPIO16")
         self.assertEqual(esp_pins["31"], "GPIO38")
 
-        # 4. ADR-0012: 5-pin Mill-Max 829/399 lock (NO 4-pin -004/-104, NO -009000, NO DRV5032 Hall sensor)
-        mm829_pins = get_pad_to_pin_map(self.symbols["MILL_MAX_829_5PIN_SPRING_POGO_HEADER"])
-        self.assertEqual(mm829_pins["1"], "5V_VBUS")
-        self.assertEqual(mm829_pins["2"], "USB_D-")
-        self.assertEqual(mm829_pins["3"], "USB_D+")
-        self.assertEqual(mm829_pins["4"], "GND")
-        self.assertEqual(mm829_pins["5"], "DOCK_ID")
+        # 4. ADR-0012 + #192: 5-pin Mill-Max 829/399 safety-reordered pinout (1=5V, 2=GND, 3=D-, 4=D+, 5=ID)
+        for pogo_sym in ("MILL_MAX_829_5PIN_SPRING_POGO_HEADER", "MILL_MAX_399_5PIN_FLAT_POGO_TARGET"):
+            pogo_pins = get_pad_to_pin_map(self.symbols[pogo_sym])
+            self.assertEqual(pogo_pins["1"], "5V_VBUS", f"{pogo_sym} pin 1 must be 5V_VBUS")
+            self.assertEqual(pogo_pins["2"], "GND", f"{pogo_sym} pin 2 must be GND (separating 5V from D-)")
+            self.assertEqual(pogo_pins["3"], "USB_D-", f"{pogo_sym} pin 3 must be USB_D-")
+            self.assertEqual(pogo_pins["4"], "USB_D+", f"{pogo_sym} pin 4 must be USB_D+")
+            self.assertEqual(pogo_pins["5"], "DOCK_ID", f"{pogo_sym} pin 5 must be DOCK_ID")
 
         mm399_props = self.symbols["MILL_MAX_399_5PIN_FLAT_POGO_TARGET"]["props"]
         self.assertEqual(mm399_props["MPN"], "399-10-105-10-008000")
@@ -1039,8 +1056,8 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
         self.assertTrue(SYM_PATH.is_file(), f"Missing native KiCad 10 symbol library: {SYM_PATH}")
         self.assertTrue(PRETTY_DIR.is_dir(), f"Missing native KiCad 10 footprint library: {PRETTY_DIR}")
         self.assertTrue(SHAPES_DIR.is_dir(), f"Missing native KiCad 10 3D shapes directory: {SHAPES_DIR}")
-        self.assertEqual(len(self.footprints), 28, "Expected 28 native KiCad 10 footprints")
-        self.assertGreaterEqual(len(self.symbols), 65, "Expected >= 65 native KiCad 10 symbols")
+        self.assertEqual(len(self.footprints), 32, "Expected 32 native KiCad 10 footprints")
+        self.assertGreaterEqual(len(self.symbols), 69, "Expected >= 69 native KiCad 10 symbols")
 
 
 if __name__ == "__main__":

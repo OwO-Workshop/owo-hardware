@@ -762,13 +762,13 @@
 					(at -15.24 5.08 0)
 					(length 5.08)
 					(name "USB_D-" (effects (font (size 1.143 1.143))))
-					(number "2" (effects (font (size 1.143 1.143))))
+					(number "3" (effects (font (size 1.143 1.143))))
 				)
 				(pin bidirectional line
 					(at -15.24 0 0)
 					(length 5.08)
 					(name "USB_D+" (effects (font (size 1.143 1.143))))
-					(number "3" (effects (font (size 1.143 1.143))))
+					(number "4" (effects (font (size 1.143 1.143))))
 				)
 				(pin bidirectional line
 					(at -15.24 -5.08 0)
@@ -780,7 +780,7 @@
 					(at -15.24 -10.16 0)
 					(length 5.08)
 					(name "GND" (effects (font (size 1.143 1.143))))
-					(number "4" (effects (font (size 1.143 1.143))))
+					(number "2" (effects (font (size 1.143 1.143))))
 				)
 			)
 			(embedded_fonts no)
@@ -2138,7 +2138,229 @@
 			)
 			(embedded_fonts no)
 		)
-	)
+			(symbol "OwO-Custom-Parts:LITTELFUSE_SMF5_0A_5V_VBUS_TVS"
+			(pin_names (offset 0.508) (hide yes))
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "D"
+				(at 0 2.54 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects (font (size 1.27 1.27) (bold yes)))
+			)
+			(property "Value" "SMF5.0A"
+				(at 0 -2.54 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects (font (size 1.143 1.143)))
+			)
+			(property "Footprint" "OwO-Custom-Parts:DIODE_SOD123FL_SMF"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "Datasheet" "https://www.littelfuse.com/media?resourcetype=datasheets&itemid=8a496f17-c203-4e09-a6f6-4f2eb2c44d8f&filename=smf-series-datasheet"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "Description" "Littelfuse SMF5.0A 5.0 V V_RWM 200 W (10/1000 us) unidirectional SOD-123FL TVS diode for 5V VBUS hot-plug ringing suppression (#192; 1=K, 2=A)."
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "MANUFACTURER" "Littelfuse Inc."
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "MPN" "SMF5.0A"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "SUPPLIER" "DigiKey / Mouser / LCSC"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "SUPPLIER_PN" "SMF5.0ACT-ND / 576-SMF5.0A / C76546"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "ALTERNATE_MPN" "SMF5.0AT1G (onsemi) / SMF5.0A (Bourns)"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "VERIFICATION_GATE" "VERIFIED_AGAINST_PRIMARY_DATASHEET"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(symbol "LITTELFUSE_SMF5_0A_5V_VBUS_TVS_0_1"
+				(rectangle (start -1.524 1.524) (end 1.524 -1.524) (stroke (width 0.1524) (type default)) (fill (type background)))
+				(polyline
+					(pts (xy 1.27 1.27) (xy 1.27 -1.27) (xy -1.27 0) (xy 1.27 1.27))
+					(stroke (width 0.254) (type default))
+					(fill (type outline))
+				)
+				(polyline
+					(pts (xy -1.778 1.524) (xy -1.27 1.27) (xy -1.27 -1.27) (xy -0.762 -1.524))
+					(stroke (width 0.254) (type default))
+					(fill (type none))
+				)
+			)
+			(symbol "LITTELFUSE_SMF5_0A_5V_VBUS_TVS_1_1"
+				(pin passive line
+					(at -3.81 0 0)
+					(length 2.54)
+					(name "K" (effects (font (size 1.016 1.016))))
+					(number "1" (effects (font (size 1.016 1.016))))
+				)
+				(pin passive line
+					(at 3.81 0 180)
+					(length 2.54)
+					(name "A" (effects (font (size 1.016 1.016))))
+					(number "2" (effects (font (size 1.016 1.016))))
+				)
+			)
+			(embedded_fonts no)
+		)
+		(symbol "OwO-Custom-Parts:NEXPERIA_PESD5V0S1BA_ESD_DIODE"
+			(pin_names (offset 0.508) (hide yes))
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "D"
+				(at 0 2.54 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects (font (size 1.27 1.27) (bold yes)))
+			)
+			(property "Value" "PESD5V0S1BA"
+				(at 0 -2.54 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects (font (size 1.143 1.143)))
+			)
+			(property "Footprint" "OwO-Custom-Parts:DIODE_SOD323_SC76"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "Datasheet" "https://assets.nexperia.com/documents/data-sheet/PESDXS1BX_SER.pdf"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "Description" "Nexperia PESD5V0S1BA 5.0 V V_RWM unidirectional SOD-323 ESD diode (+/-30 kV IEC 61000-4-2, I_RM <= 1 uA @ 5V so zero shift on 10 kOhm POGO_DOCK_ID ADC divider; #192; 1=K, 2=A)."
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "MANUFACTURER" "Nexperia"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "MPN" "PESD5V0S1BA"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "SUPPLIER" "DigiKey / Mouser / LCSC"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "SUPPLIER_PN" "1727-3707-1-ND / 771-PESD5V0S1BA / C383207"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "ALTERNATE_MPN" "ESD5Z5.0T1G (onsemi)"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "VERIFICATION_GATE" "VERIFIED_AGAINST_PRIMARY_DATASHEET"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects (font (size 1.27 1.27)))
+			)
+			(symbol "NEXPERIA_PESD5V0S1BA_ESD_DIODE_0_1"
+				(rectangle (start -1.524 1.524) (end 1.524 -1.524) (stroke (width 0.1524) (type default)) (fill (type background)))
+				(polyline
+					(pts (xy 1.27 1.27) (xy 1.27 -1.27) (xy -1.27 0) (xy 1.27 1.27))
+					(stroke (width 0.254) (type default))
+					(fill (type outline))
+				)
+				(polyline
+					(pts (xy -1.778 1.524) (xy -1.27 1.27) (xy -1.27 -1.27) (xy -0.762 -1.524))
+					(stroke (width 0.254) (type default))
+					(fill (type none))
+				)
+			)
+			(symbol "NEXPERIA_PESD5V0S1BA_ESD_DIODE_1_1"
+				(pin passive line
+					(at -3.81 0 0)
+					(length 2.54)
+					(name "K" (effects (font (size 1.016 1.016))))
+					(number "1" (effects (font (size 1.016 1.016))))
+				)
+				(pin passive line
+					(at 3.81 0 180)
+					(length 2.54)
+					(name "A" (effects (font (size 1.016 1.016))))
+					(number "2" (effects (font (size 1.016 1.016))))
+				)
+			)
+			(embedded_fonts no)
+		)
+)
 	(rectangle (start 17.78 17.78) (end 203.2 165.1)
 		(stroke (width 0.254) (type dash) (color 85 110 140 1))
 		(fill (type none))
@@ -4228,6 +4450,381 @@
 		(instances
 			(project "OwO-Pad-2x1"
 				(path "/4d59094e-4a27-5d70-aad6-e57fb43192f7" (page "2"))
+			)
+		)
+	)
+	(symbol
+		(lib_id "OwO-Custom-Parts:LITTELFUSE_SMF5_0A_5V_VBUS_TVS")
+		(at 508.00 355.60 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "2e695b96-2f25-5075-b439-bbb71ef26c18")
+		(property "Reference" "D8"
+			(at 508.00 353.06 0)
+			(effects (font (size 1.27 1.27) (bold yes)))
+		)
+		(property "Value" "SMF5.0A"
+			(at 508.00 358.14 0)
+			(effects (font (size 1.143 1.143)))
+		)
+		(property "Footprint" "OwO-Custom-Parts:DIODE_SOD123FL_SMF"
+			(at 508.00 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 508.00 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MANUFACTURER" "Littelfuse Inc."
+			(at 508.00 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "SMF5.0A"
+			(at 508.00 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
+			(at 508.00 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "SUPPLIER_PN" "SMF5.0ACT-ND / 576-SMF5.0A / C76546"
+			(at 508.00 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "83cbd760-f0a4-5f22-8c75-8a7be663b29c"))
+		(pin "2" (uuid "b89e0c14-fd49-59ff-9176-88e61d6292e1"))
+		(instances
+			(project "OwO-Pad-2x1"
+				(path "/4d59094e-4a27-5d70-aad6-e57fb43192f7"
+					(reference "D8")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts (xy 501.65 355.60) (xy 504.19 355.60))
+		(stroke (width 0) (type default))
+		(uuid "0dae00bb-8213-5656-99e7-5435d777bed2")
+	)
+	(symbol
+		(lib_id "OwO-Custom-Parts:SUPPLY_PAD_USBC_5V_VBUS")
+		(at 501.65 355.60 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board no)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "fd62298b-55db-5bdf-ba13-cf4760dd49df")
+		(property "Reference" "#PWR238"
+			(at 501.65 353.06 0)
+			(effects (font (size 1.016 1.016)) (hide yes))
+		)
+		(property "Value" "PAD_USBC_5V_VBUS"
+			(at 501.65 358.14 0)
+			(effects (font (size 1.016 1.016)))
+		)
+		(property "Footprint" ""
+			(at 501.65 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 501.65 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "2e86dc27-b53f-5c16-a02f-6cb1cf693b10"))
+		(instances
+			(project "OwO-Pad-2x1"
+				(path "/4d59094e-4a27-5d70-aad6-e57fb43192f7"
+					(reference "#PWR238")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts (xy 511.81 355.60) (xy 514.35 355.60))
+		(stroke (width 0) (type default))
+		(uuid "0c792757-2850-5aba-8f18-7731d25a3347")
+	)
+	(symbol
+		(lib_id "OwO-Custom-Parts:SUPPLY_GROUND_GND")
+		(at 514.35 355.60 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board no)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "eaf269ce-3114-51d6-88eb-ddcb65c82f77")
+		(property "Reference" "#PWR239"
+			(at 514.35 353.06 0)
+			(effects (font (size 1.016 1.016)) (hide yes))
+		)
+		(property "Value" "GND"
+			(at 514.35 358.14 0)
+			(effects (font (size 1.016 1.016)))
+		)
+		(property "Footprint" ""
+			(at 514.35 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 514.35 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "511f169e-8a68-5574-9cf3-db9b9e868c9d"))
+		(instances
+			(project "OwO-Pad-2x1"
+				(path "/4d59094e-4a27-5d70-aad6-e57fb43192f7"
+					(reference "#PWR239")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "OwO-Custom-Parts:LITTELFUSE_SMF5_0A_5V_VBUS_TVS")
+		(at 533.40 355.60 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "3bb81f6d-f88c-5e05-b50f-01f1f841f9d5")
+		(property "Reference" "D9"
+			(at 533.40 353.06 0)
+			(effects (font (size 1.27 1.27) (bold yes)))
+		)
+		(property "Value" "SMF5.0A"
+			(at 533.40 358.14 0)
+			(effects (font (size 1.143 1.143)))
+		)
+		(property "Footprint" "OwO-Custom-Parts:DIODE_SOD123FL_SMF"
+			(at 533.40 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 533.40 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MANUFACTURER" "Littelfuse Inc."
+			(at 533.40 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "SMF5.0A"
+			(at 533.40 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
+			(at 533.40 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "SUPPLIER_PN" "SMF5.0ACT-ND / 576-SMF5.0A / C76546"
+			(at 533.40 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "b5749653-9992-50ae-aa70-c78d00da5b89"))
+		(pin "2" (uuid "e3acfcab-b38f-52f8-bde9-359e71247371"))
+		(instances
+			(project "OwO-Pad-2x1"
+				(path "/4d59094e-4a27-5d70-aad6-e57fb43192f7"
+					(reference "D9")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts (xy 527.05 355.60) (xy 529.59 355.60))
+		(stroke (width 0) (type default))
+		(uuid "f826d3d9-8ecd-5b1d-8b91-102b3decaabe")
+	)
+	(symbol
+		(lib_id "OwO-Custom-Parts:SUPPLY_PAD_POGO_5V_VBUS")
+		(at 527.05 355.60 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board no)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "4af6e883-9b7f-57bf-b333-d21ee8f81073")
+		(property "Reference" "#PWR240"
+			(at 527.05 353.06 0)
+			(effects (font (size 1.016 1.016)) (hide yes))
+		)
+		(property "Value" "PAD_POGO_5V_VBUS"
+			(at 527.05 358.14 0)
+			(effects (font (size 1.016 1.016)))
+		)
+		(property "Footprint" ""
+			(at 527.05 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 527.05 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "e04c3db3-ac9e-565f-a453-12d2c6f6e4d2"))
+		(instances
+			(project "OwO-Pad-2x1"
+				(path "/4d59094e-4a27-5d70-aad6-e57fb43192f7"
+					(reference "#PWR240")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts (xy 537.21 355.60) (xy 539.75 355.60))
+		(stroke (width 0) (type default))
+		(uuid "2f28ff2b-d36e-5472-9117-5cdd28564c9a")
+	)
+	(symbol
+		(lib_id "OwO-Custom-Parts:SUPPLY_GROUND_GND")
+		(at 539.75 355.60 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board no)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "29f46b97-9b84-5564-9ded-85754b936de0")
+		(property "Reference" "#PWR241"
+			(at 539.75 353.06 0)
+			(effects (font (size 1.016 1.016)) (hide yes))
+		)
+		(property "Value" "GND"
+			(at 539.75 358.14 0)
+			(effects (font (size 1.016 1.016)))
+		)
+		(property "Footprint" ""
+			(at 539.75 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 539.75 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "d433ba56-65cd-562d-b266-70b0a18a4102"))
+		(instances
+			(project "OwO-Pad-2x1"
+				(path "/4d59094e-4a27-5d70-aad6-e57fb43192f7"
+					(reference "#PWR241")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "OwO-Custom-Parts:NEXPERIA_PESD5V0S1BA_ESD_DIODE")
+		(at 558.80 355.60 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "598cf177-5f06-5f4c-9723-be0402576945")
+		(property "Reference" "D10"
+			(at 558.80 353.06 0)
+			(effects (font (size 1.27 1.27) (bold yes)))
+		)
+		(property "Value" "PESD5V0S1BA"
+			(at 558.80 358.14 0)
+			(effects (font (size 1.143 1.143)))
+		)
+		(property "Footprint" "OwO-Custom-Parts:DIODE_SOD323_SC76"
+			(at 558.80 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 558.80 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MANUFACTURER" "Nexperia"
+			(at 558.80 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "PESD5V0S1BA"
+			(at 558.80 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
+			(at 558.80 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "SUPPLIER_PN" "1727-3707-1-ND / 771-PESD5V0S1BA / C383207"
+			(at 558.80 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "dbcd61b6-8c91-5f1e-8c63-77ad55c74204"))
+		(pin "2" (uuid "9456032c-34e0-5f58-b6fd-a8ec4b3d54b3"))
+		(instances
+			(project "OwO-Pad-2x1"
+				(path "/4d59094e-4a27-5d70-aad6-e57fb43192f7"
+					(reference "D10")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts (xy 552.45 355.60) (xy 554.99 355.60))
+		(stroke (width 0) (type default))
+		(uuid "288fbe00-7337-5f4c-b338-84cc81724598")
+	)
+	(label "POGO_DOCK_ID"
+		(at 552.45 355.60 180)
+		(fields_autoplaced yes)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
+		(uuid "9177ded4-6988-5a77-824b-47bdaf44145d")
+	)
+	(wire
+		(pts (xy 562.61 355.60) (xy 565.15 355.60))
+		(stroke (width 0) (type default))
+		(uuid "5eb9f84d-94ec-55d5-aed8-eb80b53f8bb4")
+	)
+	(symbol
+		(lib_id "OwO-Custom-Parts:SUPPLY_GROUND_GND")
+		(at 565.15 355.60 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board no)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "05f3b22b-eac2-54f3-a758-7f522b90d056")
+		(property "Reference" "#PWR242"
+			(at 565.15 353.06 0)
+			(effects (font (size 1.016 1.016)) (hide yes))
+		)
+		(property "Value" "GND"
+			(at 565.15 358.14 0)
+			(effects (font (size 1.016 1.016)))
+		)
+		(property "Footprint" ""
+			(at 565.15 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 565.15 355.60 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "316eb008-4f04-524c-aec5-c994d0016754"))
+		(instances
+			(project "OwO-Pad-2x1"
+				(path "/4d59094e-4a27-5d70-aad6-e57fb43192f7"
+					(reference "#PWR242")
+					(unit 1)
+				)
 			)
 		)
 	)

@@ -919,6 +919,37 @@ class TerminalICAuditFixesTest(unittest.TestCase):
         self.assertIn("DISPLAY_VDD_POWER_ENABLE", sch3, "Sheet3 must document DISPLAY_VDD_POWER_ENABLE boot sequence")
         self.assertIn("DISPLAY_EL_BIPOLAR_ENABLE", sch3, "Sheet3 must document DISPLAY_EL_BIPOLAR_ENABLE boot sequence")
 
+    def test_14_issue192_pogo_pinout_reorder_tvs_esd_and_chassis_gnd(self) -> None:
+        """#192: J3 safety pinout (1=5V, 2=GND, 3=D-, 4=D+, 5=ID), D7 SMF5.0A VBUS TVS, D8 PESD5V0S1BA Pin-5 ESD, H4 PTH GND."""
+        j3_pads = {p["pnum"]: p["net"] for p in self.pads if p["ref"] == "J3" and p["pnum"]}
+        self.assertEqual(
+            j3_pads,
+            {
+                "1": "POGO_DOCK_PORT4_5V_VBUS",
+                "2": "GND",
+                "3": "POGO_DOCK_CONNECTOR_D_NEGATIVE",
+                "4": "POGO_DOCK_CONNECTOR_D_POSITIVE",
+                "5": "POGO_DOCK_ID_PIN5_RAW",
+            },
+            "J3 must enforce #192 safety pinout (GND separating 5V from D-/D+)",
+        )
+        # D7 SMF5.0A on USB_HOST_5V_VBUS -> GND adjacent to J1
+        d7_pads = {p["pnum"]: p["net"] for p in self.pads if p["ref"] == "D7"}
+        self.assertEqual(d7_pads, {"1": "USB_HOST_5V_VBUS", "2": "GND"})
+        _, _, d7x, d7y, _, _ = self.fp_pos["D7"]
+        _, _, j1x, j1y, _, _ = self.fp_pos["J1"]
+        self.assertLessEqual(math.hypot(d7x - j1x, d7y - j1y), 8.0, "D7 SMF5.0A must sit adjacent to J1")
+        # D8 PESD5V0S1BA on POGO_DOCK_ID_PIN5_RAW -> GND adjacent to J3.5
+        d8_pads = {p["pnum"]: p["net"] for p in self.pads if p["ref"] == "D8"}
+        self.assertEqual(d8_pads, {"1": "POGO_DOCK_ID_PIN5_RAW", "2": "GND"})
+        _, _, d8x, d8y, _, _ = self.fp_pos["D8"]
+        j3_p5 = next(p for p in self.pads if p["ref"] == "J3" and p["pnum"] == "5")
+        self.assertLessEqual(math.hypot(d8x - j3_p5["x"], d8y - j3_p5["y"]), 5.0, "D8 PESD5V0S1BA must sit adjacent to J3.5")
+        # H4 converted to single-point PTH GND chassis boss
+        h4_pads = [p for p in self.pads if p["ref"] == "H4" and p["pnum"] == "1"]
+        self.assertEqual(len(h4_pads), 1, "H4 must be a single-point PTH GND chassis mounting hole")
+        self.assertEqual(h4_pads[0]["net"], "GND")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -228,7 +228,7 @@ def build_all_models() -> dict[str, Compound]:
         children=[_box(4.40, 4.10, 2.00, 0.0, 0.0, 0.0, COLOR_FERRITE)]
     )
 
-    # 14. 0603, 0805 & EIA-3528-21 (B-case) SMD passives
+    # 14. 0603, 0805 & EIA-3528-21 (B-case) SMD passives + SOD-123FL / SOD-323 TVS/ESD diodes
     models["SMD_0603_METRIC_1608"] = _smd_chip(1.60, 0.80, 0.80, COLOR_CERAMIC)
     models["SMD_0805_METRIC_2012"] = _smd_chip(2.00, 1.25, 1.25, COLOR_CERAMIC)
     models["SMD_3528_21_TANTALUM_B"] = Compound(
@@ -238,12 +238,26 @@ def build_all_models() -> dict[str, Compound]:
             _box(0.45, 2.20, 0.40, 1.525, 0.0, 0.0, COLOR_METAL),
         ]
     )
+    models["DIODE_SOD123FL_SMF"] = Compound(
+        children=[
+            _box(2.60, 1.60, 1.08, 0.0, 0.0, 0.0, COLOR_EPOXY),
+            _box(0.50, 1.00, 0.25, -1.55, 0.0, 0.0, COLOR_METAL),
+            _box(0.50, 1.00, 0.25, 1.55, 0.0, 0.0, COLOR_METAL),
+        ]
+    )
+    models["DIODE_SOD323_SC76"] = Compound(
+        children=[
+            _box(1.70, 1.25, 0.95, 0.0, 0.0, 0.0, COLOR_EPOXY),
+            _box(0.40, 0.35, 0.20, -1.05, 0.0, 0.0, COLOR_METAL),
+            _box(0.40, 0.35, 0.20, 1.05, 0.0, 0.0, COLOR_METAL),
+        ]
+    )
 
     return models
 
 
 def main() -> None:
-    """Export all 23 parametric 3D STEP component models to OwO-Custom-Parts.3dshapes/."""
+    """Export all 26 parametric 3D STEP component models to OwO-Custom-Parts.3dshapes/."""
     SHAPES_DIR.mkdir(parents=True, exist_ok=True)
     models = build_all_models()
     for name, compound in sorted(models.items()):

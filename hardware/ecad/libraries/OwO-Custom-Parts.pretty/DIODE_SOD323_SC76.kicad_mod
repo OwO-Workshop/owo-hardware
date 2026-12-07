@@ -1,0 +1,214 @@
+(footprint "DIODE_SOD323_SC76"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "Nexperia PESD5V0S1BA SOD-323 (SC-76) low-leakage 5.0 V unidirectional ESD protection diode (1=Cathode K, 2=Anode A; pads 0.80x0.80 mm @ +/-1.10 mm, 1.40 mm Matte Black LPI dam).")
+	(attr smd)
+	(property "Reference" "REF**"
+		(at 0 -1.45 0)
+		(layer "F.SilkS")
+		(uuid "24197f74-5ca6-5d9d-aea8-4cb032a80988")
+		(effects
+			(font
+				(size 0.736 0.736)
+				(thickness 0.064)
+			)
+			(justify bottom)
+		)
+	)
+	(property "Value" "DIODE_SOD323_SC76"
+		(at 0 1.45 0)
+		(layer "F.Fab")
+		(uuid "ea6891e1-a795-5168-b943-f7772121ceb8")
+		(effects
+			(font
+				(size 0.736 0.736)
+				(thickness 0.064)
+			)
+			(justify top)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "0b3dd165-cee5-5884-817f-98186f0be8e6")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "3684e25c-50a6-5cad-9bbf-65bdb2984113")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -1.75 -0.78)
+		(end -1.75 0.78)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "c77e7244-7d32-526e-8a03-e3978d2497ae")
+	)
+	(fp_line
+		(start -1.75 -0.78)
+		(end 0.85 -0.78)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "50150c52-aa67-5952-84f1-66b4972fb747")
+	)
+	(fp_line
+		(start -1.75 0.78)
+		(end 0.85 0.78)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "1c035c87-dbf2-5143-9fb8-62c1249fad03")
+	)
+	(fp_circle
+		(center -2.05 0)
+		(end -1.90 0)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.SilkS")
+		(uuid "3ec3a9e9-12c0-5fcc-9421-63d541b3aaf8")
+	)
+	(fp_line
+		(start -0.85 -0.62)
+		(end 0.85 -0.62)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "b2013f2b-97cc-583c-b13a-874a2e4d17be")
+	)
+	(fp_line
+		(start 0.85 -0.62)
+		(end 0.85 0.62)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "a6e00ff9-5740-5737-9502-e91cbd59d755")
+	)
+	(fp_line
+		(start 0.85 0.62)
+		(end -0.85 0.62)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "ca4f8582-b848-533b-8b0a-d400d5afaf1e")
+	)
+	(fp_line
+		(start -0.85 0.62)
+		(end -0.85 -0.62)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "e3c0190d-c093-5471-9fb5-e755bd963bb7")
+	)
+	(fp_line
+		(start -0.50 -0.62)
+		(end -0.50 0.62)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "d5ad55d9-ca50-5b85-a0ac-b7a57e2bd161")
+	)
+	(fp_line
+		(start -1.75 -0.90)
+		(end 1.75 -0.90)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "3a3d914f-c373-51c2-8ada-2df15c5fa51c")
+	)
+	(fp_line
+		(start 1.75 -0.90)
+		(end 1.75 0.90)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "1802fd9f-689f-5438-bd86-aeddcb0288c4")
+	)
+	(fp_line
+		(start 1.75 0.90)
+		(end -1.75 0.90)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "3a31339c-42a5-530b-be5b-d3c612af2167")
+	)
+	(fp_line
+		(start -1.75 0.90)
+		(end -1.75 -0.90)
+		(stroke
+			(width 0.08)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "980045d8-082a-5241-8f8a-541857c6d5f5")
+	)
+	(pad "1" smd roundrect
+		(at -1.10 0)
+		(size 0.80 0.80)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.12)
+		(solder_mask_margin 0.05)
+		(uuid "9009daae-da53-5f5a-ab1e-d2f8ab299163")
+	)
+	(pad "2" smd roundrect
+		(at 1.10 0)
+		(size 0.80 0.80)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.12)
+		(solder_mask_margin 0.05)
+		(uuid "5e23d7c3-ae59-58bf-9020-368a6f76df60")
+	)
+	(embedded_fonts no)
+	(model "${KIPRJMOD}/../libraries/OwO-Custom-Parts.3dshapes/DIODE_SOD323_SC76.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)
