@@ -43,7 +43,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
                  Mandatory -X 14.4x28.0 mm ESP32-S3 RF pocket (Z=3.50 mm, +3.80 mm air gap);
                  Front 5-pin Mill-Max 829 tail pocket (18.0x10.0 mm, Z=4.20 mm, +1.47 mm clearance);
                  2x blind reamed Ø2.00 P7/M7 x 2.50 mm press-fit bores (1.00 mm solid floor) for COTS ISO 2338 Ø2.00 m6 x 8.0 mm hardened steel pins (NO monolithic machined brass pins);
-                 2x solid front-edge PCB datum pads (3.00 x 1.30 x 4.10 mm at (+/-16.50, 4.00));
+                 2x solid front-edge PCB datum pads (3.00 x 1.40 x 4.10 mm at (+/-16.50, 3.95));
                  Split left/right open-top rear USB-C U-cradles (Y=53.00..62.50, top Z=14.95 speaker Z-datum, open X=[-5,+5] for D5 LED).
 
   [3] 04-diffuser-rim/OWO-V3-DIF-001.step + OWO-V3-DIF-001.pdf

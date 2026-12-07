@@ -30,6 +30,7 @@ import math
 import os
 import pathlib
 import sys
+import textwrap
 import xml.etree.ElementTree as ET
 from typing import Any
 
@@ -518,18 +519,9 @@ def _bevel_and_fillet_cavity_corners(
     label: str = "cavity",
 ) -> Shape:
     """Bevel rear cavity corners for >=1.00 mm M1.4 tap wall & >=0.50 mm WC speaker clearance, then fillet all vertical corners."""
-    rc_x = abs(spec.REAR_CORNER_SCREW_XY_MM[0][0])
-    rc_y = spec.REAR_CORNER_SCREW_XY_MM[0][1]
-    speaker_wc_arc_cx = spec.SPEAKER_MAX_WIDTH_MM * 0.5 - 2.00
-    speaker_arc_cy = (spec.REAR_INNER_WEB_Y_MM - spec.SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM) - 2.00
-    dx = rc_x - speaker_wc_arc_cx
-    dy = rc_y - speaker_arc_cy
-    dist = math.hypot(dx, dy)
-    nx, ny = dx / dist, dy / dist
-    offset = spec.REAR_CORNER_BEVEL_SPEAKER_OFFSET_MM
-
-    y_bevel = speaker_arc_cy + (offset - (inner_half_width - speaker_wc_arc_cx) * nx) / ny
-    x_bevel = speaker_wc_arc_cx + (offset - (spec.REAR_INNER_WEB_Y_MM - speaker_arc_cy) * ny) / nx
+    bevel = spec.compute_rear_corner_bevel()
+    y_bevel = bevel["y_bevel_at_side_wall_mm"]
+    x_bevel = bevel["x_bevel_at_rear_web_mm"]
 
     bevel_z_min = spec.DIFFUSER_TOP_Z_MM - 2.0
     bevel_height = (spec.SHELL_INNER_CEILING_Z_MM + 2.0) - bevel_z_min
@@ -1787,6 +1779,22 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
     raise ValueError(f"Unknown Terminal MCAD part_number for 2D drawing: {part_number!r}")
 
 
+def _wrap_drawing_callouts(callouts: list[str], max_width: int = 60) -> list[str]:
+    """Wrap numbered 2D CNC drawing callouts so every rendered line fits cleanly inside the A4 notes panel."""
+    wrapped_lines: list[str] = []
+    for idx, line in enumerate(callouts, start=1):
+        chunks = textwrap.wrap(
+            line,
+            width=max_width,
+            initial_indent=f"{idx:02d}. ",
+            subsequent_indent="    ",
+            break_long_words=True,
+            break_on_hyphens=False,
+        )
+        wrapped_lines.extend(chunks if chunks else [f"{idx:02d}. "])
+    return wrapped_lines
+
+
 def generate_engineering_drawing_pdf(
     part_info: dict[str, Any],
     metrics: dict[str, Any],
@@ -1843,22 +1851,29 @@ def generate_engineering_drawing_pdf(
     notes_height = views_total_height - title_height - gap
     title_y = notes_y + notes_height + gap
 
+    wrapped_callouts = _wrap_drawing_callouts(meta["callouts"], max_width=60)
+    header_h = 6.5
+    usable_h = notes_height - header_h - 3.0
+    line_step = min(4.2, usable_h / max(len(wrapped_callouts), 1))
+    font_size = min(1.95, line_step * 0.62)
     note_lines_svg: list[str] = [
         f'<rect x="{panel_x:.2f}" y="{notes_y:.2f}" width="{panel_width:.2f}" height="{notes_height:.2f}" '
         f'fill="#f8fafc" stroke="#334155" stroke-width="0.35"/>',
-        f'<rect x="{panel_x:.2f}" y="{notes_y:.2f}" width="{panel_width:.2f}" height="6.5" fill="#1e293b"/>',
+        f'<rect x="{panel_x:.2f}" y="{notes_y:.2f}" width="{panel_width:.2f}" height="{header_h:.2f}" fill="#1e293b"/>',
         f'<text x="{panel_x + 2.5:.2f}" y="{notes_y + 4.4:.2f}" '
         f'font-family="Helvetica, Arial, sans-serif" font-size="3.0" font-weight="bold" fill="#ffffff">'
         f"CRITICAL DIMENSIONS, DATUMS &amp; FAB NOTES (MM)</text>",
     ]
-    cursor_y = notes_y + 11.0
-    for idx, line in enumerate(meta["callouts"], start=1):
+    cursor_y = notes_y + header_h + line_step
+    for rendered_line in wrapped_callouts:
+        is_continuation = rendered_line.startswith("    ")
+        text_x = panel_x + (4.2 if is_continuation else 2.0)
         note_lines_svg.append(
-            f'<text x="{panel_x + 2.0:.2f}" y="{cursor_y:.2f}" '
-            f'font-family="Helvetica, Arial, sans-serif" font-size="2.0" fill="#0f172a">'
-            f"{idx:02d}. {html.escape(line)}</text>"
+            f'<text x="{text_x:.2f}" y="{cursor_y:.2f}" '
+            f'font-family="Helvetica, Arial, sans-serif" font-size="{font_size:.2f}" fill="#0f172a">'
+            f"{html.escape(rendered_line.lstrip() if is_continuation else rendered_line)}</text>"
         )
-        cursor_y += 6.5
+        cursor_y += line_step
 
     size_str = f"{metrics['size_mm'][0]:.2f} x {metrics['size_mm'][1]:.2f} x {metrics['size_mm'][2]:.2f} mm"
     title_rows = (
@@ -2473,7 +2488,7 @@ def _build_verification_report_md(
 | **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `{spec.KEEPER_WIDTH_MM:.1f} × {spec.KEEPER_HEIGHT_MM:.1f} mm` + `{spec.KEEPER_FLANGE_DEPTH_MM:.1f} mm` flange | Shared `OWO-MAG-001` (`R{spec.KEEPER_INNER_BEND_RADIUS_MM:.1f}` bend), `{spec.KEEPER_POGO_NOTCH_WIDTH_MM:.2f} × {spec.KEEPER_POGO_NOTCH_HEIGHT_MM:.2f} mm` (`R{spec.KEEPER_POGO_NOTCH_CORNER_RADIUS_MM:.2f}`) notch, `2× M2.0` at `(±{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f}, {spec.KEEPER_SCREW_Y_MM:.2f})` | **PASS** |
 | **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.10 mm` cradle + `0.51 mm` Rogers PORON 4701-30 | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `4.8×18.5` `+X` short-edge FPC (`X=+22.0, S=0.0, R1.50`, `1.30 mm` floor) | **PASS** |
 | **Rear Micro-Dot Grille** | `X ∈ [-24, +24], Z ∈ [18.5, 38.5]`, `Ø1.50` hex `2.20 mm` | `{grille_count}` holes through `1.50 mm` open rear web (`0.70 mm` ligament) | **PASS** |
-| **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Corner-webbed `H1/H2` shell columns (`Z ≥ {spec.SHELL_M25_BOSS_Z_MIN_MM:.2f} mm`, `R{spec.SHELL_INTERNAL_WALL_TIE_FILLET_MM:.2f}` ties) + Brass Base tapped `H3/H4` + beveled `R{spec.CAVITY_INTERNAL_FILLET_MM:.2f}` rear-corner `M1.4` columns (`≥ 1.00 mm` wall, `2.50×D`) + `2× {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC}` press-fit front dowels + `2×` solid `1.30 mm` brass PCB datum pads | **PASS** |
+| **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Corner-webbed `H1/H2` shell columns (`Z ≥ {spec.SHELL_M25_BOSS_Z_MIN_MM:.2f} mm`, `R{spec.SHELL_INTERNAL_WALL_TIE_FILLET_MM:.2f}` ties) + Brass Base tapped `H3/H4` + beveled `R{spec.CAVITY_INTERNAL_FILLET_MM:.2f}` rear-corner `M1.4` columns (`≥ 1.00 mm` wall, `2.50×D`) + `2× {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC}` press-fit front dowels + `2×` solid `{spec.PCB_FRONT_DATUM_STOP_THICKNESS_MM:.2f} mm` brass PCB datum pads | **PASS** |
 | **Dual Rear USB-C Reach** | `X = ±14.00`, `GCT USB4105` true `Z = 10.63 mm` | Bottom-open Al arches (`0` foil sliver) + split open-top Brass U-cradles (`0` foil roof, `0` Setup 3, open `D5` LED path) | **PASS** |
 | **Brass Relief Pockets** | `-X` RF `14.4×28.0` (`Z ≤ 3.50`) + `829` tail (`Z ≤ 4.20`) | `+3.80 mm` RF air gap & `+1.47 mm` `829` tail clearance; ballast lowered to `Z = 5.20 mm` (`+1.15 mm` clear of `USB4105` stakes) | **PASS** |
 | **Gate 1 `#22` Test Coupon** | `54.0 × 22.0 × 22.0 mm` front dock slice | `OWO-V3-COUPON-001` `.step` (`MANIFOLD_SOLID_BREP`) + `.stl` + `.pdf`; `49.0 mm` bay fits `{spec.KEEPER_WIDTH_MM:.1f} mm` keeper (`0` collisions) | **PASS** |
@@ -2511,7 +2526,7 @@ def _build_verification_report_md(
 ## 5. Mechanical Mass Budget ({mass_label}) & FOSS B-Rep Sign-Off
 
 - **4-Part Assembled Mechanical Mass:** `OWO-V3-SHL-001` `{masses_g['OWO-V3-SHL-001']} g` (`6061-T6`) + `OWO-V3-BAS-001` `{masses_g['OWO-V3-BAS-001']} g` (`C36000` brass) + `OWO-V3-DIF-001` `{masses_g['OWO-V3-DIF-001']} g` (`PC`) + `OWO-MAG-001` `{masses_g['OWO-MAG-001']} g` (`1018` steel) = **`{total_mass_g:.2f} g`** (`~355–375 g` fully populated with PCB, AMOLED, `CES-693118`, magnets, and silicone foot).
-- **Parametric Spec, 3-Axis DFM, TDD & CNC Fab Pack:** **COMPLETE (100% GREEN)**.
+- **Parametric Spec, CNC DFM, TDD & CNC Fab Pack:** **COMPLETE (100% GREEN)**.
 {phase_b_section}"""
 
 

@@ -46,14 +46,14 @@ REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
         "bbox_min_mm": (-39.0, 0.0, 1.0),
         "bbox_max_mm": (39.0, 67.0, 14.95),
         "size_mm": (78.0, 67.0, 13.95),
-        "volume_cm3": 18.792,
-        "mass_g": 159.54,
+        "volume_cm3": 18.795,
+        "mass_g": 159.57,
     },
     "OWO-V3-DIF-001": {
         "bbox_min_mm": (-38.4, 0.6, 4.5),
         "bbox_max_mm": (38.4, 66.4, 6.7),
         "size_mm": (76.8, 65.8, 2.2),
-        "volume_cm3": 2.106,
+        "volume_cm3": 2.105,
         "mass_g": 2.53,
     },
     "OWO-MAG-001": {
@@ -240,7 +240,7 @@ class TestFrontFivePinMagneticDockAndPadInterface(unittest.TestCase):
                 self.assertLess(spec.boss_ramp_trim_z_at_y(edge_y), spec.outer_ramp_z_at_y(edge_y) - 2.50)
 
     def test_keeper_screw_heads_clear_terminal_pcb_components(self) -> None:
-        """Regression test (#132): M2.0 keeper screw heads clear R22, C49, C50, D1, D2, FID4 & FID5 on F.Cu."""
+        """Regression test (#132): M2.0 keeper screw heads clear R22, C50, D1, D2, FID4 & FID5 on F.Cu."""
         pcb_path = REPO_ROOT / "hardware" / "ecad" / "owo-terminal" / "OwO-Terminal-S1-Audio-V3.kicad_pcb"
         self.assertTrue(pcb_path.is_file(), f"Missing Terminal KiCad PCB: {pcb_path}")
         pcb_text = pcb_path.read_text(encoding="utf-8")
@@ -577,22 +577,41 @@ class TestDfmToleranceStackupsAndCoupon(unittest.TestCase):
         self.assertAlmostEqual(spec.REAR_CORNER_CBORE_DIAMETER_MM, 2.80, places=3)
         self.assertAlmostEqual(spec.REAR_CORNER_CBORE_DEPTH_MM, 1.45, places=3)
 
-        # 2. Brass Base rear CBORE >= 1.00 mm wall to straight edges, R1.80 corner, and silicone foot pocket.
+        # 2. Brass Base rear CBORE >= 1.00 mm wall to straight edges, R1.80 corner arc, and silicone foot pocket.
         sx, sy = abs(spec.REAR_CORNER_SCREW_XY_MM[0][0]), spec.REAR_CORNER_SCREW_XY_MM[0][1]
         cbore_r = spec.REAR_CORNER_CBORE_DIAMETER_MM * 0.5
         self.assertGreaterEqual(spec.TERMINAL_WIDTH_MM * 0.5 - sx - cbore_r, 1.00 - 1e-6)
         self.assertGreaterEqual(spec.TERMINAL_DEPTH_MM - sy - cbore_r, 1.00 - 1e-6)
+        ext_cx = spec.TERMINAL_WIDTH_MM * 0.5 - spec.EXTERIOR_CORNER_RADIUS_MM
+        ext_cy = spec.TERMINAL_DEPTH_MM - spec.EXTERIOR_CORNER_RADIUS_MM
+        ext_corner_wall = min(
+            math.hypot(spec.TERMINAL_WIDTH_MM * 0.5 - sx, ext_cy - sy),
+            math.hypot(ext_cx - sx, spec.TERMINAL_DEPTH_MM - sy),
+        ) - cbore_r
+        self.assertGreaterEqual(ext_corner_wall, 1.00 - 1e-6)
         foot_corner_cx = spec.SILICONE_FOOT_POCKET_WIDTH_MM * 0.5 - 1.20
         foot_corner_cy = spec.TERMINAL_CENTER_Y_MM + spec.SILICONE_FOOT_POCKET_DEPTH_Y_MM * 0.5 - 1.20
         foot_wall = math.hypot(sx - foot_corner_cx, sy - foot_corner_cy) - 1.20 - cbore_r
         self.assertGreaterEqual(foot_wall, 1.00 - 1e-6)
         self.assertGreaterEqual(spec.BRASS_SKIRT_HEIGHT_MM - spec.REAR_CORNER_CBORE_DEPTH_MM, 2.00 - 1e-6)
 
-        # 3. Brass Base PCB front datum pads >= 1.20 mm thick (eliminating 12:1 0.30 mm fins).
-        self.assertEqual(spec.PCB_FRONT_DATUM_STOP_XY_MM, ((-16.50, 4.00), (+16.50, 4.00)))
+        # 2b. Shell rear M1.4 bevel wall: >= 1.00 mm to Ø1.10 minor tap drill (1.045 mm) & 0.895 mm to Ø1.40 major crest.
+        bevel = spec.compute_rear_corner_bevel()
+        self.assertGreaterEqual(bevel["tap_minor_radial_wall_mm"], 1.00)
+        self.assertAlmostEqual(bevel["tap_minor_radial_wall_mm"], 1.045, places=2)
+        self.assertAlmostEqual(bevel["tap_major_radial_wall_mm"], 0.895, places=2)
+        self.assertGreaterEqual(bevel["speaker_wc_gap_mm"], 0.50)
+
+        # 3. Brass Base PCB front datum pads >= 1.20 mm thick and true full aspect ratio <= 3.00:1.
+        self.assertEqual(spec.PCB_FRONT_DATUM_STOP_XY_MM, ((-16.50, 3.95), (+16.50, 3.95)))
         self.assertAlmostEqual(spec.PCB_FRONT_DATUM_STOP_WIDTH_MM, 3.00, places=3)
+        self.assertAlmostEqual(spec.PCB_FRONT_DATUM_STOP_THICKNESS_MM, 1.40, places=3)
         self.assertGreaterEqual(spec.PCB_FRONT_DATUM_STOP_THICKNESS_MM, 1.20)
         self.assertAlmostEqual(spec.PCB_FRONT_DATUM_STOP_HEIGHT_MM, 4.10, places=3)
+        self.assertLessEqual(
+            spec.PCB_FRONT_DATUM_STOP_HEIGHT_MM / spec.PCB_FRONT_DATUM_STOP_THICKNESS_MM,
+            3.00 + 1e-6,
+        )
 
         # 4. Press-fit COTS ISO 2338 steel dowel pins + blind reamed brass bores (>= 1.00 mm floor & outer wall).
         self.assertIn("ISO 2338", spec.SHELL_TO_BASE_DOWEL_PIN_SPEC)
@@ -1030,6 +1049,28 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
         shell_manifest = next(p for p in manifest["parts"] if p["part_number"] == "OWO-V3-SHL-001")
         self.assertIn("5-Axis CNC", shell_manifest["process"])
         self.assertIn("ISO 2338", json.dumps(manifest))
+
+        # 5. Wrapped 2D CNC PDF drawing callouts stay <= 64 chars and strictly inside A4 notes box Y bounds.
+        grille_count = len(spec.generate_rear_grille_hole_centers())
+        notes_height = 127.0
+        header_h = 6.5
+        for part_number in build_terminal_mcad.ALL_PART_NUMBERS:
+            callouts = build_terminal_mcad._drawing_callouts_for_part(part_number, grille_count)["callouts"]
+            wrapped = build_terminal_mcad._wrap_drawing_callouts(callouts, max_width=60)
+            self.assertGreater(len(wrapped), 0)
+            for line in wrapped:
+                self.assertLessEqual(
+                    len(line),
+                    64,
+                    msg=f"{part_number} wrapped PDF callout exceeds 64 chars ({len(line)}): {line!r}",
+                )
+            line_step = min(4.2, (notes_height - header_h - 3.0) / max(len(wrapped), 1))
+            last_y_rel = header_h + len(wrapped) * line_step
+            self.assertLessEqual(
+                last_y_rel,
+                notes_height - 2.0,
+                msg=f"{part_number} wrapped PDF callouts overflow notes box bottom ({last_y_rel:.2f} > {notes_height - 2.0})",
+            )
 
     def test_step_validation_fails_fast_on_empty_or_wrong_solid_count(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
