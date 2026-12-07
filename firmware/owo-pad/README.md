@@ -58,18 +58,17 @@ This compiles all `core/` modules, `keyboards/owo_pad/owo_pad.c`, `keyboards/owo
 
 > **Note:** On hosts without `qmk` CLI / `arm-none-eabi-gcc` installed, host tests verify all core logic and JSON/header contracts, while ARM Cortex-M0+ `.uf2` compilation runs inside a `vial-qmk` environment (Linux/macOS/CI).
 
-1. Clone and bootstrap [`vial-kb/vial-qmk`](https://github.com/vial-kb/vial-qmk) with `qmk setup` (installs `arm-none-eabi-gcc`).
-2. Symlink `firmware/owo-pad/keyboards/owo_pad` into `vial-qmk/keyboards/owo_pad` (for older `vial-qmk` trees that scan `info.json`, symlink `keyboard.json` to `info.json`; if copying instead of symlinking, pass `OWO_PAD_CORE_DIR=/abs/path/to/firmware/owo-pad/core`).
-3. Compile the RP2040 UF2 firmware:
+1. Run the reproducible build script (shallow-clones the pinned `vial-kb/vial-qmk` commit, stages `keyboards/owo_pad` with automatic `info.json` compatibility for legacy `vial-qmk` trees, compiles `owo_pad:vial`, and verifies the UF2 header):
    ```sh
-   qmk compile -kb owo_pad -km vial
+   ./firmware/owo-pad/scripts/build_vial_qmk.sh
    ```
-4. Enter the unbrickable RP2040 ROM UF2 bootloader (zero external buttons required):
+   Pass `--vial-qmk-dir /path/to/vial-qmk` to reuse an existing checkout or `--format info` to force legacy `info.json` staging.
+2. Enter the unbrickable RP2040 ROM UF2 bootloader (zero external buttons required):
    - **Bootmagic:** Hold **Key 0 (Left)** while plugging in rear USB-C or snapping onto **OwO Terminal**.
    - **Keymap chord:** Hold **Key 2 (Right)**, then hold **Key 1 (Middle)**, and tap **Key 0 (Left)** (`QK_BOOT`).
    - **Bench recovery:** Remove the brass Weighted Base and tweezers-short internal test pads `TP_GND` + `TP_BOOTSEL` while tapping `TP_RUN`.
-5. Drag and drop the generated `owo_pad_vial.uf2` onto the mounted `RPI-RP2` drive.
-6. Open the GitHub Pages **Web Configurator** (`host/web/`) or `https://vial.rocks` in Chromium to remap keys, macros, layers, and coplanar RGB over WebHID (`VID 0x1209`, `PID 0x0002` — official `pid.codes` test PID pending the human-submitted registration PR documented in [`docs/pid-codes-registration.md`](../../docs/pid-codes-registration.md)).
+3. Drag and drop the generated `build_vial/owo_pad_vial.uf2` onto the mounted `RPI-RP2` drive.
+4. Open the GitHub Pages **Web Configurator** (`host/web/`) or `https://vial.rocks` in Chromium to remap keys, macros, layers, and coplanar RGB over WebHID (`VID 0x1209`, `PID 0x0002` — official `pid.codes` test PID pending the human-submitted registration PR documented in [`docs/pid-codes-registration.md`](../../docs/pid-codes-registration.md)).
 
 ## Licensing
 

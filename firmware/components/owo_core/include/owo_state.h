@@ -101,6 +101,9 @@ owo_error_t owo_config_validate(const owo_device_config_t *config);
 /** Returns true iff `clip_id` is one of the 6 built-in stock Foley clips. */
 bool owo_foley_is_builtin_clip(const char *clip_id);
 
+/** Returns the read-only table of all built-in stock Foley clip IDs and its length. */
+const char *const *owo_foley_builtin_clips(size_t *count_out);
+
 /**
  * Executes the checked 1-click Factory Wipe storage purge sequence:
  * 1) Verifies exact confirmation token ("FACTORY_WIPE") BEFORE any mutation (PROG-064).

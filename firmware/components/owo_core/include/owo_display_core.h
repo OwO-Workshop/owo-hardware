@@ -34,9 +34,17 @@ _Static_assert((OWO_DISPLAY_WIDTH % 2u) == 0u && (OWO_DISPLAY_HEIGHT % 2u) == 0u
 /** Maximum asset identifier length (excluding NUL). */
 #define OWO_ASSET_ID_MAX 48u
 
-/** Default RM690B0 DMA strip height (even divisor of 450: 15 strips of 600x30 RGB565). */
-#define OWO_DISPLAY_STRIP_LINES_DEFAULT 30u
+/** Default RM690B0 DMA strip height (even divisor of 450: 25 strips of 600x18 RGB565 = 21,600 B). */
+#define OWO_DISPLAY_STRIP_LINES_DEFAULT 18u
 #define OWO_DISPLAY_STRIP_BYTES_DEFAULT (OWO_DISPLAY_WIDTH * OWO_DISPLAY_STRIP_LINES_DEFAULT * 2u)
+
+_Static_assert(
+    (OWO_DISPLAY_STRIP_LINES_DEFAULT % 2u) == 0u &&
+        (OWO_DISPLAY_HEIGHT % OWO_DISPLAY_STRIP_LINES_DEFAULT) == 0u,
+    "OWO_DISPLAY_STRIP_LINES_DEFAULT must be even and evenly divide OWO_DISPLAY_HEIGHT");
+_Static_assert(
+    OWO_DISPLAY_STRIP_BYTES_DEFAULT <= 32768u,
+    "ESP32-S3 SPI2 DMA ceiling is 32,768 B (18-bit SPI_MS_DATA_BITLEN)");
 
 /** Binary pixel push header length in bytes. */
 #define OWO_PIXEL_HEADER_BYTES 12u
