@@ -3,7 +3,7 @@ import {
   OWO_DISPLAY_HEIGHT,
   OWO_DISPLAY_WIDTH,
   type OwoAvatarState,
-} from "@owo-terminal/protocol";
+} from "@owo-workshop/protocol";
 import type { TerminalUiState } from "./terminal-controller.js";
 
 /**

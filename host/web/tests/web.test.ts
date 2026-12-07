@@ -6,7 +6,7 @@ import {
   OWO_ERROR_CODE,
   OWO_PAD_RGB_HARD_MAX_CAP_MA,
   synthesizeMonoPcm16Wav,
-} from "@owo-terminal/protocol";
+} from "@owo-workshop/protocol";
 import {
   CAMERA_PRESETS,
   OWO_HELPER_ACTION_PRESETS,
@@ -403,7 +403,7 @@ describe("OwOPadController (Vial WebHID companion & coplanar RGB sync)", () => {
     }
   });
 
-  it("exposes bindable mux.focus_next_attention OwO Helper action preset for OwO Pad keys", async () => {
+  it("exposes bindable mux.focus_next_attention OwO Macros action preset for OwO Pad keys", async () => {
     expect(OWO_HELPER_FOCUS_NEXT_ATTENTION_ACTION_ID).toBe("mux.focus_next_attention");
     const preset = findHelperActionPreset("mux.focus_next_attention");
     expect(preset).not.toBeNull();
@@ -429,7 +429,7 @@ describe("OwOPadController (Vial WebHID companion & coplanar RGB sync)", () => {
   });
 });
 
-describe("OwO Studio Zero-Network CSP, self-hosted OFL fonts (<30 kB), and design tokens", () => {
+describe("OwO Hardware Zero-Network CSP, self-hosted OFL fonts (<30 kB), and design tokens", () => {
   const webRoot = path.resolve(import.meta.dirname, "..");
 
   it("enforces strict zero-network CSP and zero Google Fonts / GitHub API references in index.html", () => {
@@ -514,9 +514,9 @@ describe("OwO Studio Zero-Network CSP, self-hosted OFL fonts (<30 kB), and desig
     expect(stylesCss).toMatch(/--ok:\s*var\(--owo-status-running,\s*#56d364\)\s*;/i);
   });
 
-  it("wires canonical Figma product icons from .owo-spec/assets/product-icons/svg/ into Studio HTML and README", () => {
+  it("wires canonical Figma product icons from .owo-spec/assets/product-icons/svg/ into Hardware HTML and README", () => {
     const repoRoot = path.resolve(webRoot, "..", "..");
-    for (const slug of ["owo-terminal", "owo-pad", "owo-studio"]) {
+    for (const slug of ["owo-terminal", "owo-pad"]) {
       const svgPath = path.join(repoRoot, ".owo-spec", "assets", "product-icons", "svg", `${slug}.svg`);
       const svg = readFileSync(svgPath, "utf8");
       expect(svg, `${slug}.svg must be a valid SVG`).toMatch(/<svg\b/i);
@@ -525,17 +525,17 @@ describe("OwO Studio Zero-Network CSP, self-hosted OFL fonts (<30 kB), and desig
     const indexHtml = readFileSync(path.join(webRoot, "index.html"), "utf8");
     expect(indexHtml).not.toContain("data:image/svg+xml");
     expect(indexHtml).not.toMatch(/\sstyle=/i);
+    expect(indexHtml).not.toMatch(/OwO Studio|OwO Helper/i);
     expect(indexHtml).toMatch(
-      /<link\s+rel="icon"\s+type="image\/svg\+xml"\s+href="\.\.\/\.\.\/\.owo-spec\/assets\/product-icons\/svg\/owo-studio\.svg"\s*\/>/,
+      /<link\s+rel="icon"\s+type="image\/svg\+xml"\s+href="\.\.\/\.\.\/\.owo-spec\/assets\/product-icons\/svg\/owo-terminal\.svg"\s*\/>/,
     );
     expect(indexHtml).toMatch(
-      /<img\b[^>]*class="brand-mark"[^>]*src="\.\.\/\.\.\/\.owo-spec\/assets\/product-icons\/svg\/owo-studio\.svg"/,
+      /<img\b[^>]*class="brand-mark"[^>]*src="\.\.\/\.\.\/\.owo-spec\/assets\/product-icons\/svg\/owo-terminal\.svg"/,
     );
 
     const readme = readFileSync(path.join(repoRoot, "README.md"), "utf8");
     expect(readme).toContain(".owo-spec/assets/product-icons/svg/owo-terminal.svg");
     expect(readme).toContain(".owo-spec/assets/product-icons/svg/owo-pad.svg");
-    expect(readme).toContain(".owo-spec/assets/product-icons/svg/owo-studio.svg");
   });
 });
 

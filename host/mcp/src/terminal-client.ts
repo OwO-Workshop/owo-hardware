@@ -11,7 +11,7 @@ import {
   type Result,
   type WireByteLink,
   type WireResponseEnvelope,
-} from "@owo-terminal/protocol";
+} from "@owo-workshop/protocol";
 import type {
   SerialByteConnection,
   SerialPortCandidate,

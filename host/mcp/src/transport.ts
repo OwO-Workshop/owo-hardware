@@ -1,4 +1,4 @@
-import { OWO_USB_DEFAULT_BAUD_RATE } from "@owo-terminal/protocol";
+import { OWO_USB_DEFAULT_BAUD_RATE } from "@owo-workshop/protocol";
 
 export interface SerialPortCandidate {
   readonly path: string;

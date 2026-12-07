@@ -1,5 +1,5 @@
 {
-  "name": "@owo-terminal/protocol",
+  "name": "@owo-workshop/protocol",
   "version": "0.1.0",
   "description": "OwO Terminal Open Wire Protocol v1 codec (COBS, CRC-16/CCITT-FALSE, RGB565 frames, WAV validation, RGB current budget, virtual simulator)",
   "license": "Apache-2.0",

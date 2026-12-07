@@ -7,7 +7,7 @@ import {
   type OwoAvatarState,
   type OwoRgbMode,
   type RgbColor,
-} from "@owo-terminal/protocol";
+} from "@owo-workshop/protocol";
 import {
   WebHidTransport,
   createDefaultPadHidTransport,
@@ -25,7 +25,7 @@ export interface PadKeyBinding {
   readonly macroText: string;
 }
 
-/** Bindable OwO Helper built-in action metadata surfaced in OwO Studio for 1-tap OwO Pad keys. */
+/** Bindable OwO Macros built-in action metadata surfaced in OwO Hardware for 1-tap OwO Pad keys. */
 export interface PadHelperActionPreset {
   readonly actionId: string;
   readonly label: string;
@@ -47,11 +47,11 @@ export const OWO_HELPER_ACTION_PRESETS: readonly PadHelperActionPreset[] = [
     supportedKeycodes: ["KC_F13", "KC_F16", "KC_F17", "KC_F18"],
     helperActionJson: '{"action": "mux.focus_next_attention"}',
     description:
-      "Bind an OwO Pad key to F16-F18 (or F13 Hop) and select Focus Next Attention (OwO Mux) in OwO Helper to jump to any yellow or red session in one tap.",
+      "Bind an OwO Pad key to F16-F18 (or F13 Hop) and select Focus Next Attention (OwO Mux) in OwO Macros to jump to any yellow or red session in one tap.",
   },
 ] as const;
 
-/** Looks up a built-in OwO Helper action preset by canonical action ID (`null` when unknown). */
+/** Looks up a built-in OwO Macros action preset by canonical action ID (`null` when unknown). */
 export function findHelperActionPreset(actionId: string): PadHelperActionPreset | null {
   return OWO_HELPER_ACTION_PRESETS.find((preset) => preset.actionId === actionId) ?? null;
 }
@@ -879,7 +879,7 @@ export class OwOPadController {
     return this.connectWithTransport(transport);
   }
 
-  /** Connects explicitly over browser WebHID (preserving OwO Studio GitHub Pages behavior). */
+  /** Connects explicitly over browser WebHID (preserving GitHub Pages fallback behavior). */
   public async connectWebHid(): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
     const transport =
       this.activeTransport instanceof WebHidTransport
@@ -1207,7 +1207,7 @@ export class OwOPadController {
     if (!preset) {
       return {
         ok: false,
-        message: `Unknown OwO Helper action "${actionId}".`,
+        message: `Unknown OwO Macros action "${actionId}".`,
       };
     }
     const result = await this.updateKeyBinding(layerIndex, keyIndex, {
@@ -1219,7 +1219,7 @@ export class OwOPadController {
       return result;
     }
     this.updateState({
-      lastEventNote: `Bound L${layerIndex} Key ${keyIndex + 1} to ${preset.recommendedKeycode} for OwO Helper ${preset.actionId} (${preset.helperActionJson})`,
+      lastEventNote: `Bound L${layerIndex} Key ${keyIndex + 1} to ${preset.recommendedKeycode} for OwO Macros ${preset.actionId} (${preset.helperActionJson})`,
     });
     return { ok: true };
   }

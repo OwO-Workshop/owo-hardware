@@ -1,4 +1,4 @@
-import type { OwoAvatarState } from "@owo-terminal/protocol";
+import type { OwoAvatarState } from "@owo-workshop/protocol";
 import type { TerminalStatusCardDraft } from "./terminal-controller.js";
 
 /**

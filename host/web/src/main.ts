@@ -1,6 +1,6 @@
 import "../../../.owo-spec/themes/themes.css";
 import "./styles.css";
-import { OWO_AVATAR_ACCENT_HEX } from "@owo-terminal/protocol";
+import { OWO_AVATAR_ACCENT_HEX } from "@owo-workshop/protocol";
 import { OwODigitalTwinScene } from "./digital-twin.js";
 import { BrowserFoleyPreviewer } from "./foley-audio-preview.js";
 import { OwOPadController } from "./pad-controller.js";
@@ -178,8 +178,8 @@ async function bootstrap(): Promise<void> {
 void bootstrap().catch((bootError: unknown) => {
   const message = bootError instanceof Error ? bootError.message : String(bootError);
   try {
-    showToast(`OwO Studio failed to initialize: ${message}`, true);
+    showToast(`OwO Hardware configurator failed to initialize: ${message}`, true);
   } catch {
-    console.error("OwO Studio failed to initialize:", bootError);
+    console.error("OwO Hardware configurator failed to initialize:", bootError);
   }
 });

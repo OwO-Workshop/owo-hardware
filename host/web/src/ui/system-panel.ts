@@ -1,4 +1,4 @@
-import { OWO_FACTORY_WIPE_CONFIRM_TOKEN } from "@owo-terminal/protocol";
+import { OWO_FACTORY_WIPE_CONFIRM_TOKEN } from "@owo-workshop/protocol";
 import {
   flashFirmwareViaWebSerial,
   validateLocalFirmwareBinary,

@@ -31,7 +31,7 @@ import {
   unpackWireFrame,
   type TelemetryStateEvent,
   type WireByteLink,
-} from "@owo-terminal/protocol";
+} from "@owo-workshop/protocol";
 
 const textEncoder = new TextEncoder();
 

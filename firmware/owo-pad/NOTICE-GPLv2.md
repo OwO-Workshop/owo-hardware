@@ -8,7 +8,7 @@
 
 ## Distribution Terms for Compiled `.uf2` Binaries
 
-Whenever a prebuilt **OwO Pad** QMK/Vial `.uf2` firmware binary is distributed — whether as a GitHub Release attachment, via OwO Studio, or pre-flashed onto a physical OwO Pad unit — the compiled binary as a whole is governed by **GNU GPLv3 (`GPL-3.0-or-later`)** via upstream QMK/Vial-QMK's `GPL-2.0-or-later` license upgrade clause (required for Apache-2.0 compatibility).
+Whenever a prebuilt **OwO Pad** QMK/Vial `.uf2` firmware binary is distributed — whether as a GitHub Release attachment, via `owo ui hardware` / the static web configurator (`host/web/`), or pre-flashed onto a physical OwO Pad unit — the compiled binary as a whole is governed by **GNU GPLv3 (`GPL-3.0-or-later`)** via upstream QMK/Vial-QMK's `GPL-2.0-or-later` license upgrade clause (required for Apache-2.0 compatibility).
 
 Accordingly, every release or distribution of a compiled `.uf2` binary MUST include or accompany:
 
@@ -33,5 +33,5 @@ Full build and flashing steps are maintained in [`firmware/owo-pad/README.md`](R
 
 ## Corresponding Source Access & Written Offer (GPLv3 §6)
 
-- **Network distributions (GPLv3 §6(d)):** Every GitHub Release or web distribution (including OwO Studio) offering a `.uf2` binary provides equivalent direct network download access to the matching Corresponding Source archive and exact pinned `vial-kb/vial-qmk` commit SHA from the same release page.
+- **Network distributions (GPLv3 §6(d)):** Every GitHub Release or web distribution (including the `host/web/` static web configurator) offering a `.uf2` binary provides equivalent direct network download access to the matching Corresponding Source archive and exact pinned `vial-kb/vial-qmk` commit SHA from the same release page.
 - **Physical hardware distributions (GPLv3 §6(b)):** For any pre-flashed OwO Pad hardware unit distributed without the full source bundle inline, `constdecimalserrno` offers to provide the complete Corresponding Source at no charge beyond the reasonable cost of physically performing source distribution, valid for at least **three (3) years** from the date of distribution and for as long as spare parts or customer support are offered for that product model. Open an issue on [`OwO-Workshop/owo-hardware`](https://github.com/OwO-Workshop/owo-hardware/issues) referencing the firmware version or commit SHA to request the exact Corresponding Source bundle.

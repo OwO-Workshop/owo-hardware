@@ -55,7 +55,7 @@ if (existsSync(builtHtml)) {
   renameSync(builtHtml, indexHtml);
 }
 if (!existsSync(indexHtml)) {
-  throw new Error(`Hardware Studio build did not produce ${indexHtml}`);
+  throw new Error(`owo ui hardware build did not produce ${indexHtml}`);
 }
 
 // Copy synced .owo-spec design system assets so dist-hardware-studio/ is 100% self-contained.
@@ -64,7 +64,7 @@ for (const asset of [
   "themes/themes.css",
   "ui-kit/owo-ui.css",
   "ui-kit/owo-ui.js",
-  "assets/product-icons/svg/owo-studio.svg",
+  "assets/product-icons/svg/owo-terminal.svg",
 ]) {
   copyRelativeFile(specRoot, asset, distDir);
 }
@@ -100,7 +100,7 @@ const manifest = {
   version: String(pkg.version ?? "0.1.0"),
   specVersion,
   entry: "index.html",
-  routes: ["", "keys", "pad", "setup"],
+  routes: ["", "terminal", "pad"],
   csp: "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   files,
 };

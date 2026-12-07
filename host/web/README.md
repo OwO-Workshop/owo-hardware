@@ -1,6 +1,6 @@
-# OwO Studio — GitHub Pages Web Configurator (`@owo-terminal/web`)
+# OwO Hardware Configurator — `owo ui hardware` & Static Web Fallback (`@owo-workshop/web`)
 
-Zero-install static browser configurator for **OwO Terminal S1-Audio (`V3`)** and **OwO Pad**, hosted on GitHub Pages (never served from either device per `ADR-0004`).
+Primary local WebView hardware configurator (`owo ui hardware`, backed by `owo-hw-broker` on Apple Silicon macOS) plus zero-install static web demo and non-Mac recovery fallback for **OwO Terminal S1-Audio (`V3`)** and **OwO Pad**, hosted on GitHub Pages (never served from either device per `ADR-0004`). Global macOS hotkeys and macro routing live in standalone [`OwO-Workshop/owo-macros`](https://github.com/OwO-Workshop/owo-macros) (`owo ui macros`).
 
 ## Features
 
@@ -18,8 +18,8 @@ Requires Node.js `>= 22.12.0`.
 ```bash
 cd host
 npm ci
-npm run dev --workspace=@owo-terminal/web
-npm run build --workspace=@owo-terminal/web
+npm run dev --workspace=@owo-workshop/web
+npm run build --workspace=@owo-workshop/web
 ```
 
 ## GitHub Pages Deployment

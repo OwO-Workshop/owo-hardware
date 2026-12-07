@@ -3,7 +3,7 @@ import {
   OWO_USB_ESPRESSIF_VENDOR_ID,
   VirtualOwoTerminal,
   type WireByteLink,
-} from "@owo-terminal/protocol";
+} from "@owo-workshop/protocol";
 
 export interface WebSerialByteLink extends WireByteLink {
   readonly label: string;

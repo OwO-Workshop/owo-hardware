@@ -1,59 +1,75 @@
 import {
+  OWO_FACTORY_WIPE_CONFIRM_TOKEN,
+  type OwoAvatarState,
+  type OwoBuiltinFoleyClipId,
+  type OwoRgbMode,
+} from "@owo-workshop/protocol";
+import {
   getGlobalOwOUICaller,
   unwrapControlRecord,
   type OwOControlCaller,
 } from "../pad-hid-transport.js";
 
-export interface HelperAutomationTargetStatus {
-  readonly bundle_id: string;
-  readonly name?: string;
-  readonly granted: boolean;
-  readonly status?: string;
+export type HardwareUiRoute = "terminal" | "pad";
+
+export function resolveHardwareUiRoute(pathname: string, hash: string): HardwareUiRoute {
+  const cleanHash = hash.replace(/^#/, "").trim().toLowerCase();
+  if (cleanHash === "pad" || cleanHash === "terminal") {
+    return cleanHash;
+  }
+  const segments = pathname
+    .toLowerCase()
+    .split("/")
+    .map((segment) => segment.trim())
+    .filter((segment) => segment.length > 0);
+  if (segments[segments.length - 1] === "pad") {
+    return "pad";
+  }
+  return "terminal";
 }
 
-export interface HelperStatusResponse {
-  readonly accessibility_trusted: boolean;
-  readonly automation: readonly HelperAutomationTargetStatus[];
-  readonly hotkeys_loaded: number;
-  readonly hotkey_errors: readonly string[];
+export interface TerminalBrokerStatus {
+  readonly connected: boolean;
+  readonly port: string | null;
+  readonly firmwareVersion: string | null;
+  readonly activeAvatar: string | null;
+  readonly padDocked: boolean;
 }
 
 export interface HardwareControlClient {
   getConfig(): Promise<Record<string, unknown>>;
-  setConfig(file: string, key: string, value: string): Promise<Record<string, unknown>>;
-  getHelperStatus(): Promise<HelperStatusResponse>;
-  requestAccessibility(): Promise<Record<string, unknown>>;
-  askAutomation(bundleId: string): Promise<Record<string, unknown>>;
-  openSettingsPane(pane: "accessibility" | "automation"): Promise<Record<string, unknown>>;
-  reloadHelperConfig(): Promise<Record<string, unknown>>;
+  getTerminalStatus(): Promise<TerminalBrokerStatus>;
+  setAvatarState(state: OwoAvatarState, subtitle?: string): Promise<Record<string, unknown>>;
+  setAmbientRgb(params: {
+    readonly mode: OwoRgbMode;
+    readonly color: string;
+    readonly brightness: number;
+    readonly capMa: number;
+  }): Promise<Record<string, unknown>>;
+  playFoley(clip: OwoBuiltinFoleyClipId): Promise<Record<string, unknown>>;
+  requestFirmwareFlash(imagePath: string): Promise<Record<string, unknown>>;
+  requestFactoryWipe(): Promise<Record<string, unknown>>;
 }
 
-function normalizeHelperStatus(raw: unknown): HelperStatusResponse {
+function normalizeTerminalStatus(raw: unknown): TerminalBrokerStatus {
   const rec = unwrapControlRecord(raw);
-  const rawAutomation = Array.isArray(rec.automation) ? rec.automation : [];
-  const automation: HelperAutomationTargetStatus[] = rawAutomation
-    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
-    .map((item) => ({
-      bundle_id: typeof item.bundle_id === "string" ? item.bundle_id : "unknown",
-      name: typeof item.name === "string" ? item.name : undefined,
-      granted: item.granted === true,
-      status: typeof item.status === "string" ? item.status : undefined,
-    }));
-
-  const rawErrors = Array.isArray(rec.hotkey_errors)
-    ? rec.hotkey_errors.filter((e): e is string => typeof e === "string")
-    : [];
-
   return {
-    accessibility_trusted: rec.accessibility_trusted === true || rec.trusted === true,
-    automation,
-    hotkeys_loaded: typeof rec.hotkeys_loaded === "number" ? rec.hotkeys_loaded : 0,
-    hotkey_errors: rawErrors,
+    connected: rec.connected === true,
+    port: typeof rec.port === "string" && rec.port.trim().length > 0 ? rec.port : null,
+    firmwareVersion:
+      typeof rec.firmware_version === "string" && rec.firmware_version.trim().length > 0
+        ? rec.firmware_version
+        : null,
+    activeAvatar:
+      typeof rec.active_avatar === "string" && rec.active_avatar.trim().length > 0
+        ? rec.active_avatar
+        : null,
+    padDocked: rec.pad_docked === true,
   };
 }
 
 /**
- * Thin API client for `owo-control`'s `/api/config` and `/api/svc/helper/*`
+ * Thin API client for `owo-control`'s `/api/config` and `/api/svc/hw-broker/*`
  * endpoints, delegating transport + token auth to `OwOUI.call` (zero raw `fetch`).
  */
 export function createHardwareControlClient(injectedCaller?: OwOControlCaller): HardwareControlClient {
@@ -73,27 +89,54 @@ export function createHardwareControlClient(injectedCaller?: OwOControlCaller): 
     async getConfig(): Promise<Record<string, unknown>> {
       return unwrapControlRecord(await invoke("/api/config", undefined, { method: "GET" }));
     },
-    async setConfig(file: string, key: string, value: string): Promise<Record<string, unknown>> {
-      return unwrapControlRecord(await invoke("/api/config/set", { file, key, value }, { method: "POST" }));
+    async getTerminalStatus(): Promise<TerminalBrokerStatus> {
+      return normalizeTerminalStatus(await invoke("/api/svc/hw-broker/terminal.status", {}, { method: "POST" }));
     },
-    async getHelperStatus(): Promise<HelperStatusResponse> {
-      return normalizeHelperStatus(await invoke("/api/svc/helper/status", {}, { method: "POST" }));
-    },
-    async requestAccessibility(): Promise<Record<string, unknown>> {
-      return unwrapControlRecord(await invoke("/api/svc/helper/permissions.request_accessibility", {}, { method: "POST" }));
-    },
-    async askAutomation(bundleId: string): Promise<Record<string, unknown>> {
+    async setAvatarState(state: OwoAvatarState, subtitle?: string): Promise<Record<string, unknown>> {
       return unwrapControlRecord(
-        await invoke("/api/svc/helper/permissions.ask_automation", { bundle_id: bundleId }, { method: "POST" }),
+        await invoke(
+          "/api/svc/hw-broker/terminal.set_avatar_state",
+          { state, subtitle: subtitle?.trim() ?? "" },
+          { method: "POST" },
+        ),
       );
     },
-    async openSettingsPane(pane: "accessibility" | "automation"): Promise<Record<string, unknown>> {
+    async setAmbientRgb(params): Promise<Record<string, unknown>> {
       return unwrapControlRecord(
-        await invoke("/api/svc/helper/settings.open_pane", { pane }, { method: "POST" }),
+        await invoke(
+          "/api/svc/hw-broker/terminal.set_ambient_rgb",
+          {
+            mode: params.mode,
+            color: params.color,
+            brightness: params.brightness,
+            cap_ma: params.capMa,
+          },
+          { method: "POST" },
+        ),
       );
     },
-    async reloadHelperConfig(): Promise<Record<string, unknown>> {
-      return unwrapControlRecord(await invoke("/api/svc/helper/config.reload", {}, { method: "POST" }));
+    async playFoley(clip: OwoBuiltinFoleyClipId): Promise<Record<string, unknown>> {
+      return unwrapControlRecord(
+        await invoke("/api/svc/hw-broker/terminal.play_foley", { clip }, { method: "POST" }),
+      );
+    },
+    async requestFirmwareFlash(imagePath: string): Promise<Record<string, unknown>> {
+      return unwrapControlRecord(
+        await invoke(
+          "/api/svc/hw-broker/terminal.flash_firmware",
+          { image_path: imagePath.trim() },
+          { method: "POST" },
+        ),
+      );
+    },
+    async requestFactoryWipe(): Promise<Record<string, unknown>> {
+      return unwrapControlRecord(
+        await invoke(
+          "/api/svc/hw-broker/terminal.factory_wipe",
+          { confirm: OWO_FACTORY_WIPE_CONFIRM_TOKEN },
+          { method: "POST" },
+        ),
+      );
     },
   };
 }

@@ -5,7 +5,7 @@ import {
   parseHexColor,
   OWO_PAD_RGB_HARD_MAX_CAP_MA,
   OWO_PAD_RGB_LED_COUNT,
-} from "@owo-terminal/protocol";
+} from "@owo-workshop/protocol";
 import { AmoledDisplayRenderer } from "./amoled-canvas.js";
 import type { OwOPadState } from "./pad-controller.js";
 import type { TerminalUiState } from "./terminal-controller.js";
