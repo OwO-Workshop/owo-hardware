@@ -832,20 +832,17 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
             self.assertIn(lcsc, sym_txt, f"OwO-Custom-Parts.kicad_sym: missing LCSC {lcsc} for {mpn}")
 
         term_bom_path = TERMINAL_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-terminal-v3-kicad10-BOM.csv"
-        with term_bom_path.open(encoding="utf-8", newline="") as fh:
-            term_rows = {r["MPN"]: r for r in csv.DictReader(fh)}
-        for mpn in ("USB2514B-AEZC", "CP2102N-A02-GQFN24R", "MAX98357AETE+T", "USB4105-GF-A", "SM02B-GHS-TB"):
-            self.assertIn(mpn, term_rows)
-            self.assertIn(expected_lcsc[mpn], term_rows[mpn]["Supplier PN"], f"Terminal BOM {mpn}: missing {expected_lcsc[mpn]}")
-            self.assertIn("LCSC", term_rows[mpn]["Supplier"], f"Terminal BOM {mpn}: Supplier missing LCSC")
-
         pad_bom_path = PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-BOM.csv"
-        with pad_bom_path.open(encoding="utf-8", newline="") as fh:
-            pad_rows = {r["MPN"]: r for r in csv.DictReader(fh)}
-        for mpn in ("USB4105-GF-A", "ABM8-272-T3"):
-            self.assertIn(mpn, pad_rows)
-            self.assertIn(expected_lcsc[mpn], pad_rows[mpn]["Supplier PN"], f"Pad BOM {mpn}: missing {expected_lcsc[mpn]}")
-            self.assertIn("LCSC", pad_rows[mpn]["Supplier"], f"Pad BOM {mpn}: Supplier missing LCSC")
+        for bom_path, mpns in (
+            (term_bom_path, ("USB2514B-AEZC", "CP2102N-A02-GQFN24R", "MAX98357AETE+T", "USB4105-GF-A", "SM02B-GHS-TB")),
+            (pad_bom_path, ("USB4105-GF-A", "ABM8-272-T3")),
+        ):
+            with bom_path.open(encoding="utf-8", newline="") as fh:
+                bom_rows = {r["MPN"]: r for r in csv.DictReader(fh)}
+            for mpn in mpns:
+                self.assertIn(mpn, bom_rows)
+                self.assertIn(expected_lcsc[mpn], bom_rows[mpn]["Supplier PN"], f"{bom_path.name} {mpn}: missing {expected_lcsc[mpn]}")
+                self.assertIn("LCSC", bom_rows[mpn]["Supplier"], f"{bom_path.name} {mpn}: Supplier missing LCSC")
 
         # 5. Terminal J3 and Pad J2 Mill-Max THT pogos marked DNP — bench hand-solder for EVT
         for bom_path, desig, mpn in (
