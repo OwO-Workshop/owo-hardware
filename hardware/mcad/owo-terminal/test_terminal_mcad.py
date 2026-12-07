@@ -230,7 +230,7 @@ class TestFrontFivePinMagneticDockAndPadInterface(unittest.TestCase):
                 self.assertLess(spec.boss_ramp_trim_z_at_y(edge_y), spec.outer_ramp_z_at_y(edge_y) - 2.50)
 
     def test_keeper_screw_heads_clear_terminal_pcb_components(self) -> None:
-        """Regression test (#132): M2.0 keeper screw heads clear R22, C50, D1, D2, FID4 & FID5 on F.Cu."""
+        """Regression test (#132): M2.0 keeper screw heads clear R22, C49, C50, D1, D2, FID4 & FID5 on F.Cu."""
         pcb_path = REPO_ROOT / "hardware" / "ecad" / "owo-terminal" / "OwO-Terminal-S1-Audio-V3.kicad_pcb"
         self.assertTrue(pcb_path.is_file(), f"Missing Terminal KiCad PCB: {pcb_path}")
         pcb_text = pcb_path.read_text(encoding="utf-8")
@@ -299,6 +299,7 @@ class TestFrontFivePinMagneticDockAndPadInterface(unittest.TestCase):
         # (local_length_x, local_width_y, max_height_above_fcu_mm, must_clear_xy_footprint)
         checked_components: dict[str, tuple[float, float, float, bool]] = {
             "R22": (1.60, 0.80, 0.55, True),
+            "C49": (1.60, 0.80, 0.90, False),
             "C50": (1.60, 0.80, 0.90, False),
             "D1": (3.20, 2.80, 0.35, True),
             "D2": (3.20, 2.80, 0.35, True),

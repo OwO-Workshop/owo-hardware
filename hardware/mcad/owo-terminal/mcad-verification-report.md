@@ -15,7 +15,7 @@
 | **Front 5-Pin Pogo Cutout** | `13.80 mm` W (`X ∈ [-6.90, +6.90]`), `Z ∈ [8.70, 11.70]` | Centered on `Z_pogo = 10.17 mm` CL (`11.44 mm` insulator top); `J3` PTH `Y = +9.730 mm` (`0.000 mm` match to `#11`) | **PASS** |
 | **Front Alignment Recess** | `48.00 × 9.60 × 1.00 mm` (`0.05 mm` relief vs `#11` tongue) | `R2.00` top corners, notched at `X ∈ [-7.20, +7.20]` down to `Z = 8.70 mm` (zero pogo clip) | **PASS** |
 | **Captive Blind Magnets** | `2× Ø8.0×3.0 mm` N52 at `X = ±16.50, Z = 14.80 mm` | `8.16 × 3.12 mm` `-Z` U-channels (`R0.80` + front X-dogbone relief) behind `0.50 mm` skin (`0` Hall pocket, `0.0000 mm³` flush clash) | **PASS** |
-| **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `46.0 × 9.2 mm` + `6.5 mm` flange | True `R1.0` inside bend modeled, `16.60 × 6.20 mm` notch, `2× M2.0` at `(±11.00, 8.80)` (`+9.2 mm` clear of `D1/D2`) | **PASS** |
+| **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `45.0 × 7.9 mm` + `6.5 mm` flange | Shared `OWO-MAG-001` (`R1.0` bend), `16.60 × 3.90 mm` (`R0.50`) notch, `2× M2.0` at `(±16.50, 8.75)` | **PASS** |
 | **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.10 mm` cradle + `0.51 mm` Rogers PORON 4701-30 | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `4.8×18.5` `+X` short-edge FPC (`X=+22.0, S=0.0, R1.50`, `1.30 mm` floor) | **PASS** |
 | **Rear Micro-Dot Grille** | `X ∈ [-24, +24], Z ∈ [18.5, 38.5]`, `Ø1.50` hex `2.20 mm` | `215` holes through `1.50 mm` open rear web (`0.70 mm` ligament) | **PASS** |
 | **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Full-height `H1/H2` shell columns + Brass Base tapped `H3/H4` + full-height rear-corner `M1.6` columns (`X_in=±35.80`) + `2× Ø2.0` front dowels | **PASS** |

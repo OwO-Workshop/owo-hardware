@@ -58,7 +58,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
 
   [5] 06-dock-test-coupon/OWO-V3-COUPON-001.step, .stl & .pdf (Gate 1 #22 Bench Fixture)
       Material : HP PA12 (MJF Dyed Black) or FDM PLA/PETG (~$10 bench pull & pogo test slice)
-      Features : 54.0 x 22.0 x 22.0 mm 1:1 front dock slice (49.0 mm rear bay fits production 46.0 mm steel keeper).
+      Features : 54.0 x 22.0 x 22.0 mm 1:1 front dock slice (49.0 mm rear bay fits production 45.0 mm steel keeper).
 
 2. BOXED CRITICAL TOLERANCES (2D ENGINEERING DRAWINGS)
 --------------------------------------------------------------------------------

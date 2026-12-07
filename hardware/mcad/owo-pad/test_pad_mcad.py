@@ -687,14 +687,6 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
         p_vol_mm3 = float(pad_keeper.volume)
         self.assertAlmostEqual(t_vol_mm3, p_vol_mm3, delta=0.01, msg="Keeper volume parity mismatch")
 
-        steel_density_g_cm3 = terminal_spec.MATERIAL_DENSITY_G_CM3["AISI_1018_STEEL"]
-        self.assertAlmostEqual(
-            (t_vol_mm3 / 1000.0) * steel_density_g_cm3,
-            (p_vol_mm3 / 1000.0) * steel_density_g_cm3,
-            delta=0.01,
-            msg="Keeper mass parity mismatch",
-        )
-
         diff_term_minus_pad = pad_mcad._shape_volume_mm3(term_aligned - pad_keeper)
         diff_pad_minus_term = pad_mcad._shape_volume_mm3(pad_keeper - term_aligned)
         self.assertLess(
