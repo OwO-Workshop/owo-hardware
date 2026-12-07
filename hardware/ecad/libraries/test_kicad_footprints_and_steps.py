@@ -464,9 +464,7 @@ class TestKiCadFootprintsAndSteps(unittest.TestCase):
             "UQFN10_RSE0010A_GANG_MASK": 10,
             "OPTICAL_FIDUCIAL_ENIG_1P0MM": 1,
         }
-        tmp_base = pathlib.Path("/Volumes/Tabletop/.tmp")
-        tmp_dir_arg = str(tmp_base) if tmp_base.is_dir() else None
-        with tempfile.TemporaryDirectory(dir=tmp_dir_arg) as tmpdir:
+        with tempfile.TemporaryDirectory() as tmpdir:
             for fp, expected_count in expected_primitives.items():
                 proc = subprocess.run(
                     [

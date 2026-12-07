@@ -16,6 +16,7 @@
     "typecheck": "npm run typecheck --workspace=@owo-terminal/protocol && npm run typecheck --workspace=@owo-workshop/mcp && npm run typecheck --workspace=@owo-terminal/web",
     "test": "vitest run",
     "build": "npm run build --workspace=@owo-terminal/protocol && npm run build --workspace=@owo-workshop/mcp && npm run build --workspace=@owo-terminal/web",
+    "audit": "npm audit --omit=dev --audit-level=high",
     "ci": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
