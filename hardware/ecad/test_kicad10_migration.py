@@ -782,6 +782,98 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                 f"{fab_path}: missing Paste-in-Hole callout for J1",
             )
 
+    def test_11_pre_evt_bom_sourcing_fixes(self) -> None:
+        """Verify #139 pre-EVT BOM fixes: MX2A-G1NB, no Molex 502598-4591, Pad R3, LCSC PNs, DNP EVT pogos."""
+        # 1. Cherry MX2A-G1NB replaces MX2A-G1NA across BOM, docs, symbol, footprint
+        for path in (
+            REPO_ROOT / "hardware" / "BOM.md",
+            REPO_ROOT / "hardware" / "datasheets" / "README.md",
+            REPO_ROOT / "docs" / "SPEC.md",
+            REPO_ROOT / "AGENTS.md",
+            PRETTY_DIR / "KAILH_CPG151101S11_MX_5PIN_HOTSWAP.kicad_mod",
+            SYM_PATH,
+        ):
+            txt = path.read_text(encoding="utf-8")
+            self.assertIn("MX2A-G1NB", txt, f"{path}: missing Cherry MX2A-G1NB")
+            self.assertNotIn("MX2A-G1NA", txt, f"{path}: stale Cherry MX2A-G1NA remains")
+
+        # 2. Zero references to obsolete Molex 502598-4591 in hardware/ or docs/
+        this_file = pathlib.Path(__file__).resolve()
+        for root_dir in (REPO_ROOT / "hardware", REPO_ROOT / "docs"):
+            for p in root_dir.rglob("*"):
+                if not p.is_file() or p.resolve() == this_file or p.suffix.lower() not in {".md", ".txt", ".csv", ".py", ".json", ".toml", ".kicad_sym", ".kicad_sch", ".kicad_mod"}:
+                    continue
+                txt = p.read_text(encoding="utf-8", errors="ignore")
+                self.assertNotIn("502598-4591", txt, f"{p}: obsolete Molex 502598-4591 remains")
+
+        # 3. Pad R3 is RC0603FR-07300KL with no C22980 collision
+        for bom_path in (
+            PAD_DIR / "OwO-Pad-2x1-BOM.csv",
+            PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-BOM.csv",
+        ):
+            with bom_path.open(encoding="utf-8", newline="") as fh:
+                rows = list(csv.DictReader(fh))
+            r3_rows = [r for r in rows if "R3" in [d.strip() for d in r.get("Designator", "").split(",")]]
+            self.assertEqual(len(r3_rows), 1, f"{bom_path.name}: expected 1 R3 row")
+            self.assertEqual(r3_rows[0]["MPN"], "RC0603FR-07300KL", f"{bom_path.name}: R3 MPN mismatch")
+            self.assertNotIn("C22980", r3_rows[0]["Supplier PN"], f"{bom_path.name}: R3 has C22980 collision")
+
+        # 4. Verified 1:1 LCSC C-numbers in symbol library and EVT BOM CSVs
+        expected_lcsc = {
+            "USB2514B-AEZC": "C16251",
+            "CP2102N-A02-GQFN24R": "C969151",
+            "MAX98357AETE+T": "C910544",
+            "USB4105-GF-A": "C3020560",
+            "SM02B-GHS-TB": "C189893",
+            "ABM8-272-T3": "C20625731",
+        }
+        sym_txt = SYM_PATH.read_text(encoding="utf-8")
+        for mpn, lcsc in expected_lcsc.items():
+            self.assertIn(lcsc, sym_txt, f"OwO-Custom-Parts.kicad_sym: missing LCSC {lcsc} for {mpn}")
+
+        term_bom_path = TERMINAL_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-terminal-v3-kicad10-BOM.csv"
+        with term_bom_path.open(encoding="utf-8", newline="") as fh:
+            term_rows = {r["MPN"]: r for r in csv.DictReader(fh)}
+        for mpn in ("USB2514B-AEZC", "CP2102N-A02-GQFN24R", "MAX98357AETE+T", "USB4105-GF-A", "SM02B-GHS-TB"):
+            self.assertIn(mpn, term_rows)
+            self.assertIn(expected_lcsc[mpn], term_rows[mpn]["Supplier PN"], f"Terminal BOM {mpn}: missing {expected_lcsc[mpn]}")
+            self.assertIn("LCSC", term_rows[mpn]["Supplier"], f"Terminal BOM {mpn}: Supplier missing LCSC")
+
+        pad_bom_path = PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-BOM.csv"
+        with pad_bom_path.open(encoding="utf-8", newline="") as fh:
+            pad_rows = {r["MPN"]: r for r in csv.DictReader(fh)}
+        for mpn in ("USB4105-GF-A", "ABM8-272-T3"):
+            self.assertIn(mpn, pad_rows)
+            self.assertIn(expected_lcsc[mpn], pad_rows[mpn]["Supplier PN"], f"Pad BOM {mpn}: missing {expected_lcsc[mpn]}")
+            self.assertIn("LCSC", pad_rows[mpn]["Supplier"], f"Pad BOM {mpn}: Supplier missing LCSC")
+
+        # 5. Terminal J3 and Pad J2 Mill-Max THT pogos marked DNP — bench hand-solder for EVT
+        for bom_path, desig, mpn in (
+            (term_bom_path, "J3", "829-22-005-20-001101"),
+            (pad_bom_path, "J2", "399-10-105-10-008000"),
+            (PAD_DIR / "OwO-Pad-2x1-BOM.csv", "J2", "399-10-105-10-008000"),
+        ):
+            with bom_path.open(encoding="utf-8", newline="") as fh:
+                rows = list(csv.DictReader(fh))
+            pogo_rows = [r for r in rows if r.get("Designator") == desig]
+            self.assertEqual(len(pogo_rows), 1, f"{bom_path.name}: expected 1 {desig} row")
+            self.assertEqual(pogo_rows[0]["MPN"], mpn)
+            self.assertEqual(pogo_rows[0]["Type"], "THT")
+            self.assertIn("DNP", pogo_rows[0]["Remarks"], f"{bom_path.name}: {desig} Remarks must mark DNP for EVT")
+            self.assertRegex(pogo_rows[0]["Remarks"], r"(?i)hand-solder.*EVT|EVT.*hand-solder")
+
+        for fab_path, desig in (
+            (TERMINAL_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "FAB-NOTES.txt", "J3"),
+            (PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "FAB-NOTES.txt", "J2"),
+            (PAD_DIR / "FAB-NOTES.txt", "J2"),
+        ):
+            fab_txt = fab_path.read_text(encoding="utf-8")
+            self.assertRegex(
+                fab_txt,
+                rf"(?i){desig}.*DNP.*hand-solder|DNP.*{desig}.*hand-solder",
+                f"{fab_path}: missing DNP bench hand-solder EVT note for {desig}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

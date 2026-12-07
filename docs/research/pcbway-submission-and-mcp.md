@@ -84,7 +84,7 @@ Applies to the **OwO Terminal Single Motherboard** (4-layer FR-4, 1.6 mm, ENIG, 
 | `Package` | Yes | Standard footprint (`0603`, `QFN-36`, `QFN-28`, `TQFN-16`, `12-WSON`, `SOT-23-6`, `SMD-3225`). |
 | `Type` | Yes | `SMT`, `THT`, or `Hybrid` (e.g., USB-C 16-pin receptacles with TH shield tabs = `Hybrid` or `SMT` with TH note). |
 | `Supplier` / `Supplier PN` | Recommended | DigiKey / Mouser / LCSC SKU to eliminate quoting ambiguity and speed turnkey sourcing. |
-| `Remarks` | Recommended | Mark unpopulated items **`DNP`** / **`Do Not Populate`** (e.g., internal `GND`/`EN`/`GPIO0` **Recovery Pads** or optional debug headers). List approved drop-in alternates (e.g., `Alt: TLV75533PDBVR`, `Alt: Molex 502598-4591`) and explicitly flag **"No substitutions without approval"** on Tier-1 silicon. |
+| `Remarks` | Recommended | Mark unpopulated items **`DNP`** / **`Do Not Populate`** (e.g., internal `GND`/`EN`/`GPIO0` **Recovery Pads** or optional debug headers). List approved drop-in alternates (e.g., `Alt: TLV75533PDBVR`, `Alt: Bourns SRP4020TA-3R3M`) and explicitly flag **"No substitutions without approval"** on Tier-1 silicon. |
 
 - **EAGLE Legacy ULP:** `eagle_bom.ulp` (schematic editor, `Values` + `CSV` + `,`). In Fusion Electronics, export BOM CSV and normalize headers to the table above.
 

@@ -992,11 +992,11 @@
     },
     {
       "name": "OwO_Pad_Cherry_MX2A_Switches",
-      "part_number": "CHERRY-MX2A-G1NA",
+      "part_number": "CHERRY-MX2A-G1NB",
       "subsystem": "OwO Pad Keys",
       "source_kind": "cots_parametric",
       "source_relpath": null,
-      "material": "3x Cherry MX2A-G1NA RGB Clear-Housing Tactile Brown Switches",
+      "material": "3x Cherry MX2A-G1NB RGB Clear-Housing Tactile Brown Switches",
       "solid_count": 3,
       "bbox_min_mm": [
         -26.75,

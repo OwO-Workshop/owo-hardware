@@ -1,6 +1,6 @@
 # OwO Pad `2×1` Rev A — MCAD Verification Report (`#11`)
 
-> **WARNING — GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms Cherry MX2A-G1NA + Kailh CPG151101S11 + XDA stack height, 399-10-105 Z_pogo, and Ø8×3 mm magnet pull calipers.**
+> **WARNING — GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms Cherry MX2A-G1NB + Kailh CPG151101S11 + XDA stack height, 399-10-105 Z_pogo, and Ø8×3 mm magnet pull calipers.**
 
 - **Locked Envelope (`ADR-0011`):** `78.00 × 40.00 × 20.00 mm` (`28.80 mm` nominal to XDA PBT keycap tops, inside `28.60–29.00 mm`)
 - **Coplanar Plinth (`Z = 0.00–6.70 mm`):** `1.00 mm` silicone gap → `3.50 mm` C36000 brass skirt → `2.20 mm` smoky PC Diffuser Rim (`76.80 × 38.80 mm`, `0.00 mm` nominal step vs `#8`)

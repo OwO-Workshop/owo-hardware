@@ -15,7 +15,7 @@ coordinate frame (78.0 x 107.0 x 50.0 mm docked monolith, desk plane Z = 0.00 mm
       Same Sky CES-693118-34L200 rear speaker + factory T1.0 mm EVA gasket,
       2.41" BOE B024JMV-N50-6DP0 AMOLED cover glass + panel + 0.51 mm Rogers PORON 4701-30 cushion,
       4x Ø8.0 x 3.0 mm N52 dock alignment magnets,
-      3x Cherry MX2A-G1NA switches + 3x matte-black XDA PBT keycaps,
+      3x Cherry MX2A-G1NB switches + 3x matte-black XDA PBT keycaps,
       2x recessed 50A silicone desk feet (Z = 0.00-1.00 mm desk gap).
 
 Runs exact AABB-pruned OpenCASCADE B-Rep `.intersect()` interference analysis across all
@@ -408,7 +408,7 @@ def _measure_receptacle_from_pcb(pcb_shape: Shape, target_x_mm: float, min_y_mm:
 
 
 def _build_pad_switches_and_keycaps() -> tuple[Shape, Shape]:
-    """Build 3x Cherry MX2A-G1NA switches and 3x matte-black XDA PBT keycaps at Y = -22.50 mm."""
+    """Build 3x Cherry MX2A-G1NB switches and 3x matte-black XDA PBT keycaps at Y = -22.50 mm."""
     key_xs = (-19.05, 0.00, +19.05)
     key_y = -22.50
 
@@ -746,11 +746,11 @@ def assemble_docked_system() -> list[AssemblyComponent]:
         ),
         AssemblyComponent(
             name="OwO_Pad_Cherry_MX2A_Switches",
-            part_number="CHERRY-MX2A-G1NA",
+            part_number="CHERRY-MX2A-G1NB",
             subsystem="OwO Pad Keys",
             source_kind="cots_parametric",
             source_relpath=None,
-            material_label="3x Cherry MX2A-G1NA RGB Clear-Housing Tactile Brown Switches",
+            material_label="3x Cherry MX2A-G1NB RGB Clear-Housing Tactile Brown Switches",
             density_key="MX_SWITCH_ASM",
             shape=pad_switches,
         ),

@@ -368,7 +368,7 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
 
             for text_name, text in (("FAB-NOTES-CNC.txt", fab_notes), ("mcad-verification-report.md", report)):
                 self.assertIn("GATE 1 #22 HOLD", text, msg=f"Missing Gate 1 hold in {text_name}")
-                self.assertIn("Cherry MX2A-G1NA", text, msg=f"Missing Cherry MX2A-G1NA in {text_name}")
+                self.assertIn("Cherry MX2A-G1NB", text, msg=f"Missing Cherry MX2A-G1NB in {text_name}")
                 self.assertIn("Kailh CPG151101S11", text, msg=f"Missing Kailh CPG151101S11 in {text_name}")
                 self.assertIn("399-10-105", text, msg=f"Missing 399-10-105 in {text_name}")
                 self.assertIn("Z_pogo", text, msg=f"Missing Z_pogo in {text_name}")

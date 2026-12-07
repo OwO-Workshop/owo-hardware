@@ -1502,7 +1502,7 @@ def generate_manufacturing_pack(
 
     hold_banner = (
         "GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms "
-        "Cherry MX2A-G1NA + Kailh CPG151101S11 + XDA stack height, 399-10-105 Z_pogo, "
+        "Cherry MX2A-G1NB + Kailh CPG151101S11 + XDA stack height, 399-10-105 Z_pogo, "
         "and Ø8×3 mm magnet pull calipers."
     )
     keeper_height_mm = round(spec.keeper_z_max_mm - spec.keeper_z_min_mm, 2)

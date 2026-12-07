@@ -529,14 +529,14 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER" "DigiKey / Mouser"
+			(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER_PN" "2073-USB4105-GF-ACT-ND / 640-USB4105-GF-A"
+			(property "SUPPLIER_PN" "2073-USB4105-GF-ACT-ND / 640-USB4105-GF-A / C3020560"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2986,8 +2986,8 @@
 		(property "Datasheet" "" (at 73.66 55.88 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MANUFACTURER" "GCT (Global Connector Technology)" (at 73.66 55.88 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MPN" "USB4105-GF-A" (at 73.66 55.88 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER" "DigiKey / Mouser" (at 73.66 55.88 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "2073-USB4105-GF-ACT-ND / 640-USB4105-GF-A" (at 73.66 55.88 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC" (at 73.66 55.88 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "2073-USB4105-GF-ACT-ND / 640-USB4105-GF-A / C3020560" (at 73.66 55.88 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "A1_B12" (uuid "ec8d4b82-cf08-5425-aa46-3cbecb4d4647"))
 		(pin "A4_B9" (uuid "e0f120dd-0fb2-5a47-bf96-f9dc60546b11"))
 		(pin "A5" (uuid "179354ac-3402-5edf-be06-7bec25186382"))
