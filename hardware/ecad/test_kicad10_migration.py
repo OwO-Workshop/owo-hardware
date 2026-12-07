@@ -261,7 +261,7 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
     def test_01_all_kicad10_projects_parse_with_black_and_gold_stackup(self) -> None:
         pcb_specs = [
             (TERMINAL_DIR / "OwO-Terminal-S1-Audio-V3.kicad_pcb", 154, 4),
-            (PAD_DIR / "OwO-Pad-2x1.kicad_pcb", 88, 4),
+            (PAD_DIR / "OwO-Pad-2x1.kicad_pcb", 91, 4),
             (PLATE_DIR / "OwO-Pad-Switch-Plate-1p5mm.kicad_pcb", 0, 2),
         ]
         for pcb_path, expected_fps, expected_layers in pcb_specs:

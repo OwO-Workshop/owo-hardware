@@ -945,7 +945,7 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
                 ys: list[float] = []
                 cx = cy = 0.0
                 for line in data.splitlines():
-                    m = re.match(r"^(?:X(-?\d+))?(?:Y(-?\d+))?D0[123]\*$", line.strip())
+                    m = re.match(r"^(?:X(-?\d+))?(?:Y(-?\d+))?(?:I-?\d+)?(?:J-?\d+)?D0[123]\*$", line.strip())
                     if m:
                         if m.group(1) is not None:
                             cx = int(m.group(1)) * x_scale
@@ -1017,7 +1017,7 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
         # 5. Headless KiCad 10 DRC check (when kicad-cli is available): 0 errors, 0 critical warnings
         kicad_cli = shutil.which("kicad-cli")
         if kicad_cli:
-            with tempfile.TemporaryDirectory(dir="/Volumes/Tabletop/.tmp" if pathlib.Path("/Volumes/Tabletop/.tmp").exists() else None) as td:
+            with tempfile.TemporaryDirectory() as td:
                 drc_out = pathlib.Path(td) / "drc.json"
                 subprocess.run(
                     [kicad_cli, "pcb", "drc", "--severity-all", "--format", "json", "-o", str(drc_out), str(BOARD_PATH)],
