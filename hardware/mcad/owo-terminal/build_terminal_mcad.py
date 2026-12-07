@@ -832,11 +832,12 @@ def build_top_shell_mjf() -> Shape:
         mag_cutters.append(main_ch + extrude(db_sketch.sketch, amount=mag_cut_h))
     shell = shell - Compound(children=mag_cutters)
 
-    keeper_boss_bottom_z = spec.KEEPER_BOTTOM_Z_MM + spec.KEEPER_THICKNESS_MM
+    keeper_boss_bottom_z = m["keeper_boss_bottom_z_mm"]
+    keeper_screw_y = m["keeper_screw_y_mm"]
     keeper_boss_raw_top_z = (
-        spec.boss_ramp_trim_z_at_y(spec.KEEPER_SCREW_Y_MM + m["m2_keeper_boss_od_mm"] * 0.5) + 2.0
+        spec.boss_ramp_trim_z_at_y(keeper_screw_y + m["m2_keeper_boss_od_mm"] * 0.5) + 2.0
     )
-    keeper_centers = tuple((kx, spec.KEEPER_SCREW_Y_MM) for kx in spec.KEEPER_SCREW_X_COORDS_MM)
+    keeper_centers = tuple((kx, keeper_screw_y) for kx in spec.KEEPER_SCREW_X_COORDS_MM)
     keeper_bosses = _make_cylinders_z_compound(
         keeper_centers,
         m["m2_keeper_boss_od_mm"] * 0.5,
@@ -916,7 +917,7 @@ def build_top_shell_mjf() -> Shape:
     ]
     shell = shell - Compound(children=usbc_cutters)
 
-    mjf_grille_holes = spec.generate_mjf_rear_grille_hole_centers()
+    mjf_grille_holes = spec.generate_rear_grille_hole_centers(pitch_x_mm=m["rear_grille_hex_pitch_mm"])
     grille_radius = m["rear_grille_hole_diameter_mm"] * 0.5
     grille_plane = _plane_xz(spec.TERMINAL_DEPTH_MM + 0.10)
     grille_cylinders = [
@@ -1851,7 +1852,22 @@ def build_and_export_assembly(
         })
 
     # Dedicated HP MJF PA12 prototype shell variant (distinct from CNC 6061-T6 aluminum solid).
+    mjf_dfm_audit = spec.audit_mjf_dfm()
+    if not mjf_dfm_audit["passed"]:
+        raise RuntimeError(f"Terminal MJF DFM audit failed: {mjf_dfm_audit['failures']}")
     mjf_shell_shape = build_top_shell_mjf()
+    if not mjf_shell_shape.is_valid or len(mjf_shell_shape.solids()) != 1:
+        raise RuntimeError("OWO-V3-SHL-001-MJF must be a valid single manifold solid")
+    shifted_keeper = parts["OWO-V3-MAG-001"]["shape"].moved(Pos(0.0, spec.MJF_SHELL_SPEC["keeper_y_shift_mm"], 0.0))
+    check_brep_interferences(
+        [
+            {"part_number": "OWO-V3-SHL-001-MJF", "name": "MJF_Shell", "shape": mjf_shell_shape},
+            parts["OWO-V3-BAS-001"],
+            parts["OWO-V3-DIF-001"],
+            {"part_number": "OWO-V3-MAG-001-SHIFTED", "name": "Steel_Keeper_MJF_Pos", "shape": shifted_keeper},
+        ],
+        "Terminal_MJF_4Part_Assembly",
+    )
     mjf_dir = pcbway_dir / "05-mjf-prototype"
     mjf_dir.mkdir(parents=True, exist_ok=True)
     mjf_step_path = mjf_dir / "OWO-V3-SHL-001-MJF.step"
@@ -1900,7 +1916,9 @@ def build_and_export_assembly(
         "mjf_prototype": {
             "part_number": "OWO-V3-SHL-001-MJF",
             "material": "HP PA12 Nylon (MJF Dyed Black)",
-            "dfm_audit": spec.audit_mjf_dfm(),
+            "magnet_gap_delta_per_shell_mm": spec.MJF_SHELL_SPEC["magnet_gap_delta_per_shell_mm"],
+            "fastener_notes": "M2.5 H1/H2 brass heat-set inserts (pilot 4.00 mm), M2 keeper brass heat-set inserts (pilot 3.20 mm), M1.6 rear-corner PA12 thread-forming screws (pilot 1.40 mm)",
+            "dfm_audit": mjf_dfm_audit,
             **mjf_metrics,
         },
     }

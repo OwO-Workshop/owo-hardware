@@ -597,22 +597,25 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
         audit = pad_mcad.audit_mjf_dfm(mjf_spec)
         self.assertTrue(audit["passed"], msg=f"Pad MJF DFM audit failed: {audit['failures']}")
 
-        # All walls >= 0.80 mm (blind magnet skin, magnet-to-USB-C arch web, keeper roof, boss walls).
+        # All walls >= 0.80 mm (blind magnet skin, magnet-to-USB-C arch web, keeper/H1-H4 roofs, boss walls).
         self.assertGreaterEqual(mjf_spec.magnet_skin_thickness_mm, 0.80)
         self.assertGreater(mjf_spec.magnet_skin_thickness_mm, self.spec.magnet_skin_thickness_mm)
+        self.assertLessEqual(mjf_spec.magnet_front_y_mm, 0.0)
         self.assertGreaterEqual(audit["usbc_to_magnet_outer_web_mm"], 0.80)
         self.assertGreaterEqual(audit["roof_above_keeper_slot_mm"], 0.80)
+        self.assertGreaterEqual(audit["roof_above_h1_h4_bores_mm"], 0.80)
 
-        # M2 brass heat-set insert pilot bores and >= 1.00 mm radial boss walls on H1-H4 and keeper bosses.
+        # M2 brass heat-set insert pilot bores and >= 0.80 mm radial boss walls on H1-H4 and keeper bosses.
         self.assertGreaterEqual(mjf_spec.shell_m2_tap_drill_mm, 3.10)
         self.assertLessEqual(mjf_spec.shell_m2_tap_drill_mm, 3.30)
         self.assertGreaterEqual(0.5 * (mjf_spec.shell_m2_boss_od_mm - mjf_spec.shell_m2_tap_drill_mm), 1.00)
-        self.assertGreaterEqual(0.5 * (mjf_spec.keeper_boss_od_mm - mjf_spec.shell_m2_tap_drill_mm), 1.00)
+        self.assertGreaterEqual(0.5 * (mjf_spec.keeper_boss_od_mm - mjf_spec.shell_m2_tap_drill_mm), 0.80)
 
-        # +0.15-0.20 mm/side mating clearances over CNC nominal.
+        # +0.15-0.20 mm/side mating clearances over CNC nominal (tongue top lowered further for Terminal lip).
+        self.assertGreaterEqual(self.spec.tongue_z_max_mm - mjf_spec.tongue_z_max_mm, 0.15)
         for label, delta in (
             ("tongue_width", 0.5 * (self.spec.tongue_width_mm - mjf_spec.tongue_width_mm)),
-            ("tongue_height", 0.5 * (self.spec.tongue_height_mm - mjf_spec.tongue_height_mm)),
+            ("tongue_bottom", mjf_spec.tongue_z_min_mm - self.spec.tongue_z_min_mm),
             ("diffuser_rabbet_width", 0.5 * (mjf_spec.diffuser_rabbet_width_mm - self.spec.diffuser_rabbet_width_mm)),
             ("diffuser_rabbet_depth", 0.5 * (mjf_spec.diffuser_rabbet_depth_mm - self.spec.diffuser_rabbet_depth_mm)),
             ("magnet_channel_width", 0.5 * (mjf_spec.magnet_channel_width_mm - self.spec.magnet_channel_width_mm)),

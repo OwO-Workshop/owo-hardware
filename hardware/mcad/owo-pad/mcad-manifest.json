@@ -162,6 +162,7 @@
     "keeper_slot_y_min_mm": -4.67,
     "keeper_slot_half_x_mm": 23.55,
     "keeper_slot_corner_radius_mm": 1.0,
+    "keeper_slot_top_clearance_mm": 0.05,
     "coupon_width_mm": 50.0,
     "coupon_depth_mm": 20.0,
     "coupon_z_min_mm": 6.7,

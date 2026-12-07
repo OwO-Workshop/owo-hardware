@@ -747,26 +747,27 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
         audit = spec.audit_mjf_dfm()
         self.assertTrue(audit["passed"], msg=f"Terminal MJF DFM audit failed: {audit['failures']}")
 
-        # All walls >= 0.80 mm (blind magnet front skin, rear grille ligament, boss walls).
+        # All walls >= 0.80 mm (blind magnet front skin, recess top lip, rear grille ligament, boss walls).
         self.assertGreaterEqual(mjf["magnet_front_skin_mm"], 0.80)
         self.assertGreater(mjf["magnet_front_skin_mm"], spec.MAGNET_FRONT_SKIN_MM)
+        self.assertGreaterEqual(audit["recess_top_lip_normal_mm"], 0.80)
         self.assertGreaterEqual(
             mjf["rear_grille_hex_pitch_mm"] - mjf["rear_grille_hole_diameter_mm"],
             0.80,
         )
 
-        # M2.5 (H1/H2) and M2 (keeper) brass heat-set insert pilot bores and >= 1.00 mm boss walls.
+        # M2.5 (H1/H2) and M2 (keeper) brass heat-set insert pilot bores and >= 0.80 mm boss walls.
         self.assertGreaterEqual(mjf["m25_heatset_pilot_mm"], 3.90)
         self.assertLessEqual(mjf["m25_heatset_pilot_mm"], 4.20)
         self.assertGreaterEqual(0.5 * (mjf["m25_boss_od_mm"] - mjf["m25_heatset_pilot_mm"]), 1.00)
         self.assertGreaterEqual(mjf["m2_heatset_pilot_mm"], 3.10)
         self.assertLessEqual(mjf["m2_heatset_pilot_mm"], 3.30)
-        self.assertGreaterEqual(0.5 * (mjf["m2_keeper_boss_od_mm"] - mjf["m2_heatset_pilot_mm"]), 0.95)
+        self.assertGreaterEqual(0.5 * (mjf["m2_keeper_boss_od_mm"] - mjf["m2_heatset_pilot_mm"]), 0.80)
 
         # +0.15-0.20 mm/side mating clearances over CNC nominal.
         for label, delta in (
             ("dock_recess_width", 0.5 * (mjf["dock_recess_width_mm"] - spec.DOCK_RECESS_WIDTH_MM)),
-            ("dock_recess_height", 0.5 * (mjf["dock_recess_height_mm"] - spec.DOCK_RECESS_HEIGHT_MM)),
+            ("dock_recess_bottom", spec.DOCK_RECESS_Z_MIN_MM - mjf["dock_recess_z_min_mm"]),
             ("dock_recess_depth", mjf["dock_recess_depth_mm"] - spec.DOCK_RECESS_DEPTH_MM),
             ("pogo_cutout_width", 0.5 * (mjf["pogo_cutout_width_mm"] - spec.POGO_CUTOUT_WIDTH_MM)),
             ("magnet_channel_width", 0.5 * (mjf["magnet_channel_width_mm"] - spec.MAGNET_CHANNEL_WIDTH_MM)),

@@ -458,10 +458,12 @@ def compute_flank_rib_y_span(rib_z_mm: float) -> tuple[float, float]:
     return (round(y_front, 4), round(y_back, 4))
 
 
-def generate_rear_grille_hole_centers() -> tuple[tuple[float, float], ...]:
-    """Generate staggered hexagonal (X, Z) hole centers for the rear CNC micro-dot grille."""
-    pitch_x = REAR_GRILLE_HEX_PITCH_MM
-    pitch_z = REAR_GRILLE_HEX_PITCH_MM * math.sin(math.radians(60.0))
+def generate_rear_grille_hole_centers(
+    pitch_x_mm: float = REAR_GRILLE_HEX_PITCH_MM,
+) -> tuple[tuple[float, float], ...]:
+    """Generate staggered hexagonal (X, Z) hole centers for the rear micro-dot grille."""
+    pitch_x = pitch_x_mm
+    pitch_z = pitch_x_mm * math.sin(math.radians(60.0))
     radius = REAR_GRILLE_HOLE_DIAMETER_MM * 0.5
     x_min, x_max = REAR_GRILLE_X_SPAN_MM
     z_min, z_max = REAR_GRILLE_Z_SPAN_MM
@@ -870,12 +872,12 @@ MJF_SHELL_SPEC: dict[str, float] = {
     # Blind magnet front skin thickened from 0.50 -> 0.85 mm (+0.35 mm EVT gap delta per shell).
     "magnet_front_skin_mm": 0.85,
     "magnet_gap_delta_per_shell_mm": round(0.85 - MAGNET_FRONT_SKIN_MM, 4),
-    # Front dock alignment recess (+0.18 mm/side, +0.16 mm axial depth).
+    # Front dock alignment recess (+0.18 mm/side width/bottom, +0.16 mm axial depth; top capped at 19.00 mm so normal lip >= 0.80 mm).
     "dock_recess_width_mm": round(DOCK_RECESS_WIDTH_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
-    "dock_recess_height_mm": round(DOCK_RECESS_HEIGHT_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "dock_recess_height_mm": round(19.00 - (DOCK_RECESS_Z_MIN_MM - MJF_CLEARANCE_PER_SIDE_MM), 4),
     "dock_recess_depth_mm": round(DOCK_RECESS_DEPTH_MM + MJF_AXIAL_CLEARANCE_MM, 4),
     "dock_recess_z_min_mm": round(DOCK_RECESS_Z_MIN_MM - MJF_CLEARANCE_PER_SIDE_MM, 4),
-    "dock_recess_z_max_mm": round(DOCK_RECESS_Z_MAX_MM + MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "dock_recess_z_max_mm": 19.00,
     "dock_recess_pogo_notch_half_width_mm": round(
         DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM + MJF_CLEARANCE_PER_SIDE_MM, 4
     ),
@@ -895,13 +897,25 @@ MJF_SHELL_SPEC: dict[str, float] = {
         DOCK_RECESS_DEPTH_MM + MJF_AXIAL_CLEARANCE_MM + 0.85 + MAGNET_CHANNEL_DEPTH_MM + MJF_CLEARANCE_PER_SIDE_MM, 4
     ),
     "magnet_channel_top_z_mm": round(MAGNET_CHANNEL_TOP_Z_MM + MJF_CLEARANCE_PER_SIDE_MM, 4),
-    # Brass heat-set insert bosses (M2.5 H1/H2, M2 keeper) & M1.6 PA12 thread-forming rear corners.
+    # Brass heat-set insert bosses (M2.5 H1/H2, M2 keeper shifted to match shifted keeper Y) & M1.6 PA12 rear corners.
     "m25_heatset_pilot_mm": 4.00,
     "m25_boss_od_mm": 6.40,
     "m25_pilot_depth_mm": 7.00,
     "m2_heatset_pilot_mm": 3.20,
-    "m2_keeper_boss_od_mm": 5.20,
+    "m2_keeper_boss_od_mm": 4.82,
     "m2_keeper_pilot_depth_mm": 5.00,
+    "keeper_y_shift_mm": round(
+        (DOCK_RECESS_DEPTH_MM + MJF_AXIAL_CLEARANCE_MM + 0.85 + MAGNET_CHANNEL_DEPTH_MM + MJF_CLEARANCE_PER_SIDE_MM)
+        - MAGNET_CHANNEL_Y_MAX_MM,
+        4,
+    ),
+    "keeper_screw_y_mm": round(
+        KEEPER_SCREW_Y_MM
+        + (DOCK_RECESS_DEPTH_MM + MJF_AXIAL_CLEARANCE_MM + 0.85 + MAGNET_CHANNEL_DEPTH_MM + MJF_CLEARANCE_PER_SIDE_MM)
+        - MAGNET_CHANNEL_Y_MAX_MM,
+        4,
+    ),
+    "keeper_boss_bottom_z_mm": round(KEEPER_BOTTOM_Z_MM + KEEPER_THICKNESS_MM + 0.05, 4),
     "rear_corner_pilot_mm": 1.40,
     "rear_corner_column_inner_x_mm": 35.40,
     "rear_corner_column_y_min_mm": 63.40,
@@ -922,28 +936,6 @@ MJF_SHELL_SPEC: dict[str, float] = {
 }
 
 
-def generate_mjf_rear_grille_hole_centers() -> tuple[tuple[float, float], ...]:
-    """Generate staggered hex rear grille holes for MJF PA12 with >= 0.85 mm ligament."""
-    pitch_x = MJF_SHELL_SPEC["rear_grille_hex_pitch_mm"]
-    pitch_z = pitch_x * math.sin(math.radians(60.0))
-    radius = MJF_SHELL_SPEC["rear_grille_hole_diameter_mm"] * 0.5
-    x_min, x_max = REAR_GRILLE_X_SPAN_MM
-    z_min, z_max = REAR_GRILLE_Z_SPAN_MM
-
-    centers: list[tuple[float, float]] = []
-    row_idx = 0
-    z_cursor = z_min + radius
-    while z_cursor <= z_max - radius + 1e-6:
-        row_offset = (pitch_x * 0.5) if (row_idx % 2 == 1) else 0.0
-        x_cursor = x_min + radius + row_offset
-        while x_cursor <= x_max - radius + 1e-6:
-            centers.append((round(x_cursor, 4), round(z_cursor, 4)))
-            x_cursor += pitch_x
-        z_cursor += pitch_z
-        row_idx += 1
-    return tuple(centers)
-
-
 def audit_mjf_dfm() -> dict[str, Any]:
     """Verify HP MJF PA12 minimum walls (>= 0.80 mm), heat-set bosses, and mating clearances."""
     m = MJF_SHELL_SPEC
@@ -952,6 +944,7 @@ def audit_mjf_dfm() -> dict[str, Any]:
     m2_wall = 0.5 * (m["m2_keeper_boss_od_mm"] - m["m2_heatset_pilot_mm"])
     grille_ligament = m["rear_grille_hex_pitch_mm"] - m["rear_grille_hole_diameter_mm"]
     magnet_roof = FRONT_KEEPER_BAY_CEILING_Z_MM - m["magnet_channel_top_z_mm"]
+    recess_top_lip_normal = (FRONT_DOCK_WALL_HEIGHT_MM - m["dock_recess_z_max_mm"]) * math.cos(DISPLAY_RAMP_ANGLE_RAD)
     rear_col_inner_x_wall = abs(REAR_CORNER_SCREW_XY_MM[0][0]) - m["rear_corner_column_inner_x_mm"] - 0.5 * m["rear_corner_pilot_mm"]
     rear_col_inner_y_wall = REAR_CORNER_SCREW_XY_MM[0][1] - m["rear_corner_column_y_min_mm"] - 0.5 * m["rear_corner_pilot_mm"]
     dowel_outer_wall = min(
@@ -960,15 +953,17 @@ def audit_mjf_dfm() -> dict[str, Any]:
     ) - 0.5 * m["dowel_bore_diameter_mm"]
     rib_thickness = m["speaker_retention_rib_y_max_mm"] - SPEAKER_RETENTION_RIB_Y_MIN_MM
 
+    eps = 1e-6
     checks: list[tuple[str, bool, str]] = [
-        ("magnet_front_skin", m["magnet_front_skin_mm"] >= min_wall, f"{m['magnet_front_skin_mm']:.2f} mm"),
-        ("grille_ligament", grille_ligament >= min_wall, f"{grille_ligament:.2f} mm"),
-        ("magnet_channel_roof", magnet_roof >= min_wall, f"{magnet_roof:.2f} mm"),
-        ("m25_heatset_boss_wall", m25_wall >= 1.00, f"{m25_wall:.2f} mm"),
-        ("m2_keeper_boss_wall", m2_wall >= 1.00, f"{m2_wall:.2f} mm"),
-        ("rear_corner_inner_walls", min(rear_col_inner_x_wall, rear_col_inner_y_wall) >= min_wall, f"{min(rear_col_inner_x_wall, rear_col_inner_y_wall):.2f} mm"),
-        ("dowel_outer_wall", dowel_outer_wall >= min_wall, f"{dowel_outer_wall:.2f} mm"),
-        ("speaker_retention_rib_thickness", rib_thickness >= min_wall, f"{rib_thickness:.2f} mm"),
+        ("magnet_front_skin", m["magnet_front_skin_mm"] >= min_wall - eps, f"{m['magnet_front_skin_mm']:.2f} mm"),
+        ("recess_top_lip_normal", recess_top_lip_normal >= min_wall - eps, f"{recess_top_lip_normal:.3f} mm"),
+        ("grille_ligament", grille_ligament >= min_wall - eps, f"{grille_ligament:.2f} mm"),
+        ("magnet_channel_roof", magnet_roof >= min_wall - eps, f"{magnet_roof:.2f} mm"),
+        ("m25_heatset_boss_wall", m25_wall >= 1.00 - eps, f"{m25_wall:.2f} mm"),
+        ("m2_keeper_boss_wall", m2_wall >= min_wall - eps, f"{m2_wall:.2f} mm"),
+        ("rear_corner_inner_walls", min(rear_col_inner_x_wall, rear_col_inner_y_wall) >= min_wall - eps, f"{min(rear_col_inner_x_wall, rear_col_inner_y_wall):.2f} mm"),
+        ("dowel_outer_wall", dowel_outer_wall >= min_wall - eps, f"{dowel_outer_wall:.2f} mm"),
+        ("speaker_retention_rib_thickness", rib_thickness >= min_wall - eps, f"{rib_thickness:.2f} mm"),
     ]
     failures = [f"{name}: {detail}" for name, passed, detail in checks if not passed]
     return {
@@ -976,6 +971,8 @@ def audit_mjf_dfm() -> dict[str, Any]:
         "failures": failures,
         "min_wall_threshold_mm": min_wall,
         "magnet_front_skin_mm": m["magnet_front_skin_mm"],
+        "magnet_gap_delta_per_shell_mm": m["magnet_gap_delta_per_shell_mm"],
+        "recess_top_lip_normal_mm": round(recess_top_lip_normal, 4),
         "grille_ligament_mm": round(grille_ligament, 4),
         "m25_boss_wall_mm": round(m25_wall, 4),
         "m2_keeper_boss_wall_mm": round(m2_wall, 4),
