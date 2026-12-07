@@ -46,6 +46,7 @@ from build123d import (
     Line,
     LineType,
     Locations,
+    Mesher,
     Plane,
     Polyline,
     Pos,
@@ -614,6 +615,316 @@ def build_top_shell() -> Shape:
         * Pos(hole_x, hole_z, 0.0)
         * Cylinder(grille_radius, rear_cut_depth, align=(Align.CENTER, Align.CENTER, Align.MIN))
         for hole_x, hole_z in grille_holes
+    ]
+    return shell - Compound(children=grille_cylinders)
+
+
+def build_top_shell_mjf() -> Shape:
+    """Build OWO-V3-SHL-001-MJF (HP MJF PA12 EVT prototype shell, >= 0.80 mm walls, heat-set bosses)."""
+    m = spec.MJF_SHELL_SPEC
+    half_width = spec.TERMINAL_WIDTH_MM * 0.5
+    inner_half_width = half_width - spec.SHELL_SIDE_WALL_THICKNESS_MM
+
+    # 1. Identical ADR-0011 78.0 x 67.0 x 50.0 mm outer Pure 02 Cyberdeck Wedge envelope.
+    outer_prism = _make_rounded_rect_prism_xy(
+        -half_width,
+        0.0,
+        +half_width,
+        spec.TERMINAL_DEPTH_MM,
+        spec.EXTERIOR_CORNER_RADIUS_MM,
+        spec.DIFFUSER_TOP_Z_MM,
+        spec.TERMINAL_HEIGHT_MM,
+    )
+    wedge = _make_polygon_yz_symmetric_x(
+        [
+            (-1.0, spec.DIFFUSER_TOP_Z_MM - 1.0),
+            (spec.TERMINAL_DEPTH_MM + 1.0, spec.DIFFUSER_TOP_Z_MM - 1.0),
+            (spec.TERMINAL_DEPTH_MM + 1.0, spec.TERMINAL_HEIGHT_MM + 0.5),
+            (spec.DISPLAY_RAMP_RUN_MM, spec.TERMINAL_HEIGHT_MM),
+            (0.0, spec.FRONT_DOCK_WALL_HEIGHT_MM),
+            (-1.0, spec.FRONT_DOCK_WALL_HEIGHT_MM),
+        ],
+        spec.TERMINAL_WIDTH_MM + 4.0,
+    )
+    shell = outer_prism & wedge
+
+    # 2. Hollow interior cavity shifted rearward to accommodate thickened 0.85 mm magnet skin + MJF clearance.
+    z_offset_ramp = spec.RAMP_NORMAL_WALL_THICKNESS_MM / math.cos(spec.DISPLAY_RAMP_ANGLE_RAD)
+    y_knee_front = (
+        spec.FRONT_KEEPER_BAY_CEILING_Z_MM - (spec.FRONT_DOCK_WALL_HEIGHT_MM - z_offset_ramp)
+    ) / math.tan(spec.DISPLAY_RAMP_ANGLE_RAD)
+    y_knee_top = (
+        spec.SHELL_INNER_CEILING_Z_MM - (spec.FRONT_DOCK_WALL_HEIGHT_MM - z_offset_ramp)
+    ) / math.tan(spec.DISPLAY_RAMP_ANGLE_RAD)
+    cavity_y_front = m["magnet_channel_y_max_mm"]
+
+    cavity = _make_polygon_yz_symmetric_x(
+        [
+            (cavity_y_front, spec.DIFFUSER_TOP_Z_MM - 1.0),
+            (spec.REAR_INNER_WEB_Y_MM, spec.DIFFUSER_TOP_Z_MM - 1.0),
+            (spec.REAR_INNER_WEB_Y_MM, spec.SHELL_INNER_CEILING_Z_MM),
+            (y_knee_top, spec.SHELL_INNER_CEILING_Z_MM),
+            (y_knee_front, spec.FRONT_KEEPER_BAY_CEILING_Z_MM),
+            (cavity_y_front, spec.FRONT_KEEPER_BAY_CEILING_Z_MM),
+        ],
+        2.0 * inner_half_width,
+    )
+    vertical_cavity_edges = [
+        edge
+        for edge in cavity.edges().filter_by(Axis.Z)
+        if abs(abs(edge.center().X) - inner_half_width) < 0.25
+        and (
+            abs(edge.center().Y - cavity_y_front) < 0.25
+            or abs(edge.center().Y - spec.REAR_INNER_WEB_Y_MM) < 0.25
+        )
+    ]
+    if len(vertical_cavity_edges) != 4:
+        raise RuntimeError(f"Expected 4 vertical MJF cavity corner edges, found {len(vertical_cavity_edges)}")
+    cavity = fillet(vertical_cavity_edges, radius=spec.CAVITY_INTERNAL_FILLET_MM)
+    shell = shell - cavity
+
+    # 2b. +X vertical speaker wire-exit relief channel.
+    wire_channel = _make_rounded_rect_prism_xy(
+        inner_half_width - 3.00,
+        spec.SPEAKER_WIRE_CHANNEL_Y_MIN_MM,
+        spec.SPEAKER_WIRE_CHANNEL_X_MAX_MM,
+        spec.SPEAKER_WIRE_CHANNEL_Y_MAX_MM,
+        spec.SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM,
+        spec.DIFFUSER_TOP_Z_MM - 1.0,
+        spec.SHELL_INNER_CEILING_Z_MM,
+    )
+    shell = shell - wire_channel
+
+    # 2c. Speaker ceiling retention ribs with +0.18 mm MJF Y clearance.
+    retention_ribs = [
+        _make_box_bounds(
+            x_min,
+            spec.SPEAKER_RETENTION_RIB_Y_MIN_MM,
+            spec.SPEAKER_RETENTION_RIB_Z_MIN_MM,
+            x_max,
+            m["speaker_retention_rib_y_max_mm"],
+            spec.SHELL_INNER_CEILING_Z_MM + 0.50,
+        )
+        for x_min, x_max in spec.SPEAKER_RETENTION_RIB_X_SPANS_MM
+    ]
+    shell = shell + Compound(children=retention_ribs)
+
+    # 3. Thickened H1/H2 bosses sized for M2.5 brass heat-set inserts (OD 6.40 mm, pilot Ø4.00 mm).
+    h1_h2_coords = spec.PCB_MOUNTING_HOLES_WORLD_XY_MM[:2]
+    h1_boss_radius = m["m25_boss_od_mm"] * 0.5
+    h1_boss_raw_top_z = spec.boss_ramp_trim_z_at_y(h1_h2_coords[0][1] + h1_boss_radius) + 2.0
+    h1_boss_height = h1_boss_raw_top_z - spec.PCB_Z_TOP_MM
+
+    h1_boss_parts: list[Shape] = []
+    for hole_x, hole_y in h1_h2_coords:
+        wall_x = -inner_half_width - 0.5 if hole_x < 0.0 else +inner_half_width + 0.5
+        boss_cylinder = Pos(hole_x, hole_y, spec.PCB_Z_TOP_MM) * Cylinder(
+            h1_boss_radius, h1_boss_height, align=(Align.CENTER, Align.CENTER, Align.MIN)
+        )
+        wall_tie = _make_box_bounds(
+            min(hole_x, wall_x),
+            hole_y - h1_boss_radius * 0.85,
+            spec.PCB_Z_TOP_MM,
+            max(hole_x, wall_x),
+            hole_y + h1_boss_radius * 0.85,
+            h1_boss_raw_top_z,
+        )
+        h1_boss_parts.append(boss_cylinder + wall_tie)
+    ramp_trim = _make_ramp_trim_cutter()
+    for boss in h1_boss_parts:
+        shell = shell + (boss - ramp_trim)
+
+    shell = shell - _make_cylinders_z_compound(
+        h1_h2_coords,
+        m["m25_heatset_pilot_mm"] * 0.5,
+        spec.PCB_Z_TOP_MM - 0.10,
+        spec.PCB_Z_TOP_MM + m["m25_pilot_depth_mm"],
+    )
+
+    # 4. Widened rear corner columns (>= 0.90 mm wall around M1.6 PA12 pilot) + widened dowel slip bores.
+    rear_columns = [
+        _make_box_bounds(
+            -inner_half_width - 0.5 if side_sign < 0.0 else +m["rear_corner_column_inner_x_mm"],
+            m["rear_corner_column_y_min_mm"],
+            spec.DIFFUSER_TOP_Z_MM,
+            -m["rear_corner_column_inner_x_mm"] if side_sign < 0.0 else +inner_half_width + 0.5,
+            spec.REAR_INNER_WEB_Y_MM + 0.5,
+            spec.SHELL_INNER_CEILING_Z_MM + 0.5,
+        )
+        for side_sign in (-1.0, +1.0)
+    ]
+    shell = shell + Compound(children=rear_columns)
+    shell = shell - _make_cylinders_z_compound(
+        spec.REAR_CORNER_SCREW_XY_MM,
+        m["rear_corner_pilot_mm"] * 0.5,
+        spec.DIFFUSER_TOP_Z_MM - 0.10,
+        spec.DIFFUSER_TOP_Z_MM + 7.50,
+    )
+    shell = shell - _make_cylinders_z_compound(
+        spec.SHELL_TO_BASE_DOWEL_XY_MM,
+        m["dowel_bore_diameter_mm"] * 0.5,
+        spec.DIFFUSER_TOP_Z_MM - 0.10,
+        spec.DIFFUSER_TOP_Z_MM + 5.50,
+    )
+
+    # 5. MJF front dock recess (+0.18 mm/side, +0.16 mm axial), pogo cutout, 0.85 mm magnet skins, M2 heat-set bosses.
+    recess_half_w = m["dock_recess_width_mm"] * 0.5
+    notch_half_w = m["dock_recess_pogo_notch_half_width_mm"]
+    corner_r = spec.DOCK_RECESS_CORNER_RADIUS_MM
+    arc_diag = corner_r * (1.0 - math.sqrt(0.5))
+    z_min = m["dock_recess_z_min_mm"]
+    z_notch = m["dock_recess_pogo_notch_z_min_mm"]
+    z_max = m["dock_recess_z_max_mm"]
+    with BuildSketch(_plane_xz(-0.10)) as recess_sketch:
+        with BuildLine():
+            Line((-recess_half_w, z_min), (-notch_half_w, z_min))
+            Line((-notch_half_w, z_min), (-notch_half_w, z_notch))
+            Line((-notch_half_w, z_notch), (+notch_half_w, z_notch))
+            Line((+notch_half_w, z_notch), (+notch_half_w, z_min))
+            Line((+notch_half_w, z_min), (+recess_half_w, z_min))
+            Line((+recess_half_w, z_min), (+recess_half_w, z_max - corner_r))
+            ThreePointArc(
+                (+recess_half_w, z_max - corner_r),
+                (+recess_half_w - arc_diag, z_max - arc_diag),
+                (+recess_half_w - corner_r, z_max),
+            )
+            Line((+recess_half_w - corner_r, z_max), (-recess_half_w + corner_r, z_max))
+            ThreePointArc(
+                (-recess_half_w + corner_r, z_max),
+                (-recess_half_w + arc_diag, z_max - arc_diag),
+                (-recess_half_w, z_max - corner_r),
+            )
+            Line((-recess_half_w, z_max - corner_r), (-recess_half_w, z_min))
+        make_face()
+    shell = shell - extrude(recess_sketch.sketch, amount=-(m["dock_recess_depth_mm"] + 0.10))
+
+    pogo_half_w = m["pogo_cutout_width_mm"] * 0.5
+    shell = shell - _make_box_bounds(
+        -pogo_half_w,
+        -0.10,
+        m["pogo_cutout_z_min_mm"],
+        +pogo_half_w,
+        cavity_y_front + 0.50,
+        m["pogo_cutout_z_max_mm"],
+    )
+
+    mag_half_w = m["magnet_channel_width_mm"] * 0.5
+    dogbone_r = m["magnet_channel_dogbone_radius_mm"]
+    dogbone_cy = m["magnet_channel_y_min_mm"] + dogbone_r
+    dogbone_w = 2.0 * (m["magnet_channel_dogbone_half_flat_x_mm"] + dogbone_r)
+    mag_cut_z_min = spec.DIFFUSER_TOP_Z_MM - 0.10
+    mag_cut_h = m["magnet_channel_top_z_mm"] - mag_cut_z_min
+    mag_cutters: list[Shape] = []
+    for side_sign in (-1.0, +1.0):
+        mag_cx = side_sign * spec.MAGNET_X_OFFSET_MM
+        main_ch = _make_rounded_rect_prism_xy(
+            mag_cx - mag_half_w,
+            m["magnet_channel_y_min_mm"],
+            mag_cx + mag_half_w,
+            cavity_y_front + 1.00,
+            m["magnet_channel_corner_radius_mm"],
+            mag_cut_z_min,
+            m["magnet_channel_top_z_mm"],
+        )
+        with BuildSketch(Plane.XY.offset(mag_cut_z_min)) as db_sketch:
+            with Locations((mag_cx, dogbone_cy)):
+                SlotOverall(dogbone_w, 2.0 * dogbone_r)
+        mag_cutters.append(main_ch + extrude(db_sketch.sketch, amount=mag_cut_h))
+    shell = shell - Compound(children=mag_cutters)
+
+    keeper_boss_bottom_z = m["keeper_boss_bottom_z_mm"]
+    keeper_screw_y = m["keeper_screw_y_mm"]
+    keeper_boss_raw_top_z = (
+        spec.boss_ramp_trim_z_at_y(keeper_screw_y + m["m2_keeper_boss_od_mm"] * 0.5) + 2.0
+    )
+    keeper_centers = tuple((kx, keeper_screw_y) for kx in spec.KEEPER_SCREW_X_COORDS_MM)
+    keeper_bosses = _make_cylinders_z_compound(
+        keeper_centers,
+        m["m2_keeper_boss_od_mm"] * 0.5,
+        keeper_boss_bottom_z,
+        keeper_boss_raw_top_z,
+    ) - ramp_trim
+    shell = shell + keeper_bosses
+    shell = shell - _make_cylinders_z_compound(
+        keeper_centers,
+        m["m2_heatset_pilot_mm"] * 0.5,
+        keeper_boss_bottom_z - 0.10,
+        keeper_boss_bottom_z + m["m2_keeper_pilot_depth_mm"],
+    )
+
+    # 6. 6x horizontal flank ribs.
+    rib_cutters: list[Shape] = []
+    for side_sign in (-1.0, +1.0):
+        plane_x = side_sign * (half_width + 0.10)
+        with BuildSketch(_plane_yz(plane_x)) as sketch_ribs:
+            for rib_z in spec.FLANK_RIB_Z_LEVELS_MM:
+                y_front, y_back = spec.compute_flank_rib_y_span(rib_z)
+                with Locations((0.5 * (y_front + y_back), rib_z)):
+                    SlotOverall(y_back - y_front, spec.FLANK_RIB_HEIGHT_MM)
+        cut_amount = -side_sign * (spec.FLANK_RIB_DEPTH_MM + 0.10)
+        rib_cutters.append(extrude(sketch_ribs.sketch, amount=cut_amount))
+    shell = shell - Compound(children=rib_cutters)
+
+    # 7. Path B stepped AMOLED pocket + FPC slot with +0.18 mm/side MJF clearance.
+    ramp_plane = _plane_ramp()
+    ramp_cut_specs = (
+        (
+            m["display_outer_pocket_width_mm"],
+            m["display_outer_pocket_height_mm"],
+            spec.DISPLAY_OUTER_POCKET_CORNER_RADIUS_MM,
+            0.0,
+            0.0,
+            spec.DISPLAY_OUTER_POCKET_DEPTH_MM,
+        ),
+        (
+            m["display_inner_cradle_width_mm"],
+            m["display_inner_cradle_height_mm"],
+            spec.DISPLAY_OUTER_POCKET_CORNER_RADIUS_MM,
+            0.0,
+            0.0,
+            spec.DISPLAY_INNER_CRADLE_DEPTH_MM,
+        ),
+        (
+            m["display_fpc_slot_width_mm"],
+            m["display_fpc_slot_height_mm"],
+            spec.DISPLAY_FPC_SLOT_CORNER_RADIUS_MM,
+            spec.DISPLAY_FPC_SLOT_X_OFFSET_MM,
+            spec.DISPLAY_FPC_SLOT_SLOPE_OFFSET_MM,
+            spec.RAMP_NORMAL_WALL_THICKNESS_MM + 2.0,
+        ),
+    )
+    ramp_cutters: list[Shape] = []
+    for width_mm, height_mm, radius_mm, x_mm, slope_y_mm, depth_mm in ramp_cut_specs:
+        with BuildSketch(ramp_plane.offset(0.20)) as sketch_pocket:
+            with Locations((x_mm, slope_y_mm)):
+                RectangleRounded(width_mm, height_mm, radius_mm)
+        ramp_cutters.append(extrude(sketch_pocket.sketch, amount=-(depth_mm + 0.20)))
+    shell = shell - Compound(children=ramp_cutters)
+
+    # 8. Rear wall: widened USB-C arches + depowder-safe micro-dot grille (>= 0.85 mm ligament).
+    rear_cut_depth = spec.REAR_LOCAL_WEB_THICKNESS_MM + 1.60
+    usbc_cutters = [
+        _make_bottom_open_arch_cutter(
+            port_x,
+            m["rear_usbc_portal_width_mm"],
+            spec.DIFFUSER_TOP_Z_MM - 0.10,
+            m["rear_usbc_portal_top_z_mm"],
+            spec.REAR_USBC_PORTAL_TOP_RADIUS_MM,
+            spec.TERMINAL_DEPTH_MM + 0.10,
+            rear_cut_depth,
+        )
+        for port_x in spec.REAR_USBC_X_OFFSETS_MM
+    ]
+    shell = shell - Compound(children=usbc_cutters)
+
+    mjf_grille_holes = spec.generate_rear_grille_hole_centers(pitch_x_mm=m["rear_grille_hex_pitch_mm"])
+    grille_radius = m["rear_grille_hole_diameter_mm"] * 0.5
+    grille_plane = _plane_xz(spec.TERMINAL_DEPTH_MM + 0.10)
+    grille_cylinders = [
+        grille_plane
+        * Pos(hole_x, hole_z, 0.0)
+        * Cylinder(grille_radius, rear_cut_depth, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        for hole_x, hole_z in mjf_grille_holes
     ]
     return shell - Compound(children=grille_cylinders)
 
@@ -1521,10 +1832,9 @@ def build_and_export_assembly(
         generate_engineering_drawing_pdf(part, metrics, pdf_path, grille_count=grille_count)
         _record_export(pdf_path)
 
-        # MJF / bench prototype STLs (0.02 mm linear / 0.25 rad angular: 10x finer than MJF PA12 +/-0.20 mm).
-        if part_number in ("OWO-V3-SHL-001", "OWO-V3-COUPON-001"):
-            stl_name = f"{part_number}-MJF.stl" if part_number == "OWO-V3-SHL-001" else f"{part_number}.stl"
-            stl_path = part_dir / stl_name
+        # Gate 1 coupon STL (shell MJF prototype is exported separately from build_top_shell_mjf()).
+        if part_number == "OWO-V3-COUPON-001":
+            stl_path = part_dir / f"{part_number}.stl"
             export_stl(shape, str(stl_path), tolerance=0.02, angular_tolerance=0.25)
             _record_export(stl_path)
 
@@ -1540,6 +1850,49 @@ def build_and_export_assembly(
             "material": part["material"],
             **metrics,
         })
+
+    # Dedicated HP MJF PA12 prototype shell variant (distinct from CNC 6061-T6 aluminum solid).
+    mjf_dfm_audit = spec.audit_mjf_dfm()
+    if not mjf_dfm_audit["passed"]:
+        raise RuntimeError(f"Terminal MJF DFM audit failed: {mjf_dfm_audit['failures']}")
+    mjf_shell_shape = build_top_shell_mjf()
+    if not mjf_shell_shape.is_valid or len(mjf_shell_shape.solids()) != 1:
+        raise RuntimeError("OWO-V3-SHL-001-MJF must be a valid single manifold solid")
+    shifted_keeper = parts["OWO-V3-MAG-001"]["shape"].moved(Pos(0.0, spec.MJF_SHELL_SPEC["keeper_y_shift_mm"], 0.0))
+    check_brep_interferences(
+        [
+            {"part_number": "OWO-V3-SHL-001-MJF", "name": "MJF_Shell", "shape": mjf_shell_shape},
+            parts["OWO-V3-BAS-001"],
+            parts["OWO-V3-DIF-001"],
+            {"part_number": "OWO-V3-MAG-001-SHIFTED", "name": "Steel_Keeper_MJF_Pos", "shape": shifted_keeper},
+        ],
+        "Terminal_MJF_4Part_Assembly",
+    )
+    mjf_dir = pcbway_dir / "05-mjf-prototype"
+    mjf_dir.mkdir(parents=True, exist_ok=True)
+    mjf_step_path = mjf_dir / "OWO-V3-SHL-001-MJF.step"
+    mjf_stl_path = mjf_dir / "OWO-V3-SHL-001-MJF.stl"
+    mjf_3mf_path = mjf_dir / "OWO-V3-SHL-001-MJF.3mf"
+    mjf_labeled = mjf_shell_shape.moved(Pos(0, 0, 0))
+    mjf_labeled.label = "OWO-V3-SHL-001-MJF_Top_Shell_HP_PA12"
+    export_step(mjf_labeled, str(mjf_step_path), unit=Unit.MM, timestamp=DETERMINISTIC_STEP_TIMESTAMP)
+    _record_export(mjf_step_path, expected_step_solids=1)
+    export_stl(mjf_shell_shape, str(mjf_stl_path), tolerance=spec.MJF_MESH_CHORD_DEVIATION_MM, angular_tolerance=0.1)
+    _record_export(mjf_stl_path)
+    mesher = Mesher()
+    mesher.add_shape(
+        mjf_labeled,
+        linear_deflection=spec.MJF_MESH_CHORD_DEVIATION_MM,
+        angular_deflection=0.1,
+        part_number="OWO-V3-SHL-001-MJF",
+    )
+    mesher.write(mjf_3mf_path)
+    _record_export(mjf_3mf_path)
+    # Keep legacy 02-cnc-aluminum-shell/OWO-V3-SHL-001-MJF.stl path synced with the true MJF mesh.
+    legacy_mjf_stl_path = pcbway_dir / "02-cnc-aluminum-shell" / "OWO-V3-SHL-001-MJF.stl"
+    legacy_mjf_stl_path.write_bytes(mjf_stl_path.read_bytes())
+    _record_export(legacy_mjf_stl_path)
+    mjf_metrics = _extract_shape_metrics(mjf_shell_shape, spec.MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"])
 
     exported_sha256 = {
         rel_path: hashlib.sha256((output_dir / rel_path).read_bytes()).hexdigest()
@@ -1560,6 +1913,14 @@ def build_and_export_assembly(
         "exported_sha256": exported_sha256,
         "grille_hole_count": grille_count,
         "body_counts": body_counts,
+        "mjf_prototype": {
+            "part_number": "OWO-V3-SHL-001-MJF",
+            "material": "HP PA12 Nylon (MJF Dyed Black)",
+            "magnet_gap_delta_per_shell_mm": spec.MJF_SHELL_SPEC["magnet_gap_delta_per_shell_mm"],
+            "fastener_notes": "M2.5 H1/H2 brass heat-set inserts (pilot 4.00 mm), M2 keeper brass heat-set inserts (pilot 3.20 mm), M1.6 rear-corner PA12 thread-forming screws (pilot 1.40 mm)",
+            "dfm_audit": mjf_dfm_audit,
+            **mjf_metrics,
+        },
     }
     signoff_path = output_dir / "mcad-signoff.json"
     signoff_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

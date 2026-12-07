@@ -128,7 +128,6 @@
     "OwO-Terminal-S1-Audio-V3-Assembly.step",
     "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.step",
     "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf",
-    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001-MJF.stl",
     "exports/CNC_Aluminum_Top_Shell.obj",
     "pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.step",
     "pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.pdf",
@@ -141,26 +140,33 @@
     "exports/Dock_1018_Steel_Bolted_L_Flange_Keeper.obj",
     "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.step",
     "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.pdf",
-    "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.stl"
+    "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.stl",
+    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.step",
+    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.stl",
+    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.3mf",
+    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001-MJF.stl"
   ],
   "exported_sha256": {
     "OwO-Terminal-S1-Audio-V3-Assembly.step": "ec85b41583bf763d33fa5443989f523fc68506c6ee00c75a8ff9468c2f7c7a0d",
     "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.step": "22c5ba6a435a3cded01f9314a1041ddf2886ad7e20f5efc53224dae8170a3521",
-    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf": "f6cce40d5eeaf4a0b67697db275fe081e28d10d8ec027d59432ad86616df95de",
-    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001-MJF.stl": "b1494aacd4d61a049bb70a9226eb9c606a1b55c43dcbabc7a94a662f88cf7975",
-    "exports/CNC_Aluminum_Top_Shell.obj": "97e56f317de75dbf3c0486388257e7b5fbb8b10b3705e26f00e352e9496386b4",
+    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf": "fd9eb8dc10b39e399b54dfb772ebef0762f19dd3175bf741f851aec3cc208791",
+    "exports/CNC_Aluminum_Top_Shell.obj": "2e7301e62a6b26aa411980b7570ea2b6f5451820de7417b934b038927f4b8ff2",
     "pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.step": "aa1c32b87ec51033c9caa7d7d7f1dc32c50a61479657f332345d20a8b260c63a",
-    "pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.pdf": "acc278bde697c3cda064088dce5d7bb7c76a9298be852ff92ed2d134cb57b846",
+    "pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.pdf": "4d5f0a581dafffea977392eae58e5979e6c3c62691605e5f8c2741e8f91bf5c4",
     "exports/CNC_Brass_Weighted_Base.obj": "92a17f42c67ec87072096381ce7e65033e1b3a8ba1e40a2ed6ab75e2ebb21406",
     "pcbway/04-diffuser-rim/OWO-V3-DIF-001.step": "cf1db43abf36b3687296bc75a994fb670f29a7fd4dfca2ecb3402e4ccbc282fe",
-    "pcbway/04-diffuser-rim/OWO-V3-DIF-001.pdf": "8177fb7fd644624f4051b779e0360f1b34b1de74ce69a76766a1f00e5a8ec97a",
+    "pcbway/04-diffuser-rim/OWO-V3-DIF-001.pdf": "d333ee4ed614f9ecf483817aacfbac684846df77f894a9f31f314a5519e9916c",
     "exports/Smoky_Polycarbonate_Diffuser_Rim.obj": "ba1ec3ea27d433e3f9025e1f1279e349d20356136fff9335c04831a6358f2760",
     "pcbway/05-steel-keeper/OWO-V3-MAG-001.step": "9ec0aae8a0a85771398e44dab93be12434c22577699a165457f737a13e1b1724",
-    "pcbway/05-steel-keeper/OWO-V3-MAG-001.pdf": "66481ba21a3b944801f8079822f05e91dfebf01ef42e802774bd6eec8a9059a3",
+    "pcbway/05-steel-keeper/OWO-V3-MAG-001.pdf": "e247d10ca852c49181520faca0f10b9ee3746c19066311fb96efc07dc3c1bccd",
     "exports/Dock_1018_Steel_Bolted_L_Flange_Keeper.obj": "fcf8c6691025c9ca9f7e927f0b504c63c33731a5503bb3db92bf06f64001467b",
     "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.step": "4a95f2233e715f7aafbd59ecc81987786606b7b5002036879e93e1f4c3bf0dcb",
-    "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.pdf": "7220888dc5f30939e70e741c7167e2a333778db722e4b975402bb1bb8d2c1687",
-    "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.stl": "b76c35d3d0bb4330acc18337e169e991104215968468906223cb5893a7752710"
+    "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.pdf": "28c842bdf5d17fe5199b1874474f48d4b3ba41d9fb9a81561103e1ab6092ac7a",
+    "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.stl": "b76c35d3d0bb4330acc18337e169e991104215968468906223cb5893a7752710",
+    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.step": "c3025ede9e3077010a108e4e44c5624d33e67478bcf62a3312dc80ffe1b04672",
+    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.stl": "019975be4d0b919f9b76719e8575bfb31e4edc1cf13b2bf7ed0dbf0159d082c9",
+    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.3mf": "43c14726a6cb7af5367d454b8883fe2985e7ccb3b928a8c1afed263db74dfb2f",
+    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001-MJF.stl": "019975be4d0b919f9b76719e8575bfb31e4edc1cf13b2bf7ed0dbf0159d082c9"
   },
   "grille_hole_count": 215,
   "body_counts": {
@@ -169,5 +175,40 @@
     "OWO-V3-DIF-001_Smoky_Polycarbonate_Diffuser_Rim": 1,
     "OWO-V3-MAG-001_Dock_1018_Steel_Bolted_L_Flange_Keeper": 1,
     "OWO-V3-COUPON-001_OwO_Terminal_Dock_Test_Coupon": 1
+  },
+  "mjf_prototype": {
+    "part_number": "OWO-V3-SHL-001-MJF",
+    "material": "HP PA12 Nylon (MJF Dyed Black)",
+    "magnet_gap_delta_per_shell_mm": 0.35,
+    "fastener_notes": "M2.5 H1/H2 brass heat-set inserts (pilot 4.00 mm), M2 keeper brass heat-set inserts (pilot 3.20 mm), M1.6 rear-corner PA12 thread-forming screws (pilot 1.40 mm)",
+    "dfm_audit": {
+      "passed": true,
+      "failures": [],
+      "min_wall_threshold_mm": 0.8,
+      "magnet_front_skin_mm": 0.85,
+      "magnet_gap_delta_per_shell_mm": 0.35,
+      "recess_top_lip_normal_mm": 0.8192,
+      "grille_ligament_mm": 0.85,
+      "m25_boss_wall_mm": 1.2,
+      "m2_keeper_boss_wall_mm": 0.81
+    },
+    "bbox_min_mm": [
+      -39.0,
+      0.0,
+      6.7
+    ],
+    "bbox_max_mm": [
+      39.0,
+      67.0,
+      50.0
+    ],
+    "size_mm": [
+      78.0,
+      67.0,
+      43.3
+    ],
+    "volume_cm3": 31.148,
+    "area_cm2": 318.426,
+    "mass_g": 31.46
   }
 }

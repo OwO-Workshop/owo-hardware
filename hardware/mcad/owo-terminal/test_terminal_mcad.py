@@ -739,5 +739,79 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
                 )
 
 
+class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
+    """Verify dedicated DFM-compliant HP MJF PA12 prototype shell variant (OWO-V3-SHL-001-MJF, #137)."""
+
+    def test_mjf_dfm_audit_walls_bosses_and_mating_clearances(self) -> None:
+        mjf = spec.MJF_SHELL_SPEC
+        audit = spec.audit_mjf_dfm()
+        self.assertTrue(audit["passed"], msg=f"Terminal MJF DFM audit failed: {audit['failures']}")
+
+        # All walls >= 0.80 mm (blind magnet front skin, recess top lip, rear grille ligament, boss walls).
+        self.assertGreaterEqual(mjf["magnet_front_skin_mm"], 0.80)
+        self.assertGreater(mjf["magnet_front_skin_mm"], spec.MAGNET_FRONT_SKIN_MM)
+        self.assertGreaterEqual(audit["recess_top_lip_normal_mm"], 0.80)
+        self.assertGreaterEqual(
+            mjf["rear_grille_hex_pitch_mm"] - mjf["rear_grille_hole_diameter_mm"],
+            0.80,
+        )
+
+        # M2.5 (H1/H2) and M2 (keeper) brass heat-set insert pilot bores and >= 0.80 mm boss walls.
+        self.assertGreaterEqual(mjf["m25_heatset_pilot_mm"], 3.90)
+        self.assertLessEqual(mjf["m25_heatset_pilot_mm"], 4.20)
+        self.assertGreaterEqual(0.5 * (mjf["m25_boss_od_mm"] - mjf["m25_heatset_pilot_mm"]), 1.00)
+        self.assertGreaterEqual(mjf["m2_heatset_pilot_mm"], 3.10)
+        self.assertLessEqual(mjf["m2_heatset_pilot_mm"], 3.30)
+        self.assertGreaterEqual(0.5 * (mjf["m2_keeper_boss_od_mm"] - mjf["m2_heatset_pilot_mm"]), 0.80)
+
+        # +0.15-0.20 mm/side mating clearances over CNC nominal.
+        for label, delta in (
+            ("dock_recess_width", 0.5 * (mjf["dock_recess_width_mm"] - spec.DOCK_RECESS_WIDTH_MM)),
+            ("dock_recess_bottom", spec.DOCK_RECESS_Z_MIN_MM - mjf["dock_recess_z_min_mm"]),
+            ("dock_recess_depth", mjf["dock_recess_depth_mm"] - spec.DOCK_RECESS_DEPTH_MM),
+            ("pogo_cutout_width", 0.5 * (mjf["pogo_cutout_width_mm"] - spec.POGO_CUTOUT_WIDTH_MM)),
+            ("magnet_channel_width", 0.5 * (mjf["magnet_channel_width_mm"] - spec.MAGNET_CHANNEL_WIDTH_MM)),
+            ("magnet_channel_depth", mjf["magnet_channel_depth_mm"] - spec.MAGNET_CHANNEL_DEPTH_MM),
+            ("amoled_outer_width", 0.5 * (mjf["display_outer_pocket_width_mm"] - spec.DISPLAY_OUTER_POCKET_WIDTH_MM)),
+            ("amoled_inner_width", 0.5 * (mjf["display_inner_cradle_width_mm"] - spec.DISPLAY_INNER_CRADLE_WIDTH_MM)),
+            ("usbc_portal_width", 0.5 * (mjf["rear_usbc_portal_width_mm"] - spec.REAR_USBC_PORTAL_WIDTH_MM)),
+        ):
+            self.assertGreaterEqual(delta, 0.15, msg=f"{label} MJF clearance {delta:.3f} mm < 0.15 mm")
+            self.assertLessEqual(delta, 0.20, msg=f"{label} MJF clearance {delta:.3f} mm > 0.20 mm")
+
+    def test_mjf_shell_brep_distinct_exports_and_pcbway_validator_green(self) -> None:
+        cnc_shell = build_terminal_mcad.build_top_shell()
+        mjf_shell = build_terminal_mcad.build_top_shell_mjf()
+        self.assertEqual(len(mjf_shell.solids()), 1)
+        self.assertNotAlmostEqual(float(cnc_shell.volume), float(mjf_shell.volume), places=1)
+
+        # Verify committed 05-mjf-prototype exports exist, are distinct from CNC STEP, and pass validator GREEN.
+        cnc_step = MCAD_DIR / "pcbway" / "02-cnc-aluminum-shell" / "OWO-V3-SHL-001.step"
+        mjf_dir = MCAD_DIR / "pcbway" / "05-mjf-prototype"
+        mjf_step = mjf_dir / "OWO-V3-SHL-001-MJF.step"
+        mjf_stl = mjf_dir / "OWO-V3-SHL-001-MJF.stl"
+        mjf_3mf = mjf_dir / "OWO-V3-SHL-001-MJF.3mf"
+        for artifact in (mjf_step, mjf_stl, mjf_3mf):
+            self.assertTrue(artifact.is_file(), msg=f"Missing MJF export: {artifact}")
+            self.assertGreater(artifact.stat().st_size, 1024, msg=f"Empty/tiny MJF export: {artifact}")
+
+        build_terminal_mcad.validate_step_file(mjf_step, expected_solids=1)
+        cnc_sha = hashlib.sha256(cnc_step.read_bytes()).hexdigest()
+        mjf_sha = hashlib.sha256(mjf_step.read_bytes()).hexdigest()
+        self.assertNotEqual(cnc_sha, mjf_sha, msg="MJF STEP must differ from CNC aluminum STEP")
+
+        # Legacy 02-cnc-aluminum-shell/OWO-V3-SHL-001-MJF.stl must match the MJF STL.
+        legacy_mjf_stl = MCAD_DIR / "pcbway" / "02-cnc-aluminum-shell" / "OWO-V3-SHL-001-MJF.stl"
+        self.assertEqual(
+            hashlib.sha256(legacy_mjf_stl.read_bytes()).hexdigest(),
+            hashlib.sha256(mjf_stl.read_bytes()).hexdigest(),
+        )
+
+        validator = _load_pcbway_validator()
+        errors: list[str] = []
+        validator.check_mjf_dir(mjf_dir, errors)
+        self.assertEqual(errors, [], msg=f"PCBWay MJF validation errors: {errors}")
+
+
 if __name__ == "__main__":
     unittest.main()

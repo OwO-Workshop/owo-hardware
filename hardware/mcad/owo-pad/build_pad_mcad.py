@@ -21,7 +21,7 @@ Architecture:
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import hashlib
 import html
 import json
@@ -340,6 +340,7 @@ class PadMcadSpec:
     keeper_slot_y_min_mm: float = -4.67
     keeper_slot_half_x_mm: float = 23.55
     keeper_slot_corner_radius_mm: float = 1.00
+    keeper_slot_top_clearance_mm: float = 0.05
 
     coupon_width_mm: float = 50.00
     coupon_depth_mm: float = 20.00
@@ -1908,7 +1909,7 @@ def _add_rear_dock_features(target_solid: Any, spec: PadMcadSpec, base_z_mm: flo
         spec.keeper_slot_half_x_mm,
         spec.keeper_y_max_mm + 0.10,
         spec.shell_cavity_ceiling_z_mm - 0.30,
-        spec.keeper_z_max_mm + 0.05,
+        spec.keeper_z_max_mm + spec.keeper_slot_top_clearance_mm,
         spec.keeper_slot_corner_radius_mm,
     )
 
@@ -2045,6 +2046,106 @@ def build_shell_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
     )
     solid.label = "OWO-PAD-SHL-001"
     return solid
+
+
+def build_shell_mjf_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
+    """Build OWO-PAD-SHL-001-MJF (HP MJF PA12 EVT prototype shell, >= 0.80 mm walls, M2 heat-set bosses)."""
+    solid = build_shell_solid(make_mjf_pad_spec(spec))
+    solid.label = "OWO-PAD-SHL-001-MJF"
+    return solid
+
+
+def make_mjf_pad_spec(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> PadMcadSpec:
+    """Derive a DFM-compliant HP MJF PA12 prototype PadMcadSpec from the locked CNC aluminum spec."""
+    clearance_per_side = 0.18
+    axial_clearance = 0.16
+    # 0.95 mm skin places magnet_front_y_mm = 0.00 mm (strictly inside Z=20.00 main body, zero tongue break-through).
+    magnet_skin_mjf = 0.95
+    magnet_depth_mjf = round(spec.magnet_channel_depth_y_mm + clearance_per_side, 4)
+    magnet_y_min_mjf = round((spec.tongue_protrusion_y_mm - magnet_skin_mjf) - magnet_depth_mjf, 4)
+    keeper_y_shift = round(magnet_y_min_mjf - spec.magnet_channel_y_min_mm, 4)
+    shifted_keeper_bolts = tuple((bx, round(by + keeper_y_shift, 4)) for bx, by in spec.keeper_bolt_xy_mm)
+    return replace(
+        spec,
+        diffuser_rabbet_width_mm=round(spec.diffuser_rabbet_width_mm + 2.0 * clearance_per_side, 4),
+        diffuser_rabbet_depth_mm=round(spec.diffuser_rabbet_depth_mm + 2.0 * clearance_per_side, 4),
+        diffuser_rabbet_height_mm=round(spec.diffuser_rabbet_height_mm + axial_clearance, 4),
+        shell_m2_boss_od_mm=5.20,
+        shell_m2_tap_drill_mm=3.20,
+        shell_m2_thread_top_z_mm=18.80,
+        shell_pcb_datum_pad_half_x_mm=round(spec.shell_pcb_datum_pad_half_x_mm + clearance_per_side, 4),
+        key_well_width_mm=round(spec.key_well_width_mm + 2.0 * clearance_per_side, 4),
+        key_well_depth_mm=round(spec.key_well_depth_mm + 2.0 * clearance_per_side, 4),
+        rear_usbc_inner_width_mm=round(spec.rear_usbc_inner_width_mm + 2.0 * clearance_per_side, 4),
+        rear_usbc_inner_height_mm=round(spec.rear_usbc_inner_height_mm + 2.0 * clearance_per_side, 4),
+        rear_usbc_overmold_width_mm=round(spec.rear_usbc_overmold_width_mm + 2.0 * clearance_per_side, 4),
+        rear_usbc_overmold_top_z_mm=round(spec.rear_usbc_overmold_top_z_mm + clearance_per_side, 4),
+        pogo_cutout_width_mm=round(spec.pogo_cutout_width_mm + 2.0 * clearance_per_side, 4),
+        pogo_cutout_z_min_mm=round(spec.pogo_cutout_z_min_mm - clearance_per_side, 4),
+        pogo_cutout_z_max_mm=round(spec.pogo_cutout_z_max_mm + clearance_per_side, 4),
+        tongue_width_mm=round(spec.tongue_width_mm - 2.0 * clearance_per_side, 4),
+        tongue_z_min_mm=round(spec.tongue_z_min_mm + clearance_per_side, 4),
+        tongue_z_max_mm=18.64,
+        tongue_notch_half_x_mm=round(spec.tongue_notch_half_x_mm + clearance_per_side, 4),
+        tongue_notch_z_max_mm=round(spec.tongue_notch_z_max_mm + clearance_per_side, 4),
+        magnet_skin_thickness_mm=magnet_skin_mjf,
+        magnet_channel_width_mm=round(spec.magnet_channel_width_mm + 2.0 * clearance_per_side, 4),
+        magnet_channel_depth_y_mm=magnet_depth_mjf,
+        magnet_channel_ceiling_z_mm=round(spec.magnet_channel_ceiling_z_mm + clearance_per_side, 4),
+        magnet_channel_corner_radius_mm=0.40,
+        magnet_channel_dogbone_radius_mm=0.40,
+        magnet_channel_dogbone_half_flat_x_mm=4.10,
+        keeper_z_max_mm=19.20,
+        keeper_slot_top_clearance_mm=0.00,
+        keeper_bolt_xy_mm=shifted_keeper_bolts,
+        keeper_boss_od_mm=4.82,
+        keeper_boss_z_min_mm=12.35,
+        keeper_slot_y_min_mm=round(magnet_y_min_mjf - 2.00, 4),
+        keeper_slot_half_x_mm=round(spec.keeper_slot_half_x_mm + clearance_per_side, 4),
+    )
+
+
+def audit_mjf_dfm(mjf_spec: PadMcadSpec) -> dict[str, Any]:
+    """Verify HP MJF PA12 minimum walls (>= 0.80 mm), heat-set bosses, and magnet-to-USB-C web."""
+    min_wall_mm = 0.80
+    left_magnet_dogbone_outer_x = -(
+        mjf_spec.magnet_center_x_mm + mjf_spec.magnet_channel_dogbone_half_extent_x_mm
+    )
+    usbc_overmold_right_x = mjf_spec.rear_usbc_center_x_mm + 0.5 * mjf_spec.rear_usbc_overmold_width_mm
+    usbc_to_magnet_outer_web_mm = left_magnet_dogbone_outer_x - usbc_overmold_right_x
+    roof_above_magnet_mm = mjf_spec.body_height_mm - mjf_spec.magnet_channel_ceiling_z_mm
+    roof_above_keeper_slot_mm = mjf_spec.body_height_mm - (
+        mjf_spec.keeper_z_max_mm + mjf_spec.keeper_slot_top_clearance_mm
+    )
+    roof_above_h1_h4_bores_mm = mjf_spec.body_height_mm - mjf_spec.shell_m2_thread_top_z_mm
+    diffuser_rabbet_outer_x_wall_mm = 0.5 * (mjf_spec.body_width_mm - mjf_spec.diffuser_rabbet_width_mm)
+    diffuser_rabbet_outer_y_wall_mm = 0.5 * (mjf_spec.body_depth_mm - mjf_spec.diffuser_rabbet_depth_mm)
+    h1_h4_boss_wall_mm = 0.5 * (mjf_spec.shell_m2_boss_od_mm - mjf_spec.shell_m2_tap_drill_mm)
+    keeper_boss_wall_mm = 0.5 * (mjf_spec.keeper_boss_od_mm - mjf_spec.shell_m2_tap_drill_mm)
+
+    checks: list[tuple[str, bool, str]] = [
+        ("magnet_skin_thickness", mjf_spec.magnet_skin_thickness_mm >= min_wall_mm - FLOAT_EPS_MM, f"{mjf_spec.magnet_skin_thickness_mm:.2f} mm"),
+        ("magnet_inside_main_body", mjf_spec.magnet_front_y_mm <= 0.0 + FLOAT_EPS_MM, f"magnet_front_y={mjf_spec.magnet_front_y_mm:.2f} mm"),
+        ("usbc_to_magnet_outer_web", usbc_to_magnet_outer_web_mm >= min_wall_mm - FLOAT_EPS_MM, f"{usbc_to_magnet_outer_web_mm:.2f} mm"),
+        ("roof_above_magnet", roof_above_magnet_mm >= min_wall_mm - FLOAT_EPS_MM, f"{roof_above_magnet_mm:.2f} mm"),
+        ("roof_above_keeper_slot", roof_above_keeper_slot_mm >= min_wall_mm - FLOAT_EPS_MM, f"{roof_above_keeper_slot_mm:.2f} mm"),
+        ("roof_above_h1_h4_bores", roof_above_h1_h4_bores_mm >= min_wall_mm - FLOAT_EPS_MM, f"{roof_above_h1_h4_bores_mm:.2f} mm"),
+        ("diffuser_rabbet_outer_wall", min(diffuser_rabbet_outer_x_wall_mm, diffuser_rabbet_outer_y_wall_mm) >= min_wall_mm - FLOAT_EPS_MM, f"{min(diffuser_rabbet_outer_x_wall_mm, diffuser_rabbet_outer_y_wall_mm):.2f} mm"),
+        ("h1_h4_m2_heatset_boss_wall", h1_h4_boss_wall_mm >= 1.00 - FLOAT_EPS_MM, f"{h1_h4_boss_wall_mm:.2f} mm"),
+        ("keeper_m2_heatset_boss_wall", keeper_boss_wall_mm >= min_wall_mm - FLOAT_EPS_MM, f"{keeper_boss_wall_mm:.2f} mm"),
+    ]
+    failures = [f"{name}: {detail}" for name, passed, detail in checks if not passed]
+    return {
+        "passed": len(failures) == 0,
+        "failures": failures,
+        "usbc_to_magnet_outer_web_mm": round(usbc_to_magnet_outer_web_mm, 4),
+        "roof_above_keeper_slot_mm": round(roof_above_keeper_slot_mm, 4),
+        "roof_above_h1_h4_bores_mm": round(roof_above_h1_h4_bores_mm, 4),
+        "magnet_skin_thickness_mm": mjf_spec.magnet_skin_thickness_mm,
+        "magnet_gap_delta_per_shell_mm": round(mjf_spec.magnet_skin_thickness_mm - LOCKED_PAD_MCAD_SPEC.magnet_skin_thickness_mm, 4),
+        "h1_h4_boss_wall_mm": round(h1_h4_boss_wall_mm, 4),
+        "keeper_boss_wall_mm": round(keeper_boss_wall_mm, 4),
+    }
 
 
 def build_brass_base_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
@@ -2690,12 +2791,69 @@ def build_and_export_pad_cad(
         if "MANIFOLD_SOLID_BREP" not in step_text:
             raise RuntimeError(f"Exported STEP {step_path} lacks MANIFOLD_SOLID_BREP")
 
-        if not b3d.export_stl(solid, stl_path, tolerance=0.01, angular_tolerance=0.1):
-            raise RuntimeError(f"OpenCASCADE STL export failed for {part_number}: {stl_path}")
+        if part_number != "OWO-PAD-SHL-001":
+            if not b3d.export_stl(solid, stl_path, tolerance=0.01, angular_tolerance=0.1):
+                raise RuntimeError(f"OpenCASCADE STL export failed for {part_number}: {stl_path}")
 
         mass_g = (float(solid.volume) / 1000.0) * PART_DENSITIES_G_CM3[part_number]
         export_part_drawing_pdf(solid, part_meta, mass_g, pdf_path)
         part_entries.append(_part_signoff_entry(part_meta, solid, step_path, pdf_path))
+
+    # Dedicated HP MJF PA12 prototype shell variant (distinct from CNC 6061-T6 aluminum solid).
+    mjf_spec = make_mjf_pad_spec(spec)
+    mjf_audit = audit_mjf_dfm(mjf_spec)
+    if not mjf_audit["passed"]:
+        raise RuntimeError(f"Pad MJF DFM audit failed: {mjf_audit['failures']}")
+    mjf_shell_solid = build_shell_mjf_solid(spec)
+    if not mjf_shell_solid.is_valid or len(mjf_shell_solid.solids()) != 1:
+        raise RuntimeError("OWO-PAD-SHL-001-MJF must be a valid single manifold solid")
+    keeper_y_shift = round(mjf_spec.magnet_channel_y_min_mm - spec.magnet_channel_y_min_mm, 4)
+    shifted_keeper = solids["OWO-PAD-MAG-001"].moved(b3d.Pos(0.0, keeper_y_shift, 0.0))
+    for mate_name, mate_solid in (
+        ("OWO-PAD-BAS-001", solids["OWO-PAD-BAS-001"]),
+        ("OWO-PAD-DIF-001", solids["OWO-PAD-DIF-001"]),
+        ("OWO-PAD-MAG-001-SHIFTED", shifted_keeper),
+    ):
+        overlap = _shape_volume_mm3(mjf_shell_solid.intersect(mate_solid))
+        if overlap > INTERFERENCE_VOLUME_EPS_MM3:
+            raise RuntimeError(f"OWO-PAD-SHL-001-MJF interferes with {mate_name}: {overlap:.4f} mm^3")
+    mjf_dir = export_dir / "pcbway" / "05-mjf-prototype"
+    mjf_dir.mkdir(parents=True, exist_ok=True)
+    mjf_step_path = mjf_dir / "OWO-PAD-SHL-001-MJF.step"
+    mjf_stl_path = mjf_dir / "OWO-PAD-SHL-001-MJF.stl"
+    mjf_3mf_path = mjf_dir / "OWO-PAD-SHL-001-MJF.3mf"
+    if not b3d.export_step(mjf_shell_solid, mjf_step_path, timestamp=DETERMINISTIC_STEP_TIMESTAMP):
+        raise RuntimeError(f"OpenCASCADE MJF STEP export failed: {mjf_step_path}")
+    if "MANIFOLD_SOLID_BREP" not in mjf_step_path.read_text(encoding="utf-8", errors="ignore"):
+        raise RuntimeError(f"Exported MJF STEP lacks MANIFOLD_SOLID_BREP: {mjf_step_path}")
+    if not b3d.export_stl(mjf_shell_solid, mjf_stl_path, tolerance=0.01, angular_tolerance=0.1):
+        raise RuntimeError(f"OpenCASCADE MJF STL export failed: {mjf_stl_path}")
+    mesher = b3d.Mesher()
+    mesher.add_shape(
+        mjf_shell_solid,
+        linear_deflection=0.01,
+        angular_deflection=0.1,
+        part_number="OWO-PAD-SHL-001-MJF",
+    )
+    mesher.write(mjf_3mf_path)
+    legacy_mjf_stl_path = export_dir / "pcbway" / "02-cnc-aluminum-shell" / "OWO-PAD-SHL-001-MJF.stl"
+    legacy_mjf_stl_path.write_bytes(mjf_stl_path.read_bytes())
+    mjf_volume_cm3 = float(mjf_shell_solid.volume) / 1000.0
+    mjf_signoff_entry = {
+        "part_number": "OWO-PAD-SHL-001-MJF",
+        "material": "HP PA12 Nylon (MJF Dyed Black)",
+        "volume_cm3": round(mjf_volume_cm3, 4),
+        "mass_g": round(mjf_volume_cm3 * PART_DENSITIES_G_CM3["OWO-PAD-COUPON-001"], 2),
+        "magnet_gap_delta_per_shell_mm": mjf_audit["magnet_gap_delta_per_shell_mm"],
+        "fastener_notes": "M2 H1-H4 and keeper brass heat-set inserts (pilot 3.20 mm)",
+        "step_relpath": "pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.step",
+        "stl_relpath": "pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.stl",
+        "threemf_relpath": "pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.3mf",
+        "step_sha256": hashlib.sha256(mjf_step_path.read_bytes()).hexdigest(),
+        "stl_sha256": hashlib.sha256(mjf_stl_path.read_bytes()).hexdigest(),
+        "threemf_sha256": hashlib.sha256(mjf_3mf_path.read_bytes()).hexdigest(),
+        "dfm_audit": mjf_audit,
+    }
 
     assembly_compound = b3d.Compound(
         label="OwO-Pad-2x1-Enclosure-ASM",
@@ -2754,6 +2912,7 @@ def build_and_export_pad_cad(
             "renders/owo-pad-dock-coupon.png",
         ],
         "parts": part_entries,
+        "mjf_prototype": mjf_signoff_entry,
     }
     signoff_path = export_dir / "mcad-signoff.json"
     signoff_path.write_text(json.dumps(signoff, indent=2) + "\n", encoding="utf-8")
