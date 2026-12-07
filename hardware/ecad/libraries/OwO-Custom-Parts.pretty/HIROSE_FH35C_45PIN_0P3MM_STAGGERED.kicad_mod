@@ -3,7 +3,7 @@
 	(generator "pcbnew")
 	(generator_version "10.0")
 	(layer "F.Cu")
-	(descr "Hirose FH35C-45S-0.3SHW(50) 45-pos 0.30 mm staggered back-flip ZIF FPC connector (15.1x3.35x0.90 mm closed, 4.20 mm actuator open) per Hirose Catalog pp.3-4/12. Odd row (+Y FRONT/FPC-entry): 0.30x0.80 @ Y=+1.400; Even row (-Y REAR/actuator): 0.30x0.65 @ Y=-1.475 (2.150 mm inner copper gap, 3.600 mm outer span, 2.875 mm C-to-C). Outer-aligned 0.10 mm stencil paste (2.400 mm inner paste gap). Hold-down tabs 46/47: 0.40x0.95 @ (±7.30, +1.125) w/ 0.30x0.70 outer-aligned paste. PHYSICAL GATE #22: confirm Pin-1 before Gerber freeze.")
+	(descr "Hirose FH35C-45S-0.3SHW(50) 45-pos 0.30 mm staggered back-flip dual-sided ZIF FPC connector (15.1x3.35x0.90 mm closed, 4.20 mm actuator open) per Hirose Catalog pp.3-4/11-12. KiCad Y-down frame: Odd row (-Y FRONT/FPC-entry): 0.30x0.80 @ Y=-1.400; Even row (+Y REAR/actuator): 0.30x0.65 @ Y=+1.475 (2.150 mm inner copper gap, 3.600 mm outer span, 2.875 mm C-to-C). Outer-aligned 0.10 mm stencil paste (2.400 mm inner paste gap). Hold-down tabs 46/47: 0.40x0.95 @ (±7.30, -1.125) w/ 0.30x0.70 outer-aligned paste. Includes 6.0 mm FPC insertion & stiffener keepout courtyard (Y=-7.70..-1.675) per Hirose p.11.")
 	(property "Reference" "REF**"
 		(at 0 -2.95 0)
 		(layer "F.SilkS")
@@ -637,7 +637,7 @@
 		(uuid "f520c87b-2c17-42ba-af71-8fb8aaabca16")
 	)
 	(fp_line
-		(start -8.1 -2.4)
+		(start -8.1 -7.7)
 		(end -8.1 2.8)
 		(stroke
 			(width 0.08)
@@ -657,8 +657,8 @@
 		(uuid "df18ab95-e1d9-4cf1-aab3-4b6e5d78e0c1")
 	)
 	(fp_line
-		(start 8.1 -2.4)
-		(end -8.1 -2.4)
+		(start 8.1 -7.7)
+		(end -8.1 -7.7)
 		(stroke
 			(width 0.08)
 			(type solid)
@@ -668,13 +668,114 @@
 	)
 	(fp_line
 		(start 8.1 2.8)
-		(end 8.1 -2.4)
+		(end 8.1 -7.7)
 		(stroke
 			(width 0.08)
 			(type solid)
 		)
 		(layer "F.CrtYd")
 		(uuid "61a5ab62-0601-4bf9-ab17-82d4fcf895e1")
+	)
+	(fp_line
+		(start 0 -3.4)
+		(end 0 -2.15)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "a7b1c2d3-4e5f-4a6b-8c7d-9e0f1a2b3c01")
+	)
+	(fp_line
+		(start -0.55 -2.7)
+		(end 0 -2.15)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "a7b1c2d3-4e5f-4a6b-8c7d-9e0f1a2b3c02")
+	)
+	(fp_line
+		(start 0.55 -2.7)
+		(end 0 -2.15)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "a7b1c2d3-4e5f-4a6b-8c7d-9e0f1a2b3c03")
+	)
+	(fp_line
+		(start -6.9 -7.7)
+		(end -6.9 -1.675)
+		(stroke
+			(width 0.1)
+			(type dash)
+		)
+		(layer "F.Fab")
+		(uuid "a7b1c2d3-4e5f-4a6b-8c7d-9e0f1a2b3c04")
+	)
+	(fp_line
+		(start 6.9 -7.7)
+		(end 6.9 -1.675)
+		(stroke
+			(width 0.1)
+			(type dash)
+		)
+		(layer "F.Fab")
+		(uuid "a7b1c2d3-4e5f-4a6b-8c7d-9e0f1a2b3c05")
+	)
+	(fp_line
+		(start -6.9 -7.7)
+		(end 6.9 -7.7)
+		(stroke
+			(width 0.1)
+			(type dash)
+		)
+		(layer "F.Fab")
+		(uuid "a7b1c2d3-4e5f-4a6b-8c7d-9e0f1a2b3c06")
+	)
+	(fp_line
+		(start 0 -5.2)
+		(end 0 -2.2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "a7b1c2d3-4e5f-4a6b-8c7d-9e0f1a2b3c07")
+	)
+	(fp_line
+		(start -0.7 -2.9)
+		(end 0 -2.2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "a7b1c2d3-4e5f-4a6b-8c7d-9e0f1a2b3c08")
+	)
+	(fp_line
+		(start 0.7 -2.9)
+		(end 0 -2.2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "a7b1c2d3-4e5f-4a6b-8c7d-9e0f1a2b3c09")
+	)
+	(fp_text user "FPC_STIFFENER_6MM_KEEPOUT"
+		(at 0 -6.4 0)
+		(layer "F.Fab")
+		(uuid "a7b1c2d3-4e5f-4a6b-8c7d-9e0f1a2b3c10")
+		(effects
+			(font
+				(size 0.6 0.6)
+				(thickness 0.08)
+			)
+		)
 	)
 	(fp_line
 		(start -7.55 -1.675)
@@ -716,7 +817,7 @@
 		(layer "F.Fab")
 		(uuid "089037a9-630f-4e8b-a390-caf9d075613a")
 	)
-	(fp_text user "FPC_ENTRY_SIDE_(+Y_ODD_1..45)"
+	(fp_text user "FPC_ENTRY_SIDE_(-Y_ODD_1..45)"
 		(at 0 -2.05 0)
 		(layer "Cmts.User")
 		(uuid "315530a0-8888-46a5-b570-0cd15bc618f0")
@@ -728,7 +829,7 @@
 			(justify bottom)
 		)
 	)
-	(fp_text user "BACK_FLIP_ACTUATOR_(-Y_EVEN_2..44)"
+	(fp_text user "BACK_FLIP_ACTUATOR_(+Y_EVEN_2..44)"
 		(at 0 2.1 0)
 		(layer "Cmts.User")
 		(uuid "100ee319-ee81-430b-bb36-7168c64fff8a")

@@ -506,6 +506,90 @@ class TerminalICAuditFixesTest(unittest.TestCase):
             self.assertAlmostEqual(cy, -py, delta=0.02, msg=f"{ref} CPL Mid Y mismatch")
             self.assertAlmostEqual(crot, prot % 360.0, delta=0.1, msg=f"{ref} CPL Rotation mismatch")
 
+    def test_11_j4_amoled_fpc_orientation_keepout_and_mipi_gnd(self) -> None:
+        """Regression guard (#128): FH35C footprint descr/keepout, J4 +90 deg orientation, clear 6mm corridor, MIPI GND."""
+        mod_path = REPO_ROOT / "hardware" / "ecad" / "libraries" / "OwO-Custom-Parts.pretty" / "HIROSE_FH35C_45PIN_0P3MM_STAGGERED.kicad_mod"
+        mod_text = mod_path.read_text(encoding="utf-8")
+        # 1. Footprint descr matches actual KiCad Y-down pad coordinates (odd=-1.400, even=+1.475, tabs=-1.125)
+        self.assertIn("Odd row (-Y FRONT/FPC-entry): 0.30x0.80 @ Y=-1.400", mod_text)
+        self.assertIn("Even row (+Y REAR/actuator): 0.30x0.65 @ Y=+1.475", mod_text)
+        self.assertIn("Hold-down tabs 46/47: 0.40x0.95 @ (±7.30, -1.125)", mod_text)
+        self.assertIn("FPC_ENTRY_SIDE_(-Y_ODD_1..45)", mod_text)
+        self.assertIn("FPC_STIFFENER_6MM_KEEPOUT", mod_text)
+        crtyd_ys = [
+            float(y)
+            for m in re.finditer(
+                r'\(fp_line\s+\(start [^ ]+ ([^ )]+)\)\s+\(end [^ ]+ ([^ )]+)\).*?\(layer "F\.CrtYd"\)',
+                mod_text,
+                re.S,
+            )
+            for y in (m.group(1), m.group(2))
+        ]
+        self.assertLessEqual(min(crtyd_ys), -7.675, f"J4 FPC insertion courtyard min Y_local={min(crtyd_ys):.2f} > -7.675 mm")
+
+        # 2. J4 rotated +90 deg (mouth facing -X, Pin 1 at FRONT/-Y_w, Pin 45 at REAR/+Y_w)
+        _fp_name, flayer, jx, jy, jrot, _val = self.fp_pos["J4"]
+        self.assertEqual(flayer, "F.Cu")
+        self.assertAlmostEqual(jrot % 360.0, 90.0, delta=0.1)
+        j4_pad1 = next(p for p in self.pads if p["ref"] == "J4" and p["pnum"] == "1")
+        j4_pad45 = next(p for p in self.pads if p["ref"] == "J4" and p["pnum"] == "45")
+        self.assertGreater(j4_pad1["y"], j4_pad45["y"], "J4 Pin 1 must be at larger y_k (FRONT/-Y_w) than Pin 45")
+
+        # 3. Zero F.Cu components inside the 13.8 mm wide x >= 6.0 mm deep FPC insertion & stiffener corridor
+        env_corners = [
+            (jx + dx, jy + dy)
+            for lx in (-6.90, 6.90)
+            for ly in (-7.675, -1.675)
+            for dx, dy in (_rot_pt(lx, ly, jrot),)
+        ]
+        ex0, ex1 = min(p[0] for p in env_corners), max(p[0] for p in env_corners)
+        ey0, ey1 = min(p[1] for p in env_corners), max(p[1] for p in env_corners)
+        collisions: list[str] = []
+        for fm in re.finditer(r'\t\(footprint "OwO-Custom-Parts:([^"]+)"(.*?)\n\t\)', self.pcb_text, re.S):
+            body = fm.group(2)
+            ref_m = re.search(r'\(property "Reference" "([^"]+)"', body)
+            am = re.search(r'\n\t\t\(at ([^ ]+) ([^ )]+)(?: ([^ )]+))?\)', body)
+            lm = re.search(r'\n\t\t\(layer "([^"]+)"\)', body)
+            if not (ref_m and am and lm) or lm.group(1) != "F.Cu" or ref_m.group(1) == "J4":
+                continue
+            ref = ref_m.group(1)
+            fx, fy, frot = float(am.group(1)), float(am.group(2)), float(am.group(3) or 0.0)
+            cpts = [
+                (fx + dx, fy + dy)
+                for cm in re.finditer(
+                    r'\(fp_line\s+\(start ([^ ]+) ([^ )]+)\)\s+\(end ([^ ]+) ([^ )]+)\).*?\(layer "F\.CrtYd"\)',
+                    body,
+                    re.S,
+                )
+                for lx, ly in ((float(cm.group(1)), float(cm.group(2))), (float(cm.group(3)), float(cm.group(4))))
+                for dx, dy in (_rot_pt(lx, ly, frot),)
+            ]
+            if not cpts:
+                continue
+            bx0, bx1 = min(p[0] for p in cpts), max(p[0] for p in cpts)
+            by0, by1 = min(p[1] for p in cpts), max(p[1] for p in cpts)
+            if not (bx1 <= ex0 or bx0 >= ex1 or by1 <= ey0 or by0 >= ey1):
+                collisions.append(f"{ref}@({fx:.2f},{fy:.2f})")
+        self.assertEqual(collisions, [], f"J4 FPC insertion corridor collides with F.Cu components: {collisions}")
+
+        # 4. Unused MIPI pins J4.35, J4.36, J4.39, J4.40 tied to GND in PCB and schematic
+        for pin in ("35", "36", "39", "40"):
+            pad = next(p for p in self.pads if p["ref"] == "J4" and p["pnum"] == pin)
+            self.assertEqual(pad["net"], "GND", f"J4 pin {pin} must be tied to GND per RM690B0 §4.3")
+
+        # 5. CPL.csv matches PCB placement for J4 and relocated passives
+        with CPL_CSV.open(encoding="utf-8") as fh:
+            cpl_by_ref = {row["Designator"].strip(): row for row in csv.DictReader(fh)}
+        for ref in ("J4", "R8", "R10", "R11", "R14", "R15", "R24", "R25", "R37", "R43", "R44", "R45", "R46", "R47"):
+            self.assertIn(ref, cpl_by_ref)
+            _, _, px, py, prot, _ = self.fp_pos[ref]
+            cx = float(cpl_by_ref[ref]["Mid X"].replace("mm", "").strip())
+            cy = float(cpl_by_ref[ref]["Mid Y"].replace("mm", "").strip())
+            crot = float(cpl_by_ref[ref]["Rotation"].strip()) % 360.0
+            self.assertAlmostEqual(cx, px, delta=0.02, msg=f"{ref} CPL Mid X mismatch")
+            self.assertAlmostEqual(cy, -py, delta=0.02, msg=f"{ref} CPL Mid Y mismatch")
+            self.assertAlmostEqual(crot, prot % 360.0, delta=0.1, msg=f"{ref} CPL Rotation mismatch")
+
 
 if __name__ == "__main__":
     unittest.main()

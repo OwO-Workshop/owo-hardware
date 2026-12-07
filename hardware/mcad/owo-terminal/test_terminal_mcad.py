@@ -252,6 +252,29 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         self.assertGreater(rear_gap["folded_fpc_wc_min_gap_mm"], 0.30)
         self.assertLessEqual(rear_gap["folded_fpc_wc_max_poron_compression_pct"], 35.0)
 
+    def test_display_fpc_slot_aligns_with_short_edge_exit_and_clears_rf_speaker(self) -> None:
+        """Regression guard (#128): +X short-edge FPC slot aligns with AB-J240-A800R p.5 and clears RF/speaker."""
+        self.assertAlmostEqual(spec.DISPLAY_FPC_SLOT_WIDTH_MM, 4.80, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_FPC_SLOT_HEIGHT_MM, 18.50, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_FPC_SLOT_X_OFFSET_MM, 22.00, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_FPC_SLOT_SLOPE_OFFSET_MM, 0.00, places=3)
+
+        slot_x_min = spec.DISPLAY_FPC_SLOT_X_OFFSET_MM - spec.DISPLAY_FPC_SLOT_WIDTH_MM * 0.5
+        slot_x_max = spec.DISPLAY_FPC_SLOT_X_OFFSET_MM + spec.DISPLAY_FPC_SLOT_WIDTH_MM * 0.5
+        cradle_half_x = spec.DISPLAY_INNER_CRADLE_WIDTH_MM * 0.5
+        self.assertGreater(slot_x_min, 0.0)
+        self.assertLessEqual(slot_x_max, cradle_half_x - 1.0)
+
+        # Clears -X ESP32-S3 RF keepout by > 40 mm
+        pcb_rf_x_max = spec.PCB_WORLD_X_MIN_MM + spec.PCB_RF_KEEPOUT_LOCAL_BOUNDS_MM[2]
+        self.assertGreater(slot_x_min - pcb_rf_x_max, 40.0)
+
+        # Clears rear speaker (Y >= 46.60 mm) and stays centered on 38.72 mm short edge
+        ang = math.radians(spec.DISPLAY_RAMP_ANGLE_DEG)
+        s_top = spec.DISPLAY_SLOPE_CENTER_S_MM + spec.DISPLAY_FPC_SLOT_HEIGHT_MM * 0.5
+        y_inner_max = s_top * math.cos(ang) + spec.RAMP_NORMAL_WALL_THICKNESS_MM * math.sin(ang)
+        self.assertLess(y_inner_max, spec.SPEAKER_FRONT_Y_MM - 14.0)
+
     def test_rear_micro_dot_grille_pattern_and_ligament(self) -> None:
         holes = spec.generate_rear_grille_hole_centers()
         self.assertGreaterEqual(len(holes), 180)

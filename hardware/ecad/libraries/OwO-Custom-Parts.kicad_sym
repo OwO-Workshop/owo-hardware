@@ -2247,25 +2247,25 @@
 				(name "D7_NC" (effects (font (size 1.143 1.143))))
 				(number "29" (effects (font (size 1.143 1.143))))
 			)
-			(pin no_connect line
+			(pin input line
 				(at 22.86 20.32 180)
 				(length 5.08)
 				(name "MIPI_D0P" (effects (font (size 1.143 1.143))))
 				(number "35" (effects (font (size 1.143 1.143))))
 			)
-			(pin no_connect line
+			(pin input line
 				(at 22.86 16.51 180)
 				(length 5.08)
 				(name "MIPI_D0N" (effects (font (size 1.143 1.143))))
 				(number "36" (effects (font (size 1.143 1.143))))
 			)
-			(pin no_connect line
+			(pin input line
 				(at 22.86 12.7 180)
 				(length 5.08)
 				(name "MIPI_CLKP" (effects (font (size 1.143 1.143))))
 				(number "39" (effects (font (size 1.143 1.143))))
 			)
-			(pin no_connect line
+			(pin input line
 				(at 22.86 8.89 180)
 				(length 5.08)
 				(name "MIPI_CLKN" (effects (font (size 1.143 1.143))))
