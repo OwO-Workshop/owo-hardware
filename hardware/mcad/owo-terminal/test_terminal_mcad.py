@@ -809,7 +809,7 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
         """B-Rep regression (#181): webbed H1/H2 bosses, WC FR-4 PCB, WC pogo insulator, Pad tongue & Y=55.5 wire exit."""
         shell = self._parts["OWO-V3-SHL-001"]["shape"]
 
-        # 1. H1/H2 bosses webbed solid forward to Y = 4.62 mm (zero 1.26 mm blind slot).
+        # 1. H1/H2 bosses webbed solid forward to Y = 4.62 mm (zero 1.26 mm blind slot & zero ceiling undercut at Y=4.62).
         for hole_x, _ in spec.PCB_MOUNTING_HOLES_WORLD_XY_MM[:2]:
             web_probe = build_terminal_mcad._make_box_bounds(
                 hole_x - 2.00,
@@ -817,17 +817,17 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
                 spec.SHELL_M25_BOSS_Z_MIN_MM + 0.50,
                 hole_x + 2.00,
                 5.80,
-                18.00,
+                spec.FRONT_KEEPER_BAY_CEILING_Z_MM + 0.10,
             )
             web_vol = build_terminal_mcad._intersection_volume_mm3(web_probe, shell)
             expected_vol = 4.00 * (5.80 - (spec.MAGNET_CHANNEL_Y_MAX_MM + 0.05)) * (
-                18.00 - (spec.SHELL_M25_BOSS_Z_MIN_MM + 0.50)
+                (spec.FRONT_KEEPER_BAY_CEILING_Z_MM + 0.10) - (spec.SHELL_M25_BOSS_Z_MIN_MM + 0.50)
             )
             self.assertAlmostEqual(
                 web_vol,
                 expected_vol,
                 delta=0.25,
-                msg=f"H1/H2 boss at X={hole_x} not webbed solid to front wall (blind slot detected)",
+                msg=f"H1/H2 boss at X={hole_x} not webbed solid to front wall & ceiling (blind slot or undercut detected)",
             )
 
         # 2. Worst-case +0.16 mm FR-4 PCB (70.20 x 48.10 x 1.76 mm, R1.40 corners, Z=7.30..9.06 mm) clears shell 100%.

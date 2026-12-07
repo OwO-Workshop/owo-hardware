@@ -220,14 +220,17 @@ def _make_polygon_yz_symmetric_x(
 
 
 def _make_ramp_trim_cutter() -> Shape:
-    """Create the sloped 35.0 deg ramp-trim cutter sitting 2.60 mm normal inside the outer ramp."""
+    """Create the piecewise ramp-trim cutter (>= FRONT_KEEPER_BAY_CEILING_Z_MM + 0.50, then 35.0 deg slope)."""
+    z_floor = spec.FRONT_KEEPER_BAY_CEILING_Z_MM + 0.50
+    z_offset = spec.BOSS_RAMP_TRIM_NORMAL_DEPTH_MM / math.cos(spec.DISPLAY_RAMP_ANGLE_RAD)
+    y_knee = (z_floor - (spec.FRONT_DOCK_WALL_HEIGHT_MM - z_offset)) / math.tan(spec.DISPLAY_RAMP_ANGLE_RAD)
     y_trim_max = 22.0
-    z_trim_front = spec.boss_ramp_trim_z_at_y(0.0)
     z_trim_rear = spec.boss_ramp_trim_z_at_y(y_trim_max)
     z_trim_top = z_trim_rear + 15.0
     return _make_polygon_yz_symmetric_x(
         [
-            (0.0, z_trim_front),
+            (0.0, z_floor),
+            (y_knee, z_floor),
             (y_trim_max, z_trim_rear),
             (y_trim_max, z_trim_top),
             (0.0, z_trim_top),
@@ -294,6 +297,14 @@ def _make_front_notched_recess_cutter(
 ) -> Shape:
     """Create the ADR-0012 front notched alignment recess cutter with machinable radii on all internal corners."""
     recess_half_width_mm = recess_width_mm * 0.5
+    if depth_mm <= 0.0:
+        raise ValueError(f"depth_mm must be positive, got {depth_mm}")
+    if top_corner_radius_mm <= 0.0 or bottom_corner_radius_mm <= 0.0 or notch_corner_radius_mm <= 0.0:
+        raise ValueError("All recess corner radii must be positive")
+    if notch_half_width_mm <= notch_corner_radius_mm or recess_half_width_mm - bottom_corner_radius_mm <= notch_half_width_mm:
+        raise ValueError("Invalid recess/notch widths for requested corner radii")
+    if z_max - z_min <= top_corner_radius_mm + bottom_corner_radius_mm or z_min - z_notch <= notch_corner_radius_mm:
+        raise ValueError("Invalid recess/notch Z bounds for requested corner radii")
     d_top = top_corner_radius_mm * (1.0 - math.sqrt(0.5))
     d_bot = bottom_corner_radius_mm * (1.0 - math.sqrt(0.5))
     d_notch = notch_corner_radius_mm * (1.0 - math.sqrt(0.5))
@@ -364,6 +375,12 @@ def _make_rounded_pogo_cutout_cutter(
 ) -> Shape:
     """Create a front 5-pin pogo through-slot cutter with machinable XZ corner radii."""
     height_mm = z_max_mm - z_min_mm
+    if corner_radius_mm <= 0.0:
+        raise ValueError(f"corner_radius_mm must be positive, got {corner_radius_mm}")
+    if width_mm <= 2.0 * corner_radius_mm or height_mm <= 2.0 * corner_radius_mm:
+        raise ValueError(f"Invalid pogo cutout {width_mm:.2f}x{height_mm:.2f} mm for R{corner_radius_mm:.2f}")
+    if y_end_mm <= 0.0:
+        raise ValueError(f"y_end_mm must be positive, got {y_end_mm}")
     z_center_mm = 0.5 * (z_min_mm + z_max_mm)
     with BuildSketch(_plane_xz(-0.10)) as sketch:
         with Locations((0.0, z_center_mm)):
@@ -382,8 +399,14 @@ def _make_webbed_h1_h2_boss(
     z_max_mm: float,
 ) -> Shape:
     """Create a corner-webbed H1/H2 boss tied solidly to front & side walls with tangent concave fillets."""
+    if hole_x_mm == 0.0:
+        raise ValueError("hole_x_mm must be non-zero for bilateral H1/H2 bosses")
+    if boss_radius_mm <= 0.0 or wall_tie_radius_mm <= 0.0 or z_max_mm <= z_min_mm:
+        raise ValueError("Boss radius, wall-tie radius, and height must be positive")
     s = -1.0 if hole_x_mm < 0.0 else +1.0
     ax = abs(hole_x_mm)
+    if ax >= inner_half_width_mm - wall_tie_radius_mm or cavity_y_front_mm + wall_tie_radius_mm >= hole_y_mm:
+        raise ValueError("Webbed H1/H2 boss geometry cannot fit tangent wall-tie fillets inside cavity bounds")
     x_in = ax - boss_radius_mm
     y_rear = hole_y_mm + boss_radius_mm
     x_bury = inner_half_width_mm + 0.50
@@ -516,7 +539,7 @@ def build_top_shell() -> Shape:
     )
     shell = outer_prism & wedge
 
-    # 2. Single open 3-axis hollow cavity with R2.00 vertical CNC corner fillets.
+    # 2. Single open 3-axis hollow cavity with R3.00 rear / R2.50 front vertical CNC corner fillets.
     z_offset_ramp = spec.RAMP_NORMAL_WALL_THICKNESS_MM / math.cos(spec.DISPLAY_RAMP_ANGLE_RAD)
     y_knee_front = (
         spec.FRONT_KEEPER_BAY_CEILING_Z_MM - (spec.FRONT_DOCK_WALL_HEIGHT_MM - z_offset_ramp)
@@ -864,9 +887,6 @@ def build_top_shell_mjf() -> Shape:
     shell = shell - _make_front_notched_recess_cutter(
         recess_width_mm=m["dock_recess_width_mm"],
         notch_half_width_mm=m["dock_recess_pogo_notch_half_width_mm"],
-        top_corner_radius_mm=spec.DOCK_RECESS_CORNER_RADIUS_MM,
-        bottom_corner_radius_mm=spec.DOCK_RECESS_BOTTOM_CORNER_RADIUS_MM,
-        notch_corner_radius_mm=spec.DOCK_RECESS_NOTCH_CORNER_RADIUS_MM,
         z_min=m["dock_recess_z_min_mm"],
         z_notch=m["dock_recess_pogo_notch_z_min_mm"],
         z_max=m["dock_recess_z_max_mm"],
@@ -877,7 +897,6 @@ def build_top_shell_mjf() -> Shape:
         width_mm=m["pogo_cutout_width_mm"],
         z_min_mm=m["pogo_cutout_z_min_mm"],
         z_max_mm=m["pogo_cutout_z_max_mm"],
-        corner_radius_mm=spec.POGO_CUTOUT_CORNER_RADIUS_MM,
         y_end_mm=cavity_y_front + 0.50,
     )
 
@@ -2097,8 +2116,8 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Batching : MUST anodize in the EXACT same tank lot as #11 OwO Pad (OWO-PAD-SHL-001)
       Racking  : RACK EXCLUSIVELY inside internal blind M2.5 or M2.0 tapped holes.
                  ZERO rack marks on flanks, 35.0 deg ramp, flat crown, or front/rear walls.
-      Threads  : 2x Front H1/H2 M2.5x0.45-6H (depth {spec.SHELL_M25_THREAD_DEPTH_MM:.1f} / Ø{spec.SHELL_M25_TAP_DRILL_MM:.2f} x {spec.SHELL_M25_DRILL_DEPTH_MM:.1f} drill) at (+/-{abs(h1_x):.2f}, {h1_y:.2f}) [full-height to 35 deg ramp]
-                 2x Rear Corner M1.6x0.35-6H (depth 5.5 / Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x 7.5 drill) at (+/-{abs(rc_x):.2f}, {rc_y:.2f}) [full-height columns X_in=+/-{spec.REAR_CORNER_COLUMN_INNER_X_MM:.2f}]
+      Threads  : 2x Front H1/H2 M2.5x0.45-6H (depth {spec.SHELL_M25_THREAD_DEPTH_MM:.1f} / Ø{spec.SHELL_M25_TAP_DRILL_MM:.2f} x {spec.SHELL_M25_DRILL_DEPTH_MM:.1f} drill) at (+/-{abs(h1_x):.2f}, {h1_y:.2f}) [corner-webbed to Y={spec.MAGNET_CHANNEL_Y_MAX_MM:.2f}, Z-stop {spec.SHELL_M25_BOSS_Z_MIN_MM:.2f} mm]
+                 2x Rear Corner M1.6x0.35-6H (depth 5.5 / Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x 7.5 drill) at (+/-{abs(rc_x):.2f}, {rc_y:.2f}) [housed in R{spec.CAVITY_INTERNAL_FILLET_MM:.2f} rear cavity corners]
                  2x Keeper M2.0x0.4-6H (depth 4.5 / Ø{spec.KEEPER_BOSS_TAP_DRILL_MM:.2f} x 6.0 drill) at (+/-{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f}, {spec.KEEPER_SCREW_Y_MM:.2f}) [full-height to ramp]
                  Mask/plug all tapped holes prior to anodizing OR chase post-anodize w/ 6H gauge.
       Dowels   : 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 locating bores (depth 5.5) at (+/-{abs(dw_x):.2f}, {dw_y:.2f}) in solid front dock cheeks.
@@ -2145,9 +2164,9 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Tier-2 AMOLED cradle    : {spec.DISPLAY_INNER_CRADLE_WIDTH_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_HEIGHT_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_DEPTH_MM:.2f} +/- 0.05 mm ({spec.DISPLAY_PORON_THICKNESS_MM:.2f} mm Poron; Note 7 rear gap {stackups['amoled_tier2_rear_gap']['wc_min_gap_mm']:.3f} mm WC > 0.30 mm, {stackups['amoled_tier2_rear_gap']['wc_max_poron_compression_pct']:.1f}% Poron compression)
       Flushness RSS           : +/-{stackups['amoled_path_b_flushness']['rss_mm']:.3f} mm ({stackups['amoled_path_b_flushness']['nominal_step_mm']:+.3f} mm nominal micro-recess)
   - Front 5-Pin Magnetic Pogo Dock (ADR-0012, Locked 1:1 w/ #11 OwO Pad):
-      Alignment recess        : {spec.DOCK_RECESS_WIDTH_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_HEIGHT_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_DEPTH_MM:.2f} +0.05/-0.00 mm (Z={spec.DOCK_RECESS_Z_MIN_MM:.2f}..{spec.DOCK_RECESS_Z_MAX_MM:.2f}, R{spec.DOCK_RECESS_CORNER_RADIUS_MM:.2f} top corners)
+      Alignment recess        : {spec.DOCK_RECESS_WIDTH_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_HEIGHT_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_DEPTH_MM:.2f} +0.05/-0.00 mm (Z={spec.DOCK_RECESS_Z_MIN_MM:.2f}..{spec.DOCK_RECESS_Z_MAX_MM:.2f}, R{spec.DOCK_RECESS_CORNER_RADIUS_MM:.2f} top/R{spec.DOCK_RECESS_BOTTOM_CORNER_RADIUS_MM:.2f} bottom/R{spec.DOCK_RECESS_NOTCH_CORNER_RADIUS_MM:.2f} notch)
                                 Explicitly notched across X in [-{spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM:.2f}, +{spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM:.2f}] down to Z={spec.DOCK_RECESS_POGO_NOTCH_Z_MIN_MM:.2f} mm!
-      5-Pin Pogo Cutout       : {spec.POGO_CUTOUT_WIDTH_MM:.2f} +/- 0.05 mm W (X in [-6.90, +6.90]) x Z in [{spec.POGO_CUTOUT_Z_MIN_MM:.2f}, {spec.POGO_CUTOUT_Z_MAX_MM:.2f}]
+      5-Pin Pogo Cutout       : {spec.POGO_CUTOUT_WIDTH_MM:.2f} +/- 0.05 mm W (X in [-6.90, +6.90]) x Z in [{spec.POGO_CUTOUT_Z_MIN_MM:.2f}, {spec.POGO_CUTOUT_Z_MAX_MM:.2f}] (R{spec.POGO_CUTOUT_CORNER_RADIUS_MM:.2f} corners)
                                 Centered on Mill-Max 829-22-005 contact CL Z_pogo = {spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f} mm (insulator top {spec.POGO_INSULATOR_TOP_Z_MM:.2f} mm).
       Axial Mated Stroke      : Terminal PTH Y={pogo_comp['terminal_pth_world_y_mm']:.3f} <-> Pad 399 target Y={pogo_comp['pad_target_world_y_mm']:.3f} -> {pogo_comp['nominal_compression_mm']:.3f} mm nom (RSS [{pogo_comp['rss_min_mm']:.3f}, {pogo_comp['rss_max_mm']:.3f}] mm).
       Captive Magnet Channels : 2x at X = +/-{spec.MAGNET_X_OFFSET_MM:.2f} +/- 0.05 mm, Z_center = {spec.MAGNET_Z_CENTER_MM:.2f} mm (milled from -Z, R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f} corners + swept R{spec.MAGNET_CHANNEL_DOGBONE_RADIUS_MM:.2f} front X-dogbones)
@@ -2401,7 +2420,7 @@ def _build_verification_report_md(
 | **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `{spec.KEEPER_WIDTH_MM:.1f} × {spec.KEEPER_HEIGHT_MM:.1f} mm` + `{spec.KEEPER_FLANGE_DEPTH_MM:.1f} mm` flange | Shared `OWO-MAG-001` (`R{spec.KEEPER_INNER_BEND_RADIUS_MM:.1f}` bend), `{spec.KEEPER_POGO_NOTCH_WIDTH_MM:.2f} × {spec.KEEPER_POGO_NOTCH_HEIGHT_MM:.2f} mm` (`R{spec.KEEPER_POGO_NOTCH_CORNER_RADIUS_MM:.2f}`) notch, `2× M2.0` at `(±{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f}, {spec.KEEPER_SCREW_Y_MM:.2f})` | **PASS** |
 | **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.10 mm` cradle + `0.51 mm` Rogers PORON 4701-30 | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `4.8×18.5` `+X` short-edge FPC (`X=+22.0, S=0.0, R1.50`, `1.30 mm` floor) | **PASS** |
 | **Rear Micro-Dot Grille** | `X ∈ [-24, +24], Z ∈ [18.5, 38.5]`, `Ø1.50` hex `2.20 mm` | `{grille_count}` holes through `1.50 mm` open rear web (`0.70 mm` ligament) | **PASS** |
-| **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Full-height `H1/H2` shell columns + Brass Base tapped `H3/H4` + full-height rear-corner `M1.6` columns (`X_in=±35.80`) + `2× Ø2.0` front dowels | **PASS** |
+| **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Corner-webbed `H1/H2` shell columns (`Z ≥ {spec.SHELL_M25_BOSS_Z_MIN_MM:.2f} mm`, `R{spec.SHELL_INTERNAL_WALL_TIE_FILLET_MM:.2f}` ties) + Brass Base tapped `H3/H4` + `R{spec.CAVITY_INTERNAL_FILLET_MM:.2f}` rear-corner `M1.6` columns + `2× Ø2.0` front dowels | **PASS** |
 | **Dual Rear USB-C Reach** | `X = ±14.00`, `GCT USB4105` true `Z = 10.63 mm` | Bottom-open Al arches (`0` foil sliver) + split open-top Brass U-cradles (`0` foil roof, `0` Setup 3, open `D5` LED path) | **PASS** |
 | **Brass Relief Pockets** | `-X` RF `14.4×28.0` (`Z ≤ 3.50`) + `829` tail (`Z ≤ 4.20`) | `+3.80 mm` RF air gap & `+1.47 mm` `829` tail clearance; ballast lowered to `Z = 5.20 mm` (`+1.15 mm` clear of `USB4105` stakes) | **PASS** |
 | **Gate 1 `#22` Test Coupon** | `54.0 × 22.0 × 22.0 mm` front dock slice | `OWO-V3-COUPON-001` `.step` (`MANIFOLD_SOLID_BREP`) + `.stl` + `.pdf`; `49.0 mm` bay fits `{spec.KEEPER_WIDTH_MM:.1f} mm` keeper (`0` collisions) | **PASS** |

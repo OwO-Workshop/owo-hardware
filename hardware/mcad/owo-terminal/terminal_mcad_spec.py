@@ -448,14 +448,16 @@ def inner_ramp_z_at_y(y_mm: float) -> float:
 
 
 def boss_ramp_trim_z_at_y(y_mm: float) -> float:
-    """Return the 35.0 deg sloped boss-trim ceiling Z (mm) at y_mm.
+    """Return the sloped boss-trim ceiling Z (mm) at y_mm, clamped >= FRONT_KEEPER_BAY_CEILING_Z_MM + 0.50.
 
     Lies BOSS_RAMP_TRIM_NORMAL_DEPTH_MM (2.60 mm) normal inside the outer 35.0 deg ramp so
     trimmed bosses penetrate 0.80 mm into the 3.40 mm ramp wall (zero undercut) while staying
-    0.50 mm below the 2.10 mm Tier-2 AMOLED cradle floor and 2.60 mm inside the outer skin.
+    0.50 mm below the 2.10 mm Tier-2 AMOLED cradle floor and >= 0.50 mm above the flat front
+    keeper bay ceiling (preventing any undercut at Y = 4.62 mm on webbed H1/H2 bosses).
     Raises ValueError if y_mm falls outside [0.0, TERMINAL_DEPTH_MM].
     """
-    return outer_ramp_z_at_y(y_mm) - (BOSS_RAMP_TRIM_NORMAL_DEPTH_MM / math.cos(DISPLAY_RAMP_ANGLE_RAD))
+    z_slope = outer_ramp_z_at_y(y_mm) - (BOSS_RAMP_TRIM_NORMAL_DEPTH_MM / math.cos(DISPLAY_RAMP_ANGLE_RAD))
+    return max(FRONT_KEEPER_BAY_CEILING_Z_MM + 0.50, z_slope)
 
 
 def compute_flank_rib_y_span(rib_z_mm: float) -> tuple[float, float]:
@@ -738,7 +740,7 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
     ))
     h1_boss_y = PCB_MOUNTING_HOLES_WORLD_XY_MM[0][1]
     h1_boss_radius = SHELL_M25_BOSS_OD_MM * 0.5
-    h1_front_overlap = boss_ramp_trim_z_at_y(h1_boss_y - h1_boss_radius) - inner_ramp_z_at_y(h1_boss_y - h1_boss_radius)
+    h1_front_overlap = boss_ramp_trim_z_at_y(MAGNET_CHANNEL_Y_MAX_MM) - inner_ramp_z_at_y(MAGNET_CHANNEL_Y_MAX_MM)
     h1_rear_overlap = boss_ramp_trim_z_at_y(h1_boss_y + h1_boss_radius) - inner_ramp_z_at_y(h1_boss_y + h1_boss_radius)
     h1_min_overlap = min(h1_front_overlap, h1_rear_overlap)
     h1_drill_clearance = boss_ramp_trim_z_at_y(h1_boss_y - SHELL_M25_TAP_DRILL_MM * 0.5) - (
@@ -747,11 +749,12 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
     checks.append((
         "h1_h2_bosses_full_height_zero_undercut",
         h1_min_overlap >= 0.50 and BOSS_RAMP_TRIM_NORMAL_DEPTH_MM >= 2.00 and h1_drill_clearance >= 2.00,
-        f"H1/H2 bosses sloped-trimmed {BOSS_RAMP_TRIM_NORMAL_DEPTH_MM:.2f} mm inside outer ramp (min ceiling overlap +{h1_min_overlap:.2f} mm, +{h1_drill_clearance:.2f} mm above drill, 0 undercuts)",
+        f"H1/H2 bosses sloped-trimmed {BOSS_RAMP_TRIM_NORMAL_DEPTH_MM:.2f} mm inside outer ramp (min ceiling overlap +{h1_min_overlap:.2f} mm at Y={MAGNET_CHANNEL_Y_MAX_MM:.2f}, +{h1_drill_clearance:.2f} mm above drill, 0 undercuts)",
         True,
     ))
     h1_z_clearance = SHELL_M25_BOSS_Z_MIN_MM - PCB_Z_TOP_MM
-    h1_wall_tie_ld = (inner_ramp_z_at_y(h1_boss_y + h1_boss_radius) - DIFFUSER_TOP_Z_MM) / (
+    h1_wall_tie_rear_y = h1_boss_y + h1_boss_radius + SHELL_INTERNAL_WALL_TIE_FILLET_MM
+    h1_wall_tie_ld = (inner_ramp_z_at_y(h1_wall_tie_rear_y) - DIFFUSER_TOP_Z_MM) / (
         2.0 * SHELL_INTERNAL_WALL_TIE_FILLET_MM
     )
     checks.append((
@@ -783,19 +786,38 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
         True,
     ))
     rear_corner_x = abs(REAR_CORNER_SCREW_XY_MM[0][0])
-    rear_corner_speaker_wc_gap = REAR_CORNER_COLUMN_INNER_X_MM - SPEAKER_MAX_WIDTH_MM * 0.5
-    rear_corner_speaker_nom_gap = REAR_CORNER_COLUMN_INNER_X_MM - SPEAKER_WIDTH_MM * 0.5
-    rear_corner_tap_inner_wall = (rear_corner_x - REAR_CORNER_TAP_DRILL_MM * 0.5) - REAR_CORNER_COLUMN_INNER_X_MM
+    rear_corner_y = REAR_CORNER_SCREW_XY_MM[0][1]
+    rear_fillet_cx = (TERMINAL_WIDTH_MM * 0.5 - SHELL_SIDE_WALL_THICKNESS_MM) - CAVITY_INTERNAL_FILLET_MM
+    rear_fillet_cy = REAR_INNER_WEB_Y_MM - CAVITY_INTERNAL_FILLET_MM
+    rear_corner_tap_radial_wall = (
+        math.hypot(rear_corner_x - rear_fillet_cx, rear_corner_y - rear_fillet_cy)
+        - CAVITY_INTERNAL_FILLET_MM
+        - REAR_CORNER_TAP_DRILL_MM * 0.5
+    )
+    speaker_corner_r = 2.00
+    speaker_wc_arc_cx = SPEAKER_MAX_WIDTH_MM * 0.5 - speaker_corner_r
+    speaker_nom_arc_cx = SPEAKER_WIDTH_MM * 0.5 - speaker_corner_r
+    speaker_arc_cy = (REAR_INNER_WEB_Y_MM - SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM) - speaker_corner_r
+    # Closest point of speaker R2.0 corner arc inside the R3.0 cavity fillet quadrant (x >= rear_fillet_cx, y >= rear_fillet_cy).
+    rear_corner_speaker_wc_gap = CAVITY_INTERNAL_FILLET_MM - (
+        (speaker_arc_cy - rear_fillet_cy)
+        + math.sqrt(max(0.0, speaker_corner_r * speaker_corner_r - max(0.0, rear_fillet_cx - speaker_wc_arc_cx) ** 2))
+    )
+    rear_corner_speaker_nom_gap = CAVITY_INTERNAL_FILLET_MM - (
+        (speaker_arc_cy - rear_fillet_cy)
+        + math.sqrt(max(0.0, speaker_corner_r * speaker_corner_r - max(0.0, rear_fillet_cx - speaker_nom_arc_cx) ** 2))
+    )
     _, rib_y_back = compute_flank_rib_y_span(FLANK_RIB_Z_LEVELS_MM[0])
     checks.append((
         "rear_corner_columns_zero_undercut",
         rear_corner_speaker_wc_gap >= 0.50
         and rear_corner_speaker_nom_gap >= 1.00
-        and rear_corner_tap_inner_wall >= 0.50
-        and REAR_CORNER_SCREW_XY_MM[0][1] > rib_y_back + 1.0,
+        and rear_corner_tap_radial_wall >= 0.50
+        and rear_corner_y > rib_y_back + 1.0,
         (
-            f"Full-height rear corner M1.6 columns (X_in=+/-{REAR_CORNER_COLUMN_INNER_X_MM:.2f}, screw +/-{rear_corner_x:.2f}, {REAR_CORNER_SCREW_XY_MM[0][1]:.2f}) "
-            f"clear 70.10 mm WC speaker by +{rear_corner_speaker_wc_gap:.2f} mm/side (+{rear_corner_speaker_nom_gap:.2f} mm nom)"
+            f"R{CAVITY_INTERNAL_FILLET_MM:.2f} rear corner M1.6 columns (screw +/-{rear_corner_x:.2f}, {rear_corner_y:.2f}, "
+            f"tap radial wall {rear_corner_tap_radial_wall:.2f} mm) clear 70.10 mm WC speaker by +{rear_corner_speaker_wc_gap:.2f} mm "
+            f"(+{rear_corner_speaker_nom_gap:.2f} mm nom)"
         ),
         True,
     ))

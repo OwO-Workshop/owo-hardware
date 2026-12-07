@@ -20,8 +20,8 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Batching : MUST anodize in the EXACT same tank lot as #11 OwO Pad (OWO-PAD-SHL-001)
       Racking  : RACK EXCLUSIVELY inside internal blind M2.5 or M2.0 tapped holes.
                  ZERO rack marks on flanks, 35.0 deg ramp, flat crown, or front/rear walls.
-      Threads  : 2x Front H1/H2 M2.5x0.45-6H (depth 6.5 / Ø2.05 x 8.5 drill) at (+/-30.50, 8.68) [full-height to 35 deg ramp]
-                 2x Rear Corner M1.6x0.35-6H (depth 5.5 / Ø1.25 x 7.5 drill) at (+/-37.00, 65.00) [full-height columns X_in=+/-35.80]
+      Threads  : 2x Front H1/H2 M2.5x0.45-6H (depth 6.5 / Ø2.05 x 8.5 drill) at (+/-30.50, 8.68) [corner-webbed to Y=4.62, Z-stop 9.10 mm]
+                 2x Rear Corner M1.6x0.35-6H (depth 5.5 / Ø1.25 x 7.5 drill) at (+/-37.00, 65.00) [housed in R3.00 rear cavity corners]
                  2x Keeper M2.0x0.4-6H (depth 4.5 / Ø1.60 x 6.0 drill) at (+/-16.50, 9.37) [full-height to ramp]
                  Mask/plug all tapped holes prior to anodizing OR chase post-anodize w/ 6H gauge.
       Dowels   : 2x Ø2.00 H7 locating bores (depth 5.5) at (+/-36.60, 2.40) in solid front dock cheeks.
@@ -68,9 +68,9 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Tier-2 AMOLED cradle    : 51.96 +/- 0.05 x 39.12 +/- 0.05 x 2.10 +/- 0.05 mm (0.51 mm Poron; Note 7 rear gap 0.415 mm WC > 0.30 mm, 18.6% Poron compression)
       Flushness RSS           : +/-0.051 mm (-0.030 mm nominal micro-recess)
   - Front 5-Pin Magnetic Pogo Dock (ADR-0012, Locked 1:1 w/ #11 OwO Pad):
-      Alignment recess        : 48.00 +0.05/-0.00 x 9.60 +0.05/-0.00 x 1.00 +0.05/-0.00 mm (Z=9.70..19.30, R2.00 top corners)
+      Alignment recess        : 48.00 +0.05/-0.00 x 9.60 +0.05/-0.00 x 1.00 +0.05/-0.00 mm (Z=9.70..19.30, R2.00 top/R2.00 bottom/R0.50 notch)
                                 Explicitly notched across X in [-7.20, +7.20] down to Z=8.70 mm!
-      5-Pin Pogo Cutout       : 13.80 +/- 0.05 mm W (X in [-6.90, +6.90]) x Z in [8.70, 11.95]
+      5-Pin Pogo Cutout       : 13.80 +/- 0.05 mm W (X in [-6.90, +6.90]) x Z in [8.70, 11.95] (R0.60 corners)
                                 Centered on Mill-Max 829-22-005 contact CL Z_pogo = 10.17 mm (insulator top 11.44 mm).
       Axial Mated Stroke      : Terminal PTH Y=9.730 <-> Pad 399 target Y=-0.112 -> 0.699 mm nom (RSS [0.554, 0.844] mm).
       Captive Magnet Channels : 2x at X = +/-16.50 +/- 0.05 mm, Z_center = 14.80 mm (milled from -Z, R0.80 corners + swept R0.80 front X-dogbones)

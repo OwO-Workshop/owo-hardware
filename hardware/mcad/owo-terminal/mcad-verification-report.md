@@ -18,7 +18,7 @@
 | **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `45.0 × 7.9 mm` + `7.5 mm` flange | Shared `OWO-MAG-001` (`R1.0` bend), `16.60 × 3.90 mm` (`R0.50`) notch, `2× M2.0` at `(±16.50, 9.37)` | **PASS** |
 | **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.10 mm` cradle + `0.51 mm` Rogers PORON 4701-30 | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `4.8×18.5` `+X` short-edge FPC (`X=+22.0, S=0.0, R1.50`, `1.30 mm` floor) | **PASS** |
 | **Rear Micro-Dot Grille** | `X ∈ [-24, +24], Z ∈ [18.5, 38.5]`, `Ø1.50` hex `2.20 mm` | `215` holes through `1.50 mm` open rear web (`0.70 mm` ligament) | **PASS** |
-| **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Full-height `H1/H2` shell columns + Brass Base tapped `H3/H4` + full-height rear-corner `M1.6` columns (`X_in=±35.80`) + `2× Ø2.0` front dowels | **PASS** |
+| **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Corner-webbed `H1/H2` shell columns (`Z ≥ 9.10 mm`, `R2.00` ties) + Brass Base tapped `H3/H4` + `R3.00` rear-corner `M1.6` columns + `2× Ø2.0` front dowels | **PASS** |
 | **Dual Rear USB-C Reach** | `X = ±14.00`, `GCT USB4105` true `Z = 10.63 mm` | Bottom-open Al arches (`0` foil sliver) + split open-top Brass U-cradles (`0` foil roof, `0` Setup 3, open `D5` LED path) | **PASS** |
 | **Brass Relief Pockets** | `-X` RF `14.4×28.0` (`Z ≤ 3.50`) + `829` tail (`Z ≤ 4.20`) | `+3.80 mm` RF air gap & `+1.47 mm` `829` tail clearance; ballast lowered to `Z = 5.20 mm` (`+1.15 mm` clear of `USB4105` stakes) | **PASS** |
 | **Gate 1 `#22` Test Coupon** | `54.0 × 22.0 × 22.0 mm` front dock slice | `OWO-V3-COUPON-001` `.step` (`MANIFOLD_SOLID_BREP`) + `.stl` + `.pdf`; `49.0 mm` bay fits `45.0 mm` keeper (`0` collisions) | **PASS** |
@@ -63,10 +63,10 @@
 | `magnet_channel_dogbone_flush_relief` | Blind magnet channel R0.80 + X-dogbone +/-4.04 mm clears Ø8.0 N52 flush | **PASS** |
 | `cavity_internal_fillets` | Internal cavity corners = R3.00 mm rear / R2.50 mm front | **PASS** |
 | `cavity_corner_endmill_ld` | Cavity corner endmill L/D = 6.80:1 rear (Ø6.0 mm, max 7.0:1) / 2.69:1 front (Ø5.0 mm) | **PASS** |
-| `h1_h2_bosses_full_height_zero_undercut` | H1/H2 bosses sloped-trimmed 2.60 mm inside outer ramp (min ceiling overlap +0.79 mm, +4.59 mm above drill, 0 undercuts) | **PASS** |
-| `h1_h2_boss_z_stop_and_front_web` | H1/H2 bosses webbed solid to Y=4.62 mm front wall (0 blind slot, R2.00 tie L/D=4.30:1) & Z-stop 9.10 mm (+0.20 mm over nominal PCB top) | **PASS** |
+| `h1_h2_bosses_full_height_zero_undercut` | H1/H2 bosses sloped-trimmed 2.60 mm inside outer ramp (min ceiling overlap +0.50 mm at Y=4.62, +4.59 mm above drill, 0 undercuts) | **PASS** |
+| `h1_h2_boss_z_stop_and_front_web` | H1/H2 bosses webbed solid to Y=4.62 mm front wall (0 blind slot, R2.00 tie L/D=4.65:1) & Z-stop 9.10 mm (+0.20 mm over nominal PCB top) | **PASS** |
 | `keeper_bosses_full_height_zero_undercut` | M2.0 keeper bosses sloped-trimmed 2.60 mm inside outer ramp (+0.50 mm below Tier-2 AMOLED, +0.98 mm overlap, 0 undercuts) | **PASS** |
-| `rear_corner_columns_zero_undercut` | Full-height rear corner M1.6 columns (X_in=+/-35.80, screw +/-37.00, 65.00) clear 70.10 mm WC speaker by +0.75 mm/side (+1.00 mm nom) | **PASS** |
+| `rear_corner_columns_zero_undercut` | R3.00 rear corner M1.6 columns (screw +/-37.00, 65.00, tap radial wall 0.68 mm) clear 70.10 mm WC speaker by +1.05 mm (+1.13 mm nom) | **PASS** |
 | `speaker_wire_exit_relief_wall` | +X vertical wire-exit channel (X=37.60, Y=52.0..63.6, Z<=34.7) gives +2.55 mm WC bend clearance & 1.40 mm Al wall (>=1.35 mm, 0 undercuts) | **PASS** |
 | `speaker_wire_channel_endmill_ld` | +X wire-exit channel Ø5.0 mm endmill L/D = 5.60:1 (depth 28.0 mm, max 6.0:1); flat Y=[54.5, 61.1] covers Y=55.5 mm lead exit | **PASS** |
 | `pogo_cutout_z_stackup_clearance` | Front 5-pin pogo cutout Z_max=11.95 mm (+0.51 mm over 11.44 mm nom / +0.17 mm over +0.34 mm FR-4 + Mill-Max WC stackup) | **PASS** |
