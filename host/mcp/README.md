@@ -143,12 +143,14 @@ Point any MCP client at the local stdio command `node` with argument `/path/to/o
 | `clear_card()` | `card.clear` | Dismiss active Status Card and restore active Avatar State |
 | `get_terminal_status()` | `device.info` | Read firmware version, `S1-Audio V3` hardware telemetry, audio volume/mute/rail, RGB mA budget, and OwO Pad dock status |
 
-## Environment Variables
+## Configuration & Environment Variables
+
+Optional configuration is loaded from `~/.config/owo/hardware.toml` (mode `0600`, validated against `.owo-spec/schemas/v1/hardware.schema.json`). Environment variables override values from `hardware.toml`:
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `OWO_SERIAL_PORT` | *(auto-discover)* | Override USB serial port path (e.g. `/dev/cu.usbmodem1101` or `COM5`). When unset, auto-discovery strictly probes Espressif native USB CDC (`VID 0x303A`, skipping CP2102N Port 3 `0x10C4` so auto-reset is never triggered) and verifies the `{"cmd":"hello"}` Wire Protocol v1 handshake. |
-| `OWO_RESPONSE_TIMEOUT_MS` | `1500` | Command response timeout in milliseconds (`100..30000`). |
+| `OWO_RESPONSE_TIMEOUT_MS` | `1500` | Command response timeout in milliseconds (`100..10000`). |
 
 ## Unplugged Behavior
 
