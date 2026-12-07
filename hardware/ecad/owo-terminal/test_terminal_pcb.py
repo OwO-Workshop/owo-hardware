@@ -714,6 +714,59 @@ class TestTerminalV3PCB(unittest.TestCase):
             self.assertNotIn("33k/49.9k", txt, f"Stale 33k/49.9k reference in {rel}")
             self.assertIn("49.9 kΩ / 100 kΩ", txt, f"Missing 49.9 kΩ / 100 kΩ CP2102N divider doc in {rel}")
 
+    def test_11_usb4105_cpl_centroid_sot23_rotation_and_fab_pin1_callouts_issue_190(self) -> None:
+        """Regression guard (#190): USB4105 CPL centroid, MMBT3904 IPC-7351B rotation, and F.Fab Pin-1 callouts."""
+        cpl_path = TERM_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-terminal-v3-kicad10-CPL.csv"
+        with cpl_path.open(encoding="utf-8", newline="") as fh:
+            cpl = {r["Designator"].strip(): r for r in csv.DictReader(fh)}
+
+        def _num(val: str) -> float:
+            return float(re.sub(r"(mm|deg)$", "", val.strip(), flags=re.IGNORECASE))
+
+        # 1. USB4105 J1/J2 body-centroid offset: local (0, -1.075 mm) rotated 180 deg -> Y_cpl = 45.400 - 1.075 = 44.325 mm
+        for ref, exp_x in (("J1", 21.0), ("J2", 49.0)):
+            self.assertIn(ref, cpl, f"Missing {ref} in Terminal CPL")
+            self.assertAlmostEqual(_num(cpl[ref]["Mid X"]), exp_x, delta=0.02, msg=f"{ref} CPL Mid X mismatch")
+            self.assertAlmostEqual(_num(cpl[ref]["Mid Y"]), 44.325, delta=0.02, msg=f"{ref} CPL Mid Y must use 1.075 mm body centroid")
+            self.assertAlmostEqual(_num(cpl[ref]["Rotation"]) % 360.0, 180.0, delta=0.1)
+            self.assertIn("1.075", cpl[ref].get("Notes", ""), f"{ref} CPL Notes must document 1.075 mm centroid offset")
+
+        # 2. SOT23_3_0P95MM_PITCH follows IPC-7351B 0 deg (Pin 1 TL, Pin 2 BL, Pin 3 R); Q1/Q2 placed & exported at 90.0 deg
+        pretty_dir = TERM_DIR.parent / "libraries" / "OwO-Custom-Parts.pretty"
+        sot_fp = _parse_sexpr((pretty_dir / "SOT23_3_0P95MM_PITCH.kicad_mod").read_text(encoding="utf-8"))
+        sot_pads = {}
+        for pad in _children(sot_fp, "pad"):
+            at = _child(pad, "at")
+            sot_pads[str(pad[1])] = (float(at[1]), float(at[2]))
+        self.assertAlmostEqual(sot_pads["1"][0], -0.975, delta=0.02)
+        self.assertAlmostEqual(sot_pads["1"][1], -0.95, delta=0.02)
+        self.assertAlmostEqual(sot_pads["2"][0], -0.975, delta=0.02)
+        self.assertAlmostEqual(sot_pads["2"][1], 0.95, delta=0.02)
+        self.assertAlmostEqual(sot_pads["3"][0], 0.975, delta=0.02)
+        self.assertAlmostEqual(sot_pads["3"][1], 0.0, delta=0.02)
+
+        for ref in ("Q1", "Q2"):
+            self.assertAlmostEqual(self.fps[ref]["rot"] % 360.0, 90.0, delta=0.1, msg=f"{ref} PCB rotation must be 90 deg (IPC-7351B)")
+            self.assertAlmostEqual(_num(cpl[ref]["Rotation"]) % 360.0, 90.0, delta=0.1, msg=f"{ref} CPL rotation must be 90.0 deg")
+
+        # 3. F.Fab Pin-1 / polarity / mating-edge callouts in library footprints
+        usb_mod = (pretty_dir / "GCT_USB4105_GF_A_USBC_16PIN.kicad_mod").read_text(encoding="utf-8")
+        self.assertIn('"A1/B12"', usb_mod)
+        self.assertIn('"MATING"', usb_mod)
+        sk_mod = (pretty_dir / "SK6812MINI_E_REVERSE_MOUNT_CUTOUT.kicad_mod").read_text(encoding="utf-8")
+        self.assertRegex(sk_mod, r'\(fp_circle[\s\S]*?\(layer "F\.Fab"\)')
+        fh_mod = (pretty_dir / "HIROSE_FH35C_45PIN_0P3MM_STAGGERED.kicad_mod").read_text(encoding="utf-8")
+        self.assertRegex(fh_mod, r'\(fp_circle[\s\S]*?\(layer "F\.Fab"\)')
+        sot_mod = (pretty_dir / "SOT23_3_0P95MM_PITCH.kicad_mod").read_text(encoding="utf-8")
+        self.assertRegex(sot_mod, r'\(fp_circle[\s\S]*?\(layer "F\.Fab"\)')
+
+        # 4. FAB-NOTES.txt documents USB4105 centroid offset & MMBT3904 IPC-7351B orientation; Assembly-Top.pdf valid
+        fab_txt = FAB_NOTES_PATH.read_text(encoding="utf-8")
+        self.assertIn("1.075", fab_txt)
+        self.assertIn("IPC-7351B", fab_txt)
+        asm_pdf = TERM_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-terminal-v3-kicad10-Assembly-Top.pdf"
+        self.assertTrue(asm_pdf.is_file() and asm_pdf.read_bytes().startswith(b"%PDF-"))
+
 
 if __name__ == "__main__":
     unittest.main()

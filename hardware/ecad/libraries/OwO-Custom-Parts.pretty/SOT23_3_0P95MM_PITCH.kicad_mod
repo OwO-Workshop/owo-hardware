@@ -3,7 +3,7 @@
 	(generator "pcbnew")
 	(generator_version "10.0")
 	(layer "F.Cu")
-	(descr "Standard 3-pin SOT-23 (onsemi Case 318 Style 6), 0.95 mm half-pitch, 1.95 mm vertical span.")
+	(descr "Standard 3-pin SOT-23 (onsemi Case 318 Style 6, IPC-7351B zero orientation: Pin 1 TL Base, Pin 2 BL Emitter, Pin 3 R Collector), 0.95 mm half-pitch, 1.95 mm horizontal span.")
 	(property "Reference" "REF**"
 		(at 0 -2.25 0)
 		(layer "F.SilkS")
@@ -52,8 +52,8 @@
 	)
 	(duplicate_pad_numbers_are_jumpers no)
 	(fp_circle
-		(center -1.6 1.8)
-		(end -1.45 1.8)
+		(center -1.8 -1.6)
+		(end -1.65 -1.6)
 		(stroke
 			(width 0.15)
 			(type solid)
@@ -103,8 +103,8 @@
 		(uuid "737fe95a-d9e4-4731-a8d1-92a4ef3c595e")
 	)
 	(fp_line
-		(start -1.45 -0.65)
-		(end -1.45 0.65)
+		(start -0.65 -1.45)
+		(end -0.65 1.45)
 		(stroke
 			(width 0.12)
 			(type solid)
@@ -113,8 +113,8 @@
 		(uuid "a2255d54-1170-4b94-9994-c5dc85fedd96")
 	)
 	(fp_line
-		(start -1.45 0.65)
-		(end 1.45 0.65)
+		(start -0.65 1.45)
+		(end 0.65 1.45)
 		(stroke
 			(width 0.12)
 			(type solid)
@@ -123,8 +123,8 @@
 		(uuid "2f8801f7-7f49-41aa-90ff-9c5fb6615073")
 	)
 	(fp_line
-		(start 1.45 -0.65)
-		(end -1.45 -0.65)
+		(start 0.65 -1.45)
+		(end -0.65 -1.45)
 		(stroke
 			(width 0.12)
 			(type solid)
@@ -133,8 +133,8 @@
 		(uuid "41391a1e-b1c1-4e49-a323-a43ae07f1d31")
 	)
 	(fp_line
-		(start 1.45 0.65)
-		(end 1.45 -0.65)
+		(start 0.65 1.45)
+		(end 0.65 -1.45)
 		(stroke
 			(width 0.12)
 			(type solid)
@@ -142,9 +142,30 @@
 		(layer "F.Fab")
 		(uuid "96a16664-dfe8-4b0f-aebc-bbf38e8da6b1")
 	)
+	(fp_line
+		(start -0.65 -0.95)
+		(end -0.15 -1.45)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "6d4f6a7b-8c5e-4da4-b1a6-190d4e5f6a01")
+	)
+	(fp_circle
+		(center -0.35 -1.05)
+		(end -0.2 -1.05)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.Fab")
+		(uuid "6d4f6a7b-8c5e-4da4-b1a6-190d4e5f6a02")
+	)
 	(pad "1" smd roundrect
-		(at -0.95 0.975)
-		(size 0.56 0.95)
+		(at -0.975 -0.95)
+		(size 0.95 0.56)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.075)
 		(solder_mask_margin 0.05)
@@ -153,8 +174,8 @@
 		(uuid "6bd6811c-2472-4a0d-8978-c6d79246191e")
 	)
 	(pad "2" smd roundrect
-		(at 0.95 0.975)
-		(size 0.56 0.95)
+		(at -0.975 0.95)
+		(size 0.95 0.56)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.075)
 		(solder_mask_margin 0.05)
@@ -163,8 +184,8 @@
 		(uuid "d0372190-a933-4944-99a8-c03e13a0c18a")
 	)
 	(pad "3" smd roundrect
-		(at 0 -0.975)
-		(size 0.56 0.95)
+		(at 0.975 0)
+		(size 0.95 0.56)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.075)
 		(solder_mask_margin 0.05)
@@ -181,7 +202,7 @@
 			(xyz 1 1 1)
 		)
 		(rotate
-			(xyz 0 0 0)
+			(xyz 0 0 90)
 		)
 	)
 )

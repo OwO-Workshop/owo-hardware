@@ -498,6 +498,7 @@ def check_pcb_pcba(
                             bom_smt_designators.update(desigs)
 
     cpl_designators: set[str] = set()
+    cpl_parsed: dict[str, tuple[float, float, float]] = {}
     if len(cpl_files) != 1:
         errors.append(f"{pcb_dir.name}: expected 1 CPL .csv (with 'CPL'/'PnP'/'Centroid' in name), found {len(cpl_files)}")
     else:
@@ -526,12 +527,15 @@ def check_pcb_pcba(
                             errors.append(f"{cpl_path.name} row {row_num}: duplicate designator '{desig}'")
                         cpl_designators.add(desig)
 
+                        parsed_nums: dict[str, float] = {}
                         for num_col in ("mid x", "mid y", "rotation"):
                             val = re.sub(r"(mm|mil|deg|°)$", "", cell(col_map[num_col]).lower()).strip()
                             try:
-                                float(val)
+                                parsed_nums[num_col] = float(val)
                             except ValueError:
                                 errors.append(f"{cpl_path.name} row {row_num}: non-numeric {num_col} '{cell(col_map[num_col])}'")
+                        if len(parsed_nums) == 3 and desig:
+                            cpl_parsed[desig] = (parsed_nums["mid x"], parsed_nums["mid y"], parsed_nums["rotation"])
 
                         layer = cell(col_map["layer"]).lower()
                         if layer not in {"top", "bottom"}:
@@ -546,6 +550,96 @@ def check_pcb_pcba(
             errors.append(
                 f"BOM/CPL mismatch: CPL contains DNP/THT/non-SMT or unknown designators: {extra_in_cpl}"
             )
+
+    if cpl_parsed:
+        _check_cpl_geometry_against_pcb(pcb_dir, cpl_parsed, errors)
+
+
+USB4105_BODY_CENTROID_LOCAL_Y_MM = -1.075
+
+
+def _check_cpl_geometry_against_pcb(
+    pcb_dir: Path,
+    cpl_parsed: dict[str, tuple[float, float, float]],
+    errors: list[str],
+) -> None:
+    """Verify USB4105 body-centroid offset and SOT-23-3 IPC-7351B rotation against sibling .kicad_pcb."""
+    pkg_root = pcb_dir.resolve().parent
+    if pkg_root.name != "pcbway-kicad10":
+        return
+    pcb_files = sorted(pkg_root.parent.glob("*.kicad_pcb"))
+    if len(pcb_files) != 1:
+        return
+    try:
+        pcb_text = pcb_files[0].read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        errors.append(f"{pcb_files[0].name}: failed to read PCB for CPL geometry check ({exc})")
+        return
+
+    for match in re.finditer(r'\t\(footprint "([^"]+)"(.*?)\n\t\)', pcb_text, re.S):
+        fp_name, body = match.group(1), match.group(2)
+        if not (fp_name.endswith("GCT_USB4105_GF_A_USBC_16PIN") or fp_name.endswith("SOT23_3_0P95MM_PITCH")):
+            continue
+        ref_m = re.search(r'\(property "Reference" "([^"]+)"', body)
+        at_m = re.search(r"\n\t\t\(at ([^)]+)\)", body)
+        if not ref_m or not at_m:
+            continue
+        ref = ref_m.group(1).strip()
+        if ref not in cpl_parsed:
+            continue
+        if re.search(r'\n\t\t\(layer "B\.Cu"\)', body):
+            errors.append(f"CPL geometry check for {ref} ({fp_name}): B.Cu placement is not supported")
+            continue
+        at_parts = at_m.group(1).split()
+        try:
+            px, py = float(at_parts[0]), float(at_parts[1])
+            prot = float(at_parts[2]) if len(at_parts) >= 3 else 0.0
+        except (IndexError, ValueError) as exc:
+            errors.append(f"{pcb_files[0].name}: malformed (at ...) for {ref} ({exc})")
+            continue
+        cx, cy, crot = cpl_parsed[ref]
+
+        if fp_name.endswith("GCT_USB4105_GF_A_USBC_16PIN"):
+            rad = math.radians(prot)
+            dx = USB4105_BODY_CENTROID_LOCAL_Y_MM * math.sin(rad)
+            dy = USB4105_BODY_CENTROID_LOCAL_Y_MM * math.cos(rad)
+            exp_x = px + dx
+            exp_y = -(py + dy)
+            if abs(cx - exp_x) > 0.02 or abs(cy - exp_y) > 0.02:
+                errors.append(
+                    f"CPL centroid mismatch for {ref} (GCT_USB4105_GF_A_USBC_16PIN): "
+                    f"got ({cx:.3f}, {cy:.3f}) mm, expected body centroid ({exp_x:.3f}, {exp_y:.3f}) mm"
+                )
+        elif fp_name.endswith("SOT23_3_0P95MM_PITCH"):
+            pads = {
+                pm.group(1): (float(pm.group(2)), float(pm.group(3)))
+                for pm in re.finditer(
+                    r'\(pad "([123])"[^()]*?\(at ([-0-9.]+) ([-0-9.]+)', body
+                )
+            }
+            if len(pads) != 3:
+                errors.append(
+                    f"Footprint {ref} (SOT23_3_0P95MM_PITCH) expected 3 pads (1/2/3), parsed {sorted(pads)}"
+                )
+            else:
+                ipc_ok = (
+                    abs(pads["1"][0] - (-0.975)) <= 0.05
+                    and abs(pads["1"][1] - (-0.95)) <= 0.05
+                    and abs(pads["2"][0] - (-0.975)) <= 0.05
+                    and abs(pads["2"][1] - 0.95) <= 0.05
+                    and abs(pads["3"][0] - 0.975) <= 0.05
+                    and abs(pads["3"][1]) <= 0.05
+                )
+                if not ipc_ok:
+                    errors.append(
+                        f"Footprint {ref} (SOT23_3_0P95MM_PITCH) pads do not match IPC-7351B zero orientation: {pads}"
+                    )
+            rot_diff = abs(((crot - prot) + 180.0) % 360.0 - 180.0)
+            if rot_diff > 0.5:
+                errors.append(
+                    f"CPL rotation mismatch for {ref} (SOT23_3_0P95MM_PITCH): "
+                    f"got {crot:.1f} deg, expected IPC-7351B {prot % 360.0:.1f} deg"
+                )
 
 
 def check_stale_root_bom_cpl(root: Path, errors: list[str]) -> None:
