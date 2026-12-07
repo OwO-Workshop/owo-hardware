@@ -16,7 +16,7 @@
 | **Front Alignment Recess** | `48.00 × 9.60 × 1.00 mm` (`0.05 mm` relief vs `#11` tongue) | `R2.00` top corners, notched at `X ∈ [-7.20, +7.20]` down to `Z = 8.70 mm` (zero pogo clip) | **PASS** |
 | **Captive Blind Magnets** | `2× Ø8.0×3.0 mm` N52 at `X = ±16.50, Z = 14.80 mm` | `8.16 × 3.12 mm` `-Z` U-channels (`R0.80` + front X-dogbone relief) behind `0.50 mm` skin (`0` Hall pocket, `0.0000 mm³` flush clash) | **PASS** |
 | **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `46.0 × 9.2 mm` + `6.5 mm` flange | True `R1.0` inside bend modeled, `16.60 × 6.20 mm` notch, `2× M2.0` at `(±11.00, 8.80)` (`+9.2 mm` clear of `D1/D2`) | **PASS** |
-| **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.10 mm` cradle + `0.45 mm` Poron | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `18.5×4.8` FPC (`R1.50`, `1.30 mm` floor) | **PASS** |
+| **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.10 mm` cradle + `0.45 mm` Poron | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `4.8×18.5` `+X` short-edge FPC (`X=+22.0, S=0.0, R1.50`, `1.30 mm` floor) | **PASS** |
 | **Rear Micro-Dot Grille** | `X ∈ [-24, +24], Z ∈ [18.5, 38.5]`, `Ø1.50` hex `2.20 mm` | `215` holes through `1.50 mm` open rear web (`0.70 mm` ligament) | **PASS** |
 | **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Full-height `H1/H2` shell columns + Brass Base tapped `H3/H4` + full-height rear-corner `M2.0` columns + `2× Ø2.0` front dowels | **PASS** |
 | **Dual Rear USB-C Reach** | `X = ±14.00`, `GCT USB4105` true `Z = 10.63 mm` | Bottom-open Al arches (`0` foil sliver) + split open-top Brass U-cradles (`0` foil roof, `0` Setup 3, open `D5` LED path) | **PASS** |

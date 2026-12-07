@@ -297,10 +297,11 @@ DISPLAY_PANEL_THICKNESS_TOL_MM: float = 0.100
 DISPLAY_PANEL_FOLDED_FPC_MAX_MM: float = 1.10  # Max local thickness over folded FPC/IC region
 DISPLAY_NOTE7_MIN_BACK_GAP_MM: float = 0.30  # AB-J240-A800R p. 5 Note 7 minimum back gap
 DISPLAY_PORON_MAX_COMPRESSION_PCT: float = 35.0  # Max allowable 0.45 mm Poron compression (%)
-DISPLAY_FPC_SLOT_WIDTH_MM: float = 18.50
-DISPLAY_FPC_SLOT_HEIGHT_MM: float = 4.80
+DISPLAY_FPC_SLOT_WIDTH_MM: float = 4.80  # Along X, inside +X 38.72 mm short edge (AB-J240-A800R p. 5)
+DISPLAY_FPC_SLOT_HEIGHT_MM: float = 18.50  # Along ramp slope S (>= 13.80 mm FPC + 2.35 mm/side clearance)
 DISPLAY_FPC_SLOT_CORNER_RADIUS_MM: float = 1.50
-DISPLAY_FPC_SLOT_SLOPE_OFFSET_MM: float = -14.20  # Toward lower chin above J4
+DISPLAY_FPC_SLOT_X_OFFSET_MM: float = +22.00  # +X short edge (X in [+19.60, +24.40], clear of -X ESP32 RF keepout)
+DISPLAY_FPC_SLOT_SLOPE_OFFSET_MM: float = 0.00  # Centered on 38.72 mm short edge (World Y=23.37, Z=32.21 mm)
 DISPLAY_SLOPE_CENTER_S_MM: float = DISPLAY_RAMP_SLOPE_LENGTH_MM * 0.5
 
 # ---------------------------------------------------------------------------

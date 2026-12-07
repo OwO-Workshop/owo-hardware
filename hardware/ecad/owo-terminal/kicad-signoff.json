@@ -18,16 +18,16 @@
   "pcbway_validator_status": "GREEN",
   "gate1_issue_22_hold": true,
   "sha256": {
-    "OwO-Custom-Parts.kicad_sym": "427c9da3421cc3f66ee136b0d6e74c4846d3ebe1df68457e8187cd990ddb11e4",
+    "OwO-Custom-Parts.kicad_sym": "256b301d0d59d0a0c4057e8315f36c65bf9975bcbd0014872fdff7051b2fce20",
     "OwO-Terminal-S1-Audio-V3.kicad_sch": "02548a4de3171b63e99e5e8aa6f352a476fd8688e80234aac7047086811ee308",
     "OwO-Terminal-S1-Audio-V3-Sheet2-MCU.kicad_sch": "b3cbd8d28620be435e19dd88c6f131927da4b4beb784bbb131f157c8d8ec8b7d",
-    "OwO-Terminal-S1-Audio-V3-Sheet3-Display.kicad_sch": "32ac3c9d8b8a22b5935b35dba4ddace89127f4d5afc6e6ecbdb7fcb9d11c4310",
+    "OwO-Terminal-S1-Audio-V3-Sheet3-Display.kicad_sch": "9aae44dee65f9cb84a13b890494b0d55b91634ec9abd114f97fb8a272aa4b1b7",
     "OwO-Terminal-S1-Audio-V3-Sheet4-Audio-RGB.kicad_sch": "5c9b2a68d4213e21aeae870bf27f6d8370be0ed8a008d361c5b81a4924a70619",
-    "OwO-Terminal-S1-Audio-V3.kicad_pcb": "03a86e2bd1419bdc1b3e06aed3adf42ad1410939940305f159661fd64ebeda22",
+    "OwO-Terminal-S1-Audio-V3.kicad_pcb": "20e2faba7d826d93a5691521c90671b462b6ef42f1a1f1056f9e066dbeed6fca",
     "OwO-Terminal-S1-Audio-V3.kicad_pro": "d8bb206995d960d131830bd08c50e7f5d9cebd4edec6b37b2e8ba581eb8c5e67",
     "OwO-Terminal-S1-Audio-V3.kicad_dru": "f5f31cc91eda4ac862ff7e53138e4ef75811a6cb2dc796c5f5741cd93656e148",
     "OwO-Terminal-S1-Audio-V3.kicad_jobset": "771f5c414d78fe97403b4bb080e922232c0a33bc0b3fe446deaf07f42578f9a0",
-    "OwO-Terminal-S1-Audio-V3-PCB.step": "caa72916e63dbd3f1b27fbfa57225867c24bd49e1e3ef849f577b5426f0cd5a0",
-    "owo-terminal-v3-kicad10-gerbers.zip": "0ecfe135b0d1befb33d4de116a4f72f8084a5d4f3bb3d05c7e03b8eb21d052c4"
+    "OwO-Terminal-S1-Audio-V3-PCB.step": "99d063219b4db75d1a88c072bae8bded00bfc8dbb980aeda795739b844d14c90",
+    "owo-terminal-v3-kicad10-gerbers.zip": "7cdb46a1ecf887d001e07a2affd8b315f8b71cc27e31aa90e2f1bcc0f80aa831"
   }
 }
