@@ -11,7 +11,7 @@ ECAD Synchronization : 1:1 locked to merged #29 OwO-Pad-2x1.brd (Z=7.30-8.90 mm)
                        and OwO-Pad-Switch-Plate-1p5mm.brd (71.6 x 24.4 x 1.5 mm, Z=12.40-13.90 mm)
 General Tolerances   : ISO 2768-m (Metals) | ISO 2768-c (Polycarbonate) | Units: mm
 
-1. OWO-PAD-SHL-001 — Upper Shell (6061-T6 Aluminum, 3-Axis CNC, ZERO undercuts)
+1. OWO-PAD-SHL-001 — Upper Shell (6061-T6 Aluminum, 3-Axis CNC)
    - Finish          : #120-#150 Glass Bead Blast + Type II Matte Black Anodize.
                        MANDATORY: Anodize in the EXACT SAME tank batch as OwO Terminal V3 (OWO-V3-SHL-001).
    - Cosmetic / Rack : All exterior faces CLASS-A COSMETIC. Rack EXCLUSIVELY inside blind internal M2.0 bosses.

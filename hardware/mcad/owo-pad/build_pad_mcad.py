@@ -93,7 +93,7 @@ FLOAT_EPS_MM = 1e-6
 INTERFERENCE_VOLUME_EPS_MM3 = 1e-4
 #: Minimum solid aluminum CNC web between shifted rear USB-C slot and left magnet U-channel (mm).
 MIN_USBC_TO_MAGNET_WEB_MM = 2.05
-#: Minimum solid aluminum/MJF wall between rear USB-C overmold arch and left magnet R0.80 dogbone (mm).
+#: Minimum solid aluminum/MJF wall between rear USB-C overmold arch and left magnet swept front X-dogbone (mm).
 MIN_USBC_TO_MAGNET_OUTER_WEB_MM = 0.80
 #: Minimum per-side radial thermal expansion slip for polycarbonate diffuser rim inside metal rabbets (mm).
 MIN_DIFFUSER_THERMAL_SLIP_MM = 0.12
@@ -1006,14 +1006,15 @@ def _mcad_keepout_solids(spec: PadMcadSpec) -> list[Aabb3D]:
                 z1=spec.shell_cavity_ceiling_z_mm,
             )
         )
+        web_half_y = min(shell_boss_radius, 1.80)
         web_x0, web_x1 = (-0.5 * spec.shell_cavity_width_mm, hole_x) if hole_x < 0.0 else (hole_x, 0.5 * spec.shell_cavity_width_mm)
         solids.append(
             Aabb3D(
                 name=f"OWO-PAD-SHL-001_boss_web_H{hole_index}",
                 x0=web_x0,
                 x1=web_x1,
-                y0=hole_y - shell_boss_radius,
-                y1=hole_y + shell_boss_radius,
+                y0=hole_y - web_half_y,
+                y1=hole_y + web_half_y,
                 z0=spec.shell_m2_boss_z_min_mm,
                 z1=spec.shell_cavity_ceiling_z_mm,
             )
@@ -1591,7 +1592,7 @@ def generate_manufacturing_pack(
         f"                       and OwO-Pad-Switch-Plate-1p5mm.brd ({spec.switch_plate_width_mm:.1f} x {spec.switch_plate_depth_mm:.1f} x 1.5 mm, Z={spec.switch_plate_z_bottom_mm:.2f}-{spec.switch_plate_z_top_mm:.2f} mm)",
         "General Tolerances   : ISO 2768-m (Metals) | ISO 2768-c (Polycarbonate) | Units: mm",
         "",
-        "1. OWO-PAD-SHL-001 — Upper Shell (6061-T6 Aluminum, 3-Axis CNC, ZERO undercuts)",
+        "1. OWO-PAD-SHL-001 — Upper Shell (6061-T6 Aluminum, 3-Axis CNC)",
         "   - Finish          : #120-#150 Glass Bead Blast + Type II Matte Black Anodize.",
         f"                       MANDATORY: Anodize in the EXACT SAME tank batch as OwO Terminal V3 ({TERMINAL_SHELL_PART_NUMBER}).",
         "   - Cosmetic / Rack : All exterior faces CLASS-A COSMETIC. Rack EXCLUSIVELY inside blind internal M2.0 bosses.",
@@ -1693,7 +1694,7 @@ def generate_manufacturing_pack(
         "## 1. Key Engineering Reconciliations Against Merged `#29` PCB & `#8` Terminal V3",
         "",
         f"1. **Rear USB-C Z-Datum (`Z = {spec.rear_usbc_center_z_mm:.2f} mm` vs legacy `10.00 mm`):** On the co-leveled `Z = {spec.pcb_z_bottom_mm:.2f}–{spec.pcb_z_top_mm:.2f} mm` PCB (`ADR-0011`), `GCT USB4105-GF-A` (`gct-usb4105-gf-a.pdf` p. 1, `1.85 Min` exposed metal tongue) spans `Z = {spec.pcb_z_top_mm:.2f}–{spec.pcb_z_top_mm + GCT_USB4105_BODY_HEIGHT_MM:.2f} mm` with centerline `1.73 mm` above PCB top → **`Z = {spec.rear_usbc_center_z_mm:.2f} mm`**. Both the `{spec.rear_usbc_inner_width_mm:.2f} × {spec.rear_usbc_inner_height_mm:.2f} mm` inner slot and `{spec.rear_usbc_overmold_width_mm:.2f} mm × Z={spec.z_diffuser_top_mm:.2f}..{spec.rear_usbc_overmold_top_z_mm:.2f} mm` (`R{spec.rear_usbc_overmold_top_radius_mm:.2f}`, `{spec.rear_usbc_overmold_depth_y_mm:.2f} mm` deep) bottom-open arch cut cleanly from `Y = +{spec.usbc_cut_start_y_mm:.2f} mm` (clearing both USB-IF R2.3 max and `13.0 × 7.5 mm` chunky braided plugs with `+{dfm['metrics']['usbc_overmold_axial_margin_mm']:.2f} mm` axial margin while preserving **`+{dfm['metrics']['usbc_to_magnet_inner_web_mm']:.2f} mm`** inner web across the `{dfm['metrics']['usbc_inner_wall_thickness_mm']:.2f} mm` solid inner wall).",
-        f"2. **Zero-Undercut Captive Magnet U-Channels + Integral Diffuser Magnet-Stop Risers:** Both `Ø{spec.magnet_diameter_mm:.1f} × {spec.magnet_thickness_mm:.1f} mm` N52 channels mill straight along `+Z` from `Z = {spec.z_diffuser_top_mm:.2f}` to `{spec.magnet_channel_ceiling_z_mm:.2f} mm` behind the `{spec.magnet_skin_thickness_mm:.2f} mm` solid tongue skin (zero T-slot undercut, straight `-Z` vertical insertion). Two integral vertical risers on `OWO-PAD-DIF-001` (`{spec.diffuser_magnet_stop_width_mm:.2f} mm` wide, `Y ∈ [{spec.diffuser_magnet_stop_y_min_mm:.2f}, {spec.diffuser_magnet_stop_y_max_mm:.2f}]`, `Z = {spec.z_diffuser_top_mm:.2f}..{spec.diffuser_magnet_stop_z_max_mm:.2f} mm`) seal the lower entry slot and provide true 6-DOF `-Z` capture while clearing the `#29` PCB rear edge (`Y = -2.00 mm`) by `+0.20 mm`.",
+        f"2. **Stepped Captive Magnet U-Channels + Integral Diffuser Magnet-Stop Risers:** Both `Ø{spec.magnet_diameter_mm:.1f} × {spec.magnet_thickness_mm:.1f} mm` N52 channels cap the lower `-Z` entry (`Z < {spec.magnet_upper_pocket_z_min_mm:.2f} mm`) at `Y <= -{spec.magnet_lower_wall_thickness_mm:.2f} mm` (preserving a 100% solid `Y = 0.00 mm` rear Class-A wall below the tongue) and step forward to `Y = +{spec.magnet_front_y_mm:.2f} mm` behind the `{spec.magnet_skin_thickness_mm:.2f} mm` solid tongue skin above `Z = {spec.magnet_upper_pocket_z_min_mm:.2f} mm` (2-stage L-path magnet insertion). Two integral vertical risers on `OWO-PAD-DIF-001` (`{spec.diffuser_magnet_stop_width_mm:.2f} mm` wide, `Y ∈ [{spec.diffuser_magnet_stop_y_min_mm:.2f}, {spec.diffuser_magnet_stop_y_max_mm:.2f}]`, `Z = {spec.z_diffuser_top_mm:.2f}..{spec.diffuser_magnet_stop_z_max_mm:.2f} mm`) seal the lower entry slot and provide true 6-DOF `-Z` capture while clearing the `#29` PCB rear edge (`Y = -2.00 mm`) by `+0.20 mm`.",
         f"3. **`1018` Steel L-Flange Keeper w/ True `R{spec.keeper_inner_bend_radius_mm:.1f}` Bend (`{spec.keeper_width_mm:.2f} × {keeper_height_mm:.2f} mm`, `Z = {spec.keeper_z_min_mm:.2f}–{spec.keeper_z_max_mm:.2f} mm`):** Bolted from `-Z` into `2× Ø{spec.keeper_boss_od_mm:.2f} mm` CNC bosses at `(±{bolt_x_abs:.2f}, {bolt_y_val:.2f} mm)` (`+{dfm['metrics']['keeper_boss_to_bend_clearance_mm']:.2f} mm` clear of the `R{spec.keeper_inner_bend_radius_mm:.1f}` inner bend, `+{dfm['metrics']['keeper_boss_to_magnet_channel_mm']:.2f} mm` behind the magnet insertion lane). Using `2× M2.0 × 4 mm` low-profile screws (`≤ {spec.keeper_screw_head_height_mm:.2f} mm` head) clears `RP2040` (`Z = 9.80 mm`) by `+{(spec.keeper_z_min_mm - spec.keeper_screw_head_height_mm - 9.80):.2f} mm`, `U5/U6/U7` (`10.35 mm`) by `+{(spec.keeper_z_min_mm - 10.35):.2f} mm`, and `J1` by `+0.53 mm` → **0 collisions across all 88 `#29` parts**.",
         f"4. **Alignment Tongue `R{spec.tongue_corner_radius_mm:.2f} mm` Corners & `#8` Bench Coupon Parity:** Filleting the `{spec.tongue_width_mm:.2f} × {spec.tongue_height_mm:.2f} × {spec.tongue_protrusion_y_mm:.2f} mm` male tongue to `R{spec.tongue_corner_radius_mm:.2f} mm` guarantees `+{dfm['metrics']['tongue_corner_radial_clearance_mm']:.3f} mm` radial clearance inside `#8`'s `R{spec.terminal_recess_corner_radius_mm:.2f} mm` recess, and `OWO-PAD-COUPON-001` shares `Z = {spec.coupon_z_min_mm:.2f}–{spec.coupon_z_max_mm:.2f} mm` directly with `OWO-V3-COUPON-001`.",
         "",
@@ -2143,6 +2144,7 @@ def build_shell_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
     )
 
     boss_radius = 0.5 * spec.shell_m2_boss_od_mm
+    web_half_y = min(boss_radius, 1.80)
     for hole_x, hole_y in spec.mounting_holes_world_xy_mm:
         solid = solid + _cylinder_xy(
             hole_x,
@@ -2155,9 +2157,9 @@ def build_shell_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
         web_x0, web_x1 = (-cavity_half_x - 0.20, hole_x) if hole_x < 0.0 else (hole_x, cavity_half_x + 0.20)
         solid = solid + _prism_xy(
             web_x0,
-            hole_y - boss_radius,
+            hole_y - web_half_y,
             web_x1,
-            hole_y + boss_radius,
+            hole_y + web_half_y,
             spec.shell_m2_boss_z_min_mm,
             spec.shell_cavity_ceiling_z_mm + 0.50,
         )
@@ -2299,6 +2301,8 @@ def audit_mjf_dfm(mjf_spec: PadMcadSpec) -> dict[str, Any]:
     diffuser_rabbet_outer_y_wall_mm = 0.5 * (mjf_spec.body_depth_mm - mjf_spec.diffuser_rabbet_depth_mm)
     h1_h4_boss_wall_mm = 0.5 * (mjf_spec.shell_m2_boss_od_mm - mjf_spec.shell_m2_tap_drill_mm)
     keeper_boss_wall_mm = 0.5 * (mjf_spec.keeper_boss_od_mm - mjf_spec.shell_m2_tap_drill_mm)
+    keeper_boss_max_y = max(by + 0.5 * mjf_spec.keeper_boss_od_mm for _bx, by in mjf_spec.keeper_bolt_xy_mm)
+    keeper_boss_to_slot_wall_mm = mjf_spec.keeper_slot_y_min_mm - keeper_boss_max_y
 
     checks: list[tuple[str, bool, str]] = [
         ("magnet_skin_thickness", mjf_spec.magnet_skin_thickness_mm >= min_wall_mm - FLOAT_EPS_MM, f"{mjf_spec.magnet_skin_thickness_mm:.2f} mm"),
@@ -2310,6 +2314,7 @@ def audit_mjf_dfm(mjf_spec: PadMcadSpec) -> dict[str, Any]:
         ("diffuser_rabbet_outer_wall", min(diffuser_rabbet_outer_x_wall_mm, diffuser_rabbet_outer_y_wall_mm) >= min_wall_mm - FLOAT_EPS_MM, f"{min(diffuser_rabbet_outer_x_wall_mm, diffuser_rabbet_outer_y_wall_mm):.2f} mm"),
         ("h1_h4_m2_heatset_boss_wall", h1_h4_boss_wall_mm >= 1.00 - FLOAT_EPS_MM, f"{h1_h4_boss_wall_mm:.2f} mm"),
         ("keeper_m2_heatset_boss_wall", keeper_boss_wall_mm >= min_wall_mm - FLOAT_EPS_MM, f"{keeper_boss_wall_mm:.2f} mm"),
+        ("keeper_boss_to_slot_wall", keeper_boss_to_slot_wall_mm >= min_wall_mm - FLOAT_EPS_MM, f"{keeper_boss_to_slot_wall_mm:.2f} mm"),
     ]
     failures = [f"{name}: {detail}" for name, passed, detail in checks if not passed]
     return {
@@ -2322,6 +2327,7 @@ def audit_mjf_dfm(mjf_spec: PadMcadSpec) -> dict[str, Any]:
         "magnet_gap_delta_per_shell_mm": round(mjf_spec.magnet_skin_thickness_mm - LOCKED_PAD_MCAD_SPEC.magnet_skin_thickness_mm, 4),
         "h1_h4_boss_wall_mm": round(h1_h4_boss_wall_mm, 4),
         "keeper_boss_wall_mm": round(keeper_boss_wall_mm, 4),
+        "keeper_boss_to_slot_wall_mm": round(keeper_boss_to_slot_wall_mm, 4),
     }
 
 
@@ -2598,7 +2604,7 @@ def analyze_brep_interferences(solids: dict[str, Any], spec: PadMcadSpec = LOCKE
             if vol_mm3 > INTERFERENCE_VOLUME_EPS_MM3:
                 interferences.append(f"{name_a} vs {name_b}: vol={vol_mm3:.4f} mm^3")
 
-    # Verify full-width straight -Z vertical insertion sweep & 0.0000 mm^3 flush/DP420 seating for both Ø8.0x3.0 N52 discs
+    # Verify 2-stage L-path magnet insertion sweep & 0.0000 mm^3 flush/DP420 seating for both Ø8.0x3.0 N52 discs
     # against Shell, Coupon, Diffuser magnet stops, and Steel Keeper!
     magnet_radius = 0.5 * spec.magnet_diameter_mm
     for side_label, magnet_x in (("left", -spec.magnet_center_x_mm), ("right", spec.magnet_center_x_mm)):
@@ -2627,15 +2633,6 @@ def analyze_brep_interferences(solids: dict[str, Any], spec: PadMcadSpec = LOCKE
             # Two-stage L-path magnet insertion: (1) straight -Z lift behind intact lower rear Class-A wall,
             # then (2) horizontal +Y slide into seated tongue pocket above Z = magnet_upper_pocket_z_min_mm.
             lift_y_front = min(y_front, -spec.magnet_lower_wall_thickness_mm - 0.05)
-            lift_cylinder = (
-                b3d.Pos(magnet_x, lift_y_front - spec.magnet_thickness_mm, spec.magnet_center_z_mm)
-                * b3d.Rot(-90, 0, 0)
-                * b3d.Cylinder(
-                    radius=magnet_radius,
-                    height=spec.magnet_thickness_mm,
-                    align=(b3d.Align.CENTER, b3d.Align.CENTER, b3d.Align.MIN),
-                )
-            )
             sweep_stem = _prism_xy(
                 magnet_x - magnet_radius,
                 lift_y_front - spec.magnet_thickness_mm,
@@ -2653,7 +2650,7 @@ def analyze_brep_interferences(solids: dict[str, Any], spec: PadMcadSpec = LOCKE
                     align=(b3d.Align.CENTER, b3d.Align.CENTER, b3d.Align.MIN),
                 )
             )
-            sweep_solid = (sweep_stem + lift_cylinder + slide_span).clean()
+            sweep_solid = (sweep_stem + slide_span).clean()
             for check_name in ("OWO-PAD-SHL-001", "OWO-PAD-COUPON-001"):
                 if check_name not in solids:
                     continue
