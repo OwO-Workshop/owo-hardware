@@ -4223,7 +4223,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Description" "0 Ω Jumper 1/10W 0603 — Terminal: MAX98357A R_GAIN to VDD (6 dB = 1.61 W 0% clip per ADR-0011)."
+		(property "Description" "0 Ω Jumper 1/10W 0603 — SHARED: Terminal MAX98357A R_GAIN (6 dB = 1.61 W 0% clip per ADR-0011) + EVT rail-isolation jumpers (R59/R60/R61); Pad EVT rail-isolation jumpers (R16/R17)."
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4318,7 +4318,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Description" "100 kΩ ±1% 1/10W 0603 — SHARED: Terminal USB2514B CFG_SEL/NON_REM/VBUS_DET, TPS562201 EN, TPS2553 P1 EN PD, LM27762 FB+/FB- bottom; Pad TPS2116 PR1 bottom."
+		(property "Description" "100 kΩ ±1% 1/10W 0603 — SHARED: Terminal USB2514B CFG_SEL/NON_REM/VBUS_DET, TPS562201 EN, TPS2553 P1 EN PD, CP2102N VBUS divider bottom leg R31 (49.9 kΩ / 100 kΩ -> 3.34 V nom), LM27762 FB+/FB- bottom; Pad TPS2116 PR1 bottom."
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5173,7 +5173,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Description" "33.0 kΩ ±1% 1/10W 0603 — Terminal: TPS562201 R1 (3.302 V exact) + consolidated top leg of CP2102N VBUS divider (33.0k/49.9k -> 3.01 V, eliminates 22.1k SKU)."
+		(property "Description" "33.0 kΩ ±1% 1/10W 0603 — Terminal: TPS562201 R4 (3.302 V exact) + U5 Port-1 R19 & U14 Audio R49 TPS2553DBVR R_ILIM (716 mA min / 787 mA typ per #193)."
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5363,7 +5363,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Description" "49.9 kΩ ±1% 1/10W 0603 — Terminal: 3x TPS2553DBVR R_ILIM (490 mA min / 520 mA typ per SLVS841G p.7) + consolidated CP2102N VBUS bottom divider (eliminates 44.2k & 47.5k SKUs)."
+		(property "Description" "49.9 kΩ ±1% 1/10W 0603 — Terminal: U6 Port-4 Pogo R23 TPS2553DBVR R_ILIM (475 mA min / 520 mA typ) + CP2102N VBUS divider top leg R30 (49.9 kΩ / 100 kΩ -> 3.34 V nom)."
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5657,7 +5657,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Description" "Silicon Labs CP2102N-A02-GQFN24R USB-to-UART0 Bridge (4x4 mm QFN-24, NOT QFN-28). Pin 15=SUSPENDb, Pin 17=SUSPEND per Rev 1.5 pp.29-30. Requires 33k/49.9k VBUS divider."
+		(property "Description" "Silicon Labs CP2102N-A02-GQFN24R USB-to-UART0 Bridge (4x4 mm QFN-24, NOT QFN-28). Pin 15=SUSPENDb, Pin 17=SUSPEND per Rev 1.5 pp.29-30. Requires 49.9 kΩ / 100 kΩ VBUS divider (R30/R31 -> 3.34 V nom)."
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)

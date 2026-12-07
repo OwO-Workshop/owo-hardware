@@ -286,7 +286,7 @@ class TestTerminalV3PCB(unittest.TestCase):
         self.assertFalse((TERM_DIR / "OwO-Terminal-S1-Audio-V3.brd").exists(), "Legacy EAGLE .brd must be removed")
 
     def test_02_exact_1to1_schematic_pcb_component_parity(self) -> None:
-        self.assertEqual(len(self.fps), 156, f"Expected 156 board footprints, got {len(self.fps)}")
+        self.assertEqual(len(self.fps), 168, f"Expected 168 board footprints, got {len(self.fps)}")
         self.assertEqual(set(self.fps.keys()), set(self.sch_parts.keys()))
         for ref, expected_fp in self.sch_parts.items():
             self.assertEqual(self.fps[ref]["library"], "OwO-Custom-Parts")
@@ -664,6 +664,55 @@ class TestTerminalV3PCB(unittest.TestCase):
                 drc_data = json.loads(drc_out.read_text(encoding="utf-8"))
                 self.assertEqual(drc_data.get("violations", []), [])
                 self.assertEqual(drc_data.get("unconnected_items", []), [])
+
+    def test_10_evt_bringup_test_points_0r_jumpers_and_cp2102n_doc_sync(self) -> None:
+        """Regression guard (#194): EVT power/signal TPs, 0R rail-isolation jumpers, and CP2102N 49.9k/100k doc sync."""
+        expected_tps = {
+            "TP4": ("5V_VBUS", "USB_HOST_5V_VBUS"),
+            "TP5": ("3V3_SYS", "SYSTEM_3V3"),
+            "TP6": ("ELVDD", "DISPLAY_POSITIVE_3V6_ELVDD"),
+            "TP7": ("ELVSS", "DISPLAY_NEGATIVE_3V6_ELVSS"),
+            "TP8": ("AUDIO_5V", "AUDIO_AMPLIFIER_5V"),
+            "TP9": ("POGO_ID", "POGO_DOCK_ID_ADC"),
+            "TP10": ("UART0_TX", "ESP32_UART0_TX_MCU"),
+            "TP11": ("UART0_RX", "ESP32_UART0_RX_MCU"),
+            "TP12": ("GND", "GND"),
+        }
+        pcb_txt = PCB_PATH.read_text(encoding="utf-8")
+        pad_nets: dict[tuple[str, str], str] = {}
+        for fp_node in _children(_parse_sexpr(pcb_txt), "footprint"):
+            ref = _props(fp_node).get("Reference", "")
+            for pad_node in _children(fp_node, "pad"):
+                net_node = _child(pad_node, "net")
+                if net_node and len(net_node) >= 2:
+                    pad_nets[(ref, str(pad_node[1]))] = str(net_node[-1])
+        for ref, (lbl, net) in expected_tps.items():
+            self.assertIn(ref, self.fps, f"Missing Terminal EVT test point {ref}")
+            self.assertEqual(pad_nets[(ref, "1")], net, f"{ref} net mismatch")
+            self.assertIn(f'(gr_text "{lbl}"', pcb_txt, f"Missing B.SilkS label '{lbl}' for {ref}")
+            self.assertGreater(self.fps[ref]["x"], 9.5, f"{ref} intrudes into -X RF keepout")
+
+        expected_jumpers = {
+            "R59": {"SYSTEM_3V3_BUCK_OUT", "SYSTEM_3V3"},
+            "R60": {"DISPLAY_LOGIC_3V3_LDO_OUT", "DISPLAY_LOGIC_3V3"},
+            "R61": {"AUDIO_5V_SWITCH_OUT", "AUDIO_AMPLIFIER_5V"},
+        }
+        for ref, nets in expected_jumpers.items():
+            self.assertIn(ref, self.fps, f"Missing Terminal 0R isolation jumper {ref}")
+            self.assertEqual({pad_nets[(ref, "1")], pad_nets[(ref, "2")]}, nets)
+
+        # CP2102N VBUS divider doc sync: 49.9 kOhm / 100 kOhm (R30/R31), zero stale 33.0 kOhm / 49.9 kOhm refs
+        repo_root = TERM_DIR.parents[2]
+        for rel in (
+            "AGENTS.md",
+            "docs/SPEC.md",
+            "hardware/ecad/libraries/OwO-Custom-Parts.kicad_sym",
+            "hardware/ecad/owo-terminal/pcbway-kicad10/01-pcb-pcba/owo-terminal-v3-kicad10-BOM.csv",
+        ):
+            txt = (repo_root / rel).read_text(encoding="utf-8")
+            self.assertNotIn("33.0 kΩ / 49.9 kΩ", txt, f"Stale 33.0 kΩ / 49.9 kΩ reference in {rel}")
+            self.assertNotIn("33k/49.9k", txt, f"Stale 33k/49.9k reference in {rel}")
+            self.assertIn("49.9 kΩ / 100 kΩ", txt, f"Missing 49.9 kΩ / 100 kΩ CP2102N divider doc in {rel}")
 
 
 if __name__ == "__main__":

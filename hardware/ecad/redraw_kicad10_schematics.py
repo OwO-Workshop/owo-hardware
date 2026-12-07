@@ -2097,7 +2097,7 @@ def build_terminal_sheet2(sb: SheetBuilder) -> None:
     sb.place_divider("R26", "C31", "SYSTEM_3V3", "ESP32_CHIP_ENABLE_EN", 111.76, 342.90)
     sb.place_pull_stack(["R27"], "SYSTEM_3V3", 215.90, 342.90)
 
-    sb.block(269.24, 17.78, 579.12, 236.22, "2. CP2102N-A02-GQFN24R USB-UART0 BRIDGE (HUB PORT 3)", "33k/49.9k VBUS divider (3.01 V) + 1k UART0 isolation + VREGIN=VDD=VIO=3V3")
+    sb.block(269.24, 17.78, 579.12, 236.22, "2. CP2102N-A02-GQFN24R USB-UART0 BRIDGE (HUB PORT 3)", "49.9k/100k VBUS divider (3.34 V) + 1k UART0 isolation + VREGIN=VDD=VIO=3V3")
     sb.place_ic_auto("U3", 386.08, 101.60, stub_len=6.35)
     sb.place_divider("R30", "R31", "USB_HOST_5V_VBUS", "CP2102N_VBUS_SENSE_DIVIDER_NODE", 294.64, 187.96)
     sb.place_cap_bank(["C32", "C33"], "SYSTEM_3V3", 424.18, 195.58, pitch=20.32)

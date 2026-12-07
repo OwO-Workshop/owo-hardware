@@ -288,11 +288,14 @@ class TerminalICAuditFixesTest(unittest.TestCase):
 
     def test_06_audio_buck_usb_and_rf_keepout_invariants(self) -> None:
         """Verify symmetric >=0.45mm speaker traces, U4 body clearance, USB min width, and clean RF keepout."""
-        for net in ("AUDIO_SPEAKER_OUTPUT_POSITIVE", "AUDIO_SPEAKER_OUTPUT_NEGATIVE", "AUDIO_AMPLIFIER_5V"):
+        for net in ("AUDIO_SPEAKER_OUTPUT_POSITIVE", "AUDIO_SPEAKER_OUTPUT_NEGATIVE"):
             net_segs = [s for s in self.segs if s[6] == net]
             self.assertTrue(net_segs, f"Missing segments for {net}")
             self.assertGreaterEqual(max(s[5] for s in net_segs), 0.45)
             self.assertEqual([v for v in self.vias if v[4] == net], [], f"{net} must stay planar on F.Cu (0 vias)")
+        aud5v_segs = [s for s in self.segs if s[6] == "AUDIO_AMPLIFIER_5V"]
+        self.assertTrue(aud5v_segs, "Missing segments for AUDIO_AMPLIFIER_5V")
+        self.assertGreaterEqual(max(s[5] for s in aud5v_segs), 0.45)
 
         u4x, u4y = self.fp_pos["U4"][2], self.fp_pos["U4"][3]
         for net in ("SYSTEM_BUCK_SWITCH_NODE", "SYSTEM_BUCK_FEEDBACK_NODE"):
