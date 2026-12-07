@@ -399,7 +399,7 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         self.assertAlmostEqual(cradle_half_x - slot_x_max, 0.98, places=2)
         self.assertGreaterEqual(cradle_half_x - slot_x_max, 0.95)
 
-        # 0.51 mm Poron pad stops at X <= +18.00 mm, staying clear of X in [+19.00, +25.00] FPC slot (#198)
+        # 1.00 mm Poron pad stops at X <= +18.00 mm, staying clear of X in [+19.00, +25.00] FPC slot (#198/#176)
         poron_x_max = spec.DISPLAY_PORON_X_OFFSET_MM + spec.DISPLAY_PORON_WIDTH_MM * 0.5
         poron_x_min = spec.DISPLAY_PORON_X_OFFSET_MM - spec.DISPLAY_PORON_WIDTH_MM * 0.5
         self.assertLessEqual(poron_x_max, 18.00 + 1e-6)

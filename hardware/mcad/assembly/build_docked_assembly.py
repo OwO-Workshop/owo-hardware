@@ -13,7 +13,7 @@ coordinate frame (78.0 x 107.0 x 50.0 mm docked monolith, desk plane Z = 0.00 mm
       OwO-Pad-Switch-Plate-1p5mm.step (1 solid)
   - Parametric build123d COTS internal models:
       Same Sky CES-693118-34L200 rear speaker + factory T1.0 mm EVA gasket,
-      2.41" BOE B024JMV-N50-6DP0 AMOLED cover glass + panel + 0.51 mm Rogers PORON 4701-30 cushion,
+      2.41" BOE B024JMV-N50-6DP0 AMOLED cover glass + panel + 1.00 mm Rogers PORON 4701-30 cushion,
       4x Ø8.0 x 3.0 mm N52 dock alignment magnets,
       3x Cherry MX2A-G1NB switches + 3x matte-black XDA PBT keycaps,
       2x recessed 50A silicone desk feet (Z = 0.00-1.00 mm desk gap).
@@ -271,7 +271,7 @@ def _build_speaker_and_gasket() -> tuple[Shape, Shape]:
 
 
 def _build_amoled_stack() -> tuple[Shape, Shape, Shape]:
-    """Build Path B 2.41" BOE B024JMV-N50-6DP0 cover glass, bare AMOLED panel & 0.51 mm Rogers PORON 4701-30 cushion."""
+    """Build Path B 2.41" BOE B024JMV-N50-6DP0 cover glass, bare AMOLED panel & 1.00 mm Rogers PORON 4701-30 cushion."""
     ramp = _plane_ramp()
 
     def _ramp_slab(
@@ -301,7 +301,7 @@ def _build_amoled_stack() -> tuple[Shape, Shape, Shape]:
         depth_top_mm=glass_depth_top,
         thickness_mm=term_spec.DISPLAY_COVER_GLASS_THICKNESS_MM,
     )
-    # Tier-2 cradle: 51.96 x 39.12 x 2.10 mm -> 0.90 mm bare AMOLED behind glass bottom + 0.51 mm Rogers PORON on floor.
+    # Tier-2 cradle: 51.96 x 39.12 x 2.15 mm -> 0.90 mm bare AMOLED behind glass bottom + 1.00 mm Rogers PORON on floor.
     panel_depth_top = round(glass_depth_top + term_spec.DISPLAY_COVER_GLASS_THICKNESS_MM + 0.01, 4)
     panel = _ramp_slab(
         term_spec.DISPLAY_PANEL_WIDTH_MM,

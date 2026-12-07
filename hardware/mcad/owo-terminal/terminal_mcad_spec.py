@@ -55,8 +55,8 @@ EXTERIOR_CORNER_RADIUS_MM: float = 1.80
 SHELL_SIDE_WALL_THICKNESS_MM: float = 2.50
 SHELL_CEILING_THICKNESS_MM: float = 2.50
 SHELL_INNER_CEILING_Z_MM: float = TERMINAL_HEIGHT_MM - SHELL_CEILING_THICKNESS_MM
-RAMP_NORMAL_WALL_THICKNESS_MM: float = 3.40  # Leaves 1.30 mm solid floor behind 2.10 mm Tier-2 AMOLED cradle
-BOSS_RAMP_TRIM_NORMAL_DEPTH_MM: float = 2.60  # Buries boss tops 0.80 mm into 3.40 mm ramp wall while staying 0.50 mm below 2.10 mm Tier-2 AMOLED floor
+RAMP_NORMAL_WALL_THICKNESS_MM: float = 3.40  # Leaves 1.25 mm solid floor behind 2.15 mm Tier-2 AMOLED cradle
+BOSS_RAMP_TRIM_NORMAL_DEPTH_MM: float = 2.60  # Buries boss tops 0.80 mm into 3.40 mm ramp wall while staying 0.45 mm below 2.15 mm Tier-2 AMOLED floor
 FRONT_KEEPER_BAY_CEILING_Z_MM: float = 20.15  # Intersects 3.40 mm inner ramp at Y = 6.14 mm so front bay has zero 3-axis undercut
 REAR_LOCAL_WEB_THICKNESS_MM: float = 1.50  # Constant down to Z = 6.70 mm to avoid a rear-wall undercut
 REAR_INNER_WEB_Y_MM: float = TERMINAL_DEPTH_MM - REAR_LOCAL_WEB_THICKNESS_MM
@@ -422,11 +422,13 @@ SPEAKER_RETENTION_RIB_X_SPANS_MM: tuple[tuple[float, float], ...] = (
     (-22.00, -14.00),
     (+14.00, +22.00),
 )
-SPEAKER_RETENTION_RIB_Y_MIN_MM: float = 44.60  # Inside flat Z=47.50 mm top crown (+1.76 mm behind Y=42.84 ramp)
-SPEAKER_RETENTION_RIB_Y_MAX_MM: float = 46.20  # +0.90 mm rigid Al clearance to 47.10 mm WC-max speaker
+SPEAKER_RETENTION_RIB_Y_MIN_MM: float = 44.75  # Inside flat Z=47.50 mm top crown (+1.91 mm behind Y=42.84 ramp)
+SPEAKER_RETENTION_RIB_Y_MAX_MM: float = 46.35  # +0.75 mm rigid Al clearance to 47.10 mm WC-max speaker
 SPEAKER_RETENTION_RIB_Z_MIN_MM: float = 40.00  # Overlaps upper 5.95 mm of speaker Z=[14.95, 45.95]
 SPEAKER_RETENTION_RIB_CORNER_RADIUS_MM: float = 0.50  # Machinable vertical corner radius on ceiling retention ribs
 SPEAKER_PRELOAD_PORON_THICKNESS_MM: float = 2.00  # 2x stacked 1.00 mm Rogers PORON 4701-30 pads (8.0 x 6.0 mm) on +Y rib face
+SPEAKER_PRELOAD_PORON_TOL_MM: float = 0.10  # 2-ply 1.00 mm Poron thickness tolerance (+/-0.10 mm)
+REAR_INNER_WEB_TOL_MM: float = 0.10  # Local rear web CNC tolerance (+/-0.10 mm per FAB-NOTES-CNC.txt)
 SPEAKER_FRONT_Y_WC_MAX_MM: float = REAR_INNER_WEB_Y_MM - (SPEAKER_DEPTH_MM - SPEAKER_DEPTH_TOL_MM)  # 48.10 mm WC-min speaker
 
 REAR_GRILLE_X_SPAN_MM: tuple[float, float] = (-24.00, +24.00)
@@ -709,13 +711,16 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
     )
 
     # 2c. Rear speaker CES-693118 compliant preload stack (2.00 mm Poron on ribs + T1.0 mm factory EVA, #176)
+    # Includes speaker depth (+/-0.50 mm), rear CNC web (+/-0.10 mm), and 2-ply Poron (+/-0.10 mm) tolerances.
     spk_rib_gap_nom = SPEAKER_FRONT_Y_MM - SPEAKER_RETENTION_RIB_Y_MAX_MM
     spk_rib_gap_wc_min = SPEAKER_FRONT_Y_WC_MM - SPEAKER_RETENTION_RIB_Y_MAX_MM
     spk_rib_gap_wc_max = SPEAKER_FRONT_Y_WC_MAX_MM - SPEAKER_RETENTION_RIB_Y_MAX_MM
     spk_compliant_total = SPEAKER_PRELOAD_PORON_THICKNESS_MM + SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM
     spk_preload_nom_mm = SPEAKER_PRELOAD_PORON_THICKNESS_MM - spk_rib_gap_nom
-    spk_preload_wc_min_mm = SPEAKER_PRELOAD_PORON_THICKNESS_MM - spk_rib_gap_wc_max
-    spk_preload_wc_max_mm = SPEAKER_PRELOAD_PORON_THICKNESS_MM - spk_rib_gap_wc_min
+    spk_preload_rss_tol = _rss((SPEAKER_DEPTH_TOL_MM, REAR_INNER_WEB_TOL_MM, SPEAKER_PRELOAD_PORON_TOL_MM))
+    spk_preload_wc_tol = SPEAKER_DEPTH_TOL_MM + REAR_INNER_WEB_TOL_MM + SPEAKER_PRELOAD_PORON_TOL_MM
+    spk_preload_wc_min_mm = spk_preload_nom_mm - spk_preload_wc_tol
+    spk_preload_wc_max_mm = spk_preload_nom_mm + spk_preload_wc_tol
     spk_combined_nom_pct = spk_preload_nom_mm / spk_compliant_total * 100.0
     spk_combined_wc_min_pct = spk_preload_wc_min_mm / spk_compliant_total * 100.0
     spk_combined_wc_max_pct = spk_preload_wc_max_mm / spk_compliant_total * 100.0

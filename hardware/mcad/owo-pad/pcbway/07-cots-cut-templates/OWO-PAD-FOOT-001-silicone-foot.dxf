@@ -1323,9 +1323,9 @@ ISM
   0
 CLASS
   1
-LAYOUT
+ACDBPLACEHOLDER
   2
-AcDbLayout
+AcDbPlaceHolder
   3
 ObjectDBX Classes
  90
@@ -1339,9 +1339,9 @@ ObjectDBX Classes
   0
 CLASS
   1
-ACDBPLACEHOLDER
+LAYOUT
   2
-AcDbPlaceHolder
+AcDbLayout
   3
 ObjectDBX Classes
  90
@@ -2083,33 +2083,23 @@ CUT_OUTLINE
 100
 AcDbPolyline
  90
-24
+20
  70
 1
  10
--34.0
+-30.5
  20
 -16.0
  10
-34.0
+30.5
  20
 -16.0
+ 10
+30.5
+ 20
+-13.2
  42
-0.4142135623730951
- 10
-35.6
- 20
--14.4
- 10
-35.6
- 20
--15.7
- 10
-33.0
- 20
--15.7
- 42
--1.0
+-0.4142135623730951
  10
 33.0
  20
@@ -2183,21 +2173,11 @@ AcDbPolyline
  20
 -10.7
  42
--1.0
+-0.4142135623730951
  10
--33.0
+-30.5
  20
--15.7
- 10
--35.6
- 20
--15.7
- 10
--35.6
- 20
--14.4
- 42
-0.4142135623730951
+-13.2
   0
 LWPOLYLINE
   5

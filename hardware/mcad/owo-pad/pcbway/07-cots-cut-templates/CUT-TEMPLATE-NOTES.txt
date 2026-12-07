@@ -17,4 +17,4 @@ Units: Millimeters (1:1 R2010 DXF). Zero die NRE (drag-knife / CO2 laser cut for
 
 3. OWO-PAD-PORON-PLATE-001.dxf
    - Material : 1.00 mm (0.039") Rogers PORON 4701-30 Very Soft black urethane foam (MPN 4701-30-20039-04).
-   - Geometry : 70.00 x 23.00 mm R1.00 plate acoustic damping foam with 3x 14.00 x 14.00 mm MX cutouts.
+   - Geometry : 60.00 x 21.00 mm R1.00 plate acoustic damping foam (+0.70 mm clear of H1-H4 M2.0 bosses) w/ 3x 14.00 x 14.00 mm MX cutouts.

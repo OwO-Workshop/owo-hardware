@@ -22,4 +22,4 @@ Units: Millimeters (1:1 R2010 DXF). Zero die NRE (drag-knife / CO2 laser cut for
 
 4. OWO-V3-VHB-AMOLED-001.dxf
    - Material : 0.25 mm (0.010") 3M VHB 4914 acrylic foam tape (alt: 0.20 mm black 3M VHB 5907).
-   - Geometry : 53.56 x 40.72 mm outer R0.75 / 51.96 x 39.12 mm inner R0.50 (0.80 mm perimeter bond ring).
+   - Geometry : 53.56 x 40.72 mm outer R0.75 / 51.96 x 39.12 mm inner R0.80 (0.80 mm perimeter bond ring).

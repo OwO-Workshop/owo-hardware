@@ -16,7 +16,7 @@
 | **Front Alignment Recess** | `48.00 × 9.60 × 1.00 mm` (`0.05 mm` relief vs `#11` tongue) | `R2.00` top corners, notched at `X ∈ [-7.20, +7.20]` down to `Z = 8.70 mm` (zero pogo clip) | **PASS** |
 | **Captive Blind Magnets** | `2× Ø8.0×3.0 mm` N52 at `X = ±16.50, Z = 14.80 mm` | `8.16 × 3.12 mm` `-Z` U-channels (`R0.80` + front X-dogbone relief) behind `0.50 mm` skin (`0` Hall pocket, `0.0000 mm³` flush clash) | **PASS** |
 | **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `45.0 × 7.9 mm` + `7.5 mm` flange | Shared `OWO-MAG-001` (`R1.0` bend), `16.60 × 3.90 mm` (`R0.50`) notch, `2× M2.0` at `(±16.50, 9.37)` | **PASS** |
-| **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.10 mm` cradle + `0.51 mm` Rogers PORON 4701-30 | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `6.0×24.0` `+X` short-edge FPC (`X=+22.0, S=0.0, R1.50`, `1.30 mm` floor; Poron `X ≤ +18.0 mm`) | **PASS** |
+| **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.15 mm` cradle + `1.00 mm` Rogers PORON 4701-30 | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `6.0×24.0` `+X` short-edge FPC (`X=+22.0, S=0.0, R1.50`, `1.25 mm` floor; Poron `X ≤ +18.0 mm`) | **PASS** |
 | **Rear Micro-Dot Grille** | `X ∈ [-24, +24], Z ∈ [18.5, 38.5]`, `Ø1.50` hex `2.20 mm` | `215` holes through `1.50 mm` open rear web (`0.70 mm` ligament) | **PASS** |
 | **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Corner-webbed `H1/H2` shell columns (`Z ≥ 9.10 mm`, `R2.00` ties) + Brass Base tapped `H3/H4` + beveled `R3.00` rear-corner `M1.4` columns (`≥ 1.00 mm` wall, `2.50×D`) + `2× ISO 2338 Ø2.00 m6 x 6.0 mm hardened steel` press-fit front dowels + `2×` solid `1.40 mm` brass PCB datum pads | **PASS** |
 | **Dual Rear USB-C Reach** | `X = ±14.00`, `GCT USB4105` true `Z = 10.63 mm` | Bottom-open Al arches (`0` foil sliver) + split open-top Brass U-cradles (`0` foil roof, `0` Setup 3, open `D5` LED path) | **PASS** |
@@ -32,7 +32,7 @@
 | Left/Right inner side walls (`±36.50 mm`) | `+1.70 mm / side` | `≥ +1.50 mm` | **PASS** |
 | Rear corner M1.4 columns (`X_in = ±35.99 mm`, `70.10 mm` WC) | `+0.94 mm / side` (`+1.19 mm` nom) | `≥ +0.50 mm` | **PASS** |
 | `+X` axial `30 AWG` wire-exit relief channel (`X = +37.60 mm`, `70.10 mm` WC) | `+2.55 mm` (`1.40 mm` Al wall) | `≥ +2.50 mm` | **PASS** |
-| Forward `-Y` ceiling retention ribs (`Y = 44.60..46.20 mm`, `18.40 mm` WC) | `+0.90 mm` (`4×` Brass Z-datum at `Z = 14.95 mm`) | `≥ +0.25 mm` | **PASS** |
+| Forward `-Y` ceiling retention ribs (`Y = 44.75..46.35 mm`, `18.40 mm` WC) | `+0.75 mm` (`4×` Brass Z-datum at `Z = 14.95 mm`) | `≥ +0.25 mm` | **PASS** |
 | Above rear USB-C arches (`Z = 14.55 mm`) | `+0.40 mm` | `≥ +0.40 mm` | **PASS** |
 | Above mated right-angle `JST SM02B-GHS-TB` (`Z = 13.15 mm`) | `+1.80 mm` | `≥ +1.25 mm` | **PASS** |
 
@@ -44,7 +44,7 @@
 | Coplanar Light Bar (`Z = 6.70 mm` step, COTS + ISO 2768-c PC) | `0.00 mm` | `±0.217 mm` | `±0.580 mm` | `≤ ±0.28 mm` RSS | **PASS** |
 | Path B AMOLED Glass Flushness | `-0.030 mm` | `±0.051 mm` | `[-0.130, +0.070] mm` | `≤ ±0.10 mm` RSS | **PASS** |
 | Path B Tier-2 Rear Gap (Note 7) | `0.670 mm` (`33.0%` Poron) | `[21.2%, 44.8%]` Poron | `≥ 0.465 mm` (WC-min `12.5%` > `0%`) | `> 0.30 mm` / `0% < C < 50%` | **PASS** |
-| Rear Speaker Preload (`2.00 mm` Poron + `T1.0 mm` EVA) | `+0.60 mm` (`20.0%`) | — | `[+0.10, +1.10] mm` (`3.3%–36.7%`) | `> 0%` / `< 50%` | **PASS** |
+| Rear Speaker Preload (`2.00 mm` Poron + `T1.0 mm` EVA) | `+0.75 mm` (`25.0%`) | — | `[+0.05, +1.45] mm` (`1.7%–48.3%`) | `> 0%` / `< 50%` | **PASS** |
 | 5-Pin Pogo Radial Alignment (`X` / `Z`, controlled `1.60 ± 0.10 mm` FR-4 + `OWO-JIG-POGO-EVT`) | `0.00 mm` | `±0.296 mm` (`X ±0.138` / `Z ±0.262`) | `X ±0.290` / `Z ±0.712 mm` | `≤ ±0.381 mm` `3σ` RSS | **PASS** |
 | 5-Pin Pogo Axial Stroke (`Y`, `829` → `#11` `399`, real Mill-Max + EVT jig) | `0.699 mm` | `[0.488, 0.910] mm` | `[0.260, 1.138] mm` | Inside `[0.25, 1.25]` WC & `< 1.397` | **PASS** |
 
@@ -78,7 +78,7 @@
 | `speaker_wire_channel_endmill_ld` | +X wire-exit channel Ø5.0 mm endmill L/D = 5.60:1 (depth 28.0 mm, max 6.0:1); flat Y=[54.5, 58.7] covers Y=55.5 mm lead exit | **PASS** |
 | `pogo_cutout_z_stackup_clearance` | Front 5-pin pogo cutout Z_max=11.95 mm (+0.51 mm over 11.44 mm nom / +0.17 mm over +0.34 mm FR-4 + Mill-Max WC stackup) | **PASS** |
 | `front_dock_and_internal_corner_radii` | Zero sharp R0.00 corners: recess bottom R2.00 / notch R0.50, pogo R0.60, H1/H2 tie R2.00, ribs R0.50 | **PASS** |
-| `speaker_mechanical_retention` | 4x Brass Z-datum ledges at Z=14.95 mm + 2x Shell ceiling ribs (+0.90 mm rigid WC gap) + 2.00 mm Poron preload pads -> +0.60 mm nom / +0.10 mm WC-min (20.0% nom / 36.7% WC-max < 50%) | **PASS** |
+| `speaker_mechanical_retention` | 4x Brass Z-datum ledges at Z=14.95 mm + 2x Shell ceiling ribs (+0.75 mm rigid WC gap) + 2.00 mm Poron preload pads -> +0.75 mm nom / +0.05 mm WC-min (25.0% nom / 48.3% WC-max < 50%) | **PASS** |
 | `rear_web_zero_undercut` | Rear local web 1.50 mm open to Z=6.70 mm (0 undercuts) | **PASS** |
 | `keeper_sheet_metal_bend_and_edge_dfm` | Keeper boss-to-bend +0.75 mm (>=0.50), hole-to-bend 1.65 mm (>=1.50), hole-to-edge 1.65 mm (>=1.50) | **PASS** |
 | `rear_usbc_no_foil_walls` | Open-top brass USB-C cradles (wall=1.70, floor=2.05 mm) & bottom-open Al arches (0 foil walls) | **PASS** |
@@ -94,7 +94,7 @@
   - Exact B-Rep `.intersect()` collisions: **`0`** (4-part Terminal) / **`0`** (Coupon + Keeper)
   - Exported FOSS CAD & CNC artifacts (`MANIFOLD_SOLID_BREP` STEP, 2D CNC PDF drawings, STL, millimeter OBJ, SHA-256 verified): `31` files (zero Autodesk cloud URNs or `.f3d` archives)
   - **Note for `#31` Blender Bridge:** `build123d` `.obj` meshes export directly in **millimeters** (`+Y` rearward, `+Z` up).
-  - `OWO-V3-SHL-001` (`6061-T6 Aluminum (Bead Blast #120 + Type II Matte Black Anodize)`): bbox `78.00 × 67.00 × 43.30 mm`, vol `31.103 cm³`, mass **`83.98 g`**
+  - `OWO-V3-SHL-001` (`6061-T6 Aluminum (Bead Blast #120 + Type II Matte Black Anodize)`): bbox `78.00 × 67.00 × 43.30 mm`, vol `31.104 cm³`, mass **`83.98 g`**
   - `OWO-V3-BAS-001` (`C36000 Free-Machining Brass (Bead Blast #120 + Matte Clear Lacquer)`): bbox `78.00 × 67.00 × 13.95 mm`, vol `18.849 cm³`, mass **`160.03 g`**
   - `OWO-V3-DIF-001` (`Smoky-Grey Translucent Polycarbonate (#220 Matte Bead Frost, NO gloss polish)`): bbox `76.80 × 65.80 × 2.15 mm`, vol `1.972 cm³`, mass **`2.37 g`**
   - `OWO-MAG-001` (`AISI 1018 Cold-Rolled Steel (1.00 mm Laser + R1.0 90 deg Bend + 5-10 um Electroless Ni)`): bbox `45.00 × 7.50 × 7.90 mm`, vol `0.450 cm³`, mass **`3.54 g`**

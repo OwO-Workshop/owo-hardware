@@ -165,7 +165,7 @@ def export_cover_glass_bezel_mask_dxf(
     )
     _add_rounded_rect_lwpolyline(
         msp, cx=0.0, cy=0.0, width_mm=vhb_inner_width_mm, height_mm=vhb_inner_height_mm,
-        radius_mm=0.50, layer="VHB_BOND_ZONE_REF",
+        radius_mm=0.80, layer="VHB_BOND_ZONE_REF",
     )
 
     _save_deterministic_dxf(doc, dxf_path)
@@ -302,33 +302,36 @@ def export_terminal_silicone_foot_dxf(dxf_path: pathlib.Path) -> None:
 
 
 def export_pad_silicone_foot_dxf(dxf_path: pathlib.Path) -> None:
-    """Export knife/laser-cut DXF for Pad 1/16\" 50A silicone foot (anti-rock + 4x EVT H1-H4 U-notches)."""
+    """Export knife/laser-cut DXF for Pad 1/16\" 50A silicone foot (anti-rock + 4x EVT H1-H4 cutouts)."""
     doc = _new_deterministic_dxf()
     doc.layers.add("CUT_OUTLINE", color=7)
     doc.layers.add("CUT_INTERNAL", color=1)
     msp = doc.modelspace()
 
-    hw = 0.5 * PAD_FOOT_WIDTH_MM
-    hh = 0.5 * PAD_FOOT_HEIGHT_MM
-    r = PAD_FOOT_CORNER_RADIUS_MM
-    rn = PAD_FOOT_SCREW_NOTCH_RADIUS_MM
-    sx_abs = abs(PAD_FOOT_SCREW_LOCAL_XY_MM[0][0])
+    hw = 0.5 * PAD_FOOT_WIDTH_MM  # 35.60
+    hh = 0.5 * PAD_FOOT_HEIGHT_MM  # 16.00
+    r = PAD_FOOT_CORNER_RADIUS_MM  # 1.60
+    rn = PAD_FOOT_SCREW_NOTCH_RADIUS_MM  # 2.50
+    sx_abs = abs(PAD_FOOT_SCREW_LOCAL_XY_MM[0][0])  # 33.00
     y_bot_screw = PAD_FOOT_SCREW_LOCAL_XY_MM[0][1]  # -13.20
     y_top_screw = PAD_FOOT_SCREW_LOCAL_XY_MM[2][1]  # +7.00
+    bot_notch_x = sx_abs - rn  # 30.50 (clears Ø4.20 CSK at +/-33.00 by +0.40 mm)
+    bot_notch_y = y_bot_screw + rn  # -10.70
     bulge_ccw90 = math.tan(math.pi / 8.0)
-    bulge_cw180 = -1.0  # 180 deg CW semicircle (inward U-notch)
+    bulge_cw90 = -bulge_ccw90
+    bulge_cw180 = -1.0  # 180 deg CW semicircle (inward U-notch at H3/H4)
 
-    # Trace CCW perimeter starting at bottom-left tangent, cutting inward U-notches at +/-X screw positions.
+    # Trace strictly non-self-intersecting CCW perimeter:
+    # - Bottom H1/H2 corners: clean open corner relief (|X|>=30.50, Y<=-10.70, R2.50 inner fillet)
+    #   completely inside the R1.60 brass foot pocket with zero backtracking or fragile slivers.
+    # - Upper H3/H4 edges: R2.50 open +/-X semicircular U-notches at Y=+7.00.
     pts = [
-        (-hw + r, -hh, 0.0, 0.0, 0.0),
-        (+hw - r, -hh, 0.0, 0.0, bulge_ccw90),
-        (+hw, -hh + r, 0.0, 0.0, 0.0),
-        # +X bottom screw U-notch (H2 at +33.00, -13.20)
-        (+hw, y_bot_screw - rn, 0.0, 0.0, 0.0),
-        (+sx_abs, y_bot_screw - rn, 0.0, 0.0, bulge_cw180),
-        (+sx_abs, y_bot_screw + rn, 0.0, 0.0, 0.0),
-        (+hw, y_bot_screw + rn, 0.0, 0.0, 0.0),
-        # +X top screw U-notch (H4 at +33.00, +7.00)
+        (-bot_notch_x, -hh, 0.0, 0.0, 0.0),
+        (+bot_notch_x, -hh, 0.0, 0.0, 0.0),
+        (+bot_notch_x, bot_notch_y - rn, 0.0, 0.0, bulge_cw90),
+        (+bot_notch_x + rn, bot_notch_y, 0.0, 0.0, 0.0),
+        (+hw, bot_notch_y, 0.0, 0.0, 0.0),
+        # +X upper screw U-notch (H4 at +33.00, +7.00)
         (+hw, y_top_screw - rn, 0.0, 0.0, 0.0),
         (+sx_abs, y_top_screw - rn, 0.0, 0.0, bulge_cw180),
         (+sx_abs, y_top_screw + rn, 0.0, 0.0, 0.0),
@@ -337,17 +340,15 @@ def export_pad_silicone_foot_dxf(dxf_path: pathlib.Path) -> None:
         (+hw - r, +hh, 0.0, 0.0, 0.0),
         (-hw + r, +hh, 0.0, 0.0, bulge_ccw90),
         (-hw, +hh - r, 0.0, 0.0, 0.0),
-        # -X top screw U-notch (H3 at -33.00, +7.00)
+        # -X upper screw U-notch (H3 at -33.00, +7.00)
         (-hw, y_top_screw + rn, 0.0, 0.0, 0.0),
         (-sx_abs, y_top_screw + rn, 0.0, 0.0, bulge_cw180),
         (-sx_abs, y_top_screw - rn, 0.0, 0.0, 0.0),
         (-hw, y_top_screw - rn, 0.0, 0.0, 0.0),
-        # -X bottom screw U-notch (H1 at -33.00, -13.20)
-        (-hw, y_bot_screw + rn, 0.0, 0.0, 0.0),
-        (-sx_abs, y_bot_screw + rn, 0.0, 0.0, bulge_cw180),
-        (-sx_abs, y_bot_screw - rn, 0.0, 0.0, 0.0),
-        (-hw, y_bot_screw - rn, 0.0, 0.0, 0.0),
-        (-hw, -hh + r, 0.0, 0.0, bulge_ccw90),
+        # -X bottom corner relief (H1 at -33.00, -13.20)
+        (-hw, bot_notch_y, 0.0, 0.0, 0.0),
+        (-bot_notch_x - rn, bot_notch_y, 0.0, 0.0, bulge_cw90),
+        (-bot_notch_x, bot_notch_y - rn, 0.0, 0.0, 0.0),
     ]
     msp.add_lwpolyline(pts, close=True, dxfattribs={"layer": "CUT_OUTLINE"})
     _add_rounded_rect_lwpolyline(
@@ -406,7 +407,7 @@ def export_terminal_vhb_amoled_dxf(
     outer_radius_mm: float = 0.75,
     inner_width_mm: float = 51.96,
     inner_height_mm: float = 39.12,
-    inner_radius_mm: float = 0.50,
+    inner_radius_mm: float = 0.80,
 ) -> None:
     """Export knife/laser-cut DXF for 0.25 mm 3M VHB 4914 perimeter cover-glass bond frame (0.80 mm ring)."""
     doc = _new_deterministic_dxf()
@@ -438,13 +439,13 @@ def export_pad_poron_preload_dxf(dxf_path: pathlib.Path) -> None:
 
 
 def export_pad_poron_plate_dxf(dxf_path: pathlib.Path) -> None:
-    """Export knife/laser-cut DXF for 1.00 mm Rogers PORON 4701-30 Pad plate damping foam (3x MX cutouts)."""
+    """Export knife/laser-cut DXF for 1.00 mm Rogers PORON 4701-30 Pad plate damping foam (60x21 mm clears H1-H4 bosses)."""
     doc = _new_deterministic_dxf()
     doc.layers.add("CUT_OUTLINE", color=7)
     doc.layers.add("CUT_INTERNAL", color=1)
     msp = doc.modelspace()
     _add_rounded_rect_lwpolyline(
-        msp, cx=0.0, cy=0.0, width_mm=70.00, height_mm=23.00, radius_mm=1.00, layer="CUT_OUTLINE",
+        msp, cx=0.0, cy=0.0, width_mm=60.00, height_mm=21.00, radius_mm=1.00, layer="CUT_OUTLINE",
     )
     for kx in (-19.05, 0.0, +19.05):
         _add_rounded_rect_lwpolyline(
@@ -476,7 +477,7 @@ def render_terminal_cut_template_notes() -> str:
         "                providing positive mechanical compression preload to CES-693118 factory T1.0 mm EVA gasket.\n\n"
         "4. OWO-V3-VHB-AMOLED-001.dxf\n"
         "   - Material : 0.25 mm (0.010\") 3M VHB 4914 acrylic foam tape (alt: 0.20 mm black 3M VHB 5907).\n"
-        "   - Geometry : 53.56 x 40.72 mm outer R0.75 / 51.96 x 39.12 mm inner R0.50 (0.80 mm perimeter bond ring).\n"
+        "   - Geometry : 53.56 x 40.72 mm outer R0.75 / 51.96 x 39.12 mm inner R0.80 (0.80 mm perimeter bond ring).\n"
     )
 
 
@@ -499,5 +500,5 @@ def render_pad_cut_template_notes() -> str:
         "   - Geometry : 4x Ø6.00 mm OD / Ø2.40 mm ID washers for H1-H4 PCB-to-shell-boss compliant preload.\n\n"
         "3. OWO-PAD-PORON-PLATE-001.dxf\n"
         "   - Material : 1.00 mm (0.039\") Rogers PORON 4701-30 Very Soft black urethane foam (MPN 4701-30-20039-04).\n"
-        "   - Geometry : 70.00 x 23.00 mm R1.00 plate acoustic damping foam with 3x 14.00 x 14.00 mm MX cutouts.\n"
+        "   - Geometry : 60.00 x 21.00 mm R1.00 plate acoustic damping foam (+0.70 mm clear of H1-H4 M2.0 bosses) w/ 3x 14.00 x 14.00 mm MX cutouts.\n"
     )

@@ -1499,6 +1499,41 @@ def build_dock_test_coupon_mjf() -> Shape:
     return coupon_solid
 
 
+def _export_cover_glass_and_cots_templates(pcbway_dir: pathlib.Path) -> list[pathlib.Path]:
+    """Export OWO-V3-GLS-001 bezel mask DXF/SVG and Terminal COTS knife/laser-cut DXF templates (#176)."""
+    glass_dir = pcbway_dir / "07-cover-glass"
+    glass_dxf = glass_dir / "OWO-V3-GLS-001-bezel-mask.dxf"
+    glass_svg = glass_dir / "OWO-V3-GLS-001-bezel-mask.svg"
+    cots_cut_templates.export_cover_glass_bezel_mask_dxf(
+        glass_dxf,
+        glass_width_mm=spec.DISPLAY_COVER_GLASS_WIDTH_MM,
+        glass_height_mm=spec.DISPLAY_COVER_GLASS_HEIGHT_MM,
+        glass_corner_radius_mm=spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM,
+        vhb_inner_width_mm=spec.DISPLAY_INNER_CRADLE_WIDTH_MM,
+        vhb_inner_height_mm=spec.DISPLAY_INNER_CRADLE_HEIGHT_MM,
+    )
+    cots_cut_templates.export_cover_glass_bezel_mask_svg(
+        glass_svg,
+        glass_width_mm=spec.DISPLAY_COVER_GLASS_WIDTH_MM,
+        glass_height_mm=spec.DISPLAY_COVER_GLASS_HEIGHT_MM,
+        glass_corner_radius_mm=spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM,
+    )
+    cots_dir = pcbway_dir / "08-cots-cut-templates"
+    exported = [glass_dxf, glass_svg]
+    for dxf_file, exporter in (
+        (cots_dir / "OWO-V3-FOOT-001-silicone-foot.dxf", cots_cut_templates.export_terminal_silicone_foot_dxf),
+        (cots_dir / "OWO-V3-PORON-AMOLED-001.dxf", cots_cut_templates.export_terminal_poron_amoled_dxf),
+        (
+            cots_dir / "OWO-V3-PORON-SPK-PRELOAD-001.dxf",
+            cots_cut_templates.export_terminal_poron_speaker_preload_dxf,
+        ),
+        (cots_dir / "OWO-V3-VHB-AMOLED-001.dxf", cots_cut_templates.export_terminal_vhb_amoled_dxf),
+    ):
+        exporter(dxf_file)
+        exported.append(dxf_file)
+    return exported
+
+
 def build_cover_glass() -> Shape:
     """Build Path B custom optical cover glass OWO-V3-GLS-001 (53.56 x 40.72 x 0.55 mm, R0.75 corners)."""
     with BuildSketch(Plane.XY) as sk:
@@ -2337,39 +2372,8 @@ def build_and_export_assembly(
         grille_count=grille_count,
     )
     _record_export(glass_pdf)
-    glass_dxf = glass_dir / "OWO-V3-GLS-001-bezel-mask.dxf"
-    glass_svg = glass_dir / "OWO-V3-GLS-001-bezel-mask.svg"
-    cots_cut_templates.export_cover_glass_bezel_mask_dxf(
-        glass_dxf,
-        glass_width_mm=spec.DISPLAY_COVER_GLASS_WIDTH_MM,
-        glass_height_mm=spec.DISPLAY_COVER_GLASS_HEIGHT_MM,
-        glass_corner_radius_mm=spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM,
-        vhb_inner_width_mm=spec.DISPLAY_INNER_CRADLE_WIDTH_MM,
-        vhb_inner_height_mm=spec.DISPLAY_INNER_CRADLE_HEIGHT_MM,
-    )
-    cots_cut_templates.export_cover_glass_bezel_mask_svg(
-        glass_svg,
-        glass_width_mm=spec.DISPLAY_COVER_GLASS_WIDTH_MM,
-        glass_height_mm=spec.DISPLAY_COVER_GLASS_HEIGHT_MM,
-        glass_corner_radius_mm=spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM,
-    )
-    _record_export(glass_dxf)
-    _record_export(glass_svg)
-
-    # COTS sheet knife/laser-cut DXF templates (08-cots-cut-templates/, #176).
-    cots_dir = pcbway_dir / "08-cots-cut-templates"
-    cots_dir.mkdir(parents=True, exist_ok=True)
-    for dxf_file, exporter in (
-        (cots_dir / "OWO-V3-FOOT-001-silicone-foot.dxf", cots_cut_templates.export_terminal_silicone_foot_dxf),
-        (cots_dir / "OWO-V3-PORON-AMOLED-001.dxf", cots_cut_templates.export_terminal_poron_amoled_dxf),
-        (
-            cots_dir / "OWO-V3-PORON-SPK-PRELOAD-001.dxf",
-            cots_cut_templates.export_terminal_poron_speaker_preload_dxf,
-        ),
-        (cots_dir / "OWO-V3-VHB-AMOLED-001.dxf", cots_cut_templates.export_terminal_vhb_amoled_dxf),
-    ):
-        exporter(dxf_file)
-        _record_export(dxf_file)
+    for template_path in _export_cover_glass_and_cots_templates(pcbway_dir):
+        _record_export(template_path)
 
     exported_sha256 = {
         rel_path: hashlib.sha256((output_dir / rel_path).read_bytes()).hexdigest()
@@ -2883,7 +2887,7 @@ def _build_verification_report_md(
 | **Front Alignment Recess** | `48.00 × 9.60 × 1.00 mm` (`0.05 mm` relief vs `#11` tongue) | `R2.00` top corners, notched at `X ∈ [-7.20, +7.20]` down to `Z = 8.70 mm` (zero pogo clip) | **PASS** |
 | **Captive Blind Magnets** | `2× Ø8.0×3.0 mm` N52 at `X = ±16.50, Z = 14.80 mm` | `8.16 × 3.12 mm` `-Z` U-channels (`R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f}` + front X-dogbone relief) behind `0.50 mm` skin (`0` Hall pocket, `0.0000 mm³` flush clash) | **PASS** |
 | **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `{spec.KEEPER_WIDTH_MM:.1f} × {spec.KEEPER_HEIGHT_MM:.1f} mm` + `{spec.KEEPER_FLANGE_DEPTH_MM:.1f} mm` flange | Shared `OWO-MAG-001` (`R{spec.KEEPER_INNER_BEND_RADIUS_MM:.1f}` bend), `{spec.KEEPER_POGO_NOTCH_WIDTH_MM:.2f} × {spec.KEEPER_POGO_NOTCH_HEIGHT_MM:.2f} mm` (`R{spec.KEEPER_POGO_NOTCH_CORNER_RADIUS_MM:.2f}`) notch, `2× M2.0` at `(±{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f}, {spec.KEEPER_SCREW_Y_MM:.2f})` | **PASS** |
-| **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.10 mm` cradle + `0.51 mm` Rogers PORON 4701-30 | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `{spec.DISPLAY_FPC_SLOT_WIDTH_MM:.1f}×{spec.DISPLAY_FPC_SLOT_HEIGHT_MM:.1f}` `+X` short-edge FPC (`X=+22.0, S=0.0, R{spec.DISPLAY_FPC_SLOT_CORNER_RADIUS_MM:.2f}`, `1.30 mm` floor; Poron `X ≤ {spec.DISPLAY_PORON_X_OFFSET_MM + spec.DISPLAY_PORON_WIDTH_MM * 0.5:+.1f} mm`) | **PASS** |
+| **Path B AMOLED Pocket** | `{spec.DISPLAY_OUTER_POCKET_DEPTH_MM:.2f} ± 0.03 mm` glass shelf + `{spec.DISPLAY_INNER_CRADLE_DEPTH_MM:.2f} mm` cradle + `{spec.DISPLAY_PORON_THICKNESS_MM:.2f} mm` Rogers PORON 4701-30 | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `{spec.DISPLAY_FPC_SLOT_WIDTH_MM:.1f}×{spec.DISPLAY_FPC_SLOT_HEIGHT_MM:.1f}` `+X` short-edge FPC (`X=+22.0, S=0.0, R{spec.DISPLAY_FPC_SLOT_CORNER_RADIUS_MM:.2f}`, `{spec.RAMP_NORMAL_WALL_THICKNESS_MM - spec.DISPLAY_INNER_CRADLE_DEPTH_MM:.2f} mm` floor; Poron `X ≤ {spec.DISPLAY_PORON_X_OFFSET_MM + spec.DISPLAY_PORON_WIDTH_MM * 0.5:+.1f} mm`) | **PASS** |
 | **Rear Micro-Dot Grille** | `X ∈ [-24, +24], Z ∈ [18.5, 38.5]`, `Ø1.50` hex `2.20 mm` | `{grille_count}` holes through `1.50 mm` open rear web (`0.70 mm` ligament) | **PASS** |
 | **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Corner-webbed `H1/H2` shell columns (`Z ≥ {spec.SHELL_M25_BOSS_Z_MIN_MM:.2f} mm`, `R{spec.SHELL_INTERNAL_WALL_TIE_FILLET_MM:.2f}` ties) + Brass Base tapped `H3/H4` + beveled `R{spec.CAVITY_INTERNAL_FILLET_MM:.2f}` rear-corner `M1.4` columns (`≥ 1.00 mm` wall, `2.50×D`) + `2× {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC}` press-fit front dowels + `2×` solid `{spec.PCB_FRONT_DATUM_STOP_THICKNESS_MM:.2f} mm` brass PCB datum pads | **PASS** |
 | **Dual Rear USB-C Reach** | `X = ±14.00`, `GCT USB4105` true `Z = 10.63 mm` | Bottom-open Al arches (`0` foil sliver) + split open-top Brass U-cradles (`0` foil roof, `0` Setup 3, open `D5` LED path) | **PASS** |
@@ -2963,25 +2967,7 @@ def generate_offline_manufacturing_pack(
         target.write_text(content, encoding="utf-8")
 
     # Export cover glass bezel mask DXF/SVG and COTS knife/laser-cut DXF templates (#176).
-    cots_cut_templates.export_cover_glass_bezel_mask_dxf(
-        pcbway_dir / "07-cover-glass" / "OWO-V3-GLS-001-bezel-mask.dxf",
-        glass_width_mm=spec.DISPLAY_COVER_GLASS_WIDTH_MM,
-        glass_height_mm=spec.DISPLAY_COVER_GLASS_HEIGHT_MM,
-        glass_corner_radius_mm=spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM,
-        vhb_inner_width_mm=spec.DISPLAY_INNER_CRADLE_WIDTH_MM,
-        vhb_inner_height_mm=spec.DISPLAY_INNER_CRADLE_HEIGHT_MM,
-    )
-    cots_cut_templates.export_cover_glass_bezel_mask_svg(
-        pcbway_dir / "07-cover-glass" / "OWO-V3-GLS-001-bezel-mask.svg",
-        glass_width_mm=spec.DISPLAY_COVER_GLASS_WIDTH_MM,
-        glass_height_mm=spec.DISPLAY_COVER_GLASS_HEIGHT_MM,
-        glass_corner_radius_mm=spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM,
-    )
-    cots_dir = pcbway_dir / "08-cots-cut-templates"
-    cots_cut_templates.export_terminal_silicone_foot_dxf(cots_dir / "OWO-V3-FOOT-001-silicone-foot.dxf")
-    cots_cut_templates.export_terminal_poron_amoled_dxf(cots_dir / "OWO-V3-PORON-AMOLED-001.dxf")
-    cots_cut_templates.export_terminal_poron_speaker_preload_dxf(cots_dir / "OWO-V3-PORON-SPK-PRELOAD-001.dxf")
-    cots_cut_templates.export_terminal_vhb_amoled_dxf(cots_dir / "OWO-V3-VHB-AMOLED-001.dxf")
+    _export_cover_glass_and_cots_templates(pcbway_dir)
 
     manifest = _build_cost_manifest(masses_g, grille_count, mass_source)
     manifest_path = pcbway_dir / "pcbway-cnc-manifest.json"
