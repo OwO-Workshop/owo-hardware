@@ -33,7 +33,7 @@ if str(MCAD_DIR) not in sys.path:
 import build_terminal_mcad  # noqa: E402
 import terminal_mcad_spec as spec  # noqa: E402
 
-# Locked Rev A + #108/#136/#140/#181/#182/#198 STEP baselines (updated after #198 widened 6.0x24.0 mm FPC slot & shortened dowel bores).
+# Locked Rev A + #108/#136/#140/#181/#182/#188/#198 STEP baselines (updated after #188 brass Z-stops & PC float/U-reliefs).
 REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
     "OWO-V3-SHL-001": {
         "bbox_min_mm": (-39.0, 0.0, 6.7),
@@ -46,15 +46,15 @@ REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
         "bbox_min_mm": (-39.0, 0.0, 1.0),
         "bbox_max_mm": (39.0, 67.0, 14.95),
         "size_mm": (78.0, 67.0, 13.95),
-        "volume_cm3": 18.798,
-        "mass_g": 159.59,
+        "volume_cm3": 18.849,
+        "mass_g": 160.03,
     },
     "OWO-V3-DIF-001": {
         "bbox_min_mm": (-38.4, 0.6, 4.5),
-        "bbox_max_mm": (38.4, 66.4, 6.7),
-        "size_mm": (76.8, 65.8, 2.2),
-        "volume_cm3": 2.105,
-        "mass_g": 2.53,
+        "bbox_max_mm": (38.4, 66.4, 6.65),
+        "size_mm": (76.8, 65.8, 2.15),
+        "volume_cm3": 1.972,
+        "mass_g": 2.37,
     },
     "OWO-MAG-001": {
         "bbox_min_mm": (-22.5, 4.62, 11.3),
@@ -528,8 +528,8 @@ class TestDfmToleranceStackupsAndCoupon(unittest.TestCase):
 
     def test_all_tolerance_stackups_pass(self) -> None:
         stackups = spec.compute_tolerance_stackups()
-        self.assertLessEqual(stackups["light_bar_z450_step"]["relative_rss_mm"], 0.12)
-        self.assertLessEqual(stackups["light_bar_z670_step"]["relative_rss_mm"], 0.12)
+        self.assertLessEqual(stackups["light_bar_z450_step"]["relative_rss_mm"], spec.PLINTH_MAX_RELATIVE_RSS_MM)
+        self.assertLessEqual(stackups["light_bar_z670_step"]["relative_rss_mm"], spec.PLINTH_MAX_RELATIVE_RSS_MM)
         self.assertLessEqual(stackups["pogo_radial_alignment"]["wc_mm"], 0.381)
         self.assertLessEqual(stackups["pogo_radial_alignment"]["rss_mm"], 0.20)
         self.assertGreaterEqual(stackups["pogo_axial_compression"]["rss_min_mm"], 0.25)
@@ -1428,6 +1428,76 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
                 1e-4,
                 msg=f"OWO-V3-SHL-001-MJF interferes with {mate_name}: {overlap:.6f} mm^3",
             )
+
+    def test_issue_188_diffuser_wall_blowout_z_stops_esc_notes_and_plinth_stackup(self) -> None:
+        """Regression test (#188): >=1.00 mm PC walls, brass Z-stops, PC float, ESC/anneal/mask notes, honest plinth RSS."""
+        # 1. Zero < 1.00 mm polycarbonate walls around front dowels, rear M1.4 screws, datum pads, and brass Z-stops.
+        outer_x = spec.DIFFUSER_OUTER_WIDTH_MM * 0.5
+        outer_y_min = spec.DIFFUSER_INSET_MM
+        outer_y_max = spec.TERMINAL_DEPTH_MM - spec.DIFFUSER_INSET_MM
+
+        dowel_x = abs(spec.SHELL_TO_BASE_DOWEL_XY_MM[0][0])
+        dowel_y = spec.SHELL_TO_BASE_DOWEL_XY_MM[0][1]
+        dowel_cut_r = (spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM + 0.05) * 0.5
+        self.assertGreaterEqual(outer_x - dowel_x - dowel_cut_r, 1.00 - 1e-6)
+        self.assertGreaterEqual(dowel_y - outer_y_min - dowel_cut_r, 1.00 - 1e-6)
+
+        rc_x = abs(spec.REAR_CORNER_SCREW_XY_MM[0][0])
+        rc_y = spec.REAR_CORNER_SCREW_XY_MM[0][1]
+        rc_r = spec.REAR_CORNER_CLEARANCE_DRILL_MM * 0.5
+        self.assertGreaterEqual(outer_x - rc_x - rc_r, 1.00 - 1e-6)
+        self.assertGreaterEqual(outer_y_max - rc_y - rc_r, 1.00 - 1e-6)
+        self.assertGreaterEqual(rc_x - spec.DIFFUSER_INNER_WIDTH_MM * 0.5 - rc_r, 1.00 - 1e-6)
+        self.assertGreaterEqual(rc_y - spec.DIFFUSER_INNER_Y_MAX_MM - rc_r, 1.00 - 1e-6)
+
+        # 2. Metal-to-metal brass Z-stops carry clamp load to Z=6.70 mm while PC diffuser floats with >=0.05 mm axial clearance.
+        self.assertGreaterEqual(spec.DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM, 0.05 - 1e-6)
+        self.assertAlmostEqual(
+            spec.DIFFUSER_BODY_TOP_Z_MM,
+            spec.DIFFUSER_TOP_Z_MM - spec.DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM,
+            places=4,
+        )
+        diffuser = build_terminal_mcad.build_diffuser_rim()
+        base = build_terminal_mcad.build_brass_base()
+        shell = build_terminal_mcad.build_top_shell()
+        self.assertAlmostEqual(float(diffuser.bounding_box().max.Z), spec.DIFFUSER_BODY_TOP_Z_MM, delta=0.005)
+        self.assertLessEqual(build_terminal_mcad._intersection_volume_mm3(base, diffuser), 1e-4)
+        self.assertLessEqual(build_terminal_mcad._intersection_volume_mm3(shell, diffuser), 1e-4)
+        self.assertLessEqual(build_terminal_mcad._intersection_volume_mm3(shell, base), 1e-4)
+
+        # Probe all 4 brass Z-stop pads just below Z=6.70 mm to prove solid brass rises to Datum A under solid aluminum.
+        for x0, y0, x1, y1 in spec.BRASS_Z_STOP_PADS_XY_BOUNDS_MM:
+            pad_probe = build_terminal_mcad._make_box_bounds(
+                x0 + 0.05, y0 + 0.05, spec.DIFFUSER_TOP_Z_MM - 0.10, x1 - 0.05, y1 - 0.05, spec.DIFFUSER_TOP_Z_MM - 0.01
+            )
+            self.assertGreater(
+                build_terminal_mcad._intersection_volume_mm3(base, pad_probe),
+                0.05,
+                msg=f"Missing brass Z-stop pad at ({x0}, {y0})..({x1}, {y1})",
+            )
+            self.assertLessEqual(
+                build_terminal_mcad._intersection_volume_mm3(diffuser, pad_probe),
+                1e-4,
+                msg=f"Diffuser collides with brass Z-stop pad at ({x0}, {y0})..({x1}, {y1})",
+            )
+
+        # 3. Realistic COTS silicone + CNC PC plinth stackup (0.18..0.28 mm relative RSS, no optimistic +/-0.079/0.097 mm).
+        stackups = spec.compute_tolerance_stackups()
+        self.assertGreaterEqual(stackups["light_bar_z450_step"]["relative_rss_mm"], 0.18)
+        self.assertLessEqual(stackups["light_bar_z450_step"]["relative_rss_mm"], 0.28)
+        self.assertGreaterEqual(stackups["light_bar_z670_step"]["relative_rss_mm"], 0.20)
+        self.assertLessEqual(stackups["light_bar_z670_step"]["relative_rss_mm"], 0.28)
+
+        # 4. Drawing notes and FAB-NOTES-CNC.txt dynamically match M1.4 and mandate PC ESC ban, 120 C anneal, & Z-face masking.
+        pcbway_dir = MCAD_DIR / "pcbway"
+        fab_notes = (pcbway_dir / "FAB-NOTES-CNC.txt").read_text(encoding="utf-8")
+        dif_notes = (pcbway_dir / "04-diffuser-rim" / "DRAWING-NOTES.txt").read_text(encoding="utf-8")
+        self.assertNotIn("2.20", dif_notes)
+        self.assertIn(f"{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f}", dif_notes)
+        self.assertIn("M1.4", dif_notes)
+        for label, text in (("FAB-NOTES-CNC.txt", fab_notes), ("04-diffuser-rim/DRAWING-NOTES.txt", dif_notes)):
+            for token in ("Loctite", "120", "anneal", "Mask", "Z-stop"):
+                self.assertIn(token.lower(), text.lower(), msg=f"Terminal {label} missing '{token}'")
 
 
 if __name__ == "__main__":

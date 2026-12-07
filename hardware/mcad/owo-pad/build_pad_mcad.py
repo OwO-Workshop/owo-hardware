@@ -107,8 +107,14 @@ MIN_M2_BLIND_TIP_CLEARANCE_MM = 1.00
 MIN_KAILH_FLOOR_CLEARANCE_MM = 1.75
 #: Minimum clearance from Mill-Max 399 solder tail tips to brass base pocket floor (mm).
 MIN_POGO_TAIL_FLOOR_CLEARANCE_MM = 1.95
-#: Maximum allowable relative RSS Z-step between Terminal and Pad coplanar plinth seams (mm).
-MAX_PLINTH_RELATIVE_RSS_MM = 0.12
+#: Realistic COTS plinth tolerance contributors (mm, #188).
+PLINTH_SILICONE_SHEET_TOL_MM = 0.120  # COTS 1/16" (1.59 mm) 50A silicone sheet (+/-0.10-0.15 mm commercial)
+PLINTH_SILICONE_PSA_TOL_MM = 0.030    # Factory silicone PSA adhesive
+PLINTH_FOOT_POCKET_TOL_MM = 0.030     # CNC brass silicone foot pocket depth
+PLINTH_BRASS_SKIRT_TOL_MM = 0.030     # CNC brass exterior skirt height
+PLINTH_DIFFUSER_PC_TOL_MM = 0.080     # ISO 2768-c CNC polycarbonate diffuser rim height
+#: Maximum allowable relative RSS Z-step between Terminal and Pad coplanar plinth seams (mm, realistic COTS band).
+MAX_PLINTH_RELATIVE_RSS_MM = 0.28
 #: Mill-Max 829-22-005-20-001101 maximum rated plunger stroke (0.055 in = 1.397 mm).
 POGO_MAX_STROKE_MM = 1.397
 #: Minimum worst-case axial pogo compression for reliable gold-on-gold wipe (mm).
@@ -203,6 +209,7 @@ class PadMcadSpec:
     z_brass_top_mm: float = 4.50
     z_diffuser_bottom_mm: float = 4.50
     z_diffuser_top_mm: float = 6.70
+    diffuser_axial_float_clearance_mm: float = 0.05
     diffuser_inset_mm: float = 0.60
     diffuser_outer_corner_radius_mm: float = 1.30
     diffuser_lip_width_mm: float = 74.50
@@ -219,6 +226,13 @@ class PadMcadSpec:
     diffuser_magnet_stop_y_min_mm: float = -1.80
     diffuser_magnet_stop_y_max_mm: float = -0.60
     diffuser_magnet_stop_z_max_mm: float = 10.70
+
+    # 4x integral brass Z-stop pads (Z=4.50..7.20 mm) outboard of H1..H4 carrying 4x M2.0 preload metal-to-metal (#188)
+    brass_z_stop_x_min_mm: float = 35.80
+    brass_z_stop_x_max_mm: float = 37.20
+    brass_z_stop_length_y_mm: float = 4.00
+    brass_z_stop_pc_clearance_mm: float = 0.15
+    brass_z_stop_pocket_corner_radius_mm: float = 0.50
 
     brass_foot_pocket_width_mm: float = 71.60
     brass_foot_pocket_depth_mm: float = 32.40
@@ -439,6 +453,16 @@ class PadMcadSpec:
         return self.tongue_protrusion_y_mm + 0.50
 
     @property
+    def diffuser_body_top_z_mm(self) -> float:
+        """Machined top Z of OWO-PAD-DIF-001 main body with controlled axial float below Shell Datum A."""
+        return round(self.z_diffuser_top_mm - self.diffuser_axial_float_clearance_mm, 4)
+
+    @property
+    def diffuser_body_height_mm(self) -> float:
+        """Machined visible body height of OWO-PAD-DIF-001 (2.15 mm w/ 0.05 mm axial float)."""
+        return round(self.diffuser_body_top_z_mm - self.z_diffuser_bottom_mm, 4)
+
+    @property
     def coupon_z_max_mm(self) -> float:
         """World Z top face of the Gate 1 #22 dock test coupon matching #8."""
         return round(self.coupon_z_min_mm + self.coupon_height_mm, 4)
@@ -464,8 +488,23 @@ def compute_tolerance_stackups(spec: PadMcadSpec) -> dict[str, float]:
     All radial slip and magnetic air-gap metrics are derived directly from `spec` fields so
     parameter sweeps accurately propagate into engineering pass/fail limits.
     """
-    unit_z4p5_rss = _rss((0.030, 0.020, 0.030, 0.030))
-    unit_z6p7_rss = _rss((0.030, 0.020, 0.030, 0.030, 0.040))
+    unit_z4p5_rss = _rss(
+        (
+            PLINTH_SILICONE_SHEET_TOL_MM,
+            PLINTH_SILICONE_PSA_TOL_MM,
+            PLINTH_FOOT_POCKET_TOL_MM,
+            PLINTH_BRASS_SKIRT_TOL_MM,
+        )
+    )
+    unit_z6p7_rss = _rss(
+        (
+            PLINTH_SILICONE_SHEET_TOL_MM,
+            PLINTH_SILICONE_PSA_TOL_MM,
+            PLINTH_FOOT_POCKET_TOL_MM,
+            PLINTH_BRASS_SKIRT_TOL_MM,
+            PLINTH_DIFFUSER_PC_TOL_MM,
+        )
+    )
     relative_z4p5_rss = math.sqrt(2.0) * unit_z4p5_rss
     relative_z6p7_rss = math.sqrt(2.0) * unit_z6p7_rss
 
@@ -1666,11 +1705,14 @@ def generate_manufacturing_pack(
         f"   - Fastener Stack  : 4x M2.0 x {spec.h1_h4_screw_length_mm:.0f} mm ISO 14581 flat-head CSK Torx T6 screws + 4x compliant 0.51 mm (0.020\") Rogers PORON 4701-30 preload pads between PCB (Z={spec.pcb_z_top_mm:.2f}) & extended shell bosses (Z={spec.shell_m2_boss_z_min_mm:.2f} mm); floating 1.5 mm FR-4 switch plate registered by 3x MX switches + COTS Rogers PORON 4701-30 plate/case foam (zero rigid spacers, zero FR-4/Diffuser Rim Z-overconstraint).",
         "",
         "3. OWO-PAD-DIF-001 — Coplanar Diffuser Rim (Smoky-Grey Translucent Polycarbonate, 3-Axis CNC)",
-        "   - Finish          : Fine CNC + #220 Matte Bead Frost on outer vertical faces. DO NOT gloss vapor-polish!",
-        f"   - Critical Dims   : Visible light-bar height {spec.z_diffuser_top_mm - spec.z_diffuser_bottom_mm:.2f} +/-0.04 mm (Z={spec.z_diffuser_bottom_mm:.2f}..{spec.z_diffuser_top_mm:.2f} mm), parallelism 0.03 mm.",
+        f"   - Metal Z-Stops   : 4x M2.0 clamp preload is carried metal-to-metal by 4x integral brass Z-stop pads (X=+/-{spec.brass_z_stop_x_min_mm:.2f}..+/-{spec.brass_z_stop_x_max_mm:.2f}, Z={spec.z_brass_top_mm:.2f}..{spec.z_diffuser_top_mm + spec.diffuser_rabbet_height_mm:.2f} mm) on OWO-PAD-BAS-001 contacting OWO-PAD-SHL-001 rabbet ceiling; PC diffuser floats with +{spec.diffuser_axial_float_clearance_mm:.2f} mm nominal axial clearance (ZERO clamping through bare PC).",
+        "   - ESC / Coolant   : BAN anaerobic threadlockers (Loctite, cyanoacrylates) and oil/ester-based CNC coolants; machine with PC-compatible water-soluble coolant or air-mist only.",
+        "   - Stress Anneal   : MANDATORY 120 C x 2 hr post-machining stress-relief anneal (slow oven cool <=20 C/hr) before bead frost.",
+        f"   - Finish & Mask   : MASK top (Z={spec.diffuser_body_top_z_mm:.2f} mm) and bottom (Z={spec.z_diffuser_bottom_mm:.2f} mm) Z-mating faces before #220 Matte Bead Frost on exterior vertical walls only. DO NOT gloss vapor-polish!",
+        f"   - Critical Dims   : Machined body height {spec.diffuser_body_height_mm:.2f} +/-{PLINTH_DIFFUSER_PC_TOL_MM:.2f} mm (ISO 2768-c, Z={spec.z_diffuser_bottom_mm:.2f}..{spec.diffuser_body_top_z_mm:.2f} mm inside Z={spec.z_diffuser_bottom_mm:.2f}..{spec.z_diffuser_top_mm:.2f} mm coplanar aperture; realistic COTS step +/-{stackups['plinth_z4p5_relative_rss_mm']:.3f} mm @ Z=4.50 / +/-{stackups['plinth_z6p7_relative_rss_mm']:.3f} mm @ Z=6.70 RSS from +/-{PLINTH_SILICONE_SHEET_TOL_MM:.3f} silicone, +/-{PLINTH_SILICONE_PSA_TOL_MM:.3f} PSA, +/-{PLINTH_FOOT_POCKET_TOL_MM:.3f} pocket, +/-{PLINTH_BRASS_SKIRT_TOL_MM:.3f} brass skirt, +/-{PLINTH_DIFFUSER_PC_TOL_MM:.3f} CNC PC).",
         f"                       Outer perimeter {spec.diffuser_outer_width_mm:.2f} x {spec.diffuser_outer_depth_mm:.2f} mm ({spec.diffuser_inset_mm:.2f} mm inset); locating lips {spec.diffuser_lip_width_mm:.2f} x {spec.diffuser_lip_depth_mm:.2f} mm",
-        f"                       ({dfm['metrics']['diffuser_radial_thermal_slip_x_mm']:.2f} mm/side X & {dfm['metrics']['diffuser_radial_thermal_slip_y_mm']:.2f} mm/side Y radial thermal slip); inner window {spec.diffuser_inner_width_mm:.2f} x {spec.diffuser_inner_depth_mm:.2f} mm.",
-        f"                       2x integral vertical magnet-stop risers at X=+/-{spec.magnet_center_x_mm:.2f} ({spec.diffuser_magnet_stop_width_mm:.2f} mm W, Y=[{spec.diffuser_magnet_stop_y_min_mm:.2f},{spec.diffuser_magnet_stop_y_max_mm:.2f}], Z={spec.z_diffuser_top_mm:.2f}..{spec.diffuser_magnet_stop_z_max_mm:.2f} mm)",
+        f"                       ({dfm['metrics']['diffuser_radial_thermal_slip_x_mm']:.2f} mm/side X & {dfm['metrics']['diffuser_radial_thermal_slip_y_mm']:.2f} mm/side Y radial thermal slip); inner window {spec.diffuser_inner_width_mm:.2f} x {spec.diffuser_inner_depth_mm:.2f} mm w/ 4x inner brass Z-stop relief notches (>=1.05 mm outer PC wall).",
+        f"                       2x integral vertical magnet-stop risers at X=+/-{spec.magnet_center_x_mm:.2f} ({spec.diffuser_magnet_stop_width_mm:.2f} mm W, Y=[{spec.diffuser_magnet_stop_y_min_mm:.2f},{spec.diffuser_magnet_stop_y_max_mm:.2f}], Z={spec.diffuser_body_top_z_mm:.2f}..{spec.diffuser_magnet_stop_z_max_mm:.2f} mm)",
         "                       seal the -Z magnet entry slots and provide true 6-DOF lower mechanical capture.",
         "",
         "4. OWO-MAG-001 — Bolted Magnet Flux Keeper (1.00 mm AISI 1018 Steel, Laser + 1 Bend)",
@@ -1809,6 +1851,24 @@ def generate_manufacturing_pack(
     if str(mcad_root) not in sys.path:
         sys.path.insert(0, str(mcad_root))
     import keeper_flat_pattern  # noqa: E402
+
+    diffuser_notes_path = out_dir / "pcbway" / "04-diffuser-rim" / "DRAWING-NOTES.txt"
+    diffuser_notes_path.parent.mkdir(parents=True, exist_ok=True)
+    diffuser_notes_path.write_text(
+        f"*** {hold_banner} ***\n\n"
+        f"PART NUMBER : OWO-PAD-DIF-001 (Rev A — Preliminary Datasheet-Locked)\n"
+        f"PART NAME   : OwO Pad 2x1 Coplanar Smoky PC Diffuser Rim\n"
+        f"MATERIAL    : Smoky-Grey Translucent Polycarbonate (~35-45% T, Makrolon / Lexan)\n"
+        f"ESC CONTROL : BAN anaerobic threadlockers (Loctite, cyanoacrylates) and oil/ester-based CNC coolants; machine with PC-compatible water-soluble coolant or air-mist only.\n"
+        f"ANNEAL      : MANDATORY 120 C x 2 hr post-machining stress-relief anneal (slow oven cool <=20 C/hr) before bead frost.\n"
+        f"FINISH      : MASK top (Z={spec.diffuser_body_top_z_mm:.2f} mm) and bottom (Z={spec.z_diffuser_bottom_mm:.2f} mm) Z-mating faces before #220 Matte Bead Frost on exterior vertical walls only (DO NOT GLOSS VAPOR-POLISH!).\n"
+        f"Z-STOPS     : 4x M2.0 fastener preload is carried metal-to-metal by 4x integral brass Z-stop pads on OWO-PAD-BAS-001 contacting OWO-PAD-SHL-001 rabbet ceiling (Z={spec.z_diffuser_top_mm + spec.diffuser_rabbet_height_mm:.2f} mm); PC diffuser floats with +{spec.diffuser_axial_float_clearance_mm:.2f} mm nominal axial clearance (ZERO clamping through bare PC).\n"
+        f"CRITICAL    : Machined height {spec.diffuser_body_height_mm:.2f} +/-{PLINTH_DIFFUSER_PC_TOL_MM:.2f} mm (ISO 2768-c) inside Z={spec.z_diffuser_bottom_mm:.2f}..{spec.z_diffuser_top_mm:.2f} mm coplanar aperture (+/-{stackups['plinth_z6p7_relative_rss_mm']:.3f} mm realistic COTS RSS step vs OwO Terminal);\n"
+        f"              Outer {spec.diffuser_outer_width_mm:.2f} x {spec.diffuser_outer_depth_mm:.2f} +/-0.08 mm ({spec.diffuser_inset_mm:.2f} mm inset); Inner {spec.diffuser_inner_width_mm:.2f} x {spec.diffuser_inner_depth_mm:.2f} +/-0.08 mm;\n"
+        f"              Locating lips {spec.diffuser_lip_width_mm:.2f} x {spec.diffuser_lip_depth_mm:.2f} x {spec.diffuser_lip_height_mm:.2f} mm ({dfm['metrics']['diffuser_radial_thermal_slip_x_mm']:.2f} mm/side CTE slip) w/ 4x inner brass Z-stop relief notches (>=1.05 mm outer PC wall);\n"
+        f"              2x integral vertical magnet-stop risers at X=+/-{spec.magnet_center_x_mm:.2f} ({spec.diffuser_magnet_stop_width_mm:.2f} mm W, Y=[{spec.diffuser_magnet_stop_y_min_mm:.2f}, {spec.diffuser_magnet_stop_y_max_mm:.2f}], Z={spec.diffuser_body_top_z_mm:.2f}..{spec.diffuser_magnet_stop_z_max_mm:.2f} mm).\n",
+        encoding="utf-8",
+    )
 
     keeper_notes_path = out_dir / "pcbway" / "05-steel-keeper" / "DRAWING-NOTES.txt"
     keeper_notes_path.parent.mkdir(parents=True, exist_ok=True)
@@ -2530,6 +2590,8 @@ def build_brass_base_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
     standoff_radius = 0.5 * spec.brass_standoff_od_mm
     pocket_half_x = 0.5 * spec.diffuser_inner_width_mm
     rabbet_floor_z = spec.z_brass_top_mm - spec.diffuser_rabbet_height_mm
+    rabbet_ceiling_z = spec.z_diffuser_top_mm + spec.diffuser_rabbet_height_mm
+    z_stop_half_y = 0.5 * spec.brass_z_stop_length_y_mm
     for hole_x, hole_y in spec.mounting_holes_world_xy_mm:
         solid = solid + _cylinder_xy(
             hole_x,
@@ -2547,6 +2609,31 @@ def build_brass_base_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
             hole_y + standoff_radius,
             spec.brass_pocket_floor_z_mm - 0.20,
             rabbet_floor_z,
+        )
+        # Integral brass Z-stop pad (Z=4.50..7.20 mm) + Z=4.00..4.50 skirt bridge carrying 4x M2.0 preload metal-to-metal (#188)
+        if hole_x < 0.0:
+            stop_x0, stop_x1 = -spec.brass_z_stop_x_max_mm, -spec.brass_z_stop_x_min_mm
+            bridge_x0, bridge_x1 = -(0.5 * spec.diffuser_rabbet_width_mm + 0.10), -spec.brass_z_stop_x_min_mm
+        else:
+            stop_x0, stop_x1 = spec.brass_z_stop_x_min_mm, spec.brass_z_stop_x_max_mm
+            bridge_x0, bridge_x1 = spec.brass_z_stop_x_min_mm, 0.5 * spec.diffuser_rabbet_width_mm + 0.10
+        solid = solid + _prism_xy(
+            bridge_x0,
+            hole_y - (z_stop_half_y - 0.35),
+            bridge_x1,
+            hole_y + (z_stop_half_y - 0.35),
+            rabbet_floor_z - 0.20,
+            spec.z_brass_top_mm,
+            0.35,
+        )
+        solid = solid + _prism_xy(
+            stop_x0,
+            hole_y - z_stop_half_y,
+            stop_x1,
+            hole_y + z_stop_half_y,
+            spec.z_brass_top_mm - 0.10,
+            rabbet_ceiling_z,
+            0.35,
         )
 
     csk_depth = 0.5 * (spec.brass_csk_top_diam_mm - spec.brass_screw_through_diam_mm)
@@ -2584,14 +2671,14 @@ def build_brass_base_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
 
 
 def build_diffuser_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
-    """Build OWO-PAD-DIF-001 (CNC Smoky-Grey Polycarbonate Coplanar Diffuser Rim + magnet stops)."""
+    """Build OWO-PAD-DIF-001 (CNC Smoky-Grey Polycarbonate Coplanar Diffuser Rim + magnet stops + Z-stop reliefs)."""
     solid = _prism_xy(
         -0.5 * spec.diffuser_outer_width_mm,
         spec.center_y_mm - 0.5 * spec.diffuser_outer_depth_mm,
         0.5 * spec.diffuser_outer_width_mm,
         spec.center_y_mm + 0.5 * spec.diffuser_outer_depth_mm,
         spec.z_diffuser_bottom_mm,
-        spec.z_diffuser_top_mm,
+        spec.diffuser_body_top_z_mm,
         spec.diffuser_outer_corner_radius_mm,
     )
 
@@ -2601,7 +2688,7 @@ def build_diffuser_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
         0.5 * spec.diffuser_lip_width_mm,
         spec.center_y_mm + 0.5 * spec.diffuser_lip_depth_mm,
         spec.z_diffuser_bottom_mm - spec.diffuser_lip_height_mm,
-        spec.z_diffuser_top_mm + spec.diffuser_lip_height_mm,
+        spec.diffuser_body_top_z_mm + spec.diffuser_lip_height_mm,
         spec.diffuser_lip_corner_radius_mm,
     )
 
@@ -2613,20 +2700,43 @@ def build_diffuser_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
             spec.diffuser_magnet_stop_y_min_mm,
             magnet_x + stop_half_width,
             spec.diffuser_magnet_stop_y_max_mm,
-            spec.z_diffuser_top_mm - 0.20,
+            spec.diffuser_body_top_z_mm - 0.20,
             spec.diffuser_magnet_stop_z_max_mm,
             0.20,
         )
 
+    z_cut_min = spec.z_diffuser_bottom_mm - spec.diffuser_lip_height_mm - 0.50
+    z_cut_max = spec.diffuser_magnet_stop_z_max_mm + 0.50
     solid = solid - _prism_xy(
         -0.5 * spec.diffuser_inner_width_mm,
         spec.center_y_mm - 0.5 * spec.diffuser_inner_depth_mm,
         0.5 * spec.diffuser_inner_width_mm,
         spec.center_y_mm + 0.5 * spec.diffuser_inner_depth_mm,
-        spec.z_diffuser_bottom_mm - spec.diffuser_lip_height_mm - 0.50,
-        spec.diffuser_magnet_stop_z_max_mm + 0.50,
+        z_cut_min,
+        z_cut_max,
         spec.diffuser_inner_corner_radius_mm,
     )
+
+    # 4x inner-open relief notches clearing the integral brass Z-stop pads (leaves >= 1.05 mm outer PC wall)
+    pocket_half_x = 0.5 * spec.diffuser_inner_width_mm
+    z_clr = spec.brass_z_stop_pc_clearance_mm
+    z_rad = spec.brass_z_stop_pocket_corner_radius_mm
+    z_stop_half_y = 0.5 * spec.brass_z_stop_length_y_mm + z_clr
+    for hole_x, hole_y in spec.mounting_holes_world_xy_mm:
+        if hole_x < 0.0:
+            nx0, nx1 = -(spec.brass_z_stop_x_max_mm + z_clr), -pocket_half_x + z_rad + 0.20
+        else:
+            nx0, nx1 = pocket_half_x - z_rad - 0.20, spec.brass_z_stop_x_max_mm + z_clr
+        solid = solid - _prism_xy(
+            nx0,
+            hole_y - z_stop_half_y,
+            nx1,
+            hole_y + z_stop_half_y,
+            z_cut_min,
+            z_cut_max,
+            z_rad,
+        )
+
     solid.label = "OWO-PAD-DIF-001"
     return solid
 
@@ -3101,6 +3211,7 @@ def _drawing_callouts_for_part(part_num: str, spec: PadMcadSpec = LOCKED_PAD_MCA
         }
 
     if part_num == "OWO-PAD-DIF-001":
+        stackups = compute_tolerance_stackups(spec)
         return {
             "material_short": "Smoky-Grey Translucent Polycarbonate (3-Axis CNC)",
             "finish_short": "Fine CNC + #220 Matte Bead Frost (NO gloss vapor-polish)",
@@ -3109,20 +3220,20 @@ def _drawing_callouts_for_part(part_num: str, spec: PadMcadSpec = LOCKED_PAD_MCA
                 f"DATUM B: Rear Face Y=-{spec.diffuser_inset_mm:.2f} | DATUM C: Centerplane X=0.00"
             ),
             "callouts": [
-                f"VISIBLE LIGHT-BAR: H={spec.z_diffuser_top_mm - spec.z_diffuser_bottom_mm:.2f} +/-0.04 (Z={spec.z_diffuser_bottom_mm:.2f}..{spec.z_diffuser_top_mm:.2f}), Parallelism 0.03 | A.",
-                f"DATUM A (Z={spec.z_diffuser_bottom_mm:.2f}): Flatness 0.03 mm. DATUM B: Rear face ({spec.diffuser_inset_mm:.2f} inset from Y=0.00). General Tol: ISO 2768-c.",
-                f"OUTER PERIMETER: {spec.diffuser_outer_width_mm:.2f} x {spec.diffuser_outer_depth_mm:.2f} +/-0.05 ({spec.diffuser_inset_mm:.2f} mm inset, R{spec.diffuser_outer_corner_radius_mm:.2f} corners).",
-                f"LOCATING LIPS (+/-Z): {spec.diffuser_lip_width_mm:.2f} x {spec.diffuser_lip_depth_mm:.2f} x {spec.diffuser_lip_height_mm:.2f} +/-0.04 (R{spec.diffuser_lip_corner_radius_mm:.2f}, {diffuser_slip_mm:.2f} mm/side thermal slip).",
-                f"INNER OPTICAL WINDOW: {spec.diffuser_inner_width_mm:.2f} x {spec.diffuser_inner_depth_mm:.2f} +/-0.05 (R{spec.diffuser_inner_corner_radius_mm:.2f} corners).",
-                f"MAGNET-STOP RISERS: 2x integral at X=+/-{spec.magnet_center_x_mm:.2f}, W={spec.diffuser_magnet_stop_width_mm:.2f} +/-0.05, Y=[{spec.diffuser_magnet_stop_y_min_mm:.2f}, {spec.diffuser_magnet_stop_y_max_mm:.2f}], Z={spec.z_diffuser_top_mm:.2f}..{spec.diffuser_magnet_stop_z_max_mm:.2f}.",
-                "MATERIAL: Smoky-Grey Translucent Polycarbonate (Makrolon / Lexan), 3-Axis CNC.",
-                "FINISH: Fine CNC + #220 Matte Bead Frost on outer vertical faces. DO NOT gloss vapor-polish!",
+                f"MACHINED BODY: H={spec.diffuser_body_height_mm:.2f} +/-{PLINTH_DIFFUSER_PC_TOL_MM:.2f} (Z={spec.z_diffuser_bottom_mm:.2f}..{spec.diffuser_body_top_z_mm:.2f}, +{spec.diffuser_axial_float_clearance_mm:.2f} float below 4x Brass Z-stops @ Z={spec.z_diffuser_top_mm + spec.diffuser_rabbet_height_mm:.2f}).",
+                f"DATUM A (Z={spec.z_diffuser_bottom_mm:.2f}): Flatness 0.03 mm. General Tol: ISO 2768-c. Realistic COTS step +/-{stackups['plinth_z6p7_relative_rss_mm']:.3f} mm RSS vs Terminal.",
+                f"OUTER PERIMETER: {spec.diffuser_outer_width_mm:.2f} x {spec.diffuser_outer_depth_mm:.2f} +/-0.08 ({spec.diffuser_inset_mm:.2f} mm inset, R{spec.diffuser_outer_corner_radius_mm:.2f} corners).",
+                f"LOCATING LIPS (+/-Z): {spec.diffuser_lip_width_mm:.2f} x {spec.diffuser_lip_depth_mm:.2f} x {spec.diffuser_lip_height_mm:.2f} +/-0.05 ({diffuser_slip_mm:.2f} mm/side slip) + 4x inner Z-stop relief notches (>=1.05 mm PC wall).",
+                f"INNER OPTICAL WINDOW: {spec.diffuser_inner_width_mm:.2f} x {spec.diffuser_inner_depth_mm:.2f} +/-0.08 (R{spec.diffuser_inner_corner_radius_mm:.2f} corners).",
+                f"MAGNET-STOP RISERS: 2x integral at X=+/-{spec.magnet_center_x_mm:.2f}, W={spec.diffuser_magnet_stop_width_mm:.2f} +/-0.05, Y=[{spec.diffuser_magnet_stop_y_min_mm:.2f}, {spec.diffuser_magnet_stop_y_max_mm:.2f}], Z={spec.diffuser_body_top_z_mm:.2f}..{spec.diffuser_magnet_stop_z_max_mm:.2f}.",
+                "ESC & COOLANT BAN: NO anaerobic threadlockers (Loctite/CA) or oil/ester CNC coolants; use PC-compatible water-soluble coolant or air-mist.",
+                f"ANNEAL & MASK: Mandatory 120 C x 2 hr post-CNC stress-relief anneal; MASK Z={spec.z_diffuser_bottom_mm:.2f} & Z={spec.diffuser_body_top_z_mm:.2f} mating faces before #220 bead frost. DO NOT vapor-polish!",
             ],
             "view_tags": (
                 f"Outer {spec.diffuser_outer_width_mm:.2f}x{spec.diffuser_outer_depth_mm:.2f} | Window {spec.diffuser_inner_width_mm:.2f}x{spec.diffuser_inner_depth_mm:.2f}",
-                f"Light-Bar {spec.z_diffuser_top_mm - spec.z_diffuser_bottom_mm:.2f} +/-0.04 | Risers Z={spec.diffuser_magnet_stop_z_max_mm:.2f}",
+                f"Body {spec.diffuser_body_height_mm:.2f} +/-{PLINTH_DIFFUSER_PC_TOL_MM:.2f} (+{spec.diffuser_axial_float_clearance_mm:.2f} float) | Risers Z={spec.diffuser_magnet_stop_z_max_mm:.2f}",
                 f"Datum A Z={spec.z_diffuser_bottom_mm:.2f} | Lip {spec.diffuser_lip_height_mm:.2f} mm",
-                "2x Magnet-Stop Risers (6-DOF Capture)",
+                "2x Magnet-Stop Risers + 4x Z-Stop Reliefs",
             ),
         }
 

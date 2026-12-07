@@ -41,11 +41,14 @@ General Tolerances   : ISO 2768-m (Metals) | ISO 2768-c (Polycarbonate) | Units:
    - Fastener Stack  : 4x M2.0 x 12 mm ISO 14581 flat-head CSK Torx T6 screws + 4x compliant 0.51 mm (0.020") Rogers PORON 4701-30 preload pads between PCB (Z=8.90) & extended shell bosses (Z=9.10 mm); floating 1.5 mm FR-4 switch plate registered by 3x MX switches + COTS Rogers PORON 4701-30 plate/case foam (zero rigid spacers, zero FR-4/Diffuser Rim Z-overconstraint).
 
 3. OWO-PAD-DIF-001 — Coplanar Diffuser Rim (Smoky-Grey Translucent Polycarbonate, 3-Axis CNC)
-   - Finish          : Fine CNC + #220 Matte Bead Frost on outer vertical faces. DO NOT gloss vapor-polish!
-   - Critical Dims   : Visible light-bar height 2.20 +/-0.04 mm (Z=4.50..6.70 mm), parallelism 0.03 mm.
+   - Metal Z-Stops   : 4x M2.0 clamp preload is carried metal-to-metal by 4x integral brass Z-stop pads (X=+/-35.80..+/-37.20, Z=4.50..7.20 mm) on OWO-PAD-BAS-001 contacting OWO-PAD-SHL-001 rabbet ceiling; PC diffuser floats with +0.05 mm nominal axial clearance (ZERO clamping through bare PC).
+   - ESC / Coolant   : BAN anaerobic threadlockers (Loctite, cyanoacrylates) and oil/ester-based CNC coolants; machine with PC-compatible water-soluble coolant or air-mist only.
+   - Stress Anneal   : MANDATORY 120 C x 2 hr post-machining stress-relief anneal (slow oven cool <=20 C/hr) before bead frost.
+   - Finish & Mask   : MASK top (Z=6.65 mm) and bottom (Z=4.50 mm) Z-mating faces before #220 Matte Bead Frost on exterior vertical walls only. DO NOT gloss vapor-polish!
+   - Critical Dims   : Machined body height 2.15 +/-0.08 mm (ISO 2768-c, Z=4.50..6.65 mm inside Z=4.50..6.70 mm coplanar aperture; realistic COTS step +/-0.185 mm @ Z=4.50 / +/-0.217 mm @ Z=6.70 RSS from +/-0.120 silicone, +/-0.030 PSA, +/-0.030 pocket, +/-0.030 brass skirt, +/-0.080 CNC PC).
                        Outer perimeter 76.80 x 38.80 mm (0.60 mm inset); locating lips 74.50 x 36.50 mm
-                       (0.15 mm/side X & 0.15 mm/side Y radial thermal slip); inner window 71.00 x 34.40 mm.
-                       2x integral vertical magnet-stop risers at X=+/-16.50 (7.96 mm W, Y=[-1.80,-0.60], Z=6.70..10.70 mm)
+                       (0.15 mm/side X & 0.15 mm/side Y radial thermal slip); inner window 71.00 x 34.40 mm w/ 4x inner brass Z-stop relief notches (>=1.05 mm outer PC wall).
+                       2x integral vertical magnet-stop risers at X=+/-16.50 (7.96 mm W, Y=[-1.80,-0.60], Z=6.65..10.70 mm)
                        seal the -Z magnet entry slots and provide true 6-DOF lower mechanical capture.
 
 4. OWO-MAG-001 — Bolted Magnet Flux Keeper (1.00 mm AISI 1018 Steel, Laser + 1 Bend)
