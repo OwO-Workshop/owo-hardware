@@ -6,7 +6,7 @@ Thanks for wanting to make this better. Everything in **The OwO Line** is 100% o
 
 We don't ask you to sign a Contributor License Agreement (CLA). By opening a pull request or submitting a patch, you agree that your contribution is licensed under the same open-source license(s) that already govern the files you change in this repository:
 
-- **Inbound = Outbound:** Your contribution enters under the repo's existing license (`Apache-2.0`, `MIT`, or `CERN-OHL-P-2.0` for hardware files in `owo-terminal/hardware/`). You keep your copyright.
+- **Inbound = Outbound:** Your contribution enters under the repo's existing license (`Apache-2.0`, `MIT`, or `CERN-OHL-P-2.0` for hardware files in `owo-hardware/hardware/`). You keep your copyright.
 - **Optional DCO:** You're welcome to sign off commits with `git commit -s` (`Signed-off-by: Name <email>`) under the [Developer Certificate of Origin](https://developercertificate.org/). It's encouraged, not a hard blocker for small fixes.
 - **Trademarks:** Code and hardware designs are open to fork and remix, while product names and logos stay covered by [TRADEMARK.md](TRADEMARK.md).
 

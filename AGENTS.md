@@ -4,7 +4,7 @@
 
 ### Issue tracker
 
-GitHub Issues via `gh` CLI (`constdecimalserrno/owo-terminal`). See `docs/agents/issue-tracker.md`.
+GitHub Issues via `gh` CLI (`OwO-Workshop/owo-hardware`). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
