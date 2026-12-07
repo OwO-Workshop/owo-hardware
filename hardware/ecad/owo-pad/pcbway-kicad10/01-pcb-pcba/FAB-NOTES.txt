@@ -31,7 +31,7 @@ SMT Stencil & MSL    : 0.10 mm electropolished laser-cut stainless steel stencil
 Dual-Side SMT Notes  : TOP = U1-U8, Y1, J1 (Hybrid paste-in-hole GCT USB4105-GF-A), J2 (THT Mill-Max 399-10-105-10-008000 — DNP, bench hand-solder for EVT from Gate 1 #22 kit; pinout 1=5V, 2=GND, 3=D-, 4=D+, 5=POGO_DOCK_ID per #192; keep footprints/drills unchanged), D4-D7 (underglow -Z), R1-R15, C23-C24, C32-C35, FID1-FID5
                        BOTTOM = SW1-SW3 (Kailh CPG151101S11), D1-D3 (per-key +Z), D8-D9 (SMF5.0A 5V VBUS TVS), D10 (PESD5V0S1BA Pin-5 ESD), C1-C8/C10-C22/C25-C31/C36-C39, TP1-TP5 (DNP), FID6-FID8
                        Chassis ESD Grounding (#192): H3 (3.00, -23.50) = M2.0 PTH GND single-point CNC aluminum shell ESD boss (Ø4.00 mm exposed ENIG ring); H1, H2, H4 remain Ø2.20 mm NPTH isolated.
-                       Assembly drawings supplied for BOTH sides: Assembly-Top.pdf & Assembly-Bottom.pdf.
+                       Assembly drawings supplied for BOTH sides: Assembly-Top.pdf & Assembly-Bottom.pdf (with F.Fab/B.Fab Pin-1/polarity callouts on SK6812MINI-E D1-D7 and J1 USB4105-GF-A A1/B12 + MATING arrow; J1 CPL Mid Y = 30.8250 mm applies 1.075 mm body-centroid pick offset from front shield slot origin).
 Milling Cutouts      : 7x 3.60 x 3.20 mm (R0.40) NPTH SK6812MINI-E cutouts + 4x plated J1 USB4105 slots
 Panelization/Depanel : Tab-routed panelization ONLY (non-V-score) with mouse-bite tabs placed clear
                        of D4-D7 perimeter SK6812MINI-E milled cutouts to protect their 1.20 mm FR-4

@@ -1100,6 +1100,27 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
             self.assertIn(ref, pcb["footprints"], f"Missing Pad 0R isolation jumper {ref}")
             self.assertEqual({p2n[(ref, "1")], p2n[(ref, "2")]}, nets)
 
+    def test_usb4105_cpl_centroid_and_fab_pin1_callouts_issue_190(self) -> None:
+        """Regression guard (#190): Pad J1 USB4105 body-centroid CPL offset (1.075 mm) and F.Fab Pin-1 callouts."""
+        with CPL_CSV_PATH.open(encoding="utf-8", newline="") as fh:
+            rows = {r["Designator"].strip(): r for r in csv.DictReader(fh)}
+        self.assertIn("J1", rows)
+        self.assertAlmostEqual(float(rows["J1"]["Mid X"]), 7.0, delta=0.02)
+        self.assertAlmostEqual(float(rows["J1"]["Mid Y"]), 30.825, delta=0.02, msg="Pad J1 Mid Y must apply 1.075 mm body centroid offset")
+        self.assertAlmostEqual(float(rows["J1"]["Rotation"]) % 360.0, 180.0, delta=0.1)
+        self.assertIn("1.075", rows["J1"].get("Notes", ""), "Pad J1 CPL Notes must document 1.075 mm body centroid offset")
+
+        pcb_txt = BOARD_PATH.read_text(encoding="utf-8")
+        self.assertIn('"A1/B12"', pcb_txt, "Pad PCB J1 footprint missing F.Fab A1/B12 orientation marker")
+        self.assertIn('"MATING"', pcb_txt, "Pad PCB J1 footprint missing F.Fab MATING edge arrow")
+
+        fab_txt = (PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "FAB-NOTES.txt").read_text(encoding="utf-8")
+        self.assertIn("1.075", fab_txt, "Pad FAB-NOTES.txt must document USB4105 1.075 mm centroid offset")
+
+        for pdf_name in ("owo-pad-2x1-kicad10-Assembly-Top.pdf", "owo-pad-2x1-kicad10-Assembly-Bottom.pdf"):
+            pdf_path = PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / pdf_name
+            self.assertTrue(pdf_path.is_file() and pdf_path.read_bytes().startswith(b"%PDF-"), f"Invalid {pdf_name}")
+
 
 if __name__ == "__main__":
     unittest.main()

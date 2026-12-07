@@ -758,6 +758,57 @@ class TestDnpHygieneAndSingleSourceOfTruth(unittest.TestCase):
                         f"{bad_qty}: expected non-numeric Qty error, got {errors}",
                     )
 
+    def test_usb4105_centroid_and_sot23_ipc7351b_rotation_checks_issue_190(self) -> None:
+        minimal_pcb = (
+            '(kicad_pcb (version 20260206)\n'
+            '\t(footprint "OwO-Custom-Parts:GCT_USB4105_GF_A_USBC_16PIN"\n'
+            '\t\t(layer "F.Cu")\n'
+            '\t\t(at 21 -45.4 180)\n'
+            '\t\t(property "Reference" "J1" (at 0 0 0) (layer "F.SilkS"))\n'
+            '\t)\n'
+            '\t(footprint "OwO-Custom-Parts:SOT23_3_0P95MM_PITCH"\n'
+            '\t\t(layer "F.Cu")\n'
+            '\t\t(at 14.2 -35.8 90)\n'
+            '\t\t(property "Reference" "Q1" (at 0 0 0) (layer "F.SilkS"))\n'
+            '\t\t(pad "1" smd roundrect (at -0.975 -0.95) (size 0.95 0.56) (layers "F.Cu"))\n'
+            '\t\t(pad "2" smd roundrect (at -0.975 0.95) (size 0.95 0.56) (layers "F.Cu"))\n'
+            '\t\t(pad "3" smd roundrect (at 0.975 0) (size 0.95 0.56) (layers "F.Cu"))\n'
+            '\t)\n'
+            ')\n'
+        )
+        bom = (
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+            "1,J1,1,GCT,USB4105-GF-A,USB-C Receptacle,GCT_USB4105_GF_A_USBC_16PIN,Hybrid,DigiKey,2073-USB4105-GF-ACT-ND,\n"
+            "2,Q1,1,onsemi,MMBT3904LT1G,NPN Transistor,SOT23_3_0P95MM_PITCH,SMT,DigiKey,MMBT3904LT1GOSCT-ND,\n"
+        )
+        bad_cpl = (
+            "Designator,Mid X,Mid Y,Layer,Rotation,Notes\n"
+            "J1,21.000mm,45.400mm,Top,180.0,\n"
+            "Q1,14.200mm,35.800mm,Top,0.0,\n"
+        )
+        good_cpl = (
+            "Designator,Mid X,Mid Y,Layer,Rotation,Notes\n"
+            "J1,21.000mm,44.325mm,Top,180.0,body centroid offset -1.075 mm\n"
+            "Q1,14.200mm,35.800mm,Top,90.0,IPC-7351B 90 deg\n"
+        )
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-cpl-geom-") as tmp:
+            board_dir = Path(tmp) / "owo-board"
+            board_dir.mkdir(parents=True)
+            (board_dir / "Board.kicad_pcb").write_text(minimal_pcb, encoding="utf-8")
+
+            pkg_bad = _write_minimal_pcb_package(board_dir / "pcbway-kicad10", bom_content=bom, cpl_content=bad_cpl)
+            errors_bad: list[str] = []
+            warnings_bad: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(pkg_bad / "01-pcb-pcba", errors_bad, warnings_bad)
+            self.assertTrue(any("J1" in e and "centroid" in e.lower() for e in errors_bad), errors_bad)
+            self.assertTrue(any("Q1" in e and "rotation" in e.lower() for e in errors_bad), errors_bad)
+
+            pkg_good = _write_minimal_pcb_package(board_dir / "pcbway-kicad10", bom_content=bom, cpl_content=good_cpl)
+            errors_good: list[str] = []
+            warnings_good: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(pkg_good / "01-pcb-pcba", errors_good, warnings_good)
+            self.assertEqual(errors_good, [], errors_good)
+
 
 class TestTmpRootHelper(unittest.TestCase):
     def test_tmp_root_env_precedence_whitespace_and_mkdir(self) -> None:
