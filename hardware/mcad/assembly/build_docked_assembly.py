@@ -4,9 +4,9 @@
 Loads ALL real, fabrication-grade FOSS CAD solids into one shared ADR-0011 / ADR-0012 world
 coordinate frame (78.0 x 107.0 x 50.0 mm docked monolith, desk plane Z = 0.00 mm):
   - OwO Terminal V3 build123d CNC/PC/steel enclosures (#73):
-      OWO-V3-SHL-001, OWO-V3-BAS-001, OWO-V3-DIF-001, OWO-V3-MAG-001
+      OWO-V3-SHL-001, OWO-V3-BAS-001, OWO-V3-DIF-001, OWO-MAG-001
   - OwO Pad 2x1 build123d CNC/PC/steel enclosures (#11):
-      OWO-PAD-SHL-001, OWO-PAD-BAS-001, OWO-PAD-DIF-001, OWO-PAD-MAG-001
+      OWO-PAD-SHL-001, OWO-PAD-BAS-001, OWO-PAD-DIF-001, OWO-MAG-001
   - Populated KiCad 10 3D PCBs & switch plate (#72):
       OwO-Terminal-S1-Audio-V3-PCB.step (406 solids),
       OwO-Pad-2x1-PCB.step (223 solids),
@@ -518,14 +518,14 @@ def assemble_docked_system() -> list[AssemblyComponent]:
         ),
         AssemblyComponent(
             name="OwO_Terminal_V3_Steel_Magnet_Keeper",
-            part_number="OWO-V3-MAG-001",
+            part_number="OWO-MAG-001",
             subsystem="OwO Terminal V3 Dock",
             source_kind="build123d_step",
-            source_relpath="hardware/mcad/owo-terminal/pcbway/05-steel-keeper/OWO-V3-MAG-001.step",
+            source_relpath="hardware/mcad/owo-terminal/pcbway/05-steel-keeper/OWO-MAG-001.step",
             material_label="AISI 1018 Steel (1.00 mm Laser + Bend + Electroless Ni)",
             density_key="AISI_1018_STEEL",
             shape=_load_step_relative(
-                pathlib.Path("mcad/owo-terminal/pcbway/05-steel-keeper/OWO-V3-MAG-001.step")
+                pathlib.Path("mcad/owo-terminal/pcbway/05-steel-keeper/OWO-MAG-001.step")
             ),
         ),
         AssemblyComponent(
@@ -674,14 +674,14 @@ def assemble_docked_system() -> list[AssemblyComponent]:
         ),
         AssemblyComponent(
             name="OwO_Pad_Steel_Magnet_Keeper",
-            part_number="OWO-PAD-MAG-001",
+            part_number="OWO-MAG-001",
             subsystem="OwO Pad Dock",
             source_kind="build123d_step",
-            source_relpath="hardware/mcad/owo-pad/pcbway/05-steel-keeper/OWO-PAD-MAG-001.step",
+            source_relpath="hardware/mcad/owo-pad/pcbway/05-steel-keeper/OWO-MAG-001.step",
             material_label="AISI 1018 Steel (1.00 mm Laser + Bend + Electroless Ni)",
             density_key="AISI_1018_STEEL",
             shape=_load_step_relative(
-                pathlib.Path("mcad/owo-pad/pcbway/05-steel-keeper/OWO-PAD-MAG-001.step")
+                pathlib.Path("mcad/owo-pad/pcbway/05-steel-keeper/OWO-MAG-001.step")
             ),
         ),
         AssemblyComponent(
@@ -1118,7 +1118,7 @@ def verify_usbc_cable_clearances(components: list[AssemblyComponent]) -> dict[st
                 ("OWO-PAD-SHL-001", by_name["OwO_Pad_Aluminum_Top_Shell"]),
                 ("OWO-PAD-BAS-001", by_name["OwO_Pad_Weighted_Base_Brass"]),
                 ("OWO-PAD-DIF-001", by_name["OwO_Pad_Diffuser_Rim_Polycarbonate"]),
-                ("OWO-PAD-MAG-001", by_name["OwO_Pad_Steel_Magnet_Keeper"]),
+                ("OWO-MAG-001", by_name["OwO_Pad_Steel_Magnet_Keeper"]),
             ),
             pad_spec.rear_usbc_overmold_width_mm,
             pad_spec.rear_usbc_center_x_mm,

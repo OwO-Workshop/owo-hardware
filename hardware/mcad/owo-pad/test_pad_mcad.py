@@ -437,7 +437,7 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
                     self.spec.diffuser_magnet_stop_z_max_mm,
                 ),
             ),
-            "OWO-PAD-MAG-001": (
+            "OWO-MAG-001": (
                 (-0.5 * self.spec.keeper_width_mm, 0.5 * self.spec.keeper_width_mm),
                 (self.spec.keeper_flange_y_min_mm, self.spec.keeper_y_max_mm),
                 (self.spec.keeper_z_min_mm, self.spec.keeper_z_max_mm),
@@ -514,7 +514,7 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
         self.assertGreater(len(foot_edges), 0, "Brass foot pocket bottom edge at Z=1.00 was erroneously chamfered")
 
         # Verify BOTH USB-IF R2.3 max (12.35x6.50) and chunky braided (13.00x7.50) seated USB-C cables
-        # clear OWO-PAD-SHL-001, OWO-PAD-BAS-001, OWO-PAD-DIF-001 & OWO-PAD-MAG-001 with 0.0000 mm^3 clash.
+        # clear OWO-PAD-SHL-001, OWO-PAD-BAS-001, OWO-PAD-DIF-001 & OWO-MAG-001 with 0.0000 mm^3 clash.
         import build123d as b3d
 
         y_overmold_front = -2.00 + 1.85  # GCT USB4105-GF-A datasheet p.1 1.85 Min exposed metal tongue
@@ -532,7 +532,7 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
                 with b3d.Locations((self.spec.rear_usbc_center_x_mm, 10.486)):
                     b3d.RectangleRounded(overmold_w, overmold_h, overmold_r)
             cable = (tongue + b3d.extrude(sk_o.sketch, amount=-overmold_len)).clean()
-            for pname in ("OWO-PAD-SHL-001", "OWO-PAD-BAS-001", "OWO-PAD-DIF-001", "OWO-PAD-MAG-001"):
+            for pname in ("OWO-PAD-SHL-001", "OWO-PAD-BAS-001", "OWO-PAD-DIF-001", "OWO-MAG-001"):
                 common = cable.intersect(solids[pname])
                 vol = sum(s.volume for s in common.solids()) if common else 0.0
                 self.assertLessEqual(
@@ -659,6 +659,54 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
         pcbway_errors: list[str] = []
         pcbway_validator.check_mjf_dir(mjf_dir, pcbway_errors)
         self.assertEqual(pcbway_errors, [], msg=f"Pad PCBWay MJF validator errors: {pcbway_errors}")
+
+    @unittest.skipUnless(importlib.util.find_spec("build123d") is not None, "build123d not installed in stdlib venv")
+    def test_terminal_and_pad_shared_keeper_owo_mag_001_geometric_parity(self) -> None:
+        """Cross-assembly parity (#132): Terminal and Pad OWO-MAG-001 keepers are 100% identical solids."""
+        import build123d as b3d
+        import build_terminal_mcad as terminal_mcad
+
+        term_keeper = terminal_mcad.build_steel_keeper()
+        pad_keeper = pad_mcad.build_keeper_solid(self.spec)
+
+        # Rotate Terminal keeper 180 deg around Z so its front face (-Y -> +Y) matches Pad's front face,
+        # then translate Y so front contact faces coincide (y_pad_front vs -y_term_front).
+        y_shift = self.spec.keeper_y_max_mm + terminal_spec.KEEPER_FRONT_Y_MM
+        term_aligned = (b3d.Pos(0.0, y_shift, 0.0) * b3d.Rot(0.0, 0.0, 180.0) * term_keeper)
+
+        t_bb = term_aligned.bounding_box()
+        p_bb = pad_keeper.bounding_box()
+        for axis, expected_size in (("X", 45.00), ("Y", 6.50), ("Z", 7.90)):
+            t_size = getattr(t_bb.size, axis)
+            p_size = getattr(p_bb.size, axis)
+            self.assertAlmostEqual(t_size, expected_size, delta=0.005, msg=f"Terminal keeper {axis} size mismatch")
+            self.assertAlmostEqual(p_size, expected_size, delta=0.005, msg=f"Pad keeper {axis} size mismatch")
+            self.assertAlmostEqual(t_size, p_size, delta=0.005, msg=f"Keeper {axis} size parity mismatch")
+
+        t_vol_mm3 = float(term_aligned.volume)
+        p_vol_mm3 = float(pad_keeper.volume)
+        self.assertAlmostEqual(t_vol_mm3, p_vol_mm3, delta=0.01, msg="Keeper volume parity mismatch")
+
+        steel_density_g_cm3 = terminal_spec.MATERIAL_DENSITY_G_CM3["AISI_1018_STEEL"]
+        self.assertAlmostEqual(
+            (t_vol_mm3 / 1000.0) * steel_density_g_cm3,
+            (p_vol_mm3 / 1000.0) * steel_density_g_cm3,
+            delta=0.01,
+            msg="Keeper mass parity mismatch",
+        )
+
+        diff_term_minus_pad = pad_mcad._shape_volume_mm3(term_aligned - pad_keeper)
+        diff_pad_minus_term = pad_mcad._shape_volume_mm3(pad_keeper - term_aligned)
+        self.assertLess(
+            diff_term_minus_pad,
+            1e-4,
+            msg=f"(term_aligned - pad_keeper) volume = {diff_term_minus_pad:.6f} mm^3 != 0",
+        )
+        self.assertLess(
+            diff_pad_minus_term,
+            1e-4,
+            msg=f"(pad_keeper - term_aligned) volume = {diff_pad_minus_term:.6f} mm^3 != 0",
+        )
 
 
 if __name__ == "__main__":

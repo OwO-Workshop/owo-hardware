@@ -22,7 +22,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
                  ZERO rack marks on flanks, 35.0 deg ramp, flat crown, or front/rear walls.
       Threads  : 2x Front H1/H2 M2.5x0.45-6H (depth 6.5 / Ø2.05 x 8.5 drill) at (+/-30.50, 8.68) [full-height to 35 deg ramp]
                  2x Rear Corner M1.6x0.35-6H (depth 5.5 / Ø1.25 x 7.5 drill) at (+/-37.00, 65.00) [full-height columns X_in=+/-35.80]
-                 2x Keeper M2.0x0.4-6H (depth 4.5 / Ø1.60 x 6.0 drill) at (+/-11.00, 8.80) [full-height to ramp]
+                 2x Keeper M2.0x0.4-6H (depth 4.5 / Ø1.60 x 6.0 drill) at (+/-16.50, 8.75) [full-height to ramp]
                  Mask/plug all tapped holes prior to anodizing OR chase post-anodize w/ 6H gauge.
       Dowels   : 2x Ø2.00 H7 locating bores (depth 5.5) at (+/-36.60, 2.40) in solid front dock cheeks.
       Exclusions: Zero external buttons, zero rotary dial, zero tally LEDs (ADR-0002),
@@ -50,11 +50,11 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Critical : Z height 2.20 +/- 0.04 mm (parallelism 0.03 mm) -> coplanar Z=4.50-6.70 mm
                  light bar step +/-0.097 mm RSS across Terminal/Pad seam.
 
-  [4] 05-steel-keeper/OWO-V3-MAG-001.step + OWO-V3-MAG-001.pdf
+  [4] 05-steel-keeper/OWO-MAG-001.step + OWO-MAG-001.pdf
       Material : 1.00 mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS; NEVER 304/316 SS!)
       Process  : Fiber laser cut + single 90 deg R1.0 bend (6.50 mm bottom L-flange) + 5-10 um Electroless Ni
-      Features : 46.00 x 9.20 mm vertical plate, 16.60 x 6.20 mm 5-pin pogo central U-notch,
-                 2x Ø2.20 mm vertical M2.0 bolt holes at X = +/-11.00 mm, Y = 8.80 mm.
+      Features : 45.00 x 7.90 mm vertical plate, 16.60 x 3.90 mm 5-pin pogo central U-notch,
+                 2x Ø2.20 mm vertical M2.0 bolt holes at X = +/-16.50 mm, Y = 8.75 mm.
 
   [5] 06-dock-test-coupon/OWO-V3-COUPON-001.step, .stl & .pdf (Gate 1 #22 Bench Fixture)
       Material : HP PA12 (MJF Dyed Black) or FDM PLA/PETG (~$10 bench pull & pogo test slice)
