@@ -9,14 +9,26 @@ Aesthetic Finish     : BLACK & GOLD
   - Solder Mask      : Matte Black LPI (both sides)
   - Surface Finish   : ENIG 2U" Immersion Gold (2 micro-inch Au over Ni)
   - Silkscreen       : Crisp White LPI
-Fine-Pitch & Mask    : Gang-opened tStop windows on 0.40 mm pitch RP2040 & TS3USB221ARSER
-                       (Matte Black LPI minimum solder mask dam >= 0.127 mm)
+Fine-Pitch & Mask    : Gang-opened F.Mask windows ONLY on 0.40 mm pitch RP2040 (U1, 4x perimeter
+                       windows + EPAD). 0.50 mm pitch TS3USB221ARSER (U4) uses individual NSMD
+                       pad mask openings with 0.150 mm Matte Black LPI dam (NOT gang-masked).
+                       TPS2116DRLR (U3) and GCT USB4105-GF-A (J1) verified at 0.130 mm Matte Black
+                       LPI solder mask dam (0.035 mm NSMD expansion; >= 0.127 mm / 5 mil PCBWay min).
 SMT Stencil & MSL    : 0.10 mm electropolished laser-cut stainless steel stencil;
-                       55-60% windowpane paste on RP2040 QFN-56 EPAD over 3x3 tented 0.30 mm vias.
-                       Bake MSL-3 SK6812MINI-E LEDs (60 C / 24 h) prior to lead-free reflow.
-Dual-Side SMT Notes  : TOP = U1-U8, Y1, J1 (Hybrid paste-in-hole GCT USB4105-GF-A), J2 (THT Mill-Max 399-10-105-10-008000 — DNP, bench hand-solder for EVT from Gate 1 #22 kit; keep footprints/drills unchanged), D4-D7 (underglow -Z), R1-R15, C23-C24, C32-C35
-                       BOTTOM = SW1-SW3 (Kailh CPG151101S11), D1-D3 (per-key +Z), C1-C8/C10-C22/C25-C31/C36-C39, TP1-TP5 (DNP)
+                       55-60% 2x2 windowpane paste on RP2040 QFN-56 EPAD over 9x paste-clear
+                       tented 0.40/0.20 mm thermal vias. ZERO unfilled via-in-pad on SMD pads.
+                       SK6812MINI-E LEDs are MSL-5a (24 h floor life @ <=30 C / 60% RH):
+                       mandatory bake at 70 C +/- 5 C for >= 12 h prior to lead-free reflow;
+                       240 C max peak reflow temperature (<= 10 s at peak); mandatory secondary-
+                       reflow bake between bottom-side (D1-D3) and top-side (D4-D7) reflow passes.
+Dual-Side SMT Notes  : TOP = U1-U8, Y1, J1 (Hybrid paste-in-hole GCT USB4105-GF-A), J2 (THT Mill-Max 399-10-105-10-008000 — DNP, bench hand-solder for EVT from Gate 1 #22 kit; keep footprints/drills unchanged), D4-D7 (underglow -Z), R1-R15, C23-C24, C32-C35, FID1-FID5
+                       BOTTOM = SW1-SW3 (Kailh CPG151101S11), D1-D3 (per-key +Z), C1-C8/C10-C22/C25-C31/C36-C39, TP1-TP5 (DNP), FID6-FID8
+                       Assembly drawings supplied for BOTH sides: Assembly-Top.pdf & Assembly-Bottom.pdf.
 Milling Cutouts      : 7x 3.60 x 3.20 mm (R0.40) NPTH SK6812MINI-E cutouts + 4x plated J1 USB4105 slots
+Panelization/Depanel : Tab-routed panelization ONLY (non-V-score) with mouse-bite tabs placed clear
+                       of D4-D7 perimeter SK6812MINI-E milled cutouts to protect their 1.20 mm FR-4
+                       edge webs during depaneling. Do NOT apply V-score or shear stress near D4-D7.
 Companion Plate      : Order switch-plate/gerbers/ as 2-layer 1.50 mm FR-4 Matte Black + ENIG 2U"
-KiCad 10 Signoff     : KiCad 10 headless ERC = 0 errors; DRC = 0 errors, 0 unconnected items.
+KiCad 10 Signoff     : Headless kicad-cli 10.0.8 ERC = 0 errors, DRC = 0 errors, 0 unconnected items (ADR-0014).
+Legacy Fusion Ref    : ERC = 0 errors (54 benign code-104 supply warnings); DRC = 0 real board errors, 0 airwires (4 footprint-internal J1 GCT boss-hole notes).
 Manufacturing Freeze : Final Gerber/CPL production release gated on physical caliper checks in #22.

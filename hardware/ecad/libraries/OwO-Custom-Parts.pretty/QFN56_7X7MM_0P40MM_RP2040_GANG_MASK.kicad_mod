@@ -4,6 +4,7 @@
 	(generator_version "10.0")
 	(layer "F.Cu")
 	(descr "Raspberry Pi RP2040 QFN-56 (7.0x7.0 mm, 0.40 mm pitch) per Datasheet Fig 168 p.584. 3.20x3.20 mm GND EPAD (Pin 57) w/ 2x2 window-pane paste + 4x F.Mask gang-opened windows per row for matte-black LPI.")
+	(attr smd allow_soldermask_bridges)
 	(property "Reference" "REF**"
 		(at 0 -4.725 0)
 		(layer "F.SilkS")

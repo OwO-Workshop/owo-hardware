@@ -17,6 +17,8 @@
           "B.Paste",
           "Edge.Cuts"
         ],
+        "include_border_title": false,
+        "plot_drawing_sheet": false,
         "subtract_mask_from_silk": true,
         "use_protel_extensions": true
       },
@@ -42,7 +44,9 @@
           "F.CrtYd",
           "Edge.Cuts"
         ],
-        "output_filename": "OwO-Pad-2x1-Assembly-Top.pdf"
+        "output_filename": "OwO-Pad-2x1-Assembly-Top.pdf",
+        "plot_drawing_sheet": false,
+        "scale": 0
       },
       "type": "pcb_export_pdf"
     },
@@ -57,7 +61,9 @@
           "Edge.Cuts"
         ],
         "mirror": true,
-        "output_filename": "OwO-Pad-2x1-Assembly-Bottom.pdf"
+        "output_filename": "OwO-Pad-2x1-Assembly-Bottom.pdf",
+        "plot_drawing_sheet": false,
+        "scale": 0
       },
       "type": "pcb_export_pdf"
     },

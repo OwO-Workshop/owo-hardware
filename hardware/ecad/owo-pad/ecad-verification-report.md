@@ -8,7 +8,7 @@
 
 ## 1. Summary Metrics
 
-- **Total Physical Board Elements:** `88` (includes `4×` M2.0 mounting holes, `5×` fiducials, `5×` DNP bench recovery pads)
+- **Total Physical Board Elements:** `91` (includes `4×` M2.0 mounting holes, `8×` fiducials: `5× F.Cu` + `3× B.Cu`, `5×` DNP bench recovery pads)
 - **Unique Consolidated Resistor SKUs:** `7` (`RESISTOR_0603_100K, RESISTOR_0603_10K, RESISTOR_0603_1K0, RESISTOR_0603_220R, RESISTOR_0603_27R4, RESISTOR_0603_330K, RESISTOR_0603_5K1`)
 - **Unique Consolidated Capacitor SKUs:** `6` (`CAPACITOR_0603_100NF, CAPACITOR_0603_10UF, CAPACITOR_0603_15PF, CAPACITOR_0603_1UF, CAPACITOR_0603_2UF2, CAPACITOR_0805_22UF`)
 - **Passive SKU Consolidation (`AGENTS.md` Rule 7):** `0` new feeder reels added beyond `hardware/ecad/libraries/passive-bom-consolidation.md`.
@@ -34,6 +34,6 @@
 ## 3. Native KiCad 10 Headless Sign-Off (`ADR-0014`)
 
 - **Sign-Off Manifest:** [`kicad-signoff.json`](./kicad-signoff.json) (`KiCad 10.0.8`, zero Autodesk cloud URNs or proprietary archives)
-- **Headless `kicad-cli sch erc`:** **`0` errors** (`2` hierarchical sheets, `88` placed board footprints)
+- **Headless `kicad-cli sch erc`:** **`0` errors** (`2` hierarchical sheets, `91` placed board footprints)
 - **Headless `kicad-cli pcb drc` (`OwO-Pad-2x1.kicad_dru`):** **`0` errors**, **`0` unconnected items** (`Switch Plate`: `0` DRC errors, `0` unconnected items)
 - **3D PCB STEP Export:** [`OwO-Pad-2x1-PCB.step`](./OwO-Pad-2x1-PCB.step) + [`switch-plate/OwO-Pad-Switch-Plate-1p5mm.step`](./switch-plate/OwO-Pad-Switch-Plate-1p5mm.step)
