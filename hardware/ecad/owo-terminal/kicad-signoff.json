@@ -9,8 +9,8 @@
     48.0,
     1.6
   ],
-  "footprints": 156,
-  "nets": 109,
+  "footprints": 168,
+  "nets": 158,
   "schematic_sheets": 4,
   "erc_errors": 0,
   "drc_errors": 0,
@@ -23,13 +23,13 @@
     "OwO-Terminal-S1-Audio-V3-Sheet2-MCU.kicad_sch": "d729656bfb81c55c0e4baeeb207b43a4392864a5b2d01f191382a1bee0562aa9",
     "OwO-Terminal-S1-Audio-V3-Sheet3-Display.kicad_sch": "cdf6a10e167205bcd7bc234951f131dfb8855499fbeeec1a2528504343e88129",
     "OwO-Terminal-S1-Audio-V3-Sheet4-Audio-RGB.kicad_sch": "856177f6086708974c1de29c65a7df38840b4f053b7f505393443a9783ddf448",
-    "OwO-Terminal-S1-Audio-V3.kicad_pcb": "a2ccaba1db2e44f0b7cc76143e0262c7968b7f7ad84e7af95f9ad26febe31368",
+    "OwO-Terminal-S1-Audio-V3.kicad_pcb": "827eeb54e67ae41d44b2f74caabe7e253487a934214f004b0de196820a483a1c",
     "OwO-Terminal-S1-Audio-V3.kicad_pro": "b2b0fc24e9f49e82c451da824ed4f643bfa88bf4bf33ba703ccf123e5fb15f8a",
     "OwO-Terminal-S1-Audio-V3.kicad_dru": "3e79c4942cbfe7ef9eaf43ec5ebf0771f7b5eff408178006d83ea4f3e57b62ea",
     "OwO-Terminal-S1-Audio-V3.kicad_jobset": "9a4a2cb99daf242d4e06166eb2946b405029ad08be94c22b6ceb56165665e3c4",
-    "OwO-Terminal-S1-Audio-V3-PCB.step": "353ad1d7f486022f0852f21dcf17e224ba801696d35346bb5920bac4f14b1661",
-    "owo-terminal-v3-kicad10-gerbers.zip": "117e3b50710fdf7688bcc262405f98837492727251ec3e4752762c38cc148e47"
+    "OwO-Terminal-S1-Audio-V3-PCB.step": "6d643f0c94c6e6a5aa38adba65c915e64ca354f3f855010647ef003bc1708122",
+    "owo-terminal-v3-kicad10-gerbers.zip": "039b2be41d01b0df8a0bd2d6e27126740c03f9c66ac0b7919c9ab29e637c0210"
   },
-  "timestamp_utc": "2026-12-07T21:46:43Z",
+  "timestamp_utc": "2026-12-07T22:08:13Z",
   "unconnected_items": 0
 }

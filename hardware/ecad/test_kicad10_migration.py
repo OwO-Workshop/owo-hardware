@@ -539,6 +539,20 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                         [],
                         f"{name} has connected-pad net_conflict mismatches: {net_mismatches[:5]}",
                     )
+                    if name == "terminal":
+                        self.assertEqual(
+                            pdata.get("schematic_parity", []),
+                            [],
+                            f"terminal has schematic_parity warnings/errors: {pdata.get('schematic_parity', [])[:5]}",
+                        )
+                        lib_mismatches = [
+                            v for v in pdata.get("violations", []) if v.get("type") == "lib_footprint_mismatch"
+                        ]
+                        self.assertEqual(
+                            lib_mismatches,
+                            [],
+                            f"terminal has lib_footprint_mismatch warnings: {lib_mismatches[:5]}",
+                        )
 
     def test_08_all_six_schematics_readable_values_labels_and_zones(self) -> None:
         """Regression guard (#99): clean passive values, proper label angles, zero overlaps or duplicate junctions."""
