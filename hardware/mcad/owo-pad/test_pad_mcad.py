@@ -1207,6 +1207,22 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
             for token in ("Loctite", "120", "anneal", "Mask", "Z-stop"):
                 self.assertIn(token.lower(), text.lower(), msg=f"Pad {label} missing '{token}'")
 
+    def test_issue_176_pad_cots_cut_templates_and_foot_notes(self) -> None:
+        """Regression (#176): Pad 07-cots-cut-templates DXFs & same-sheet-lot / anti-rock / EVT screw-access notes."""
+        pad_mcad_dir = REPO_ROOT / "hardware" / "mcad" / "owo-pad"
+        cots_dir = pad_mcad_dir / "pcbway" / "07-cots-cut-templates"
+        for fname in (
+            "OWO-PAD-FOOT-001-silicone-foot.dxf",
+            "OWO-PAD-PORON-PRELOAD-001.dxf",
+            "OWO-PAD-PORON-PLATE-001.dxf",
+            "CUT-TEMPLATE-NOTES.txt",
+        ):
+            fpath = cots_dir / fname
+            self.assertTrue(fpath.is_file() and fpath.stat().st_size > 0, msg=f"Missing/empty {fpath}")
+        fab_notes = (pad_mcad_dir / "FAB-NOTES-CNC.txt").read_text(encoding="utf-8")
+        for token in ("SAME-SHEET-LOT", "anti-rock", "U-notches", "OWO-PAD-FOOT-001-silicone-foot.dxf"):
+            self.assertIn(token, fab_notes, msg=f"Pad FAB-NOTES-CNC.txt missing '{token}'")
+
 
 if __name__ == "__main__":
     unittest.main()

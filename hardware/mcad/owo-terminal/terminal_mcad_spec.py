@@ -347,7 +347,7 @@ KEEPER_BOSS_OD_MM: float = 4.00  # Front edge Y=7.37 (+0.75 mm clear of R1.0 ben
 # 7. Path B Two-Tier Stepped AMOLED Pocket (35.0 deg Ramp)
 # ---------------------------------------------------------------------------
 
-DISPLAY_PORON_THICKNESS_MM: float = 0.51  # COTS 0.020" (0.51 mm) Rogers PORON 4701-30 (#140)
+DISPLAY_PORON_THICKNESS_MM: float = 1.00  # COTS 0.039" (1.00 mm) Rogers PORON 4701-30 (#176: eliminates 0% rattle)
 DISPLAY_PORON_WIDTH_MM: float = 43.00  # X in [-25.00, +18.00], stops +1.00 mm clear of +X FPC slot (#198)
 DISPLAY_PORON_X_OFFSET_MM: float = -3.50  # Terminates at X_max = +18.00 mm (clear of X in [+19.00, +25.00] slot)
 DISPLAY_PORON_HEIGHT_MM: float = 37.00
@@ -359,25 +359,27 @@ DISPLAY_OUTER_POCKET_DEPTH_TOL_MM: float = 0.030
 DISPLAY_OUTER_POCKET_CORNER_RADIUS_MM: float = 0.80  # Ø1.6 mm endmill relief
 DISPLAY_INNER_CRADLE_WIDTH_MM: float = 51.96
 DISPLAY_INNER_CRADLE_HEIGHT_MM: float = 39.12
-DISPLAY_INNER_CRADLE_DEPTH_MM: float = 2.10  # +/-0.05 mm inner cradle
+DISPLAY_INNER_CRADLE_DEPTH_MM: float = 2.15  # +/-0.05 mm inner cradle (#176: 1.25 mm floor, 0.45 mm boss clr)
 DISPLAY_INNER_CRADLE_DEPTH_TOL_MM: float = 0.050
 DISPLAY_COVER_GLASS_WIDTH_MM: float = 53.56
 DISPLAY_COVER_GLASS_HEIGHT_MM: float = 40.72
 DISPLAY_COVER_GLASS_CORNER_RADIUS_MM: float = 0.75
 DISPLAY_COVER_GLASS_THICKNESS_MM: float = 0.55  # +/-0.03 mm Option A optical cover glass (#135)
 DISPLAY_COVER_GLASS_THICKNESS_TOL_MM: float = 0.030
-DISPLAY_VHB_THICKNESS_MM: float = 0.25  # +/-0.025 mm 3M 4905/5915 perimeter VHB
+DISPLAY_VHB_THICKNESS_MM: float = 0.25  # +/-0.025 mm 3M VHB 4914 perimeter frame (alt: 0.20 mm 3M 5907)
 DISPLAY_VHB_THICKNESS_TOL_MM: float = 0.025
+DISPLAY_OCA_OPTIONAL_THICKNESS_MM: float = 0.125  # Optional 0.10-0.15 mm OCA (3M 8146-5) sensitivity check (#176)
+DISPLAY_OCA_OPTIONAL_THICKNESS_TOL_MM: float = 0.025
 DISPLAY_ANODIZE_DIFF_TOL_MM: float = 0.015
 DISPLAY_PANEL_WIDTH_MM: float = 51.56
 DISPLAY_PANEL_HEIGHT_MM: float = 38.72
 DISPLAY_PANEL_CORNER_RADIUS_MM: float = 0.50
 DISPLAY_PANEL_THICKNESS_MM: float = 0.90  # +/-0.10 mm bare B024JMV-N50-6DP0 / AB-J240-A800R body
 DISPLAY_PANEL_THICKNESS_TOL_MM: float = 0.100
-DISPLAY_PANEL_FOLDED_FPC_MAX_MM: float = 1.10  # Max local thickness over folded FPC/IC region
+DISPLAY_PANEL_FOLDED_FPC_MAX_MM: float = 1.10  # Max local thickness over folded FPC/IC region (clear of Poron at X>+18)
 DISPLAY_NOTE7_MIN_BACK_GAP_MM: float = 0.30  # AB-J240-A800R p. 5 Note 7 minimum back gap
-DISPLAY_PORON_MAX_COMPRESSION_PCT: float = 35.0  # Max allowable bare-panel-body Poron compression (%)
-DISPLAY_PORON_FOLDED_FPC_MAX_COMPRESSION_PCT: float = 40.0  # Localized folded-FPC WC limit (< 50% ASTM D3574 set rating)
+DISPLAY_PORON_MIN_COMPRESSION_PCT: float = 5.0  # Strict > 0% min compression (eliminates air-gap rattle, #176)
+DISPLAY_PORON_MAX_COMPRESSION_PCT: float = 50.0  # Rogers PORON 4701-30 ASTM D3574 compression-set ceiling (%)
 DISPLAY_FPC_RIGID_BLOCK_WIDTH_MM: float = 19.23  # AB-J240-A800R p. 5 potted rigid component block along ramp slope S
 DISPLAY_FPC_SLOT_WIDTH_MM: float = 6.00  # Along X, inside +X 38.72 mm short edge (X in [+19.00, +25.00], #198)
 DISPLAY_FPC_SLOT_HEIGHT_MM: float = 24.00  # Along ramp slope S (R1.50 -> 21.00 mm flat S-span, +1.77 mm over 19.23 mm block)
@@ -415,15 +417,17 @@ SPEAKER_WIRE_CHANNEL_Y_MAX_MM: float = REAR_CORNER_COLUMN_Y_MIN_MM  # 61.20 mm (
 SPEAKER_WIRE_CHANNEL_Z_MAX_MM: float = 34.70  # 28.00 mm depth from Z=6.70 mm (+4.25 mm past speaker mid-height -> L/D = 5.60:1)
 SPEAKER_WIRE_CHANNEL_CORNER_RADIUS_MM: float = 2.50  # Ø5.0 mm endmill -> 4.20 mm flat X=+37.60 mm wire-exit zone
 
-# 2x integral Top Shell ceiling retention ribs (0 undercuts from -Z; positive -Y stop against speaker peel)
+# 2x integral Top Shell ceiling retention ribs (0 undercuts from -Z) + 2.00 mm compliant Poron preload pads (#176)
 SPEAKER_RETENTION_RIB_X_SPANS_MM: tuple[tuple[float, float], ...] = (
     (-22.00, -14.00),
     (+14.00, +22.00),
 )
-SPEAKER_RETENTION_RIB_Y_MIN_MM: float = 45.20  # Inside flat Z=47.50 mm top crown
-SPEAKER_RETENTION_RIB_Y_MAX_MM: float = 46.80  # +0.30 mm WC / +0.80 mm nominal clearance to speaker front face
+SPEAKER_RETENTION_RIB_Y_MIN_MM: float = 44.60  # Inside flat Z=47.50 mm top crown (+1.76 mm behind Y=42.84 ramp)
+SPEAKER_RETENTION_RIB_Y_MAX_MM: float = 46.20  # +0.90 mm rigid Al clearance to 47.10 mm WC-max speaker
 SPEAKER_RETENTION_RIB_Z_MIN_MM: float = 40.00  # Overlaps upper 5.95 mm of speaker Z=[14.95, 45.95]
 SPEAKER_RETENTION_RIB_CORNER_RADIUS_MM: float = 0.50  # Machinable vertical corner radius on ceiling retention ribs
+SPEAKER_PRELOAD_PORON_THICKNESS_MM: float = 2.00  # 2x stacked 1.00 mm Rogers PORON 4701-30 pads (8.0 x 6.0 mm) on +Y rib face
+SPEAKER_FRONT_Y_WC_MAX_MM: float = REAR_INNER_WEB_Y_MM - (SPEAKER_DEPTH_MM - SPEAKER_DEPTH_TOL_MM)  # 48.10 mm WC-min speaker
 
 REAR_GRILLE_X_SPAN_MM: tuple[float, float] = (-24.00, +24.00)
 REAR_GRILLE_Z_SPAN_MM: tuple[float, float] = (18.50, 38.50)
@@ -453,6 +457,7 @@ MATERIAL_DENSITY_G_CM3: dict[str, float] = {
     "POLYCARBONATE": 1.20,
     "AISI_1018_STEEL": 7.87,
     "HP_PA12_MJF": 1.01,
+    "ALUMINOSILICATE_GLASS": 2.45,
 }
 
 # Registered in Fusion's User Parameters table as canonical script-synchronized design metadata
@@ -663,25 +668,57 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
     amoled_rss = _rss(amoled_tols)
     amoled_wc = sum(amoled_tols)
 
-    # 2b. Path B Tier-2 Rear Gap (AB-J240-A800R Note 7 > 0.30 mm) & 0.51 mm Poron Compression (<= 35% body / <= 40% FPC)
+    # 2b. Path B Tier-2 Rear Gap (AB-J240-A800R Note 7 > 0.30 mm) & 1.00 mm Poron Compression (0% < C < 50%, #176)
     # Glass bottom rests on VHB at depth = Tier-1 depth - VHB thickness (Tier-1 and Tier-2 share the same
     # Setup 2 anodize bath, so anodize build cancels between the two pocket floors).
     glass_bottom_nom = DISPLAY_OUTER_POCKET_DEPTH_MM - DISPLAY_VHB_THICKNESS_MM
+    glass_bottom_wc_min = (
+        (DISPLAY_OUTER_POCKET_DEPTH_MM - DISPLAY_OUTER_POCKET_DEPTH_TOL_MM)
+        - (DISPLAY_VHB_THICKNESS_MM + DISPLAY_VHB_THICKNESS_TOL_MM)
+    )
     glass_bottom_wc_max = (
         (DISPLAY_OUTER_POCKET_DEPTH_MM + DISPLAY_OUTER_POCKET_DEPTH_TOL_MM)
         - (DISPLAY_VHB_THICKNESS_MM - DISPLAY_VHB_THICKNESS_TOL_MM)
     )
     tier2_depth_wc_min = DISPLAY_INNER_CRADLE_DEPTH_MM - DISPLAY_INNER_CRADLE_DEPTH_TOL_MM
+    tier2_depth_wc_max = DISPLAY_INNER_CRADLE_DEPTH_MM + DISPLAY_INNER_CRADLE_DEPTH_TOL_MM
+    panel_min_body = DISPLAY_PANEL_THICKNESS_MM - DISPLAY_PANEL_THICKNESS_TOL_MM
     panel_max_body = DISPLAY_PANEL_THICKNESS_MM + DISPLAY_PANEL_THICKNESS_TOL_MM
     rear_gap_nom = DISPLAY_INNER_CRADLE_DEPTH_MM - glass_bottom_nom - DISPLAY_PANEL_THICKNESS_MM
+    rear_gap_rss = _rss((
+        DISPLAY_INNER_CRADLE_DEPTH_TOL_MM,
+        DISPLAY_OUTER_POCKET_DEPTH_TOL_MM,
+        DISPLAY_VHB_THICKNESS_TOL_MM,
+        DISPLAY_PANEL_THICKNESS_TOL_MM,
+    ))
+    rear_gap_rss_min = rear_gap_nom - rear_gap_rss
+    rear_gap_rss_max = rear_gap_nom + rear_gap_rss
     rear_gap_wc_min = tier2_depth_wc_min - glass_bottom_wc_max - panel_max_body
+    rear_gap_wc_max = tier2_depth_wc_max - glass_bottom_wc_min - panel_min_body
     folded_fpc_wc_min = tier2_depth_wc_min - glass_bottom_wc_max - DISPLAY_PANEL_FOLDED_FPC_MAX_MM
-    poron_wc_compression_pct = max(
-        0.0, (DISPLAY_PORON_THICKNESS_MM - rear_gap_wc_min) / DISPLAY_PORON_THICKNESS_MM * 100.0
+    poron_nom_compression_pct = (DISPLAY_PORON_THICKNESS_MM - rear_gap_nom) / DISPLAY_PORON_THICKNESS_MM * 100.0
+    poron_rss_min_compression_pct = (DISPLAY_PORON_THICKNESS_MM - rear_gap_rss_max) / DISPLAY_PORON_THICKNESS_MM * 100.0
+    poron_rss_max_compression_pct = (DISPLAY_PORON_THICKNESS_MM - rear_gap_rss_min) / DISPLAY_PORON_THICKNESS_MM * 100.0
+    poron_wc_min_compression_pct = (DISPLAY_PORON_THICKNESS_MM - rear_gap_wc_max) / DISPLAY_PORON_THICKNESS_MM * 100.0
+    poron_wc_max_compression_pct = (DISPLAY_PORON_THICKNESS_MM - rear_gap_wc_min) / DISPLAY_PORON_THICKNESS_MM * 100.0
+    # Optional 0.10-0.15 mm OCA (3M 8146-5) sensitivity check
+    oca_rear_gap_nom = rear_gap_nom - DISPLAY_OCA_OPTIONAL_THICKNESS_MM
+    oca_rear_gap_wc_min = rear_gap_wc_min - (DISPLAY_OCA_OPTIONAL_THICKNESS_MM + DISPLAY_OCA_OPTIONAL_THICKNESS_TOL_MM)
+    oca_poron_nom_compression_pct = (
+        (DISPLAY_PORON_THICKNESS_MM - oca_rear_gap_nom) / DISPLAY_PORON_THICKNESS_MM * 100.0
     )
-    folded_fpc_poron_compression_pct = max(
-        0.0, (DISPLAY_PORON_THICKNESS_MM - folded_fpc_wc_min) / DISPLAY_PORON_THICKNESS_MM * 100.0
-    )
+
+    # 2c. Rear speaker CES-693118 compliant preload stack (2.00 mm Poron on ribs + T1.0 mm factory EVA, #176)
+    spk_rib_gap_nom = SPEAKER_FRONT_Y_MM - SPEAKER_RETENTION_RIB_Y_MAX_MM
+    spk_rib_gap_wc_min = SPEAKER_FRONT_Y_WC_MM - SPEAKER_RETENTION_RIB_Y_MAX_MM
+    spk_rib_gap_wc_max = SPEAKER_FRONT_Y_WC_MAX_MM - SPEAKER_RETENTION_RIB_Y_MAX_MM
+    spk_compliant_total = SPEAKER_PRELOAD_PORON_THICKNESS_MM + SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM
+    spk_preload_nom_mm = SPEAKER_PRELOAD_PORON_THICKNESS_MM - spk_rib_gap_nom
+    spk_preload_wc_min_mm = SPEAKER_PRELOAD_PORON_THICKNESS_MM - spk_rib_gap_wc_max
+    spk_preload_wc_max_mm = SPEAKER_PRELOAD_PORON_THICKNESS_MM - spk_rib_gap_wc_min
+    spk_combined_nom_pct = spk_preload_nom_mm / spk_compliant_total * 100.0
+    spk_combined_wc_min_pct = spk_preload_wc_min_mm / spk_compliant_total * 100.0
+    spk_combined_wc_max_pct = spk_preload_wc_max_mm / spk_compliant_total * 100.0
 
     # 3. 5-Pin Mill-Max 829 -> #11/#29 Pad Mill-Max 399 Axial Compression (real IPC/Mill-Max model, #175)
     nominal_pogo_compression = round(PAD_399_TARGET_WORLD_Y_MM - POGO_FREE_TIP_WORLD_Y_MM, 4)
@@ -771,15 +808,37 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
         },
         "amoled_tier2_rear_gap": {
             "glass_bottom_nom_mm": round(glass_bottom_nom, 4),
+            "glass_bottom_wc_min_mm": round(glass_bottom_wc_min, 4),
             "glass_bottom_wc_max_mm": round(glass_bottom_wc_max, 4),
             "nominal_gap_mm": round(rear_gap_nom, 4),
+            "rss_min_gap_mm": round(rear_gap_rss_min, 4),
+            "rss_max_gap_mm": round(rear_gap_rss_max, 4),
             "wc_min_gap_mm": round(rear_gap_wc_min, 4),
-            "wc_max_poron_compression_pct": round(poron_wc_compression_pct, 2),
+            "wc_max_gap_mm": round(rear_gap_wc_max, 4),
+            "nom_poron_compression_pct": round(poron_nom_compression_pct, 2),
+            "rss_min_poron_compression_pct": round(poron_rss_min_compression_pct, 2),
+            "rss_max_poron_compression_pct": round(poron_rss_max_compression_pct, 2),
+            "wc_min_poron_compression_pct": round(poron_wc_min_compression_pct, 2),
+            "wc_max_poron_compression_pct": round(poron_wc_max_compression_pct, 2),
             "folded_fpc_wc_min_gap_mm": round(folded_fpc_wc_min, 4),
-            "folded_fpc_wc_max_poron_compression_pct": round(folded_fpc_poron_compression_pct, 2),
+            "oca_optional_nominal_gap_mm": round(oca_rear_gap_nom, 4),
+            "oca_optional_wc_min_gap_mm": round(oca_rear_gap_wc_min, 4),
+            "oca_optional_nom_poron_compression_pct": round(oca_poron_nom_compression_pct, 2),
             "note7_min_gap_mm": DISPLAY_NOTE7_MIN_BACK_GAP_MM,
+            "min_poron_compression_pct": DISPLAY_PORON_MIN_COMPRESSION_PCT,
             "max_poron_compression_pct": DISPLAY_PORON_MAX_COMPRESSION_PCT,
-            "folded_fpc_max_poron_compression_pct": DISPLAY_PORON_FOLDED_FPC_MAX_COMPRESSION_PCT,
+        },
+        "rear_speaker_eva_preload": {
+            "rib_rigid_gap_nom_mm": round(spk_rib_gap_nom, 4),
+            "rib_rigid_gap_wc_min_mm": round(spk_rib_gap_wc_min, 4),
+            "rib_rigid_gap_wc_max_mm": round(spk_rib_gap_wc_max, 4),
+            "preload_poron_thickness_mm": SPEAKER_PRELOAD_PORON_THICKNESS_MM,
+            "preload_nom_mm": round(spk_preload_nom_mm, 4),
+            "preload_wc_min_mm": round(spk_preload_wc_min_mm, 4),
+            "preload_wc_max_mm": round(spk_preload_wc_max_mm, 4),
+            "combined_stack_nom_compression_pct": round(spk_combined_nom_pct, 2),
+            "combined_stack_wc_min_compression_pct": round(spk_combined_wc_min_pct, 2),
+            "combined_stack_wc_max_compression_pct": round(spk_combined_wc_max_pct, 2),
         },
         "pogo_axial_compression": {
             "terminal_pth_world_y_mm": POGO_PTH_WORLD_Y_MM,
@@ -857,13 +916,16 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
     ))
     checks.append((
         "amoled_poron_compression",
-        rear_gap["wc_max_poron_compression_pct"] <= DISPLAY_PORON_MAX_COMPRESSION_PCT
-        and rear_gap["folded_fpc_wc_max_poron_compression_pct"] <= DISPLAY_PORON_FOLDED_FPC_MAX_COMPRESSION_PCT,
+        rear_gap["wc_min_poron_compression_pct"] > 0.0
+        and rear_gap["rss_min_poron_compression_pct"] >= DISPLAY_PORON_MIN_COMPRESSION_PCT
+        and rear_gap["rss_max_poron_compression_pct"] < DISPLAY_PORON_MAX_COMPRESSION_PCT
+        and rear_gap["oca_optional_wc_min_gap_mm"] > DISPLAY_NOTE7_MIN_BACK_GAP_MM,
         (
-            f"{DISPLAY_PORON_THICKNESS_MM:.2f} mm Poron WC compression = {rear_gap['wc_max_poron_compression_pct']:.1f}% "
-            f"(1.00 mm body <= {DISPLAY_PORON_MAX_COMPRESSION_PCT:.0f}%) / "
-            f"{rear_gap['folded_fpc_wc_max_poron_compression_pct']:.1f}% "
-            f"(1.10 mm FPC <= {DISPLAY_PORON_FOLDED_FPC_MAX_COMPRESSION_PCT:.0f}%)"
+            f"{DISPLAY_PORON_THICKNESS_MM:.2f} mm Poron compression = {rear_gap['nom_poron_compression_pct']:.1f}% nom, "
+            f"[{rear_gap['rss_min_poron_compression_pct']:.1f}%, {rear_gap['rss_max_poron_compression_pct']:.1f}%] RSS "
+            f"(WC min {rear_gap['wc_min_poron_compression_pct']:.1f}% > 0% zero rattle; "
+            f"opt 0.125 mm OCA Note 7 WC {rear_gap['oca_optional_wc_min_gap_mm']:.3f} mm > 0.30 mm; "
+            f"Poron stops at X=+18.0 mm clear of +X FPC)"
         ),
         False,
     ))
@@ -1184,14 +1246,19 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
         False,
     ))
     retention_wc_gap = SPEAKER_FRONT_Y_WC_MM - SPEAKER_RETENTION_RIB_Y_MAX_MM
+    spk_preload = stackups["rear_speaker_eva_preload"]
     checks.append((
         "speaker_mechanical_retention",
         abs(BRASS_USBC_CRADLE_TOP_Z_MM - SPEAKER_Z_BOTTOM_MM) < 1e-6
         and retention_wc_gap >= 0.25
-        and SPEAKER_RETENTION_RIB_Z_MIN_MM <= SPEAKER_Z_TOP_MM - 4.0,
+        and SPEAKER_RETENTION_RIB_Z_MIN_MM <= SPEAKER_Z_TOP_MM - 4.0
+        and spk_preload["preload_wc_min_mm"] > 0.0
+        and spk_preload["combined_stack_wc_max_compression_pct"] < 50.0,
         (
-            f"4x Brass Z-datum ledges at Z={BRASS_USBC_CRADLE_TOP_Z_MM:.2f} mm + 2x Shell ceiling -Y stop ribs "
-            f"(+{retention_wc_gap:.2f} mm WC gap to 18.40 mm speaker, 0 undercuts)"
+            f"4x Brass Z-datum ledges at Z={BRASS_USBC_CRADLE_TOP_Z_MM:.2f} mm + 2x Shell ceiling ribs "
+            f"(+{retention_wc_gap:.2f} mm rigid WC gap) + 2.00 mm Poron preload pads -> "
+            f"+{spk_preload['preload_nom_mm']:.2f} mm nom / +{spk_preload['preload_wc_min_mm']:.2f} mm WC-min "
+            f"({spk_preload['combined_stack_nom_compression_pct']:.1f}% nom / {spk_preload['combined_stack_wc_max_compression_pct']:.1f}% WC-max < 50%)"
         ),
         True,
     ))

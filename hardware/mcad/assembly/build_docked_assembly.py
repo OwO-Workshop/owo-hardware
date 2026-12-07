@@ -310,13 +310,22 @@ def _build_amoled_stack() -> tuple[Shape, Shape, Shape]:
         depth_top_mm=panel_depth_top,
         thickness_mm=term_spec.DISPLAY_PANEL_THICKNESS_MM,
     )
-    poron_depth_top = round(term_spec.DISPLAY_INNER_CRADLE_DEPTH_MM - term_spec.DISPLAY_PORON_THICKNESS_MM - 0.01, 4)
+    # 1.00 mm Rogers PORON 4701-30 installed compressed inside Tier-2 rear gap (33.0% nom compression, #176).
+    panel_depth_bot = round(panel_depth_top + term_spec.DISPLAY_PANEL_THICKNESS_MM, 4)
+    installed_poron_t = round(
+        min(
+            term_spec.DISPLAY_PORON_THICKNESS_MM,
+            term_spec.DISPLAY_INNER_CRADLE_DEPTH_MM - panel_depth_bot - 0.02,
+        ),
+        4,
+    )
+    poron_depth_top = round(term_spec.DISPLAY_INNER_CRADLE_DEPTH_MM - installed_poron_t - 0.01, 4)
     poron = _ramp_slab(
         term_spec.DISPLAY_PORON_WIDTH_MM,
         term_spec.DISPLAY_PORON_HEIGHT_MM,
         term_spec.DISPLAY_PORON_CORNER_RADIUS_MM,
         depth_top_mm=poron_depth_top,
-        thickness_mm=term_spec.DISPLAY_PORON_THICKNESS_MM,
+        thickness_mm=installed_poron_t,
         x_offset_mm=term_spec.DISPLAY_PORON_X_OFFSET_MM,
     )
     return cover_glass, panel, poron
@@ -474,8 +483,30 @@ def assemble_docked_system() -> list[AssemblyComponent]:
     amoled_glass, amoled_panel, amoled_poron = _build_amoled_stack()
     pad_switches, pad_keycaps = _build_pad_switches_and_keycaps()
 
+    # Same-sheet-lot 1/16" 50A silicone feet w/ anti-rock center relief & EVT screw-access cutouts (#176).
     term_foot = _rounded_prism_xy(-35.0, 4.0, +35.0, 63.0, 1.2, 0.00, term_spec.SILICONE_FOOT_THICKNESS_MM)
-    pad_foot = _rounded_prism_xy(-35.0, -36.0, +35.0, -4.0, 1.4, 0.00, term_spec.SILICONE_FOOT_THICKNESS_MM)
+    term_foot = term_foot - _rounded_prism_xy(
+        -23.0, 16.0, +23.0, 51.0, 4.0, -0.05, term_spec.SILICONE_FOOT_THICKNESS_MM + 0.05
+    )
+    for hx, hy in ((-30.50, 8.68), (+30.50, 8.68)):
+        term_foot = term_foot - Pos(hx, hy, 0.5 * term_spec.SILICONE_FOOT_THICKNESS_MM) * Cylinder(
+            3.00, term_spec.SILICONE_FOOT_THICKNESS_MM + 0.10
+        )
+
+    pad_foot = _rounded_prism_xy(-35.6, -36.0, +35.6, -4.0, 1.6, 0.00, term_spec.SILICONE_FOOT_THICKNESS_MM)
+    pad_foot = pad_foot - _rounded_prism_xy(
+        -24.0, -27.0, +24.0, -13.0, 3.0, -0.05, term_spec.SILICONE_FOOT_THICKNESS_MM + 0.05
+    )
+    for hx, hy in ((-33.00, -33.20), (+33.00, -33.20), (-33.00, -13.00), (+33.00, -13.00)):
+        sign_x = -1.0 if hx < 0 else 1.0
+        notch_cyl = Pos(hx, hy, 0.5 * term_spec.SILICONE_FOOT_THICKNESS_MM) * Cylinder(
+            2.50, term_spec.SILICONE_FOOT_THICKNESS_MM + 0.10
+        )
+        x0, x1 = min(hx, hx + sign_x * 4.0), max(hx, hx + sign_x * 4.0)
+        notch_slot = Pos(
+            0.5 * (x0 + x1), hy, 0.5 * term_spec.SILICONE_FOOT_THICKNESS_MM
+        ) * Box(x1 - x0, 5.00, term_spec.SILICONE_FOOT_THICKNESS_MM + 0.10)
+        pad_foot = pad_foot - (notch_cyl + notch_slot)
 
     # Captive blind N52 magnets centered inside their 3.12 mm DP420 channels (+0.06 mm/side bondline).
     term_mag_y = term_spec.MAGNET_CHANNEL_Y_MIN_MM + 0.06 + 0.5 * term_spec.MAGNET_THICKNESS_MM  # +3.06 mm
@@ -614,7 +645,7 @@ def assemble_docked_system() -> list[AssemblyComponent]:
             subsystem="OwO Terminal V3 Display",
             source_kind="cots_parametric",
             source_relpath=None,
-            material_label='0.51 mm (0.020") Rogers PORON 4701-30 AMOLED Backing Cushion',
+            material_label='1.00 mm (0.039") Rogers PORON 4701-30 AMOLED Backing Cushion (33% nom compression)',
             density_key="PORON_FOAM",
             shape=amoled_poron,
         ),

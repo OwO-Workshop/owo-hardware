@@ -27,9 +27,9 @@
         67.0,
         43.3
       ],
-      "volume_cm3": 31.199,
-      "area_cm2": 308.469,
-      "mass_g": 84.24
+      "volume_cm3": 31.103,
+      "area_cm2": 308.442,
+      "mass_g": 83.98
     },
     {
       "part_number": "OWO-V3-BAS-001",
@@ -147,32 +147,48 @@
     "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.3mf",
     "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001-MJF.step",
     "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001-MJF.stl",
-    "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001-MJF.3mf"
+    "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001-MJF.3mf",
+    "pcbway/07-cover-glass/OWO-V3-GLS-001.step",
+    "pcbway/07-cover-glass/OWO-V3-GLS-001.pdf",
+    "pcbway/07-cover-glass/OWO-V3-GLS-001-bezel-mask.dxf",
+    "pcbway/07-cover-glass/OWO-V3-GLS-001-bezel-mask.svg",
+    "pcbway/08-cots-cut-templates/OWO-V3-FOOT-001-silicone-foot.dxf",
+    "pcbway/08-cots-cut-templates/OWO-V3-PORON-AMOLED-001.dxf",
+    "pcbway/08-cots-cut-templates/OWO-V3-PORON-SPK-PRELOAD-001.dxf",
+    "pcbway/08-cots-cut-templates/OWO-V3-VHB-AMOLED-001.dxf"
   ],
   "exported_sha256": {
-    "OwO-Terminal-S1-Audio-V3-Assembly.step": "a66dcadac167fb1349144426717b14b2baa3f5529ca97a5dd2589fe222d9109d",
-    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.step": "e12c1a1d8f9d960af11dcdcc2db7b722419d80f4d1170f2049bb8c9d025a21e8",
-    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf": "6ec5a1b27376a1b32fb44e363f30339f70186cce7e496358554ab9e6bae467da",
-    "exports/CNC_Aluminum_Top_Shell.obj": "6073d92c31af626c38758146f8257f6bf3bf5cf3acd53188dd12cd5bcc1042b0",
+    "OwO-Terminal-S1-Audio-V3-Assembly.step": "bdf1be69bb37981ca7aa82d187885af704618abc807ab30a022f9b143af59730",
+    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.step": "26e2623c74c84bd1b14f3a14459f076b8f386268612a044ec014aa71c393a3e0",
+    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf": "f6b85cda8d8bf45799c75d871347b178607a85739bc95f51a34e4e2a625593d5",
+    "exports/CNC_Aluminum_Top_Shell.obj": "44a6c23f4bf10781ea2fca8d52056cf20de0912d2c5980e5c2f53dc4eb241226",
     "pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.step": "192dcba4990c8b6931b75c44e045e97eca5ca01b1523cfabf811bf34222da2ab",
-    "pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.pdf": "cbec2bcbc644de32c6caccde91a6ee6daf0a877a09f5ce666f3816f44f25b2a1",
+    "pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.pdf": "bdaec35a35ceb1c19884d6436dfffcea434d09dc9209244606a8e2dde8a5d653",
     "exports/CNC_Brass_Weighted_Base.obj": "971270b47b86ea0d2863187cf6914b8c7168367b21c7d68c0f3737faefae7a80",
     "pcbway/04-diffuser-rim/OWO-V3-DIF-001.step": "e6a994e3e0cad2fc3d7ab5bdac86b0b166c36624a1c1d48ac1fe95853c20d85d",
-    "pcbway/04-diffuser-rim/OWO-V3-DIF-001.pdf": "d00af2277de7791ea6afa0c962358dd77a24a27d20761adbd48c4b6b91471f6c",
+    "pcbway/04-diffuser-rim/OWO-V3-DIF-001.pdf": "58c9c777e21b064e5d31242d13ce360f48900a15f51cdb465d2f415ae7bd9cff",
     "exports/Smoky_Polycarbonate_Diffuser_Rim.obj": "6e3b8d62107b52e930a36da39045dba3c1517ab4ebea4114fb0f4f71a16fb605",
     "pcbway/05-steel-keeper/OWO-MAG-001.step": "0aa19d03b41bdf610281fc24d53da193c5f824ea105091965fc2abb875d29229",
-    "pcbway/05-steel-keeper/OWO-MAG-001.pdf": "f45071e2e8669687cab3aeaeebcdf8bd92d1e0d6d7394af13dc62e5b4a4eff1a",
-    "pcbway/05-steel-keeper/OWO-MAG-001-flat.dxf": "449ebf6f30a3f3632a431abbc3728720fc8fe4fac35653e8a6dab6221875bb19",
+    "pcbway/05-steel-keeper/OWO-MAG-001.pdf": "b72644c05dc8c41fddb905eaf8b91c9f74becd413fe4005914842228b6aeffef",
+    "pcbway/05-steel-keeper/OWO-MAG-001-flat.dxf": "4437295e62a034b6cae4678b9943a9619fe9fabd6e4f3ec78b919a28118445d2",
     "exports/Dock_1018_Steel_Bolted_L_Flange_Keeper.obj": "d9671815b7b35b7aab42b8487e0194cd3fdec6c03ae1f6a4dd913b5b4d380b0d",
     "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.step": "2642e7c6cc699127eb5899a6c7743452e4b0f9f71e104d535fa998d3cdf18cb4",
-    "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.pdf": "3c9722686d53786541ec9114f32bad766dd96af420c20c15375896c1ce37341f",
+    "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.pdf": "e12c42c1192a0fce2ea5009301157db518935527875e98b3d0eef883805385f5",
     "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.stl": "d1138c2cb44aea8a77c0e1350bdbeabf4b8bbfd162e7f615f7b6777c755cf4ff",
-    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.step": "4be35abef5f2f8812251f7c6c4026aeaba39fa4f8253f8d630645e0b6fde0c13",
-    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.stl": "a79a191fa090789afc3eb1416ba8dcedc7cd283f98760f064308828f4f78936c",
-    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.3mf": "5ba7c258bbdf4807885ae1b9a5dcc508dbb13c69df75dd22e49f9fada0839bcc",
+    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.step": "d16bed025cb2af276f676067f9de58ccf978f926436be4f59dae4842ebee3481",
+    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.stl": "b343acc787366e27ce014f0c4bd39d971a37ee7948dafdffa0352f30b1934afa",
+    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.3mf": "4f7d3ebef03d66af8036e75b0613868b57dbfb9974ef667fe205da4ff27055d9",
     "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001-MJF.step": "1165b05e5075ee796be4af52282b606b59c727ac7d275b400629587308f49555",
     "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001-MJF.stl": "915427ea3d248854cf35a9002620c4a2589086cf962ee1f748ce8f0184d66e9a",
-    "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001-MJF.3mf": "6499bd68cc2648dfe5d10e3699ff466624eaa041f2e66d44bb6b07ad09005dac"
+    "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001-MJF.3mf": "d502ee2c9f37b1027b4dcd81d8f80576ea43dae65f3abf5088ff9624d0e77cc7",
+    "pcbway/07-cover-glass/OWO-V3-GLS-001.step": "37baca826116b76a61a3143012742394ccd5c5b157332c1a4e7270112634c945",
+    "pcbway/07-cover-glass/OWO-V3-GLS-001.pdf": "3fd0801fe2f6303625cce57bd1be36dab6e4540f6dcd419dff117b7fba6d66ac",
+    "pcbway/07-cover-glass/OWO-V3-GLS-001-bezel-mask.dxf": "277acaf0969abeba12cfc7fc9fa744e17d75584cdbab8a739d2ebd9db185dd89",
+    "pcbway/07-cover-glass/OWO-V3-GLS-001-bezel-mask.svg": "6f70735a66729d4506e360c86047c5231cb39c42476b5057b61b869230efb412",
+    "pcbway/08-cots-cut-templates/OWO-V3-FOOT-001-silicone-foot.dxf": "d24bffa80de3932a0f3decd73822bf9230ae945ec7b5fe8f7a236215fe50eb2f",
+    "pcbway/08-cots-cut-templates/OWO-V3-PORON-AMOLED-001.dxf": "f0a020102f076959f3a84afbcf309f30a7eeef0c6cc34635dfa2ac772e51adde",
+    "pcbway/08-cots-cut-templates/OWO-V3-PORON-SPK-PRELOAD-001.dxf": "f89951675eae32e21c6dd3d410a858598e4b51d6e87fc591bfc44ea16614d07e",
+    "pcbway/08-cots-cut-templates/OWO-V3-VHB-AMOLED-001.dxf": "7bc642c13df540503a9a325f99cb140182ef8f23dbf3f30a487ca43dbed32982"
   },
   "grille_hole_count": 215,
   "body_counts": {
@@ -216,9 +232,9 @@
       67.0,
       43.3
     ],
-    "volume_cm3": 31.494,
-    "area_cm2": 308.891,
-    "mass_g": 31.81
+    "volume_cm3": 31.397,
+    "area_cm2": 308.864,
+    "mass_g": 31.71
   },
   "mjf_coupon": {
     "part_number": "OWO-V3-COUPON-001-MJF",

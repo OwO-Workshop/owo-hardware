@@ -64,3 +64,11 @@ General Tolerances   : ISO 2768-m (Metals) | ISO 2768-c (Polycarbonate) | Units:
    - Purpose         : Order 1x MJF PA12 (or CNC sample, ~$10) sharing Datum A Z_min=6.70 mm with OWO-V3-COUPON-001
                        to verify magnetic pull (~1.39 kgf target via Ø5.0 mm pull-gauge hole), Mill-Max 399/829
                        0.70 mm mid-stroke compression, and R2.00 tongue fit BEFORE releasing production tooling.
+
+6. COTS Sheet Knife/Laser-Cut Templates — pcbway/07-cots-cut-templates/ (#176)
+   - Silicone Foot   : OWO-PAD-FOOT-001-silicone-foot.dxf — COTS 1/16" (1.59 mm) 50A matte-black silicone w/ factory silicone PSA.
+                       MANDATORY SAME-SHEET-LOT CUTTING with OWO-V3-FOOT-001-silicone-foot.dxf for paired kits (eliminates lot-to-lot step).
+                       71.20 x 32.00 mm R1.60 (0.20 mm/side perimeter relief), 48.0 x 14.0 mm R3.0 anti-rock center relief,
+                       and 4x R2.50 mm open +/-X perimeter U-notches at H1-H4 for EVT Torx fastener service without peeling the foot.
+   - Poron Foams     : OWO-PAD-PORON-PRELOAD-001.dxf (0.51 mm Rogers PORON 4701-30 H1-H4 washers) +
+                       OWO-PAD-PORON-PLATE-001.dxf (1.00 mm Rogers PORON 4701-30 plate damping foam w/ 3x MX cutouts).

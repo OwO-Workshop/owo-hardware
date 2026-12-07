@@ -95,6 +95,7 @@ for _path in (MCAD_DIR, MCAD_ROOT_DIR):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
+import cots_cut_templates  # noqa: E402
 import keeper_flat_pattern  # noqa: E402
 import terminal_mcad_spec as spec  # noqa: E402
 
@@ -1498,6 +1499,17 @@ def build_dock_test_coupon_mjf() -> Shape:
     return coupon_solid
 
 
+def build_cover_glass() -> Shape:
+    """Build Path B custom optical cover glass OWO-V3-GLS-001 (53.56 x 40.72 x 0.55 mm, R0.75 corners)."""
+    with BuildSketch(Plane.XY) as sk:
+        RectangleRounded(
+            spec.DISPLAY_COVER_GLASS_WIDTH_MM,
+            spec.DISPLAY_COVER_GLASS_HEIGHT_MM,
+            spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM,
+        )
+    return extrude(sk.sketch, amount=spec.DISPLAY_COVER_GLASS_THICKNESS_MM)
+
+
 def build_all_parts() -> dict[str, dict[str, Any]]:
     """Build all 5 OwO Terminal S1-Audio V3 B-Rep components and return structured part metadata."""
     parts: dict[str, dict[str, Any]] = {
@@ -1935,6 +1947,37 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
             ],
         }
 
+    if part_number == "OWO-V3-GLS-001":
+        border_x = 0.5 * (
+            spec.DISPLAY_COVER_GLASS_WIDTH_MM - cots_cut_templates.COVER_GLASS_APERTURE_WIDTH_MM
+        )
+        border_y = 0.5 * (
+            spec.DISPLAY_COVER_GLASS_HEIGHT_MM - cots_cut_templates.COVER_GLASS_APERTURE_HEIGHT_MM
+        )
+        return {
+            "title": "PATH B 2.41\" AMOLED OPTICAL COVER GLASS",
+            "material_short": "Chem. Strengthened Aluminosilicate (Gorilla 3 / equiv.)",
+            "finish_short": "CNC Ground + Micro-Chamfer | Side-B Black Silkscreen",
+            "general_tol": "ISO 2768-f / Optical",
+            "views": [
+                ("FRONT VIEW (+Z SIDE A)", (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), False),
+                ("BOTTOM EDGE (-Y)", (0.0, -1.0, 0.0), (0.0, 0.0, 1.0), False),
+                ("RIGHT EDGE (+X)", (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), False),
+                ("ISOMETRIC VIEW", (1.0, -1.0, 0.8), (0.0, 0.0, 1.0), False),
+            ],
+            "callouts": [
+                f"OUTLINE: {spec.DISPLAY_COVER_GLASS_WIDTH_MM:.2f} +/-0.05 x {spec.DISPLAY_COVER_GLASS_HEIGHT_MM:.2f} +/-0.05 mm, 4x R{spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM:.2f} +/-0.05",
+                f"THICKNESS: {spec.DISPLAY_COVER_GLASS_THICKNESS_MM:.2f} +/-{spec.DISPLAY_COVER_GLASS_THICKNESS_TOL_MM:.2f} mm; FLATNESS <= 0.05 mm TIR",
+                "MATERIAL: Chem. strengthened aluminosilicate (CS>=600 MPa, DOL>=30 um)",
+                "EDGES: CNC ground + 0.05-0.10 x 45 deg micro-chamfer both sides (0 chips)",
+                f"SIDE-B MASK: Matte-black 2-pass ink OD>=4.0, aperture {cots_cut_templates.COVER_GLASS_APERTURE_WIDTH_MM:.2f}x{cots_cut_templates.COVER_GLASS_APERTURE_HEIGHT_MM:.2f} +/-0.10",
+                f"MASK ARTWORK: OWO-V3-GLS-001-bezel-mask.dxf/.svg (borders {border_x:.2f}X / {border_y:.2f}Y)",
+                "OPTICAL: T >= 91% (400-700 nm); optional Side-A AR + AF (>=110 deg WCA)",
+                "COSMETIC: MIL-PRF-13830B 40-20 inside aperture / 60-40 outside; 0 bubbles",
+                "PACKING: Peel-off PET film both sides; slotted ESD foam tray (+20% spares)",
+            ],
+        }
+
     raise ValueError(f"Unknown Terminal MCAD part_number for 2D drawing: {part_number!r}")
 
 
@@ -2269,6 +2312,65 @@ def build_and_export_assembly(
     _record_export(mjf_coupon_3mf)
     mjf_coupon_metrics = _extract_shape_metrics(mjf_coupon_shape, spec.MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"])
 
+    # Custom Path B optical cover glass fabrication package (07-cover-glass/, #176).
+    glass_shape = build_cover_glass()
+    if not glass_shape.is_valid or len(glass_shape.solids()) != 1:
+        raise RuntimeError("OWO-V3-GLS-001 must be a valid single manifold solid")
+    glass_dir = pcbway_dir / "07-cover-glass"
+    glass_dir.mkdir(parents=True, exist_ok=True)
+    glass_step = glass_dir / "OWO-V3-GLS-001.step"
+    glass_labeled = glass_shape.moved(Pos(0, 0, 0))
+    glass_labeled.label = "OWO-V3-GLS-001_AMOLED_Optical_Cover_Glass"
+    export_step(glass_labeled, str(glass_step), unit=Unit.MM, timestamp=DETERMINISTIC_STEP_TIMESTAMP)
+    _record_export(glass_step, expected_step_solids=1)
+    glass_metrics = _extract_shape_metrics(glass_shape, spec.MATERIAL_DENSITY_G_CM3["ALUMINOSILICATE_GLASS"])
+    glass_pdf = glass_dir / "OWO-V3-GLS-001.pdf"
+    generate_engineering_drawing_pdf(
+        {
+            "part_number": "OWO-V3-GLS-001",
+            "name": "AMOLED_Optical_Cover_Glass",
+            "material": "Chemically Strengthened Aluminosilicate Glass (0.55 +/- 0.03 mm)",
+            "shape": glass_shape,
+        },
+        glass_metrics,
+        glass_pdf,
+        grille_count=grille_count,
+    )
+    _record_export(glass_pdf)
+    glass_dxf = glass_dir / "OWO-V3-GLS-001-bezel-mask.dxf"
+    glass_svg = glass_dir / "OWO-V3-GLS-001-bezel-mask.svg"
+    cots_cut_templates.export_cover_glass_bezel_mask_dxf(
+        glass_dxf,
+        glass_width_mm=spec.DISPLAY_COVER_GLASS_WIDTH_MM,
+        glass_height_mm=spec.DISPLAY_COVER_GLASS_HEIGHT_MM,
+        glass_corner_radius_mm=spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM,
+        vhb_inner_width_mm=spec.DISPLAY_INNER_CRADLE_WIDTH_MM,
+        vhb_inner_height_mm=spec.DISPLAY_INNER_CRADLE_HEIGHT_MM,
+    )
+    cots_cut_templates.export_cover_glass_bezel_mask_svg(
+        glass_svg,
+        glass_width_mm=spec.DISPLAY_COVER_GLASS_WIDTH_MM,
+        glass_height_mm=spec.DISPLAY_COVER_GLASS_HEIGHT_MM,
+        glass_corner_radius_mm=spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM,
+    )
+    _record_export(glass_dxf)
+    _record_export(glass_svg)
+
+    # COTS sheet knife/laser-cut DXF templates (08-cots-cut-templates/, #176).
+    cots_dir = pcbway_dir / "08-cots-cut-templates"
+    cots_dir.mkdir(parents=True, exist_ok=True)
+    for dxf_file, exporter in (
+        (cots_dir / "OWO-V3-FOOT-001-silicone-foot.dxf", cots_cut_templates.export_terminal_silicone_foot_dxf),
+        (cots_dir / "OWO-V3-PORON-AMOLED-001.dxf", cots_cut_templates.export_terminal_poron_amoled_dxf),
+        (
+            cots_dir / "OWO-V3-PORON-SPK-PRELOAD-001.dxf",
+            cots_cut_templates.export_terminal_poron_speaker_preload_dxf,
+        ),
+        (cots_dir / "OWO-V3-VHB-AMOLED-001.dxf", cots_cut_templates.export_terminal_vhb_amoled_dxf),
+    ):
+        exporter(dxf_file)
+        _record_export(dxf_file)
+
     exported_sha256 = {
         rel_path: hashlib.sha256((output_dir / rel_path).read_bytes()).hexdigest()
         for rel_path in exported_files
@@ -2418,12 +2520,24 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Material : HP PA12 (MJF Dyed Black) or FDM PLA/PETG (~$10 bench pull & pogo test slice)
       Features : {spec.DOCK_TEST_COUPON_SPEC['width_mm']:.1f} x {spec.DOCK_TEST_COUPON_SPEC['depth_mm']:.1f} x {spec.DOCK_TEST_COUPON_SPEC['height_mm']:.1f} mm 1:1 front dock slice (49.0 mm rear bay fits production {spec.KEEPER_WIDTH_MM:.1f} mm steel keeper).
 
+  [6] 07-cover-glass/OWO-V3-GLS-001.step + .pdf + OWO-V3-GLS-001-bezel-mask.dxf/.svg + DRAWING-NOTES.txt
+      Material : Chemically Strengthened Aluminosilicate Glass ({spec.DISPLAY_COVER_GLASS_WIDTH_MM:.2f} x {spec.DISPLAY_COVER_GLASS_HEIGHT_MM:.2f} x {spec.DISPLAY_COVER_GLASS_THICKNESS_MM:.2f} +/- {spec.DISPLAY_COVER_GLASS_THICKNESS_TOL_MM:.2f} mm, R{spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM:.2f})
+      Bezel    : Side-B opaque matte-black silkscreen ink (OD>=4.0), viewing aperture {cots_cut_templates.COVER_GLASS_APERTURE_WIDTH_MM:.2f} x {cots_cut_templates.COVER_GLASS_APERTURE_HEIGHT_MM:.2f} mm framing 48.96 x 36.72 mm active area.
+      Sourcing : Custom optical glass fab (~$150-$300 NRE, 2-3 wk lead time, $3.50/ea @ qty 10-25, $1.80/ea @ qty 100; order +20% spares).
+
+  [7] 08-cots-cut-templates/ (Silicone Foot, Poron Pads & VHB Frame DXFs + CUT-TEMPLATE-NOTES.txt)
+      Foot Lot : MANDATORY SAME-SHEET-LOT CUTTING of OWO-V3-FOOT-001-silicone-foot.dxf & OWO-PAD-FOOT-001-silicone-foot.dxf
+                 from 1/16" (1.59 mm) 50A matte-black silicone w/ factory silicone PSA (0.20 mm/side perimeter relief,
+                 46.0 x 35.0 mm central anti-rock relief, 2x Ø6.0 mm EVT H1/H2 screw-access cutouts — zero peeling to service).
+      Preload  : 1.00 mm Rogers PORON 4701-30 AMOLED backing (OWO-V3-PORON-AMOLED-001.dxf) + 2x stacked 1.00 mm (2.00 mm)
+                 speaker ceiling-rib preload pads (OWO-V3-PORON-SPK-PRELOAD-001.dxf) + 0.25 mm 3M VHB 4914 frame (OWO-V3-VHB-AMOLED-001.dxf).
+
 2. BOXED CRITICAL TOLERANCES (2D ENGINEERING DRAWINGS)
 --------------------------------------------------------------------------------
   - Path B Stepped AMOLED Pocket ({spec.DISPLAY_RAMP_ANGLE_DEG:.1f} +/- 0.1 deg ramp):
       Tier-1 cover-glass ledge: {spec.DISPLAY_OUTER_POCKET_WIDTH_MM:.2f} +/- 0.05 x {spec.DISPLAY_OUTER_POCKET_HEIGHT_MM:.2f} +/- 0.05 x {spec.DISPLAY_OUTER_POCKET_DEPTH_MM:.2f} +/- 0.03 mm (R{spec.DISPLAY_OUTER_POCKET_CORNER_RADIUS_MM:.2f} corners)
-      Cover glass + VHB stack : {spec.DISPLAY_COVER_GLASS_WIDTH_MM:.2f} x {spec.DISPLAY_COVER_GLASS_HEIGHT_MM:.2f} x {spec.DISPLAY_COVER_GLASS_THICKNESS_MM:.2f} +/- {spec.DISPLAY_COVER_GLASS_THICKNESS_TOL_MM:.2f} mm glass (R{spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM:.2f}) + {spec.DISPLAY_VHB_THICKNESS_MM:.2f} +/- {spec.DISPLAY_VHB_THICKNESS_TOL_MM:.3f} mm 3M 4905/5915 VHB
-      Tier-2 AMOLED cradle    : {spec.DISPLAY_INNER_CRADLE_WIDTH_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_HEIGHT_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_DEPTH_MM:.2f} +/- 0.05 mm ({spec.DISPLAY_PORON_THICKNESS_MM:.2f} mm Poron; Note 7 rear gap {stackups['amoled_tier2_rear_gap']['wc_min_gap_mm']:.3f} mm WC > 0.30 mm, {stackups['amoled_tier2_rear_gap']['wc_max_poron_compression_pct']:.1f}% Poron compression)
+      Cover glass + VHB stack : {spec.DISPLAY_COVER_GLASS_WIDTH_MM:.2f} x {spec.DISPLAY_COVER_GLASS_HEIGHT_MM:.2f} x {spec.DISPLAY_COVER_GLASS_THICKNESS_MM:.2f} +/- {spec.DISPLAY_COVER_GLASS_THICKNESS_TOL_MM:.2f} mm glass (R{spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM:.2f}) + {spec.DISPLAY_VHB_THICKNESS_MM:.2f} +/- {spec.DISPLAY_VHB_THICKNESS_TOL_MM:.3f} mm 3M VHB 4914
+      Tier-2 AMOLED cradle    : {spec.DISPLAY_INNER_CRADLE_WIDTH_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_HEIGHT_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_DEPTH_MM:.2f} +/- 0.05 mm ({spec.DISPLAY_PORON_THICKNESS_MM:.2f} mm Poron; Note 7 rear gap {stackups['amoled_tier2_rear_gap']['wc_min_gap_mm']:.3f} mm WC > 0.30 mm; {stackups['amoled_tier2_rear_gap']['nom_poron_compression_pct']:.1f}% nom / [{stackups['amoled_tier2_rear_gap']['rss_min_poron_compression_pct']:.1f}%, {stackups['amoled_tier2_rear_gap']['rss_max_poron_compression_pct']:.1f}%] RSS / {stackups['amoled_tier2_rear_gap']['wc_min_poron_compression_pct']:.1f}% WC-min > 0% zero rattle)
       Flushness RSS           : +/-{stackups['amoled_path_b_flushness']['rss_mm']:.3f} mm ({stackups['amoled_path_b_flushness']['nominal_step_mm']:+.3f} mm nominal micro-recess)
   - Front 5-Pin Magnetic Pogo Dock (ADR-0012, Locked 1:1 w/ #11 OwO Pad):
       Alignment recess        : {spec.DOCK_RECESS_WIDTH_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_HEIGHT_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_DEPTH_MM:.2f} +0.05/-0.00 mm (Z={spec.DOCK_RECESS_Z_MIN_MM:.2f}..{spec.DOCK_RECESS_Z_MAX_MM:.2f}, R{spec.DOCK_RECESS_CORNER_RADIUS_MM:.2f} top/R{spec.DOCK_RECESS_BOTTOM_CORNER_RADIUS_MM:.2f} bottom/R{spec.DOCK_RECESS_NOTCH_CORNER_RADIUS_MM:.2f} notch)
@@ -2548,6 +2662,15 @@ BENCH TESTS : (1) Verify 5-pin Mill-Max 829-22-005 <-> 399-10-105 alignment & 0.
               (3) MAGNET PULL NOTE: MJF combined skin gap is 1.80 mm (0.85 mm Terminal + 0.95 mm Pad) vs. 1.00 mm CNC (0.50 mm + 0.50 mm),
                   yielding reduced bench pull force on MJF/FDM prints. Use CNC coupons (OWO-V3-COUPON-001 + OWO-PAD-COUPON-001) or a 1.00 mm shim test for final 1.0-1.5 kgf pull signoff.
 """,
+        "07-cover-glass/DRAWING-NOTES.txt": cots_cut_templates.render_cover_glass_drawing_notes(
+            hold_banner=spec.GATE1_HOLD_BANNER,
+            glass_width_mm=spec.DISPLAY_COVER_GLASS_WIDTH_MM,
+            glass_height_mm=spec.DISPLAY_COVER_GLASS_HEIGHT_MM,
+            glass_thickness_mm=spec.DISPLAY_COVER_GLASS_THICKNESS_MM,
+            glass_thickness_tol_mm=spec.DISPLAY_COVER_GLASS_THICKNESS_TOL_MM,
+            glass_corner_radius_mm=spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM,
+        ),
+        "08-cots-cut-templates/CUT-TEMPLATE-NOTES.txt": cots_cut_templates.render_terminal_cut_template_notes(),
     }
 
 
@@ -2630,6 +2753,39 @@ def _build_cost_manifest(
             "est_unit_usd_qty_100": 0.00,
             "one_off_proto_est_usd": 10.00,
         },
+        {
+            "part_number": "OWO-V3-GLS-001",
+            "folder": "07-cover-glass",
+            "name": "Path B 2.41\" AMOLED Chemically Strengthened Optical Cover Glass",
+            "material": "Chemically Strengthened Aluminosilicate Glass",
+            "process": "CNC Ground + Micro-Chamfer + 2-Pass Side-B Matte-Black Silkscreen Bezel Mask",
+            "bom_category": "display",
+            "envelope_mm": [
+                spec.DISPLAY_COVER_GLASS_WIDTH_MM,
+                spec.DISPLAY_COVER_GLASS_HEIGHT_MM,
+                spec.DISPLAY_COVER_GLASS_THICKNESS_MM,
+            ],
+            "mass_g": round(
+                (
+                    spec.DISPLAY_COVER_GLASS_WIDTH_MM * spec.DISPLAY_COVER_GLASS_HEIGHT_MM
+                    - (4.0 - math.pi) * spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM ** 2
+                )
+                * spec.DISPLAY_COVER_GLASS_THICKNESS_MM
+                / 1000.0
+                * spec.MATERIAL_DENSITY_G_CM3["ALUMINOSILICATE_GLASS"],
+                2,
+            ),
+            "mass_source": mass_source,
+            "step_file": "07-cover-glass/OWO-V3-GLS-001.step",
+            "drawing_pdf": "07-cover-glass/OWO-V3-GLS-001.pdf",
+            "bezel_mask_dxf": "07-cover-glass/OWO-V3-GLS-001-bezel-mask.dxf",
+            "bezel_mask_svg": "07-cover-glass/OWO-V3-GLS-001-bezel-mask.svg",
+            "drawing_notes": "07-cover-glass/DRAWING-NOTES.txt",
+            "est_unit_usd_qty_10_25": 3.50,
+            "est_unit_usd_qty_100": 1.80,
+            "est_nre_usd": "150-300",
+            "lead_time_weeks": "2-3",
+        },
     ]
     cots = {
         "silicone_foot_pad_qty_10_25": 2.00,
@@ -2637,9 +2793,18 @@ def _build_cost_manifest(
         "silicone_foot_pad_qty_100": 1.45,
         "poron_vhb_dp420_fasteners_qty_100": 1.10,
         "pressfit_dowel_pins": f"2x {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC} (included in poron_vhb_dp420_fasteners lot)",
+        "cut_templates_folder": "08-cots-cut-templates",
+        "cut_templates": [
+            "08-cots-cut-templates/OWO-V3-FOOT-001-silicone-foot.dxf",
+            "08-cots-cut-templates/OWO-V3-PORON-AMOLED-001.dxf",
+            "08-cots-cut-templates/OWO-V3-PORON-SPK-PRELOAD-001.dxf",
+            "08-cots-cut-templates/OWO-V3-VHB-AMOLED-001.dxf",
+            "08-cots-cut-templates/CUT-TEMPLATE-NOTES.txt",
+        ],
     }
-    custom_10_25 = round(sum(part["est_unit_usd_qty_10_25"] for part in parts), 2)
-    custom_100 = round(sum(part["est_unit_usd_qty_100"] for part in parts), 2)
+    enclosure_parts = [p for p in parts if p.get("bom_category") != "display"]
+    custom_10_25 = round(sum(part["est_unit_usd_qty_10_25"] for part in enclosure_parts), 2)
+    custom_100 = round(sum(part["est_unit_usd_qty_100"] for part in enclosure_parts), 2)
     total_10_25 = round(
         custom_10_25 + cots["silicone_foot_pad_qty_10_25"] + cots["poron_vhb_dp420_fasteners_qty_10_25"], 2
     )
@@ -2745,7 +2910,8 @@ def _build_verification_report_md(
 | Coplanar Light Bar (`Z = 4.50 mm` step, COTS silicone) | `0.00 mm` | `±{stackups['light_bar_z450_step']['relative_rss_mm']:.3f} mm` | `±{stackups['light_bar_z450_step']['relative_wc_mm']:.3f} mm` | `≤ ±{spec.PLINTH_MAX_RELATIVE_RSS_MM:.2f} mm` RSS | **PASS** |
 | Coplanar Light Bar (`Z = 6.70 mm` step, COTS + ISO 2768-c PC) | `0.00 mm` | `±{stackups['light_bar_z670_step']['relative_rss_mm']:.3f} mm` | `±{stackups['light_bar_z670_step']['relative_wc_mm']:.3f} mm` | `≤ ±{spec.PLINTH_MAX_RELATIVE_RSS_MM:.2f} mm` RSS | **PASS** |
 | Path B AMOLED Glass Flushness | `{stackups['amoled_path_b_flushness']['nominal_step_mm']:+.3f} mm` | `±{stackups['amoled_path_b_flushness']['rss_mm']:.3f} mm` | `[{stackups['amoled_path_b_flushness']['wc_min_mm']:+.3f}, {stackups['amoled_path_b_flushness']['wc_max_mm']:+.3f}] mm` | `≤ ±0.10 mm` RSS | **PASS** |
-| Path B Tier-2 Rear Gap (Note 7) | `{stackups['amoled_tier2_rear_gap']['nominal_gap_mm']:.3f} mm` | — | `≥ {stackups['amoled_tier2_rear_gap']['wc_min_gap_mm']:.3f} mm` (`{stackups['amoled_tier2_rear_gap']['wc_max_poron_compression_pct']:.1f}%` Poron) | `> 0.30 mm` / `≤ 35%` | **PASS** |
+| Path B Tier-2 Rear Gap (Note 7) | `{stackups['amoled_tier2_rear_gap']['nominal_gap_mm']:.3f} mm` (`{stackups['amoled_tier2_rear_gap']['nom_poron_compression_pct']:.1f}%` Poron) | `[{stackups['amoled_tier2_rear_gap']['rss_min_poron_compression_pct']:.1f}%, {stackups['amoled_tier2_rear_gap']['rss_max_poron_compression_pct']:.1f}%]` Poron | `≥ {stackups['amoled_tier2_rear_gap']['wc_min_gap_mm']:.3f} mm` (WC-min `{stackups['amoled_tier2_rear_gap']['wc_min_poron_compression_pct']:.1f}%` > `0%`) | `> 0.30 mm` / `0% < C < 50%` | **PASS** |
+| Rear Speaker Preload (`2.00 mm` Poron + `T1.0 mm` EVA) | `+{stackups['rear_speaker_eva_preload']['preload_nom_mm']:.2f} mm` (`{stackups['rear_speaker_eva_preload']['combined_stack_nom_compression_pct']:.1f}%`) | — | `[+{stackups['rear_speaker_eva_preload']['preload_wc_min_mm']:.2f}, +{stackups['rear_speaker_eva_preload']['preload_wc_max_mm']:.2f}] mm` (`{stackups['rear_speaker_eva_preload']['combined_stack_wc_min_compression_pct']:.1f}%–{stackups['rear_speaker_eva_preload']['combined_stack_wc_max_compression_pct']:.1f}%`) | `> 0%` / `< 50%` | **PASS** |
 | 5-Pin Pogo Radial Alignment (`X` / `Z`, controlled `1.60 ± 0.10 mm` FR-4 + `OWO-JIG-POGO-EVT`) | `0.00 mm` | `±{stackups['pogo_radial_alignment']['rss_mm']:.3f} mm` (`X ±{stackups['pogo_radial_alignment']['x_rss_mm']:.3f}` / `Z ±{stackups['pogo_radial_alignment']['z_rss_mm']:.3f}`) | `X ±{stackups['pogo_radial_alignment']['x_wc_mm']:.3f}` / `Z ±{stackups['pogo_radial_alignment']['z_wc_mm']:.3f} mm` | `≤ ±0.381 mm` `3σ` RSS | **PASS** |
 | 5-Pin Pogo Axial Stroke (`Y`, `829` → `#11` `399`, real Mill-Max + EVT jig) | `{pogo_comp['nominal_compression_mm']:.3f} mm` | `[{pogo_comp['rss_min_mm']:.3f}, {pogo_comp['rss_max_mm']:.3f}] mm` | `[{pogo_comp['wc_min_mm']:.3f}, {pogo_comp['wc_max_mm']:.3f}] mm` | Inside `[0.25, 1.25]` WC & `< 1.397` | **PASS** |
 
@@ -2795,6 +2961,27 @@ def generate_offline_manufacturing_pack(
         target = pcbway_dir / rel_path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
+
+    # Export cover glass bezel mask DXF/SVG and COTS knife/laser-cut DXF templates (#176).
+    cots_cut_templates.export_cover_glass_bezel_mask_dxf(
+        pcbway_dir / "07-cover-glass" / "OWO-V3-GLS-001-bezel-mask.dxf",
+        glass_width_mm=spec.DISPLAY_COVER_GLASS_WIDTH_MM,
+        glass_height_mm=spec.DISPLAY_COVER_GLASS_HEIGHT_MM,
+        glass_corner_radius_mm=spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM,
+        vhb_inner_width_mm=spec.DISPLAY_INNER_CRADLE_WIDTH_MM,
+        vhb_inner_height_mm=spec.DISPLAY_INNER_CRADLE_HEIGHT_MM,
+    )
+    cots_cut_templates.export_cover_glass_bezel_mask_svg(
+        pcbway_dir / "07-cover-glass" / "OWO-V3-GLS-001-bezel-mask.svg",
+        glass_width_mm=spec.DISPLAY_COVER_GLASS_WIDTH_MM,
+        glass_height_mm=spec.DISPLAY_COVER_GLASS_HEIGHT_MM,
+        glass_corner_radius_mm=spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM,
+    )
+    cots_dir = pcbway_dir / "08-cots-cut-templates"
+    cots_cut_templates.export_terminal_silicone_foot_dxf(cots_dir / "OWO-V3-FOOT-001-silicone-foot.dxf")
+    cots_cut_templates.export_terminal_poron_amoled_dxf(cots_dir / "OWO-V3-PORON-AMOLED-001.dxf")
+    cots_cut_templates.export_terminal_poron_speaker_preload_dxf(cots_dir / "OWO-V3-PORON-SPK-PRELOAD-001.dxf")
+    cots_cut_templates.export_terminal_vhb_amoled_dxf(cots_dir / "OWO-V3-VHB-AMOLED-001.dxf")
 
     manifest = _build_cost_manifest(masses_g, grille_count, mass_source)
     manifest_path = pcbway_dir / "pcbway-cnc-manifest.json"

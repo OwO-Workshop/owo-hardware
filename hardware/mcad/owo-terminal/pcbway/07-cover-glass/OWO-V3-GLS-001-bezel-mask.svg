@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="53.56mm" height="40.72mm"
+     viewBox="0 0 53.56 40.72">
+  <title>OWO-V3-GLS-001 Side-B Black Silkscreen Bezel Mask (1:1 mm)</title>
+  <defs>
+    <mask id="bezel-aperture-cutout">
+      <rect x="0" y="0" width="53.56" height="40.72"
+            rx="0.75" ry="0.75" fill="#ffffff"/>
+      <rect x="2.20" y="1.90" width="49.16" height="36.92"
+            rx="0.30" ry="0.30" fill="#000000"/>
+    </mask>
+  </defs>
+  <!-- Opaque Matte-Black Ceramic/Silkscreen Ink Zone (Side B, OD >= 4.0) -->
+  <g id="BEZEL_SILKSCREEN_BLACK">
+    <rect x="0" y="0" width="53.56" height="40.72"
+          rx="0.75" ry="0.75"
+          fill="#0a0a0a" mask="url(#bezel-aperture-cutout)"/>
+  </g>
+  <!-- Glass Outer Profile Reference -->
+  <g id="GLASS_OUTLINE">
+    <rect x="0" y="0" width="53.56" height="40.72"
+          rx="0.75" ry="0.75"
+          fill="none" stroke="#ff0000" stroke-width="0.08"/>
+  </g>
+  <!-- Viewing Aperture Reference (49.16 x 36.92 mm) -->
+  <g id="BEZEL_APERTURE">
+    <rect x="2.20" y="1.90" width="49.16" height="36.92"
+          rx="0.30" ry="0.30"
+          fill="none" stroke="#00aa00" stroke-width="0.08"/>
+  </g>
+  <!-- AMOLED Active Area Reference (48.96 x 36.72 mm) -->
+  <g id="ACTIVE_AREA_REF">
+    <rect x="2.30" y="2.00" width="48.96" height="36.72"
+          fill="none" stroke="#0066ff" stroke-width="0.06" stroke-dasharray="0.6 0.4"/>
+  </g>
+</svg>
