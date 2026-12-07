@@ -18806,7 +18806,7 @@
 			)
 		)
 	)
-	(gr_text "POGO 1:5V 2:D- 3:D+ 4:GND 5:ID"
+	(gr_text "POGO 1:5V 2:GND 3:D- 4:D+ 5:ID"
 		(at 36 -22.2 0)
 		(layer "F.SilkS")
 		(uuid "d2e73305-a02b-435a-a718-7373e8dda88a")

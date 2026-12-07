@@ -59,7 +59,7 @@
 - **Consolidated Passive R/C Devices:** `23` (`14` `0603` resistors + `9` capacitors including `150 uF` polymer tantalum — see [`passive-bom-consolidation.md`](./passive-bom-consolidation.md)).
 - **Mechanical, Bench Recovery & Optical Features:** `6` (`BENCH_RECOVERY_TEST_PAD_DNP`, `MOUNTING_HOLE_M2_5_NPTH`, `MOUNTING_HOLE_M2_5_PTH_GND`, `MOUNTING_HOLE_M2_0_NPTH`, `MOUNTING_HOLE_M2_0_PTH_GND`, `OPTICAL_FIDUCIAL_MARK_1MM`) — NPTH holes include copper-pour barriers; PTH `GND` holes expose an ENIG annular ring for single-point CNC aluminum shell ESD grounding (`#192`).
 - **Verbose Power & Ground Supply Symbols:** `13` (`SUPPLY_GROUND_GND`, `SUPPLY_USB_HOST_5V_VBUS`, `SUPPLY_SYSTEM_3V3`, `SUPPLY_SYSTEM_5V`, `SUPPLY_AUDIO_AMPLIFIER_5V`, `SUPPLY_DISPLAY_LOGIC_3V3`, `SUPPLY_DISPLAY_POSITIVE_3V6_ELVDD`, `SUPPLY_DISPLAY_NEGATIVE_3V6_ELVSS`, `SUPPLY_USB_PORT1_5V_VBUS`, `SUPPLY_POGO_DOCK_PORT4_5V_VBUS`, `SUPPLY_PAD_USBC_5V_VBUS`, `SUPPLY_PAD_POGO_5V_VBUS`, `SUPPLY_RP2040_CORE_1V1_DVDD`).
-- **Grand Total Devicesets in `OwO-Custom-Parts.lbr`:** **`64`**.
+- **Grand Total Devicesets in `OwO-Custom-Parts.kicad_sym`:** **`69`** *(including `150 µF` polymer tantalum from `#193`, plus `SMF5.0A`, `PESD5V0S1BA`, and M2.5/M2.0 PTH `GND` chassis bosses from `#192`)*.
 
 ## Gate 5 — Live Fusion Cloud Sync & 3D STEP Package Gate
 

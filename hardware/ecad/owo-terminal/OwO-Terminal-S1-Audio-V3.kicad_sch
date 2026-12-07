@@ -1314,7 +1314,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "Description" "Mill-Max 829-22-005-20-001101 5-Pin 2.54 mm R/A Spring Pogo Header (ADR-0012: 5V, D-, D+, GND, POGO_DOCK_ID; Z_pogo=10.17 mm plunger centerline / 11.44 mm insulator top; Ø0.90 mm PTH + 2x Ø1.50 mm NPTH)."
+			(property "Description" "Mill-Max 829-22-005-20-001101 5-Pin 2.54 mm R/A Spring Pogo Header (ADR-0012/#192: 1=5V, 2=GND, 3=D-, 4=D+, 5=POGO_DOCK_ID; Z_pogo=10.17 mm plunger centerline / 11.44 mm insulator top; Ø0.90 mm PTH + 2x Ø1.50 mm NPTH)."
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
