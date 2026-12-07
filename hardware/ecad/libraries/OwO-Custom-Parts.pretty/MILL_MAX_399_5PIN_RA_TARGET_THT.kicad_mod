@@ -5,7 +5,7 @@
 	(layer "F.Cu")
 	(descr "Mill-Max 399-10-105-10-008000 5-pin 2.54 mm R/A THT flat gold target strip (ADR-0012: Pin #1940, NOT -009000!, 0.457 mm tail, Ø0.68 mm PTH / Ø1.50 mm pad, asymmetric +Y target face @ Y=+5.588 mm opposite 829's -Y plungers for 1-to-1 R0 mating). Target centerline Z_pogo = 10.17 mm (1.27 mm above Z=8.90 mm PCB top; 11.44 mm insulator top).")
 	(property "Reference" "REF**"
-		(at 0 -6.55 0)
+		(at 0 1.55 0)
 		(layer "F.SilkS")
 		(uuid "df3ad0b0-b428-4306-a416-e4d75c556927")
 		(effects
@@ -52,8 +52,8 @@
 	)
 	(duplicate_pad_numbers_are_jumpers no)
 	(fp_line
-		(start -0.7 -4.5)
-		(end 0 -5.2)
+		(start -0.5 -2.7)
+		(end 0 -3.2)
 		(stroke
 			(width 0.15)
 			(type solid)
@@ -62,8 +62,8 @@
 		(uuid "a43d04bf-37d6-4181-8cc1-8e0c901b4b20")
 	)
 	(fp_line
-		(start 0 -3.1)
-		(end 0 -5.2)
+		(start 0 -1.6)
+		(end 0 -3.2)
 		(stroke
 			(width 0.15)
 			(type solid)
@@ -72,8 +72,8 @@
 		(uuid "577afed0-5c62-4d08-8fd3-b8ccaef14ca1")
 	)
 	(fp_line
-		(start 0.7 -4.5)
-		(end 0 -5.2)
+		(start 0.5 -2.7)
+		(end 0 -3.2)
 		(stroke
 			(width 0.15)
 			(type solid)

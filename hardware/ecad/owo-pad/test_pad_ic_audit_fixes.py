@@ -539,7 +539,7 @@ class TestOwOPadICAuditFixes(unittest.TestCase):
             if fp["layer"] != "B.Cu":
                 continue
             has_smd = any(p["kind"] == "smd" for p in fp["pads"])
-            if not has_smd or ref.startswith("TP"):
+            if not has_smd or ref.startswith("TP") or ref.startswith("FID"):
                 continue
             self.assertIn(ref, cpl_by_ref, f"B.Cu SMD footprint {ref} missing from {CPL_PATH.name}")
             row = cpl_by_ref[ref]

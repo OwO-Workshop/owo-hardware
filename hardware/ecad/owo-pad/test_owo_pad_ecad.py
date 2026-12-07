@@ -24,7 +24,11 @@ import json
 import math
 import pathlib
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
+import zipfile
 from typing import Any
 
 
@@ -851,8 +855,22 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
         self.assertIn("White", fab_text)
         self.assertIn("0.10 mm", fab_text)
         self.assertIn("gang", fab_text.lower())
-        self.assertIn("MSL-3", fab_text)
+        self.assertIn("MSL-5a", fab_text)
         self.assertIn("0.20-0.27 mm", fab_text)
+        self.assertIn("tab-rout", fab_text.lower())
+        self.assertIn("non-v-score", fab_text.lower())
+        self.assertIn("1.20 mm", fab_text)
+        self.assertIn("0.130 mm", fab_text)
+
+        pcba_fab_text = (PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "FAB-NOTES.txt").read_text(encoding="utf-8")
+        # Strip optional Gate 1 #22 banner (leading ===...=== block) before comparing synced body
+        banner_end = pcba_fab_text.find("OwO Pad 2x1 Rev A")
+        self.assertGreaterEqual(banner_end, 0, "Missing header in pcbway-kicad10 FAB-NOTES.txt")
+        self.assertEqual(
+            fab_text.strip(),
+            pcba_fab_text[banner_end:].strip(),
+            "Top-level FAB-NOTES.txt drifted from pcbway-kicad10/01-pcb-pcba/FAB-NOTES.txt",
+        )
 
         report_text = REPORT_PATH.read_text(encoding="utf-8")
         self.assertIn("Matte Black", report_text)
@@ -891,6 +909,129 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
 
         self.assertTrue(PDF_PATH.exists(), f"Missing schematic PDF {PDF_PATH.name}")
         self.assertEqual(PDF_PATH.read_bytes()[:5], b"%PDF-", f"{PDF_PATH.name} missing PDF header")
+
+    def test_pcbway_cam_blockers_resolved_issue_183(self) -> None:
+        """Regression suite for #183: no A4 Gerber border, >=3 B.Cu fiducials, 5 mirrored SWD labels, clean DRC."""
+        # 1. Jobset must disable title-block border on Gerbers
+        jobset = json.loads((PAD_DIR / "OwO-Pad-2x1.kicad_jobset").read_text(encoding="utf-8"))
+        gerber_job = next(j for j in jobset["jobs"] if j["id"] == "pcbway_gerbers")
+        self.assertIs(
+            gerber_job["settings"].get("plot_drawing_sheet"),
+            False,
+            "pcbway_gerbers.settings must set plot_drawing_sheet: false (KiCad 10 jobset key)",
+        )
+        self.assertIs(
+            gerber_job["settings"].get("include_border_title"),
+            False,
+            "pcbway_gerbers.settings must set include_border_title: false",
+        )
+
+        # 2. Every Gerber in committed ZIP must fit strictly inside 72.00 x 34.50 mm (no A4 border, no overhang)
+        zip_path = PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-gerbers.zip"
+        self.assertTrue(zip_path.exists(), f"Missing {zip_path}")
+        gerber_count = 0
+        with zipfile.ZipFile(zip_path) as zf:
+            for name in sorted(zf.namelist()):
+                if name.upper().endswith((".DRL", ".XLN")):
+                    continue
+                gerber_count += 1
+                data = zf.read(name).decode("utf-8", errors="ignore")
+                fs = re.search(r"%FSLAX(\d)(\d)Y(\d)(\d)\*%", data)
+                self.assertIsNotNone(fs, f"{name} missing FSLAX format specifier")
+                assert fs is not None
+                x_scale = 10.0 ** (-int(fs.group(2)))
+                y_scale = 10.0 ** (-int(fs.group(4)))
+                xs: list[float] = []
+                ys: list[float] = []
+                cx = cy = 0.0
+                for line in data.splitlines():
+                    m = re.match(r"^(?:X(-?\d+))?(?:Y(-?\d+))?D0[123]\*$", line.strip())
+                    if m:
+                        if m.group(1) is not None:
+                            cx = int(m.group(1)) * x_scale
+                        if m.group(2) is not None:
+                            cy = int(m.group(2)) * y_scale
+                        xs.append(cx)
+                        ys.append(cy)
+                self.assertTrue(xs and ys, f"{name} has no plotted coordinates")
+                self.assertGreaterEqual(min(xs), -0.05, f"{name} X min {min(xs):.2f} < 0")
+                self.assertLessEqual(max(xs), 72.05, f"{name} X max {max(xs):.2f} > 72.00 mm (A4 border or overhang)")
+                self.assertGreaterEqual(min(ys), -0.05, f"{name} Y min {min(ys):.2f} < 0 (A4 border or overhang)")
+                self.assertLessEqual(max(ys), 34.55, f"{name} Y max {max(ys):.2f} > 34.50 mm (silkscreen overhang)")
+        self.assertEqual(gerber_count, 11, f"Expected 11 Gerber layers in {zip_path.name}, found {gerber_count}")
+
+        # 3. >= 3 asymmetric B.Cu optical fiducials (FID6-FID8) + relocated FID1 clear of J1 & board edges
+        pcb = load_pcb(BOARD_PATH)
+        fps = pcb["footprints"]
+        b_fids = [
+            fp
+            for ref, fp in sorted(fps.items())
+            if ref.startswith("FID") and fp["layer"] == "B.Cu" and fp["footprint"] == "OPTICAL_FIDUCIAL_ENIG_1P0MM"
+        ]
+        self.assertGreaterEqual(len(b_fids), 3, f"Expected >= 3 B.Cu optical fiducials, found {len(b_fids)}")
+        for fp in b_fids:
+            self.assertGreaterEqual(fp["x"], 3.0, f"{fp['ref']} X={fp['x']} < 3.0 mm edge clearance")
+            self.assertLessEqual(fp["x"], 69.0, f"{fp['ref']} X={fp['x']} > 69.0 mm edge clearance")
+            self.assertLessEqual(fp["y"], -3.0, f"{fp['ref']} Y={fp['y']} < 3.0 mm front edge clearance")
+            self.assertGreaterEqual(fp["y"], -31.5, f"{fp['ref']} Y={fp['y']} < 3.0 mm rear edge clearance")
+        # Verify B.Cu fiducials are non-collinear and asymmetric (triangle area > 20 mm^2 and unequal side lengths)
+        (x1, y1), (x2, y2), (x3, y3) = [(f["x"], f["y"]) for f in b_fids[:3]]
+        tri_area = 0.5 * abs((x2 - x1) * (y3 - y1) - (x3 - x1) * (y2 - y1))
+        self.assertGreater(tri_area, 20.0, f"B.Cu fiducials nearly collinear (area={tri_area:.2f} mm^2)")
+        dists = sorted([math.hypot(x2 - x1, y2 - y1), math.hypot(x3 - x2, y3 - y2), math.hypot(x1 - x3, y1 - y3)])
+        self.assertGreater(abs(dists[2] - dists[0]), 2.0, "B.Cu fiducials must be asymmetric")
+
+        # FID1 relocated away from J1 (7.0, -31.9) and >= 3.0 mm from board edges
+        fid1 = fps["FID1"]
+        self.assertEqual(fid1["layer"], "F.Cu")
+        self.assertGreaterEqual(fid1["x"], 3.0)
+        self.assertLessEqual(fid1["x"], 69.0)
+        self.assertLessEqual(fid1["y"], -3.0)
+        self.assertGreaterEqual(fid1["y"], -31.5)
+        self.assertGreater(math.hypot(fid1["x"] - fps["J1"]["x"], fid1["y"] - fps["J1"]["y"]), 8.0)
+
+        # 4. 5 individual mirrored B.SilkS SWD/recovery labels matching TP1-TP5 X coordinates in order
+        b_silk_texts = []
+        for gt in _children(pcb["root"], "gr_text"):
+            ly = _child(gt, "layer")
+            if ly and str(ly[1]) == "B.SilkS":
+                at = _child(gt, "at")
+                eff = _child(gt, "effects")
+                just = _child(eff, "justify") if eff else None
+                mirrored = just is not None and "mirror" in [str(x) for x in just[1:]]
+                b_silk_texts.append((str(gt[1]), float(at[1]) if at else 0.0, float(at[2]) if at else 0.0, mirrored))
+        self.assertFalse(
+            any("GND BOOT RUN SWCLK SWDIO" in t[0] for t in b_silk_texts),
+            "Legacy reversed combined B.SilkS SWD string must be removed",
+        )
+        expected_swd = [("GND", 29.5), ("BOOT", 32.5), ("RUN", 35.5), ("SWCLK", 38.5), ("SWDIO", 41.5)]
+        for label, exp_x in expected_swd:
+            matches = [t for t in b_silk_texts if t[0] == label]
+            self.assertEqual(len(matches), 1, f"Expected exactly 1 B.SilkS gr_text '{label}', found {matches}")
+            _, tx, ty, mirrored = matches[0]
+            self.assertTrue(mirrored, f"B.SilkS label '{label}' must have (justify ... mirror)")
+            self.assertAlmostEqual(tx, exp_x, delta=0.1, msg=f"B.SilkS label '{label}' X={tx} != TP X={exp_x}")
+            self.assertLess(ty, -4.0, f"B.SilkS label '{label}' Y={ty} too close to TP pad")
+            self.assertGreater(ty, -6.5, f"B.SilkS label '{label}' Y={ty} too far from TP pad")
+
+        # 5. Headless KiCad 10 DRC check (when kicad-cli is available): 0 errors, 0 critical warnings
+        kicad_cli = shutil.which("kicad-cli")
+        if kicad_cli:
+            with tempfile.TemporaryDirectory(dir="/Volumes/Tabletop/.tmp" if pathlib.Path("/Volumes/Tabletop/.tmp").exists() else None) as td:
+                drc_out = pathlib.Path(td) / "drc.json"
+                subprocess.run(
+                    [kicad_cli, "pcb", "drc", "--severity-all", "--format", "json", "-o", str(drc_out), str(BOARD_PATH)],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                drc = json.loads(drc_out.read_text(encoding="utf-8"))
+                errors = [v for v in drc.get("violations", []) if v.get("severity") == "error"]
+                self.assertEqual(errors, [], f"KiCad DRC errors: {errors[:5]}")
+                self.assertEqual(drc.get("unconnected_items", []), [], "KiCad DRC unconnected items")
+                banned_types = {"courtyards_overlap", "silk_edge_clearance", "lib_footprint_mismatch", "silk_overlap"}
+                bad_warns = [v for v in drc.get("violations", []) if v.get("type") in banned_types]
+                self.assertEqual(bad_warns, [], f"KiCad DRC banned warnings: {bad_warns[:10]}")
 
 
 if __name__ == "__main__":
