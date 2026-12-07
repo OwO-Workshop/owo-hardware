@@ -660,6 +660,13 @@ class TerminalICAuditFixesTest(unittest.TestCase):
                         self.assertGreaterEqual(min(y1, y2), -39.50, f"{n} B.Cu crosses In2.Cu plane split at Y=-39.5")
                         self.assertLessEqual(max(y1, y2), -10.00, f"{n} B.Cu leaves In2.Cu SYSTEM_3V3 plane")
 
+        # Verify In2.Cu SYSTEM_3V3 reference plane under Port 1 Hub USB is unbroken (no In2.Cu strap jumper).
+        self.assertEqual(
+            _net_len("USB_HUB_STRAP_CONFIG_SELECT_0", "In2.Cu"),
+            0.0,
+            "USB_HUB_STRAP_CONFIG_SELECT_0 must not slice In2.Cu reference plane under Port 1 USB",
+        )
+
         # End-to-end combined channel skew (connector + hub) <= 1.25 mm
         for label, dn_nets, dp_nets in (
             (
@@ -763,19 +770,13 @@ class TerminalICAuditFixesTest(unittest.TestCase):
                     f"{ref_target} EPAD via@({vx:.2f},{vy:.2f}) drill-to-F.Paste clearance {clr:.4f} mm < 0.15 mm",
                 )
 
-        # 5. Matte Black LPI conservative rectangular corner & inter-pad mask dam >= 0.127 mm on U2, U3, U7, U13.
-        pretty_dir = REPO_ROOT / "hardware" / "ecad" / "libraries" / "OwO-Custom-Parts.pretty"
-        for fp_stem in (
-            "QFN36_6X6MM_0P50MM_EPAD3P7",
-            "QFN24_4X4MM_0P50MM_EPAD2P55",
-            "WSON12_DSS0012B_2X3MM_EPAD",
-            "TQFN16_3X3MM_0P50MM_EPAD1P1",
-        ):
-            ft = (pretty_dir / f"{fp_stem}.kicad_mod").read_text(encoding="utf-8")
+        # 5. Matte Black LPI conservative rectangular corner & inter-pad mask dam >= 0.127 mm on U2, U3, U7, U13
+        #    in BOTH OwO-Custom-Parts.pretty/*.kicad_mod AND embedded footprints in OwO-Terminal-S1-Audio-V3.kicad_pcb.
+        def _min_rect_mask_dam(fp_block: str) -> tuple[float, tuple[str, str]]:
             boxes: list[tuple[str, float, float, float, float]] = []
             for pm in re.finditer(
-                r'\(pad "([^"]*)" smd \w+\s+\(at ([^ ]+) ([^ )]+)(?: ([^ )]+))?\)\s+\(size ([^ ]+) ([^ )]+)\)(.*?)\n\t\)',
-                ft,
+                r'\(pad "([^"]*)" smd \w+\s+\(at ([^ ]+) ([^ )]+)(?: ([^ )]+))?\)\s+\(size ([^ ]+) ([^ )]+)\)(.*?)\n\t+\)',
+                fp_block,
                 re.S,
             ):
                 pnum, px, py, prot, pw, ph, prest = pm.groups()
@@ -798,10 +799,28 @@ class TerminalICAuditFixesTest(unittest.TestCase):
                     if d < min_dam:
                         min_dam = d
                         worst = (b1[0], b2[0])
+            return min_dam, worst
+
+        pretty_dir = REPO_ROOT / "hardware" / "ecad" / "libraries" / "OwO-Custom-Parts.pretty"
+        for fp_stem in (
+            "QFN36_6X6MM_0P50MM_EPAD3P7",
+            "QFN24_4X4MM_0P50MM_EPAD2P55",
+            "WSON12_DSS0012B_2X3MM_EPAD",
+            "TQFN16_3X3MM_0P50MM_EPAD1P1",
+        ):
+            lib_dam, lib_worst = _min_rect_mask_dam((pretty_dir / f"{fp_stem}.kicad_mod").read_text(encoding="utf-8"))
             self.assertGreaterEqual(
-                min_dam,
+                lib_dam,
                 0.127 - 1e-4,
-                f"{fp_stem} rectangular F.Mask dam {min_dam:.4f} mm < 0.127 mm (pads {worst[0]}-{worst[1]})",
+                f"{fp_stem}.kicad_mod rectangular F.Mask dam {lib_dam:.4f} mm < 0.127 mm (pads {lib_worst[0]}-{lib_worst[1]})",
+            )
+            emb_m = re.search(rf'\t\(footprint "OwO-Custom-Parts:{re.escape(fp_stem)}"(.*?)\n\t\)', self.pcb_text, re.S)
+            self.assertIsNotNone(emb_m, f"Missing embedded {fp_stem} in PCB")
+            emb_dam, emb_worst = _min_rect_mask_dam(emb_m.group(1))
+            self.assertGreaterEqual(
+                emb_dam,
+                0.127 - 1e-4,
+                f"Embedded {fp_stem} in PCB rectangular F.Mask dam {emb_dam:.4f} mm < 0.127 mm (pads {emb_worst[0]}-{emb_worst[1]})",
             )
 
 
