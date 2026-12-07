@@ -852,3 +852,131 @@ def estimate_component_masses_g(mcad_signoff: dict[str, Any] | None = None) -> d
         "OWO-V3-MAG-001": round(0.55 * MATERIAL_DENSITY_G_CM3["AISI_1018_STEEL"], 1),
         "OWO-V3-COUPON-001": round(13.5 * MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"], 1),
     }
+
+
+# ---------------------------------------------------------------------------
+# 12. Dedicated HP MJF PA12 Prototype Shell Spec & DFM Audit (#137)
+# ---------------------------------------------------------------------------
+
+MJF_MIN_WALL_MM: float = 0.80
+MJF_CLEARANCE_PER_SIDE_MM: float = 0.18
+MJF_AXIAL_CLEARANCE_MM: float = 0.16
+MJF_MESH_CHORD_DEVIATION_MM: float = 0.01
+
+MJF_SHELL_SPEC: dict[str, float] = {
+    "min_wall_mm": MJF_MIN_WALL_MM,
+    "clearance_per_side_mm": MJF_CLEARANCE_PER_SIDE_MM,
+    "axial_clearance_mm": MJF_AXIAL_CLEARANCE_MM,
+    # Blind magnet front skin thickened from 0.50 -> 0.85 mm (+0.35 mm EVT gap delta per shell).
+    "magnet_front_skin_mm": 0.85,
+    "magnet_gap_delta_per_shell_mm": round(0.85 - MAGNET_FRONT_SKIN_MM, 4),
+    # Front dock alignment recess (+0.18 mm/side, +0.16 mm axial depth).
+    "dock_recess_width_mm": round(DOCK_RECESS_WIDTH_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "dock_recess_height_mm": round(DOCK_RECESS_HEIGHT_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "dock_recess_depth_mm": round(DOCK_RECESS_DEPTH_MM + MJF_AXIAL_CLEARANCE_MM, 4),
+    "dock_recess_z_min_mm": round(DOCK_RECESS_Z_MIN_MM - MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "dock_recess_z_max_mm": round(DOCK_RECESS_Z_MAX_MM + MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "dock_recess_pogo_notch_half_width_mm": round(
+        DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM + MJF_CLEARANCE_PER_SIDE_MM, 4
+    ),
+    "dock_recess_pogo_notch_z_min_mm": round(DOCK_RECESS_POGO_NOTCH_Z_MIN_MM - MJF_CLEARANCE_PER_SIDE_MM, 4),
+    # 5-pin pogo cutout (+0.18 mm/side).
+    "pogo_cutout_width_mm": round(POGO_CUTOUT_WIDTH_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "pogo_cutout_z_min_mm": round(POGO_CUTOUT_Z_MIN_MM - MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "pogo_cutout_z_max_mm": round(POGO_CUTOUT_Z_MAX_MM + MJF_CLEARANCE_PER_SIDE_MM, 4),
+    # Captive magnet U-channels (+0.18 mm/side width & depth, 0.85 mm front skin).
+    "magnet_channel_width_mm": round(MAGNET_CHANNEL_WIDTH_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "magnet_channel_depth_mm": round(MAGNET_CHANNEL_DEPTH_MM + MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "magnet_channel_corner_radius_mm": 0.40,
+    "magnet_channel_dogbone_radius_mm": 0.40,
+    "magnet_channel_dogbone_half_flat_x_mm": 4.10,
+    "magnet_channel_y_min_mm": round(DOCK_RECESS_DEPTH_MM + MJF_AXIAL_CLEARANCE_MM + 0.85, 4),
+    "magnet_channel_y_max_mm": round(
+        DOCK_RECESS_DEPTH_MM + MJF_AXIAL_CLEARANCE_MM + 0.85 + MAGNET_CHANNEL_DEPTH_MM + MJF_CLEARANCE_PER_SIDE_MM, 4
+    ),
+    "magnet_channel_top_z_mm": round(MAGNET_CHANNEL_TOP_Z_MM + MJF_CLEARANCE_PER_SIDE_MM, 4),
+    # Brass heat-set insert bosses (M2.5 H1/H2, M2 keeper) & M1.6 PA12 thread-forming rear corners.
+    "m25_heatset_pilot_mm": 4.00,
+    "m25_boss_od_mm": 6.40,
+    "m25_pilot_depth_mm": 7.00,
+    "m2_heatset_pilot_mm": 3.20,
+    "m2_keeper_boss_od_mm": 5.20,
+    "m2_keeper_pilot_depth_mm": 5.00,
+    "rear_corner_pilot_mm": 1.40,
+    "rear_corner_column_inner_x_mm": 35.40,
+    "rear_corner_column_y_min_mm": 63.40,
+    "dowel_bore_diameter_mm": round(SHELL_TO_BASE_DOWEL_DIAMETER_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
+    # Path B AMOLED two-tier pocket & FPC slot (+0.18 mm/side).
+    "display_outer_pocket_width_mm": round(DISPLAY_OUTER_POCKET_WIDTH_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "display_outer_pocket_height_mm": round(DISPLAY_OUTER_POCKET_HEIGHT_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "display_inner_cradle_width_mm": round(DISPLAY_INNER_CRADLE_WIDTH_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "display_inner_cradle_height_mm": round(DISPLAY_INNER_CRADLE_HEIGHT_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "display_fpc_slot_width_mm": round(DISPLAY_FPC_SLOT_WIDTH_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "display_fpc_slot_height_mm": round(DISPLAY_FPC_SLOT_HEIGHT_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
+    # Rear USB-C portals, speaker retention ribs, and depowder-safe rear grille (>= 0.85 mm ligament).
+    "rear_usbc_portal_width_mm": round(REAR_USBC_PORTAL_WIDTH_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "rear_usbc_portal_top_z_mm": round(REAR_USBC_PORTAL_TOP_Z_MM + MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "speaker_retention_rib_y_max_mm": round(SPEAKER_RETENTION_RIB_Y_MAX_MM - MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "rear_grille_hole_diameter_mm": REAR_GRILLE_HOLE_DIAMETER_MM,
+    "rear_grille_hex_pitch_mm": 2.35,
+}
+
+
+def generate_mjf_rear_grille_hole_centers() -> tuple[tuple[float, float], ...]:
+    """Generate staggered hex rear grille holes for MJF PA12 with >= 0.85 mm ligament."""
+    pitch_x = MJF_SHELL_SPEC["rear_grille_hex_pitch_mm"]
+    pitch_z = pitch_x * math.sin(math.radians(60.0))
+    radius = MJF_SHELL_SPEC["rear_grille_hole_diameter_mm"] * 0.5
+    x_min, x_max = REAR_GRILLE_X_SPAN_MM
+    z_min, z_max = REAR_GRILLE_Z_SPAN_MM
+
+    centers: list[tuple[float, float]] = []
+    row_idx = 0
+    z_cursor = z_min + radius
+    while z_cursor <= z_max - radius + 1e-6:
+        row_offset = (pitch_x * 0.5) if (row_idx % 2 == 1) else 0.0
+        x_cursor = x_min + radius + row_offset
+        while x_cursor <= x_max - radius + 1e-6:
+            centers.append((round(x_cursor, 4), round(z_cursor, 4)))
+            x_cursor += pitch_x
+        z_cursor += pitch_z
+        row_idx += 1
+    return tuple(centers)
+
+
+def audit_mjf_dfm() -> dict[str, Any]:
+    """Verify HP MJF PA12 minimum walls (>= 0.80 mm), heat-set bosses, and mating clearances."""
+    m = MJF_SHELL_SPEC
+    min_wall = m["min_wall_mm"]
+    m25_wall = 0.5 * (m["m25_boss_od_mm"] - m["m25_heatset_pilot_mm"])
+    m2_wall = 0.5 * (m["m2_keeper_boss_od_mm"] - m["m2_heatset_pilot_mm"])
+    grille_ligament = m["rear_grille_hex_pitch_mm"] - m["rear_grille_hole_diameter_mm"]
+    magnet_roof = FRONT_KEEPER_BAY_CEILING_Z_MM - m["magnet_channel_top_z_mm"]
+    rear_col_inner_x_wall = abs(REAR_CORNER_SCREW_XY_MM[0][0]) - m["rear_corner_column_inner_x_mm"] - 0.5 * m["rear_corner_pilot_mm"]
+    rear_col_inner_y_wall = REAR_CORNER_SCREW_XY_MM[0][1] - m["rear_corner_column_y_min_mm"] - 0.5 * m["rear_corner_pilot_mm"]
+    dowel_outer_wall = min(
+        TERMINAL_WIDTH_MM * 0.5 - abs(SHELL_TO_BASE_DOWEL_XY_MM[0][0]),
+        SHELL_TO_BASE_DOWEL_XY_MM[0][1],
+    ) - 0.5 * m["dowel_bore_diameter_mm"]
+    rib_thickness = m["speaker_retention_rib_y_max_mm"] - SPEAKER_RETENTION_RIB_Y_MIN_MM
+
+    checks: list[tuple[str, bool, str]] = [
+        ("magnet_front_skin", m["magnet_front_skin_mm"] >= min_wall, f"{m['magnet_front_skin_mm']:.2f} mm"),
+        ("grille_ligament", grille_ligament >= min_wall, f"{grille_ligament:.2f} mm"),
+        ("magnet_channel_roof", magnet_roof >= min_wall, f"{magnet_roof:.2f} mm"),
+        ("m25_heatset_boss_wall", m25_wall >= 1.00, f"{m25_wall:.2f} mm"),
+        ("m2_keeper_boss_wall", m2_wall >= 1.00, f"{m2_wall:.2f} mm"),
+        ("rear_corner_inner_walls", min(rear_col_inner_x_wall, rear_col_inner_y_wall) >= min_wall, f"{min(rear_col_inner_x_wall, rear_col_inner_y_wall):.2f} mm"),
+        ("dowel_outer_wall", dowel_outer_wall >= min_wall, f"{dowel_outer_wall:.2f} mm"),
+        ("speaker_retention_rib_thickness", rib_thickness >= min_wall, f"{rib_thickness:.2f} mm"),
+    ]
+    failures = [f"{name}: {detail}" for name, passed, detail in checks if not passed]
+    return {
+        "passed": len(failures) == 0,
+        "failures": failures,
+        "min_wall_threshold_mm": min_wall,
+        "magnet_front_skin_mm": m["magnet_front_skin_mm"],
+        "grille_ligament_mm": round(grille_ligament, 4),
+        "m25_boss_wall_mm": round(m25_wall, 4),
+        "m2_keeper_boss_wall_mm": round(m2_wall, 4),
+    }
