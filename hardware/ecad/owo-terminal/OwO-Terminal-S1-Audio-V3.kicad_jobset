@@ -4,6 +4,7 @@
       "description": "Export PCBWay RS-274X Gerbers (OwO-Terminal-S1-Audio-V3)",
       "id": "pcbway_gerbers",
       "settings": {
+        "plot_drawing_sheet": false,
         "layers": [
           "F.Cu",
           "In1.Cu",
