@@ -1,0 +1,176 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+      - "firmware-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-version-sync:
+    name: Verify Version Sync
+    uses: OwO-Workshop/.github/.github/workflows/verify-version-sync.yml@main
+    with:
+      package_json: host/package.json,host/mcp/package.json,host/protocol/package.json,host/web/package.json
+      pyproject_toml: hardware/pyproject.toml
+      expected_tag: ${{ github.ref_name }}
+
+  build-terminal-firmware:
+    name: Build OwO Terminal Firmware (ESP32-S3)
+    needs: verify-version-sync
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: espressif/idf:v5.3.2
+    env:
+      VERSION: ${{ needs.verify-version-sync.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Build OwO Terminal ESP32-S3 binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          set +u
+          . "$IDF_PATH/export.sh"
+          set -u
+          idf.py -C firmware set-target esp32s3
+          idf.py -C firmware build
+          test -s firmware/build/owo_terminal.bin
+          mkdir -p "$RUNNER_TEMP/dist"
+          cp -- firmware/build/owo_terminal.bin "$RUNNER_TEMP/dist/owo-hardware-terminal-${VERSION}.bin"
+
+      - name: Upload Terminal firmware artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-part-terminal-firmware
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+
+  build-pad-firmware:
+    name: Build OwO Pad Firmware (RP2040 Vial-QMK)
+    needs: verify-version-sync
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VERSION: ${{ needs.verify-version-sync.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install ARM toolchain and QMK CLI
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-none-eabi \
+            libnewlib-arm-none-eabi \
+            python3-venv
+          python3 -m venv "$RUNNER_TEMP/qmk-venv"
+          "$RUNNER_TEMP/qmk-venv/bin/pip" install --no-cache-dir qmk
+
+      - name: Build OwO Pad RP2040 Vial UF2
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/qmk-venv/bin:$PATH"
+          mkdir -p "$RUNNER_TEMP/dist"
+          ./firmware/owo-pad/scripts/build_vial_qmk.sh \
+            --output "$RUNNER_TEMP/dist/owo-hardware-pad-${VERSION}.uf2"
+          test -s "$RUNNER_TEMP/dist/owo-hardware-pad-${VERSION}.uf2"
+          cp -- firmware/owo-pad/NOTICE-GPLv2.md "$RUNNER_TEMP/dist/owo-hardware-pad-${VERSION}-NOTICE-GPLv2.md"
+
+      - name: Upload Pad firmware artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-part-pad-firmware
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+
+  build-host-mcp:
+    name: Build & Pack @owo-workshop/mcp
+    needs: verify-version-sync
+    if: ${{ !startsWith(github.ref_name, 'firmware-v') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: host
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.14.0"
+          cache: "npm"
+          cache-dependency-path: "host/package-lock.json"
+
+      - name: Install, verify, and pack @owo-workshop/mcp
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run ci
+          mkdir -p "$RUNNER_TEMP/dist"
+          npm pack --workspace=@owo-workshop/mcp --pack-destination "$RUNNER_TEMP/dist"
+          ls -la "$RUNNER_TEMP/dist"
+
+      - name: Upload @owo-workshop/mcp tarball artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-part-host-mcp
+          path: ${{ runner.temp }}/dist/*.tgz
+          if-no-files-found: error
+
+  stage-release:
+    name: Stage Release Artifacts
+    needs:
+      - verify-version-sync
+      - build-terminal-firmware
+      - build-pad-firmware
+      - build-host-mcp
+    if: ${{ always() && needs.verify-version-sync.result == 'success' && needs.build-terminal-firmware.result == 'success' && needs.build-pad-firmware.result == 'success' && (needs.build-host-mcp.result == 'success' || needs.build-host-mcp.result == 'skipped') }}
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - name: Download built release parts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: release-part-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/release-stage
+
+      - name: Verify staged release artifacts
+        run: |
+          set -euo pipefail
+          ls -la "$RUNNER_TEMP/release-stage"
+          test -s "$RUNNER_TEMP/release-stage/owo-hardware-terminal-${{ needs.verify-version-sync.outputs.version }}.bin"
+          test -s "$RUNNER_TEMP/release-stage/owo-hardware-pad-${{ needs.verify-version-sync.outputs.version }}.uf2"
+          test -s "$RUNNER_TEMP/release-stage/owo-hardware-pad-${{ needs.verify-version-sync.outputs.version }}-NOTICE-GPLv2.md"
+
+      - name: Upload combined release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-artifacts
+          path: ${{ runner.temp }}/release-stage/*
+          if-no-files-found: error
+
+  attest-and-verify-release:
+    name: Attest & Verify Release
+    needs: [verify-version-sync, stage-release]
+    uses: OwO-Workshop/.github/.github/workflows/attest-and-verify-release.yml@main
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      tag: ${{ github.ref_name }}
+      artifact_name: release-artifacts
+      verify_macos: false
+      create_release: true
+      prerelease: ${{ contains(needs.verify-version-sync.outputs.version, '-') }}
