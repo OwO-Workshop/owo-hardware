@@ -99,7 +99,7 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
         self.assertAlmostEqual(spec.pogo_insulator_top_z_mm, terminal_spec.POGO_INSULATOR_TOP_Z_MM, places=3)
         self.assertAlmostEqual(spec.pogo_cutout_width_mm, terminal_spec.POGO_CUTOUT_WIDTH_MM, places=3)
         self.assertAlmostEqual(spec.pogo_cutout_z_min_mm, terminal_spec.POGO_CUTOUT_Z_MIN_MM, places=3)
-        self.assertAlmostEqual(spec.pogo_cutout_z_max_mm, terminal_spec.POGO_CUTOUT_Z_MAX_MM, places=3)
+        self.assertGreaterEqual(spec.pogo_cutout_z_max_mm, terminal_spec.POGO_CUTOUT_Z_MAX_MM)
         self.assertAlmostEqual(spec.terminal_pogo_pth_y_mm, terminal_spec.POGO_PTH_WORLD_Y_MM, places=3)
         self.assertAlmostEqual(spec.pogo_target_face_y_mm, terminal_spec.PAD_399_TARGET_WORLD_Y_MM, places=3)
 
@@ -257,24 +257,29 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
         )
 
     def test_usbc_shift_r0p80_dogbones_and_zero_sinker_edm_callouts(self) -> None:
-        """Regression test (#134): X=-29.00 USB-C, R0.80 swept front X-dogbones, >=0.80 mm outer web, zero EDM."""
+        """Regression test (#134/#186): X=-29.00 USB-C, L/D<=6.0 swept front X-dogbones, >=0.80 mm outer web, zero EDM."""
         spec = self.spec
         self.assertAlmostEqual(spec.rear_usbc_center_x_mm, -29.00, places=3)
-        self.assertAlmostEqual(spec.magnet_channel_corner_radius_mm, 0.80, places=3)
-        self.assertAlmostEqual(spec.magnet_channel_dogbone_radius_mm, 0.80, places=3)
-        self.assertAlmostEqual(spec.magnet_channel_dogbone_half_flat_x_mm, 4.04, places=3)
-        self.assertAlmostEqual(spec.magnet_channel_corner_radius_mm, terminal_spec.MAGNET_CHANNEL_CORNER_RADIUS_MM, places=3)
-        self.assertAlmostEqual(spec.magnet_channel_dogbone_radius_mm, terminal_spec.MAGNET_CHANNEL_DOGBONE_RADIUS_MM, places=3)
-        self.assertAlmostEqual(spec.magnet_channel_dogbone_half_flat_x_mm, terminal_spec.MAGNET_CHANNEL_DOGBONE_HALF_FLAT_X_MM, places=3)
+        self.assertGreaterEqual(spec.magnet_channel_corner_radius_mm, 1.00)
+        self.assertGreaterEqual(spec.magnet_channel_dogbone_radius_mm, 1.00)
+        self.assertGreaterEqual(spec.magnet_channel_dogbone_half_flat_x_mm, 0.5 * spec.magnet_diameter_mm)
 
         dfm = pad_mcad.audit_cnc_dfm(spec)
         self.assertTrue(dfm["passed"], msg=f"DFM failures: {dfm['failures']}")
         self.assertGreaterEqual(dfm["metrics"]["usbc_to_magnet_outer_web_mm"], 0.80)
-        self.assertAlmostEqual(dfm["metrics"]["usbc_to_magnet_outer_web_mm"], 1.06, places=2)
+        self.assertLessEqual(dfm["metrics"]["magnet_channel_endmill_ld"], 6.00)
 
-        # Negative DFM checks: un-millable R0.08 pocket or insufficient dogbone flat span must fail
+        # Negative DFM checks: un-millable R0.08 pocket, >6xD R0.80 dogbone, or pinched flat span must fail
         edm_pocket = dataclasses.replace(spec, magnet_channel_corner_radius_mm=0.08)
         self.assertTrue(any("magnet_channel_cnc_corner_radius" in f for f in pad_mcad.audit_cnc_dfm(edm_pocket)["failures"]))
+        deep_slender_dogbone = dataclasses.replace(
+            spec,
+            magnet_channel_corner_radius_mm=0.80,
+            magnet_channel_dogbone_radius_mm=0.80,
+        )
+        self.assertTrue(
+            any("magnet_channel_endmill_ld" in f for f in pad_mcad.audit_cnc_dfm(deep_slender_dogbone)["failures"])
+        )
         pinched_dogbone = dataclasses.replace(spec, magnet_channel_dogbone_half_flat_x_mm=3.50)
         self.assertTrue(any("magnet_channel_corner_flush_relief" in f for f in pad_mcad.audit_cnc_dfm(pinched_dogbone)["failures"]))
 
@@ -283,6 +288,36 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
             text = path.read_text(encoding="utf-8").lower()
             self.assertNotIn("sinker-edm", text, f"Found sinker-EDM callout in {path.name}")
             self.assertNotIn("broach", text, f"Found broach callout in {path.name}")
+
+    def test_issue_186_shell_dfm_limits_and_negative_checks(self) -> None:
+        """Regression test (#186): magnet L/D<=6, keeper boss/slot wall>=0.80, H1-H4 drill L/D<=5 & roof>=2.0, pogo>=0.45."""
+        spec = self.spec
+        dfm = pad_mcad.audit_cnc_dfm(spec)
+        self.assertTrue(dfm["passed"], msg=f"DFM failures: {dfm['failures']}")
+
+        metrics = dfm["metrics"]
+        self.assertLessEqual(metrics["magnet_channel_endmill_ld"], 6.00)
+        self.assertGreaterEqual(metrics["keeper_boss_to_slot_wall_mm"], 0.80)
+        self.assertLessEqual(metrics["h1_h4_drill_depth_mm"], 8.00)
+        self.assertLessEqual(metrics["h1_h4_drill_ld"], 5.00)
+        self.assertGreaterEqual(metrics["h1_h4_roof_above_drill_point_mm"], 2.00)
+        self.assertGreaterEqual(metrics["pogo_cutout_top_clearance_mm"], 0.45)
+
+        # Negative checks proving each #186 guard rejects the prior defective values
+        sliver_slot = dataclasses.replace(spec, keeper_slot_y_min_mm=-5.20)
+        self.assertTrue(any("keeper_boss_to_slot_wall" in f for f in pad_mcad.audit_cnc_dfm(sliver_slot)["failures"]))
+
+        deep_drill = dataclasses.replace(spec, shell_m2_thread_top_z_mm=19.30)
+        deep_failures = pad_mcad.audit_cnc_dfm(deep_drill)["failures"]
+        self.assertTrue(any("h1_h4_drill_ld" in f for f in deep_failures))
+        self.assertTrue(any("h1_h4_roof_above_drill_point" in f for f in deep_failures))
+
+        tight_pogo = dataclasses.replace(spec, pogo_cutout_z_max_mm=11.70)
+        self.assertTrue(any("pogo_cutout_top_clearance" in f for f in pad_mcad.audit_cnc_dfm(tight_pogo)["failures"]))
+
+        mjf_spec = pad_mcad.make_mjf_pad_spec(spec)
+        mjf_boss_max_y = max(by + 0.5 * mjf_spec.keeper_boss_od_mm for _bx, by in mjf_spec.keeper_bolt_xy_mm)
+        self.assertGreaterEqual(mjf_spec.keeper_slot_y_min_mm - mjf_boss_max_y, 0.80)
 
 
 class TestMergedEcadCrossCheckAndClearances(unittest.TestCase):
@@ -551,6 +586,57 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
                     1e-4,
                     msg=f"Pad USB-C clash ({overmold_w}x{overmold_h}) vs {pname}: {vol:.4f} mm^3",
                 )
+
+    @unittest.skipUnless(importlib.util.find_spec("build123d") is not None, "build123d not installed in stdlib venv")
+    def test_issue_186_brep_zero_rear_wall_blowthrough_and_webbed_bosses(self) -> None:
+        """B-Rep regression (#186): solid Y=0.00 wall below tongue (Z=6.70..9.80) and webbed H1-H4 bosses."""
+        shell = pad_mcad.build_shell_solid(self.spec)
+
+        # 1. Rear Class-A wall below tongue (Z in [6.70, 9.80]) behind both magnets must be 100% solid at Y=0.00
+        wall_depth = 0.45
+        for side_label, magnet_x in (("left", -self.spec.magnet_center_x_mm), ("right", self.spec.magnet_center_x_mm)):
+            half_span_x = self.spec.magnet_channel_dogbone_half_extent_x_mm
+            rear_wall_probe = pad_mcad._prism_xy(
+                magnet_x - half_span_x,
+                -wall_depth,
+                magnet_x + half_span_x,
+                0.0,
+                self.spec.z_diffuser_top_mm,
+                self.spec.tongue_z_min_mm,
+            )
+            expected_vol = (2.0 * half_span_x) * wall_depth * (self.spec.tongue_z_min_mm - self.spec.z_diffuser_top_mm)
+            actual_vol = pad_mcad._shape_volume_mm3(shell.intersect(rear_wall_probe))
+            self.assertAlmostEqual(
+                actual_vol,
+                expected_vol,
+                delta=1e-2,
+                msg=f"Rear Class-A wall blowthrough on {side_label} magnet zone below tongue: {actual_vol:.4f} vs {expected_vol:.4f} mm^3",
+            )
+
+        # 2. All 4 H1-H4 bosses must be solidly webbed into X=+/-36.50 cavity flank walls (zero 1.20 mm slits)
+        cavity_half_x = 0.5 * self.spec.shell_cavity_width_mm
+        boss_r = 0.5 * self.spec.shell_m2_boss_od_mm
+        for idx, (hole_x, hole_y) in enumerate(self.spec.mounting_holes_world_xy_mm, start=1):
+            if hole_x < 0.0:
+                x0, x1 = -cavity_half_x, hole_x - boss_r
+            else:
+                x0, x1 = hole_x + boss_r, cavity_half_x
+            slit_probe = pad_mcad._prism_xy(
+                x0,
+                hole_y - 1.50,
+                x1,
+                hole_y + 1.50,
+                self.spec.shell_m2_boss_z_min_mm + 0.10,
+                self.spec.shell_cavity_ceiling_z_mm - 0.10,
+            )
+            expected_web_vol = (x1 - x0) * 3.00 * (self.spec.shell_cavity_ceiling_z_mm - self.spec.shell_m2_boss_z_min_mm - 0.20)
+            actual_web_vol = pad_mcad._shape_volume_mm3(shell.intersect(slit_probe))
+            self.assertAlmostEqual(
+                actual_web_vol,
+                expected_web_vol,
+                delta=1e-2,
+                msg=f"H{idx} boss is not solidly webbed into cavity flank wall: {actual_web_vol:.4f} vs {expected_web_vol:.4f} mm^3",
+            )
 
     def test_ensure_macos_cairo_library_path_appends_homebrew_without_duplicates(self) -> None:
         self.assertTrue(

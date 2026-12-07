@@ -11,25 +11,25 @@ ECAD Synchronization : 1:1 locked to merged #29 OwO-Pad-2x1.brd (Z=7.30-8.90 mm)
                        and OwO-Pad-Switch-Plate-1p5mm.brd (71.6 x 24.4 x 1.5 mm, Z=12.40-13.90 mm)
 General Tolerances   : ISO 2768-m (Metals) | ISO 2768-c (Polycarbonate) | Units: mm
 
-1. OWO-PAD-SHL-001 — Upper Shell (6061-T6 Aluminum, 3-Axis CNC, ZERO undercuts)
+1. OWO-PAD-SHL-001 — Upper Shell (6061-T6 Aluminum, 3-Axis CNC)
    - Finish          : #120-#150 Glass Bead Blast + Type II Matte Black Anodize.
                        MANDATORY: Anodize in the EXACT SAME tank batch as OwO Terminal V3 (OWO-V3-SHL-001).
    - Cosmetic / Rack : All exterior faces CLASS-A COSMETIC. Rack EXCLUSIVELY inside blind internal M2.0 bosses.
-   - Tapped Threads  : 4x M2.0x0.4-6H (H1..H4 at +/-33.00, -33.20 / -13.00 mm, bosses Z=9.10..17.80 mm, tap drill Ø1.60 mm to Z=19.30 mm -> 4.49 mm engagement, 5.71 mm tip clearance);
+   - Tapped Threads  : 4x M2.0x0.4-6H (H1..H4 at +/-33.00, -33.20 / -13.00 mm, bosses Z=9.10..17.80 mm, tap drill Ø1.60 mm to Z=16.50 mm -> 4.49 mm engagement, 2.91 mm tip clearance);
                        2x M2.0x0.4-6H vertical -Z keeper bosses (Ø4.00 OD) at (+/-16.50, -7.42 mm).
                        Mask/plug tapped holes prior to anodize OR chase post-anodize to pass 6H Go/No-Go gauge.
    - Critical Dims   : Bottom Datum A (Z=6.70 mm) flatness 0.03 mm.
                        Rear alignment tongue 47.80 +0.00/-0.05 x 9.40 +0.00/-0.05 x 0.95 +0.00/-0.05 mm,
                        outer corners R2.00 mm (clears #8 R2.00 mm recess by +0.141 mm),
-                       central U-notch X in [-7.20, +7.20], Z in [8.70, 12.20].
-                       Rear 5-pin pogo cutout 13.80 x 3.00 mm (Z in [8.70, 11.70], Z_pogo=10.17 mm, R0.50).
-                       Straight -Z blind magnet U-channels at X=+/-16.50, Z=6.70..18.88 mm (ZERO T-slot undercut):
+                       central U-notch X in [-7.20, +7.20], Z in [8.70, 12.25].
+                       Rear 5-pin pogo cutout 13.80 x 3.25 mm (Z in [8.70, 11.95], Z_pogo=10.17 mm, R0.50).
+                       Stepped -Z blind magnet U-channels at X=+/-16.50, Z=6.70..18.88 mm (lower Z<10.30 capped at Y<=-0.50 mm for intact Y=0.00 Class-A wall):
                        width 8.16 +0.05/-0.00 mm, depth 3.12 +/-0.05 mm behind 0.50 +/-0.05 mm solid Al tongue skin,
-                       Ø1.60 mm 3-axis CNC endmill (R0.80 mm corners) + swept front X-dogbone (R0.80 mm, +/-4.04 mm flat span tangent to Y=+0.45 mm; 0.0000 mm^3 flush N52 seating, 0.50 mm skin intact). ZERO Ø4x2 Hall pocket.
+                       Ø2.10 mm 3-axis CNC cutter (R1.05 mm corners, L/D=5.80xD <= 6.0) + swept front X-dogbone (R1.05 mm, +/-4.02 mm flat span tangent to Y=+0.45 mm above Z=10.30 mm; 0.0000 mm^3 flush N52 seating, 0.50 mm skin intact). ZERO Ø4x2 Hall pocket.
                        Full-height vertical PCB X-datum ribs at X=+/-36.10 mm (Z=7.20..17.80 mm, zero undercut).
                        Key well 59.00 +/-0.05 x 19.60 +/-0.05 mm (R1.50 corners) centered at Y=-22.50 mm.
                        Shifted rear USB-C at X=-29.00 +/-0.05 mm, Z=10.63 +/-0.05 mm (bottom-open 13.20 x Z_top=14.55 R2.40 x 0.45 mm
-                       arch recess clears USB-IF max & 13.0x7.5 mm braided plugs with +0.30 mm axial margin; preserves +2.86 mm inner web & +1.06 mm solid outer arch wall).
+                       arch recess clears USB-IF max & 13.0x7.5 mm braided plugs with +0.30 mm axial margin; preserves +2.63 mm inner web & +0.83 mm solid outer arch wall).
 
 2. OWO-PAD-BAS-001 — Weighted Base (C36000 Free-Machining Brass, 3-Axis CNC)
    - Finish          : #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer.
