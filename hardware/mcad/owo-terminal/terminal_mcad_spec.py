@@ -1163,6 +1163,9 @@ MJF_SHELL_SPEC: dict[str, float] = {
         DOCK_RECESS_DEPTH_MM + MJF_AXIAL_CLEARANCE_MM + 0.85 + MAGNET_CHANNEL_DEPTH_MM + MJF_CLEARANCE_PER_SIDE_MM, 4
     ),
     "magnet_channel_top_z_mm": round(MAGNET_CHANNEL_TOP_Z_MM + MJF_CLEARANCE_PER_SIDE_MM, 4),
+    # Lower PCB-zone cavity step (Z <= 9.10 mm, below H1/H2 bosses & Z=10.80..18.80 mm magnets) clears PCB at Y=4.68 mm.
+    "pcb_lower_cavity_y_front_mm": round(MAGNET_CHANNEL_Y_MAX_MM - MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "pcb_lower_cavity_z_max_mm": SHELL_M25_BOSS_Z_MIN_MM,
     # Brass heat-set insert bosses (M2.5 H1/H2, M2 keeper shifted to match shifted keeper Y) & M1.4 PA12 rear corners.
     "m25_heatset_pilot_mm": 4.00,
     "m25_boss_od_mm": 6.40,
@@ -1223,6 +1226,13 @@ def audit_mjf_dfm() -> dict[str, Any]:
         SHELL_TO_BASE_DOWEL_XY_MM[0][1],
     ) - 0.5 * m["dowel_bore_diameter_mm"]
     rib_thickness = m["speaker_retention_rib_y_max_mm"] - SPEAKER_RETENTION_RIB_Y_MIN_MM
+    keeper_front_y_mjf = KEEPER_FRONT_Y_MM + m["keeper_y_shift_mm"]
+    keeper_bend_end_y_mjf = keeper_front_y_mjf + KEEPER_THICKNESS_MM + KEEPER_INNER_BEND_RADIUS_MM
+    mjf_keeper_boss_bend_clearance_mm = (
+        m["keeper_screw_y_mm"] - 0.5 * m["m2_keeper_boss_od_mm"]
+    ) - keeper_bend_end_y_mjf
+    pcb_lower_front_wall = m["pcb_lower_cavity_y_front_mm"] - m["dock_recess_depth_mm"]
+    pcb_front_clearance = PCB_WORLD_Y_ORIGIN_MM - m["pcb_lower_cavity_y_front_mm"]
 
     eps = 1e-6
     checks: list[tuple[str, bool, str]] = [
@@ -1232,6 +1242,17 @@ def audit_mjf_dfm() -> dict[str, Any]:
         ("magnet_channel_roof", magnet_roof >= min_wall - eps, f"{magnet_roof:.2f} mm"),
         ("m25_heatset_boss_wall", m25_wall >= 1.00 - eps, f"{m25_wall:.2f} mm"),
         ("m2_keeper_boss_wall", m2_wall >= min_wall - eps, f"{m2_wall:.2f} mm"),
+        (
+            "mjf_keeper_boss_bend_clearance",
+            mjf_keeper_boss_bend_clearance_mm >= 0.13 - eps,
+            f"{mjf_keeper_boss_bend_clearance_mm:.3f} mm",
+        ),
+        ("pcb_lower_front_wall", pcb_lower_front_wall >= min_wall - eps, f"{pcb_lower_front_wall:.2f} mm"),
+        (
+            "pcb_front_clearance",
+            pcb_front_clearance >= MJF_CLEARANCE_PER_SIDE_MM - eps,
+            f"{pcb_front_clearance:.2f} mm",
+        ),
         ("rear_corner_inner_walls", min(rear_col_bevel_wall, rear_col_outer_wall) >= min_wall - eps, f"{min(rear_col_bevel_wall, rear_col_outer_wall):.2f} mm"),
         ("dowel_outer_wall", dowel_outer_wall >= min_wall - eps, f"{dowel_outer_wall:.2f} mm"),
         ("speaker_retention_rib_thickness", rib_thickness >= min_wall - eps, f"{rib_thickness:.2f} mm"),
@@ -1247,4 +1268,7 @@ def audit_mjf_dfm() -> dict[str, Any]:
         "grille_ligament_mm": round(grille_ligament, 4),
         "m25_boss_wall_mm": round(m25_wall, 4),
         "m2_keeper_boss_wall_mm": round(m2_wall, 4),
+        "mjf_keeper_boss_bend_clearance_mm": round(mjf_keeper_boss_bend_clearance_mm, 4),
+        "pcb_lower_front_wall_mm": round(pcb_lower_front_wall, 4),
+        "pcb_front_clearance_mm": round(pcb_front_clearance, 4),
     }

@@ -235,8 +235,11 @@ class PadMcadSpec:
     shell_cavity_ceiling_z_mm: float = 17.80
     shell_cavity_corner_radius_mm: float = 2.00
     shell_m2_boss_od_mm: float = 4.60
+    shell_m2_boss_upper_od_mm: float | None = None
+    shell_m2_boss_step_z_mm: float | None = None
     shell_m2_boss_z_min_mm: float = 9.10
     shell_m2_tap_drill_mm: float = 1.60
+    shell_m2_upper_clearance_bore_mm: float | None = None
     shell_m2_thread_top_z_mm: float = 16.50
     h1_h4_screw_length_mm: float = 12.00
     shell_pcb_datum_pad_half_x_mm: float = 36.10
@@ -270,6 +273,7 @@ class PadMcadSpec:
     switch_plate_z_top_mm: float = 13.90
     switch_plate_origin_world_x_mm: float = -35.80
     switch_plate_origin_world_y_mm: float = -35.40
+    switch_plate_corner_notch_radius_mm: float = 2.60
 
     rear_usbc_center_x_mm: float = -29.00
     rear_usbc_center_z_mm: float = 10.63
@@ -2183,16 +2187,36 @@ def build_shell_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
         spec.shell_pcb_datum_pad_z_max_mm + 0.20,
     )
 
-    boss_radius = 0.5 * spec.shell_m2_boss_od_mm
+    stepped_h1_h4 = (
+        spec.shell_m2_boss_upper_od_mm is not None and spec.shell_m2_boss_step_z_mm is not None
+    )
+    boss_radius = 0.5 * (spec.shell_m2_boss_upper_od_mm if stepped_h1_h4 else spec.shell_m2_boss_od_mm)
     web_half_y = min(boss_radius, 1.80)
     for hole_x, hole_y in spec.mounting_holes_world_xy_mm:
-        solid = solid + _cylinder_xy(
-            hole_x,
-            hole_y,
-            spec.shell_m2_boss_od_mm,
-            spec.shell_m2_boss_z_min_mm,
-            spec.shell_cavity_ceiling_z_mm + 0.50,
-        )
+        if stepped_h1_h4:
+            assert spec.shell_m2_boss_upper_od_mm is not None and spec.shell_m2_boss_step_z_mm is not None
+            solid = solid + _cylinder_xy(
+                hole_x,
+                hole_y,
+                spec.shell_m2_boss_od_mm,
+                spec.shell_m2_boss_z_min_mm,
+                spec.shell_m2_boss_step_z_mm,
+            )
+            solid = solid + _cylinder_xy(
+                hole_x,
+                hole_y,
+                spec.shell_m2_boss_upper_od_mm,
+                spec.shell_m2_boss_step_z_mm - 0.10,
+                spec.shell_cavity_ceiling_z_mm + 0.50,
+            )
+        else:
+            solid = solid + _cylinder_xy(
+                hole_x,
+                hole_y,
+                spec.shell_m2_boss_od_mm,
+                spec.shell_m2_boss_z_min_mm,
+                spec.shell_cavity_ceiling_z_mm + 0.50,
+            )
         # Web each H1-H4 boss directly into the adjacent cavity flank wall to eliminate narrow 9.25xD slits.
         web_x0, web_x1 = (-cavity_half_x - 0.20, hole_x) if hole_x < 0.0 else (hole_x, cavity_half_x + 0.20)
         solid = solid + _prism_xy(
@@ -2204,13 +2228,31 @@ def build_shell_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
             spec.shell_cavity_ceiling_z_mm + 0.50,
         )
     for hole_x, hole_y in spec.mounting_holes_world_xy_mm:
-        solid = solid - _cylinder_xy(
-            hole_x,
-            hole_y,
-            spec.shell_m2_tap_drill_mm,
-            spec.shell_m2_boss_z_min_mm - 0.10,
-            spec.shell_m2_thread_top_z_mm,
-        )
+        if stepped_h1_h4:
+            assert spec.shell_m2_boss_step_z_mm is not None
+            solid = solid - _cylinder_xy(
+                hole_x,
+                hole_y,
+                spec.shell_m2_tap_drill_mm,
+                spec.shell_m2_boss_z_min_mm - 0.10,
+                spec.shell_m2_boss_step_z_mm,
+            )
+            upper_bore_mm = spec.shell_m2_upper_clearance_bore_mm or spec.shell_m2_tap_drill_mm
+            solid = solid - _cylinder_xy(
+                hole_x,
+                hole_y,
+                upper_bore_mm,
+                spec.shell_m2_boss_step_z_mm - 0.10,
+                spec.shell_m2_thread_top_z_mm,
+            )
+        else:
+            solid = solid - _cylinder_xy(
+                hole_x,
+                hole_y,
+                spec.shell_m2_tap_drill_mm,
+                spec.shell_m2_boss_z_min_mm - 0.10,
+                spec.shell_m2_thread_top_z_mm,
+            )
 
     solid = _add_rear_dock_features(solid, spec, spec.z_diffuser_top_mm)
 
@@ -2289,7 +2331,10 @@ def make_mjf_pad_spec(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> PadMcadSpec:
         diffuser_rabbet_depth_mm=round(spec.diffuser_rabbet_depth_mm + 2.0 * clearance_per_side, 4),
         diffuser_rabbet_height_mm=round(spec.diffuser_rabbet_height_mm + axial_clearance, 4),
         shell_m2_boss_od_mm=5.20,
+        shell_m2_boss_upper_od_mm=4.40,
+        shell_m2_boss_step_z_mm=12.10,
         shell_m2_tap_drill_mm=3.20,
+        shell_m2_upper_clearance_bore_mm=2.40,
         shell_m2_thread_top_z_mm=16.50,
         shell_pcb_datum_pad_half_x_mm=round(spec.shell_pcb_datum_pad_half_x_mm + clearance_per_side, 4),
         key_well_width_mm=round(spec.key_well_width_mm + 2.0 * clearance_per_side, 4),
@@ -2340,9 +2385,33 @@ def audit_mjf_dfm(mjf_spec: PadMcadSpec) -> dict[str, Any]:
     diffuser_rabbet_outer_x_wall_mm = 0.5 * (mjf_spec.body_width_mm - mjf_spec.diffuser_rabbet_width_mm)
     diffuser_rabbet_outer_y_wall_mm = 0.5 * (mjf_spec.body_depth_mm - mjf_spec.diffuser_rabbet_depth_mm)
     h1_h4_boss_wall_mm = 0.5 * (mjf_spec.shell_m2_boss_od_mm - mjf_spec.shell_m2_tap_drill_mm)
+    stepped_h1_h4 = (
+        mjf_spec.shell_m2_boss_upper_od_mm is not None and mjf_spec.shell_m2_boss_step_z_mm is not None
+    )
+    if stepped_h1_h4:
+        assert mjf_spec.shell_m2_boss_upper_od_mm is not None and mjf_spec.shell_m2_boss_step_z_mm is not None
+        upper_bore = mjf_spec.shell_m2_upper_clearance_bore_mm or mjf_spec.shell_m2_tap_drill_mm
+        h1_h4_upper_boss_wall_mm = 0.5 * (mjf_spec.shell_m2_boss_upper_od_mm - upper_bore)
+        h1_h4_step_axial_clearance_mm = mjf_spec.switch_plate_z_bottom_mm - mjf_spec.shell_m2_boss_step_z_mm
+        plate_zone_boss_od_mm = (
+            mjf_spec.shell_m2_boss_upper_od_mm
+            if h1_h4_step_axial_clearance_mm >= 0.20 - FLOAT_EPS_MM
+            else mjf_spec.shell_m2_boss_od_mm
+        )
+    else:
+        h1_h4_upper_boss_wall_mm = h1_h4_boss_wall_mm
+        h1_h4_step_axial_clearance_mm = 0.0
+        plate_zone_boss_od_mm = mjf_spec.shell_m2_boss_od_mm
+    h1_h4_boss_to_switch_plate_clearance_mm = (
+        mjf_spec.switch_plate_corner_notch_radius_mm - 0.5 * plate_zone_boss_od_mm
+    )
     keeper_boss_wall_mm = 0.5 * (mjf_spec.keeper_boss_od_mm - mjf_spec.shell_m2_tap_drill_mm)
     keeper_boss_max_y = max(by + 0.5 * mjf_spec.keeper_boss_od_mm for _bx, by in mjf_spec.keeper_bolt_xy_mm)
     keeper_boss_to_slot_wall_mm = mjf_spec.keeper_slot_y_min_mm - keeper_boss_max_y
+    keeper_bend_end_y = (
+        mjf_spec.keeper_y_max_mm - mjf_spec.keeper_thickness_mm - mjf_spec.keeper_inner_bend_radius_mm
+    )
+    mjf_keeper_boss_bend_clearance_mm = keeper_bend_end_y - keeper_boss_max_y
 
     checks: list[tuple[str, bool, str]] = [
         ("magnet_skin_thickness", mjf_spec.magnet_skin_thickness_mm >= min_wall_mm - FLOAT_EPS_MM, f"{mjf_spec.magnet_skin_thickness_mm:.2f} mm"),
@@ -2353,8 +2422,19 @@ def audit_mjf_dfm(mjf_spec: PadMcadSpec) -> dict[str, Any]:
         ("roof_above_h1_h4_bores", roof_above_h1_h4_bores_mm >= min_wall_mm - FLOAT_EPS_MM, f"{roof_above_h1_h4_bores_mm:.2f} mm"),
         ("diffuser_rabbet_outer_wall", min(diffuser_rabbet_outer_x_wall_mm, diffuser_rabbet_outer_y_wall_mm) >= min_wall_mm - FLOAT_EPS_MM, f"{min(diffuser_rabbet_outer_x_wall_mm, diffuser_rabbet_outer_y_wall_mm):.2f} mm"),
         ("h1_h4_m2_heatset_boss_wall", h1_h4_boss_wall_mm >= 1.00 - FLOAT_EPS_MM, f"{h1_h4_boss_wall_mm:.2f} mm"),
+        ("h1_h4_upper_boss_wall", h1_h4_upper_boss_wall_mm >= min_wall_mm - FLOAT_EPS_MM, f"{h1_h4_upper_boss_wall_mm:.2f} mm"),
+        (
+            "h1_h4_boss_to_switch_plate_clearance",
+            h1_h4_boss_to_switch_plate_clearance_mm >= 0.35 - FLOAT_EPS_MM,
+            f"{h1_h4_boss_to_switch_plate_clearance_mm:.3f} mm",
+        ),
         ("keeper_m2_heatset_boss_wall", keeper_boss_wall_mm >= min_wall_mm - FLOAT_EPS_MM, f"{keeper_boss_wall_mm:.2f} mm"),
         ("keeper_boss_to_slot_wall", keeper_boss_to_slot_wall_mm >= min_wall_mm - FLOAT_EPS_MM, f"{keeper_boss_to_slot_wall_mm:.2f} mm"),
+        (
+            "mjf_keeper_boss_bend_clearance",
+            mjf_keeper_boss_bend_clearance_mm >= 0.13 - FLOAT_EPS_MM,
+            f"{mjf_keeper_boss_bend_clearance_mm:.3f} mm",
+        ),
     ]
     failures = [f"{name}: {detail}" for name, passed, detail in checks if not passed]
     return {
@@ -2366,8 +2446,12 @@ def audit_mjf_dfm(mjf_spec: PadMcadSpec) -> dict[str, Any]:
         "magnet_skin_thickness_mm": mjf_spec.magnet_skin_thickness_mm,
         "magnet_gap_delta_per_shell_mm": round(mjf_spec.magnet_skin_thickness_mm - LOCKED_PAD_MCAD_SPEC.magnet_skin_thickness_mm, 4),
         "h1_h4_boss_wall_mm": round(h1_h4_boss_wall_mm, 4),
+        "h1_h4_upper_boss_wall_mm": round(h1_h4_upper_boss_wall_mm, 4),
+        "h1_h4_step_axial_clearance_mm": round(h1_h4_step_axial_clearance_mm, 4),
+        "h1_h4_boss_to_switch_plate_clearance_mm": round(h1_h4_boss_to_switch_plate_clearance_mm, 4),
         "keeper_boss_wall_mm": round(keeper_boss_wall_mm, 4),
         "keeper_boss_to_slot_wall_mm": round(keeper_boss_to_slot_wall_mm, 4),
+        "mjf_keeper_boss_bend_clearance_mm": round(mjf_keeper_boss_bend_clearance_mm, 4),
     }
 
 
@@ -3410,7 +3494,7 @@ def build_and_export_pad_cad(
         "volume_cm3": round(mjf_volume_cm3, 4),
         "mass_g": round(mjf_volume_cm3 * PART_DENSITIES_G_CM3["OWO-PAD-COUPON-001"], 2),
         "magnet_gap_delta_per_shell_mm": mjf_audit["magnet_gap_delta_per_shell_mm"],
-        "fastener_notes": "M2 H1-H4 and keeper brass heat-set inserts (pilot 3.20 mm)",
+        "fastener_notes": "Stepped M2x3.0 mm H1-H4 (pilot 3.20 mm Z=9.10..12.10, Ø2.40 mm tip bore Z=12.10..16.50) and M2 keeper brass heat-set inserts (pilot 3.20 mm)",
         "step_relpath": "pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.step",
         "stl_relpath": "pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.stl",
         "threemf_relpath": "pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.3mf",
