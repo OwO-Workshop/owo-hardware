@@ -220,7 +220,7 @@ class PadMcadSpec:
     diffuser_magnet_stop_y_max_mm: float = -0.60
     diffuser_magnet_stop_z_max_mm: float = 10.70
 
-    brass_foot_pocket_width_mm: float = 70.40
+    brass_foot_pocket_width_mm: float = 71.60
     brass_foot_pocket_depth_mm: float = 32.40
     brass_foot_pocket_floor_z_mm: float = 1.59
     brass_foot_pocket_corner_radius_mm: float = 1.60
@@ -606,6 +606,17 @@ def audit_cnc_dfm(spec: PadMcadSpec) -> dict[str, Any]:
     ) / magnet_channel_min_endmill_diam_mm
     keeper_boss_to_slot_wall_mm = spec.keeper_slot_y_min_mm - keeper_boss_max_y
     pogo_cutout_top_clearance_mm = spec.pogo_cutout_z_max_mm - spec.pogo_insulator_top_z_mm
+    csk_radius_mm = 0.5 * spec.brass_csk_top_diam_mm
+    foot_pocket_half_x_mm = 0.5 * spec.brass_foot_pocket_width_mm
+    foot_pocket_y_min_mm = spec.center_y_mm - 0.5 * spec.brass_foot_pocket_depth_mm
+    foot_pocket_y_max_mm = spec.center_y_mm + 0.5 * spec.brass_foot_pocket_depth_mm
+    brass_csk_to_foot_pocket_x_mm = min(
+        foot_pocket_half_x_mm - (abs(hx) + csk_radius_mm) for hx, _hy in spec.mounting_holes_world_xy_mm
+    )
+    brass_csk_to_foot_pocket_y_mm = min(
+        min((hy - csk_radius_mm) - foot_pocket_y_min_mm, foot_pocket_y_max_mm - (hy + csk_radius_mm))
+        for _hx, hy in spec.mounting_holes_world_xy_mm
+    )
 
     checks: list[tuple[str, bool, str]] = [
         ("flank_wall_thickness", flank_wall_mm >= 2.00 - FLOAT_EPS_MM, f"Flank wall {flank_wall_mm:.2f} mm < 2.00 mm"),
@@ -784,6 +795,16 @@ def audit_cnc_dfm(spec: PadMcadSpec) -> dict[str, Any]:
             pogo_cutout_top_clearance_mm >= 0.45 - FLOAT_EPS_MM,
             f"Rear pogo cutout top clearance {pogo_cutout_top_clearance_mm:.2f} mm < 0.45 mm nominal (tight vs +0.34 mm stackup)",
         ),
+        (
+            "brass_csk_to_foot_pocket_x",
+            brass_csk_to_foot_pocket_x_mm >= 0.50 - FLOAT_EPS_MM,
+            f"H1-H4 CSK to underside foot pocket X wall {brass_csk_to_foot_pocket_x_mm:.2f} mm < 0.50 mm (feather-edge risk)",
+        ),
+        (
+            "brass_csk_to_foot_pocket_y",
+            brass_csk_to_foot_pocket_y_mm >= 0.50 - FLOAT_EPS_MM,
+            f"H1-H4 CSK to underside foot pocket Y wall {brass_csk_to_foot_pocket_y_mm:.2f} mm < 0.50 mm (feather-edge risk)",
+        ),
     ]
 
     for check_name, passed, message in checks:
@@ -826,6 +847,8 @@ def audit_cnc_dfm(spec: PadMcadSpec) -> dict[str, Any]:
             "magnet_channel_endmill_ld": round(magnet_channel_endmill_ld, 3),
             "keeper_boss_to_slot_wall_mm": round(keeper_boss_to_slot_wall_mm, 3),
             "pogo_cutout_top_clearance_mm": round(pogo_cutout_top_clearance_mm, 3),
+            "brass_csk_to_foot_pocket_x_mm": round(brass_csk_to_foot_pocket_x_mm, 3),
+            "brass_csk_to_foot_pocket_y_mm": round(brass_csk_to_foot_pocket_y_mm, 3),
         },
     }
 
@@ -983,6 +1006,7 @@ def _mcad_keepout_solids(spec: PadMcadSpec) -> list[Aabb3D]:
     )
     standoff_radius = 0.5 * spec.brass_standoff_od_mm
     shell_boss_radius = 0.5 * spec.shell_m2_boss_od_mm
+    brass_rabbet_floor_z = spec.z_brass_top_mm - spec.diffuser_rabbet_height_mm
     for hole_index, (hole_x, hole_y) in enumerate(spec.mounting_holes_world_xy_mm, start=1):
         solids.append(
             Aabb3D(
@@ -993,6 +1017,22 @@ def _mcad_keepout_solids(spec: PadMcadSpec) -> list[Aabb3D]:
                 y1=hole_y + standoff_radius,
                 z0=spec.brass_pocket_floor_z_mm,
                 z1=spec.pcb_z_bottom_mm,
+            )
+        )
+        brass_web_x0, brass_web_x1 = (
+            (-0.5 * spec.diffuser_inner_width_mm, hole_x)
+            if hole_x < 0.0
+            else (hole_x, 0.5 * spec.diffuser_inner_width_mm)
+        )
+        solids.append(
+            Aabb3D(
+                name=f"OWO-PAD-BAS-001_standoff_web_H{hole_index}",
+                x0=brass_web_x0,
+                x1=brass_web_x1,
+                y0=hole_y - standoff_radius,
+                y1=hole_y + standoff_radius,
+                z0=spec.brass_pocket_floor_z_mm,
+                z1=brass_rabbet_floor_z,
             )
         )
         solids.append(
@@ -1618,7 +1658,7 @@ def generate_manufacturing_pack(
         f"                       Underside silicone foot pocket {spec.brass_foot_pocket_width_mm:.2f} x {spec.brass_foot_pocket_depth_mm:.2f} x {spec.brass_foot_pocket_floor_z_mm - spec.z_brass_bottom_mm:.2f} +/-0.03 mm",
         f"                       (exterior bottom chamfer {spec.bottom_brass_chamfer_mm:.2f} mm ONLY; keep foot pocket rim sharp!).",
         f"                       Interior floor Z={spec.brass_pocket_floor_z_mm:.2f} +/-0.05 mm (+{dfm['metrics']['pogo_tail_to_brass_floor_clearance_mm']:.2f} mm below Mill-Max 399 tails, +{dfm['metrics']['kailh_to_brass_floor_clearance_mm']:.2f} mm below Kailh).",
-        f"                       4x integral PCB standoffs at H1..H4 to Z={spec.pcb_z_bottom_mm:.2f} +/-0.03 mm (Ø{spec.brass_standoff_od_mm:.2f} OD, Ø{spec.brass_screw_through_diam_mm:.2f} thru, 90° CSK).",
+        f"                       4x integral PCB standoffs at H1..H4 to Z={spec.pcb_z_bottom_mm:.2f} +/-0.03 mm (Ø{spec.brass_standoff_od_mm:.2f} OD, webbed into X=+/-{0.5 * spec.diffuser_inner_width_mm:.2f} pocket wall Z={spec.brass_pocket_floor_z_mm:.2f}..{spec.z_brass_top_mm - spec.diffuser_rabbet_height_mm:.2f} mm, Ø{spec.brass_screw_through_diam_mm:.2f} thru, Ø{spec.brass_csk_top_diam_mm:.2f} x 90° CSK, +{dfm['metrics']['brass_csk_to_foot_pocket_x_mm']:.2f} mm X / +{dfm['metrics']['brass_csk_to_foot_pocket_y_mm']:.2f} mm Y clearance to foot pocket wall).",
         f"   - Fastener Stack  : 4x M2.0 x {spec.h1_h4_screw_length_mm:.0f} mm ISO 14581 flat-head CSK Torx T6 screws + 4x compliant 0.51 mm (0.020\") Rogers PORON 4701-30 preload pads between PCB (Z={spec.pcb_z_top_mm:.2f}) & extended shell bosses (Z={spec.shell_m2_boss_z_min_mm:.2f} mm); floating 1.5 mm FR-4 switch plate registered by 3x MX switches + COTS Rogers PORON 4701-30 plate/case foam (zero rigid spacers, zero FR-4/Diffuser Rim Z-overconstraint).",
         "",
         "3. OWO-PAD-DIF-001 — Coplanar Diffuser Rim (Smoky-Grey Translucent Polycarbonate, 3-Axis CNC)",
@@ -2376,6 +2416,9 @@ def build_brass_base_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
         spec.brass_foot_pocket_corner_radius_mm,
     )
 
+    standoff_radius = 0.5 * spec.brass_standoff_od_mm
+    pocket_half_x = 0.5 * spec.diffuser_inner_width_mm
+    rabbet_floor_z = spec.z_brass_top_mm - spec.diffuser_rabbet_height_mm
     for hole_x, hole_y in spec.mounting_holes_world_xy_mm:
         solid = solid + _cylinder_xy(
             hole_x,
@@ -2383,6 +2426,16 @@ def build_brass_base_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
             spec.brass_standoff_od_mm,
             spec.brass_pocket_floor_z_mm - 0.20,
             spec.pcb_z_bottom_mm,
+        )
+        # Web each standoff into the X=±35.50 inner pocket wall up to Z=4.00 rabbet floor to eliminate 0.30 mm CNC slits
+        web_x0, web_x1 = (-(pocket_half_x + 0.10), hole_x) if hole_x < 0.0 else (hole_x, pocket_half_x + 0.10)
+        solid = solid + _prism_xy(
+            web_x0,
+            hole_y - standoff_radius,
+            web_x1,
+            hole_y + standoff_radius,
+            spec.brass_pocket_floor_z_mm - 0.20,
+            rabbet_floor_z,
         )
 
     csk_depth = 0.5 * (spec.brass_csk_top_diam_mm - spec.brass_screw_through_diam_mm)
@@ -2797,6 +2850,7 @@ def _render_view_group(
     title: str,
     stroke_color: str = "#111827",
     hidden_color: str = "#9CA3AF",
+    title_font_size: float = 3.2,
 ) -> str:
     """Project `shape` orthographically along `view_direction` into a scaled SVG `<g>`."""
     bbox = shape.bounding_box()
@@ -2830,7 +2884,7 @@ def _render_view_group(
     lines = [
         f'  <g id="{html.escape(title.replace(" ", "_"))}">',
         f'    <rect x="{box_x:.2f}" y="{box_y:.2f}" width="{box_w:.2f}" height="{box_h:.2f}" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="0.25"/>',
-        f'    <text x="{box_x + 3.0:.2f}" y="{box_y + box_h - 2.5:.2f}" font-family="Helvetica,Arial,sans-serif" font-size="3.2" font-weight="bold" fill="#374151">{html.escape(title)} (Scale {scale:.2f}:1)</text>',
+        f'    <text x="{box_x + 3.0:.2f}" y="{box_y + box_h - 2.5:.2f}" font-family="Helvetica,Arial,sans-serif" font-size="{title_font_size:.2f}" font-weight="bold" fill="#374151">{html.escape(title)} (Scale {scale:.2f}:1)</text>',
     ]
     if hidden_paths:
         lines.append(
@@ -2844,32 +2898,252 @@ def _render_view_group(
     return "\n".join(lines)
 
 
-def export_part_drawing_pdf(
+def _drawing_callouts_for_part(part_num: str, spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> dict[str, Any]:
+    """Return explicit PCBWay CNC/sheet-metal engineering callouts, datums & tolerances for each Pad part."""
+    bolt_x_abs = abs(spec.keeper_bolt_xy_mm[0][0])
+    bolt_y_val = spec.keeper_bolt_xy_mm[0][1]
+    keeper_height_mm = spec.keeper_z_max_mm - spec.keeper_z_min_mm
+    hole_oml_mm = round(spec.keeper_y_max_mm - bolt_y_val, 4)
+    pogo_cutout_h_mm = spec.pogo_cutout_z_max_mm - spec.pogo_cutout_z_min_mm
+    h1_h4_drill_depth_mm = spec.shell_m2_thread_top_z_mm - spec.shell_m2_boss_z_min_mm
+    foot_depth_z_mm = spec.brass_foot_pocket_floor_z_mm - spec.z_brass_bottom_mm
+    brass_floor_thickness_mm = spec.brass_pocket_floor_z_mm - spec.brass_foot_pocket_floor_z_mm
+    rabbet_floor_z_mm = spec.z_brass_top_mm - spec.diffuser_rabbet_height_mm
+    hole_x_abs = abs(spec.mounting_holes_world_xy_mm[0][0])
+    hole_ys = sorted({hy for _hx, hy in spec.mounting_holes_world_xy_mm})
+    csk_radius_mm = 0.5 * spec.brass_csk_top_diam_mm
+    csk_clear_x_mm = min(
+        0.5 * spec.brass_foot_pocket_width_mm - (abs(hx) + csk_radius_mm)
+        for hx, _hy in spec.mounting_holes_world_xy_mm
+    )
+    csk_clear_y_mm = min(
+        min(
+            (hy - csk_radius_mm) - (spec.center_y_mm - 0.5 * spec.brass_foot_pocket_depth_mm),
+            (spec.center_y_mm + 0.5 * spec.brass_foot_pocket_depth_mm) - (hy + csk_radius_mm),
+        )
+        for _hx, hy in spec.mounting_holes_world_xy_mm
+    )
+    diffuser_slip_mm = 0.5 * (spec.diffuser_rabbet_width_mm - spec.diffuser_lip_width_mm)
+
+    if part_num == "OWO-PAD-SHL-001":
+        return {
+            "material_short": "6061-T6 Aluminum (3-Axis CNC)",
+            "finish_short": "#120-#150 Bead Blast + Type II Matte Black (batch w/ V3)",
+            "datum_summary": (
+                f"DATUM A: Bottom Diffuser Seat Z={spec.z_diffuser_top_mm:.2f} (Flatness 0.03) | "
+                "DATUM B: Rear Dock Face Y=0.00 | DATUM C: Centerplane X=0.00"
+            ),
+            "callouts": [
+                f"ENVELOPE: {spec.body_width_mm:.2f} x {spec.body_depth_mm:.2f} x {spec.body_height_mm - spec.z_diffuser_top_mm:.2f} mm (Z={spec.z_diffuser_top_mm:.2f}..{spec.body_height_mm:.2f}, R{spec.outer_corner_radius_mm:.2f} corners, C{spec.top_exterior_chamfer_mm:.2f} top).",
+                f"DATUM A (Z={spec.z_diffuser_top_mm:.2f}): Flatness 0.03 mm. DATUM B (Y=0.00): Perp 0.03 | A. General Tol: ISO 2768-m.",
+                f"H1-H4 THREADS: 4x M2.0x0.4-6H at X=+/-{hole_x_abs:.2f}, Y={hole_ys[0]:.2f}/{hole_ys[-1]:.2f} (Ø{spec.shell_m2_tap_drill_mm:.2f} tap drill x {h1_h4_drill_depth_mm:.2f} deep from Z={spec.shell_m2_boss_z_min_mm:.2f} to Z={spec.shell_m2_thread_top_z_mm:.2f}).",
+                f"KEEPER BOSSES: 2x M2.0x0.4-6H at X=+/-{bolt_x_abs:.2f}, Y={bolt_y_val:.2f} (Ø{spec.keeper_boss_od_mm:.2f} OD, Z={spec.keeper_boss_z_min_mm:.2f}..{spec.shell_cavity_ceiling_z_mm:.2f}). Mask/chase 6H.",
+                f"REAR TONGUE: {spec.tongue_width_mm:.2f} +0.00/-0.05 x {spec.tongue_height_mm:.2f} +0.00/-0.05 x {spec.tongue_protrusion_y_mm:.2f} +0.00/-0.05 (R{spec.tongue_corner_radius_mm:.2f}, Z={spec.tongue_z_min_mm:.2f}..{spec.tongue_z_max_mm:.2f}).",
+                f"POGO CUTOUT: {spec.pogo_cutout_width_mm:.2f} x {pogo_cutout_h_mm:.2f} +/-0.05 (Z={spec.pogo_cutout_z_min_mm:.2f}..{spec.pogo_cutout_z_max_mm:.2f}, Z_pogo={spec.pogo_contact_center_z_mm:.2f}, R{spec.pogo_cutout_corner_radius_mm:.2f}); notch +/-{spec.tongue_notch_half_x_mm:.2f}.",
+                f"REAR USB-C: X={spec.rear_usbc_center_x_mm:.2f} +/-0.05, Z={spec.rear_usbc_center_z_mm:.2f} +/-0.05 ({spec.rear_usbc_inner_width_mm:.2f}x{spec.rear_usbc_inner_height_mm:.2f} inner; {spec.rear_usbc_overmold_width_mm:.2f}xZ{spec.rear_usbc_overmold_top_z_mm:.2f} R{spec.rear_usbc_overmold_top_radius_mm:.2f} x {spec.rear_usbc_overmold_depth_y_mm:.2f} arch).",
+                f"KEY WELL: {spec.key_well_width_mm:.2f} +/-0.05 x {spec.key_well_depth_mm:.2f} +/-0.05 (R{spec.key_well_corner_radius_mm:.2f}, C{spec.key_well_chamfer_mm:.2f}) centered at Y={spec.key_row_y_mm:.2f}.",
+                f"MAGNET POCKETS: 2x X=+/-{spec.magnet_center_x_mm:.2f}, W={spec.magnet_channel_width_mm:.2f} +0.05/-0.00, skin {spec.magnet_skin_thickness_mm:.2f} +/-0.05, R{spec.magnet_channel_corner_radius_mm:.2f} CNC dogbone.",
+                f"PCB X-DATUM RIBS: X=+/-{spec.shell_pcb_datum_pad_half_x_mm:.2f} +/-0.04 (Z={spec.shell_pcb_datum_pad_z_min_mm:.2f}..{spec.shell_pcb_datum_pad_z_max_mm:.2f}). Rabbet: {spec.diffuser_rabbet_width_mm:.2f}x{spec.diffuser_rabbet_depth_mm:.2f}x{spec.diffuser_rabbet_height_mm:.2f}.",
+                "COSMETIC: #120-#150 Bead Blast + Type II Matte Black Anodize (SAME batch as OWO-V3-SHL-001). Rack in blind M2 bosses only.",
+            ],
+            "view_tags": (
+                f"{spec.body_width_mm:.2f} x {spec.body_depth_mm:.2f} | Key Well {spec.key_well_width_mm:.2f}x{spec.key_well_depth_mm:.2f}",
+                f"Tongue {spec.tongue_width_mm:.2f} | Pogo {spec.pogo_cutout_width_mm:.2f} | USB-C X={spec.rear_usbc_center_x_mm:.2f}",
+                f"Z={spec.z_diffuser_top_mm:.2f}..{spec.body_height_mm:.2f} | Datum A Z={spec.z_diffuser_top_mm:.2f}",
+                "4x M2.0x0.4-6H (H1-H4) + 2x M2.0x0.4-6H Keeper",
+            ),
+        }
+
+    if part_num == "OWO-PAD-BAS-001":
+        return {
+            "material_short": "C36000 Free-Machining Brass (3-Axis CNC)",
+            "finish_short": "#120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer",
+            "datum_summary": (
+                f"DATUM A: Top Diffuser Seat Z={spec.z_brass_top_mm:.2f} (Parallelism 0.025 | A) | "
+                "DATUM B: Rear Face Y=0.00 | DATUM C: Centerplane X=0.00"
+            ),
+            "callouts": [
+                f"ENVELOPE: {spec.body_width_mm:.2f} x {spec.body_depth_mm:.2f} mm, skirt H={spec.z_brass_top_mm - spec.z_brass_bottom_mm:.2f} +/-0.03 (Z={spec.z_brass_bottom_mm:.2f}..{spec.z_brass_top_mm:.2f}), R{spec.outer_corner_radius_mm:.2f} corners.",
+                f"DATUM A (Z={spec.z_brass_top_mm:.2f}): Flatness 0.025 mm; Parallelism 0.025 | A to Z={spec.z_brass_bottom_mm:.2f}. DATUM B: Y=0.00. Tol: ISO 2768-m.",
+                f"FOOT POCKET (-Z): {spec.brass_foot_pocket_width_mm:.2f} x {spec.brass_foot_pocket_depth_mm:.2f} x {foot_depth_z_mm:.2f} +/-0.03 (Z={spec.z_brass_bottom_mm:.2f}..{spec.brass_foot_pocket_floor_z_mm:.2f}, R{spec.brass_foot_pocket_corner_radius_mm:.2f}).",
+                f"SHARP FOOT RIM: Chamfer C{spec.bottom_brass_chamfer_mm:.2f} on exterior perimeter ONLY; keep inner foot pocket rim sharp ({foot_depth_z_mm:.2f} mm lip).",
+                f"H1-H4 HOLES & CSK: 4x Ø{spec.brass_screw_through_diam_mm:.2f} THRU, CSK Ø{spec.brass_csk_top_diam_mm:.2f} x 90° from Z={spec.brass_foot_pocket_floor_z_mm:.2f} at X=+/-{hole_x_abs:.2f}, Y={hole_ys[0]:.2f}/{hole_ys[-1]:.2f} (+/-0.03).",
+                f"CSK CLEARANCE: +{csk_clear_x_mm:.2f} mm X / +{csk_clear_y_mm:.2f} mm Y solid brass floor margin to foot pocket wall (zero feather-edge).",
+                f"INTEGRAL STANDOFFS: 4x Ø{spec.brass_standoff_od_mm:.2f} OD at H1-H4 to Z={spec.pcb_z_bottom_mm:.2f} +/-0.03 (webbed to X=+/-{0.5 * spec.diffuser_inner_width_mm:.2f} wall Z={spec.brass_pocket_floor_z_mm:.2f}..{rabbet_floor_z_mm:.2f}).",
+                f"INTERIOR FLOOR: Z={spec.brass_pocket_floor_z_mm:.2f} +/-0.05 ({brass_floor_thickness_mm:.2f} mm solid floor thickness); inner pocket {spec.diffuser_inner_width_mm:.2f} x {spec.diffuser_inner_depth_mm:.2f} (R{spec.shell_cavity_corner_radius_mm:.2f}).",
+                f"DIFFUSER RABBET: {spec.diffuser_rabbet_width_mm:.2f} x {spec.diffuser_rabbet_depth_mm:.2f} x {spec.diffuser_rabbet_height_mm:.2f} +/-0.03 (floor Z={rabbet_floor_z_mm:.2f}).",
+                "FINISH: C36000 Free-Machining Brass, #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer.",
+            ],
+            "view_tags": (
+                f"{spec.body_width_mm:.2f} x {spec.body_depth_mm:.2f} | Foot Pocket {spec.brass_foot_pocket_width_mm:.2f}x{spec.brass_foot_pocket_depth_mm:.2f}",
+                f"Skirt {spec.z_brass_top_mm - spec.z_brass_bottom_mm:.2f} +/-0.03 | Standoffs Z={spec.pcb_z_bottom_mm:.2f} +/-0.03",
+                f"Datum A Z={spec.z_brass_top_mm:.2f} | Floor Z={spec.brass_pocket_floor_z_mm:.2f}",
+                f"4x Ø{spec.brass_screw_through_diam_mm:.2f} THRU, CSK Ø{spec.brass_csk_top_diam_mm:.2f}x90°",
+            ),
+        }
+
+    if part_num == "OWO-PAD-DIF-001":
+        return {
+            "material_short": "Smoky-Grey Translucent Polycarbonate (3-Axis CNC)",
+            "finish_short": "Fine CNC + #220 Matte Bead Frost (NO gloss vapor-polish)",
+            "datum_summary": (
+                f"DATUM A: Bottom Seat Z={spec.z_diffuser_bottom_mm:.2f} (Parallelism 0.03 | A) | "
+                f"DATUM B: Rear Face Y=-{spec.diffuser_inset_mm:.2f} | DATUM C: Centerplane X=0.00"
+            ),
+            "callouts": [
+                f"VISIBLE LIGHT-BAR: H={spec.z_diffuser_top_mm - spec.z_diffuser_bottom_mm:.2f} +/-0.04 (Z={spec.z_diffuser_bottom_mm:.2f}..{spec.z_diffuser_top_mm:.2f}), Parallelism 0.03 | A.",
+                f"DATUM A (Z={spec.z_diffuser_bottom_mm:.2f}): Flatness 0.03 mm. DATUM B: Rear face ({spec.diffuser_inset_mm:.2f} inset from Y=0.00). General Tol: ISO 2768-c.",
+                f"OUTER PERIMETER: {spec.diffuser_outer_width_mm:.2f} x {spec.diffuser_outer_depth_mm:.2f} +/-0.05 ({spec.diffuser_inset_mm:.2f} mm inset, R{spec.diffuser_outer_corner_radius_mm:.2f} corners).",
+                f"LOCATING LIPS (+/-Z): {spec.diffuser_lip_width_mm:.2f} x {spec.diffuser_lip_depth_mm:.2f} x {spec.diffuser_lip_height_mm:.2f} +/-0.04 (R{spec.diffuser_lip_corner_radius_mm:.2f}, {diffuser_slip_mm:.2f} mm/side thermal slip).",
+                f"INNER OPTICAL WINDOW: {spec.diffuser_inner_width_mm:.2f} x {spec.diffuser_inner_depth_mm:.2f} +/-0.05 (R{spec.diffuser_inner_corner_radius_mm:.2f} corners).",
+                f"MAGNET-STOP RISERS: 2x integral at X=+/-{spec.magnet_center_x_mm:.2f}, W={spec.diffuser_magnet_stop_width_mm:.2f} +/-0.05, Y=[{spec.diffuser_magnet_stop_y_min_mm:.2f}, {spec.diffuser_magnet_stop_y_max_mm:.2f}], Z={spec.z_diffuser_top_mm:.2f}..{spec.diffuser_magnet_stop_z_max_mm:.2f}.",
+                "MATERIAL: Smoky-Grey Translucent Polycarbonate (Makrolon / Lexan), 3-Axis CNC.",
+                "FINISH: Fine CNC + #220 Matte Bead Frost on outer vertical faces. DO NOT gloss vapor-polish!",
+            ],
+            "view_tags": (
+                f"Outer {spec.diffuser_outer_width_mm:.2f}x{spec.diffuser_outer_depth_mm:.2f} | Window {spec.diffuser_inner_width_mm:.2f}x{spec.diffuser_inner_depth_mm:.2f}",
+                f"Light-Bar {spec.z_diffuser_top_mm - spec.z_diffuser_bottom_mm:.2f} +/-0.04 | Risers Z={spec.diffuser_magnet_stop_z_max_mm:.2f}",
+                f"Datum A Z={spec.z_diffuser_bottom_mm:.2f} | Lip {spec.diffuser_lip_height_mm:.2f} mm",
+                "2x Magnet-Stop Risers (6-DOF Capture)",
+            ),
+        }
+
+    if part_num == "OWO-MAG-001":
+        return {
+            "material_short": f"{spec.keeper_thickness_mm:.2f} mm AISI 1018 CRS (Alt: 430 SS; NEVER 304/316!)",
+            "finish_short": "5-10 um Electroless Nickel Plating (Deburr all laser edges)",
+            "datum_summary": (
+                "LOCAL OML DATUMS — DATUM A: Bottom Flange Face | "
+                "DATUM B: Outer Bend OML Face | DATUM C: Symmetry Plane X=0.00"
+            ),
+            "callouts": [
+                f"MATERIAL: {spec.keeper_thickness_mm:.2f} mm AISI 1018 Cold-Rolled Steel + 5-10 um Electroless Nickel (Alt: 430 Ferritic SS).",
+                "CRITICAL RULE: NEVER substitute 304/316 Austenitic SS (non-magnetic, 0% flux boost!).",
+                f"VERTICAL PLATE: {spec.keeper_width_mm:.2f} +/-0.05 x {keeper_height_mm:.2f} +/-0.05 mm ({spec.keeper_thickness_mm:.2f} mm thick).",
+                f"HORIZONTAL L-FLANGE: {spec.keeper_flange_depth_y_mm:.2f} +/-0.05 mm from OML; true R{spec.keeper_inner_bend_radius_mm:.2f} inner bend (90° +/-0.5°, K={spec.keeper_k_factor:.2f}).",
+                f"MOUNTING HOLES: 2x Ø{spec.keeper_bolt_hole_diam_mm:.2f} +/-0.05 THRU at X=+/-{bolt_x_abs:.2f} +/-0.05, {hole_oml_mm:.2f} +/-0.05 mm from OML bend face.",
+                f"POGO U-NOTCH: {spec.keeper_pogo_notch_width_mm:.2f} +/-0.05 W x {spec.keeper_pogo_notch_z_max_mm - spec.keeper_z_min_mm:.2f} +/-0.05 H (R{spec.keeper_pogo_notch_corner_radius_mm:.2f} inner corners).",
+                "FLAT PATTERN: Use pcbway/05-steel-keeper/OWO-MAG-001-flat.dxf + DRAWING-NOTES.txt (shared Terminal/Pad SKU).",
+                "GENERAL TOL: ISO 2768-m | Deburr all laser edges cleanly prior to electroless nickel plating.",
+            ],
+            "view_tags": (
+                f"W={spec.keeper_width_mm:.2f} | Flange={spec.keeper_flange_depth_y_mm:.2f} | 2x Ø{spec.keeper_bolt_hole_diam_mm:.2f}",
+                f"H={keeper_height_mm:.2f} | U-Notch {spec.keeper_pogo_notch_width_mm:.2f}x{spec.keeper_pogo_notch_z_max_mm - spec.keeper_z_min_mm:.2f}",
+                f"t={spec.keeper_thickness_mm:.2f} | R{spec.keeper_inner_bend_radius_mm:.2f} Bend | Hole {hole_oml_mm:.2f} OML",
+                f"AISI 1018 CRS + ENP | K={spec.keeper_k_factor:.2f}",
+            ),
+        }
+
+    if part_num == "OWO-PAD-COUPON-001":
+        return {
+            "material_short": "HP PA12 Nylon (MJF Dyed Black) or CNC 6061-T6 Sample",
+            "finish_short": "As-sintered MJF Dyed Black / Raw CNC Bench Sample",
+            "datum_summary": (
+                f"DATUM A: Bottom Bench Plane Z={spec.coupon_z_min_mm:.2f} (Flatness 0.03) | "
+                "DATUM B: Rear Dock Face Y=0.00 | DATUM C: Centerplane X=0.00"
+            ),
+            "callouts": [
+                f"ENVELOPE: {spec.coupon_width_mm:.2f} x {spec.coupon_depth_mm:.2f} x {spec.coupon_height_mm:.2f} mm (Z={spec.coupon_z_min_mm:.2f}..{spec.coupon_z_max_mm:.2f}, matches OWO-V3-COUPON-001).",
+                f"DATUM A (Z={spec.coupon_z_min_mm:.2f}): Flatness 0.03 mm. DATUM B: Rear Dock Face Y=0.00. Tol: ISO 2768-c / MJF +/-0.15.",
+                f"REAR TONGUE: {spec.tongue_width_mm:.2f} +0.00/-0.05 x {spec.tongue_height_mm:.2f} +0.00/-0.05 x {spec.tongue_protrusion_y_mm:.2f} +0.00/-0.05 (R{spec.tongue_corner_radius_mm:.2f}).",
+                f"POGO CUTOUT: {spec.pogo_cutout_width_mm:.2f} x {pogo_cutout_h_mm:.2f} +/-0.05 (Z={spec.pogo_cutout_z_min_mm:.2f}..{spec.pogo_cutout_z_max_mm:.2f}, Z_pogo={spec.pogo_contact_center_z_mm:.2f}, R{spec.pogo_cutout_corner_radius_mm:.2f}).",
+                f"MAGNET POCKETS: 2x X=+/-{spec.magnet_center_x_mm:.2f}, Z={spec.magnet_center_z_mm:.2f} (Ø{spec.magnet_diameter_mm:.1f}x{spec.magnet_thickness_mm:.1f} N52, {spec.magnet_skin_thickness_mm:.2f} +/-0.05 skin).",
+                f"KEEPER BOSSES: 2x M2.0x0.4-6H at X=+/-{bolt_x_abs:.2f}, Y={bolt_y_val:.2f} (Ø{spec.keeper_boss_od_mm:.2f} OD).",
+                f"PULL-GAUGE HOLE: 1x Ø{spec.coupon_pull_hole_diam_mm:.2f} +/-0.05 THRU centered on top tab for Gate 1 #22 pull force test.",
+                "PROCESS: HP MJF PA12 Nylon (Dyed Black) or CNC 6061-T6 bench test sample prior to Gate 1 release.",
+            ],
+            "view_tags": (
+                f"{spec.coupon_width_mm:.2f} x {spec.coupon_depth_mm:.2f} | Pull Hole Ø{spec.coupon_pull_hole_diam_mm:.2f}",
+                f"Tongue {spec.tongue_width_mm:.2f} | Pogo {spec.pogo_cutout_width_mm:.2f}x{pogo_cutout_h_mm:.2f}",
+                f"Z={spec.coupon_z_min_mm:.2f}..{spec.coupon_z_max_mm:.2f} | Datum A Z={spec.coupon_z_min_mm:.2f}",
+                "Gate 1 #22 Bench Dock Test Coupon",
+            ),
+        }
+
+    raise ValueError(f"Unknown OwO Pad part number for 2D drawing callouts: {part_num!r}")
+
+
+def build_part_drawing_svg(
     solid: Any,
     part_meta: dict[str, Any],
     mass_g: float,
-    pdf_path: pathlib.Path,
     spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC,
-) -> pathlib.Path:
-    """Generate a 4-view A4-landscape 2D CNC engineering drawing PDF via build123d + cairosvg."""
-    cairosvg = _import_cairosvg()
-
+) -> str:
+    """Build an A4-landscape 2D CNC engineering drawing SVG with 4 views, callout panel, datums & title block."""
     bbox = solid.bounding_box()
     dx = bbox.max.X - bbox.min.X
     dy = bbox.max.Y - bbox.min.Y
     dz = bbox.max.Z - bbox.min.Z
     part_num = part_meta["part_number"]
     part_name = part_meta["name"]
-    material = part_meta["material"]
-    finish = part_meta["finish"]
     tol_grade = part_meta["tolerance_grade"]
+    callout_spec = _drawing_callouts_for_part(part_num, spec)
+    view_tags = callout_spec["view_tags"]
 
+    # 2x2 orthographic/isometric views on left (X=9..195, Y=17..201), callout panel + title block on right (X=198..288)
     views = [
-        _render_view_group(solid, (0.0, 0.0, 200.0), (0.0, 1.0, 0.0), 10.0, 16.0, 134.0, 82.0, "TOP VIEW (+Z)"),
-        _render_view_group(solid, (0.0, 200.0, 0.0), (0.0, 0.0, 1.0), 148.0, 16.0, 139.0, 82.0, "REAR DOCK VIEW (+Y)"),
-        _render_view_group(solid, (200.0, 0.0, 0.0), (0.0, 0.0, 1.0), 10.0, 102.0, 134.0, 62.0, "RIGHT SIDE VIEW (+X)"),
-        _render_view_group(solid, (140.0, -140.0, 110.0), (0.0, 0.0, 1.0), 148.0, 102.0, 139.0, 62.0, "ISOMETRIC VIEW"),
+        _render_view_group(
+            solid, (0.0, 0.0, 200.0), (0.0, 1.0, 0.0), 9.0, 17.0, 91.5, 90.0, f"TOP (+Z) | {view_tags[0]}", title_font_size=2.05
+        ),
+        _render_view_group(
+            solid, (0.0, 200.0, 0.0), (0.0, 0.0, 1.0), 103.5, 17.0, 91.5, 90.0, f"REAR (+Y) | {view_tags[1]}", title_font_size=2.05
+        ),
+        _render_view_group(
+            solid, (200.0, 0.0, 0.0), (0.0, 0.0, 1.0), 9.0, 110.0, 91.5, 91.0, f"RIGHT (+X) | {view_tags[2]}", title_font_size=2.05
+        ),
+        _render_view_group(
+            solid, (140.0, -140.0, 110.0), (0.0, 0.0, 1.0), 103.5, 110.0, 91.5, 91.0, f"ISO | {view_tags[3]}", title_font_size=2.05
+        ),
     ]
+
+    panel_x = 198.0
+    panel_w = 90.0
+    notes_y = 17.0
+    notes_h = 124.0
+    title_y = 144.0
+    title_h = 57.0
+
+    callout_svg: list[str] = [
+        f'  <rect x="{panel_x:.1f}" y="{notes_y:.1f}" width="{panel_w:.1f}" height="{notes_h:.1f}" fill="#F8FAFC" stroke="#111827" stroke-width="0.40"/>',
+        f'  <rect x="{panel_x:.1f}" y="{notes_y:.1f}" width="{panel_w:.1f}" height="6.2" fill="#1E293B"/>',
+        f'  <text x="{panel_x + 2.2:.1f}" y="{notes_y + 4.2:.1f}" font-family="Helvetica,Arial,sans-serif" font-size="2.6" font-weight="bold" fill="#FFFFFF">CRITICAL DIMENSIONS, DATUMS &amp; FAB NOTES (MM)</text>',
+        f'  <rect x="{panel_x + 1.5:.1f}" y="{notes_y + 7.4:.1f}" width="{panel_w - 3.0:.1f}" height="7.4" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="0.25"/>',
+    ]
+    datum_summary = callout_spec["datum_summary"]
+    datum_mid = datum_summary.find(" | DATUM B:")
+    if datum_mid != -1:
+        datum_line_1 = datum_summary[:datum_mid]
+        datum_line_2 = datum_summary[datum_mid + 3 :]
+    else:
+        datum_line_1 = datum_summary[:64]
+        datum_line_2 = datum_summary[64:]
+    callout_svg.append(
+        f'  <text x="{panel_x + 2.5:.1f}" y="{notes_y + 10.4:.1f}" font-family="Helvetica,Arial,sans-serif" font-size="1.85" font-weight="bold" fill="#1E3A8A">{html.escape(datum_line_1)}</text>'
+    )
+    callout_svg.append(
+        f'  <text x="{panel_x + 2.5:.1f}" y="{notes_y + 13.6:.1f}" font-family="Helvetica,Arial,sans-serif" font-size="1.85" font-weight="bold" fill="#1E3A8A">{html.escape(datum_line_2)}</text>'
+    )
+
+    cursor_y = notes_y + 18.8
+    max_chars = 66
+    for idx, raw_line in enumerate(callout_spec["callouts"], start=1):
+        prefix = f"{idx:02d}. "
+        words = raw_line.split()
+        wrapped: list[str] = []
+        current = prefix
+        for word in words:
+            candidate = f"{current}{word}" if current == prefix else f"{current} {word}"
+            if len(candidate) <= max_chars:
+                current = candidate
+            else:
+                wrapped.append(current)
+                current = f"    {word}"
+        wrapped.append(current)
+        for line_i, seg in enumerate(wrapped):
+            callout_svg.append(
+                f'  <text x="{panel_x + 2.0:.1f}" y="{cursor_y:.2f}" font-family="Helvetica,Arial,sans-serif" font-size="1.85" fill="#0F172A">{html.escape(seg)}</text>'
+            )
+            cursor_y += 2.75 if line_i < len(wrapped) - 1 else 3.85
 
     if part_num == "OWO-MAG-001":
         mcad_root = pathlib.Path(__file__).resolve().parent.parent
@@ -2893,49 +3167,62 @@ def export_part_drawing_pdf(
             hole_diameter_mm=spec.keeper_bolt_hole_diam_mm,
             k_factor=spec.keeper_k_factor,
         )
-        bbox_lines = [
-            '  <text x="154" y="175.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" font-weight="bold" fill="#111827">LOCAL OML DATUMS (mm)</text>',
-            f'  <text x="154" y="181.0" font-family="Helvetica,Arial,sans-serif" font-size="3.0" fill="#1F2937">W: {dx:.2f} | Flange: {dy:.2f} | H: {dz:.2f}</text>',
-            f'  <text x="154" y="186.5" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#1F2937">Holes: X=+/-{bolt_x_abs:.2f}, {hole_oml_mm:.2f} from OML</text>',
-            f'  <text x="154" y="192.0" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#1F2937">Flat DXF: {flat["width_mm"]:.2f}x{flat["flat_length_mm"]:.2f} (K={flat["k_factor"]:.2f})</text>',
-        ]
-        notes_line = '  <text x="14" y="196.0" font-family="Helvetica,Arial,sans-serif" font-size="2.5" fill="#4B5563">All dims mm | Local OML datums (A=flange, B=OML, C=X=0) | Flat: OWO-MAG-001-flat.dxf</text>'
+        bbox_val = f"W:{dx:.2f} x Flg:{dy:.2f} x H:{dz:.2f} | Flat {flat['width_mm']:.2f}x{flat['flat_length_mm']:.2f} (K={flat['k_factor']:.2f})"
     else:
-        bbox_lines = [
-            '  <text x="154" y="175.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" font-weight="bold" fill="#111827">BOUNDING ENVELOPE (mm)</text>',
-            f'  <text x="154" y="181.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" fill="#1F2937">X: {dx:.2f}  [{bbox.min.X:.2f}, {bbox.max.X:.2f}]</text>',
-            f'  <text x="154" y="186.5" font-family="Helvetica,Arial,sans-serif" font-size="3.1" fill="#1F2937">Y: {dy:.2f}  [{bbox.min.Y:.2f}, {bbox.max.Y:.2f}]</text>',
-            f'  <text x="154" y="192.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" fill="#1F2937">Z: {dz:.2f}  [{bbox.min.Z:.2f}, {bbox.max.Z:.2f}]</text>',
-        ]
-        notes_line = '  <text x="14" y="196.0" font-family="Helvetica,Arial,sans-serif" font-size="2.6" fill="#4B5563">All dims mm | Third-Angle Proj | Refer to FAB-NOTES-CNC.txt for M2.0 threads &amp; datum callouts</text>'
+        bbox_val = f"X:{dx:.2f} [{bbox.min.X:.2f},{bbox.max.X:.2f}] | Y:{dy:.2f} | Z:{dz:.2f} [{bbox.min.Z:.2f},{bbox.max.Z:.2f}]"
 
-    svg_doc = "\n".join(
+    title_rows = (
+        ("PART NUMBER / REV", f"{part_num}  —  OwO Pad 2x1 Rev A (PRELIMINARY)"),
+        ("DESCRIPTION", part_name),
+        ("MATERIAL", callout_spec["material_short"]),
+        ("FINISH", callout_spec["finish_short"]),
+        ("ENVELOPE (MM)", bbox_val),
+        ("MASS / GENERAL TOL", f"Est. {mass_g:.1f} g  |  {tol_grade}  |  Units: mm (3rd-Angle)"),
+        ("CAD / LICENSE", "build123d (OCP)  |  CERN-OHL-P-2.0  |  Sheet 1 of 1 (A4)"),
+    )
+    title_svg: list[str] = [
+        f'  <rect x="{panel_x:.1f}" y="{title_y:.1f}" width="{panel_w:.1f}" height="{title_h:.1f}" fill="#FFFFFF" stroke="#111827" stroke-width="0.45"/>',
+    ]
+    row_h = title_h / len(title_rows)
+    for row_idx, (key, val) in enumerate(title_rows):
+        ry = title_y + row_idx * row_h
+        if row_idx > 0:
+            title_svg.append(
+                f'  <line x1="{panel_x:.1f}" y1="{ry:.2f}" x2="{panel_x + panel_w:.1f}" y2="{ry:.2f}" stroke="#64748B" stroke-width="0.22"/>'
+            )
+        title_svg.append(
+            f'  <text x="{panel_x + 2.0:.1f}" y="{ry + 2.8:.2f}" font-family="Helvetica,Arial,sans-serif" font-size="1.8" font-weight="bold" fill="#475569">{html.escape(key)}</text>'
+        )
+        title_svg.append(
+            f'  <text x="{panel_x + 2.0:.1f}" y="{ry + 6.2:.2f}" font-family="Helvetica,Arial,sans-serif" font-size="2.15" font-weight="bold" fill="#0F172A">{html.escape(val[:68])}</text>'
+        )
+
+    return "\n".join(
         [
             '<?xml version="1.0" encoding="UTF-8"?>',
             '<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 297 210">',
             '  <rect x="0" y="0" width="297" height="210" fill="#F9FAFB"/>',
             '  <rect x="6" y="6" width="285" height="198" fill="#FFFFFF" stroke="#111827" stroke-width="0.6"/>',
-            '  <rect x="10" y="8" width="277" height="6.2" fill="#991B1B"/>',
-            '  <text x="148.5" y="12.2" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="3.1" font-weight="bold" fill="#FFFFFF">GATE 1 #22 HOLD — PRELIMINARY ENGINEERING DRAWING (DO NOT RELEASE CNC TOOLING BEFORE CALIPER FREEZE)</text>',
+            '  <rect x="9" y="8" width="279" height="6.5" fill="#991B1B"/>',
+            '  <text x="148.5" y="12.4" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="3.1" font-weight="bold" fill="#FFFFFF">GATE 1 #22 HOLD — PRELIMINARY ENGINEERING DRAWING (DO NOT RELEASE CNC TOOLING BEFORE CALIPER FREEZE)</text>',
             *views,
-            '  <rect x="10" y="168" width="277" height="32" fill="#F3F4F6" stroke="#111827" stroke-width="0.45"/>',
-            '  <line x1="150" y1="168" x2="150" y2="200" stroke="#111827" stroke-width="0.35"/>',
-            '  <line x1="225" y1="168" x2="225" y2="200" stroke="#111827" stroke-width="0.35"/>',
-            f'  <text x="14" y="174.5" font-family="Helvetica,Arial,sans-serif" font-size="4.4" font-weight="bold" fill="#111827">{html.escape(part_num)} — {html.escape(part_name)}</text>',
-            f'  <text x="14" y="180.5" font-family="Helvetica,Arial,sans-serif" font-size="3.0" fill="#1F2937">Material: {html.escape(material)}</text>',
-            f'  <text x="14" y="185.5" font-family="Helvetica,Arial,sans-serif" font-size="2.7" fill="#1F2937">Finish: {html.escape(finish[:92])}</text>',
-            f'  <text x="14" y="190.5" font-family="Helvetica,Arial,sans-serif" font-size="2.7" fill="#374151">Process: {html.escape(part_meta["process"][:92])}</text>',
-            notes_line,
-            *bbox_lines,
-            f'  <text x="154" y="197.0" font-family="Helvetica,Arial,sans-serif" font-size="2.8" fill="#374151">Est. Mass: {mass_g:.1f} g | General Tol: {html.escape(tol_grade)}</text>',
-            '  <text x="229" y="175.0" font-family="Helvetica,Arial,sans-serif" font-size="3.4" font-weight="bold" fill="#111827">OwO Pad 2x1 Rev A</text>',
-            '  <text x="229" y="181.0" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#374151">Project: OwO Hardware (#11)</text>',
-            '  <text x="229" y="186.5" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#374151">CAD: build123d (OCP)</text>',
-            '  <text x="229" y="192.0" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#374151">License: CERN-OHL-P-2.0</text>',
-            '  <text x="229" y="197.0" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#374151">Sheet 1 of 1 | A4</text>',
+            *callout_svg,
+            *title_svg,
             "</svg>",
         ]
     )
+
+
+def export_part_drawing_pdf(
+    solid: Any,
+    part_meta: dict[str, Any],
+    mass_g: float,
+    pdf_path: pathlib.Path,
+    spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC,
+) -> pathlib.Path:
+    """Generate a 4-view A4-landscape 2D CNC engineering drawing PDF via build123d + cairosvg."""
+    cairosvg = _import_cairosvg()
+    svg_doc = build_part_drawing_svg(solid, part_meta, mass_g, spec=spec)
     pdf_path.parent.mkdir(parents=True, exist_ok=True)
     cairosvg.svg2pdf(bytestring=svg_doc.encode("utf-8"), write_to=str(pdf_path))
     if not pdf_path.is_file() or pdf_path.stat().st_size < 1000:
@@ -3166,7 +3453,7 @@ def build_and_export_pad_cad(
         (-125.0, 145.0, 80.0),
         (0.0, 0.0, 1.0),
         "OwO Pad 2x1 Rev A — Rear Magnetic Pogo Dock & USB-C",
-        "R2.00 Tongue + 5-Pin Pogo (Z=10.17) + Shifted USB-C (X=-27.50, Z=10.63)",
+        f"R{spec.tongue_corner_radius_mm:.2f} Tongue + 5-Pin Pogo (Z={spec.pogo_contact_center_z_mm:.2f}) + Shifted USB-C (X={spec.rear_usbc_center_x_mm:.2f}, Z={spec.rear_usbc_center_z_mm:.2f})",
         rear_png,
     )
     _export_preview_png(

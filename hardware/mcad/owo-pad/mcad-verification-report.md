@@ -52,7 +52,7 @@
 | Part Number | Component | Volume (`cm³`) | Est. Mass (`g`) | STEP Export | 2D Drawing PDF |
 |---|---|---:|---:|---|---|
 | `OWO-PAD-SHL-001` | `OwO_Pad_Shell_6061T6` | `10.010` | `27.0` | `pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.step` | `pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.pdf` |
-| `OWO-PAD-BAS-001` | `OwO_Pad_Weighted_Base_C36000` | `7.555` | `64.1` | `pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.step` | `pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.pdf` |
+| `OWO-PAD-BAS-001` | `OwO_Pad_Weighted_Base_C36000` | `7.536` | `64.0` | `pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.step` | `pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.pdf` |
 | `OWO-PAD-DIF-001` | `OwO_Pad_Diffuser_Rim_SmokyPC` | `1.508` | `1.8` | `pcbway/04-diffuser-rim/OWO-PAD-DIF-001.step` | `pcbway/04-diffuser-rim/OWO-PAD-DIF-001.pdf` |
 | `OWO-MAG-001` | `OwO_Pad_Magnet_Keeper_1018Steel` | `0.450` | `3.5` | `pcbway/05-steel-keeper/OWO-MAG-001.step` | `pcbway/05-steel-keeper/OWO-MAG-001.pdf` |
 | `OWO-PAD-COUPON-001` | `OwO_Pad_Dock_Test_Coupon` | `15.926` | `16.1` | `pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.step` | `pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.pdf` |
