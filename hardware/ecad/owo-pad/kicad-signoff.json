@@ -25,7 +25,7 @@
   "pcbway_validator_status": "GREEN",
   "gate1_issue_22_hold": true,
   "sha256": {
-    "OwO-Custom-Parts.kicad_sym": "a239cd78ee8fff887c0115454cb2537204cad48bad1fc4a1d864ae4d8647d553",
+    "OwO-Custom-Parts.kicad_sym": "7aafbea37fa9a9524222ad97ce60ba1e5719f6c4add4735e5df57e4ce48268e6",
     "OwO-Pad-2x1.kicad_sch": "9f1b063f3ac527c8039354b6102ec3b69ffe10ec5998c6ada27dcb7d0badd5ca",
     "OwO-Pad-2x1-Sheet2-MCU-Keys-RGB.kicad_sch": "cf17a4522c13a6dd04325bf1fbc371163f5395245d4b49bfe68b4a00752e1b85",
     "OwO-Pad-2x1.kicad_pcb": "155b786d7aa3bfca34cd0c8bfb197a99c78b15a116b1fa6b588461b47de58948",
