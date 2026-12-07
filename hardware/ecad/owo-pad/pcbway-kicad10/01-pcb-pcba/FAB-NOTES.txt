@@ -35,7 +35,7 @@ Milling Cutouts      : 7x 3.60 x 3.20 mm (R0.40) NPTH SK6812MINI-E cutouts + 4x 
 Panelization/Depanel : Tab-routed panelization ONLY (non-V-score) with mouse-bite tabs placed clear
                        of D4-D7 perimeter SK6812MINI-E milled cutouts to protect their 1.20 mm FR-4
                        edge webs during depaneling. Do NOT apply V-score or shear stress near D4-D7.
-Companion Plate      : Order switch-plate/gerbers/ as 2-layer 1.50 mm FR-4 Matte Black + ENIG 2U"
+Companion Plate      : Order switch-plate/gerbers-kicad10/ (OwO-Pad-Switch-Plate-1p5mm-gerbers.zip + companion 1:1 mm .dxf profile) as 2-layer 1.50 mm FR-4 Matte Black + ENIG 2U" (non-copper mechanical switch plate)
 KiCad 10 Signoff     : Headless kicad-cli 10.0.8 ERC = 0 errors, DRC = 0 errors, 0 unconnected items (ADR-0014).
 Legacy Fusion Ref    : ERC = 0 errors (54 benign code-104 supply warnings); DRC = 0 real board errors, 0 airwires (4 footprint-internal J1 GCT boss-hole notes).
 Manufacturing Freeze : Final Gerber/CPL production release gated on physical caliper checks in #22.

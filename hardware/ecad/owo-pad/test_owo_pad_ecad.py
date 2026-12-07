@@ -42,7 +42,7 @@ ROUTED_LAYOUT_PATH = PAD_DIR / "routed_layout.json"
 SIGNOFF_PATH = PAD_DIR / "kicad-signoff.json"
 PDF_PATH = PAD_DIR / "OwO-Pad-2x1.pdf"
 PLATE_BOARD_PATH = PAD_DIR / "switch-plate" / "OwO-Pad-Switch-Plate-1p5mm.kicad_pcb"
-PLATE_GERBER_DIR = PAD_DIR / "switch-plate" / "gerbers"
+PLATE_GERBER_DIR = PAD_DIR / "switch-plate" / "gerbers-kicad10"
 PLATE_FAB_NOTES_PATH = PAD_DIR / "switch-plate" / "README-FAB-NOTES.txt"
 BOM_CSV_PATH = PAD_DIR / "OwO-Pad-2x1-BOM.csv"
 CPL_CSV_PATH = PAD_DIR / "OwO-Pad-2x1-CPL.csv"
@@ -779,9 +779,12 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
         self.assertAlmostEqual(max(xs) - min(xs), 71.6, places=2)
         self.assertAlmostEqual(max(ys) - min(ys), 24.4, places=2)
 
-        # RS-274X Gerber + Excellon drill fabrication files present & content-verified
-        gerber_exts = ("GKO", "GTL", "GTS", "GBL", "GBS", "GTO")
-        coord_re = re.compile(r"^X(\d{6})Y(\d{6})D0([12])\*$")
+        # RS-274X Gerber + Excellon drill + 1:1 mm DXF fabrication files present & content-verified
+        self.assertFalse(
+            (PAD_DIR / "switch-plate" / "gerbers").exists(),
+            "Obsolete Dec 2 switch-plate/gerbers/ directory must be deleted (#185)",
+        )
+        gerber_exts = ("GKO", "GTL", "GTS", "GBL", "GBS", "GTO", "GBO")
         for ext in gerber_exts:
             fpath = PLATE_GERBER_DIR / f"OwO-Pad-Switch-Plate-1p5mm.{ext}"
             self.assertTrue(fpath.exists() and fpath.stat().st_size > 100, f"Missing/empty plate gerber {fpath.name}")
@@ -789,12 +792,13 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
             self.assertIn("G01*", text, f"{fpath.name} missing mandatory RS-274X G01* linear mode")
             self.assertIn("M02*", text, f"{fpath.name} missing M02* EOF")
 
-        expected_holes = {(2.80, 2.20), (68.80, 2.20), (2.80, 22.40), (68.80, 22.40)}
-        xln_text = (PLATE_GERBER_DIR / "OwO-Pad-Switch-Plate-1p5mm.XLN").read_text(encoding="utf-8")
-        self.assertIn("FMAT,2", xln_text)
-        self.assertIn("T01C2.300", xln_text)
-        for hx, hy in expected_holes:
-            self.assertIn(f"X{hx:.3f}Y{hy:.3f}", xln_text)
+        drl_text = (PLATE_GERBER_DIR / "OwO-Pad-Switch-Plate-1p5mm-NPTH.DRL").read_text(encoding="utf-8")
+        self.assertIn("FMAT,2", drl_text)
+        self.assertIn("NonPlated,1,2,NPTH", drl_text)
+        self.assertNotIn("C2.300", drl_text, "Obsolete 2.30 mm M2.0 NPTH holes must not appear in drill file")
+
+        dxf_path = PLATE_GERBER_DIR / "OwO-Pad-Switch-Plate-1p5mm.dxf"
+        self.assertTrue(dxf_path.exists() and dxf_path.stat().st_size > 500, f"Missing/empty plate DXF {dxf_path.name}")
 
     def test_bom_cpl_kailh_offset_and_black_gold_fab_notes(self) -> None:
         self.assertTrue(BOM_CSV_PATH.exists())
