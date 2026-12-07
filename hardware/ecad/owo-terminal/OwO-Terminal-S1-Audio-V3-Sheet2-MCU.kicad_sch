@@ -1838,7 +1838,7 @@
 		(effects (font (size 2.032 2.032) (bold yes) (color 30 60 110 1)) (justify left))
 		(uuid "76404d02-f4b6-5c3d-9273-de4ab9f09442")
 	)
-	(text "33k/49.9k VBUS divider (3.01 V) + 1k UART0 isolation + VREGIN=VDD=VIO=3V3"
+	(text "49.9k/100k VBUS divider (3.34 V) + 1k UART0 isolation + VREGIN=VDD=VIO=3V3"
 		(at 271.78 24.98 0)
 		(effects (font (size 1.143 1.143) (color 80 90 105 1)) (justify left))
 		(uuid "967e923b-ce5c-5ade-86df-853138bc38a2")
