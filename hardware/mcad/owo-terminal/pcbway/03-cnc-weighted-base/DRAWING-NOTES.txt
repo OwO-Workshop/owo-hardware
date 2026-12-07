@@ -11,3 +11,4 @@ DOWEL PINS  : Press-fit 2x COTS ISO 2338 Ø2.00 m6 x 6.0 mm hardened steel pins 
 CRITICAL    : Exterior skirt 3.50 +/- 0.03 mm (Z=1.00..4.50); foot pocket 0.59 +/- 0.03 mm;
               PCB standoff top Z = 7.30 +/- 0.05 mm; H3/H4 tapped M2.5x0.45-6H depth 3.5 (Ø2.05 x 4.5) at (+/-30.50, 48.68);
               -X RF pocket 14.4x28.0 mm floor Z <= 3.50 mm; front pogo tail pocket 18.0x10.0 mm floor Z <= 4.20 mm.
+THERMAL TIM : Keep ballast pad zone X=[+1.50, +26.50], Y=[22.50, 37.50] at Z=5.20 mm flat, burr-free, and free of debris/oil for 25.0x15.0x2.50 mm 3.0 W/m·K silicone TIM pad (Henkel Bergquist TGP3000ULM-0.100-02-0816; 2nd src t-Global TG-A3500 (2.5 mm, 3.5 W/m·K)).
