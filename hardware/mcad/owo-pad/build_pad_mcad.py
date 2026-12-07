@@ -2907,10 +2907,28 @@ def _drawing_callouts_for_part(part_num: str, spec: PadMcadSpec = LOCKED_PAD_MCA
     pogo_cutout_h_mm = spec.pogo_cutout_z_max_mm - spec.pogo_cutout_z_min_mm
     h1_h4_drill_depth_mm = spec.shell_m2_thread_top_z_mm - spec.shell_m2_boss_z_min_mm
     foot_depth_z_mm = spec.brass_foot_pocket_floor_z_mm - spec.z_brass_bottom_mm
+    brass_floor_thickness_mm = spec.brass_pocket_floor_z_mm - spec.brass_foot_pocket_floor_z_mm
     rabbet_floor_z_mm = spec.z_brass_top_mm - spec.diffuser_rabbet_height_mm
+    hole_x_abs = abs(spec.mounting_holes_world_xy_mm[0][0])
+    hole_ys = sorted({hy for _hx, hy in spec.mounting_holes_world_xy_mm})
+    csk_radius_mm = 0.5 * spec.brass_csk_top_diam_mm
+    csk_clear_x_mm = min(
+        0.5 * spec.brass_foot_pocket_width_mm - (abs(hx) + csk_radius_mm)
+        for hx, _hy in spec.mounting_holes_world_xy_mm
+    )
+    csk_clear_y_mm = min(
+        min(
+            (hy - csk_radius_mm) - (spec.center_y_mm - 0.5 * spec.brass_foot_pocket_depth_mm),
+            (spec.center_y_mm + 0.5 * spec.brass_foot_pocket_depth_mm) - (hy + csk_radius_mm),
+        )
+        for _hx, hy in spec.mounting_holes_world_xy_mm
+    )
+    diffuser_slip_mm = 0.5 * (spec.diffuser_rabbet_width_mm - spec.diffuser_lip_width_mm)
 
     if part_num == "OWO-PAD-SHL-001":
         return {
+            "material_short": "6061-T6 Aluminum (3-Axis CNC)",
+            "finish_short": "#120-#150 Bead Blast + Type II Matte Black (batch w/ V3)",
             "datum_summary": (
                 f"DATUM A: Bottom Diffuser Seat Z={spec.z_diffuser_top_mm:.2f} (Flatness 0.03) | "
                 "DATUM B: Rear Dock Face Y=0.00 | DATUM C: Centerplane X=0.00"
@@ -2918,7 +2936,7 @@ def _drawing_callouts_for_part(part_num: str, spec: PadMcadSpec = LOCKED_PAD_MCA
             "callouts": [
                 f"ENVELOPE: {spec.body_width_mm:.2f} x {spec.body_depth_mm:.2f} x {spec.body_height_mm - spec.z_diffuser_top_mm:.2f} mm (Z={spec.z_diffuser_top_mm:.2f}..{spec.body_height_mm:.2f}, R{spec.outer_corner_radius_mm:.2f} corners, C{spec.top_exterior_chamfer_mm:.2f} top).",
                 f"DATUM A (Z={spec.z_diffuser_top_mm:.2f}): Flatness 0.03 mm. DATUM B (Y=0.00): Perp 0.03 | A. General Tol: ISO 2768-m.",
-                f"H1-H4 THREADS: 4x M2.0x0.4-6H at X=+/-33.00, Y=-33.20/-13.00 (Ø{spec.shell_m2_tap_drill_mm:.2f} tap drill x {h1_h4_drill_depth_mm:.2f} deep from Z={spec.shell_m2_boss_z_min_mm:.2f} to Z={spec.shell_m2_thread_top_z_mm:.2f}).",
+                f"H1-H4 THREADS: 4x M2.0x0.4-6H at X=+/-{hole_x_abs:.2f}, Y={hole_ys[0]:.2f}/{hole_ys[-1]:.2f} (Ø{spec.shell_m2_tap_drill_mm:.2f} tap drill x {h1_h4_drill_depth_mm:.2f} deep from Z={spec.shell_m2_boss_z_min_mm:.2f} to Z={spec.shell_m2_thread_top_z_mm:.2f}).",
                 f"KEEPER BOSSES: 2x M2.0x0.4-6H at X=+/-{bolt_x_abs:.2f}, Y={bolt_y_val:.2f} (Ø{spec.keeper_boss_od_mm:.2f} OD, Z={spec.keeper_boss_z_min_mm:.2f}..{spec.shell_cavity_ceiling_z_mm:.2f}). Mask/chase 6H.",
                 f"REAR TONGUE: {spec.tongue_width_mm:.2f} +0.00/-0.05 x {spec.tongue_height_mm:.2f} +0.00/-0.05 x {spec.tongue_protrusion_y_mm:.2f} +0.00/-0.05 (R{spec.tongue_corner_radius_mm:.2f}, Z={spec.tongue_z_min_mm:.2f}..{spec.tongue_z_max_mm:.2f}).",
                 f"POGO CUTOUT: {spec.pogo_cutout_width_mm:.2f} x {pogo_cutout_h_mm:.2f} +/-0.05 (Z={spec.pogo_cutout_z_min_mm:.2f}..{spec.pogo_cutout_z_max_mm:.2f}, Z_pogo={spec.pogo_contact_center_z_mm:.2f}, R{spec.pogo_cutout_corner_radius_mm:.2f}); notch +/-{spec.tongue_notch_half_x_mm:.2f}.",
@@ -2929,7 +2947,7 @@ def _drawing_callouts_for_part(part_num: str, spec: PadMcadSpec = LOCKED_PAD_MCA
                 "COSMETIC: #120-#150 Bead Blast + Type II Matte Black Anodize (SAME batch as OWO-V3-SHL-001). Rack in blind M2 bosses only.",
             ],
             "view_tags": (
-                f"78.00 x 40.00 | Key Well {spec.key_well_width_mm:.2f}x{spec.key_well_depth_mm:.2f}",
+                f"{spec.body_width_mm:.2f} x {spec.body_depth_mm:.2f} | Key Well {spec.key_well_width_mm:.2f}x{spec.key_well_depth_mm:.2f}",
                 f"Tongue {spec.tongue_width_mm:.2f} | Pogo {spec.pogo_cutout_width_mm:.2f} | USB-C X={spec.rear_usbc_center_x_mm:.2f}",
                 f"Z={spec.z_diffuser_top_mm:.2f}..{spec.body_height_mm:.2f} | Datum A Z={spec.z_diffuser_top_mm:.2f}",
                 "4x M2.0x0.4-6H (H1-H4) + 2x M2.0x0.4-6H Keeper",
@@ -2938,6 +2956,8 @@ def _drawing_callouts_for_part(part_num: str, spec: PadMcadSpec = LOCKED_PAD_MCA
 
     if part_num == "OWO-PAD-BAS-001":
         return {
+            "material_short": "C36000 Free-Machining Brass (3-Axis CNC)",
+            "finish_short": "#120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer",
             "datum_summary": (
                 f"DATUM A: Top Diffuser Seat Z={spec.z_brass_top_mm:.2f} (Parallelism 0.025 | A) | "
                 "DATUM B: Rear Face Y=0.00 | DATUM C: Centerplane X=0.00"
@@ -2946,16 +2966,16 @@ def _drawing_callouts_for_part(part_num: str, spec: PadMcadSpec = LOCKED_PAD_MCA
                 f"ENVELOPE: {spec.body_width_mm:.2f} x {spec.body_depth_mm:.2f} mm, skirt H={spec.z_brass_top_mm - spec.z_brass_bottom_mm:.2f} +/-0.03 (Z={spec.z_brass_bottom_mm:.2f}..{spec.z_brass_top_mm:.2f}), R{spec.outer_corner_radius_mm:.2f} corners.",
                 f"DATUM A (Z={spec.z_brass_top_mm:.2f}): Flatness 0.025 mm; Parallelism 0.025 | A to Z={spec.z_brass_bottom_mm:.2f}. DATUM B: Y=0.00. Tol: ISO 2768-m.",
                 f"FOOT POCKET (-Z): {spec.brass_foot_pocket_width_mm:.2f} x {spec.brass_foot_pocket_depth_mm:.2f} x {foot_depth_z_mm:.2f} +/-0.03 (Z={spec.z_brass_bottom_mm:.2f}..{spec.brass_foot_pocket_floor_z_mm:.2f}, R{spec.brass_foot_pocket_corner_radius_mm:.2f}).",
-                f"SHARP FOOT RIM: Chamfer C{spec.bottom_brass_chamfer_mm:.2f} on exterior perimeter ONLY; keep inner foot pocket rim sharp (0.59 mm lip).",
-                f"H1-H4 HOLES & CSK: 4x Ø{spec.brass_screw_through_diam_mm:.2f} THRU, CSK Ø{spec.brass_csk_top_diam_mm:.2f} x 90° from Z={spec.brass_foot_pocket_floor_z_mm:.2f} at X=+/-33.00, Y=-33.20/-13.00 (+/-0.03).",
-                "CSK CLEARANCE: >=0.70 mm X / >=0.90 mm Y solid brass floor margin to foot pocket wall (zero feather-edge).",
+                f"SHARP FOOT RIM: Chamfer C{spec.bottom_brass_chamfer_mm:.2f} on exterior perimeter ONLY; keep inner foot pocket rim sharp ({foot_depth_z_mm:.2f} mm lip).",
+                f"H1-H4 HOLES & CSK: 4x Ø{spec.brass_screw_through_diam_mm:.2f} THRU, CSK Ø{spec.brass_csk_top_diam_mm:.2f} x 90° from Z={spec.brass_foot_pocket_floor_z_mm:.2f} at X=+/-{hole_x_abs:.2f}, Y={hole_ys[0]:.2f}/{hole_ys[-1]:.2f} (+/-0.03).",
+                f"CSK CLEARANCE: +{csk_clear_x_mm:.2f} mm X / +{csk_clear_y_mm:.2f} mm Y solid brass floor margin to foot pocket wall (zero feather-edge).",
                 f"INTEGRAL STANDOFFS: 4x Ø{spec.brass_standoff_od_mm:.2f} OD at H1-H4 to Z={spec.pcb_z_bottom_mm:.2f} +/-0.03 (webbed to X=+/-{0.5 * spec.diffuser_inner_width_mm:.2f} wall Z={spec.brass_pocket_floor_z_mm:.2f}..{rabbet_floor_z_mm:.2f}).",
-                f"INTERIOR FLOOR: Z={spec.brass_pocket_floor_z_mm:.2f} +/-0.05 (2.11 mm solid floor thickness); inner pocket {spec.diffuser_inner_width_mm:.2f} x {spec.diffuser_inner_depth_mm:.2f} (R{spec.shell_cavity_corner_radius_mm:.2f}).",
+                f"INTERIOR FLOOR: Z={spec.brass_pocket_floor_z_mm:.2f} +/-0.05 ({brass_floor_thickness_mm:.2f} mm solid floor thickness); inner pocket {spec.diffuser_inner_width_mm:.2f} x {spec.diffuser_inner_depth_mm:.2f} (R{spec.shell_cavity_corner_radius_mm:.2f}).",
                 f"DIFFUSER RABBET: {spec.diffuser_rabbet_width_mm:.2f} x {spec.diffuser_rabbet_depth_mm:.2f} x {spec.diffuser_rabbet_height_mm:.2f} +/-0.03 (floor Z={rabbet_floor_z_mm:.2f}).",
                 "FINISH: C36000 Free-Machining Brass, #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer.",
             ],
             "view_tags": (
-                f"78.00 x 40.00 | Foot Pocket {spec.brass_foot_pocket_width_mm:.2f}x{spec.brass_foot_pocket_depth_mm:.2f}",
+                f"{spec.body_width_mm:.2f} x {spec.body_depth_mm:.2f} | Foot Pocket {spec.brass_foot_pocket_width_mm:.2f}x{spec.brass_foot_pocket_depth_mm:.2f}",
                 f"Skirt {spec.z_brass_top_mm - spec.z_brass_bottom_mm:.2f} +/-0.03 | Standoffs Z={spec.pcb_z_bottom_mm:.2f} +/-0.03",
                 f"Datum A Z={spec.z_brass_top_mm:.2f} | Floor Z={spec.brass_pocket_floor_z_mm:.2f}",
                 f"4x Ø{spec.brass_screw_through_diam_mm:.2f} THRU, CSK Ø{spec.brass_csk_top_diam_mm:.2f}x90°",
@@ -2964,15 +2984,17 @@ def _drawing_callouts_for_part(part_num: str, spec: PadMcadSpec = LOCKED_PAD_MCA
 
     if part_num == "OWO-PAD-DIF-001":
         return {
+            "material_short": "Smoky-Grey Translucent Polycarbonate (3-Axis CNC)",
+            "finish_short": "Fine CNC + #220 Matte Bead Frost (NO gloss vapor-polish)",
             "datum_summary": (
                 f"DATUM A: Bottom Seat Z={spec.z_diffuser_bottom_mm:.2f} (Parallelism 0.03 | A) | "
-                "DATUM B: Rear Face Y=-0.60 | DATUM C: Centerplane X=0.00"
+                f"DATUM B: Rear Face Y=-{spec.diffuser_inset_mm:.2f} | DATUM C: Centerplane X=0.00"
             ),
             "callouts": [
                 f"VISIBLE LIGHT-BAR: H={spec.z_diffuser_top_mm - spec.z_diffuser_bottom_mm:.2f} +/-0.04 (Z={spec.z_diffuser_bottom_mm:.2f}..{spec.z_diffuser_top_mm:.2f}), Parallelism 0.03 | A.",
-                f"DATUM A (Z={spec.z_diffuser_bottom_mm:.2f}): Flatness 0.03 mm. DATUM B: Rear face (0.60 inset from Y=0.00). General Tol: ISO 2768-c.",
+                f"DATUM A (Z={spec.z_diffuser_bottom_mm:.2f}): Flatness 0.03 mm. DATUM B: Rear face ({spec.diffuser_inset_mm:.2f} inset from Y=0.00). General Tol: ISO 2768-c.",
                 f"OUTER PERIMETER: {spec.diffuser_outer_width_mm:.2f} x {spec.diffuser_outer_depth_mm:.2f} +/-0.05 ({spec.diffuser_inset_mm:.2f} mm inset, R{spec.diffuser_outer_corner_radius_mm:.2f} corners).",
-                f"LOCATING LIPS (+/-Z): {spec.diffuser_lip_width_mm:.2f} x {spec.diffuser_lip_depth_mm:.2f} x {spec.diffuser_lip_height_mm:.2f} +/-0.04 (R{spec.diffuser_lip_corner_radius_mm:.2f}, 0.15 mm/side thermal slip).",
+                f"LOCATING LIPS (+/-Z): {spec.diffuser_lip_width_mm:.2f} x {spec.diffuser_lip_depth_mm:.2f} x {spec.diffuser_lip_height_mm:.2f} +/-0.04 (R{spec.diffuser_lip_corner_radius_mm:.2f}, {diffuser_slip_mm:.2f} mm/side thermal slip).",
                 f"INNER OPTICAL WINDOW: {spec.diffuser_inner_width_mm:.2f} x {spec.diffuser_inner_depth_mm:.2f} +/-0.05 (R{spec.diffuser_inner_corner_radius_mm:.2f} corners).",
                 f"MAGNET-STOP RISERS: 2x integral at X=+/-{spec.magnet_center_x_mm:.2f}, W={spec.diffuser_magnet_stop_width_mm:.2f} +/-0.05, Y=[{spec.diffuser_magnet_stop_y_min_mm:.2f}, {spec.diffuser_magnet_stop_y_max_mm:.2f}], Z={spec.z_diffuser_top_mm:.2f}..{spec.diffuser_magnet_stop_z_max_mm:.2f}.",
                 "MATERIAL: Smoky-Grey Translucent Polycarbonate (Makrolon / Lexan), 3-Axis CNC.",
@@ -2988,14 +3010,16 @@ def _drawing_callouts_for_part(part_num: str, spec: PadMcadSpec = LOCKED_PAD_MCA
 
     if part_num == "OWO-MAG-001":
         return {
+            "material_short": f"{spec.keeper_thickness_mm:.2f} mm AISI 1018 CRS (Alt: 430 SS; NEVER 304/316!)",
+            "finish_short": "5-10 um Electroless Nickel Plating (Deburr all laser edges)",
             "datum_summary": (
                 "LOCAL OML DATUMS — DATUM A: Bottom Flange Face | "
                 "DATUM B: Outer Bend OML Face | DATUM C: Symmetry Plane X=0.00"
             ),
             "callouts": [
-                "MATERIAL: 1.00 mm AISI 1018 Cold-Rolled Steel + 5-10 um Electroless Nickel (Alt: 430 Ferritic SS).",
+                f"MATERIAL: {spec.keeper_thickness_mm:.2f} mm AISI 1018 Cold-Rolled Steel + 5-10 um Electroless Nickel (Alt: 430 Ferritic SS).",
                 "CRITICAL RULE: NEVER substitute 304/316 Austenitic SS (non-magnetic, 0% flux boost!).",
-                f"VERTICAL PLATE: {spec.keeper_width_mm:.2f} +/-0.05 x {keeper_height_mm:.2f} +/-0.05 mm (1.00 mm thick).",
+                f"VERTICAL PLATE: {spec.keeper_width_mm:.2f} +/-0.05 x {keeper_height_mm:.2f} +/-0.05 mm ({spec.keeper_thickness_mm:.2f} mm thick).",
                 f"HORIZONTAL L-FLANGE: {spec.keeper_flange_depth_y_mm:.2f} +/-0.05 mm from OML; true R{spec.keeper_inner_bend_radius_mm:.2f} inner bend (90° +/-0.5°, K={spec.keeper_k_factor:.2f}).",
                 f"MOUNTING HOLES: 2x Ø{spec.keeper_bolt_hole_diam_mm:.2f} +/-0.05 THRU at X=+/-{bolt_x_abs:.2f} +/-0.05, {hole_oml_mm:.2f} +/-0.05 mm from OML bend face.",
                 f"POGO U-NOTCH: {spec.keeper_pogo_notch_width_mm:.2f} +/-0.05 W x {spec.keeper_pogo_notch_z_max_mm - spec.keeper_z_min_mm:.2f} +/-0.05 H (R{spec.keeper_pogo_notch_corner_radius_mm:.2f} inner corners).",
@@ -3010,29 +3034,33 @@ def _drawing_callouts_for_part(part_num: str, spec: PadMcadSpec = LOCKED_PAD_MCA
             ),
         }
 
-    # OWO-PAD-COUPON-001
-    return {
-        "datum_summary": (
-            f"DATUM A: Bottom Bench Plane Z={spec.coupon_z_min_mm:.2f} (Flatness 0.03) | "
-            "DATUM B: Rear Dock Face Y=0.00 | DATUM C: Centerplane X=0.00"
-        ),
-        "callouts": [
-            f"ENVELOPE: {spec.coupon_width_mm:.2f} x {spec.coupon_depth_mm:.2f} x {spec.coupon_height_mm:.2f} mm (Z={spec.coupon_z_min_mm:.2f}..{spec.coupon_z_max_mm:.2f}, matches OWO-V3-COUPON-001).",
-            f"DATUM A (Z={spec.coupon_z_min_mm:.2f}): Flatness 0.03 mm. DATUM B: Rear Dock Face Y=0.00. Tol: ISO 2768-m / MJF +/-0.15.",
-            f"REAR TONGUE: {spec.tongue_width_mm:.2f} +0.00/-0.05 x {spec.tongue_height_mm:.2f} +0.00/-0.05 x {spec.tongue_protrusion_y_mm:.2f} +0.00/-0.05 (R{spec.tongue_corner_radius_mm:.2f}).",
-            f"POGO CUTOUT: {spec.pogo_cutout_width_mm:.2f} x {pogo_cutout_h_mm:.2f} +/-0.05 (Z={spec.pogo_cutout_z_min_mm:.2f}..{spec.pogo_cutout_z_max_mm:.2f}, Z_pogo={spec.pogo_contact_center_z_mm:.2f}, R{spec.pogo_cutout_corner_radius_mm:.2f}).",
-            f"MAGNET POCKETS: 2x X=+/-{spec.magnet_center_x_mm:.2f}, Z={spec.magnet_center_z_mm:.2f} (Ø{spec.magnet_diameter_mm:.1f}x{spec.magnet_thickness_mm:.1f} N52, {spec.magnet_skin_thickness_mm:.2f} +/-0.05 skin).",
-            f"KEEPER BOSSES: 2x M2.0x0.4-6H at X=+/-{bolt_x_abs:.2f}, Y={bolt_y_val:.2f} (Ø{spec.keeper_boss_od_mm:.2f} OD).",
-            f"PULL-GAUGE HOLE: 1x Ø{spec.coupon_pull_hole_diam_mm:.2f} +/-0.05 THRU centered on top tab for Gate 1 #22 pull force test.",
-            "PROCESS: HP MJF PA12 Nylon (Dyed Black) or CNC 6061-T6 bench test sample prior to Gate 1 release.",
-        ],
-        "view_tags": (
-            f"{spec.coupon_width_mm:.2f} x {spec.coupon_depth_mm:.2f} | Pull Hole Ø{spec.coupon_pull_hole_diam_mm:.2f}",
-            f"Tongue {spec.tongue_width_mm:.2f} | Pogo {spec.pogo_cutout_width_mm:.2f}x{pogo_cutout_h_mm:.2f}",
-            f"Z={spec.coupon_z_min_mm:.2f}..{spec.coupon_z_max_mm:.2f} | Datum A Z={spec.coupon_z_min_mm:.2f}",
-            "Gate 1 #22 Bench Dock Test Coupon",
-        ),
-    }
+    if part_num == "OWO-PAD-COUPON-001":
+        return {
+            "material_short": "HP PA12 Nylon (MJF Dyed Black) or CNC 6061-T6 Sample",
+            "finish_short": "As-sintered MJF Dyed Black / Raw CNC Bench Sample",
+            "datum_summary": (
+                f"DATUM A: Bottom Bench Plane Z={spec.coupon_z_min_mm:.2f} (Flatness 0.03) | "
+                "DATUM B: Rear Dock Face Y=0.00 | DATUM C: Centerplane X=0.00"
+            ),
+            "callouts": [
+                f"ENVELOPE: {spec.coupon_width_mm:.2f} x {spec.coupon_depth_mm:.2f} x {spec.coupon_height_mm:.2f} mm (Z={spec.coupon_z_min_mm:.2f}..{spec.coupon_z_max_mm:.2f}, matches OWO-V3-COUPON-001).",
+                f"DATUM A (Z={spec.coupon_z_min_mm:.2f}): Flatness 0.03 mm. DATUM B: Rear Dock Face Y=0.00. Tol: ISO 2768-c / MJF +/-0.15.",
+                f"REAR TONGUE: {spec.tongue_width_mm:.2f} +0.00/-0.05 x {spec.tongue_height_mm:.2f} +0.00/-0.05 x {spec.tongue_protrusion_y_mm:.2f} +0.00/-0.05 (R{spec.tongue_corner_radius_mm:.2f}).",
+                f"POGO CUTOUT: {spec.pogo_cutout_width_mm:.2f} x {pogo_cutout_h_mm:.2f} +/-0.05 (Z={spec.pogo_cutout_z_min_mm:.2f}..{spec.pogo_cutout_z_max_mm:.2f}, Z_pogo={spec.pogo_contact_center_z_mm:.2f}, R{spec.pogo_cutout_corner_radius_mm:.2f}).",
+                f"MAGNET POCKETS: 2x X=+/-{spec.magnet_center_x_mm:.2f}, Z={spec.magnet_center_z_mm:.2f} (Ø{spec.magnet_diameter_mm:.1f}x{spec.magnet_thickness_mm:.1f} N52, {spec.magnet_skin_thickness_mm:.2f} +/-0.05 skin).",
+                f"KEEPER BOSSES: 2x M2.0x0.4-6H at X=+/-{bolt_x_abs:.2f}, Y={bolt_y_val:.2f} (Ø{spec.keeper_boss_od_mm:.2f} OD).",
+                f"PULL-GAUGE HOLE: 1x Ø{spec.coupon_pull_hole_diam_mm:.2f} +/-0.05 THRU centered on top tab for Gate 1 #22 pull force test.",
+                "PROCESS: HP MJF PA12 Nylon (Dyed Black) or CNC 6061-T6 bench test sample prior to Gate 1 release.",
+            ],
+            "view_tags": (
+                f"{spec.coupon_width_mm:.2f} x {spec.coupon_depth_mm:.2f} | Pull Hole Ø{spec.coupon_pull_hole_diam_mm:.2f}",
+                f"Tongue {spec.tongue_width_mm:.2f} | Pogo {spec.pogo_cutout_width_mm:.2f}x{pogo_cutout_h_mm:.2f}",
+                f"Z={spec.coupon_z_min_mm:.2f}..{spec.coupon_z_max_mm:.2f} | Datum A Z={spec.coupon_z_min_mm:.2f}",
+                "Gate 1 #22 Bench Dock Test Coupon",
+            ),
+        }
+
+    raise ValueError(f"Unknown OwO Pad part number for 2D drawing callouts: {part_num!r}")
 
 
 def build_part_drawing_svg(
@@ -3048,8 +3076,6 @@ def build_part_drawing_svg(
     dz = bbox.max.Z - bbox.min.Z
     part_num = part_meta["part_number"]
     part_name = part_meta["name"]
-    material = part_meta["material"]
-    finish = part_meta["finish"]
     tol_grade = part_meta["tolerance_grade"]
     callout_spec = _drawing_callouts_for_part(part_num, spec)
     view_tags = callout_spec["view_tags"]
@@ -3148,8 +3174,8 @@ def build_part_drawing_svg(
     title_rows = (
         ("PART NUMBER / REV", f"{part_num}  —  OwO Pad 2x1 Rev A (PRELIMINARY)"),
         ("DESCRIPTION", part_name),
-        ("MATERIAL", material),
-        ("FINISH", finish.split(".")[0][:68]),
+        ("MATERIAL", callout_spec["material_short"]),
+        ("FINISH", callout_spec["finish_short"]),
         ("ENVELOPE (MM)", bbox_val),
         ("MASS / GENERAL TOL", f"Est. {mass_g:.1f} g  |  {tol_grade}  |  Units: mm (3rd-Angle)"),
         ("CAD / LICENSE", "build123d (OCP)  |  CERN-OHL-P-2.0  |  Sheet 1 of 1 (A4)"),

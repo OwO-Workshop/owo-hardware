@@ -415,6 +415,11 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
                     joined,
                     msg=f"Missing required callout token '{token}' in {part_num} 2D drawing callouts",
                 )
+            self.assertLessEqual(len(callouts["material_short"]), 68)
+            self.assertLessEqual(len(callouts["finish_short"]), 68)
+
+        with self.assertRaises(ValueError):
+            pad_mcad._drawing_callouts_for_part("OWO-PAD-UNKNOWN-999", spec)
 
 
 class TestMergedEcadCrossCheckAndClearances(unittest.TestCase):
