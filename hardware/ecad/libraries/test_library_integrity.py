@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import math
 import pathlib
-import re
 import unittest
 from typing import Any
 

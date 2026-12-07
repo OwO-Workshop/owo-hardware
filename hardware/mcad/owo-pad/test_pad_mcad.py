@@ -19,7 +19,6 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
-import xml.etree.ElementTree as ET
 
 
 MCAD_DIR = pathlib.Path(__file__).resolve().parent
