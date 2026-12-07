@@ -8,7 +8,7 @@
 
 ## 1. Key Engineering Reconciliations Against Merged `#29` PCB & `#8` Terminal V3
 
-1. **Rear USB-C Z-Datum (`Z = 10.63 mm` vs legacy `10.00 mm`):** On the co-leveled `Z = 7.30–8.90 mm` PCB (`ADR-0011`), `GCT USB4105-GF-A` (`gct-usb4105-gf-a.pdf` p. 1, `1.85 Min` exposed metal tongue) spans `Z = 8.90–12.21 mm` with centerline `1.73 mm` above PCB top → **`Z = 10.63 mm`**. Both the `9.60 × 4.20 mm` inner slot and `13.20 mm × Z=6.70..14.55 mm` (`R2.40`, `0.45 mm` deep) bottom-open arch cut cleanly from `Y = +1.45 mm` (clearing both USB-IF R2.3 max and `13.0 × 7.5 mm` chunky braided plugs with `+0.30 mm` axial margin while preserving **`+2.12 mm`** inner web across the `1.45 mm` solid inner wall).
+1. **Rear USB-C Z-Datum (`Z = 10.63 mm` vs legacy `10.00 mm`):** On the co-leveled `Z = 7.30–8.90 mm` PCB (`ADR-0011`), `GCT USB4105-GF-A` (`gct-usb4105-gf-a.pdf` p. 1, `1.85 Min` exposed metal tongue) spans `Z = 8.90–12.21 mm` with centerline `1.73 mm` above PCB top → **`Z = 10.63 mm`**. Both the `9.60 × 4.20 mm` inner slot and `13.20 mm × Z=6.70..14.55 mm` (`R2.40`, `0.45 mm` deep) bottom-open arch cut cleanly from `Y = +1.45 mm` (clearing both USB-IF R2.3 max and `13.0 × 7.5 mm` chunky braided plugs with `+0.30 mm` axial margin while preserving **`+2.86 mm`** inner web across the `1.45 mm` solid inner wall).
 2. **Zero-Undercut Captive Magnet U-Channels + Integral Diffuser Magnet-Stop Risers:** Both `Ø8.0 × 3.0 mm` N52 channels mill straight along `+Z` from `Z = 6.70` to `18.88 mm` behind the `0.50 mm` solid tongue skin (zero T-slot undercut, straight `-Z` vertical insertion). Two integral vertical risers on `OWO-PAD-DIF-001` (`7.96 mm` wide, `Y ∈ [-1.80, -0.60]`, `Z = 6.70..10.70 mm`) seal the lower entry slot and provide true 6-DOF `-Z` capture while clearing the `#29` PCB rear edge (`Y = -2.00 mm`) by `+0.20 mm`.
 3. **`1018` Steel L-Flange Keeper w/ True `R1.0` Bend (`45.00 × 7.90 mm`, `Z = 11.30–19.20 mm`):** Bolted from `-Z` into `2× Ø4.00 mm` CNC bosses at `(±16.50, -6.80 mm)` (`+0.13 mm` clear of the `R1.0` inner bend, `+2.13 mm` behind the magnet insertion lane). Using `2× M2.0 × 4 mm` low-profile screws (`≤ 1.10 mm` head) clears `RP2040` (`Z = 9.80 mm`) by `+0.40 mm`, `U5/U6/U7` (`10.35 mm`) by `+0.95 mm`, and `J1` by `+0.53 mm` → **0 collisions across all 88 `#29` parts**.
 4. **Alignment Tongue `R2.00 mm` Corners & `#8` Bench Coupon Parity:** Filleting the `47.80 × 9.40 × 0.95 mm` male tongue to `R2.00 mm` guarantees `+0.141 mm` radial clearance inside `#8`'s `R2.00 mm` recess, and `OWO-PAD-COUPON-001` shares `Z = 6.70–28.70 mm` directly with `OWO-V3-COUPON-001`.
@@ -29,14 +29,14 @@
 - **Elements Audited:** `88` (`0` 3D AABB collisions; status: **PASS**)
 - **Max Mounting Hole Error (`H1..H4` PCB + Switch Plate):** `0.0000 mm`
 - **Max Switch Center Error (`SW1..SW3`):** `0.0000 mm`
-- **`J1` USB-C World X / `J2` Pogo Target Face Y:** `-27.50 mm` / `-0.112 mm`
+- **`J1` USB-C World X / `J2` Pogo Target Face Y:** `-29.00 mm` / `-0.112 mm`
 - **Underglow LEDs (`D4..D7`) Inside Diffuser Optical Window:** `4 / 4`
 - **Closest Bottom Cap (`C5`) to Diffuser Inner Rear Wall:** `+0.55 mm`
 
 ## 4. 3-Axis CNC DFM Metrics
 
 - **Overall DFM Audit Status:** **PASS**
-- **USB-C to Left Magnet Inner Web:** `+2.12 mm` (`≥ 2.05 mm` lock)
+- **USB-C to Left Magnet Inner Web:** `+2.86 mm` (`≥ 2.05 mm` lock)
 - **Diffuser Rim Thermal Expansion Radial Slip (`X` / `Y`):** `+0.15 / +0.15 mm/side` (`≥ 0.12 mm/side`)
 - **Kailh Socket / `Mill-Max 399` Tail Clearance to Brass Floor (`Z = 3.70 mm`):** `+1.75 mm` / `+2.00 mm`
 - **Tongue `R2.00` Corner Radial Clearance vs `#8` Recess:** `+0.141 mm`
@@ -51,8 +51,8 @@
 
 | Part Number | Component | Volume (`cm³`) | Est. Mass (`g`) | STEP Export | 2D Drawing PDF |
 |---|---|---:|---:|---|---|
-| `OWO-PAD-SHL-001` | `OwO_Pad_Shell_6061T6` | `9.863` | `26.6` | `pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.step` | `pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.pdf` |
+| `OWO-PAD-SHL-001` | `OwO_Pad_Shell_6061T6` | `9.827` | `26.5` | `pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.step` | `pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.pdf` |
 | `OWO-PAD-BAS-001` | `OwO_Pad_Weighted_Base_C36000` | `7.759` | `65.9` | `pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.step` | `pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.pdf` |
 | `OWO-PAD-DIF-001` | `OwO_Pad_Diffuser_Rim_SmokyPC` | `1.508` | `1.8` | `pcbway/04-diffuser-rim/OWO-PAD-DIF-001.step` | `pcbway/04-diffuser-rim/OWO-PAD-DIF-001.pdf` |
 | `OWO-PAD-MAG-001` | `OwO_Pad_Magnet_Keeper_1018Steel` | `0.421` | `3.3` | `pcbway/05-steel-keeper/OWO-PAD-MAG-001.step` | `pcbway/05-steel-keeper/OWO-PAD-MAG-001.pdf` |
-| `OWO-PAD-COUPON-001` | `OwO_Pad_Dock_Test_Coupon` | `15.967` | `16.1` | `pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.step` | `pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.pdf` |
+| `OWO-PAD-COUPON-001` | `OwO_Pad_Dock_Test_Coupon` | `15.923` | `16.1` | `pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.step` | `pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.pdf` |

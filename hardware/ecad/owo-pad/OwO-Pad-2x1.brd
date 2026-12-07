@@ -61,7 +61,7 @@
         <wire x1="0" y1="33.3" x2="0" y2="1.2" width="0.1" layer="20" />
         <wire x1="0" y1="1.2" x2="1.2" y2="0" width="0.1" layer="20" curve="90" />
         <text x="36" y="2" size="0.9" layer="21" ratio="15" align="center">OwO PAD 2x1 REV A | MATTE BLACK + ENIG 2U</text>
-        <text x="8.5" y="22.8" size="0.8" layer="21" ratio="15" align="center">USB-C</text>
+        <text x="7" y="22.8" size="0.8" layer="21" ratio="15" align="center">USB-C</text>
         <text x="36" y="33.5" size="0.7" layer="21" ratio="15" align="center">POGO 1:5V 2:D- 3:D+ 4:GND 5:ID</text>
         <text x="35.5" y="5.1" size="0.75" layer="22" ratio="15" align="center" rot="MR0">GND BOOT RUN SWCLK SWDIO</text>
       </plain>
@@ -568,8 +568,6 @@
         <param name="rvPadBottom" value="0.250000" />
         <param name="rvViaOuter" value="0.250000" />
         <param name="rvViaInner" value="0.250000" />
-        <param name="rvMicroViaOuter" value="0.000000" />
-        <param name="rvMicroViaInner" value="0.000000" />
         <param name="rlMinPadTop" value="6mil" />
         <param name="rlMaxPadTop" value="0.5mm" />
         <param name="rlMinPadInner" value="6mil" />
@@ -580,15 +578,6 @@
         <param name="rlMaxViaOuter" value="0.5mm" />
         <param name="rlMinViaInner" value="0.1mm" />
         <param name="rlMaxViaInner" value="0.5mm" />
-        <param name="rlMinMicroViaOuter" value="0.1mm" />
-        <param name="rlMaxMicroViaOuter" value="0.5mm" />
-        <param name="rlMinMicroViaInner" value="0.1mm" />
-        <param name="rlMaxMicroViaInner" value="0.5mm" />
-        <param name="psTop" value="-1" />
-        <param name="psBottom" value="-1" />
-        <param name="psFirst" value="-1" />
-        <param name="psElongationLong" value="100" />
-        <param name="psElongationOffset" value="100" />
         <param name="mvStopFrame" value="1.000000" />
         <param name="mvCreamFrame" value="0.000000" />
         <param name="mlMinStopFrame" value="2mil" />
@@ -596,23 +585,9 @@
         <param name="mlMinCreamFrame" value="0mil" />
         <param name="mlMaxCreamFrame" value="0mil" />
         <param name="mlViaStopLimit" value="0.45mm" />
-        <param name="srRoundness" value="0.000000" />
-        <param name="srMinRoundness" value="0mil" />
-        <param name="srMaxRoundness" value="0mil" />
         <param name="slThermalIsolate" value="0.2mm" />
         <param name="slThermalsForVias" value="0" />
         <param name="dpMaxLengthDifference" value="10mm" />
-        <param name="dpGapFactor" value="2.500000" />
-        <param name="checkAngle" value="0" />
-        <param name="checkFont" value="1" />
-        <param name="checkRestrict" value="1" />
-        <param name="checkStop" value="0" />
-        <param name="checkValues" value="0" />
-        <param name="checkNames" value="1" />
-        <param name="checkWireStubs" value="1" />
-        <param name="checkPolygonWidth" value="0" />
-        <param name="useDiameter" value="31" />
-        <param name="maxErrors" value="50" />
       </designrules>
       <elements>
         <element name="C1" library="OwO-Custom-Parts" package="SMD_0603_METRIC_1608" value="CAPACITOR_0603_10UF" x="16" y="32.5" rot="MR0" />
@@ -660,7 +635,7 @@
         <element name="D5" library="OwO-Custom-Parts" package="SK6812MINI_E_REVERSE_MOUNT_CUTOUT" value="SK6812MINI-E" x="16" y="2.6" />
         <element name="D6" library="OwO-Custom-Parts" package="SK6812MINI_E_REVERSE_MOUNT_CUTOUT" value="SK6812MINI-E" x="2.8" y="13.5" rot="R90" />
         <element name="D7" library="OwO-Custom-Parts" package="SK6812MINI_E_REVERSE_MOUNT_CUTOUT" value="SK6812MINI-E" x="69.2" y="13.5" rot="R270" />
-        <element name="FID1" library="OwO-Custom-Parts" package="OPTICAL_FIDUCIAL_ENIG_1P0MM" value="FID_1MM" x="1.75" y="31.5" />
+        <element name="FID1" library="OwO-Custom-Parts" package="OPTICAL_FIDUCIAL_ENIG_1P0MM" value="FID_1MM" x="13" y="32.5" />
         <element name="FID2" library="OwO-Custom-Parts" package="OPTICAL_FIDUCIAL_ENIG_1P0MM" value="FID_1MM" x="69.25" y="7.75" />
         <element name="FID3" library="OwO-Custom-Parts" package="OPTICAL_FIDUCIAL_ENIG_1P0MM" value="FID_1MM" x="8.5" y="2.6" />
         <element name="FID4" library="OwO-Custom-Parts" package="OPTICAL_FIDUCIAL_ENIG_1P0MM" value="FID_1MM" x="44.75" y="24.75" />
@@ -669,7 +644,7 @@
         <element name="H2" library="OwO-Custom-Parts" package="MOUNTING_HOLE_M2_0_NPTH_2P2MM" value="M2.0_NPTH" x="69" y="3.3" />
         <element name="H3" library="OwO-Custom-Parts" package="MOUNTING_HOLE_M2_0_NPTH_2P2MM" value="M2.0_NPTH" x="3" y="23.5" />
         <element name="H4" library="OwO-Custom-Parts" package="MOUNTING_HOLE_M2_0_NPTH_2P2MM" value="M2.0_NPTH" x="69" y="23.5" />
-        <element name="J1" library="OwO-Custom-Parts" package="GCT_USB4105_GF_A_USBC_16PIN" value="USB4105-GF-A" x="8.5" y="31.9" rot="R180" />
+        <element name="J1" library="OwO-Custom-Parts" package="GCT_USB4105_GF_A_USBC_16PIN" value="USB4105-GF-A" x="7" y="31.9" rot="R180" />
         <element name="J2" library="OwO-Custom-Parts" package="MILL_MAX_399_5PIN_RA_TARGET_THT" value="399-10-105-10-008000" x="36" y="30.8" />
         <element name="R1" library="OwO-Custom-Parts" package="SMD_0603_METRIC_1608" value="RESISTOR_0603_5K1" x="7.25" y="24.75" />
         <element name="R10" library="OwO-Custom-Parts" package="SMD_0603_METRIC_1608" value="RESISTOR_0603_10K" x="63.25" y="25.85" />

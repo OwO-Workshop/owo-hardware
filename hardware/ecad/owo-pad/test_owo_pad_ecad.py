@@ -518,8 +518,19 @@ class TestOwOPad4LayerPCB(unittest.TestCase):
             e = self.elements[ref]
             return float(e.attrib["x"]), float(e.attrib["y"]), e.attrib.get("rot", "R0")
 
-        # J1 Rear USB-C at X_w = -27.50 -> X_pcb = 8.50, Y_pcb = 31.90 (PCB_EDGE at 34.50), R180
-        self.assertEqual(pose("J1"), (8.5, 31.9, "R180"))
+        # J1 Rear USB-C at X_w = -29.00 -> X_pcb = 7.00, Y_pcb = 31.90 (PCB_EDGE at 34.50), R180 (#134)
+        self.assertEqual(pose("J1"), (7.0, 31.9, "R180"))
+        # Verify J1 in native KiCad 10 PCB matches X_pcb = 7.00 mm within <= 0.01 mm (#134)
+        kicad_pcb_text = (PAD_DIR / "OwO-Pad-2x1.kicad_pcb").read_text(encoding="utf-8")
+        j1_match = re.search(
+            r'\(footprint\s+"OwO-Custom-Parts:GCT_USB4105_GF_A_USBC_16PIN".*?\(at\s+([0-9.-]+)\s+([0-9.-]+)',
+            kicad_pcb_text,
+            re.S,
+        )
+        self.assertIsNotNone(j1_match, "J1 GCT_USB4105_GF_A_USBC_16PIN footprint not found in OwO-Pad-2x1.kicad_pcb")
+        assert j1_match is not None
+        self.assertAlmostEqual(float(j1_match.group(1)), 7.0, delta=0.01)
+        self.assertAlmostEqual(float(j1_match.group(2)), -31.9, delta=0.01)
         # J2 Rear 5-pin Mill-Max 399 at X_w = 0.00 -> X_pcb = 36.00, Y_pcb = 30.80, R0 (1:1 world-X mating!)
         self.assertEqual(pose("J2"), (36.0, 30.8, "R0"))
 
