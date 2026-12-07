@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   CobsWireClient,
+  OWO_AVATAR_ACCENT_HEX,
+  OWO_AVATAR_STATES,
   OWO_BUILTIN_FOLEY_CLIPS,
   OWO_ERROR_CODE,
   OWO_FRAME_TYPE,
@@ -903,5 +907,20 @@ describe("Shared CobsWireClient", () => {
 
     expect(seenBoundarySeqs).toEqual([1, 0xfffe, 0xffff, 1]);
     await client.disconnect();
+  });
+});
+
+describe("Avatar accent token parity (.owo-spec/tokens/tokens.json)", () => {
+  it("matches .owo-spec/tokens/tokens.json states.<state>.hex for every avatar state", () => {
+    const repoRoot = path.resolve(import.meta.dirname, "..", "..", "..");
+    const tokensPath = path.join(repoRoot, ".owo-spec", "tokens", "tokens.json");
+    const parsed = JSON.parse(readFileSync(tokensPath, "utf8")) as {
+      readonly states: Readonly<Record<string, { readonly hex: string }>>;
+    };
+
+    expect(Object.keys(parsed.states).sort()).toEqual([...OWO_AVATAR_STATES].sort());
+    for (const state of OWO_AVATAR_STATES) {
+      expect(OWO_AVATAR_ACCENT_HEX[state]).toBe(parsed.states[state]?.hex);
+    }
   });
 });
