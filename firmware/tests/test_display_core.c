@@ -97,8 +97,36 @@ static bool test_avatar_sm_anim_expiry_and_status_card(void) {
     return true;
 }
 
+static bool test_avatar_accent_colors_match_spec_tokens(void) {
+    const struct {
+        owo_avatar_state_t state;
+        owo_rgb_color_t expected;
+    } cases[] = {
+        {OWO_AVATAR_IDLE, {0x7Cu, 0x5Cu, 0xFFu}},
+        {OWO_AVATAR_THINKING, {0x39u, 0xC5u, 0xCFu}},
+        {OWO_AVATAR_WORKING, {0xE3u, 0xB3u, 0x41u}},
+        {OWO_AVATAR_HAPPY, {0x56u, 0xD3u, 0x64u}},
+        {OWO_AVATAR_ALERT, {0xFFu, 0x6Au, 0x5Cu}},
+        {OWO_AVATAR_SLEEPING, {0x28u, 0x2Au, 0x5Cu}},
+    };
+
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        owo_rgb_color_t actual = owo_avatar_accent_color(cases[i].state);
+        OWO_ASSERT_EQ_INT(cases[i].expected.r, actual.r);
+        OWO_ASSERT_EQ_INT(cases[i].expected.g, actual.g);
+        OWO_ASSERT_EQ_INT(cases[i].expected.b, actual.b);
+    }
+
+    owo_rgb_color_t fallback = owo_avatar_accent_color((owo_avatar_state_t)99);
+    OWO_ASSERT_EQ_INT(0x7Cu, fallback.r);
+    OWO_ASSERT_EQ_INT(0x5Cu, fallback.g);
+    OWO_ASSERT_EQ_INT(0xFFu, fallback.b);
+    return true;
+}
+
 void run_display_core_tests(void) {
     OWO_RUN_TEST(test_rm690b0_window_alignment_and_gram_y_offset);
     OWO_RUN_TEST(test_pixel_push_header_and_rle_decode);
     OWO_RUN_TEST(test_avatar_sm_anim_expiry_and_status_card);
+    OWO_RUN_TEST(test_avatar_accent_colors_match_spec_tokens);
 }

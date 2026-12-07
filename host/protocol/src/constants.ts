@@ -92,10 +92,10 @@ export type OwoAvatarState = (typeof OWO_AVATAR_STATES)[number];
 
 export const OWO_AVATAR_ACCENT_HEX: Readonly<Record<OwoAvatarState, string>> = {
   idle: "#7C5CFF",
-  thinking: "#00C8FF",
-  working: "#FFA826",
-  happy: "#22C55E",
-  alert: "#FF3B30",
+  thinking: "#39C5CF",
+  working: "#E3B341",
+  happy: "#56D364",
+  alert: "#FF6A5C",
   sleeping: "#282A5C",
 };
 

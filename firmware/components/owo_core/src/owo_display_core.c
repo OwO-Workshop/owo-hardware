@@ -45,13 +45,13 @@ owo_rgb_color_t owo_avatar_accent_color(owo_avatar_state_t state) {
         case OWO_AVATAR_IDLE:
             return (owo_rgb_color_t){0x7Cu, 0x5Cu, 0xFFu};
         case OWO_AVATAR_THINKING:
-            return (owo_rgb_color_t){0x00u, 0xC8u, 0xFFu};
+            return (owo_rgb_color_t){0x39u, 0xC5u, 0xCFu};
         case OWO_AVATAR_WORKING:
-            return (owo_rgb_color_t){0xFFu, 0xA8u, 0x26u};
+            return (owo_rgb_color_t){0xE3u, 0xB3u, 0x41u};
         case OWO_AVATAR_HAPPY:
-            return (owo_rgb_color_t){0x22u, 0xC5u, 0x5Eu};
+            return (owo_rgb_color_t){0x56u, 0xD3u, 0x64u};
         case OWO_AVATAR_ALERT:
-            return (owo_rgb_color_t){0xFFu, 0x3Bu, 0x30u};
+            return (owo_rgb_color_t){0xFFu, 0x6Au, 0x5Cu};
         case OWO_AVATAR_SLEEPING:
             return (owo_rgb_color_t){0x28u, 0x2Au, 0x5Cu};
     }

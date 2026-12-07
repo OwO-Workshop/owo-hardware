@@ -512,6 +512,10 @@ describe("OwO Hardware Zero-Network CSP, self-hosted OFL fonts (<30 kB), and des
 
     expect(stylesCss).toMatch(/--danger:\s*var\(--owo-status-error,\s*#ff6a5c\)\s*;/i);
     expect(stylesCss).toMatch(/--ok:\s*var\(--owo-status-running,\s*#56d364\)\s*;/i);
+
+    const indexHtml = readFileSync(path.join(webRoot, "index.html"), "utf8");
+    const cardAccentMatch = indexHtml.match(/<input\b[^>]*id="card-accent"[^>]*value="([^"]+)"/i);
+    expect(cardAccentMatch?.[1]?.toUpperCase()).toBe(OWO_AVATAR_ACCENT_HEX.happy);
   });
 
   it("wires canonical Figma product icons from .owo-spec/assets/product-icons/svg/ into Hardware HTML and README", () => {
