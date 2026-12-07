@@ -27,9 +27,9 @@
         67.0,
         43.3
       ],
-      "volume_cm3": 30.812,
-      "area_cm2": 311.112,
-      "mass_g": 83.19
+      "volume_cm3": 31.255,
+      "area_cm2": 309.713,
+      "mass_g": 84.39
     },
     {
       "part_number": "OWO-V3-BAS-001",
@@ -50,9 +50,9 @@
         67.0,
         13.95
       ],
-      "volume_cm3": 18.817,
-      "area_cm2": 132.9,
-      "mass_g": 159.75
+      "volume_cm3": 18.795,
+      "area_cm2": 132.561,
+      "mass_g": 159.57
     },
     {
       "part_number": "OWO-V3-DIF-001",
@@ -73,9 +73,9 @@
         65.8,
         2.2
       ],
-      "volume_cm3": 2.118,
-      "area_cm2": 31.612,
-      "mass_g": 2.54
+      "volume_cm3": 2.105,
+      "area_cm2": 31.543,
+      "mass_g": 2.53
     },
     {
       "part_number": "OWO-MAG-001",
@@ -148,27 +148,27 @@
     "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001-MJF.stl"
   ],
   "exported_sha256": {
-    "OwO-Terminal-S1-Audio-V3-Assembly.step": "ad113b977f0c097aa1430d48d0017ea2ddac58f8c72e125517e6d39c82f3c5de",
-    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.step": "63f9dd8878ddfe76b7b5df993607109be48a2621a2d41eed64263fbbeb11bae2",
-    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf": "4684cb8ac9b29ca85e75246ca3e0b34e74fdae76a08b72bcc8582fc7230bb74e",
-    "exports/CNC_Aluminum_Top_Shell.obj": "ced0585065c8a32a786b36c33332689e7d4babeb347c1aa7215f7a449073eba0",
-    "pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.step": "0a37d8714e0a5ee07ad943df427386c57eddf29a28fe143c455a0533738d9810",
-    "pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.pdf": "3239f99cc22e090307490b9b37c3a7de4b2cf321beaeb84d1f2933fb37598339",
-    "exports/CNC_Brass_Weighted_Base.obj": "1558472e38d64d71482917077ad66658e4d6788b98b53e7d31d37d2b7a65d674",
-    "pcbway/04-diffuser-rim/OWO-V3-DIF-001.step": "cf1db43abf36b3687296bc75a994fb670f29a7fd4dfca2ecb3402e4ccbc282fe",
-    "pcbway/04-diffuser-rim/OWO-V3-DIF-001.pdf": "74ec908918bfcb28c118cc405250733cc84415b8b18f87ba8bdeb527b1808424",
-    "exports/Smoky_Polycarbonate_Diffuser_Rim.obj": "ba1ec3ea27d433e3f9025e1f1279e349d20356136fff9335c04831a6358f2760",
+    "OwO-Terminal-S1-Audio-V3-Assembly.step": "16d750a2b5dfff499c8a6d2ddb60ae713390b200ab8dd6042829bd7e6e6c69a6",
+    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.step": "6c4de3ce9966c09f4fe275b15f83dffe14cf271dff6cf02f9c88cdb3bbfeeed5",
+    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf": "3c32d69daba663f15d435401e31d9a5402535ad0d66e2d39b88e18a28cf81b27",
+    "exports/CNC_Aluminum_Top_Shell.obj": "c379f9d700cb067fe22aa2879011ecc1240d27a0b202139cff36f249764b2a4c",
+    "pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.step": "53392f1e2ab811f7340cd6394438ddb80dc4d7314c11d2b157bdc55b38abf57b",
+    "pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.pdf": "b39ac1a87b1acb31d54239cdf71202d80e4610a3366aa2caef25d2543b9b254e",
+    "exports/CNC_Brass_Weighted_Base.obj": "b7d58ea979bc0ba753999b4aab7959ab10ef7e61a9533fbd53a06b0f33c2f7f0",
+    "pcbway/04-diffuser-rim/OWO-V3-DIF-001.step": "bf8510bd860995124c8f75dafd0611b6ad16ca9cedbf4b8a3488b2dc544af744",
+    "pcbway/04-diffuser-rim/OWO-V3-DIF-001.pdf": "2999283f29ebc5e576f869498479a2a5708f073ad19c9ed0c5469ee27f415f52",
+    "exports/Smoky_Polycarbonate_Diffuser_Rim.obj": "61320cab0714128bec73b833b35418b35798c5db7fb2f90435a022d9d76737d7",
     "pcbway/05-steel-keeper/OWO-MAG-001.step": "0aa19d03b41bdf610281fc24d53da193c5f824ea105091965fc2abb875d29229",
-    "pcbway/05-steel-keeper/OWO-MAG-001.pdf": "e80f66ff47b8b7bebd36decd1ef46a284472e0ebb1063bb43509d7b0819800c0",
+    "pcbway/05-steel-keeper/OWO-MAG-001.pdf": "127ed462625cd43e2c62dad0bd73d9be972be739c0edfcba9812d8b7698e384d",
     "pcbway/05-steel-keeper/OWO-MAG-001-flat.dxf": "4437295e62a034b6cae4678b9943a9619fe9fabd6e4f3ec78b919a28118445d2",
     "exports/Dock_1018_Steel_Bolted_L_Flange_Keeper.obj": "d9671815b7b35b7aab42b8487e0194cd3fdec6c03ae1f6a4dd913b5b4d380b0d",
     "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.step": "2642e7c6cc699127eb5899a6c7743452e4b0f9f71e104d535fa998d3cdf18cb4",
-    "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.pdf": "d9a3d493ce5b2fdcc4235ffb5cdcab1ad06560bb67672829e0bf5555c67fcc09",
+    "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.pdf": "f22fc0a66b96e7412b9a7005ac6cefb16c418a26d2e61048fb4e4efe91f60b08",
     "pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.stl": "d1138c2cb44aea8a77c0e1350bdbeabf4b8bbfd162e7f615f7b6777c755cf4ff",
-    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.step": "673c7ed897b4c2697387d68a9034ff2fc49b1815a3a808525278df1a3a363dbd",
-    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.stl": "5b901f5901e9b72381b6dad8463e5e7f12415f5f91e2ed9ea1a8e9c59001df73",
-    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.3mf": "842670bf90361a5a34ce2c9578280477e7f83761b26eb5b6bc0b849c83a149c3",
-    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001-MJF.stl": "5b901f5901e9b72381b6dad8463e5e7f12415f5f91e2ed9ea1a8e9c59001df73"
+    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.step": "eee28b38c3a8fd716f320af4a18754ed9201f76b42c94e2bd95e2ff5ae706e76",
+    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.stl": "238d67042a246d477c28df8dcd79a0af175c175dd03e1b1525a54c9d8ea54928",
+    "pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.3mf": "e10e2a6c92326c038240226eef2f2e698b589a04461c873025af925ac6602eac",
+    "pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001-MJF.stl": "238d67042a246d477c28df8dcd79a0af175c175dd03e1b1525a54c9d8ea54928"
   },
   "grille_hole_count": 215,
   "body_counts": {
@@ -182,7 +182,7 @@
     "part_number": "OWO-V3-SHL-001-MJF",
     "material": "HP PA12 Nylon (MJF Dyed Black)",
     "magnet_gap_delta_per_shell_mm": 0.35,
-    "fastener_notes": "M2.5 H1/H2 brass heat-set inserts (pilot 4.00 mm), M2 keeper brass heat-set inserts (pilot 3.20 mm), M1.6 rear-corner PA12 thread-forming screws (pilot 1.40 mm)",
+    "fastener_notes": "M2.5 H1/H2 brass heat-set inserts (pilot 4.00 mm), M2 keeper brass heat-set inserts (pilot 3.20 mm), M1.4 rear-corner PA12 thread-forming screws (pilot 1.20 mm x 4.50 mm)",
     "dfm_audit": {
       "passed": true,
       "failures": [],
@@ -209,8 +209,8 @@
       67.0,
       43.3
     ],
-    "volume_cm3": 31.399,
-    "area_cm2": 312.209,
-    "mass_g": 31.71
+    "volume_cm3": 31.657,
+    "area_cm2": 310.534,
+    "mass_g": 31.97
   }
 }

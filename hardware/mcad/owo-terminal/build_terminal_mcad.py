@@ -30,6 +30,7 @@ import math
 import os
 import pathlib
 import sys
+import textwrap
 import xml.etree.ElementTree as ET
 from typing import Any
 
@@ -511,6 +512,62 @@ def _cut_front_dock_features(
 # Five Terminal S1-Audio (V3) B-Rep Component Builders
 # ---------------------------------------------------------------------------
 
+def _bevel_and_fillet_cavity_corners(
+    cavity: Shape,
+    inner_half_width: float,
+    cavity_y_front: float,
+    label: str = "cavity",
+) -> Shape:
+    """Bevel rear cavity corners for >=1.00 mm M1.4 tap wall & >=0.50 mm WC speaker clearance, then fillet all vertical corners."""
+    bevel = spec.compute_rear_corner_bevel()
+    y_bevel = bevel["y_bevel_at_side_wall_mm"]
+    x_bevel = bevel["x_bevel_at_rear_web_mm"]
+
+    bevel_z_min = spec.DIFFUSER_TOP_Z_MM - 2.0
+    bevel_height = (spec.SHELL_INNER_CEILING_Z_MM + 2.0) - bevel_z_min
+    bevel_cutters: list[Shape] = []
+    for side_sign in (-1.0, +1.0):
+        with BuildSketch(Plane.XY.offset(bevel_z_min)) as sk_bevel:
+            with BuildLine():
+                Polyline(
+                    (side_sign * inner_half_width, y_bevel),
+                    (side_sign * (inner_half_width + 1.0), y_bevel),
+                    (side_sign * (inner_half_width + 1.0), spec.REAR_INNER_WEB_Y_MM + 1.0),
+                    (side_sign * x_bevel, spec.REAR_INNER_WEB_Y_MM + 1.0),
+                    (side_sign * x_bevel, spec.REAR_INNER_WEB_Y_MM),
+                    close=True,
+                )
+            make_face()
+        bevel_cutters.append(extrude(sk_bevel.sketch, amount=bevel_height))
+    cavity = cavity - Compound(children=bevel_cutters)
+
+    front_edges = [
+        edge
+        for edge in cavity.edges().filter_by(Axis.Z)
+        if abs(abs(edge.center().X) - inner_half_width) < 0.25
+        and abs(edge.center().Y - cavity_y_front) < 0.25
+    ]
+    rear_bevel_edges = [
+        edge
+        for edge in cavity.edges().filter_by(Axis.Z)
+        if (
+            abs(abs(edge.center().X) - inner_half_width) < 0.25
+            and abs(edge.center().Y - y_bevel) < 0.25
+        )
+        or (
+            abs(abs(edge.center().X) - x_bevel) < 0.25
+            and abs(edge.center().Y - spec.REAR_INNER_WEB_Y_MM) < 0.25
+        )
+    ]
+    if len(front_edges) != 2 or len(rear_bevel_edges) != 4:
+        raise RuntimeError(
+            f"Expected 2 front + 4 rear bevel vertical {label} edges, "
+            f"found {len(front_edges)} + {len(rear_bevel_edges)}"
+        )
+    cavity = fillet(rear_bevel_edges, radius=spec.CAVITY_INTERNAL_FILLET_MM)
+    return fillet(front_edges, radius=spec.CAVITY_FRONT_CORNER_FILLET_MM)
+
+
 def build_top_shell() -> Shape:
     """Build OWO-V3-SHL-001 (CNC 6061-T6 Matte-Black Anodized Top Shell, 78.0x67.0x50.0 mm)."""
     half_width = spec.TERMINAL_WIDTH_MM * 0.5
@@ -559,24 +616,9 @@ def build_top_shell() -> Shape:
         ],
         2.0 * inner_half_width,
     )
-    front_cavity_edges = [
-        edge
-        for edge in cavity.edges().filter_by(Axis.Z)
-        if abs(abs(edge.center().X) - inner_half_width) < 0.25
-        and abs(edge.center().Y - spec.MAGNET_CHANNEL_Y_MAX_MM) < 0.25
-    ]
-    rear_cavity_edges = [
-        edge
-        for edge in cavity.edges().filter_by(Axis.Z)
-        if abs(abs(edge.center().X) - inner_half_width) < 0.25
-        and abs(edge.center().Y - spec.REAR_INNER_WEB_Y_MM) < 0.25
-    ]
-    if len(front_cavity_edges) != 2 or len(rear_cavity_edges) != 2:
-        raise RuntimeError(
-            f"Expected 2 front + 2 rear vertical cavity corner edges, found {len(front_cavity_edges)} + {len(rear_cavity_edges)}"
-        )
-    cavity = fillet(rear_cavity_edges, radius=spec.CAVITY_INTERNAL_FILLET_MM)
-    cavity = fillet(front_cavity_edges, radius=spec.CAVITY_FRONT_CORNER_FILLET_MM)
+    cavity = _bevel_and_fillet_cavity_corners(
+        cavity, inner_half_width, spec.MAGNET_CHANNEL_Y_MAX_MM, label="CNC cavity"
+    )
     shell = shell - cavity
 
     # 2b. +X stepped vertical speaker wire-exit relief channel (L/D <= 6.0:1, behind flank ribs, aligned to Y=55.5 mm).
@@ -632,18 +674,18 @@ def build_top_shell() -> Shape:
         spec.SHELL_M25_BOSS_Z_MIN_MM + spec.SHELL_M25_DRILL_DEPTH_MM,
     )
 
-    # 4. Rear corner M1.6 tap drills (housed cleanly inside R3.00 rear cavity corner columns) + front cheek dowel bores.
+    # 4. Rear corner M1.4 tap drills (housed cleanly inside beveled R3.00 rear cavity corners) + front cheek dowel bores.
     shell = shell - _make_cylinders_z_compound(
         spec.REAR_CORNER_SCREW_XY_MM,
         spec.REAR_CORNER_TAP_DRILL_MM * 0.5,
         spec.DIFFUSER_TOP_Z_MM - 0.10,
-        spec.DIFFUSER_TOP_Z_MM + 7.50,
+        spec.DIFFUSER_TOP_Z_MM + spec.REAR_CORNER_DRILL_DEPTH_MM,
     )
     shell = shell - _make_cylinders_z_compound(
         spec.SHELL_TO_BASE_DOWEL_XY_MM,
         spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM * 0.5,
         spec.DIFFUSER_TOP_Z_MM - 0.10,
-        spec.DIFFUSER_TOP_Z_MM + 5.50,
+        spec.DIFFUSER_TOP_Z_MM + spec.SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM,
     )
 
     # 5. ADR-0012 front 5-pin magnetic dock features + ramp-trimmed M2.0 keeper bosses.
@@ -784,24 +826,9 @@ def build_top_shell_mjf() -> Shape:
         ],
         2.0 * inner_half_width,
     )
-    front_mjf_edges = [
-        edge
-        for edge in cavity.edges().filter_by(Axis.Z)
-        if abs(abs(edge.center().X) - inner_half_width) < 0.25
-        and abs(edge.center().Y - cavity_y_front) < 0.25
-    ]
-    rear_mjf_edges = [
-        edge
-        for edge in cavity.edges().filter_by(Axis.Z)
-        if abs(abs(edge.center().X) - inner_half_width) < 0.25
-        and abs(edge.center().Y - spec.REAR_INNER_WEB_Y_MM) < 0.25
-    ]
-    if len(front_mjf_edges) != 2 or len(rear_mjf_edges) != 2:
-        raise RuntimeError(
-            f"Expected 2 front + 2 rear vertical MJF cavity corner edges, found {len(front_mjf_edges)} + {len(rear_mjf_edges)}"
-        )
-    cavity = fillet(rear_mjf_edges, radius=spec.CAVITY_INTERNAL_FILLET_MM)
-    cavity = fillet(front_mjf_edges, radius=spec.CAVITY_FRONT_CORNER_FILLET_MM)
+    cavity = _bevel_and_fillet_cavity_corners(
+        cavity, inner_half_width, cavity_y_front, label="MJF cavity"
+    )
     shell = shell - cavity
 
     # 2b. +X vertical speaker wire-exit relief channel.
@@ -857,30 +884,18 @@ def build_top_shell_mjf() -> Shape:
         spec.SHELL_M25_BOSS_Z_MIN_MM + m["m25_pilot_depth_mm"],
     )
 
-    # 4. Widened rear corner columns (>= 0.90 mm wall around M1.6 PA12 pilot) + widened dowel slip bores.
-    rear_columns = [
-        _make_box_bounds(
-            -inner_half_width - 0.5 if side_sign < 0.0 else +m["rear_corner_column_inner_x_mm"],
-            m["rear_corner_column_y_min_mm"],
-            spec.DIFFUSER_TOP_Z_MM,
-            -m["rear_corner_column_inner_x_mm"] if side_sign < 0.0 else +inner_half_width + 0.5,
-            spec.REAR_INNER_WEB_Y_MM + 0.5,
-            spec.SHELL_INNER_CEILING_Z_MM + 0.5,
-        )
-        for side_sign in (-1.0, +1.0)
-    ]
-    shell = shell + Compound(children=rear_columns)
+    # 4. Rear corner M1.4 PA12 thread-forming pilots (beveled corner provides >= 0.995 mm wall) + widened dowel slip bores.
     shell = shell - _make_cylinders_z_compound(
         spec.REAR_CORNER_SCREW_XY_MM,
         m["rear_corner_pilot_mm"] * 0.5,
         spec.DIFFUSER_TOP_Z_MM - 0.10,
-        spec.DIFFUSER_TOP_Z_MM + 7.50,
+        spec.DIFFUSER_TOP_Z_MM + spec.REAR_CORNER_DRILL_DEPTH_MM,
     )
     shell = shell - _make_cylinders_z_compound(
         spec.SHELL_TO_BASE_DOWEL_XY_MM,
         m["dowel_bore_diameter_mm"] * 0.5,
         spec.DIFFUSER_TOP_Z_MM - 0.10,
-        spec.DIFFUSER_TOP_Z_MM + 5.50,
+        spec.DIFFUSER_TOP_Z_MM + spec.SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM,
     )
 
     # 5. MJF front dock recess (+0.18 mm/side, +0.16 mm axial), rounded pogo cutout, 0.85 mm magnet skins, M2 heat-set bosses.
@@ -1123,33 +1138,30 @@ def build_brass_base() -> Shape:
     )
     base = base - Compound(children=[rf_pocket, pogo_pocket])
 
-    # 7. 4x PCB standoffs (Z=7.30) + 2x front-edge PCB datum stops + 2x front locating dowels.
+    # 7. 4x PCB standoffs (Z=7.30) + 2x solid front-edge PCB datum pads (>=1.20 mm thick).
     base = base + _make_cylinders_z_compound(
         spec.PCB_MOUNTING_HOLES_WORLD_XY_MM,
         spec.PCB_STANDOFF_OD_MM * 0.5,
         spec.BRASS_SKIRT_TOP_Z_MM,
         spec.PCB_Z_BOTTOM_MM,
     )
+    stop_half_w = spec.PCB_FRONT_DATUM_STOP_WIDTH_MM * 0.5
+    stop_half_t = spec.PCB_FRONT_DATUM_STOP_THICKNESS_MM * 0.5
     datum_stops = [
-        _make_box_bounds(
-            stop_x - 1.20,
-            stop_y - 0.15,
+        _make_rounded_rect_prism_xy(
+            stop_x - stop_half_w,
+            stop_y - stop_half_t,
+            stop_x + stop_half_w,
+            stop_y + stop_half_t,
+            spec.PCB_FRONT_DATUM_STOP_CORNER_RADIUS_MM,
             spec.BRASS_SKIRT_TOP_Z_MM,
-            stop_x + 1.20,
-            stop_y + 0.15,
-            spec.BRASS_SKIRT_TOP_Z_MM + 4.10,
+            spec.BRASS_SKIRT_TOP_Z_MM + spec.PCB_FRONT_DATUM_STOP_HEIGHT_MM,
         )
         for stop_x, stop_y in spec.PCB_FRONT_DATUM_STOP_XY_MM
     ]
     base = base + Compound(children=datum_stops)
-    base = base + _make_cylinders_z_compound(
-        spec.SHELL_TO_BASE_DOWEL_XY_MM,
-        (spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM - 0.04) * 0.5,
-        spec.BRASS_SKIRT_TOP_Z_MM,
-        spec.BRASS_SKIRT_TOP_Z_MM + 6.80,
-    )
 
-    # 8. Fastener holes & flat CBOREs.
+    # 8. Fastener holes, flat CBOREs & 2x blind reamed press-fit bores for COTS ISO 2338 steel dowel pins.
     h1_h2_coords = spec.PCB_MOUNTING_HOLES_WORLD_XY_MM[:2]
     h3_h4_coords = spec.PCB_MOUNTING_HOLES_WORLD_XY_MM[2:]
     fastener_cuts = [
@@ -1181,7 +1193,13 @@ def build_brass_base() -> Shape:
             spec.REAR_CORNER_SCREW_XY_MM,
             spec.REAR_CORNER_CBORE_DIAMETER_MM * 0.5,
             spec.BRASS_SKIRT_BOTTOM_Z_MM - 0.10,
-            spec.BRASS_SKIRT_BOTTOM_Z_MM + 1.40,
+            spec.BRASS_SKIRT_BOTTOM_Z_MM + spec.REAR_CORNER_CBORE_DEPTH_MM,
+        ),
+        _make_cylinders_z_compound(
+            spec.SHELL_TO_BASE_DOWEL_XY_MM,
+            spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM * 0.5,
+            spec.BRASS_SKIRT_TOP_Z_MM - spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM,
+            spec.BRASS_SKIRT_TOP_Z_MM + 0.10,
         ),
     ]
     return base - Compound(children=fastener_cuts)
@@ -1222,7 +1240,21 @@ def build_diffuser_rim() -> Shape:
         spec.DIFFUSER_BOTTOM_Z_MM - 0.20,
         spec.DIFFUSER_TOP_Z_MM + 0.20,
     )
-    return rim - Compound(children=[inner_cut, dowel_cuts, rear_screw_cuts])
+    datum_pocket_half_w = spec.DIFFUSER_DATUM_POCKET_WIDTH_MM * 0.5
+    datum_pocket_y_max = spec.DIFFUSER_INNER_Y_MIN_MM + spec.DIFFUSER_DATUM_POCKET_CORNER_RADIUS_MM + 0.20
+    datum_pad_pockets = [
+        _make_rounded_rect_prism_xy(
+            stop_x - datum_pocket_half_w,
+            spec.DIFFUSER_DATUM_POCKET_Y_MIN_MM,
+            stop_x + datum_pocket_half_w,
+            datum_pocket_y_max,
+            spec.DIFFUSER_DATUM_POCKET_CORNER_RADIUS_MM,
+            spec.DIFFUSER_BOTTOM_Z_MM - 0.20,
+            spec.DIFFUSER_TOP_Z_MM + 0.20,
+        )
+        for stop_x, _ in spec.PCB_FRONT_DATUM_STOP_XY_MM
+    ]
+    return rim - Compound(children=[inner_cut, dowel_cuts, rear_screw_cuts, *datum_pad_pockets])
 
 
 def build_steel_keeper() -> Shape:
@@ -1602,13 +1634,14 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
                 f"AMOLED T2: {spec.DISPLAY_INNER_CRADLE_WIDTH_MM:.2f}x{spec.DISPLAY_INNER_CRADLE_HEIGHT_MM:.2f}x{spec.DISPLAY_INNER_CRADLE_DEPTH_MM:.2f} +/-0.05 ({amoled_floor:.2f} floor)",
                 f"DOCK RECESS: {spec.DOCK_RECESS_WIDTH_MM:.2f} +0.05/-0 x {spec.DOCK_RECESS_HEIGHT_MM:.2f} +0.05/-0 x {spec.DOCK_RECESS_DEPTH_MM:.2f} +0.05/-0",
                 f"5-PIN POGO SLOT: {spec.POGO_CUTOUT_WIDTH_MM:.2f} +/-0.05 x {pogo_cutout_h:.2f} R{spec.POGO_CUTOUT_CORNER_RADIUS_MM:.2f} (CL Z={spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f})",
-                f"MAGNET CHANNELS: 2x X=+/-{spec.MAGNET_X_OFFSET_MM:.2f}, {spec.MAGNET_CHANNEL_WIDTH_MM:.2f}x{spec.MAGNET_CHANNEL_DEPTH_MM:.2f}, R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f}+X-DOGBONE, SKIN {spec.MAGNET_FRONT_SKIN_MM:.2f} +/-0.05",
-                f"REAR GRILLE: {grille_count}x Ø{spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} +/-0.05 HEX PITCH {spec.REAR_GRILLE_HEX_PITCH_MM:.2f} ({spec.REAR_LOCAL_WEB_THICKNESS_MM:.2f} WEB)",
+                f"MAGNET CHANNELS: 2x X=+/-{spec.MAGNET_X_OFFSET_MM:.2f}, {spec.MAGNET_CHANNEL_WIDTH_MM:.2f}x{spec.MAGNET_CHANNEL_DEPTH_MM:.2f}, R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f}+X-DOGBONE (L/D 7.61:1)",
+                f"MAGNET SKIN: {spec.MAGNET_FRONT_SKIN_MM:.2f} +/-0.05 (chatter risk: light climb-mill finish; inspect from Datum B via ultrasonic/pin)",
+                f"REAR GRILLE: {grille_count}x Ø{spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} +/-0.05 HEX {spec.REAR_GRILLE_HEX_PITCH_MM:.2f} ({spec.REAR_LOCAL_WEB_THICKNESS_MM:.2f} WEB; sacrificial backing / internal exit-burr removal)",
                 f"REAR USB-C ARCHES: 2x X=+/-{usbc_x:.2f}, W={spec.REAR_USBC_PORTAL_WIDTH_MM:.2f}, Z={spec.DIFFUSER_TOP_Z_MM:.2f}..{spec.REAR_USBC_PORTAL_TOP_Z_MM:.2f} (R{spec.REAR_USBC_PORTAL_TOP_RADIUS_MM:.1f})",
-                f"THREADS: 2x M2.5-6H (+/-{abs(h1_x):.2f},{h1_y:.2f}) | 2x M1.6 (+/-{abs(rear_screw_x):.2f},{rear_screw_y:.2f})",
-                f"KEEPER/DOWELS: 2x M2.0 (+/-{keeper_screw_x:.2f},{spec.KEEPER_SCREW_Y_MM:.2f}) | 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 (+/-{abs(dowel_x):.2f},{dowel_y:.2f})",
+                f"THREADS: 2x M2.5-6H (+/-{abs(h1_x):.2f},{h1_y:.2f}) | 2x M1.4x0.30-6H x{spec.REAR_CORNER_THREAD_DEPTH_MM:.1f} (+/-{abs(rear_screw_x):.2f},{rear_screw_y:.2f})",
+                f"KEEPER/DOWELS: 2x M2.0 (+/-{keeper_screw_x:.2f},{spec.KEEPER_SCREW_Y_MM:.2f}) | 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 (+0.010/-0) mask or post-anodize ream",
                 "ANODIZE: Same tank lot as OWO-PAD-SHL-001. RACK IN TAPPED HOLES ONLY.",
-                f"3-AXIS CNC: 3 Setups, 0 Undercuts, R{spec.CAVITY_INTERNAL_FILLET_MM:.2f} Rear / R{spec.CAVITY_FRONT_CORNER_FILLET_MM:.2f} Front Cavity Corners.",
+                f"5-AXIS CNC (3+2 INDEXED) + SOFT-JAW FLIP: 6 orientations (-Z/+Z/35 deg/-Y/+Y/+/-X), 0 undercuts, R{spec.CAVITY_INTERNAL_FILLET_MM:.2f} beveled rear corners.",
             ],
         }
 
@@ -1640,7 +1673,9 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
                 f"PCB STANDOFFS (4x): Top Z={spec.PCB_Z_BOTTOM_MM:.2f} +/-0.05 mm at H1..H4",
                 f"H3/H4 TAPS: 2x M2.5-6H (Ø{spec.BRASS_H3_H4_TAP_DRILL_MM:.2f}x4.5) at (+/-{abs(h3_x):.2f},{h3_y:.2f})",
                 f"H1/H2 CBORES: 2x Ø{spec.PCB_MOUNTING_HOLE_DRILL_MM:.2f} THRU + Ø5.00x1.70 (-Z) at (+/-{abs(h1_x):.2f},{h1_y:.2f})",
-                f"REAR M1.6 CBORES: 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} THRU + Ø{spec.REAR_CORNER_CBORE_DIAMETER_MM:.2f}x1.40 (-Z) at (+/-{abs(rear_screw_x):.2f},{rear_screw_y:.2f})",
+                f"REAR M1.4 CBORES: 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} THRU + Ø{spec.REAR_CORNER_CBORE_DIAMETER_MM:.2f}x{spec.REAR_CORNER_CBORE_DEPTH_MM:.2f} (-Z) at (+/-{abs(rear_screw_x):.2f},{rear_screw_y:.2f})",
+                f"DOWEL BORES: 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} P7/M7 x{spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM:.2f} blind press-fit ({spec.SHELL_TO_BASE_DOWEL_PIN_SPEC})",
+                f"PCB DATUM PADS: 2x {spec.PCB_FRONT_DATUM_STOP_WIDTH_MM:.1f}x{spec.PCB_FRONT_DATUM_STOP_THICKNESS_MM:.2f}x{spec.PCB_FRONT_DATUM_STOP_HEIGHT_MM:.1f} at (+/-{abs(spec.PCB_FRONT_DATUM_STOP_XY_MM[0][0]):.2f},{spec.PCB_FRONT_DATUM_STOP_XY_MM[0][1]:.2f})",
                 f"USB-C CRADLES / SPEAKER Z-DATUM: Open-top X=[-{cradle_outer_x:.0f},-{cradle_inner_x:.0f}],[+{cradle_inner_x:.0f},+{cradle_outer_x:.0f}], top Z={spec.BRASS_USBC_CRADLE_TOP_Z_MM:.2f}",
                 "PURE 2-SETUP 3-AXIS CNC (+Z top features, -Z foot pocket & CBOREs).",
             ],
@@ -1666,7 +1701,8 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
                 f"COPLANAR Z BAND: Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}..{spec.DIFFUSER_TOP_Z_MM:.2f} mm (+/-{light_bar_rss:.3f} mm RSS vs OwO Pad)",
                 f"CTE RADIAL CLEARANCE: {spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM:.2f} mm/side over Brass centering lip",
                 f"FRONT DOWEL HOLES: 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM + 0.05:.2f} THRU at (+/-{abs(dowel_x):.2f}, {dowel_y:.2f})",
-                f"REAR M1.6 HOLES: 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} THRU at (+/-{abs(rear_screw_x):.2f}, {rear_screw_y:.2f})",
+                f"REAR M1.4 HOLES: 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} THRU at (+/-{abs(rear_screw_x):.2f}, {rear_screw_y:.2f})",
+                f"DATUM PAD RELIEF POCKETS: 2x {spec.DIFFUSER_DATUM_POCKET_WIDTH_MM:.2f} W (R{spec.DIFFUSER_DATUM_POCKET_CORNER_RADIUS_MM:.2f}, Y>={spec.DIFFUSER_DATUM_POCKET_Y_MIN_MM:.2f}) at X=+/-{abs(spec.PCB_FRONT_DATUM_STOP_XY_MM[0][0]):.2f}",
                 "OPTICAL FINISH: #220 Matte Bead Frost on outer vertical faces.",
                 "DO NOT GLOSS VAPOR-POLISH EXTERIOR (prevents 6x SK6812MINI-E hotspots).",
             ],
@@ -1743,6 +1779,22 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
     raise ValueError(f"Unknown Terminal MCAD part_number for 2D drawing: {part_number!r}")
 
 
+def _wrap_drawing_callouts(callouts: list[str], max_width: int = 60) -> list[str]:
+    """Wrap numbered 2D CNC drawing callouts so every rendered line fits cleanly inside the A4 notes panel."""
+    wrapped_lines: list[str] = []
+    for idx, line in enumerate(callouts, start=1):
+        chunks = textwrap.wrap(
+            line,
+            width=max_width,
+            initial_indent=f"{idx:02d}. ",
+            subsequent_indent="    ",
+            break_long_words=True,
+            break_on_hyphens=False,
+        )
+        wrapped_lines.extend(chunks if chunks else [f"{idx:02d}. "])
+    return wrapped_lines
+
+
 def generate_engineering_drawing_pdf(
     part_info: dict[str, Any],
     metrics: dict[str, Any],
@@ -1799,22 +1851,29 @@ def generate_engineering_drawing_pdf(
     notes_height = views_total_height - title_height - gap
     title_y = notes_y + notes_height + gap
 
+    wrapped_callouts = _wrap_drawing_callouts(meta["callouts"], max_width=60)
+    header_h = 6.5
+    usable_h = notes_height - header_h - 3.0
+    line_step = min(4.2, usable_h / max(len(wrapped_callouts), 1))
+    font_size = min(1.95, line_step * 0.62)
     note_lines_svg: list[str] = [
         f'<rect x="{panel_x:.2f}" y="{notes_y:.2f}" width="{panel_width:.2f}" height="{notes_height:.2f}" '
         f'fill="#f8fafc" stroke="#334155" stroke-width="0.35"/>',
-        f'<rect x="{panel_x:.2f}" y="{notes_y:.2f}" width="{panel_width:.2f}" height="6.5" fill="#1e293b"/>',
+        f'<rect x="{panel_x:.2f}" y="{notes_y:.2f}" width="{panel_width:.2f}" height="{header_h:.2f}" fill="#1e293b"/>',
         f'<text x="{panel_x + 2.5:.2f}" y="{notes_y + 4.4:.2f}" '
         f'font-family="Helvetica, Arial, sans-serif" font-size="3.0" font-weight="bold" fill="#ffffff">'
         f"CRITICAL DIMENSIONS, DATUMS &amp; FAB NOTES (MM)</text>",
     ]
-    cursor_y = notes_y + 11.0
-    for idx, line in enumerate(meta["callouts"], start=1):
+    cursor_y = notes_y + header_h + line_step
+    for rendered_line in wrapped_callouts:
+        is_continuation = rendered_line.startswith("    ")
+        text_x = panel_x + (4.2 if is_continuation else 2.0)
         note_lines_svg.append(
-            f'<text x="{panel_x + 2.0:.2f}" y="{cursor_y:.2f}" '
-            f'font-family="Helvetica, Arial, sans-serif" font-size="2.0" fill="#0f172a">'
-            f"{idx:02d}. {html.escape(line)}</text>"
+            f'<text x="{text_x:.2f}" y="{cursor_y:.2f}" '
+            f'font-family="Helvetica, Arial, sans-serif" font-size="{font_size:.2f}" fill="#0f172a">'
+            f"{html.escape(rendered_line.lstrip() if is_continuation else rendered_line)}</text>"
         )
-        cursor_y += 6.5
+        cursor_y += line_step
 
     size_str = f"{metrics['size_mm'][0]:.2f} x {metrics['size_mm'][1]:.2f} x {metrics['size_mm'][2]:.2f} mm"
     title_rows = (
@@ -2045,7 +2104,7 @@ def build_and_export_assembly(
             "part_number": "OWO-V3-SHL-001-MJF",
             "material": "HP PA12 Nylon (MJF Dyed Black)",
             "magnet_gap_delta_per_shell_mm": spec.MJF_SHELL_SPEC["magnet_gap_delta_per_shell_mm"],
-            "fastener_notes": "M2.5 H1/H2 brass heat-set inserts (pilot 4.00 mm), M2 keeper brass heat-set inserts (pilot 3.20 mm), M1.6 rear-corner PA12 thread-forming screws (pilot 1.40 mm)",
+            "fastener_notes": f"M2.5 H1/H2 brass heat-set inserts (pilot 4.00 mm), M2 keeper brass heat-set inserts (pilot 3.20 mm), M1.4 rear-corner PA12 thread-forming screws (pilot {spec.MJF_SHELL_SPEC['rear_corner_pilot_mm']:.2f} mm x {spec.REAR_CORNER_DRILL_DEPTH_MM:.2f} mm)",
             "dfm_audit": mjf_dfm_audit,
             **mjf_metrics,
         },
@@ -2116,11 +2175,13 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Batching : MUST anodize in the EXACT same tank lot as #11 OwO Pad (OWO-PAD-SHL-001)
       Racking  : RACK EXCLUSIVELY inside internal blind M2.5 or M2.0 tapped holes.
                  ZERO rack marks on flanks, 35.0 deg ramp, flat crown, or front/rear walls.
+      Process  : 5-Axis CNC (3+2 indexed) + soft-jaw flip covering all 6 tool orientations (-Z, +Z, 35.0 deg ramp, -Y, +Y, +/-X; 0 undercuts).
       Threads  : 2x Front H1/H2 M2.5x0.45-6H (depth {spec.SHELL_M25_THREAD_DEPTH_MM:.1f} / Ø{spec.SHELL_M25_TAP_DRILL_MM:.2f} x {spec.SHELL_M25_DRILL_DEPTH_MM:.1f} drill) at (+/-{abs(h1_x):.2f}, {h1_y:.2f}) [corner-webbed to Y={spec.MAGNET_CHANNEL_Y_MAX_MM:.2f}, Z-stop {spec.SHELL_M25_BOSS_Z_MIN_MM:.2f} mm]
-                 2x Rear Corner M1.6x0.35-6H (depth 5.5 / Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x 7.5 drill) at (+/-{abs(rc_x):.2f}, {rc_y:.2f}) [housed in R{spec.CAVITY_INTERNAL_FILLET_MM:.2f} rear cavity corners]
+                 2x Rear Corner M1.4x0.30-6H (depth {spec.REAR_CORNER_THREAD_DEPTH_MM:.1f} [2.50xD] / Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x {spec.REAR_CORNER_DRILL_DEPTH_MM:.1f} drill) at (+/-{abs(rc_x):.2f}, {rc_y:.2f}) [beveled + R{spec.CAVITY_INTERNAL_FILLET_MM:.2f} rear cavity corners, >=1.00 mm wall]
                  2x Keeper M2.0x0.4-6H (depth 4.5 / Ø{spec.KEEPER_BOSS_TAP_DRILL_MM:.2f} x 6.0 drill) at (+/-{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f}, {spec.KEEPER_SCREW_Y_MM:.2f}) [full-height to ramp]
                  Mask/plug all tapped holes prior to anodizing OR chase post-anodize w/ 6H gauge.
-      Dowels   : 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 locating bores (depth 5.5) at (+/-{abs(dw_x):.2f}, {dw_y:.2f}) in solid front dock cheeks.
+      Dowels   : 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 (+0.010/-0.000) locating bores (depth {spec.SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM:.1f}) at (+/-{abs(dw_x):.2f}, {dw_y:.2f}) in solid front dock cheeks.
+                 CRITICAL ANODIZE NOTE: Mask/plug Ø2.00 H7 dowel bores prior to Type II anodizing OR post-anodize ream to Ø2.00 H7 (+0.010/-0.000) so COTS {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC} pins seat slip-fit with zero bind.
       Exclusions: Zero external buttons, zero rotary dial, zero tally LEDs (ADR-0002),
                  zero DIY acoustic chamber, zero shell O-rings, zero Ø4x2 Hall pocket (ADR-0012).
 
@@ -2130,13 +2191,14 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Setups   : Pure 2-Setup 3-Axis CNC (+Z top features, -Z underside foot pocket & CBOREs)
       Features : Underside silicone foot pocket ({spec.SILICONE_FOOT_POCKET_WIDTH_MM:.1f} x {spec.SILICONE_FOOT_POCKET_DEPTH_Y_MM:.1f} x {spec.SILICONE_FOOT_POCKET_DEPTH_MM:.2f} +/- 0.03 mm);
                  2x concealed H1/H2 M2.5 flat CBOREs (Ø5.00 x 1.70 mm for low-head M2.5 SHCS);
-                 2x rear-corner M1.6 underside flat CBOREs (Ø{spec.REAR_CORNER_CBORE_DIAMETER_MM:.2f} x 1.40 mm) at (+/-{abs(rc_x):.2f}, {rc_y:.2f});
+                 2x rear-corner M1.4 underside flat CBOREs (Ø{spec.REAR_CORNER_CBORE_DIAMETER_MM:.2f} x {spec.REAR_CORNER_CBORE_DEPTH_MM:.2f} mm, >=1.00 mm wall, 2.05 mm web) at (+/-{abs(rc_x):.2f}, {rc_y:.2f});
                  2x H3/H4 top-down M2.5x0.45-6H tapped PCB standoffs at (+/-{abs(h3_x):.2f}, {h3_y:.2f});
                  {spec.BRASS_DIFFUSER_LIP_HEIGHT_MM:.2f} mm Diffuser centering lip ({spec.BRASS_DIFFUSER_LIP_WIDTH_MM:.2f} x {spec.BRASS_DIFFUSER_LIP_Y_MAX_MM - spec.BRASS_DIFFUSER_LIP_Y_MIN_MM:.2f} mm -> {spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM:.2f} mm/side CTE slip);
                  Internal ballast Z={spec.BRASS_BALLAST_TOP_Z_MM:.2f} mm (+1.15 mm clear of USB4105 stakes + bright RGB trough);
                  Mandatory -X {spec.BRASS_RF_POCKET_WIDTH_MM:.1f}x{spec.BRASS_RF_POCKET_DEPTH_MM:.1f} mm ESP32-S3 RF pocket (Z={spec.BRASS_RF_POCKET_FLOOR_Z_MM:.2f} mm, +3.80 mm air gap);
                  Front 5-pin Mill-Max 829 tail pocket ({spec.BRASS_POGO_POCKET_WIDTH_MM:.1f}x10.0 mm, Z={spec.BRASS_POGO_POCKET_FLOOR_Z_MM:.2f} mm, +1.47 mm clearance);
-                 2x integral Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} front locating dowels + 2x front-edge PCB datum stops;
+                 2x blind reamed Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} P7/M7 x {spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM:.2f} mm press-fit bores (1.00 mm solid floor) for COTS {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC} pins (NO monolithic machined brass pins);
+                 2x solid front-edge PCB datum pads ({spec.PCB_FRONT_DATUM_STOP_WIDTH_MM:.2f} x {spec.PCB_FRONT_DATUM_STOP_THICKNESS_MM:.2f} x {spec.PCB_FRONT_DATUM_STOP_HEIGHT_MM:.2f} mm at (+/-{abs(spec.PCB_FRONT_DATUM_STOP_XY_MM[0][0]):.2f}, {spec.PCB_FRONT_DATUM_STOP_XY_MM[0][1]:.2f}));
                  Split left/right open-top rear USB-C U-cradles (Y={spec.BRASS_USBC_CRADLE_Y_MIN_MM:.2f}..{spec.BRASS_USBC_CRADLE_Y_MAX_MM:.2f}, top Z={spec.BRASS_USBC_CRADLE_TOP_Z_MM:.2f} speaker Z-datum, open X=[-5,+5] for D5 LED).
 
   [3] 04-diffuser-rim/OWO-V3-DIF-001.step + OWO-V3-DIF-001.pdf
@@ -2169,13 +2231,14 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       5-Pin Pogo Cutout       : {spec.POGO_CUTOUT_WIDTH_MM:.2f} +/- 0.05 mm W (X in [-6.90, +6.90]) x Z in [{spec.POGO_CUTOUT_Z_MIN_MM:.2f}, {spec.POGO_CUTOUT_Z_MAX_MM:.2f}] (R{spec.POGO_CUTOUT_CORNER_RADIUS_MM:.2f} corners)
                                 Centered on Mill-Max 829-22-005 contact CL Z_pogo = {spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f} mm (insulator top {spec.POGO_INSULATOR_TOP_Z_MM:.2f} mm).
       Axial Mated Stroke      : Terminal PTH Y={pogo_comp['terminal_pth_world_y_mm']:.3f} <-> Pad 399 target Y={pogo_comp['pad_target_world_y_mm']:.3f} -> {pogo_comp['nominal_compression_mm']:.3f} mm nom (RSS [{pogo_comp['rss_min_mm']:.3f}, {pogo_comp['rss_max_mm']:.3f}] mm).
-      Captive Magnet Channels : 2x at X = +/-{spec.MAGNET_X_OFFSET_MM:.2f} +/- 0.05 mm, Z_center = {spec.MAGNET_Z_CENTER_MM:.2f} mm (milled from -Z, R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f} corners + swept R{spec.MAGNET_CHANNEL_DOGBONE_RADIUS_MM:.2f} front X-dogbones)
+      Captive Magnet Channels : 2x at X = +/-{spec.MAGNET_X_OFFSET_MM:.2f} +/- 0.05 mm, Z_center = {spec.MAGNET_Z_CENTER_MM:.2f} mm (milled from -Z, R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f} corners + swept R{spec.MAGNET_CHANNEL_DOGBONE_RADIUS_MM:.2f} front X-dogbones, 7.61:1 L/D Ø1.60 mm long-reach carbide finish endmill)
                                 Width {spec.MAGNET_CHANNEL_WIDTH_MM:.2f} +0.05/-0.00 mm, Depth {spec.MAGNET_CHANNEL_DEPTH_MM:.2f} +/- 0.05 mm, Ceiling Z = {spec.MAGNET_CHANNEL_TOP_Z_MM:.2f} +/- 0.05 mm
-                                Front solid 6061-T6 skin: {spec.MAGNET_FRONT_SKIN_MM:.2f} +/- 0.05 mm (climb-mill finish pass; 0.0000 mm^3 flush N52 seating!).
+                                Front solid 6061-T6 skin: {spec.MAGNET_FRONT_SKIN_MM:.2f} +/- 0.05 mm (HIGH CHATTER RISK at 7.61:1 L/D: use light radial climb-mill finish pass; inspect skin thickness from Datum B Y=1.00 mm recess floor via ultrasonic / pin-gauge; 0.0000 mm^3 flush N52 seating!).
       Radial Pogo Alignment   : +/-{stackups['pogo_radial_alignment']['wc_mm']:.3f} mm WC / +/-{stackups['pogo_radial_alignment']['rss_mm']:.3f} mm RSS (allowable +/-0.381 mm).
   - Rear Micro-Dot Speaker Grille & Same Sky CES-693118-34L200:
       Grille zone             : X in [-24.0, +24.0], Z in [18.5, 38.5], {grille_count}x Ø{spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} +/- 0.05 mm
                                 staggered hex pitch {spec.REAR_GRILLE_HEX_PITCH_MM:.2f} mm (min ligament 0.70 mm).
+                                DEBURR NOTE: Use sacrificial internal backing plug when drilling 215x Ø1.50 mm holes through 1.50 mm rear web AND perform internal exit-burr removal so factory T1.0 mm speaker EVA gasket seals flat with zero puncture.
       Local rear web          : {spec.REAR_LOCAL_WEB_THICKNESS_MM:.2f} +/- 0.10 mm (Y_inner = {spec.REAR_INNER_WEB_Y_MM:.2f} mm open to Z={spec.DIFFUSER_TOP_Z_MM:.2f} mm -> 0 undercuts).
       Speaker clearances      : +{clearances['normal_to_inner_ramp_mm']:.2f} mm normal to 35 deg ramp, +{clearances['to_inner_ceiling_mm']:.2f} mm ceiling,
                                 +{clearances['side_x_per_side_mm']:.2f} mm/side X, +{clearances['above_usbc_overmold_portal_mm']:.2f} mm above USB-C arches,
@@ -2197,14 +2260,16 @@ PART NAME   : OwO Terminal S1-Audio (V3) Upper Enclosure Shell
 MATERIAL    : Aluminum 6061-T6 (82 x 72 x 54 mm billet)
 FINISH      : #120-#150 Glass Bead Blast + Type II Matte Black Anodize (same tank batch as OWO-PAD-SHL-001)
 DATUMS      : A = Bottom Rim Z={spec.DIFFUSER_TOP_Z_MM:.2f} (flatness 0.03) | B = Front Dock Y=0.00 (perp 0.05|A) | C = X=0.00
-3-AXIS OPS  : Setup 1 (-Z cavity w/ R{spec.CAVITY_INTERNAL_FILLET_MM:.1f} rear / R{spec.CAVITY_FRONT_CORNER_FILLET_MM:.1f} front corners, webbed H1/H2 Z>={spec.SHELL_M25_BOSS_Z_MIN_MM:.2f}, keeper/rear-corner bosses, dowels, magnet channels, open rear web);
-              Setup 2 (0 deg crown + 35.0 deg sine-plate Path B AMOLED pocket R{spec.DISPLAY_OUTER_POCKET_CORNER_RADIUS_MM:.2f} + FPC slot R{spec.DISPLAY_FPC_SLOT_CORNER_RADIUS_MM:.1f});
-              Setup 3 (Front notched recess R{spec.DOCK_RECESS_BOTTOM_CORNER_RADIUS_MM:.1f}/R{spec.DOCK_RECESS_NOTCH_CORNER_RADIUS_MM:.1f} + pogo slot R{spec.POGO_CUTOUT_CORNER_RADIUS_MM:.2f}, Rear USB-C bottom-open arches + {grille_count}x hex grille, +/-X 6x ribs).
+CNC PROCESS : 5-Axis CNC (3+2 indexed) + soft-jaw flip covering all 6 tool orientations (-Z, +Z, 35.0 deg ramp, -Y, +Y, +/-X; 0 undercuts):
+              Op 1 (-Z cavity w/ beveled R{spec.CAVITY_INTERNAL_FILLET_MM:.1f} rear / R{spec.CAVITY_FRONT_CORNER_FILLET_MM:.1f} front corners, webbed H1/H2 Z>={spec.SHELL_M25_BOSS_Z_MIN_MM:.2f}, keeper/rear-corner M1.4 bosses, dowels, magnet channels, open rear web);
+              Op 2 (soft-jaw flip + 3+2 indexed: +Z crown, 35.0 deg Path B AMOLED pocket R{spec.DISPLAY_OUTER_POCKET_CORNER_RADIUS_MM:.2f} + FPC slot R{spec.DISPLAY_FPC_SLOT_CORNER_RADIUS_MM:.1f}, -Y front notched recess R{spec.DOCK_RECESS_BOTTOM_CORNER_RADIUS_MM:.1f}/R{spec.DOCK_RECESS_NOTCH_CORNER_RADIUS_MM:.1f} + pogo slot R{spec.POGO_CUTOUT_CORNER_RADIUS_MM:.2f}, +Y rear USB-C bottom-open arches + {grille_count}x hex grille, +/-X 6x flank ribs).
 THREADS     : 2x Front H1/H2 M2.5x0.45-6H depth {spec.SHELL_M25_THREAD_DEPTH_MM:.1f} (Ø{spec.SHELL_M25_TAP_DRILL_MM:.2f} x {spec.SHELL_M25_DRILL_DEPTH_MM:.1f}) at (+/-{abs(h1_x):.2f}, {h1_y:.2f}) [Z-stop {spec.SHELL_M25_BOSS_Z_MIN_MM:.2f} mm]
-              2x Rear Corner M1.6x0.35-6H depth 5.5 (Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x 7.5) at (+/-{abs(rc_x):.2f}, {rc_y:.2f})
+              2x Rear Corner M1.4x0.30-6H depth {spec.REAR_CORNER_THREAD_DEPTH_MM:.1f} [2.50xD] (Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x {spec.REAR_CORNER_DRILL_DEPTH_MM:.1f}) at (+/-{abs(rc_x):.2f}, {rc_y:.2f}) [>=1.00 mm wall]
               2x Keeper M2.0x0.4-6H depth 4.5 (Ø{spec.KEEPER_BOSS_TAP_DRILL_MM:.2f} x 6.0) at (+/-{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f}, {spec.KEEPER_SCREW_Y_MM:.2f})
-DOWEL BORES : 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 depth 5.5 at (+/-{abs(dw_x):.2f}, {dw_y:.2f})
-CRITICAL    : {spec.MAGNET_FRONT_SKIN_MM:.2f} +/- 0.05 mm blind front magnet skin; {spec.DISPLAY_OUTER_POCKET_DEPTH_MM:.2f} +/- 0.03 mm Path B glass shelf;
+DOWEL BORES : 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 (+0.010/-0.000) depth {spec.SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM:.1f} at (+/-{abs(dw_x):.2f}, {dw_y:.2f}) — MASK BEFORE ANODIZE OR POST-ANODIZE REAM to Ø2.00 H7 for COTS {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC} slip-fit.
+GRILLE BURR : {grille_count}x Ø{spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} staggered-hex rear grille (1.50 mm web, 0.70 mm ligament): use sacrificial internal backing & remove all internal exit burrs before bead-blast/anodize.
+MAGNET SKIN : {spec.MAGNET_FRONT_SKIN_MM:.2f} +/- 0.05 mm blind front magnet skin (7.61:1 L/D Ø1.60 mm long-reach carbide finish endmill): HIGH CHATTER RISK — light radial climb-mill finish pass required; inspect skin thickness from Datum B (Y=1.00 mm recess floor) via ultrasonic / pin-gauge.
+CRITICAL    : {spec.DISPLAY_OUTER_POCKET_DEPTH_MM:.2f} +/- 0.03 mm Path B glass shelf;
               {spec.DOCK_RECESS_WIDTH_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_HEIGHT_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_DEPTH_MM:.2f} +0.05/-0.00 notched at X=[-{spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM:.2f},+{spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM:.2f}];
               {spec.POGO_CUTOUT_WIDTH_MM:.2f} x {spec.POGO_CUTOUT_Z_MAX_MM - spec.POGO_CUTOUT_Z_MIN_MM:.2f} mm (R{spec.POGO_CUTOUT_CORNER_RADIUS_MM:.2f}) 5-pin pogo slot (Z={spec.POGO_CUTOUT_Z_MIN_MM:.2f}..{spec.POGO_CUTOUT_Z_MAX_MM:.2f}, CL Z_pogo={spec.POGO_CONTACT_CENTERLINE_Z_MM:.2f} mm); RACK INSIDE TAPPED HOLES ONLY.
 """,
@@ -2213,8 +2278,9 @@ PART NAME   : OwO Terminal S1-Audio (V3) Satin-Brass Weighted Base
 MATERIAL    : C36000 Free-Machining Brass
 FINISH      : #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer
 DATUMS      : A = Top Diffuser Seating Ledge Z={spec.BRASS_SKIRT_TOP_Z_MM:.2f} (flatness 0.025) | B = Front Edge Y=0.00
-3-AXIS OPS  : Pure 2-Setup CNC: Setup 1 (+Z centering lip, ballast Z={spec.BRASS_BALLAST_TOP_Z_MM:.2f}, RF & pogo relief pockets, 4x standoffs, H3/H4 taps, 2x front dowels, PCB stops, split open-top USB-C U-cradles);
-              Setup 2 (-Z underside {spec.SILICONE_FOOT_POCKET_WIDTH_MM:.1f}x{spec.SILICONE_FOOT_POCKET_DEPTH_Y_MM:.1f}x{spec.SILICONE_FOOT_POCKET_DEPTH_MM:.2f} silicone foot pocket + 2x H1/H2 M2.5 CBOREs Ø5.00x1.70 + 2x rear-corner M1.6 CBOREs Ø{spec.REAR_CORNER_CBORE_DIAMETER_MM:.2f}x1.40).
+3-AXIS OPS  : Pure 2-Setup CNC: Setup 1 (+Z centering lip, ballast Z={spec.BRASS_BALLAST_TOP_Z_MM:.2f}, RF & pogo relief pockets, 4x standoffs, H3/H4 taps, 2x blind reamed Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} P7/M7 x {spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM:.2f} press-fit dowel bores, 2x solid {spec.PCB_FRONT_DATUM_STOP_WIDTH_MM:.1f}x{spec.PCB_FRONT_DATUM_STOP_THICKNESS_MM:.2f}x{spec.PCB_FRONT_DATUM_STOP_HEIGHT_MM:.1f} PCB front datum pads, split open-top USB-C U-cradles);
+              Setup 2 (-Z underside {spec.SILICONE_FOOT_POCKET_WIDTH_MM:.1f}x{spec.SILICONE_FOOT_POCKET_DEPTH_Y_MM:.1f}x{spec.SILICONE_FOOT_POCKET_DEPTH_MM:.2f} silicone foot pocket + 2x H1/H2 M2.5 CBOREs Ø5.00x1.70 + 2x rear-corner M1.4 CBOREs Ø{spec.REAR_CORNER_CBORE_DIAMETER_MM:.2f}x{spec.REAR_CORNER_CBORE_DEPTH_MM:.2f}).
+DOWEL PINS  : Press-fit 2x COTS {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC} pins into Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} P7/M7 x {spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM:.2f} mm blind bores (leaves 1.00 mm solid brass floor above Z=1.00 mm; NO monolithic brass pins).
 CRITICAL    : Exterior skirt {spec.BRASS_SKIRT_HEIGHT_MM:.2f} +/- 0.03 mm (Z={spec.BRASS_SKIRT_BOTTOM_Z_MM:.2f}..{spec.BRASS_SKIRT_TOP_Z_MM:.2f}); foot pocket {spec.SILICONE_FOOT_POCKET_DEPTH_MM:.2f} +/- 0.03 mm;
               PCB standoff top Z = {spec.PCB_Z_BOTTOM_MM:.2f} +/- 0.05 mm; H3/H4 tapped M2.5x0.45-6H depth 3.5 (Ø2.05 x 4.5) at (+/-{abs(h3_x):.2f}, {h3_y:.2f});
               -X RF pocket {spec.BRASS_RF_POCKET_WIDTH_MM:.1f}x{spec.BRASS_RF_POCKET_DEPTH_MM:.1f} mm floor Z <= {spec.BRASS_RF_POCKET_FLOOR_Z_MM:.2f} mm; front pogo tail pocket {spec.BRASS_POGO_POCKET_WIDTH_MM:.1f}x10.0 mm floor Z <= {spec.BRASS_POGO_POCKET_FLOOR_Z_MM:.2f} mm.
@@ -2225,7 +2291,8 @@ MATERIAL    : Smoky-Grey Translucent Polycarbonate (~35-45% T)
 FINISH      : Fine CNC step-over + #220 Matte Bead Frost on exterior walls (DO NOT GLOSS VAPOR-POLISH!)
 CRITICAL    : Height {spec.DIFFUSER_HEIGHT_MM:.2f} +/- 0.04 mm (parallelism 0.03 mm) -> laser-level Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}..{spec.DIFFUSER_TOP_Z_MM:.2f} mm coplanar with OwO Pad;
               Outer {spec.DIFFUSER_OUTER_WIDTH_MM:.2f} x {spec.DIFFUSER_OUTER_DEPTH_MM:.2f} +/- 0.08 mm ({spec.DIFFUSER_INSET_MM:.2f} mm inset); Inner {spec.DIFFUSER_INNER_WIDTH_MM:.2f} x {spec.DIFFUSER_INNER_DEPTH_MM:.2f} +/- 0.08 mm ({spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM:.2f} mm/side CTE slip onto Brass lip);
-              2x Ø2.05 front dowel holes at (+/-{abs(dw_x):.2f}, {dw_y:.2f}); 2x Ø2.20 rear M2.0 holes at (+/-{abs(rc_x):.2f}, {rc_y:.2f}).
+              2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM + 0.05:.2f} front dowel holes at (+/-{abs(dw_x):.2f}, {dw_y:.2f}); 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} rear M1.4 clearance holes at (+/-{abs(rc_x):.2f}, {rc_y:.2f});
+              2x inner front-wall datum-pad relief pockets ({spec.DIFFUSER_DATUM_POCKET_WIDTH_MM:.2f} mm W, Y>={spec.DIFFUSER_DATUM_POCKET_Y_MIN_MM:.2f}, R{spec.DIFFUSER_DATUM_POCKET_CORNER_RADIUS_MM:.2f}) at X=+/-{abs(spec.PCB_FRONT_DATUM_STOP_XY_MM[0][0]):.2f} (0.15 mm/side CTE slip).
 """,
         "05-steel-keeper/DRAWING-NOTES.txt": keeper_flat_pattern.render_keeper_drawing_notes(
             hold_banner=keeper_flat_pattern.KEEPER_GATE1_HOLD_BANNER,
@@ -2263,7 +2330,7 @@ def _build_cost_manifest(
             "folder": "02-cnc-aluminum-shell",
             "name": "CNC 6061-T6 Matte-Black Anodized Top Shell",
             "material": "6061-T6 Aluminum",
-            "process": "3-Axis CNC (3 setups, 0 undercuts)",
+            "process": "5-Axis CNC (3+2 indexed) + soft-jaw flip (6 tool orientations, 0 undercuts)",
             "envelope_mm": [spec.TERMINAL_WIDTH_MM, spec.TERMINAL_DEPTH_MM, spec.TERMINAL_HEIGHT_MM - spec.DIFFUSER_TOP_Z_MM],
             "mass_g": masses_g["OWO-V3-SHL-001"],
             "mass_source": mass_source,
@@ -2337,6 +2404,7 @@ def _build_cost_manifest(
         "poron_vhb_dp420_fasteners_qty_10_25": 1.50,
         "silicone_foot_pad_qty_100": 1.45,
         "poron_vhb_dp420_fasteners_qty_100": 1.10,
+        "pressfit_dowel_pins": f"2x {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC} (included in poron_vhb_dp420_fasteners lot)",
     }
     custom_10_25 = round(sum(part["est_unit_usd_qty_10_25"] for part in parts), 2)
     custom_100 = round(sum(part["est_unit_usd_qty_100"] for part in parts), 2)
@@ -2420,7 +2488,7 @@ def _build_verification_report_md(
 | **Steel L-Flange Keeper** | `1.00 mm` Ni-plated `1018`, `{spec.KEEPER_WIDTH_MM:.1f} × {spec.KEEPER_HEIGHT_MM:.1f} mm` + `{spec.KEEPER_FLANGE_DEPTH_MM:.1f} mm` flange | Shared `OWO-MAG-001` (`R{spec.KEEPER_INNER_BEND_RADIUS_MM:.1f}` bend), `{spec.KEEPER_POGO_NOTCH_WIDTH_MM:.2f} × {spec.KEEPER_POGO_NOTCH_HEIGHT_MM:.2f} mm` (`R{spec.KEEPER_POGO_NOTCH_CORNER_RADIUS_MM:.2f}`) notch, `2× M2.0` at `(±{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f}, {spec.KEEPER_SCREW_Y_MM:.2f})` | **PASS** |
 | **Path B AMOLED Pocket** | `0.83 ± 0.03 mm` glass shelf + `2.10 mm` cradle + `0.51 mm` Rogers PORON 4701-30 | `54.16×41.32` T1 (`R0.80`) / `51.96×39.12` T2 (`R0.80`) / `4.8×18.5` `+X` short-edge FPC (`X=+22.0, S=0.0, R1.50`, `1.30 mm` floor) | **PASS** |
 | **Rear Micro-Dot Grille** | `X ∈ [-24, +24], Z ∈ [18.5, 38.5]`, `Ø1.50` hex `2.20 mm` | `{grille_count}` holes through `1.50 mm` open rear web (`0.70 mm` ligament) | **PASS** |
-| **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Corner-webbed `H1/H2` shell columns (`Z ≥ {spec.SHELL_M25_BOSS_Z_MIN_MM:.2f} mm`, `R{spec.SHELL_INTERNAL_WALL_TIE_FILLET_MM:.2f}` ties) + Brass Base tapped `H3/H4` + `R{spec.CAVITY_INTERNAL_FILLET_MM:.2f}` rear-corner `M1.6` columns + `2× Ø2.0` front dowels | **PASS** |
+| **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Corner-webbed `H1/H2` shell columns (`Z ≥ {spec.SHELL_M25_BOSS_Z_MIN_MM:.2f} mm`, `R{spec.SHELL_INTERNAL_WALL_TIE_FILLET_MM:.2f}` ties) + Brass Base tapped `H3/H4` + beveled `R{spec.CAVITY_INTERNAL_FILLET_MM:.2f}` rear-corner `M1.4` columns (`≥ 1.00 mm` wall, `2.50×D`) + `2× {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC}` press-fit front dowels + `2×` solid `{spec.PCB_FRONT_DATUM_STOP_THICKNESS_MM:.2f} mm` brass PCB datum pads | **PASS** |
 | **Dual Rear USB-C Reach** | `X = ±14.00`, `GCT USB4105` true `Z = 10.63 mm` | Bottom-open Al arches (`0` foil sliver) + split open-top Brass U-cradles (`0` foil roof, `0` Setup 3, open `D5` LED path) | **PASS** |
 | **Brass Relief Pockets** | `-X` RF `14.4×28.0` (`Z ≤ 3.50`) + `829` tail (`Z ≤ 4.20`) | `+3.80 mm` RF air gap & `+1.47 mm` `829` tail clearance; ballast lowered to `Z = 5.20 mm` (`+1.15 mm` clear of `USB4105` stakes) | **PASS** |
 | **Gate 1 `#22` Test Coupon** | `54.0 × 22.0 × 22.0 mm` front dock slice | `OWO-V3-COUPON-001` `.step` (`MANIFOLD_SOLID_BREP`) + `.stl` + `.pdf`; `49.0 mm` bay fits `{spec.KEEPER_WIDTH_MM:.1f} mm` keeper (`0` collisions) | **PASS** |
@@ -2432,7 +2500,7 @@ def _build_verification_report_md(
 | Normal to inner `35.0°` AMOLED ramp (`3.40 mm` wall) | `+{clearances['normal_to_inner_ramp_mm']:.2f} mm` (`+{clearances['horizontal_to_inner_ramp_mm']:.2f} mm` H) | `≥ +2.00 mm` | **PASS** |
 | Below CNC inner ceiling (`Z = 47.50 mm`) | `+{clearances['to_inner_ceiling_mm']:.2f} mm` | `≥ +1.50 mm` | **PASS** |
 | Left/Right inner side walls (`±36.50 mm`) | `+{clearances['side_x_per_side_mm']:.2f} mm / side` | `≥ +1.50 mm` | **PASS** |
-| Rear corner M1.6 columns (`X_in = ±{spec.REAR_CORNER_COLUMN_INNER_X_MM:.2f} mm`, `70.10 mm` WC) | `+{clearances['rear_corner_column_wc_per_side_mm']:.2f} mm / side` (`+{clearances['rear_corner_column_nom_per_side_mm']:.2f} mm` nom) | `≥ +0.50 mm` | **PASS** |
+| Rear corner M1.4 columns (`X_in = ±{spec.REAR_CORNER_COLUMN_INNER_X_MM:.2f} mm`, `70.10 mm` WC) | `+{clearances['rear_corner_column_wc_per_side_mm']:.2f} mm / side` (`+{clearances['rear_corner_column_nom_per_side_mm']:.2f} mm` nom) | `≥ +0.50 mm` | **PASS** |
 | `+X` axial `30 AWG` wire-exit relief channel (`X = +{spec.SPEAKER_WIRE_CHANNEL_X_MAX_MM:.2f} mm`, `70.10 mm` WC) | `+{clearances['wire_exit_wc_mm']:.2f} mm` (`1.40 mm` Al wall) | `≥ +2.50 mm` | **PASS** |
 | Forward `-Y` ceiling retention ribs (`Y = {spec.SPEAKER_RETENTION_RIB_Y_MIN_MM:.2f}..{spec.SPEAKER_RETENTION_RIB_Y_MAX_MM:.2f} mm`, `18.40 mm` WC) | `+{clearances['retention_rib_wc_gap_mm']:.2f} mm` (`4×` Brass Z-datum at `Z = {spec.BRASS_USBC_CRADLE_TOP_Z_MM:.2f} mm`) | `≥ +0.25 mm` | **PASS** |
 | Above rear USB-C arches (`Z = {spec.REAR_USBC_PORTAL_TOP_Z_MM:.2f} mm`) | `+{clearances['above_usbc_overmold_portal_mm']:.2f} mm` | `≥ +0.40 mm` | **PASS** |
@@ -2449,7 +2517,7 @@ def _build_verification_report_md(
 | 5-Pin Pogo Radial Alignment (`X`/`Z`) | `0.00 mm` | `±{stackups['pogo_radial_alignment']['rss_mm']:.3f} mm` | `±{stackups['pogo_radial_alignment']['wc_mm']:.3f} mm` | `≤ ±0.381 mm` WC | **PASS** |
 | 5-Pin Pogo Axial Stroke (`Y`, `829` → `#11` `399`) | `{pogo_comp['nominal_compression_mm']:.3f} mm` | `[{pogo_comp['rss_min_mm']:.3f}, {pogo_comp['rss_max_mm']:.3f}] mm` | `[{pogo_comp['wc_min_mm']:.3f}, {pogo_comp['wc_max_mm']:.3f}] mm` | Inside `[0.25, 1.25]` RSS | **PASS** |
 
-## 4. 3-Axis CNC & Sheet-Metal DFM Audit (`{dfm['undercut_count']}` Undercuts)
+## 4. 5-Axis / 3-Axis CNC & Sheet-Metal DFM Audit (`{dfm['undercut_count']}` Undercuts)
 
 | DFM Rule | Result | Status |
 |---|---|:---:|
@@ -2458,7 +2526,7 @@ def _build_verification_report_md(
 ## 5. Mechanical Mass Budget ({mass_label}) & FOSS B-Rep Sign-Off
 
 - **4-Part Assembled Mechanical Mass:** `OWO-V3-SHL-001` `{masses_g['OWO-V3-SHL-001']} g` (`6061-T6`) + `OWO-V3-BAS-001` `{masses_g['OWO-V3-BAS-001']} g` (`C36000` brass) + `OWO-V3-DIF-001` `{masses_g['OWO-V3-DIF-001']} g` (`PC`) + `OWO-MAG-001` `{masses_g['OWO-MAG-001']} g` (`1018` steel) = **`{total_mass_g:.2f} g`** (`~355–375 g` fully populated with PCB, AMOLED, `CES-693118`, magnets, and silicone foot).
-- **Parametric Spec, 3-Axis DFM, TDD & CNC Fab Pack:** **COMPLETE (100% GREEN)**.
+- **Parametric Spec, CNC DFM, TDD & CNC Fab Pack:** **COMPLETE (100% GREEN)**.
 {phase_b_section}"""
 
 
