@@ -281,7 +281,7 @@
       ],
       "step_relpath": "pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.step",
       "pdf_relpath": "pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.pdf",
-      "stl_relpath": "pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001-MJF.stl"
+      "stl_relpath": "pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.stl"
     },
     {
       "part_number": "OWO-PAD-BAS-001",

@@ -27,12 +27,20 @@ part_number = "OWO-V3-COUPON-001"
 step = "hardware/mcad/owo-terminal/pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.step"
 stl = "hardware/mcad/owo-terminal/pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.stl"
 pdf = "hardware/mcad/owo-terminal/pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.pdf"
+mjf_part_number = "OWO-V3-COUPON-001-MJF"
+mjf_step = "hardware/mcad/owo-terminal/pcbway/06-dock-test-coupon/OWO-V3-COUPON-001-MJF.step"
+mjf_stl = "hardware/mcad/owo-terminal/pcbway/06-dock-test-coupon/OWO-V3-COUPON-001-MJF.stl"
+mjf_3mf = "hardware/mcad/owo-terminal/pcbway/06-dock-test-coupon/OWO-V3-COUPON-001-MJF.3mf"
 
 [coupons.owo_pad]
 part_number = "OWO-PAD-COUPON-001"
 step = "hardware/mcad/owo-pad/pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.step"
 stl = "hardware/mcad/owo-pad/pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.stl"
 pdf = "hardware/mcad/owo-pad/pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.pdf"
+mjf_part_number = "OWO-PAD-COUPON-001-MJF"
+mjf_step = "hardware/mcad/owo-pad/pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001-MJF.step"
+mjf_stl = "hardware/mcad/owo-pad/pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001-MJF.stl"
+mjf_3mf = "hardware/mcad/owo-pad/pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001-MJF.3mf"
 
 [targets.owo-terminal]
 display_name = "OwO Terminal S1-Audio (V3)"
@@ -69,7 +77,7 @@ shell_step = "hardware/mcad/owo-terminal/pcbway/02-cnc-aluminum-shell/OWO-V3-SHL
 base_step = "hardware/mcad/owo-terminal/pcbway/03-cnc-weighted-base/OWO-V3-BAS-001.step"
 diffuser_step = "hardware/mcad/owo-terminal/pcbway/04-diffuser-rim/OWO-V3-DIF-001.step"
 keeper_step = "hardware/mcad/owo-terminal/pcbway/05-steel-keeper/OWO-MAG-001.step"
-mjf_stl = "hardware/mcad/owo-terminal/pcbway/02-cnc-aluminum-shell/OWO-V3-SHL-001-MJF.stl"
+mjf_stl = "hardware/mcad/owo-terminal/pcbway/05-mjf-prototype/OWO-V3-SHL-001-MJF.stl"
 coupon_step = "hardware/mcad/owo-terminal/pcbway/06-dock-test-coupon/OWO-V3-COUPON-001.step"
 signoff_json = "hardware/mcad/owo-terminal/mcad-signoff.json"
 
@@ -116,7 +124,7 @@ shell_step = "hardware/mcad/owo-pad/pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001
 base_step = "hardware/mcad/owo-pad/pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.step"
 diffuser_step = "hardware/mcad/owo-pad/pcbway/04-diffuser-rim/OWO-PAD-DIF-001.step"
 keeper_step = "hardware/mcad/owo-pad/pcbway/05-steel-keeper/OWO-MAG-001.step"
-mjf_stl = "hardware/mcad/owo-pad/pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001-MJF.stl"
+mjf_stl = "hardware/mcad/owo-pad/pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.stl"
 coupon_step = "hardware/mcad/owo-pad/pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.step"
 signoff_json = "hardware/mcad/owo-pad/mcad-signoff.json"
 

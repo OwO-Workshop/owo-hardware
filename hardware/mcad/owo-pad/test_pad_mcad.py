@@ -913,15 +913,108 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
             hashlib.sha256(mjf_step.read_bytes()).hexdigest(),
             msg="Pad MJF STEP must differ from CNC aluminum STEP",
         )
-        legacy_mjf_stl = MCAD_DIR / "pcbway" / "02-cnc-aluminum-shell" / "OWO-PAD-SHL-001-MJF.stl"
+        cnc_shell_dir = MCAD_DIR / "pcbway" / "02-cnc-aluminum-shell"
         self.assertEqual(
-            hashlib.sha256(legacy_mjf_stl.read_bytes()).hexdigest(),
-            hashlib.sha256(mjf_stl.read_bytes()).hexdigest(),
+            list(cnc_shell_dir.glob("*-MJF.stl")),
+            [],
+            msg="Pad 02-cnc-aluminum-shell/ must not contain duplicate *-MJF.stl meshes",
         )
 
         pcbway_errors: list[str] = []
         pcbway_validator.check_mjf_dir(mjf_dir, pcbway_errors)
         self.assertEqual(pcbway_errors, [], msg=f"Pad PCBWay MJF validator errors: {pcbway_errors}")
+
+    @unittest.skipUnless(importlib.util.find_spec("build123d") is not None, "build123d not installed in stdlib venv")
+    def test_mjf_dock_test_coupon_brep_zero_interference_and_mated_pair(self) -> None:
+        """Verify MJF/FDM-compliant Pad coupon (OWO-PAD-COUPON-001-MJF) against keeper and Terminal MJF coupon (#178)."""
+        import build123d as b3d
+
+        mjf_spec = pad_mcad.make_mjf_pad_spec(self.spec)
+        cnc_coupon = pad_mcad.build_dock_coupon_solid(self.spec)
+        mjf_coupon = pad_mcad.build_dock_coupon_mjf_solid(self.spec)
+        self.assertTrue(mjf_coupon.is_valid)
+        self.assertEqual(len(mjf_coupon.solids()), 1)
+        self.assertNotAlmostEqual(float(cnc_coupon.volume), float(mjf_coupon.volume), places=1)
+
+        # >= 0.25 mm/side tongue-to-recess slip clearance across mated MJF coupon pair.
+        term_mjf = terminal_spec.MJF_SHELL_SPEC
+        slip_x = 0.5 * (term_mjf["dock_recess_width_mm"] - mjf_spec.tongue_width_mm)
+        slip_z_bot = mjf_spec.tongue_z_min_mm - term_mjf["dock_recess_z_min_mm"]
+        slip_z_top = term_mjf["dock_recess_z_max_mm"] - mjf_spec.tongue_z_max_mm
+        for label, slip in (("X", slip_x), ("Z_bottom", slip_z_bot), ("Z_top", slip_z_top)):
+            self.assertGreaterEqual(slip, 0.25 - 1e-4, msg=f"MJF coupon {label} slip {slip:.3f} mm < 0.25 mm/side")
+
+        keeper_y_shift = round(mjf_spec.magnet_channel_y_min_mm - self.spec.magnet_channel_y_min_mm, 4)
+        keeper_mjf = pad_mcad.build_keeper_solid(self.spec).moved(b3d.Pos(0.0, keeper_y_shift, 0.0))
+        keeper_overlap = pad_mcad._shape_volume_mm3(mjf_coupon.intersect(keeper_mjf))
+        self.assertLessEqual(
+            keeper_overlap,
+            1e-4,
+            msg=f"OWO-PAD-COUPON-001-MJF interferes with shifted OWO-MAG-001: {keeper_overlap:.6f} mm^3",
+        )
+
+        # Mated Terminal MJF coupon <-> Pad MJF coupon B-Rep .intersect() check at nominal Y=0.00 dock plane.
+        import build_terminal_mcad  # noqa: E402
+
+        terminal_mjf_coupon = build_terminal_mcad.build_dock_test_coupon_mjf()
+        pair_overlap = pad_mcad._shape_volume_mm3(mjf_coupon.intersect(terminal_mjf_coupon))
+        self.assertLessEqual(
+            pair_overlap,
+            1e-4,
+            msg=f"Mated MJF coupon pair interferes: {pair_overlap:.6f} mm^3",
+        )
+
+        coupon_dir = MCAD_DIR / "pcbway" / "06-dock-test-coupon"
+        cnc_step = coupon_dir / "OWO-PAD-COUPON-001.step"
+        mjf_step = coupon_dir / "OWO-PAD-COUPON-001-MJF.step"
+        mjf_stl = coupon_dir / "OWO-PAD-COUPON-001-MJF.stl"
+        mjf_3mf = coupon_dir / "OWO-PAD-COUPON-001-MJF.3mf"
+        for artifact in (mjf_step, mjf_stl, mjf_3mf):
+            self.assertTrue(artifact.is_file(), msg=f"Missing Pad MJF coupon export: {artifact}")
+            self.assertGreater(artifact.stat().st_size, 1024, msg=f"Empty/tiny Pad MJF coupon export: {artifact}")
+        self.assertIn("MANIFOLD_SOLID_BREP", mjf_step.read_text(encoding="utf-8", errors="ignore"))
+        self.assertNotEqual(
+            hashlib.sha256(cnc_step.read_bytes()).hexdigest(),
+            hashlib.sha256(mjf_step.read_bytes()).hexdigest(),
+            msg="Pad MJF coupon STEP must differ from CNC coupon STEP",
+        )
+
+        signoff = json.loads((MCAD_DIR / "mcad-signoff.json").read_text(encoding="utf-8"))
+        self.assertIn("mjf_coupon", signoff)
+        self.assertEqual(signoff["mjf_coupon"]["part_number"], "OWO-PAD-COUPON-001-MJF")
+        self.assertEqual(signoff["mjf_coupon"]["step_sha256"], hashlib.sha256(mjf_step.read_bytes()).hexdigest())
+        self.assertEqual(signoff["mjf_coupon"]["stl_sha256"], hashlib.sha256(mjf_stl.read_bytes()).hexdigest())
+        self.assertEqual(signoff["mjf_coupon"]["threemf_sha256"], hashlib.sha256(mjf_3mf.read_bytes()).hexdigest())
+
+    def test_mjf_and_coupon_print_notes_and_board_toml(self) -> None:
+        """Verify complete PRINT-NOTES.txt in 05-mjf-prototype & 06-dock-test-coupon and canonical owo-board.toml (#178)."""
+        mjf_notes = (MCAD_DIR / "pcbway" / "05-mjf-prototype" / "PRINT-NOTES.txt").read_text(encoding="utf-8")
+        coupon_notes = (MCAD_DIR / "pcbway" / "06-dock-test-coupon" / "PRINT-NOTES.txt").read_text(encoding="utf-8")
+        for label, notes in (("05-mjf-prototype", mjf_notes), ("06-dock-test-coupon", coupon_notes)):
+            for token in (
+                "GATE 1 #22 HOLD",
+                "HP Multi Jet Fusion PA12",
+                "94180A311",
+                "3.20 mm",
+                "1.80 mm",
+                "0.85 mm",
+                "0.95 mm",
+                "1.00 mm",
+            ):
+                self.assertIn(token, notes, msg=f"Pad {label}/PRINT-NOTES.txt missing '{token}'")
+        self.assertIn("2.40 mm", mjf_notes)
+        self.assertIn("OWO-PAD-COUPON-001-MJF", coupon_notes)
+        self.assertIn("0.12 mm", coupon_notes)
+        self.assertIn("5.00 mm", coupon_notes)
+        self.assertIn("-16.25 mm", coupon_notes)
+
+        board_toml = (REPO_ROOT / "hardware" / "owo-board.toml").read_text(encoding="utf-8")
+        self.assertIn(
+            'mjf_stl = "hardware/mcad/owo-pad/pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.stl"',
+            board_toml,
+        )
+        self.assertNotIn("02-cnc-aluminum-shell/OWO-PAD-SHL-001-MJF.stl", board_toml)
+        self.assertIn("OWO-PAD-COUPON-001-MJF.step", board_toml)
 
     @unittest.skipUnless(importlib.util.find_spec("build123d") is not None, "build123d not installed in stdlib venv")
     def test_mjf_shell_brep_zero_interference_and_switch_plate_clearance(self) -> None:

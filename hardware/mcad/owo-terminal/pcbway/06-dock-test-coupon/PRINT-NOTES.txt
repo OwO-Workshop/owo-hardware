@@ -1,8 +1,18 @@
 *** GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms bare AMOLED glass/COF chin, CES-693118, and Ø8×3 mm magnet pull calipers ***
 
-PART NUMBER : OWO-V3-COUPON-001 (Gate 1 #22 Bench Test Coupon)
-PART NAME   : OwO Terminal Front Dock 1:1 Slice (54.0 x 22.0 x 22.0 mm)
-PROCESS     : HP Multi Jet Fusion PA12 (Dyed Black, ~$10) OR 0.12 mm layer FDM PLA/PETG
-BENCH TESTS : (1) Verify 2x Ø8.0x3.0 mm N52 + production 45.0 mm 1018 steel keeper pull force across 0.50 mm skin (target 1.0-1.5 kgf net);
-              (2) Verify 5-pin Mill-Max 829-22-005 <-> 399-10-105 alignment & 0.25-1.25 mm compression stroke (nominal 0.699 mm);
-              (3) Verify notched 48.0x9.6x1.0 mm recess mates zero-bind with #11 OwO Pad 47.8x9.4x0.95 mm tongue.
+PART NUMBERS: OWO-V3-COUPON-001-MJF (.step/.stl/.3mf) — MJF PA12 / FDM PLA/PETG Gate 1 #22 Bench Coupon (USE FOR 3D PRINTING)
+              OWO-V3-COUPON-001     (.step/.stl/.pdf) — CNC 6061-T6 Reference Coupon (0.50 mm skin, Ø1.60 mm M2 tap, 0.10 mm/side slip)
+ENVELOPE    : 54.0 x 22.0 x 22.0 mm (Z=6.70..28.70 mm, mates OWO-PAD-COUPON-001-MJF)
+PROCESS     : (1) PCBWay HP Multi Jet Fusion PA12 (Dyed Black, bead-blasted, ~$10, +/-0.20 mm tolerance); OR
+              (2) Bench FDM fallback: 0.12 mm layer height, 0.40 mm nozzle, PLA or PETG, 4 perimeters, 25-30% gyroid infill,
+                  print flat on Datum A (Z=6.70 mm) with NO supports inside magnet pockets.
+HEAT-SET    : 2x M2 short brass heat-set inserts for OWO-MAG-001 steel keeper (+/-16.50, Y=10.06 mm):
+              MPN: McMaster-Carr 94180A311 (M2x0.4, L=3.0 mm, OD=3.6 mm) OR CNC Kitchen M2x3.0 Short
+              Pilot bore: Ø3.20 mm x 5.00 mm deep in Ø4.82 mm bend-clear boss (0.81 mm wall).
+              (Terminal full-shell H1/H2 uses M2.5 McMaster 94180A321 Ø4.00 x 7.00 mm pilot and rear corners use M1.4 Ø1.20 mm PA12 thread-forming; not present on front-dock coupon slice.)
+SLIP FIT    : MJF notched recess (48.36 mm W, Z=9.52..19.00 mm, depth 1.16 mm)
+              provides 0.46 mm/side X, 0.46 mm bottom Z, and 0.36 mm top Z slip (>= 0.25 mm/side) against OWO-PAD-COUPON-001-MJF so MJF/FDM prints mate zero-bind.
+BENCH TESTS : (1) Verify 5-pin Mill-Max 829-22-005 <-> 399-10-105 alignment & 0.25-1.25 mm compression stroke (nominal 0.699 mm);
+              (2) Verify zero-bind tongue/recess mating and OWO-MAG-001 bolted keeper retention with 2x Ø8.0x3.0 mm N52 magnets;
+              (3) MAGNET PULL NOTE: MJF combined skin gap is 1.80 mm (0.85 mm Terminal + 0.95 mm Pad) vs. 1.00 mm CNC (0.50 mm + 0.50 mm),
+                  yielding reduced bench pull force on MJF/FDM prints. Use CNC coupons (OWO-V3-COUPON-001 + OWO-PAD-COUPON-001) or a 1.00 mm shim test for final 1.0-1.5 kgf pull signoff.

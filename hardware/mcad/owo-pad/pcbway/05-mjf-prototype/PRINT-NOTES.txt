@@ -1,0 +1,18 @@
+GATE 1 #22 HOLD: Do NOT release CNC aluminum or sheet-metal tooling until #22 confirms Ø8×3 mm magnet pull calipers and Mill-Max 829/399 dock bench fit
+
+PART NUMBER : OWO-PAD-SHL-001-MJF (2x1 Smooth-Top OwO Pad EVT MJF Prototype Shell)
+FILES       : OWO-PAD-SHL-001-MJF.3mf (preferred), OWO-PAD-SHL-001-MJF.stl, OWO-PAD-SHL-001-MJF.step
+PROCESS     : PCBWay 3D Printing — HP Multi Jet Fusion PA12 (Nylon 12), Dyed Black, glass bead-blasted (NO vapor smoothing).
+              Standard tolerance +/-0.20 mm (min 0.3%). All walls >= 0.80 mm; mating clearances widened +0.18 mm/side over CNC.
+HEAT-SET    : (1) Corner H1-H4 stepped bosses: 4x M2 short brass heat-set inserts
+                  MPN: McMaster-Carr 94180A311 (M2x0.4, L=3.0 mm, OD=3.6 mm) OR CNC Kitchen M2x3.0 Short
+                  Stepped pilot: Ø3.20 mm (Z=9.10..12.10 mm, Ø5.20 mm lower boss)
+                  + Ø2.40 mm upper tip clearance bore (Z=12.10..16.50 mm, Ø4.40 mm upper boss clearing FR-4 switch plate).
+              (2) Steel keeper (OWO-MAG-001) bosses (+/-16.50, Y=-8.05 mm): 2x M2 short brass heat-set inserts
+                  MPN: McMaster-Carr 94180A311 (M2x0.4, L=3.0 mm, OD=3.6 mm) OR CNC Kitchen M2x3.0 Short
+                  Pilot bore: Ø3.20 mm x 5.00 mm deep in Ø4.82 mm bend-clear boss (0.81 mm wall).
+              (Terminal H1/H2 uses M2.5 McMaster 94180A321 Ø4.00 x 7.00 mm pilot and Terminal rear corners use M1.4 Ø1.20 mm PA12 thread-forming; Pad uses M2 only.)
+MAGNET PULL : MJF blind magnet front skin is 0.95 mm (vs 0.50 mm CNC 6061-T6).
+              Paired with OWO-V3-SHL-001-MJF (0.85 mm skin), the combined MJF skin gap is 1.80 mm (0.85 mm + 0.95 mm)
+              vs. 1.00 mm CNC (0.50 mm + 0.50 mm). Expect reduced magnetic bench pull force on MJF prints; use CNC coupons
+              (OWO-PAD-COUPON-001 + OWO-V3-COUPON-001) or a 1.00 mm shim fixture for final 1.0-1.5 kgf pull signoff.

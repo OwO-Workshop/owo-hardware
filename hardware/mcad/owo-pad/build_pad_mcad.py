@@ -1508,7 +1508,7 @@ def part_catalog(spec: PadMcadSpec) -> list[dict[str, Any]]:
             ),
             "step_relpath": "pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.step",
             "pdf_relpath": "pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.pdf",
-            "stl_relpath": "pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001-MJF.stl",
+            "stl_relpath": "pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.stl",
         },
         {
             "part_number": "OWO-PAD-BAS-001",
@@ -1831,11 +1831,59 @@ def generate_manufacturing_pack(
         encoding="utf-8",
     )
 
+    mjf_spec = make_mjf_pad_spec(spec)
+    mjf_notes_path = out_dir / "pcbway" / "05-mjf-prototype" / "PRINT-NOTES.txt"
+    mjf_notes_path.parent.mkdir(parents=True, exist_ok=True)
+    mjf_notes_path.write_text(
+        f"{keeper_flat_pattern.KEEPER_GATE1_HOLD_BANNER}\n\n"
+        f"PART NUMBER : OWO-PAD-SHL-001-MJF (2x1 Smooth-Top OwO Pad EVT MJF Prototype Shell)\n"
+        f"FILES       : OWO-PAD-SHL-001-MJF.3mf (preferred), OWO-PAD-SHL-001-MJF.stl, OWO-PAD-SHL-001-MJF.step\n"
+        f"PROCESS     : PCBWay 3D Printing — HP Multi Jet Fusion PA12 (Nylon 12), Dyed Black, glass bead-blasted (NO vapor smoothing).\n"
+        f"              Standard tolerance +/-0.20 mm (min 0.3%). All walls >= 0.80 mm; mating clearances widened +0.18 mm/side over CNC.\n"
+        f"HEAT-SET    : (1) Corner H1-H4 stepped bosses: 4x M2 short brass heat-set inserts\n"
+        f"                  MPN: McMaster-Carr 94180A311 (M2x0.4, L=3.0 mm, OD=3.6 mm) OR CNC Kitchen M2x3.0 Short\n"
+        f"                  Stepped pilot: Ø{mjf_spec.shell_m2_tap_drill_mm:.2f} mm (Z={mjf_spec.shell_m2_boss_z_min_mm:.2f}..{mjf_spec.shell_m2_boss_step_z_mm:.2f} mm, Ø{mjf_spec.shell_m2_boss_od_mm:.2f} mm lower boss)\n"
+        f"                  + Ø{mjf_spec.shell_m2_upper_clearance_bore_mm:.2f} mm upper tip clearance bore (Z={mjf_spec.shell_m2_boss_step_z_mm:.2f}..{mjf_spec.shell_m2_thread_top_z_mm:.2f} mm, Ø{mjf_spec.shell_m2_boss_upper_od_mm:.2f} mm upper boss clearing FR-4 switch plate).\n"
+        f"              (2) Steel keeper (OWO-MAG-001) bosses (+/-16.50, Y={mjf_spec.keeper_bolt_xy_mm[0][1]:.2f} mm): 2x M2 short brass heat-set inserts\n"
+        f"                  MPN: McMaster-Carr 94180A311 (M2x0.4, L=3.0 mm, OD=3.6 mm) OR CNC Kitchen M2x3.0 Short\n"
+        f"                  Pilot bore: Ø{mjf_spec.shell_m2_tap_drill_mm:.2f} mm x 5.00 mm deep in Ø{mjf_spec.keeper_boss_od_mm:.2f} mm bend-clear boss (0.81 mm wall).\n"
+        f"              (Terminal H1/H2 uses M2.5 McMaster 94180A321 Ø4.00 x 7.00 mm pilot and Terminal rear corners use M1.4 Ø1.20 mm PA12 thread-forming; Pad uses M2 only.)\n"
+        f"MAGNET PULL : MJF blind magnet front skin is {mjf_spec.magnet_skin_thickness_mm:.2f} mm (vs {spec.magnet_skin_thickness_mm:.2f} mm CNC 6061-T6).\n"
+        f"              Paired with OWO-V3-SHL-001-MJF (0.85 mm skin), the combined MJF skin gap is 1.80 mm (0.85 mm + 0.95 mm)\n"
+        f"              vs. 1.00 mm CNC (0.50 mm + 0.50 mm). Expect reduced magnetic bench pull force on MJF prints; use CNC coupons\n"
+        f"              (OWO-PAD-COUPON-001 + OWO-V3-COUPON-001) or a 1.00 mm shim fixture for final 1.0-1.5 kgf pull signoff.\n",
+        encoding="utf-8",
+    )
+
+    coupon_notes_path = out_dir / "pcbway" / "06-dock-test-coupon" / "PRINT-NOTES.txt"
+    coupon_notes_path.parent.mkdir(parents=True, exist_ok=True)
+    coupon_notes_path.write_text(
+        f"{keeper_flat_pattern.KEEPER_GATE1_HOLD_BANNER}\n\n"
+        f"PART NUMBERS: OWO-PAD-COUPON-001-MJF (.step/.stl/.3mf) — MJF PA12 / FDM PLA/PETG Gate 1 #22 Bench Coupon (USE FOR 3D PRINTING)\n"
+        f"              OWO-PAD-COUPON-001     (.step/.stl/.pdf) — CNC 6061-T6 Reference Coupon (0.50 mm skin, Ø1.60 mm M2 tap, 0.10 mm/side slip)\n"
+        f"ENVELOPE    : {spec.coupon_width_mm:.1f} x {spec.coupon_depth_mm:.1f} x {spec.coupon_height_mm:.1f} mm (Z={spec.coupon_z_min_mm:.2f}..{spec.coupon_z_max_mm:.2f} mm, mates OWO-V3-COUPON-001-MJF)\n"
+        f"PROCESS     : (1) PCBWay HP Multi Jet Fusion PA12 (Dyed Black, bead-blasted, ~$10, +/-0.20 mm tolerance); OR\n"
+        f"              (2) Bench FDM fallback: 0.12 mm layer height, 0.40 mm nozzle, PLA or PETG, 4 perimeters, 25-30% gyroid infill,\n"
+        f"                  print flat on Datum A (Z={spec.coupon_z_min_mm:.2f} mm) with NO supports inside magnet pockets.\n"
+        f"HEAT-SET    : 2x M2 short brass heat-set inserts for OWO-MAG-001 steel keeper (+/-16.50, Y={mjf_spec.keeper_bolt_xy_mm[0][1]:.2f} mm):\n"
+        f"              MPN: McMaster-Carr 94180A311 (M2x0.4, L=3.0 mm, OD=3.6 mm) OR CNC Kitchen M2x3.0 Short\n"
+        f"              Pilot bore: Ø{mjf_spec.shell_m2_tap_drill_mm:.2f} mm x 5.00 mm deep in Ø{mjf_spec.keeper_boss_od_mm:.2f} mm bend-clear boss (0.81 mm wall).\n"
+        f"SLIP FIT    : MJF tongue ({mjf_spec.tongue_width_mm:.2f} mm W, Z={mjf_spec.tongue_z_min_mm:.2f}..{mjf_spec.tongue_z_max_mm:.2f} mm, protrusion {mjf_spec.tongue_protrusion_y_mm:.2f} mm)\n"
+        f"              provides 0.46 mm/side X, 0.46 mm bottom Z, and 0.36 mm top Z slip (>= 0.25 mm/side) into OWO-V3-COUPON-001-MJF so MJF/FDM prints mate zero-bind.\n"
+        f"BENCH TESTS : (1) Verify 5-pin Mill-Max 399-10-105 <-> 829-22-005 alignment & 0.25-1.25 mm compression stroke (nominal 0.699 mm);\n"
+        f"              (2) Verify zero-bind tongue/recess mating and OWO-MAG-001 bolted keeper retention with 2x Ø8.0x3.0 mm N52 magnets (Ø{spec.coupon_pull_hole_diam_mm:.2f} mm pull-gauge hole at Y={spec.coupon_pull_hole_y_mm:.2f} mm);\n"
+        f"              (3) MAGNET PULL NOTE: MJF combined skin gap is 1.80 mm (0.85 mm Terminal + 0.95 mm Pad) vs. 1.00 mm CNC (0.50 mm + 0.50 mm),\n"
+        f"                  yielding reduced bench pull force on MJF/FDM prints. Use CNC coupons (OWO-PAD-COUPON-001 + OWO-V3-COUPON-001) or a 1.00 mm shim test for final 1.0-1.5 kgf pull signoff.\n",
+        encoding="utf-8",
+    )
+
     return {
         "fab_notes_path": fab_notes_path,
         "report_path": report_path,
         "manifest_path": manifest_path,
         "keeper_drawing_notes_path": keeper_notes_path,
+        "mjf_print_notes_path": mjf_notes_path,
+        "coupon_print_notes_path": coupon_notes_path,
     }
 
 
@@ -2685,6 +2733,13 @@ def build_dock_coupon_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
     return solid
 
 
+def build_dock_coupon_mjf_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
+    """Build OWO-PAD-COUPON-001-MJF (HP MJF PA12 / 0.12 mm FDM Gate 1 #22 bench coupon, >= 0.80 mm skin & M2 heat-set)."""
+    solid = build_dock_coupon_solid(make_mjf_pad_spec(spec))
+    solid.label = "OWO-PAD-COUPON-001-MJF"
+    return solid
+
+
 def build_all_pad_solids(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> dict[str, Any]:
     """Construct all 5 OwO Pad B-Rep solids in memory using pure-Python build123d."""
     return {
@@ -3464,8 +3519,6 @@ def build_and_export_pad_cad(
         part_number="OWO-PAD-SHL-001-MJF",
     )
     mesher.write(mjf_3mf_path)
-    legacy_mjf_stl_path = export_dir / "pcbway" / "02-cnc-aluminum-shell" / "OWO-PAD-SHL-001-MJF.stl"
-    legacy_mjf_stl_path.write_bytes(mjf_stl_path.read_bytes())
     mjf_volume_cm3 = float(mjf_shell_solid.volume) / 1000.0
     mjf_signoff_entry = {
         "part_number": "OWO-PAD-SHL-001-MJF",
@@ -3481,6 +3534,53 @@ def build_and_export_pad_cad(
         "stl_sha256": hashlib.sha256(mjf_stl_path.read_bytes()).hexdigest(),
         "threemf_sha256": hashlib.sha256(mjf_3mf_path.read_bytes()).hexdigest(),
         "dfm_audit": mjf_audit,
+    }
+
+    # Dedicated HP MJF PA12 / 0.12 mm FDM Gate 1 #22 dock test coupon (0.95 mm skin, M2 heat-set, >=0.25 mm/side slip).
+    mjf_coupon_solid = build_dock_coupon_mjf_solid(spec)
+    if not mjf_coupon_solid.is_valid or len(mjf_coupon_solid.solids()) != 1:
+        raise RuntimeError("OWO-PAD-COUPON-001-MJF must be a valid single manifold solid")
+    coupon_keeper_overlap = _shape_volume_mm3(mjf_coupon_solid.intersect(shifted_keeper))
+    if coupon_keeper_overlap > INTERFERENCE_VOLUME_EPS_MM3:
+        raise RuntimeError(
+            f"OWO-PAD-COUPON-001-MJF interferes with OWO-MAG-001-SHIFTED: {coupon_keeper_overlap:.4f} mm^3"
+        )
+    coupon_dir = export_dir / "pcbway" / "06-dock-test-coupon"
+    coupon_dir.mkdir(parents=True, exist_ok=True)
+    mjf_coupon_step = coupon_dir / "OWO-PAD-COUPON-001-MJF.step"
+    mjf_coupon_stl = coupon_dir / "OWO-PAD-COUPON-001-MJF.stl"
+    mjf_coupon_3mf = coupon_dir / "OWO-PAD-COUPON-001-MJF.3mf"
+    if not b3d.export_step(mjf_coupon_solid, mjf_coupon_step, timestamp=DETERMINISTIC_STEP_TIMESTAMP):
+        raise RuntimeError(f"OpenCASCADE MJF coupon STEP export failed: {mjf_coupon_step}")
+    if "MANIFOLD_SOLID_BREP" not in mjf_coupon_step.read_text(encoding="utf-8", errors="ignore"):
+        raise RuntimeError(f"Exported MJF coupon STEP lacks MANIFOLD_SOLID_BREP: {mjf_coupon_step}")
+    if not b3d.export_stl(mjf_coupon_solid, mjf_coupon_stl, tolerance=0.01, angular_tolerance=0.1):
+        raise RuntimeError(f"OpenCASCADE MJF coupon STL export failed: {mjf_coupon_stl}")
+    coupon_mesher = b3d.Mesher()
+    coupon_mesher.add_shape(
+        mjf_coupon_solid,
+        linear_deflection=0.01,
+        angular_deflection=0.1,
+        part_number="OWO-PAD-COUPON-001-MJF",
+    )
+    coupon_mesher.write(mjf_coupon_3mf)
+    if not mjf_coupon_3mf.is_file() or mjf_coupon_3mf.stat().st_size == 0:
+        raise RuntimeError(f"OpenCASCADE MJF coupon 3MF export failed: {mjf_coupon_3mf}")
+    mjf_coupon_volume_cm3 = float(mjf_coupon_solid.volume) / 1000.0
+    mjf_coupon_signoff_entry = {
+        "part_number": "OWO-PAD-COUPON-001-MJF",
+        "material": "HP PA12 Nylon (MJF Dyed Black) or 0.12 mm FDM PLA/PETG",
+        "volume_cm3": round(mjf_coupon_volume_cm3, 4),
+        "mass_g": round(mjf_coupon_volume_cm3 * PART_DENSITIES_G_CM3["OWO-PAD-COUPON-001"], 2),
+        "magnet_skin_thickness_mm": mjf_spec.magnet_skin_thickness_mm,
+        "m2_heatset_pilot_mm": mjf_spec.shell_m2_tap_drill_mm,
+        "keeper_y_shift_mm": keeper_y_shift,
+        "step_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001-MJF.step",
+        "stl_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001-MJF.stl",
+        "threemf_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001-MJF.3mf",
+        "step_sha256": hashlib.sha256(mjf_coupon_step.read_bytes()).hexdigest(),
+        "stl_sha256": hashlib.sha256(mjf_coupon_stl.read_bytes()).hexdigest(),
+        "threemf_sha256": hashlib.sha256(mjf_coupon_3mf.read_bytes()).hexdigest(),
     }
 
     assembly_compound = b3d.Compound(
@@ -3541,6 +3641,7 @@ def build_and_export_pad_cad(
         ],
         "parts": part_entries,
         "mjf_prototype": mjf_signoff_entry,
+        "mjf_coupon": mjf_coupon_signoff_entry,
     }
     signoff_path = export_dir / "mcad-signoff.json"
     signoff_path.write_text(json.dumps(signoff, indent=2) + "\n", encoding="utf-8")
