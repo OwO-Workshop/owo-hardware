@@ -237,7 +237,7 @@ class PadMcadSpec:
     shell_m2_boss_od_mm: float = 4.60
     shell_m2_boss_z_min_mm: float = 9.10
     shell_m2_tap_drill_mm: float = 1.60
-    shell_m2_thread_top_z_mm: float = 19.30
+    shell_m2_thread_top_z_mm: float = 16.50
     h1_h4_screw_length_mm: float = 12.00
     shell_pcb_datum_pad_half_x_mm: float = 36.10
     shell_pcb_datum_pad_y_min_mm: float = -15.00
@@ -286,7 +286,7 @@ class PadMcadSpec:
     pogo_insulator_top_z_mm: float = 11.44
     pogo_cutout_width_mm: float = 13.80
     pogo_cutout_z_min_mm: float = 8.70
-    pogo_cutout_z_max_mm: float = 11.70
+    pogo_cutout_z_max_mm: float = 11.95
     pogo_cutout_corner_radius_mm: float = 0.50
     pogo_pth_y_mm: float = -5.70
     pogo_tail_tip_z_mm: float = 5.70
@@ -302,7 +302,7 @@ class PadMcadSpec:
     tongue_protrusion_y_mm: float = 0.95
     tongue_corner_radius_mm: float = 2.00
     tongue_notch_half_x_mm: float = 7.20
-    tongue_notch_z_max_mm: float = 12.20
+    tongue_notch_z_max_mm: float = 12.25
     tongue_notch_corner_radius_mm: float = 0.80
 
     magnet_center_x_mm: float = 16.50
@@ -310,14 +310,16 @@ class PadMcadSpec:
     magnet_diameter_mm: float = 8.00
     magnet_thickness_mm: float = 3.00
     magnet_skin_thickness_mm: float = 0.50
+    magnet_lower_wall_thickness_mm: float = 0.50
+    magnet_upper_pocket_z_min_mm: float = 10.30
     magnet_channel_width_mm: float = 8.16
     magnet_channel_depth_y_mm: float = 3.12
     magnet_channel_ceiling_z_mm: float = 18.88
-    # Pure 3-axis CNC Ø1.60 mm endmill (R0.80 mm) + swept front X-dogbone (+/-4.04 mm flat span) mirroring Terminal MCAD:
-    # 0.0000 mm^3 flush N52 seating, 0.50 mm Al skin intact, and +1.06 mm solid wall to shifted X=-29.00 USB-C arch.
-    magnet_channel_corner_radius_mm: float = 0.80
-    magnet_channel_dogbone_radius_mm: float = 0.80
-    magnet_channel_dogbone_half_flat_x_mm: float = 4.04
+    # Ø2.10 mm cutter (R1.05 mm, L/D=5.80<=6.0) + swept front X-dogbone (+/-4.02 mm flat span) above Z=10.30 mm:
+    # 0.0000 mm^3 flush N52 seating, intact Y=0.00 rear Class-A wall below tongue, and +0.83 mm web to X=-29.00 USB-C arch.
+    magnet_channel_corner_radius_mm: float = 1.05
+    magnet_channel_dogbone_radius_mm: float = 1.05
+    magnet_channel_dogbone_half_flat_x_mm: float = 4.02
     has_hall_trigger_magnet_pocket: bool = False
 
     keeper_width_mm: float = 45.00
@@ -338,7 +340,7 @@ class PadMcadSpec:
     keeper_boss_z_min_mm: float = 12.30
     keeper_bolt_hole_diam_mm: float = 2.20
     keeper_screw_head_height_mm: float = 1.10
-    keeper_slot_y_min_mm: float = -4.67
+    keeper_slot_y_min_mm: float = -4.60
     keeper_slot_half_x_mm: float = 23.55
     keeper_slot_corner_radius_mm: float = 1.00
     keeper_slot_top_clearance_mm: float = 0.05
@@ -589,6 +591,21 @@ def audit_cnc_dfm(spec: PadMcadSpec) -> dict[str, Any]:
     h1_h4_thread_engagement_mm = h1_h4_screw_tip_z_mm - spec.shell_m2_boss_z_min_mm
     h1_h4_blind_tip_clearance_mm = spec.shell_m2_thread_top_z_mm - h1_h4_screw_tip_z_mm
     h1_h4_pcb_wc_clearance_mm = spec.shell_m2_boss_z_min_mm - (spec.pcb_z_top_mm + FR4_PCB_THICKNESS_TOL_MM)
+    h1_h4_drill_depth_mm = spec.shell_m2_thread_top_z_mm - spec.shell_m2_boss_z_min_mm
+    h1_h4_drill_ld = h1_h4_drill_depth_mm / spec.shell_m2_tap_drill_mm
+    h1_h4_drill_point_118_mm = 0.5 * spec.shell_m2_tap_drill_mm / math.tan(math.radians(59.0))
+    h1_h4_roof_above_drill_point_mm = spec.body_height_mm - (
+        spec.shell_m2_thread_top_z_mm + h1_h4_drill_point_118_mm
+    )
+    magnet_channel_min_endmill_diam_mm = 2.0 * min(
+        spec.magnet_channel_corner_radius_mm,
+        spec.magnet_channel_dogbone_radius_mm,
+    )
+    magnet_channel_endmill_ld = (
+        spec.magnet_channel_ceiling_z_mm - spec.z_diffuser_top_mm
+    ) / magnet_channel_min_endmill_diam_mm
+    keeper_boss_to_slot_wall_mm = spec.keeper_slot_y_min_mm - keeper_boss_max_y
+    pogo_cutout_top_clearance_mm = spec.pogo_cutout_z_max_mm - spec.pogo_insulator_top_z_mm
 
     checks: list[tuple[str, bool, str]] = [
         ("flank_wall_thickness", flank_wall_mm >= 2.00 - FLOAT_EPS_MM, f"Flank wall {flank_wall_mm:.2f} mm < 2.00 mm"),
@@ -627,10 +644,20 @@ def audit_cnc_dfm(spec: PadMcadSpec) -> dict[str, Any]:
             f"Magnet channel R{spec.magnet_channel_corner_radius_mm:.2f}/dogbone R{spec.magnet_channel_dogbone_radius_mm:.2f} mm requires < Ø1.5 mm tool",
         ),
         (
+            "magnet_channel_endmill_ld",
+            magnet_channel_endmill_ld <= 6.00 + FLOAT_EPS_MM,
+            f"Magnet channel endmill L/D {magnet_channel_endmill_ld:.2f}xD > 6.00xD (Ø{magnet_channel_min_endmill_diam_mm:.2f} mm)",
+        ),
+        (
             "magnet_channel_corner_flush_relief",
-            spec.magnet_channel_corner_radius_mm <= 0.80 + FLOAT_EPS_MM
-            and spec.magnet_channel_dogbone_half_flat_x_mm >= 0.5 * spec.magnet_diameter_mm - FLOAT_EPS_MM,
+            spec.magnet_channel_dogbone_half_flat_x_mm >= 0.5 * spec.magnet_diameter_mm - FLOAT_EPS_MM,
             f"Magnet channel R{spec.magnet_channel_corner_radius_mm:.2f} + X-dogbone +/-{spec.magnet_channel_dogbone_half_flat_x_mm:.2f} mm pinches Ø{spec.magnet_diameter_mm:.1f} N52 flush",
+        ),
+        (
+            "magnet_lower_rear_wall_intact",
+            spec.magnet_lower_wall_thickness_mm >= 0.50 - FLOAT_EPS_MM
+            and spec.magnet_upper_pocket_z_min_mm >= spec.tongue_z_min_mm + 0.40 - FLOAT_EPS_MM,
+            f"Lower magnet wall {spec.magnet_lower_wall_thickness_mm:.2f} mm / upper Z_min {spec.magnet_upper_pocket_z_min_mm:.2f} mm risks Y=0.00 blowthrough below tongue",
         ),
         (
             "usbc_no_floating_tongue_overhang",
@@ -737,6 +764,26 @@ def audit_cnc_dfm(spec: PadMcadSpec) -> dict[str, Any]:
             h1_h4_pcb_wc_clearance_mm > FLOAT_EPS_MM,
             f"H1-H4 shell boss Z={spec.shell_m2_boss_z_min_mm:.2f} mm over-constrains worst-case +0.16 mm FR-4 PCB (clearance={h1_h4_pcb_wc_clearance_mm:.3f} mm <= 0)",
         ),
+        (
+            "keeper_boss_to_slot_wall",
+            keeper_boss_to_slot_wall_mm >= 0.80 - FLOAT_EPS_MM,
+            f"Keeper boss-to-slot wall {keeper_boss_to_slot_wall_mm:.2f} mm < 0.80 mm (thin CNC sliver)",
+        ),
+        (
+            "h1_h4_drill_ld",
+            h1_h4_drill_depth_mm <= 8.00 + FLOAT_EPS_MM and h1_h4_drill_ld <= 5.00 + FLOAT_EPS_MM,
+            f"H1-H4 blind M2.0 drill {h1_h4_drill_depth_mm:.2f} mm ({h1_h4_drill_ld:.2f}xD) exceeds 8.00 mm / 5.00xD",
+        ),
+        (
+            "h1_h4_roof_above_drill_point",
+            h1_h4_roof_above_drill_point_mm >= 2.00 - FLOAT_EPS_MM,
+            f"H1-H4 solid roof above 118° drill point {h1_h4_roof_above_drill_point_mm:.2f} mm < 2.00 mm (top-deck breakthrough risk)",
+        ),
+        (
+            "pogo_cutout_top_clearance",
+            pogo_cutout_top_clearance_mm >= 0.45 - FLOAT_EPS_MM,
+            f"Rear pogo cutout top clearance {pogo_cutout_top_clearance_mm:.2f} mm < 0.45 mm nominal (tight vs +0.34 mm stackup)",
+        ),
     ]
 
     for check_name, passed, message in checks:
@@ -773,6 +820,12 @@ def audit_cnc_dfm(spec: PadMcadSpec) -> dict[str, Any]:
             "h1_h4_thread_engagement_mm": round(h1_h4_thread_engagement_mm, 3),
             "h1_h4_blind_tip_clearance_mm": round(h1_h4_blind_tip_clearance_mm, 3),
             "h1_h4_pcb_wc_clearance_mm": round(h1_h4_pcb_wc_clearance_mm, 3),
+            "h1_h4_drill_depth_mm": round(h1_h4_drill_depth_mm, 3),
+            "h1_h4_drill_ld": round(h1_h4_drill_ld, 3),
+            "h1_h4_roof_above_drill_point_mm": round(h1_h4_roof_above_drill_point_mm, 3),
+            "magnet_channel_endmill_ld": round(magnet_channel_endmill_ld, 3),
+            "keeper_boss_to_slot_wall_mm": round(keeper_boss_to_slot_wall_mm, 3),
+            "pogo_cutout_top_clearance_mm": round(pogo_cutout_top_clearance_mm, 3),
         },
     }
 
@@ -947,6 +1000,18 @@ def _mcad_keepout_solids(spec: PadMcadSpec) -> list[Aabb3D]:
                 name=f"OWO-PAD-SHL-001_boss_H{hole_index}",
                 x0=hole_x - shell_boss_radius,
                 x1=hole_x + shell_boss_radius,
+                y0=hole_y - shell_boss_radius,
+                y1=hole_y + shell_boss_radius,
+                z0=spec.shell_m2_boss_z_min_mm,
+                z1=spec.shell_cavity_ceiling_z_mm,
+            )
+        )
+        web_x0, web_x1 = (-0.5 * spec.shell_cavity_width_mm, hole_x) if hole_x < 0.0 else (hole_x, 0.5 * spec.shell_cavity_width_mm)
+        solids.append(
+            Aabb3D(
+                name=f"OWO-PAD-SHL-001_boss_web_H{hole_index}",
+                x0=web_x0,
+                x1=web_x1,
                 y0=hole_y - shell_boss_radius,
                 y1=hole_y + shell_boss_radius,
                 z0=spec.shell_m2_boss_z_min_mm,
@@ -1538,9 +1603,9 @@ def generate_manufacturing_pack(
         f"                       outer corners R{spec.tongue_corner_radius_mm:.2f} mm (clears #8 R{spec.terminal_recess_corner_radius_mm:.2f} mm recess by +{dfm['metrics']['tongue_corner_radial_clearance_mm']:.3f} mm),",
         f"                       central U-notch X in [-{spec.tongue_notch_half_x_mm:.2f}, +{spec.tongue_notch_half_x_mm:.2f}], Z in [{spec.pogo_cutout_z_min_mm:.2f}, {spec.tongue_notch_z_max_mm:.2f}].",
         f"                       Rear 5-pin pogo cutout {spec.pogo_cutout_width_mm:.2f} x {spec.pogo_cutout_z_max_mm - spec.pogo_cutout_z_min_mm:.2f} mm (Z in [{spec.pogo_cutout_z_min_mm:.2f}, {spec.pogo_cutout_z_max_mm:.2f}], Z_pogo={spec.pogo_contact_center_z_mm:.2f} mm, R{spec.pogo_cutout_corner_radius_mm:.2f}).",
-        f"                       Straight -Z blind magnet U-channels at X=+/-{spec.magnet_center_x_mm:.2f}, Z={spec.z_diffuser_top_mm:.2f}..{spec.magnet_channel_ceiling_z_mm:.2f} mm (ZERO T-slot undercut):",
+        f"                       Stepped -Z blind magnet U-channels at X=+/-{spec.magnet_center_x_mm:.2f}, Z={spec.z_diffuser_top_mm:.2f}..{spec.magnet_channel_ceiling_z_mm:.2f} mm (lower Z<{spec.magnet_upper_pocket_z_min_mm:.2f} capped at Y<=-{spec.magnet_lower_wall_thickness_mm:.2f} mm for intact Y=0.00 Class-A wall):",
         f"                       width {spec.magnet_channel_width_mm:.2f} +0.05/-0.00 mm, depth {spec.magnet_channel_depth_y_mm:.2f} +/-0.05 mm behind {spec.magnet_skin_thickness_mm:.2f} +/-0.05 mm solid Al tongue skin,",
-        f"                       Ø1.60 mm 3-axis CNC endmill (R{spec.magnet_channel_corner_radius_mm:.2f} mm corners) + swept front X-dogbone (R{spec.magnet_channel_dogbone_radius_mm:.2f} mm, +/-{spec.magnet_channel_dogbone_half_flat_x_mm:.2f} mm flat span tangent to Y=+{spec.magnet_front_y_mm:.2f} mm; 0.0000 mm^3 flush N52 seating, 0.50 mm skin intact). ZERO Ø4x2 Hall pocket.",
+        f"                       Ø{2.0 * spec.magnet_channel_corner_radius_mm:.2f} mm 3-axis CNC cutter (R{spec.magnet_channel_corner_radius_mm:.2f} mm corners, L/D={dfm['metrics']['magnet_channel_endmill_ld']:.2f}xD <= 6.0) + swept front X-dogbone (R{spec.magnet_channel_dogbone_radius_mm:.2f} mm, +/-{spec.magnet_channel_dogbone_half_flat_x_mm:.2f} mm flat span tangent to Y=+{spec.magnet_front_y_mm:.2f} mm above Z={spec.magnet_upper_pocket_z_min_mm:.2f} mm; 0.0000 mm^3 flush N52 seating, 0.50 mm skin intact). ZERO Ø4x2 Hall pocket.",
         f"                       Full-height vertical PCB X-datum ribs at X=+/-{spec.shell_pcb_datum_pad_half_x_mm:.2f} mm (Z={spec.shell_pcb_datum_pad_z_min_mm:.2f}..{spec.shell_pcb_datum_pad_z_max_mm:.2f} mm, zero undercut).",
         f"                       Key well {spec.key_well_width_mm:.2f} +/-0.05 x {spec.key_well_depth_mm:.2f} +/-0.05 mm (R{spec.key_well_corner_radius_mm:.2f} corners) centered at Y={spec.key_row_y_mm:.2f} mm.",
         f"                       Shifted rear USB-C at X={spec.rear_usbc_center_x_mm:.2f} +/-0.05 mm, Z={spec.rear_usbc_center_z_mm:.2f} +/-0.05 mm (bottom-open {spec.rear_usbc_overmold_width_mm:.2f} x Z_top={spec.rear_usbc_overmold_top_z_mm:.2f} R{spec.rear_usbc_overmold_top_radius_mm:.2f} x {spec.rear_usbc_overmold_depth_y_mm:.2f} mm",
@@ -1959,8 +2024,8 @@ def _add_rear_dock_features(target_solid: Any, spec: PadMcadSpec, base_z_mm: flo
             spec.keeper_boss_z_min_mm + 5.00,
         )
 
-    # Straight -Z U-channels from base_z_mm with pure 3-axis CNC R0.80 mm corners + swept front X-dogbones
-    # mirroring Terminal MCAD (0.0000 mm^3 flush N52 fit, 0.50 mm skin intact, >= 0.80 mm solid wall to USB-C arch).
+    # Stepped -Z magnet channels: lower zone (Z < magnet_upper_pocket_z_min_mm) stops behind Y=0.00 so the
+    # rear Class-A wall below the tongue stays 100% solid; upper pocket + front X-dogbone sits behind the 0.50 mm tongue skin.
     import build123d as b3d  # type: ignore[import-not-found]
 
     magnet_half_width = 0.5 * spec.magnet_channel_width_mm
@@ -1968,23 +2033,40 @@ def _add_rear_dock_features(target_solid: Any, spec: PadMcadSpec, base_z_mm: flo
     dogbone_center_y = spec.magnet_front_y_mm - dogbone_radius
     dogbone_overall_width = 2.0 * spec.magnet_channel_dogbone_half_extent_x_mm
     cut_z_min = base_z_mm - 0.10
-    cut_height = spec.magnet_channel_ceiling_z_mm - cut_z_min
+    upper_z_min = spec.magnet_upper_pocket_z_min_mm
+    lower_cut_height = (upper_z_min + 0.05) - cut_z_min
+    upper_cut_height = spec.magnet_channel_ceiling_z_mm - upper_z_min
+    lower_y_max = min(spec.magnet_front_y_mm, -spec.magnet_lower_wall_thickness_mm)
+    lower_dogbone_center_y = lower_y_max - dogbone_radius
     for magnet_x in (-spec.magnet_center_x_mm, spec.magnet_center_x_mm):
-        main_channel = _prism_xy(
+        lower_channel = _prism_xy(
+            magnet_x - magnet_half_width,
+            spec.magnet_channel_y_min_mm - 0.50,
+            magnet_x + magnet_half_width,
+            lower_y_max,
+            cut_z_min,
+            upper_z_min + 0.05,
+            spec.magnet_channel_corner_radius_mm,
+        )
+        with b3d.BuildSketch(b3d.Plane.XY.offset(cut_z_min)) as lower_dogbone_sketch:
+            with b3d.Locations((magnet_x, lower_dogbone_center_y)):
+                b3d.SlotOverall(dogbone_overall_width, 2.0 * dogbone_radius)
+        lower_dogbone_relief = b3d.extrude(lower_dogbone_sketch.sketch, amount=lower_cut_height)
+        upper_channel = _prism_xy(
             magnet_x - magnet_half_width,
             spec.magnet_channel_y_min_mm - 0.50,
             magnet_x + magnet_half_width,
             spec.magnet_front_y_mm,
-            cut_z_min,
+            upper_z_min,
             spec.magnet_channel_ceiling_z_mm,
             spec.magnet_channel_corner_radius_mm,
         )
-        # Swept front X-dogbone endmill pass tangent to magnet_front_y_mm keeps the 0.50 mm Al skin 100% untouched.
-        with b3d.BuildSketch(b3d.Plane.XY.offset(cut_z_min)) as dogbone_sketch:
+        # Swept front X-dogbone pass tangent to magnet_front_y_mm above upper_z_min keeps both tongue skin and lower wall intact.
+        with b3d.BuildSketch(b3d.Plane.XY.offset(upper_z_min)) as dogbone_sketch:
             with b3d.Locations((magnet_x, dogbone_center_y)):
                 b3d.SlotOverall(dogbone_overall_width, 2.0 * dogbone_radius)
-        dogbone_relief = b3d.extrude(dogbone_sketch.sketch, amount=cut_height)
-        solid = solid - (main_channel + dogbone_relief)
+        dogbone_relief = b3d.extrude(dogbone_sketch.sketch, amount=upper_cut_height)
+        solid = solid - (lower_channel + lower_dogbone_relief + upper_channel + dogbone_relief)
 
     solid = solid - _prism_xy(
         -spec.keeper_slot_half_x_mm,
@@ -2060,11 +2142,22 @@ def build_shell_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
         spec.shell_pcb_datum_pad_z_max_mm + 0.20,
     )
 
+    boss_radius = 0.5 * spec.shell_m2_boss_od_mm
     for hole_x, hole_y in spec.mounting_holes_world_xy_mm:
         solid = solid + _cylinder_xy(
             hole_x,
             hole_y,
             spec.shell_m2_boss_od_mm,
+            spec.shell_m2_boss_z_min_mm,
+            spec.shell_cavity_ceiling_z_mm + 0.50,
+        )
+        # Web each H1-H4 boss directly into the adjacent cavity flank wall to eliminate narrow 9.25xD slits.
+        web_x0, web_x1 = (-cavity_half_x - 0.20, hole_x) if hole_x < 0.0 else (hole_x, cavity_half_x + 0.20)
+        solid = solid + _prism_xy(
+            web_x0,
+            hole_y - boss_radius,
+            web_x1,
+            hole_y + boss_radius,
             spec.shell_m2_boss_z_min_mm,
             spec.shell_cavity_ceiling_z_mm + 0.50,
         )
@@ -2155,7 +2248,7 @@ def make_mjf_pad_spec(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> PadMcadSpec:
         diffuser_rabbet_height_mm=round(spec.diffuser_rabbet_height_mm + axial_clearance, 4),
         shell_m2_boss_od_mm=5.20,
         shell_m2_tap_drill_mm=3.20,
-        shell_m2_thread_top_z_mm=18.80,
+        shell_m2_thread_top_z_mm=16.50,
         shell_pcb_datum_pad_half_x_mm=round(spec.shell_pcb_datum_pad_half_x_mm + clearance_per_side, 4),
         key_well_width_mm=round(spec.key_well_width_mm + 2.0 * clearance_per_side, 4),
         key_well_depth_mm=round(spec.key_well_depth_mm + 2.0 * clearance_per_side, 4),
@@ -2183,8 +2276,9 @@ def make_mjf_pad_spec(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> PadMcadSpec:
         keeper_bolt_xy_mm=shifted_keeper_bolts,
         keeper_boss_od_mm=4.82,
         keeper_boss_z_min_mm=12.35,
-        keeper_slot_y_min_mm=round(magnet_y_min_mjf - 2.00, 4),
+        keeper_slot_y_min_mm=round(magnet_y_min_mjf - 1.50, 4),
         keeper_slot_half_x_mm=round(spec.keeper_slot_half_x_mm + clearance_per_side, 4),
+        keeper_slot_corner_radius_mm=0.70,
     )
 
 
@@ -2530,16 +2624,36 @@ def analyze_brep_interferences(solids: dict[str, Any], spec: PadMcadSpec = LOCKE
                         f"N52_magnet_{side_label}_{pose_label} vs {check_name}: vol={vol_mm3:.4f} mm^3"
                     )
 
-            # Full-width (8.00 x 3.00 mm) vertical -Z insertion sweep up to Z_center + top semicircle
+            # Two-stage L-path magnet insertion: (1) straight -Z lift behind intact lower rear Class-A wall,
+            # then (2) horizontal +Y slide into seated tongue pocket above Z = magnet_upper_pocket_z_min_mm.
+            lift_y_front = min(y_front, -spec.magnet_lower_wall_thickness_mm - 0.05)
+            lift_cylinder = (
+                b3d.Pos(magnet_x, lift_y_front - spec.magnet_thickness_mm, spec.magnet_center_z_mm)
+                * b3d.Rot(-90, 0, 0)
+                * b3d.Cylinder(
+                    radius=magnet_radius,
+                    height=spec.magnet_thickness_mm,
+                    align=(b3d.Align.CENTER, b3d.Align.CENTER, b3d.Align.MIN),
+                )
+            )
             sweep_stem = _prism_xy(
                 magnet_x - magnet_radius,
-                y_front - spec.magnet_thickness_mm,
+                lift_y_front - spec.magnet_thickness_mm,
                 magnet_x + magnet_radius,
-                y_front,
+                lift_y_front,
                 spec.z_diffuser_top_mm,
                 spec.magnet_center_z_mm,
             )
-            sweep_solid = (sweep_stem + seated_magnet).clean()
+            slide_span = (
+                b3d.Pos(magnet_x, lift_y_front - spec.magnet_thickness_mm, spec.magnet_center_z_mm)
+                * b3d.Rot(-90, 0, 0)
+                * b3d.Cylinder(
+                    radius=magnet_radius,
+                    height=(y_front - lift_y_front) + spec.magnet_thickness_mm,
+                    align=(b3d.Align.CENTER, b3d.Align.CENTER, b3d.Align.MIN),
+                )
+            )
+            sweep_solid = (sweep_stem + lift_cylinder + slide_span).clean()
             for check_name in ("OWO-PAD-SHL-001", "OWO-PAD-COUPON-001"):
                 if check_name not in solids:
                     continue
@@ -2592,6 +2706,27 @@ def analyze_brep_interferences(solids: dict[str, Any], spec: PadMcadSpec = LOCKE
             if abs(actual_skin_vol - expected_skin_vol) > 1e-2:
                 interferences.append(
                     f"OWO-PAD-SHL-001 {side_label} 0.50 mm magnet front skin compromised: {actual_skin_vol:.4f} vs {expected_skin_vol:.4f} mm^3"
+                )
+            # Verify intact Y=0.00 rear Class-A wall below tongue (Z in [z_diffuser_top_mm, tongue_z_min_mm])
+            lower_wall_probe_depth = spec.magnet_lower_wall_thickness_mm - 0.05
+            half_span_x = spec.magnet_channel_dogbone_half_extent_x_mm
+            lower_wall_probe = _prism_xy(
+                magnet_x - half_span_x,
+                -lower_wall_probe_depth,
+                magnet_x + half_span_x,
+                0.0,
+                spec.z_diffuser_top_mm,
+                spec.tongue_z_min_mm,
+            )
+            expected_lower_vol = (
+                (2.0 * half_span_x)
+                * lower_wall_probe_depth
+                * (spec.tongue_z_min_mm - spec.z_diffuser_top_mm)
+            )
+            actual_lower_vol = _shape_volume_mm3(shell.intersect(lower_wall_probe))
+            if abs(actual_lower_vol - expected_lower_vol) > 1e-2:
+                interferences.append(
+                    f"OWO-PAD-SHL-001 {side_label} rear Class-A wall below tongue breached: {actual_lower_vol:.4f} vs {expected_lower_vol:.4f} mm^3"
                 )
 
     # Verify 0.0000 mm^3 OpenCASCADE B-Rep interference against PCB (Z=7.30..8.90) & notched switch plate STEP (Z=12.40..13.90) (#133)
