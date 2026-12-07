@@ -8,3 +8,4 @@ export * from "./rgb-budget.js";
 export * from "./messages.js";
 export * from "./cobs-client.js";
 export * from "./virtual-terminal.js";
+export * from "./hardware-config.js";
