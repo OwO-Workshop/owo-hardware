@@ -2,7 +2,7 @@ import {
   OWO_AVATAR_ACCENT_HEX,
   OWO_AVATAR_STATES,
   type OwoAvatarState,
-} from "@owo-terminal/protocol";
+} from "@owo-workshop/protocol";
 import type { BrowserFoleyPreviewer } from "../foley-audio-preview.js";
 import type { OwoTerminalController, TerminalUiState } from "../terminal-controller.js";
 import { reportIfFailed, requireElement, setInputValueIfUnfocused, showToast } from "./dom.js";

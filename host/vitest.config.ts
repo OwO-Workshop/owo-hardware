@@ -6,7 +6,7 @@ const hostRootDirectory = path.resolve(import.meta.dirname);
 export default defineConfig({
   resolve: {
     alias: {
-      "@owo-terminal/protocol": path.join(hostRootDirectory, "protocol/src/index.ts"),
+      "@owo-workshop/protocol": path.join(hostRootDirectory, "protocol/src/index.ts"),
     },
   },
   test: {

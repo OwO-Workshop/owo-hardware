@@ -1,4 +1,4 @@
-import { OWO_RGB_MODES, type OwoRgbMode } from "@owo-terminal/protocol";
+import { OWO_RGB_MODES, type OwoRgbMode } from "@owo-workshop/protocol";
 import type { OwoTerminalController, TerminalUiState } from "../terminal-controller.js";
 import { reportIfFailed, requireElement, setInputValueIfUnfocused, showToast } from "./dom.js";
 import { createLeadingTrailingThrottle } from "./throttle.js";

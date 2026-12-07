@@ -113,7 +113,7 @@ function createFakeThemeDom(initialSelectValue: string = "") {
   };
 }
 
-describe("OwO Studio shared theme presets (.owo-spec/themes/)", () => {
+describe("OwO Hardware shared theme presets (.owo-spec/themes/)", () => {
   it("exposes all 9 canonical presets matching .owo-spec/themes/themes.json with owo_brass default", () => {
     expect(DEFAULT_OWO_THEME).toBe(specThemesJson.defaultPreset);
     expect(DEFAULT_OWO_THEME).toBe("owo_brass");

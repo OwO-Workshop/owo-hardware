@@ -1,4 +1,4 @@
-import { OWO_AUDIO_HPF_CUTOFF_HZ } from "@owo-terminal/protocol";
+import { OWO_AUDIO_HPF_CUTOFF_HZ } from "@owo-workshop/protocol";
 
 /**
  * Browser WebAudio preview engine with a 300 Hz 2nd-order Butterworth high-pass filter

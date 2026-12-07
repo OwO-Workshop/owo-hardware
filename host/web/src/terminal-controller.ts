@@ -26,7 +26,7 @@ import {
   type StoredAssetSummary,
   type TelemetryStateEvent,
   type WireResponseEnvelope,
-} from "@owo-terminal/protocol";
+} from "@owo-workshop/protocol";
 import {
   VirtualWebSerialLink,
   openBrowserWebSerialLink,
@@ -132,7 +132,7 @@ function createInitialState(): TerminalUiState {
 /**
  * OwO Terminal WebSerial + Offline Virtual Device state controller.
  * Delegates COBS+CRC16 framing, sequence correlation, timeouts, and telemetry dispatch to
- * shared `CobsWireClient` from `@owo-terminal/protocol` (RULE-027).
+ * shared `CobsWireClient` from `@owo-workshop/protocol` (RULE-027).
  */
 export class OwoTerminalController {
   private readonly nowMs: () => number;

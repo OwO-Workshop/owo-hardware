@@ -22,20 +22,9 @@ import {
   type OwOControlCaller,
 } from "../src/core.js";
 import {
-  BUILT_IN_ACTIONS,
-  DEFAULT_HOTKEY_CONFIG,
-  SELECTABLE_HOTKEY_NAMES,
-  actionRequiresApproval,
-  formatActionsJson,
-  formatHotkeysJson,
-  parseActionsEntries,
-  parseHotkeyConfig,
-  parseKeypadProfile,
-  resolveHardwareStudioRoute,
-  validateActionEntry,
-  validateHotkeyConfig,
-} from "../src/hardware-studio/helper-config.js";
-import { createHardwareControlClient } from "../src/hardware-studio/control-client.js";
+  createHardwareControlClient,
+  resolveHardwareUiRoute,
+} from "../src/hardware-studio/control-client.js";
 
 function createMockHidDevice(options: { readonly macroBuffer?: Uint8Array } = {}): {
   device: BrowserHidDeviceLike;
@@ -324,116 +313,65 @@ describe("Four Vial macro-slot presets (yes / yes+Return / no / no+Return)", () 
   });
 });
 
-describe("Helper Configure Keys & Setup config/RPC logic (menubar.swift parity)", () => {
-  it("parses keypad profiles, validates hotkeys.json, and rejects duplicate/unknown bindings", () => {
-    expect(parseKeypadProfile("wootingUwu")).toBe("wootingUwu");
-    expect(parseKeypadProfile("owoPad")).toBe("owoPad");
-    expect(parseKeypadProfile("custom")).toBe("custom");
-    expect(parseKeypadProfile("unknown")).toBe("owoPad");
-    expect(SELECTABLE_HOTKEY_NAMES[0]).toBe("F13");
-    expect(SELECTABLE_HOTKEY_NAMES.length).toBe(20);
-
-    expect(parseHotkeyConfig(null)).toEqual({ ok: true, value: DEFAULT_HOTKEY_CONFIG });
-    expect(validateHotkeyConfig({ hop: "f13", macros: ["f16", "f17", "f18"] })).toEqual({
-      ok: true,
-      value: { hop: "F13", macros: ["F16", "F17", "F18"] },
-    });
-
-    const dup = validateHotkeyConfig({ hop: "F13", macros: ["F13", "F17", "F18"] });
-    expect(dup.ok).toBe(false);
-    if (!dup.ok) expect(dup.message).toContain("duplicate");
-
-    const bad = validateHotkeyConfig({ hop: "F99", macros: ["F16", "F17", "F18"] });
-    expect(bad.ok).toBe(false);
-    if (!bad.ok) expect(bad.message).toContain("unsupported hotkey");
-
-    expect(formatHotkeysJson({ hop: "F14", macros: ["F16", "F17", "F18"] })).toBe(
-      '{\n  "hop": "F14",\n  "macros": ["F16", "F17", "F18"]\n}\n',
-    );
+describe("owo ui hardware route resolution & owo-hw-broker RPC client", () => {
+  it("resolves deep-link routes strictly for terminal and pad (no retired helper/setup routes)", () => {
+    expect(resolveHardwareUiRoute("/hardware", "")).toBe("terminal");
+    expect(resolveHardwareUiRoute("/hardware/terminal", "")).toBe("terminal");
+    expect(resolveHardwareUiRoute("/hardware/pad", "")).toBe("pad");
+    expect(resolveHardwareUiRoute("/hardware", "#pad")).toBe("pad");
+    expect(resolveHardwareUiRoute("/hardware", "#terminal")).toBe("terminal");
+    expect(resolveHardwareUiRoute("/hardware/setup", "")).toBe("terminal");
+    expect(resolveHardwareUiRoute("/hardware", "#keys")).toBe("terminal");
   });
 
-  it("parses, validates, formats actions.json entries and flags run/script for approval", () => {
-    expect(BUILT_IN_ACTIONS[0]?.id).toBe("mux.focus_next_attention");
-
-    const parsed = parseActionsEntries(
-      JSON.stringify([
-        { type: "yes" },
-        { script: "examples/new-agent-session.sh" },
-        { action: "mux.focus_next_attention" },
-      ]),
-    );
-    expect(parsed.ok).toBe(true);
-    if (!parsed.ok) return;
-    expect(parsed.entries).toEqual([
-      { kind: "type", text: "yes" },
-      { kind: "script", text: "examples/new-agent-session.sh" },
-      { kind: "action", text: "mux.focus_next_attention" },
-    ]);
-    expect(actionRequiresApproval(parsed.entries[0]!)).toBe(false);
-    expect(actionRequiresApproval(parsed.entries[1]!)).toBe(true);
-    expect(actionRequiresApproval(parsed.entries[2]!)).toBe(false);
-    expect(actionRequiresApproval({ kind: "run", text: "open -a Terminal" })).toBe(true);
-
-    expect(validateActionEntry({ kind: "script", text: "../evil.sh" }).ok).toBe(false);
-    expect(validateActionEntry({ kind: "type", text: "hello\nworld" }).ok).toBe(false);
-    expect(validateActionEntry({ kind: "type", text: "hello world" }).ok).toBe(true);
-
-    const formatted = formatActionsJson(parsed.entries);
-    expect(formatted).toContain('{"type": "yes"}');
-    expect(formatted).toContain('{"script": "examples/new-agent-session.sh"}');
-    expect(formatted).toContain('{"action": "mux.focus_next_attention"}');
-
-    // Unknown entry shapes preserved verbatim as "odd"
-    const withOdd = parseActionsEntries(JSON.stringify([{ unknown: 123 }]));
-    expect(withOdd.ok).toBe(true);
-    if (withOdd.ok) {
-      expect(withOdd.entries[0]?.kind).toBe("odd");
-      expect(withOdd.entries.length).toBe(3);
-    }
-  });
-
-  it("resolves deep-link routes for keys, pad, and setup from pathname or hash", () => {
-    expect(resolveHardwareStudioRoute("/hardware", "")).toBe("keys");
-    expect(resolveHardwareStudioRoute("/hardware/setup", "")).toBe("setup");
-    expect(resolveHardwareStudioRoute("/setup", "")).toBe("setup");
-    expect(resolveHardwareStudioRoute("/hardware/pad", "")).toBe("pad");
-    expect(resolveHardwareStudioRoute("/hardware", "#setup")).toBe("setup");
-    expect(resolveHardwareStudioRoute("/hardware", "#pad")).toBe("pad");
-    expect(resolveHardwareStudioRoute("/hardware", "#keys")).toBe("keys");
-  });
-
-  it("invokes /api/config and /api/svc/helper/* endpoints cleanly via injected OwOUI caller", async () => {
+  it("invokes /api/config and /api/svc/hw-broker/* endpoints cleanly via injected OwOUI caller", async () => {
     const recorded: { endpoint: string; body: unknown; method?: string }[] = [];
     const client = createHardwareControlClient(async (endpoint, body, options) => {
       recorded.push({ endpoint, body, method: options?.method });
+      if (endpoint === "/api/svc/hw-broker/terminal.status") {
+        return {
+          connected: true,
+          port: "/dev/cu.usbmodem101",
+          firmware_version: "0.1.0",
+          active_avatar: "idle",
+          pad_docked: true,
+        };
+      }
       return { ok: true };
     });
 
     await client.getConfig();
-    await client.setConfig("hotkeys", "hotkeys", '{"hop":"F13","macros":["F16","F17","F18"]}');
-    await client.getHelperStatus();
-    await client.requestAccessibility();
-    await client.askAutomation("com.googlecode.iterm2");
-    await client.openSettingsPane("accessibility");
-    await client.reloadHelperConfig();
+    const status = await client.getTerminalStatus();
+    expect(status).toEqual({
+      connected: true,
+      port: "/dev/cu.usbmodem101",
+      firmwareVersion: "0.1.0",
+      activeAvatar: "idle",
+      padDocked: true,
+    });
+    await client.setAvatarState("working", "Building");
+    await client.setAmbientRgb({ mode: "solid", color: "#7C5CFF", brightness: 70, capMa: 180 });
+    await client.playFoley("click_confirm");
+    await client.requestFirmwareFlash("firmware/build/owo-terminal.bin");
+    await client.requestFactoryWipe();
 
     expect(recorded.map((r) => r.endpoint)).toEqual([
       "/api/config",
-      "/api/config/set",
-      "/api/svc/helper/status",
-      "/api/svc/helper/permissions.request_accessibility",
-      "/api/svc/helper/permissions.ask_automation",
-      "/api/svc/helper/settings.open_pane",
-      "/api/svc/helper/config.reload",
+      "/api/svc/hw-broker/terminal.status",
+      "/api/svc/hw-broker/terminal.set_avatar_state",
+      "/api/svc/hw-broker/terminal.set_ambient_rgb",
+      "/api/svc/hw-broker/terminal.play_foley",
+      "/api/svc/hw-broker/terminal.flash_firmware",
+      "/api/svc/hw-broker/terminal.factory_wipe",
     ]);
   });
 });
 
-describe("Hardware Studio reproducible CSP-safe bundle build", () => {
+describe("owo ui hardware reproducible CSP-safe bundle build", () => {
   const webRoot = path.resolve(import.meta.dirname, "..");
   const distDir = path.join(webRoot, "dist-hardware-studio");
 
-  it("builds a reproducible, strict-CSP Hardware Studio bundle with valid SHA-256 manifest", () => {
+  it("builds a reproducible, strict-CSP owo ui hardware bundle scoped strictly to Terminal + Pad", () => {
     execFileSync(process.execPath, [path.join(webRoot, "scripts", "build-hardware-studio.mjs")], {
       cwd: webRoot,
       stdio: "pipe",
@@ -453,8 +391,11 @@ describe("Hardware Studio reproducible CSP-safe bundle build", () => {
     expect(html).toContain("script-src 'self'");
     expect(html).toContain("style-src 'self'");
     expect(html).toContain('meta name="owo-token"');
-    expect(html).toContain('href="./assets/product-icons/svg/owo-studio.svg"');
-    expect(html).toContain('src="./assets/product-icons/svg/owo-studio.svg"');
+    expect(html).toContain('href="./assets/product-icons/svg/owo-terminal.svg"');
+    expect(html).toContain('src="./assets/product-icons/svg/owo-terminal.svg"');
+
+    // Regression: retired OwO Studio / OwO Helper / macro daemon scope must not appear in the bundle
+    expect(html).not.toMatch(/OwO Studio|OwO Helper|\/api\/svc\/helper\/|actions\.json|hotkeys\.json/i);
 
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
       schemaVersion: number;
@@ -467,9 +408,10 @@ describe("Hardware Studio reproducible CSP-safe bundle build", () => {
     expect(manifest.schemaVersion).toBe(1);
     expect(manifest.surface).toBe("hardware");
     expect(manifest.entry).toBe("index.html");
-    expect(manifest.routes).toContain("setup");
+    expect(manifest.routes).toEqual(["", "terminal", "pad"]);
     expect(Object.keys(manifest.files).length).toBeGreaterThanOrEqual(5);
-    expect(manifest.files["assets/product-icons/svg/owo-studio.svg"]).toBeDefined();
+    expect(manifest.files["assets/product-icons/svg/owo-terminal.svg"]).toBeDefined();
+    expect(manifest.files["assets/product-icons/svg/owo-studio.svg"]).toBeUndefined();
 
     for (const [relPath, meta] of Object.entries(manifest.files)) {
       const fullPath = path.join(distDir, relPath);

@@ -143,7 +143,7 @@ export function initializeThemeSwitcher(options: ThemeSwitcherOptions = {}): () 
     try {
       storage = window.localStorage;
     } catch (err) {
-      console.warn("OwO Studio: localStorage unavailable, theme selection will not persist:", err);
+      console.warn("OwO Hardware: localStorage unavailable, theme selection will not persist:", err);
     }
   }
 
@@ -152,7 +152,7 @@ export function initializeThemeSwitcher(options: ThemeSwitcherOptions = {}): () 
     try {
       storedTheme = storage.getItem(OWO_THEME_STORAGE_KEY);
     } catch (err) {
-      console.warn("OwO Studio: failed to read saved theme preset:", err);
+      console.warn("OwO Hardware: failed to read saved theme preset:", err);
     }
   }
 
@@ -181,7 +181,7 @@ export function initializeThemeSwitcher(options: ThemeSwitcherOptions = {}): () 
       try {
         storage.setItem(OWO_THEME_STORAGE_KEY, applied);
       } catch (err) {
-        console.warn("OwO Studio: failed to persist theme preset:", err);
+        console.warn("OwO Hardware: failed to persist theme preset:", err);
       }
     }
   };

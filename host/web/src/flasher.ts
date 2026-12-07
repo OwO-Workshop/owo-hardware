@@ -2,7 +2,7 @@ import {
   OWO_USB_ESPRESSIF_VENDOR_ID,
   OWO_USB_SILABS_CP2102N_PRODUCT_ID,
   OWO_USB_SILABS_CP2102N_VENDOR_ID,
-} from "@owo-terminal/protocol";
+} from "@owo-workshop/protocol";
 import { ESPLoader, Transport, type IEspLoaderTerminal } from "esptool-js";
 
 export interface FlashFirmwareCallbacks {

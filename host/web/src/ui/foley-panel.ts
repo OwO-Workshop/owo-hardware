@@ -2,7 +2,7 @@ import {
   OWO_AUDIO_DEFAULT_SAMPLE_RATE_HZ,
   OWO_BUILTIN_FOLEY_CLIPS,
   synthesizeMonoPcm16Wav,
-} from "@owo-terminal/protocol";
+} from "@owo-workshop/protocol";
 import type { BrowserFoleyPreviewer } from "../foley-audio-preview.js";
 import type { OwoTerminalController, TerminalUiState } from "../terminal-controller.js";
 import { reportIfFailed, requireElement, setInputValueIfUnfocused, showToast } from "./dom.js";

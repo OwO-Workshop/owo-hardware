@@ -1,4 +1,4 @@
-import { OWO_PAD_RGB_HARD_MAX_CAP_MA } from "@owo-terminal/protocol";
+import { OWO_PAD_RGB_HARD_MAX_CAP_MA } from "@owo-workshop/protocol";
 import {
   OWO_HELPER_FOCUS_NEXT_ATTENTION_ACTION_ID,
   OWO_PAD_KEY_COUNT,

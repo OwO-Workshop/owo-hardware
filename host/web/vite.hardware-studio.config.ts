@@ -8,7 +8,7 @@ export default defineConfig({
   publicDir: false,
   resolve: {
     alias: {
-      "@owo-terminal/protocol": path.resolve(webRootDirectory, "../protocol/src/index.ts"),
+      "@owo-workshop/protocol": path.resolve(webRootDirectory, "../protocol/src/index.ts"),
     },
   },
   build: {

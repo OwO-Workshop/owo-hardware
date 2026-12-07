@@ -13,7 +13,7 @@ import {
   isValidAssetId,
   parseHexColor,
   utf8ByteLength,
-} from "@owo-terminal/protocol";
+} from "@owo-workshop/protocol";
 import type { OwoTerminalClient } from "./terminal-client.js";
 
 /** Locked v1 S1-Audio V3 MCP tool roster per docs/SPEC.md §11 and ADR-0011. */

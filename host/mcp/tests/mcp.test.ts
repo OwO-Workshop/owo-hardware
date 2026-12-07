@@ -7,7 +7,7 @@ import {
   OWO_FRAME_TYPE,
   VirtualOwoTerminal,
   packWireFrame,
-} from "@owo-terminal/protocol";
+} from "@owo-workshop/protocol";
 import {
   LOCKED_MCP_TOOL_NAMES,
   McpStdioServer,

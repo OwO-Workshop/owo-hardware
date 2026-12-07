@@ -14,7 +14,7 @@ await build({
   format: "esm",
   external: ["serialport"],
   alias: {
-    "@owo-terminal/protocol": path.resolve(mcpRoot, "../protocol/src/index.ts"),
+    "@owo-workshop/protocol": path.resolve(mcpRoot, "../protocol/src/index.ts"),
   },
 });
 

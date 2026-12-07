@@ -1,4 +1,4 @@
-import { OWO_PAD_VIAL_USAGE, OWO_PAD_VIAL_USAGE_PAGE } from "@owo-terminal/protocol";
+import { OWO_PAD_VIAL_USAGE, OWO_PAD_VIAL_USAGE_PAGE } from "@owo-workshop/protocol";
 
 const VIA_HID_REPORT_BYTE_LENGTH = 32;
 const BROKER_BASE_PATH = "/api/svc/hw-broker";
