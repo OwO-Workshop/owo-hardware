@@ -16,7 +16,7 @@ General Tolerances   : ISO 2768-m (Metals) | ISO 2768-c (Polycarbonate) | Units:
                        MANDATORY: Anodize in the EXACT SAME tank batch as OwO Terminal V3 (OWO-V3-SHL-001).
    - Cosmetic / Rack : All exterior faces CLASS-A COSMETIC. Rack EXCLUSIVELY inside blind internal M2.0 bosses.
    - Tapped Threads  : 4x M2.0x0.4-6H (H1..H4 at +/-33.00, -33.20 / -13.00 mm, bosses Z=9.10..17.80 mm, tap drill Ø1.60 mm to Z=19.30 mm -> 4.49 mm engagement, 5.71 mm tip clearance);
-                       2x M2.0x0.4-6H vertical -Z keeper bosses (Ø4.00 OD) at (+/-16.50, -6.80 mm).
+                       2x M2.0x0.4-6H vertical -Z keeper bosses (Ø4.00 OD) at (+/-16.50, -7.42 mm).
                        Mask/plug tapped holes prior to anodize OR chase post-anodize to pass 6H Go/No-Go gauge.
    - Critical Dims   : Bottom Datum A (Z=6.70 mm) flatness 0.03 mm.
                        Rear alignment tongue 47.80 +0.00/-0.05 x 9.40 +0.00/-0.05 x 0.95 +0.00/-0.05 mm,
@@ -51,9 +51,10 @@ General Tolerances   : ISO 2768-m (Metals) | ISO 2768-c (Polycarbonate) | Units:
 4. OWO-MAG-001 — Bolted Magnet Flux Keeper (1.00 mm AISI 1018 Steel, Laser + 1 Bend)
    - Material Rule   : AISI 1018 Cold-Rolled Steel + 5-10 um Electroless Nickel (Alt: 430 Ferritic SS).
                        NEVER substitute 304 or 316 Austenitic Stainless Steel (non-magnetic, 0% flux boost!).
-   - Geometry        : 45.00 x 7.90 mm vertical plate (Z=11.30..19.20 mm), true R1.00 inner bend,
-                       6.50 mm horizontal L-flange (Y=-9.17..-2.67 mm), widened 16.60 mm central pogo U-notch,
-                       2x Ø2.20 mm holes at (+/-16.50, -6.80 mm) for 2x M2.0 x 4 mm low-profile Torx screws
+   - Flat Pattern    : pcbway/05-steel-keeper/OWO-MAG-001-flat.dxf (K=0.42) + DRAWING-NOTES.txt (local OML datums).
+   - Geometry        : 45.00 x 7.90 mm vertical OML plate, true R1.00 inner bend,
+                       7.50 mm horizontal OML L-flange, widened 16.60 mm central pogo U-notch,
+                       2x Ø2.20 mm holes at X=+/-16.50 mm, 4.75 mm from OML bend face for 2x M2.0 x 4 mm low-profile Torx screws
                        (head <= 1.10 mm, clears RP2040 Z=9.80 mm by +0.40 mm). Bond Ø8x3 N52 (S-Left / N-Right) w/ 3M DP420 Black.
 
 5. OWO-PAD-COUPON-001 — Gate 1 #22 Bench Dock Test Coupon (50.0 x 20.0 x 22.0 mm, Z=6.70..28.70 mm)

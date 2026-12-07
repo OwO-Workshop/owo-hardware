@@ -328,10 +328,11 @@ class PadMcadSpec:
     keeper_pogo_notch_width_mm: float = 16.60
     keeper_pogo_notch_z_max_mm: float = 15.20
     keeper_pogo_notch_corner_radius_mm: float = 0.50
-    keeper_flange_depth_y_mm: float = 6.50
+    keeper_flange_depth_y_mm: float = 7.50
+    keeper_k_factor: float = 0.42
     keeper_bolt_xy_mm: tuple[tuple[float, float], ...] = (
-        (-16.50, -6.80),
-        (16.50, -6.80),
+        (-16.50, -7.42),
+        (16.50, -7.42),
     )
     keeper_boss_od_mm: float = 4.00
     keeper_boss_z_min_mm: float = 12.30
@@ -677,18 +678,18 @@ def audit_cnc_dfm(spec: PadMcadSpec) -> dict[str, Any]:
         ),
         (
             "keeper_boss_to_bend_clearance",
-            keeper_boss_to_bend_clearance_mm >= 0.10 - FLOAT_EPS_MM,
-            f"Keeper boss collides with R1.0 bend tangent ({keeper_boss_to_bend_clearance_mm:.2f} mm < 0.10 mm)",
+            keeper_boss_to_bend_clearance_mm >= 0.50 - FLOAT_EPS_MM,
+            f"Keeper boss collides with R1.0 bend tangent ({keeper_boss_to_bend_clearance_mm:.2f} mm < 0.50 mm)",
         ),
         (
             "keeper_hole_to_bend_dfm",
-            keeper_hole_to_bend_clearance_mm >= 1.00 - FLOAT_EPS_MM,
-            f"Keeper M2 hole-to-bend clearance {keeper_hole_to_bend_clearance_mm:.2f} mm < 1.00 mm (1.0t)",
+            keeper_hole_to_bend_clearance_mm >= 1.50 - FLOAT_EPS_MM,
+            f"Keeper M2 hole-to-bend clearance {keeper_hole_to_bend_clearance_mm:.2f} mm < 1.50 mm (1.5t)",
         ),
         (
             "keeper_hole_to_flange_edge_dfm",
-            keeper_hole_to_flange_edge_mm >= 1.00 - FLOAT_EPS_MM,
-            f"Keeper M2 hole-to-edge margin {keeper_hole_to_flange_edge_mm:.2f} mm < 1.00 mm (1.0t)",
+            keeper_hole_to_flange_edge_mm >= 1.50 - FLOAT_EPS_MM,
+            f"Keeper M2 hole-to-edge margin {keeper_hole_to_flange_edge_mm:.2f} mm < 1.50 mm (1.5t)",
         ),
         (
             "magnet_vertical_dropin_clear_of_bosses",
@@ -1444,7 +1445,7 @@ def part_catalog(spec: PadMcadSpec) -> list[dict[str, Any]]:
             "material": "1.00 mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS; NEVER 304/316!)",
             "finish": "5-10 um Electroless Nickel Plating",
             "tolerance_grade": "ISO 2768-m",
-            "process": f"Fiber Laser Cut + 1x 90-deg R{spec.keeper_inner_bend_radius_mm:.1f} Brake Bend ({spec.keeper_flange_depth_y_mm:.1f} mm flange)",
+            "process": f"Fiber Laser Cut (OWO-MAG-001-flat.dxf, K={spec.keeper_k_factor:.2f}) + 1x 90-deg R{spec.keeper_inner_bend_radius_mm:.1f} Brake Bend ({spec.keeper_flange_depth_y_mm:.1f} mm flange)",
             "envelope_mm": _round_envelope(
                 (
                     spec.keeper_width_mm,
@@ -1455,6 +1456,8 @@ def part_catalog(spec: PadMcadSpec) -> list[dict[str, Any]]:
             "step_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.step",
             "pdf_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.pdf",
             "stl_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.stl",
+            "dxf_relpath": "pcbway/05-steel-keeper/OWO-MAG-001-flat.dxf",
+            "drawing_notes_relpath": "pcbway/05-steel-keeper/DRAWING-NOTES.txt",
         },
         {
             "part_number": "OWO-PAD-COUPON-001",
@@ -1563,9 +1566,10 @@ def generate_manufacturing_pack(
         "4. OWO-MAG-001 — Bolted Magnet Flux Keeper (1.00 mm AISI 1018 Steel, Laser + 1 Bend)",
         "   - Material Rule   : AISI 1018 Cold-Rolled Steel + 5-10 um Electroless Nickel (Alt: 430 Ferritic SS).",
         "                       NEVER substitute 304 or 316 Austenitic Stainless Steel (non-magnetic, 0% flux boost!).",
-        f"   - Geometry        : {spec.keeper_width_mm:.2f} x {keeper_height_mm:.2f} mm vertical plate (Z={spec.keeper_z_min_mm:.2f}..{spec.keeper_z_max_mm:.2f} mm), true R{spec.keeper_inner_bend_radius_mm:.2f} inner bend,",
-        f"                       {spec.keeper_flange_depth_y_mm:.2f} mm horizontal L-flange (Y={spec.keeper_flange_y_min_mm:.2f}..{spec.keeper_y_max_mm:.2f} mm), widened {spec.keeper_pogo_notch_width_mm:.2f} mm central pogo U-notch,",
-        f"                       2x Ø{spec.keeper_bolt_hole_diam_mm:.2f} mm holes at (+/-{bolt_x_abs:.2f}, {bolt_y_val:.2f} mm) for 2x M2.0 x 4 mm low-profile Torx screws",
+        f"   - Flat Pattern    : pcbway/05-steel-keeper/OWO-MAG-001-flat.dxf (K={spec.keeper_k_factor:.2f}) + DRAWING-NOTES.txt (local OML datums).",
+        f"   - Geometry        : {spec.keeper_width_mm:.2f} x {keeper_height_mm:.2f} mm vertical OML plate, true R{spec.keeper_inner_bend_radius_mm:.2f} inner bend,",
+        f"                       {spec.keeper_flange_depth_y_mm:.2f} mm horizontal OML L-flange, widened {spec.keeper_pogo_notch_width_mm:.2f} mm central pogo U-notch,",
+        f"                       2x Ø{spec.keeper_bolt_hole_diam_mm:.2f} mm holes at X=+/-{bolt_x_abs:.2f} mm, {spec.keeper_y_max_mm - bolt_y_val:.2f} mm from OML bend face for 2x M2.0 x 4 mm low-profile Torx screws",
         f"                       (head <= {spec.keeper_screw_head_height_mm:.2f} mm, clears RP2040 Z=9.80 mm by +{(spec.keeper_z_min_mm - spec.keeper_screw_head_height_mm - 9.80):.2f} mm). Bond Ø8x3 N52 (S-Left / N-Right) w/ 3M DP420 Black.",
         "",
         f"5. OWO-PAD-COUPON-001 — Gate 1 #22 Bench Dock Test Coupon ({spec.coupon_width_mm:.1f} x {spec.coupon_depth_mm:.1f} x {spec.coupon_height_mm:.1f} mm, Z={spec.coupon_z_min_mm:.2f}..{spec.coupon_z_max_mm:.2f} mm)",
@@ -1691,10 +1695,37 @@ def generate_manufacturing_pack(
     manifest_path = out_dir / "mcad-manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
+    mcad_root = pathlib.Path(__file__).resolve().parent.parent
+    if str(mcad_root) not in sys.path:
+        sys.path.insert(0, str(mcad_root))
+    import keeper_flat_pattern  # noqa: E402
+
+    keeper_notes_path = out_dir / "pcbway" / "05-steel-keeper" / "DRAWING-NOTES.txt"
+    keeper_notes_path.parent.mkdir(parents=True, exist_ok=True)
+    keeper_notes_path.write_text(
+        keeper_flat_pattern.render_keeper_drawing_notes(
+            hold_banner=keeper_flat_pattern.KEEPER_GATE1_HOLD_BANNER,
+            width_mm=spec.keeper_width_mm,
+            height_mm=round(spec.keeper_z_max_mm - spec.keeper_z_min_mm, 4),
+            flange_depth_mm=spec.keeper_flange_depth_y_mm,
+            thickness_mm=spec.keeper_thickness_mm,
+            inner_bend_radius_mm=spec.keeper_inner_bend_radius_mm,
+            notch_width_mm=spec.keeper_pogo_notch_width_mm,
+            notch_height_mm=round(spec.keeper_pogo_notch_z_max_mm - spec.keeper_z_min_mm, 4),
+            notch_corner_radius_mm=spec.keeper_pogo_notch_corner_radius_mm,
+            hole_x_offset_mm=bolt_x_abs,
+            hole_oml_offset_mm=round(spec.keeper_y_max_mm - bolt_y_val, 4),
+            hole_diameter_mm=spec.keeper_bolt_hole_diam_mm,
+            k_factor=spec.keeper_k_factor,
+        ),
+        encoding="utf-8",
+    )
+
     return {
         "fab_notes_path": fab_notes_path,
         "report_path": report_path,
         "manifest_path": manifest_path,
+        "keeper_drawing_notes_path": keeper_notes_path,
     }
 
 
@@ -2707,6 +2738,23 @@ def export_part_drawing_pdf(
         _render_view_group(solid, (140.0, -140.0, 110.0), (0.0, 0.0, 1.0), 148.0, 102.0, 139.0, 62.0, "ISOMETRIC VIEW"),
     ]
 
+    if part_num == "OWO-MAG-001":
+        bbox_lines = [
+            f'  <text x="154" y="175.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" font-weight="bold" fill="#111827">LOCAL OML DATUMS (mm)</text>',
+            f'  <text x="154" y="181.0" font-family="Helvetica,Arial,sans-serif" font-size="3.0" fill="#1F2937">W: {dx:.2f} | Flange: {dy:.2f} | H: {dz:.2f}</text>',
+            '  <text x="154" y="186.5" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#1F2937">Holes: X=+/-16.50, 4.75 from OML</text>',
+            '  <text x="154" y="192.0" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#1F2937">Flat DXF: 45.00x13.63 (K=0.42)</text>',
+        ]
+        notes_line = '  <text x="14" y="196.0" font-family="Helvetica,Arial,sans-serif" font-size="2.5" fill="#4B5563">All dims mm | Local OML datums (A=flange, B=OML, C=X=0) | Flat: OWO-MAG-001-flat.dxf</text>'
+    else:
+        bbox_lines = [
+            '  <text x="154" y="175.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" font-weight="bold" fill="#111827">BOUNDING ENVELOPE (mm)</text>',
+            f'  <text x="154" y="181.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" fill="#1F2937">X: {dx:.2f}  [{bbox.min.X:.2f}, {bbox.max.X:.2f}]</text>',
+            f'  <text x="154" y="186.5" font-family="Helvetica,Arial,sans-serif" font-size="3.1" fill="#1F2937">Y: {dy:.2f}  [{bbox.min.Y:.2f}, {bbox.max.Y:.2f}]</text>',
+            f'  <text x="154" y="192.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" fill="#1F2937">Z: {dz:.2f}  [{bbox.min.Z:.2f}, {bbox.max.Z:.2f}]</text>',
+        ]
+        notes_line = '  <text x="14" y="196.0" font-family="Helvetica,Arial,sans-serif" font-size="2.6" fill="#4B5563">All dims mm | Third-Angle Proj | Refer to FAB-NOTES-CNC.txt for M2.0 threads &amp; datum callouts</text>'
+
     svg_doc = "\n".join(
         [
             '<?xml version="1.0" encoding="UTF-8"?>',
@@ -2723,11 +2771,8 @@ def export_part_drawing_pdf(
             f'  <text x="14" y="180.5" font-family="Helvetica,Arial,sans-serif" font-size="3.0" fill="#1F2937">Material: {html.escape(material)}</text>',
             f'  <text x="14" y="185.5" font-family="Helvetica,Arial,sans-serif" font-size="2.7" fill="#1F2937">Finish: {html.escape(finish[:92])}</text>',
             f'  <text x="14" y="190.5" font-family="Helvetica,Arial,sans-serif" font-size="2.7" fill="#374151">Process: {html.escape(part_meta["process"][:92])}</text>',
-            '  <text x="14" y="196.0" font-family="Helvetica,Arial,sans-serif" font-size="2.6" fill="#4B5563">All dims mm | Third-Angle Proj | Refer to FAB-NOTES-CNC.txt for M2.0 threads &amp; datum callouts</text>',
-            f'  <text x="154" y="175.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" font-weight="bold" fill="#111827">BOUNDING ENVELOPE (mm)</text>',
-            f'  <text x="154" y="181.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" fill="#1F2937">X: {dx:.2f}  [{bbox.min.X:.2f}, {bbox.max.X:.2f}]</text>',
-            f'  <text x="154" y="186.5" font-family="Helvetica,Arial,sans-serif" font-size="3.1" fill="#1F2937">Y: {dy:.2f}  [{bbox.min.Y:.2f}, {bbox.max.Y:.2f}]</text>',
-            f'  <text x="154" y="192.0" font-family="Helvetica,Arial,sans-serif" font-size="3.1" fill="#1F2937">Z: {dz:.2f}  [{bbox.min.Z:.2f}, {bbox.max.Z:.2f}]</text>',
+            notes_line,
+            *bbox_lines,
             f'  <text x="154" y="197.0" font-family="Helvetica,Arial,sans-serif" font-size="2.8" fill="#374151">Est. Mass: {mass_g:.1f} g | General Tol: {html.escape(tol_grade)}</text>',
             '  <text x="229" y="175.0" font-family="Helvetica,Arial,sans-serif" font-size="3.4" font-weight="bold" fill="#111827">OwO Pad 2x1 Rev A</text>',
             '  <text x="229" y="181.0" font-family="Helvetica,Arial,sans-serif" font-size="2.9" fill="#374151">Project: OwO Hardware (#11)</text>',
@@ -2849,7 +2894,34 @@ def build_and_export_pad_cad(
 
         mass_g = (float(solid.volume) / 1000.0) * PART_DENSITIES_G_CM3[part_number]
         export_part_drawing_pdf(solid, part_meta, mass_g, pdf_path)
-        part_entries.append(_part_signoff_entry(part_meta, solid, step_path, pdf_path))
+        entry = _part_signoff_entry(part_meta, solid, step_path, pdf_path)
+        if part_number == "OWO-MAG-001":
+            mcad_root = pathlib.Path(__file__).resolve().parent.parent
+            if str(mcad_root) not in sys.path:
+                sys.path.insert(0, str(mcad_root))
+            import keeper_flat_pattern  # noqa: E402
+
+            dxf_path = export_dir / part_meta["dxf_relpath"]
+            bolt_x_abs = abs(spec.keeper_bolt_xy_mm[0][0])
+            bolt_y_val = spec.keeper_bolt_xy_mm[0][1]
+            keeper_flat_pattern.export_keeper_flat_pattern_dxf(
+                dxf_path,
+                width_mm=spec.keeper_width_mm,
+                height_mm=round(spec.keeper_z_max_mm - spec.keeper_z_min_mm, 4),
+                flange_depth_mm=spec.keeper_flange_depth_y_mm,
+                thickness_mm=spec.keeper_thickness_mm,
+                inner_bend_radius_mm=spec.keeper_inner_bend_radius_mm,
+                notch_width_mm=spec.keeper_pogo_notch_width_mm,
+                notch_height_mm=round(spec.keeper_pogo_notch_z_max_mm - spec.keeper_z_min_mm, 4),
+                notch_corner_radius_mm=spec.keeper_pogo_notch_corner_radius_mm,
+                hole_x_offset_mm=bolt_x_abs,
+                hole_oml_offset_mm=round(spec.keeper_y_max_mm - bolt_y_val, 4),
+                hole_diameter_mm=spec.keeper_bolt_hole_diam_mm,
+                k_factor=spec.keeper_k_factor,
+            )
+            entry["dxf_relpath"] = part_meta["dxf_relpath"]
+            entry["dxf_sha256"] = hashlib.sha256(dxf_path.read_bytes()).hexdigest()
+        part_entries.append(entry)
 
     # Dedicated HP MJF PA12 prototype shell variant (distinct from CNC 6061-T6 aluminum solid).
     mjf_spec = make_mjf_pad_spec(spec)

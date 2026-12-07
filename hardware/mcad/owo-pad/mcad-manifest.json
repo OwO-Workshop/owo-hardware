@@ -144,15 +144,16 @@
     "keeper_pogo_notch_width_mm": 16.6,
     "keeper_pogo_notch_z_max_mm": 15.2,
     "keeper_pogo_notch_corner_radius_mm": 0.5,
-    "keeper_flange_depth_y_mm": 6.5,
+    "keeper_flange_depth_y_mm": 7.5,
+    "keeper_k_factor": 0.42,
     "keeper_bolt_xy_mm": [
       [
         -16.5,
-        -6.8
+        -7.42
       ],
       [
         16.5,
-        -6.8
+        -7.42
       ]
     ],
     "keeper_boss_od_mm": 4.0,
@@ -185,7 +186,7 @@
     "keeper_y_min_mm": -3.67,
     "keeper_y_max_mm": -2.67,
     "keeper_inner_bend_end_y_mm": -4.67,
-    "keeper_flange_y_min_mm": -9.17,
+    "keeper_flange_y_min_mm": -10.17,
     "coupon_z_max_mm": 28.7
   },
   "tolerance_stackups": {
@@ -228,10 +229,10 @@
       "tongue_notch_pogo_x_margin_mm": 0.3,
       "tongue_notch_pogo_z_margin_mm": 0.5,
       "tongue_corner_radial_clearance_mm": 0.141,
-      "keeper_boss_to_bend_clearance_mm": 0.13,
-      "keeper_hole_to_bend_clearance_mm": 1.03,
-      "keeper_hole_to_flange_edge_mm": 1.27,
-      "keeper_boss_to_magnet_channel_mm": 2.13,
+      "keeper_boss_to_bend_clearance_mm": 0.75,
+      "keeper_hole_to_bend_clearance_mm": 1.65,
+      "keeper_hole_to_flange_edge_mm": 1.65,
+      "keeper_boss_to_magnet_channel_mm": 2.75,
       "diffuser_stop_to_magnet_gap_mm": 0.1,
       "h1_h4_thread_engagement_mm": 4.49,
       "h1_h4_blind_tip_clearance_mm": 5.71,
@@ -309,15 +310,17 @@
       "material": "1.00 mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS; NEVER 304/316!)",
       "finish": "5-10 um Electroless Nickel Plating",
       "tolerance_grade": "ISO 2768-m",
-      "process": "Fiber Laser Cut + 1x 90-deg R1.0 Brake Bend (6.5 mm flange)",
+      "process": "Fiber Laser Cut (OWO-MAG-001-flat.dxf, K=0.42) + 1x 90-deg R1.0 Brake Bend (7.5 mm flange)",
       "envelope_mm": [
         45.0,
-        6.5,
+        7.5,
         7.9
       ],
       "step_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.step",
       "pdf_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.pdf",
-      "stl_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.stl"
+      "stl_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.stl",
+      "dxf_relpath": "pcbway/05-steel-keeper/OWO-MAG-001-flat.dxf",
+      "drawing_notes_relpath": "pcbway/05-steel-keeper/DRAWING-NOTES.txt"
     },
     {
       "part_number": "OWO-PAD-COUPON-001",

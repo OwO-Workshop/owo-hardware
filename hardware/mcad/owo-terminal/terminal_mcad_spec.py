@@ -252,21 +252,23 @@ HAS_HALL_TRIGGER_MAGNET_POCKET: bool = False
 # 1.00 mm Ni-Plated AISI 1018 Steel Bolted L-Flange Magnetic Flux Keeper (shared OWO-MAG-001 w/ #11 OwO Pad)
 KEEPER_THICKNESS_MM: float = 1.00
 KEEPER_INNER_BEND_RADIUS_MM: float = 1.00  # Bend tangent ends at Y = 4.62 + 1.00 + 1.00 = 6.62 mm
+KEEPER_K_FACTOR: float = 0.42  # 1.00 mm AISI 1018 CRS R1.00 90 deg air-bend (0.40-0.44 range)
 KEEPER_WIDTH_MM: float = 45.00  # X in [-22.50, +22.50] (100% shared OWO-MAG-001 SKU w/ OwO Pad)
 KEEPER_HEIGHT_MM: float = 7.90
 KEEPER_BOTTOM_Z_MM: float = 11.30  # Clears Z=8.90 PCB + 0.90 mm C50 (Z=9.80) by +0.40 mm (1.10 low-head) / +0.20 mm (1.30 ISO 7380)
 KEEPER_TOP_Z_MM: float = KEEPER_BOTTOM_Z_MM + KEEPER_HEIGHT_MM  # 19.20 mm (+0.95 mm below 20.15 bay roof)
 KEEPER_FRONT_Y_MM: float = MAGNET_CHANNEL_Y_MAX_MM  # 4.62 mm
-KEEPER_FLANGE_DEPTH_MM: float = 6.50  # Y in [4.62, 11.12] mm (passes sheet-metal hole-to-bend & edge DFM)
+KEEPER_FLANGE_DEPTH_MM: float = 7.50  # Y in [4.62, 12.12] mm (passes >=1.5t hole-to-bend & hole-to-edge DFM)
 KEEPER_POGO_NOTCH_WIDTH_MM: float = 16.60  # Widened for 5-pin 12.70 mm Mill-Max 829 (+1.95 mm/side)
 KEEPER_POGO_NOTCH_HEIGHT_MM: float = 3.90  # Z in [11.30, 15.20], leaves 4.00 mm continuous top bridge
 KEEPER_POGO_NOTCH_CORNER_RADIUS_MM: float = 0.50  # Matches OwO Pad keeper_pogo_notch_corner_radius_mm
-# Placed at X = +/-16.50 mm (directly behind N52 magnets, clear of R22/D1/D2/FID4/FID5, 4.13 mm behind front face)
+# Placed at X = +/-16.50 mm, 4.75 mm from OML bend face (hole-to-bend 1.65 mm, hole-to-edge 1.65 mm, boss-to-bend 0.75 mm)
 KEEPER_SCREW_X_COORDS_MM: tuple[float, float] = (-16.50, +16.50)
-KEEPER_SCREW_Y_MM: float = 8.75  # 4.13 mm behind front face (matches Pad); hole edge Y=7.65 (+1.03 mm past R1.0 bend), rear +1.27 mm
+KEEPER_SCREW_OML_OFFSET_MM: float = 4.75  # Local part datum measured from OML bend face
+KEEPER_SCREW_Y_MM: float = round(KEEPER_FRONT_Y_MM + KEEPER_SCREW_OML_OFFSET_MM, 4)  # 9.37 mm
 KEEPER_SCREW_CLEARANCE_DRILL_MM: float = 2.20
 KEEPER_BOSS_TAP_DRILL_MM: float = 1.60  # M2.0x0.4-6H minor tap drill
-KEEPER_BOSS_OD_MM: float = 4.00  # Front edge Y=6.75 (+0.13 mm clear of R1.0 bend at Y=6.62!)
+KEEPER_BOSS_OD_MM: float = 4.00  # Front edge Y=7.37 (+0.75 mm clear of R1.0 bend at Y=6.62)
 
 # ---------------------------------------------------------------------------
 # 7. Path B Two-Tier Stepped AMOLED Pocket (35.0 deg Ramp)
@@ -795,16 +797,23 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
         f"Rear local web {REAR_LOCAL_WEB_THICKNESS_MM:.2f} mm open to Z={DIFFUSER_TOP_Z_MM:.2f} mm (0 undercuts)",
         True,
     ))
-    # Sheet-metal DFM on 1.00 mm AISI 1018 steel keeper (R1.0 inside bend + edge margins)
+    # Sheet-metal DFM on 1.00 mm AISI 1018 steel keeper (R1.0 inside bend + edge margins, #174)
     keeper_bend_end_y = KEEPER_FRONT_Y_MM + KEEPER_THICKNESS_MM + KEEPER_INNER_BEND_RADIUS_MM
     keeper_boss_bend_gap = (KEEPER_SCREW_Y_MM - KEEPER_BOSS_OD_MM * 0.5) - keeper_bend_end_y
+    keeper_hole_bend_gap = (KEEPER_SCREW_Y_MM - KEEPER_SCREW_CLEARANCE_DRILL_MM * 0.5) - keeper_bend_end_y
     keeper_hole_rear_margin = (KEEPER_FRONT_Y_MM + KEEPER_FLANGE_DEPTH_MM) - (
         KEEPER_SCREW_Y_MM + KEEPER_SCREW_CLEARANCE_DRILL_MM * 0.5
     )
     checks.append((
         "keeper_sheet_metal_bend_and_edge_dfm",
-        keeper_boss_bend_gap >= 0.10 and keeper_hole_rear_margin >= KEEPER_THICKNESS_MM,
-        f"Keeper boss clears R1.0 bend by +{keeper_boss_bend_gap:.2f} mm; hole-to-edge = {keeper_hole_rear_margin:.2f} mm (>=1.00 mm)",
+        keeper_boss_bend_gap >= 0.50 - 1e-6
+        and keeper_hole_bend_gap >= 1.50 - 1e-6
+        and keeper_hole_rear_margin >= 1.50 - 1e-6,
+        (
+            f"Keeper boss-to-bend +{keeper_boss_bend_gap:.2f} mm (>=0.50), "
+            f"hole-to-bend {keeper_hole_bend_gap:.2f} mm (>=1.50), "
+            f"hole-to-edge {keeper_hole_rear_margin:.2f} mm (>=1.50)"
+        ),
         False,
     ))
     # Zero foil bridges on rear USB-C shell arches & brass open-top U-cradles
@@ -856,7 +865,7 @@ def estimate_component_masses_g(mcad_signoff: dict[str, Any] | None = None) -> d
         "OWO-V3-SHL-001": round(31.5 * MATERIAL_DENSITY_G_CM3["6061-T6_ALUMINUM"], 1),
         "OWO-V3-BAS-001": round(21.0 * MATERIAL_DENSITY_G_CM3["C36000_BRASS"], 1),
         "OWO-V3-DIF-001": round(1.85 * MATERIAL_DENSITY_G_CM3["POLYCARBONATE"], 1),
-        "OWO-MAG-001": round(0.421 * MATERIAL_DENSITY_G_CM3["AISI_1018_STEEL"], 1),
+        "OWO-MAG-001": round(0.450 * MATERIAL_DENSITY_G_CM3["AISI_1018_STEEL"], 1),
         "OWO-V3-COUPON-001": round(13.5 * MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"], 1),
     }
 

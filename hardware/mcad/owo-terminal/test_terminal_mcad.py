@@ -39,8 +39,8 @@ REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
         "bbox_min_mm": (-39.0, 0.0, 6.7),
         "bbox_max_mm": (39.0, 67.0, 50.0),
         "size_mm": (78.0, 67.0, 43.3),
-        "volume_cm3": 30.515,
-        "mass_g": 82.39,
+        "volume_cm3": 30.479,
+        "mass_g": 82.29,
     },
     "OWO-V3-BAS-001": {
         "bbox_min_mm": (-39.0, 0.0, 1.0),
@@ -58,17 +58,17 @@ REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
     },
     "OWO-MAG-001": {
         "bbox_min_mm": (-22.5, 4.62, 11.3),
-        "bbox_max_mm": (22.5, 11.12, 19.2),
-        "size_mm": (45.0, 6.5, 7.9),
-        "volume_cm3": 0.421011,
-        "mass_g": 3.31,
+        "bbox_max_mm": (22.5, 12.12, 19.2),
+        "size_mm": (45.0, 7.5, 7.9),
+        "volume_cm3": 0.4496,
+        "mass_g": 3.54,
     },
     "OWO-V3-COUPON-001": {
         "bbox_min_mm": (-27.0, 0.0, 6.7),
         "bbox_max_mm": (27.0, 22.0, 28.7),
         "size_mm": (54.0, 22.0, 22.0),
-        "volume_cm3": 13.586,
-        "mass_g": round(13.586 * spec.MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"], 2),
+        "volume_cm3": 13.565,
+        "mass_g": round(13.565 * spec.MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"], 2),
     },
 }
 
@@ -204,18 +204,25 @@ class TestFrontFivePinMagneticDockAndPadInterface(unittest.TestCase):
         self.assertAlmostEqual(spec.KEEPER_HEIGHT_MM, 7.90, places=3)
         self.assertAlmostEqual(spec.KEEPER_BOTTOM_Z_MM, 11.30, places=3)
         self.assertAlmostEqual(spec.KEEPER_TOP_Z_MM, 19.20, places=3)
-        self.assertAlmostEqual(spec.KEEPER_FLANGE_DEPTH_MM, 6.50, places=3)
+        self.assertAlmostEqual(spec.KEEPER_FLANGE_DEPTH_MM, 7.50, places=3)
         self.assertGreaterEqual(spec.KEEPER_POGO_NOTCH_WIDTH_MM, 16.60)
         self.assertAlmostEqual(spec.KEEPER_POGO_NOTCH_HEIGHT_MM, 3.90, places=3)
         self.assertAlmostEqual(spec.KEEPER_POGO_NOTCH_CORNER_RADIUS_MM, 0.50, places=3)
         self.assertEqual(spec.KEEPER_SCREW_X_COORDS_MM, (-16.50, +16.50))
-        self.assertAlmostEqual(spec.KEEPER_SCREW_Y_MM, 8.75, places=3)
+        self.assertAlmostEqual(spec.KEEPER_SCREW_OML_OFFSET_MM, 4.75, places=3)
+        self.assertAlmostEqual(spec.KEEPER_SCREW_Y_MM, 9.37, places=3)
         inner_slope_z = spec.inner_ramp_z_at_y(spec.KEEPER_FRONT_Y_MM)
         self.assertGreater(inner_slope_z - spec.KEEPER_TOP_Z_MM, 0.40)
         self.assertGreater(spec.KEEPER_TOP_Z_MM, spec.MAGNET_Z_CENTER_MM + spec.MAGNET_DIAMETER_MM * 0.5)
         keeper_bend_end_y = spec.KEEPER_FRONT_Y_MM + spec.KEEPER_THICKNESS_MM + spec.KEEPER_INNER_BEND_RADIUS_MM
         keeper_boss_front_y = spec.KEEPER_SCREW_Y_MM - spec.KEEPER_BOSS_OD_MM * 0.5
-        self.assertGreaterEqual(keeper_boss_front_y - keeper_bend_end_y, 0.10)
+        keeper_hole_front_y = spec.KEEPER_SCREW_Y_MM - spec.KEEPER_SCREW_CLEARANCE_DRILL_MM * 0.5
+        keeper_hole_rear_margin = (spec.KEEPER_FRONT_Y_MM + spec.KEEPER_FLANGE_DEPTH_MM) - (
+            spec.KEEPER_SCREW_Y_MM + spec.KEEPER_SCREW_CLEARANCE_DRILL_MM * 0.5
+        )
+        self.assertGreaterEqual(keeper_boss_front_y - keeper_bend_end_y, 0.50 - 1e-6)
+        self.assertGreaterEqual(keeper_hole_front_y - keeper_bend_end_y, 1.50 - 1e-6)
+        self.assertGreaterEqual(keeper_hole_rear_margin, 1.50 - 1e-6)
         self.assertGreaterEqual(
             spec.BOSS_RAMP_TRIM_NORMAL_DEPTH_MM - spec.DISPLAY_INNER_CRADLE_DEPTH_MM, 0.45
         )
@@ -794,6 +801,39 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
             self.assertTrue(raw_pdf.startswith(b"%PDF-"), msg=f"{rel_pdf} is not a valid PDF")
             self.assertGreater(len(raw_pdf), 4096, msg=f"{rel_pdf} is unexpectedly tiny")
             self.assertIn(rel_pdf, exported_files)
+
+        rel_dxf = "pcbway/05-steel-keeper/OWO-MAG-001-flat.dxf"
+        dxf_path = self._out_dir / rel_dxf
+        self.assertTrue(dxf_path.is_file(), msg=f"Missing keeper flat-pattern DXF: {rel_dxf}")
+        self.assertIn(rel_dxf, exported_files)
+        import ezdxf
+
+        dxf_doc = ezdxf.readfile(str(dxf_path))
+        self.assertEqual(dxf_doc.header["$INSUNITS"], 4)
+        self.assertIn("OUTLINE", dxf_doc.layers)
+        self.assertIn("BEND_CENTERLINE", dxf_doc.layers)
+        msp = dxf_doc.modelspace()
+        circles = list(msp.query('CIRCLE[layer=="OUTLINE"]'))
+        bend_lines = list(msp.query('LINE[layer=="BEND_CENTERLINE"]'))
+        self.assertEqual(len(circles), 2)
+        self.assertEqual(len(bend_lines), 2)
+        for circle in circles:
+            self.assertAlmostEqual(circle.dxf.radius, 0.5 * spec.KEEPER_SCREW_CLEARANCE_DRILL_MM, places=3)
+
+        keeper_notes = (self._out_dir / "pcbway" / "05-steel-keeper" / "DRAWING-NOTES.txt").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("4.75 mm from OML", keeper_notes)
+        self.assertIn("K=0.42", keeper_notes)
+        self.assertIn("OWO-MAG-001-flat.dxf", keeper_notes)
+        self.assertNotIn("Y = 8.75", keeper_notes)
+        self.assertNotIn(f"Y = {spec.KEEPER_SCREW_Y_MM:.2f}", keeper_notes)
+
+        keeper_callouts = " ".join(build_terminal_mcad._drawing_callouts_for_part("OWO-MAG-001", 100)["callouts"])
+        self.assertIn("4.75 mm from OML", keeper_callouts)
+        self.assertIn("K=0.42", keeper_callouts)
+        self.assertNotIn("Y=8.75", keeper_callouts)
+        self.assertNotIn(f"Y={spec.KEEPER_SCREW_Y_MM:.2f}", keeper_callouts)
 
         signoff_path = self._out_dir / "mcad-signoff.json"
         self.assertTrue(signoff_path.is_file())

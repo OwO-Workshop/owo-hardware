@@ -89,9 +89,12 @@ except (ImportError, OSError) as exc:
     ) from exc
 
 MCAD_DIR = pathlib.Path(__file__).resolve().parent
-if str(MCAD_DIR) not in sys.path:
-    sys.path.insert(0, str(MCAD_DIR))
+MCAD_ROOT_DIR = MCAD_DIR.parent
+for _path in (MCAD_DIR, MCAD_ROOT_DIR):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
 
+import keeper_flat_pattern  # noqa: E402
 import terminal_mcad_spec as spec  # noqa: E402
 
 SVG_NAMESPACE = "http://www.w3.org/2000/svg"
@@ -1581,15 +1584,27 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
         }
 
     if part_number == "OWO-MAG-001":
-        keeper_y_rear = spec.KEEPER_FRONT_Y_MM + spec.KEEPER_FLANGE_DEPTH_MM
-        keeper_bridge_h = spec.KEEPER_HEIGHT_MM - spec.KEEPER_POGO_NOTCH_HEIGHT_MM
+        flat_metrics = keeper_flat_pattern.compute_keeper_flat_pattern_metrics(
+            width_mm=spec.KEEPER_WIDTH_MM,
+            height_mm=spec.KEEPER_HEIGHT_MM,
+            flange_depth_mm=spec.KEEPER_FLANGE_DEPTH_MM,
+            thickness_mm=spec.KEEPER_THICKNESS_MM,
+            inner_bend_radius_mm=spec.KEEPER_INNER_BEND_RADIUS_MM,
+            notch_width_mm=spec.KEEPER_POGO_NOTCH_WIDTH_MM,
+            notch_height_mm=spec.KEEPER_POGO_NOTCH_HEIGHT_MM,
+            notch_corner_radius_mm=spec.KEEPER_POGO_NOTCH_CORNER_RADIUS_MM,
+            hole_x_offset_mm=keeper_screw_x,
+            hole_oml_offset_mm=spec.KEEPER_SCREW_OML_OFFSET_MM,
+            hole_diameter_mm=spec.KEEPER_SCREW_CLEARANCE_DRILL_MM,
+            k_factor=spec.KEEPER_K_FACTOR,
+        )
         return {
-            "title": "1018 STEEL BOLTED L-FLANGE FLUX KEEPER",
+            "title": "1018 STEEL BOLTED L-FLANGE FLUX KEEPER (SHARED SKU)",
             "material_short": "1.00 mm AISI 1018 Cold-Rolled Steel (NO 304/316 SS)",
             "finish_short": "5-10 um Electroless Nickel Plating",
             "general_tol": "ISO 2768-m",
             "views": [
-                ("FRONT VIEW (-Y FACE)", (0.0, -1.0, 0.0), (0.0, 0.0, 1.0), True),
+                ("FRONT VIEW (OML B)", (0.0, -1.0, 0.0), (0.0, 0.0, 1.0), True),
                 ("TOP VIEW (+Z FLANGE)", (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), True),
                 ("RIGHT VIEW (+X L-BEND)", (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), True),
                 ("ISOMETRIC VIEW", (1.0, -1.0, 0.8), (0.0, 0.0, 1.0), False),
@@ -1597,12 +1612,12 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
             "callouts": [
                 f"STOCK THICKNESS: {spec.KEEPER_THICKNESS_MM:.2f} +/-0.05 mm AISI 1018 (Alt: 430 Ferritic SS)",
                 "STRICTLY FERROMAGNETIC: NEVER substitute non-magnetic 304/316 SS!",
-                f"VERTICAL PLATE: {spec.KEEPER_WIDTH_MM:.2f} x {spec.KEEPER_HEIGHT_MM:.2f} mm (Z={spec.KEEPER_BOTTOM_Z_MM:.2f}..{spec.KEEPER_TOP_Z_MM:.2f})",
-                f"BOTTOM L-FLANGE: {spec.KEEPER_FLANGE_DEPTH_MM:.2f} mm depth (Y={spec.KEEPER_FRONT_Y_MM:.2f}..{keeper_y_rear:.2f})",
-                f"PRESS-BRAKE BEND: 1x 90.0 +/-0.5 deg, Inside Radius R{spec.KEEPER_INNER_BEND_RADIUS_MM:.2f} mm",
-                f"5-PIN POGO U-NOTCH: {spec.KEEPER_POGO_NOTCH_WIDTH_MM:.2f} x {spec.KEEPER_POGO_NOTCH_HEIGHT_MM:.2f} mm ({keeper_bridge_h:.2f} top bridge)",
-                f"MOUNTING HOLES: 2x Ø{spec.KEEPER_SCREW_CLEARANCE_DRILL_MM:.2f} +/-0.05 mm at X=+/-{keeper_screw_x:.2f}, Y={spec.KEEPER_SCREW_Y_MM:.2f}",
-                "PROCESS: Fiber Laser Cut + 90 deg Bend + 5-10 um Electroless Ni.",
+                f"DATUMS: A=Flange Bottom | B=Vertical OML Bend Face | C=Centerplane X=0.00",
+                f"FORMED OML: {spec.KEEPER_WIDTH_MM:.2f} W x {spec.KEEPER_HEIGHT_MM:.2f} H vertical | {spec.KEEPER_FLANGE_DEPTH_MM:.2f} mm L-flange",
+                f"PRESS-BRAKE BEND: 1x 90.0 +/-0.5 deg, Inside R{spec.KEEPER_INNER_BEND_RADIUS_MM:.2f}, K={spec.KEEPER_K_FACTOR:.2f} (Flat {flat_metrics['width_mm']:.2f}x{flat_metrics['flat_length_mm']:.2f} mm)",
+                f"5-PIN POGO U-NOTCH: {spec.KEEPER_POGO_NOTCH_WIDTH_MM:.2f} x {spec.KEEPER_POGO_NOTCH_HEIGHT_MM:.2f} mm (R{spec.KEEPER_POGO_NOTCH_CORNER_RADIUS_MM:.2f}, {flat_metrics['top_bridge_height_mm']:.2f} top bridge)",
+                f"MOUNTING HOLES: 2x Ø{spec.KEEPER_SCREW_CLEARANCE_DRILL_MM:.2f} +/-0.05 at X=+/-{keeper_screw_x:.2f}, {spec.KEEPER_SCREW_OML_OFFSET_MM:.2f} mm from OML ({flat_metrics['hole_to_bend_tangent_mm']:.2f} to bend, {flat_metrics['hole_to_flange_edge_mm']:.2f} to edge)",
+                "FLAT PATTERN: OWO-MAG-001-flat.dxf (Fiber Laser + 90 deg Air-Bend + 5-10 um Electroless Ni)",
             ],
         }
 
@@ -1837,6 +1852,25 @@ def build_and_export_assembly(
         generate_engineering_drawing_pdf(part, metrics, pdf_path, grille_count=grille_count)
         _record_export(pdf_path)
 
+        if part_number == "OWO-MAG-001":
+            dxf_path = part_dir / "OWO-MAG-001-flat.dxf"
+            keeper_flat_pattern.export_keeper_flat_pattern_dxf(
+                dxf_path,
+                width_mm=spec.KEEPER_WIDTH_MM,
+                height_mm=spec.KEEPER_HEIGHT_MM,
+                flange_depth_mm=spec.KEEPER_FLANGE_DEPTH_MM,
+                thickness_mm=spec.KEEPER_THICKNESS_MM,
+                inner_bend_radius_mm=spec.KEEPER_INNER_BEND_RADIUS_MM,
+                notch_width_mm=spec.KEEPER_POGO_NOTCH_WIDTH_MM,
+                notch_height_mm=spec.KEEPER_POGO_NOTCH_HEIGHT_MM,
+                notch_corner_radius_mm=spec.KEEPER_POGO_NOTCH_CORNER_RADIUS_MM,
+                hole_x_offset_mm=abs(spec.KEEPER_SCREW_X_COORDS_MM[0]),
+                hole_oml_offset_mm=spec.KEEPER_SCREW_OML_OFFSET_MM,
+                hole_diameter_mm=spec.KEEPER_SCREW_CLEARANCE_DRILL_MM,
+                k_factor=spec.KEEPER_K_FACTOR,
+            )
+            _record_export(dxf_path)
+
         # Gate 1 coupon STL (shell MJF prototype is exported separately from build_top_shell_mjf()).
         if part_number == "OWO-V3-COUPON-001":
             stl_path = part_dir / f"{part_number}.stl"
@@ -2023,11 +2057,11 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Critical : Z height {spec.DIFFUSER_HEIGHT_MM:.2f} +/- 0.04 mm (parallelism 0.03 mm) -> coplanar Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}-{spec.DIFFUSER_TOP_Z_MM:.2f} mm
                  light bar step +/-{stackups['light_bar_z670_step']['relative_rss_mm']:.3f} mm RSS across Terminal/Pad seam.
 
-  [4] 05-steel-keeper/OWO-MAG-001.step + OWO-MAG-001.pdf
+  [4] 05-steel-keeper/OWO-MAG-001.step + OWO-MAG-001-flat.dxf + OWO-MAG-001.pdf
       Material : {spec.KEEPER_THICKNESS_MM:.2f} mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS; NEVER 304/316 SS!)
-      Process  : Fiber laser cut + single 90 deg R{spec.KEEPER_INNER_BEND_RADIUS_MM:.1f} bend ({spec.KEEPER_FLANGE_DEPTH_MM:.2f} mm bottom L-flange) + 5-10 um Electroless Ni
+      Process  : Fiber laser cut (OWO-MAG-001-flat.dxf, K={spec.KEEPER_K_FACTOR:.2f}) + single 90 deg R{spec.KEEPER_INNER_BEND_RADIUS_MM:.1f} bend ({spec.KEEPER_FLANGE_DEPTH_MM:.2f} mm bottom L-flange) + 5-10 um Electroless Ni
       Features : {spec.KEEPER_WIDTH_MM:.2f} x {spec.KEEPER_HEIGHT_MM:.2f} mm vertical plate, {spec.KEEPER_POGO_NOTCH_WIDTH_MM:.2f} x {spec.KEEPER_POGO_NOTCH_HEIGHT_MM:.2f} mm 5-pin pogo central U-notch,
-                 2x Ø{spec.KEEPER_SCREW_CLEARANCE_DRILL_MM:.2f} mm vertical M2.0 bolt holes at X = +/-{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f} mm, Y = {spec.KEEPER_SCREW_Y_MM:.2f} mm.
+                 2x Ø{spec.KEEPER_SCREW_CLEARANCE_DRILL_MM:.2f} mm vertical M2.0 bolt holes at X = +/-{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f} mm, {spec.KEEPER_SCREW_OML_OFFSET_MM:.2f} mm from OML bend face.
 
   [5] 06-dock-test-coupon/OWO-V3-COUPON-001.step, .stl & .pdf (Gate 1 #22 Bench Fixture)
       Material : HP PA12 (MJF Dyed Black) or FDM PLA/PETG (~$10 bench pull & pogo test slice)
@@ -2104,13 +2138,21 @@ CRITICAL    : Height {spec.DIFFUSER_HEIGHT_MM:.2f} +/- 0.04 mm (parallelism 0.03
               Outer {spec.DIFFUSER_OUTER_WIDTH_MM:.2f} x {spec.DIFFUSER_OUTER_DEPTH_MM:.2f} +/- 0.08 mm ({spec.DIFFUSER_INSET_MM:.2f} mm inset); Inner {spec.DIFFUSER_INNER_WIDTH_MM:.2f} x {spec.DIFFUSER_INNER_DEPTH_MM:.2f} +/- 0.08 mm ({spec.DIFFUSER_THERMAL_RADIAL_CLEARANCE_MM:.2f} mm/side CTE slip onto Brass lip);
               2x Ø2.05 front dowel holes at (+/-{abs(dw_x):.2f}, {dw_y:.2f}); 2x Ø2.20 rear M2.0 holes at (+/-{abs(rc_x):.2f}, {rc_y:.2f}).
 """,
-        "05-steel-keeper/DRAWING-NOTES.txt": hold + f"""PART NUMBER : OWO-MAG-001 (Rev A — Preliminary Datasheet-Locked)
-PART NAME   : 1018 Steel Bolted L-Flange Magnetic Flux Keeper (5-Pin Pogo Notch)
-MATERIAL    : {spec.KEEPER_THICKNESS_MM:.2f} mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS — NEVER 304/316 SS!)
-PROCESS     : Fiber Laser Cut + 1x 90 deg Bend ({spec.KEEPER_FLANGE_DEPTH_MM:.2f} mm bottom L-flange, R{spec.KEEPER_INNER_BEND_RADIUS_MM:.1f} inside) + 5-10 um Electroless Ni
-CRITICAL    : {spec.KEEPER_WIDTH_MM:.2f} x {spec.KEEPER_HEIGHT_MM:.2f} mm vertical face; {spec.KEEPER_POGO_NOTCH_WIDTH_MM:.2f} x {spec.KEEPER_POGO_NOTCH_HEIGHT_MM:.2f} mm central 5-pin pogo U-notch;
-              2x Ø{spec.KEEPER_SCREW_CLEARANCE_DRILL_MM:.2f} +/- 0.05 mm bolt holes at X = +/-{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f} mm, Y = {spec.KEEPER_SCREW_Y_MM:.2f} mm (mates to 2x M2.0x4 mm low-head SS Torx).
-""",
+        "05-steel-keeper/DRAWING-NOTES.txt": keeper_flat_pattern.render_keeper_drawing_notes(
+            hold_banner=keeper_flat_pattern.KEEPER_GATE1_HOLD_BANNER,
+            width_mm=spec.KEEPER_WIDTH_MM,
+            height_mm=spec.KEEPER_HEIGHT_MM,
+            flange_depth_mm=spec.KEEPER_FLANGE_DEPTH_MM,
+            thickness_mm=spec.KEEPER_THICKNESS_MM,
+            inner_bend_radius_mm=spec.KEEPER_INNER_BEND_RADIUS_MM,
+            notch_width_mm=spec.KEEPER_POGO_NOTCH_WIDTH_MM,
+            notch_height_mm=spec.KEEPER_POGO_NOTCH_HEIGHT_MM,
+            notch_corner_radius_mm=spec.KEEPER_POGO_NOTCH_CORNER_RADIUS_MM,
+            hole_x_offset_mm=abs(spec.KEEPER_SCREW_X_COORDS_MM[0]),
+            hole_oml_offset_mm=spec.KEEPER_SCREW_OML_OFFSET_MM,
+            hole_diameter_mm=spec.KEEPER_SCREW_CLEARANCE_DRILL_MM,
+            k_factor=spec.KEEPER_K_FACTOR,
+        ),
         "06-dock-test-coupon/PRINT-NOTES.txt": hold + f"""PART NUMBER : OWO-V3-COUPON-001 (Gate 1 #22 Bench Test Coupon)
 PART NAME   : OwO Terminal Front Dock 1:1 Slice ({spec.DOCK_TEST_COUPON_SPEC['width_mm']:.1f} x {spec.DOCK_TEST_COUPON_SPEC['depth_mm']:.1f} x {spec.DOCK_TEST_COUPON_SPEC['height_mm']:.1f} mm)
 PROCESS     : HP Multi Jet Fusion PA12 (Dyed Black, ~$10) OR 0.12 mm layer FDM PLA/PETG
@@ -2172,11 +2214,13 @@ def _build_cost_manifest(
             "folder": "05-steel-keeper",
             "name": "1018 Steel Bolted L-Flange Flux Keeper",
             "material": "AISI 1018 Steel + Electroless Ni",
-            "process": "Fiber Laser + 90 deg R1.0 Press-Brake Bend",
+            "process": "Fiber Laser + 90 deg R1.0 Press-Brake Bend (K=0.42)",
             "envelope_mm": [spec.KEEPER_WIDTH_MM, spec.KEEPER_FLANGE_DEPTH_MM, spec.KEEPER_HEIGHT_MM],
             "mass_g": masses_g["OWO-MAG-001"],
             "mass_source": mass_source,
             "drawing_pdf": "05-steel-keeper/OWO-MAG-001.pdf",
+            "flat_pattern_dxf": "05-steel-keeper/OWO-MAG-001-flat.dxf",
+            "drawing_notes": "05-steel-keeper/DRAWING-NOTES.txt",
             "est_unit_usd_qty_10_25": 0.75,
             "est_unit_usd_qty_100": 0.45,
         },
