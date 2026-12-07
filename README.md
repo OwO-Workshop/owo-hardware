@@ -49,7 +49,7 @@ OwO Terminal exposes an open COBS + CRC-16 USB CDC Wire Protocol v1 (`host/proto
 
 **OwO Terminal S1-Audio (`V3`)** (`78.0 × 67.0 × 50.0 mm` Pure `02` Slim Cyberdeck Wedge with `2.41"` AMOLED and rear-firing factory-sealed `300 Hz` micro-speaker) and **OwO Pad** (matching CNC matte-black detachable `2×1` smooth-top 3-key hot-swap mechanical companion keypad, `78.0 × 40.0 × 20.0 mm`) snap flush together via a zero-cable magnetic USB pogo dock into a **`78.0 × 107.0 × 50.0 mm`** desktop monolith with a continuous coplanar **`Z = 4.5–6.7 mm` RGB light bar** - or **OwO Pad** detaches anywhere on the desk over its own rear USB-C port - while **OwO Terminal**'s rear Hub Port 1 USB-C remains 100% backwards-compatible with a **Wooting UwU Stealth** or any standard USB-C peripheral.
 
-Engineered to gift-grade industrial quality per [`ADR-0011`](docs/adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md) and [`ADR-0012`](docs/adr/0012-5pin-resistive-pogo-dock-id.md): CNC bead-blasted matte-black anodized 6061 aluminum (`6×` machined flank ribs, unbroken `35.0°` display ramp, rear CNC micro-dot speaker grille, zero external buttons/dial/tally LEDs), `3.5 mm` satin-brass weighted base skirts (with internal Terminal ballast), coplanar `2.2 mm` smoky polycarbonate RGB diffuser rims (`Z = 4.5–6.7 mm`), a crisp `2.41"` 4:3 AMOLED, factory-sealed `Same Sky CES-693118-34L200` rear audio (`300 Hz`), and 5-pin MX hot-swap switches (`Cherry MX2A-G1NA` Tier-1 baseline, 100% hot-swap compatible with `TTC Silent Bluish White V2`, plus matte-black XDA PBT keycaps).
+Engineered to gift-grade industrial quality per [`ADR-0011`](docs/adr/0011-v3-rear-audio-s1-and-p0-hardware-locks.md) and [`ADR-0012`](docs/adr/0012-5pin-resistive-pogo-dock-id.md): CNC bead-blasted matte-black anodized 6061 aluminum (`6×` machined flank ribs, unbroken `35.0°` display ramp, rear CNC micro-dot speaker grille, zero external buttons/dial/tally LEDs), `3.5 mm` satin-brass weighted base skirts (with internal Terminal ballast), coplanar `2.2 mm` smoky polycarbonate RGB diffuser rims (`Z = 4.5–6.7 mm`), a crisp `2.41"` 4:3 AMOLED, factory-sealed `Same Sky CES-693118-34L200` rear audio (`300 Hz`), and 5-pin MX hot-swap switches (`Cherry MX2A-G1NB` Tier-1 baseline, 100% hot-swap compatible with `TTC Silent Bluish White V2`, plus matte-black XDA PBT keycaps).
 
 ## Architecture at a Glance
 
@@ -62,7 +62,7 @@ Host Apple Silicon Mac (USB-C, power + data)
      └─ Port 4 → Front 5-pin Magnetic Pogo Dock (Z_pogo=10.17 mm, Mill-Max 829-22-005; TPS2553DBVR + USBLC6-2SC6 + resistive POGO_DOCK_ID ADC)
                   └─ OwO Pad (78×40×20 mm; snap-on zero-cable dock w/ 10 kΩ ID→GND or detached via rear USB-C at X=-27.5 mm)
                       ├─ RP2040 + GD25Q16ESIGR (208-mil) + Vial WebHID + TI TPS2116DRLR / TS3USB221ARSER mux
-                      ├─ 3× 5-pin MX hot-swap (Kailh CPG151101S11) + Cherry MX2A-G1NA (TTC Silent BW V2 compatible)
+                      ├─ 3× 5-pin MX hot-swap (Kailh CPG151101S11) + Cherry MX2A-G1NB (TTC Silent BW V2 compatible)
                       └─ Matching CNC matte-black shell + 3.5 mm Brass Skirt + Coplanar Z = 4.5–6.7 mm RGB (7× SK6812MINI-E)
 
 ESP32-S3-WROOM-1-N16R8 (16 MB Flash / 8 MB Octal PSRAM; GPIO35–37 NC)

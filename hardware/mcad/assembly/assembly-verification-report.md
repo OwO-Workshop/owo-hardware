@@ -94,7 +94,7 @@
 | `OwO_Pad_FR4_Switch_Plate` | `OWO-PAD-PLT-001` | `kicad10_step` | `1` | `71.60 × 24.40 × 1.50` | `2.94 g` |
 | `OwO_Pad_Dock_Magnet_Left_N52` | `METRIC-N52-D8X3` | `cots_parametric` | `1` | `8.00 × 3.00 × 8.00` | `1.13 g` |
 | `OwO_Pad_Dock_Magnet_Right_N52` | `METRIC-N52-D8X3` | `cots_parametric` | `1` | `8.00 × 3.00 × 8.00` | `1.13 g` |
-| `OwO_Pad_Cherry_MX2A_Switches` | `CHERRY-MX2A-G1NA` | `cots_parametric` | `3` | `53.50 × 15.40 × 13.60` | `6.28 g` |
+| `OwO_Pad_Cherry_MX2A_Switches` | `CHERRY-MX2A-G1NB` | `cots_parametric` | `3` | `53.50 × 15.40 × 13.60` | `6.28 g` |
 | `OwO_Pad_XDA_PBT_Keycaps` | `OWO-PAD-KEYCAP-XDA` | `cots_parametric` | `3` | `56.10 × 18.00 × 8.75` | `5.58 g` |
 | `USBC_Cable_Terminal_Host_J1` | `COTS-USBC-BRAIDED-13X7P5` | `cots_parametric` | `1` | `13.00 × 72.50 × 7.50` | `4.44 g` |
 | `USBC_Cable_Terminal_Hub1_J2` | `COTS-USBC-BRAIDED-13X7P5` | `cots_parametric` | `1` | `13.00 × 72.50 × 7.50` | `4.44 g` |

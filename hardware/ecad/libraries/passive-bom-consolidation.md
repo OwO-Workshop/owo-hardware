@@ -53,7 +53,7 @@ Single consolidated resistor, capacitor, and inductor feeder specification share
 - **`TI DRV5032FADBZR` removed** from BOM and library (`-1` active silicon SKU); **`onsemi MMBT3904LT1G`** drops from **`3× → 2×`** (ESP32-S3 auto-reset pair only).
 - `POGO_DOCK_ID` `10 kΩ / 10 kΩ` resistive ADC window detect reuses existing **`RESISTOR_0603_10K`** (`RC0603FR-0710KL`) — **`0` new passive SKUs** added.
 - **Crystal Load Cap & RP2040 XOSC Fix:** Replaced erroneous shared `18 pF` load cap with **`27 pF`** (`GRM1885C1H270JA01D`) for Terminal `24 MHz` `ABM8-24.000MHZ-B2-T` (`CL = 18 pF`) and switched OwO Pad `12 MHz` crystal to official RP2040 **`Abracon ABM8-272-T3`** (`CL = 10 pF`, `ESR ≤ 50 Ω`) paired with **`15 pF`** (`GRM1885C1H150JA01D`) + `1.0 kΩ` `XOUT` damping.
-- **OwO Pad Switch Baseline (`Cherry MX2A-G1NA`):** Locked transparent-housing `Cherry MX2A-G1NA` (3-pin RGB, fully supported by the `1.5 mm` FR-4 switch plate + 5-pin Kailh sockets) or `TTC Silent Bluish White V2`; `MX2A-G1NW` has an opaque black housing (`RGB: no`) that blocks south-facing per-key `SK6812MINI-E` light.
+- **OwO Pad Switch Baseline (`Cherry MX2A-G1NB`):** Locked transparent-housing `Cherry MX2A-G1NB` (5-pin PCB-mount RGB, seated in the `1.5 mm` FR-4 switch plate + 5-pin Kailh sockets w/ `2× Ø1.70 mm` guide holes) or `TTC Silent Bluish White V2`; `MX2A-G1NW` has an opaque black housing (`RGB: no`) that blocks south-facing per-key `SK6812MINI-E` light.
 - **Downstream `#29` Guard (`TPS2116 PR1`):** Do **NOT** place `C9` (`100 nF`) on `TPS2116` `PR1` (keep `PR1` purely resistive `330 kΩ / 100 kΩ` per `owo-pad-architecture.md`).
 
 ## 5. USB 2.0 `≤ 10 µF` Unswitched VBUS Capacitance Lock (`Rule 1`)

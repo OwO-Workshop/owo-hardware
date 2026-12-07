@@ -326,7 +326,7 @@ Per USB 2.0 Spec §7.2.4.1, total unswitched capacitance seen directly on `5V_VB
 
 | RefDes | Part / MPN | Package | Role |
 |---|---|---|---|
-| `J400` | `Hirose FH35C-45S-0.3SHW(50)` *(2nd source: `Molex 502598-4591` — lock one footprint!)* | 45-Pin `0.3 mm` ZIF FPC | **2.41" `BOE B024JMV-N50-6DP0` `RM690B0` AMOLED FPC Connector** |
+| `J400` | `Hirose FH35C-45S-0.3SHW(50)` *(single-source Hirose; alternate reel `(99)`)* | 45-Pin `0.3 mm` ZIF FPC | **2.41" `BOE B024JMV-N50-6DP0` `RM690B0` AMOLED FPC Connector** |
 | `U400` | `TI LM27762DSSR` | 12-WSON (`3×2 mm`) | **Inductorless Bipolar Charge Pump + LDOs (`ELVDD = +3.60 V`, `ELVSS = −3.61 V`)** |
 | `U401` | `TI TPS7A2033PDBVR` *(drop-in: `TLV75533PDBVR`)* | SOT-23-5 | **Clean Isolated `3.30 V` LDO (`OLED_VDD3V3` → `VCI` + `VDDIO`)** |
 | `U402` | `TI SN74LV1T34DBVR` | SOT-23-5 | **3.3 V → 5.0 V Single-Gate RGB Data Level Shifter** |

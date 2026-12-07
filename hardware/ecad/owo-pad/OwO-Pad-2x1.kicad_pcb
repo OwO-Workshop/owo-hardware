@@ -4350,7 +4350,7 @@
 		(layer "F.Cu")
 		(uuid "3126c253-52c8-402a-84c1-723d2319505a")
 		(at 36 -14)
-		(descr "Kailh CPG151101S11 5-pin Cherry MX hot-swap socket per KHA-PG1511-094EN p.1 / KH-PS1607-10 p.9 & Cherry MX spec p.2. Place unmirrored (R0 on Top): Top-View south-facing 5-pin NPTH holes (Ø4.00 center, 2x Ø1.70 stabilizers, 2x Ø3.00 socket bosses) + Bottom-copper (layer 16) SMD pads 2.55x2.50 @ (-7.36,+2.54) and (+6.09,+5.08) (13.45 mm pitch, 0.775 mm hole clearance). PCBA CPL GATE (#29): Export CPL with Layer=Bottom and nozzle centroid offset (-0.635, +3.81 mm) from MX stem origin. Locked baseline switch: RGB-transparent Cherry MX2A-G1NA (3-pin, supported by 1.5 mm FR-4 plate) or TTC Silent Bluish White V2.")
+		(descr "Kailh CPG151101S11 5-pin Cherry MX hot-swap socket per KHA-PG1511-094EN p.1 / KH-PS1607-10 p.9 & Cherry MX spec p.2. Place unmirrored (R0 on Top): Top-View south-facing 5-pin NPTH holes (Ø4.00 center, 2x Ø1.70 stabilizers, 2x Ø3.00 socket bosses) + Bottom-copper (layer 16) SMD pads 2.55x2.50 @ (-7.36,+2.54) and (+6.09,+5.08) (13.45 mm pitch, 0.775 mm hole clearance). PCBA CPL GATE (#29): Export CPL with Layer=Bottom and nozzle centroid offset (-0.635, +3.81 mm) from MX stem origin. Locked baseline switch: RGB-transparent Cherry MX2A-G1NB (5-pin PCB-mount, seated in 1.5 mm FR-4 plate + 2x Ø1.70 mm guide holes) or TTC Silent Bluish White V2.")
 		(property "Reference" "SW2"
 			(at 0 -9.6 0)
 			(layer "F.SilkS")
@@ -6028,7 +6028,7 @@
 		(layer "F.Cu")
 		(uuid "4ff8aa65-2791-478f-9212-4e771b9589c7")
 		(at 55.05 -14)
-		(descr "Kailh CPG151101S11 5-pin Cherry MX hot-swap socket per KHA-PG1511-094EN p.1 / KH-PS1607-10 p.9 & Cherry MX spec p.2. Place unmirrored (R0 on Top): Top-View south-facing 5-pin NPTH holes (Ø4.00 center, 2x Ø1.70 stabilizers, 2x Ø3.00 socket bosses) + Bottom-copper (layer 16) SMD pads 2.55x2.50 @ (-7.36,+2.54) and (+6.09,+5.08) (13.45 mm pitch, 0.775 mm hole clearance). PCBA CPL GATE (#29): Export CPL with Layer=Bottom and nozzle centroid offset (-0.635, +3.81 mm) from MX stem origin. Locked baseline switch: RGB-transparent Cherry MX2A-G1NA (3-pin, supported by 1.5 mm FR-4 plate) or TTC Silent Bluish White V2.")
+		(descr "Kailh CPG151101S11 5-pin Cherry MX hot-swap socket per KHA-PG1511-094EN p.1 / KH-PS1607-10 p.9 & Cherry MX spec p.2. Place unmirrored (R0 on Top): Top-View south-facing 5-pin NPTH holes (Ø4.00 center, 2x Ø1.70 stabilizers, 2x Ø3.00 socket bosses) + Bottom-copper (layer 16) SMD pads 2.55x2.50 @ (-7.36,+2.54) and (+6.09,+5.08) (13.45 mm pitch, 0.775 mm hole clearance). PCBA CPL GATE (#29): Export CPL with Layer=Bottom and nozzle centroid offset (-0.635, +3.81 mm) from MX stem origin. Locked baseline switch: RGB-transparent Cherry MX2A-G1NB (5-pin PCB-mount, seated in 1.5 mm FR-4 plate + 2x Ø1.70 mm guide holes) or TTC Silent Bluish White V2.")
 		(property "Reference" "SW3"
 			(at 0 -9.6 0)
 			(layer "F.SilkS")
@@ -7126,7 +7126,7 @@
 		(layer "F.Cu")
 		(uuid "8c4ff6b8-e8f9-49a5-b315-34626ffbb6da")
 		(at 16.95 -14)
-		(descr "Kailh CPG151101S11 5-pin Cherry MX hot-swap socket per KHA-PG1511-094EN p.1 / KH-PS1607-10 p.9 & Cherry MX spec p.2. Place unmirrored (R0 on Top): Top-View south-facing 5-pin NPTH holes (Ø4.00 center, 2x Ø1.70 stabilizers, 2x Ø3.00 socket bosses) + Bottom-copper (layer 16) SMD pads 2.55x2.50 @ (-7.36,+2.54) and (+6.09,+5.08) (13.45 mm pitch, 0.775 mm hole clearance). PCBA CPL GATE (#29): Export CPL with Layer=Bottom and nozzle centroid offset (-0.635, +3.81 mm) from MX stem origin. Locked baseline switch: RGB-transparent Cherry MX2A-G1NA (3-pin, supported by 1.5 mm FR-4 plate) or TTC Silent Bluish White V2.")
+		(descr "Kailh CPG151101S11 5-pin Cherry MX hot-swap socket per KHA-PG1511-094EN p.1 / KH-PS1607-10 p.9 & Cherry MX spec p.2. Place unmirrored (R0 on Top): Top-View south-facing 5-pin NPTH holes (Ø4.00 center, 2x Ø1.70 stabilizers, 2x Ø3.00 socket bosses) + Bottom-copper (layer 16) SMD pads 2.55x2.50 @ (-7.36,+2.54) and (+6.09,+5.08) (13.45 mm pitch, 0.775 mm hole clearance). PCBA CPL GATE (#29): Export CPL with Layer=Bottom and nozzle centroid offset (-0.635, +3.81 mm) from MX stem origin. Locked baseline switch: RGB-transparent Cherry MX2A-G1NB (5-pin PCB-mount, seated in 1.5 mm FR-4 plate + 2x Ø1.70 mm guide holes) or TTC Silent Bluish White V2.")
 		(property "Reference" "SW1"
 			(at 0 -9.6 0)
 			(layer "F.SilkS")

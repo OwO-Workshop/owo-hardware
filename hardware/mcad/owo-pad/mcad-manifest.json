@@ -1,7 +1,7 @@
 {
   "issue": 11,
   "cad_stack": "ADR-0014 FOSS (build123d + OpenCASCADE OCP + cairosvg)",
-  "gate1_hold": "GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms Cherry MX2A-G1NA + Kailh CPG151101S11 + XDA stack height, 399-10-105 Z_pogo, and \u00d88\u00d73 mm magnet pull calipers.",
+  "gate1_hold": "GATE 1 #22 HOLD: Do NOT release CNC aluminum tooling until #22 confirms Cherry MX2A-G1NB + Kailh CPG151101S11 + XDA stack height, 399-10-105 Z_pogo, and \u00d88\u00d73 mm magnet pull calipers.",
   "spec": {
     "body_width_mm": 78.0,
     "body_depth_mm": 40.0,

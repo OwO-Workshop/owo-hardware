@@ -9,7 +9,7 @@
 ## Executive Decisions
 
 1. **Bare Panel Family:** Standard **BOE 2.41" (2.4" nominal) 450×600 LTPS AMOLED** driven by **Raydium RM690B0** (`B024JMV-N50-6DP0` / `024JMV-N50-6DP0`; distributor equivalents: Good Display `GDOJ024C45`, Densitron `DMA024QZHXNT0-1A`, DisplayModule `DMKTO0240R4CA`), ordered **non-touch** (or leaving the separate 6-pin touch tail unpopulated).
-2. **Mating FPC Connector:** **45-pin, 0.3 mm pitch, dual-contact back-flip ZIF FPC** — **`Hirose FH35C-45S-0.3SHW(50)`** (primary, 0.9 mm height; ~2,008 DigiKey stock, ~$3.73 @ qty 1) with **`Molex 502598-4591`** (second source, 1.15 mm height, DigiKey/Mouser stocked).
+2. **Mating FPC Connector:** **45-pin, 0.3 mm pitch, dual-contact back-flip ZIF FPC** — **`Hirose FH35C-45S-0.3SHW(50)`** (primary, 0.9 mm height; ~2,008 DigiKey stock, ~$3.73 @ qty 1; single-source Hirose, alternate reel `(99)`).
 3. **Power-Rail Architecture (Tier-1 BOM):** Do **not** copy LilyGo T4-S3's WLCSP `BV6804` (non-Tier-1, chip-scale BGA) or Waveshare's proprietary 30-pin on-FPC boost module, and **do not** use `TPS65631W`/`TPS65632` (fixed `+4.6 V` `ELVDD` exceeds this panel's `+3.6 V` nominal spec). Instead, power the Display Sub-Block directly from **5 V VBUS** using:
    - **`TI LM27762DSSR`** (`12-WSON`, 25k+ DigiKey / 18k+ Mouser / 39k+ LCSC, ~$1.71 @ qty 10) → low-noise, inductorless **`ELVDD = +3.60 V`** and **`ELVSS = −3.61 V`** (up to ±250 mA; panel max draw is 72.4 mA).
    - **`TI TPS7A2033PDBVR`** (`SOT-23-5`, 7.5k+ DigiKey / 91k+ LCSC, ~$0.10–$0.35; drop-in alternates `TLV75533PDBVR` / `LP5907MFX-3.3/NOPB`) → isolated clean **`3.3 V`** for `VCI` and `VDDIO`.
@@ -58,7 +58,7 @@ The bare panel's 45-pin staggered 0.3 mm FPC tail mates with standard dual-conta
 | Role | Manufacturer & MPN | Specs | Stock & Est. Price | Notes |
 |---|---|---|---|---|
 | **Primary** | **Hirose `FH35C-45S-0.3SHW(50)`** (alt pack `(99)`) | 45-pos, 0.3 mm pitch, 0.9 mm mated height, back-flip, top/bottom dual contact, SMT | DigiKey: **~2,008 in stock** (~$3.73 @ 1, ~$2.50–$3.00 @ 10–100); Mouser & TME stocked | Verified exact MPN used on LilyGo T4-S3; Tier-1 Hirose longevity. Note: sparse on LCSC — PCBWay turnkey sources from DigiKey/Mouser or consignment. |
-| **Second Source** | **Molex `502598-4591`** (`5025984591`) | 45-pos, 0.3 mm pitch, 1.15 mm mated height, Easy-On back-flip, dual contact, SMT | DigiKey & Mouser stocked | Commonly listed on `024JMV-N50-6DP0` panel datasheets. Verify pad footprint differences before substituting; lock one footprint per PCB rev. |
+| **Alternate Reel** | **Hirose `FH35C-45S-0.3SHW(99)`** | 45-pos, 0.3 mm pitch, 0.9 mm mated height, back-flip, dual contact, SMT | DigiKey & Mouser stocked | Identical connector and footprint to `(50)` on smaller reel packaging. |
 
 ---
 
@@ -263,4 +263,4 @@ Confirmed ready for immediate pre-PCB graphics, LVGL/DMA, and Wire Protocol deve
 5. Good Display (`GDOJ024C45`), DisplayModule (`DMKTO0240R4CA`), Panox Display (`B024JMV-N50-6DP0`) — mechanical outline (`38.72 × 51.56 × 0.90 mm`), active area (`36.72 × 48.96 mm`), pricing & MOQ.
 6. Texas Instruments, *LM27762 Datasheet* (`LM27762DSSR`), *TPS7A20 Datasheet* (`TPS7A2033PDBVR`), *TPS65631W* (`SLVSC27`), *TPS65632* (`SLVSCY2`), *TPS65130* — electrical specs, formulas, thermal resistance, DigiKey/Mouser/LCSC stock snapshots.
 7. Espressif, *ESP32-S3 Datasheet* — `SPI2` (`FSPI`) IO MUX pin mapping (`GPIO 9–14`).
-8. Hirose Electric (`FH35C-45S-0.3SHW(50)`) & Molex (`502598-4591`) — 45-pin 0.3 mm ZIF FPC connector specs and distributor stock.
+8. Hirose Electric (`FH35C-45S-0.3SHW(50)`) — 45-pin 0.3 mm ZIF FPC connector specs and distributor stock.

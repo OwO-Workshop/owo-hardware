@@ -56,14 +56,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "535-ABM8-272-T3-ND / 815-ABM8-272-T3"
+		(property "SUPPLIER_PN" "535-ABM8-272-T3-ND / 815-ABM8-272-T3 / C20625731"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -288,14 +288,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "MAX98357AETE+TCT-ND / 700-MAX98357AETE+T"
+		(property "SUPPLIER_PN" "MAX98357AETE+TCT-ND / 700-MAX98357AETE+T / C910544"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1698,14 +1698,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "2073-USB4105-GF-ACT-ND / 640-USB4105-GF-A"
+		(property "SUPPLIER_PN" "2073-USB4105-GF-ACT-ND / 640-USB4105-GF-A / C3020560"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2400,14 +2400,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "455-1564-1-ND / 306-SM02B-GHS-TB"
+		(property "SUPPLIER_PN" "455-1564-1-ND / 306-SM02B-GHS-TB / C189893"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2486,7 +2486,7 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Description" "Kailh CPG151101S11 5-Pin Cherry MX Hot-Swap Socket (place R0 unmirrored on Top: bottom layer-16 SMD pads @ -7.36/+6.09, Ø3.00 mm boss holes; locked baseline RGB-transparent Cherry MX2A-G1NA or TTC Silent Bluish White V2; export #29 CPL Layer=Bottom w/ (-0.635,+3.81 mm) offset)."
+		(property "Description" "Kailh CPG151101S11 5-Pin Cherry MX Hot-Swap Socket (place R0 unmirrored on Top: bottom layer-16 SMD pads @ -7.36/+6.09, Ø3.00 mm boss holes; locked baseline RGB-transparent 5-pin Cherry MX2A-G1NB or TTC Silent Bluish White V2; export #29 CPL Layer=Bottom w/ (-0.635,+3.81 mm) offset)."
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2612,14 +2612,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "USB2514B-AEZC-ND / 886-USB2514B-AEZC"
+		(property "SUPPLIER_PN" "USB2514B-AEZC-ND / 886-USB2514B-AEZC / C16251"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5583,14 +5583,14 @@
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(hide yes)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "SUPPLIER_PN" "336-5888-1-ND / 634-CP2102NA02QFN24R"
+		(property "SUPPLIER_PN" "336-5888-1-ND / 634-CP2102NA02QFN24R / C969151"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)

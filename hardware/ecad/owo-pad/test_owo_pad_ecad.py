@@ -9,7 +9,7 @@ Validates hardware/ecad/owo-pad/ canonical KiCad 10 deliverables against:
       Rule 5: Verbose plain-English net naming (RULE-029; zero banned cryptic tokens)
       Rule 6: 100% custom library purity (OwO-Custom-Parts.kicad_sym / .pretty only)
       Rule 7: Datasheet reference circuits + consolidated passive BOM SKUs (zero new reels)
-  - ADR-0011, ADR-0012 (5-pin Mill-Max 399-10-105 + 10k POGO_DOCK_ID), ABM8-272-T3 + 15 pF C0G + Cherry MX2A-G1NA
+  - ADR-0011, ADR-0012 (5-pin Mill-Max 399-10-105 + 10k POGO_DOCK_ID), ABM8-272-T3 + 15 pF C0G + Cherry MX2A-G1NB
   - firmware/owo-pad/core/owo_pad_pins.h & firmware/owo-pad/keyboards/owo_pad/keyboard.json (exact GPIO & 7-LED chain lock)
   - Black & Gold PCB finish lock (Matte Black LPI solder mask + ENIG 2U" immersion gold + White silkscreen)
   - Companion 1.5 mm FR-4 switch plate geometry & RS-274X Gerber/Excellon fabrication files
