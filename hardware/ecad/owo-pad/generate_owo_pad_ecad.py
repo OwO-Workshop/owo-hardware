@@ -644,7 +644,7 @@ def build_owo_pad_schematic() -> SchematicBuilder:
         [
             (
                 "Dual-Input Power & USB 2.0 Handoff",
-                "GCT USB4105 (X=-27.5mm) + 5-Pin Mill-Max 399 (ADR-0012) + TPS2116 + TS3USB221A + TPS7A2033",
+                "GCT USB4105 (X=-29.0mm) + 5-Pin Mill-Max 399 (ADR-0012) + TPS2116 + TS3USB221A + TPS7A2033",
             ),
             (
                 "RP2040 Core, QSPI Flash, 3x Direct-Pin MX & 7x Dual-Side RGB",
@@ -657,7 +657,7 @@ def build_owo_pad_schematic() -> SchematicBuilder:
     # SHEET 1: Dual-Input Power & USB 2.0 Handoff
     # =========================================================================
     s1 = 0
-    sb.add_subblock_frame(s1, 10.16, 152.4, 177.8, 284.48, "1A. REAR USB-C STANDALONE INPUT (X_w = -27.5 mm, Z = 10.0 mm)")
+    sb.add_subblock_frame(s1, 10.16, 152.4, 177.8, 284.48, "1A. REAR USB-C STANDALONE INPUT (X_w = -29.0 mm, Z = 10.63 mm)")
     sb.add_subblock_frame(s1, 10.16, 20.32, 177.8, 144.78, "1B. REAR 5-PIN MAGNETIC POGO TARGET (ADR-0012, Z_pogo = 10.17 mm)")
     sb.add_subblock_frame(s1, 185.42, 152.4, 408.94, 284.48, "1C. PRIORITY POWER MUX (TI TPS2116DRLR) & 3.3V LDO (TI TPS7A2033PDBVR)")
     sb.add_subblock_frame(s1, 185.42, 33.02, 408.94, 144.78, "1D. USB 2.0 1:2 DATA MULTIPLEXER (TI TS3USB221ARSER, ZERO BACK-FEED)")
@@ -1121,7 +1121,7 @@ def build_owo_pad_board(
     # Zero courtyard overlaps, zero pad-gap violations, zero silkscreen-on-pad collisions!
     placements: dict[str, tuple[float, float, str]] = {
         # Locked Mechanical Datums
-        "J1": (8.50, 31.90, "R180"),       # Rear USB-C (X_w = -27.50, PCB_EDGE @ Y=34.50)
+        "J1": (7.00, 31.90, "R180"),       # Rear USB-C (X_w = -29.00, PCB_EDGE @ Y=34.50, #134)
         "J2": (36.00, 30.80, "R0"),        # Rear 5-pin Mill-Max 399 (X_w = 0.00, target face Y_w=-0.11)
         "SW1": (16.95, 14.00, "R0"),       # Left MX hot-swap (pads natively on layer 16 Bottom!)
         "SW2": (36.00, 14.00, "R0"),       # Middle MX hot-swap
@@ -1138,7 +1138,7 @@ def build_owo_pad_board(
         "H3": (3.00, 23.50, "R0"),         # M2.0 Mounting Hole Rear-Left
         "H4": (69.00, 23.50, "R0"),        # M2.0 Mounting Hole Rear-Right
         # 3x Global + 2x Local RP2040 Optical Fiducials (strictly clear of all courtyards)
-        "FID1": (1.75, 31.50, "R0"),       # Global Rear-Left (clear of J1 & H3)
+        "FID1": (13.00, 32.50, "R0"),      # Global Rear-Left (clear of shifted J1 & R4, #134)
         "FID2": (69.25, 7.75, "R0"),       # Global Front-Right (clear of H2 & D7)
         "FID3": (8.50, 2.60, "R0"),        # Global Front-Left (clear of H1 & D5)
         "FID4": (44.75, 24.75, "R0"),      # Local RP2040 SW (>= 0.25 mm clear of R9, SW2 & SW3)
@@ -1257,7 +1257,7 @@ def build_owo_pad_board(
         el.text = txt
 
     add_brd_text(36.0, 2.0, "OwO PAD 2x1 REV A | MATTE BLACK + ENIG 2U", "21", 0.9)
-    add_brd_text(8.5, 22.8, "USB-C", "21", 0.8)
+    add_brd_text(7.0, 22.8, "USB-C", "21", 0.8)
     add_brd_text(36.0, 33.5, "POGO 1:5V 2:D- 3:D+ 4:GND 5:ID", "21", 0.7)
     add_brd_text(35.5, 5.1, "GND BOOT RUN SWCLK SWDIO", "22", 0.75, "MR0")
 
@@ -1713,7 +1713,7 @@ def write_manufacturing_outputs(
                 "| Lock / Rule | Verified Implementation |",
                 "|---|---|",
                 "| **`ADR-0012` 5-Pin Pogo Target** | `J2` `Mill-Max 399-10-105-10-008000` @ `(36.00, 30.80, R0)` (`X_w = 0.00 mm`, `Z_pogo = 10.17 mm` centerline); 1:1 World-X polarity (`1:5V, 2:D-, 3:D+, 4:GND, 5:POGO_DOCK_ID`); Pin 5 tied to `GND` via shared `R13 = 10.0 kΩ` |",
-                "| **`ADR-0011` Shifted Rear USB-C** | `J1` `GCT USB4105-GF-A` @ `(8.50, 31.90, R180)` (`X_w = -27.50 mm`, `≥ 2.05 mm` Al web to left magnet); independent `R1/R2 = 5.1 kΩ` CC1/CC2 pulldowns; `L3` non-GND pour pulled back from plated shield slots |",
+                "| **`ADR-0011` Shifted Rear USB-C** | `J1` `GCT USB4105-GF-A` @ `(7.00, 31.90, R180)` (`X_w = -29.00 mm`, `+1.06 mm` outer arch wall to `R0.80` dogbone, `+2.86 mm` inner web); independent `R1/R2 = 5.1 kΩ` CC1/CC2 pulldowns; `L3` non-GND pour pulled back from plated shield slots |",
                 "| **Zero Back-Feed Power/USB Mux** | Split `USBLC6-2SC6` (`U5` → `PAD_USBC_5V_VBUS`, `U6` → `PAD_POGO_5V_VBUS`); `TPS2116` `MODE = VIN1`, purely resistive `PR1 = 330 kΩ / 100 kΩ` (`4.30 V`, NO cap on `PR1`), `C5 = 22 µF 0805` holdup, `ST` pulled up to `SYSTEM_3V3`; `TS3USB221A` `1D± = Pogo`, `2D± = USB-C`, `OE# = GND` |",
                 "| **`PR #39` RP2040 Clock & Flash** | Official `Abracon ABM8-272-T3` (`12.000 MHz`, `CL = 10 pF`, `≤ 50 Ω` ESR) + `C23/C24 = 15 pF C0G` + `R9 = 1.0 kΩ` `XOUT` damping; `GigaDevice GD25Q16ESIGR` (`208-mil SOP-8` matching `W25Q128JVSIQ`) |",
                 "| **Dual-Side `7× SK6812MINI-E`** | `D1–D3` per-key (`MR0`, BOTTOM, shines `+Z` into `Cherry MX2A-G1NA`) + `D4–D7` coplanar underglow (`TOP`, shines `-Z` into `Z = 4.5–6.7 mm` Diffuser Rim) |",

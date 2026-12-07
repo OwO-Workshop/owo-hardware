@@ -163,7 +163,7 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
         dfm = pad_mcad.audit_cnc_dfm(self.spec)
         self.assertTrue(dfm["passed"], msg=f"DFM failures: {dfm['failures']}")
         self.assertGreaterEqual(dfm["metrics"]["usbc_to_magnet_inner_web_mm"], 2.05)
-        self.assertGreaterEqual(dfm["metrics"]["usbc_to_magnet_outer_web_mm"], 0.30)
+        self.assertGreaterEqual(dfm["metrics"]["usbc_to_magnet_outer_web_mm"], 0.80)
         self.assertGreaterEqual(dfm["metrics"]["usbc_inner_wall_thickness_mm"], 1.20)
         self.assertGreaterEqual(dfm["metrics"]["usbc_overmold_axial_margin_mm"], 0.25)
         self.assertGreaterEqual(dfm["metrics"]["diffuser_radial_thermal_slip_x_mm"], 0.12)
@@ -183,11 +183,11 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
         narrow_overmold = dataclasses.replace(self.spec, rear_usbc_overmold_width_mm=11.80)
         self.assertTrue(any("usbc_overmold_clears_chunky_braided" in f for f in pad_mcad.audit_cnc_dfm(narrow_overmold)["failures"]))
 
-        breaching_overmold = dataclasses.replace(self.spec, rear_usbc_overmold_width_mm=13.60)
+        breaching_overmold = dataclasses.replace(self.spec, rear_usbc_center_x_mm=-28.30)
         self.assertTrue(any("usbc_to_magnet_outer_web" in f for f in pad_mcad.audit_cnc_dfm(breaching_overmold)["failures"]))
 
         with self.assertRaises(ValueError):
-            pad_mcad._bottom_open_arch_xz(-27.50, 13.20, 6.70, 14.55, 0.0, -0.45, 1.45)
+            pad_mcad._bottom_open_arch_xz(-29.00, 13.20, 6.70, 14.55, 0.0, -0.45, 1.45)
 
         self.assertEqual(pad_mcad._shape_volume_mm3(None), 0.0)
 
@@ -243,6 +243,34 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
             any("h1_h4_pcb_z_decoupling" in f for f in pad_mcad.audit_cnc_dfm(overconstrained_boss)["failures"])
         )
 
+    def test_usbc_shift_r0p80_dogbones_and_zero_sinker_edm_callouts(self) -> None:
+        """Regression test (#134): X=-29.00 USB-C, R0.80 swept front X-dogbones, >=0.80 mm outer web, zero EDM."""
+        spec = self.spec
+        self.assertAlmostEqual(spec.rear_usbc_center_x_mm, -29.00, places=3)
+        self.assertAlmostEqual(spec.magnet_channel_corner_radius_mm, 0.80, places=3)
+        self.assertAlmostEqual(spec.magnet_channel_dogbone_radius_mm, 0.80, places=3)
+        self.assertAlmostEqual(spec.magnet_channel_dogbone_half_flat_x_mm, 4.04, places=3)
+        self.assertAlmostEqual(spec.magnet_channel_corner_radius_mm, terminal_spec.MAGNET_CHANNEL_CORNER_RADIUS_MM, places=3)
+        self.assertAlmostEqual(spec.magnet_channel_dogbone_radius_mm, terminal_spec.MAGNET_CHANNEL_DOGBONE_RADIUS_MM, places=3)
+        self.assertAlmostEqual(spec.magnet_channel_dogbone_half_flat_x_mm, terminal_spec.MAGNET_CHANNEL_DOGBONE_HALF_FLAT_X_MM, places=3)
+
+        dfm = pad_mcad.audit_cnc_dfm(spec)
+        self.assertTrue(dfm["passed"], msg=f"DFM failures: {dfm['failures']}")
+        self.assertGreaterEqual(dfm["metrics"]["usbc_to_magnet_outer_web_mm"], 0.80)
+        self.assertAlmostEqual(dfm["metrics"]["usbc_to_magnet_outer_web_mm"], 1.06, places=2)
+
+        # Negative DFM checks: un-millable R0.08 pocket or insufficient dogbone flat span must fail
+        edm_pocket = dataclasses.replace(spec, magnet_channel_corner_radius_mm=0.08)
+        self.assertTrue(any("magnet_channel_cnc_corner_radius" in f for f in pad_mcad.audit_cnc_dfm(edm_pocket)["failures"]))
+        pinched_dogbone = dataclasses.replace(spec, magnet_channel_dogbone_half_flat_x_mm=3.50)
+        self.assertTrue(any("magnet_channel_corner_flush_relief" in f for f in pad_mcad.audit_cnc_dfm(pinched_dogbone)["failures"]))
+
+        # Zero sinker-EDM / broach callouts in build_pad_mcad.py and FAB-NOTES-CNC.txt
+        for path in (MCAD_DIR / "build_pad_mcad.py", MCAD_DIR / "FAB-NOTES-CNC.txt"):
+            text = path.read_text(encoding="utf-8").lower()
+            self.assertNotIn("sinker-edm", text, f"Found sinker-EDM callout in {path.name}")
+            self.assertNotIn("broach", text, f"Found broach callout in {path.name}")
+
 
 class TestMergedEcadCrossCheckAndClearances(unittest.TestCase):
     """Cross-check MCAD 1:1 against real merged #29 OwO-Pad-2x1.brd & switch plate XML."""
@@ -259,7 +287,7 @@ class TestMergedEcadCrossCheckAndClearances(unittest.TestCase):
         self.assertEqual(audit["collisions"], [])
         self.assertAlmostEqual(audit["max_mounting_hole_error_mm"], 0.000, places=4)
         self.assertAlmostEqual(audit["max_switch_center_error_mm"], 0.000, places=4)
-        self.assertAlmostEqual(audit["j1_usbc_world_x_mm"], -27.50, places=3)
+        self.assertAlmostEqual(audit["j1_usbc_world_x_mm"], -29.00, places=3)
         self.assertAlmostEqual(audit["j2_pogo_target_face_y_mm"], -0.112, places=3)
         self.assertEqual(audit["underglow_leds_inside_diffuser_window"], 4)
         self.assertGreaterEqual(audit["c5_to_diffuser_clearance_mm"], 0.50)

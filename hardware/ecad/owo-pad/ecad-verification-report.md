@@ -24,7 +24,7 @@
 | Lock / Rule | Verified Implementation |
 |---|---|
 | **`ADR-0012` 5-Pin Pogo Target** | `J2` `Mill-Max 399-10-105-10-008000` @ `(36.00, 30.80, R0)` (`X_w = 0.00 mm`, `Z_pogo = 10.17 mm` centerline); 1:1 World-X polarity (`1:5V, 2:D-, 3:D+, 4:GND, 5:POGO_DOCK_ID`); Pin 5 tied to `GND` via shared `R13 = 10.0 kΩ` |
-| **`ADR-0011` Shifted Rear USB-C** | `J1` `GCT USB4105-GF-A` @ `(8.50, 31.90, R180)` (`X_w = -27.50 mm`, `≥ 2.05 mm` Al web to left magnet); independent `R1/R2 = 5.1 kΩ` CC1/CC2 pulldowns; `L3` non-GND pour pulled back from plated shield slots |
+| **`ADR-0011` Shifted Rear USB-C** | `J1` `GCT USB4105-GF-A` @ `(7.00, 31.90, R180)` (`X_w = -29.00 mm`, `+1.06 mm` outer arch wall to `R0.80` dogbone, `+2.86 mm` inner web); independent `R1/R2 = 5.1 kΩ` CC1/CC2 pulldowns; `L3` non-GND pour pulled back from plated shield slots |
 | **Zero Back-Feed Power/USB Mux** | Split `USBLC6-2SC6` (`U5` → `PAD_USBC_5V_VBUS`, `U6` → `PAD_POGO_5V_VBUS`); `TPS2116` `MODE = VIN1`, purely resistive `PR1 = 330 kΩ / 100 kΩ` (`4.30 V`, NO cap on `PR1`), `C5 = 22 µF 0805` holdup, `ST` pulled up to `SYSTEM_3V3`; `TS3USB221A` `1D± = Pogo`, `2D± = USB-C`, `OE# = GND` |
 | **`PR #39` RP2040 Clock & Flash** | Official `Abracon ABM8-272-T3` (`12.000 MHz`, `CL = 10 pF`, `≤ 50 Ω` ESR) + `C23/C24 = 15 pF C0G` + `R9 = 1.0 kΩ` `XOUT` damping; `GigaDevice GD25Q16ESIGR` (`208-mil SOP-8` matching `W25Q128JVSIQ`) |
 | **Dual-Side `7× SK6812MINI-E`** | `D1–D3` per-key (`MR0`, BOTTOM, shines `+Z` into `Cherry MX2A-G1NA`) + `D4–D7` coplanar underglow (`TOP`, shines `-Z` into `Z = 4.5–6.7 mm` Diffuser Rim) |
@@ -36,4 +36,4 @@
 - **Sign-Off Manifest:** [`kicad-signoff.json`](./kicad-signoff.json) (`KiCad 10.0.8`, zero Autodesk cloud URNs or proprietary archives)
 - **Headless `kicad-cli sch erc`:** **`0` errors** (`2` hierarchical sheets, `88` placed board footprints)
 - **Headless `kicad-cli pcb drc` (`OwO-Pad-2x1.kicad_dru`):** **`0` errors**, **`0` unconnected items** (`Switch Plate`: `0` DRC errors, `0` unconnected items)
-- **3D PCB STEP Export:** [`OwO-Pad-2x1-PCB.step`](./OwO-Pad-2x1-PCB.step) (`223` solids) + [`switch-plate/OwO-Pad-Switch-Plate-1p5mm.step`](./switch-plate/OwO-Pad-Switch-Plate-1p5mm.step) (`1` solid), verified `0` unintended interferences in `#31` Unified Docked System Assembly.
+- **3D PCB STEP Export:** [`OwO-Pad-2x1-PCB.step`](./OwO-Pad-2x1-PCB.step) + [`switch-plate/OwO-Pad-Switch-Plate-1p5mm.step`](./switch-plate/OwO-Pad-Switch-Plate-1p5mm.step)
