@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import csv
 import io
+import math
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -428,7 +429,10 @@ def check_pcb_pcba(
                         remarks = cell(remarks_idx).lower()
                         mount_type = cell(col_map["type"]).lower()
                         manufacturer = cell(col_map["manufacturer"]).lower()
-                        is_dnp = "dnp" in remarks or "do not populate" in remarks or mount_type == "dnp"
+                        is_dnp = (
+                            bool(re.search(r"(?<!non-)\bdnp\b|\bdo not populate\b", remarks))
+                            or mount_type == "dnp"
+                        )
                         is_unpopulated = is_dnp or mount_type in {"mechanical", "fiducial"}
                         for col_name, idx in col_map.items():
                             if col_name == "remarks":
@@ -450,7 +454,10 @@ def check_pcb_pcba(
 
                         qty_raw = cell(col_map["qty"])
                         try:
-                            qty_val = int(float(qty_raw))
+                            qty_float = float(qty_raw)
+                            if not math.isfinite(qty_float) or not qty_float.is_integer():
+                                raise ValueError("non-integer Qty")
+                            qty_val = int(qty_float)
                             if is_dnp:
                                 if qty_val != 0:
                                     errors.append(
@@ -464,7 +471,7 @@ def check_pcb_pcba(
                                 errors.append(
                                     f"{bom_path.name} row {row_num}: Qty={qty_val} does not match {len(desigs)} designators ({desigs})"
                                 )
-                        except ValueError:
+                        except (ValueError, OverflowError):
                             errors.append(f"{bom_path.name} row {row_num}: non-numeric Qty '{qty_raw}'")
 
                         if not is_unpopulated:
@@ -542,20 +549,24 @@ def check_pcb_pcba(
 
 
 def check_stale_root_bom_cpl(root: Path, errors: list[str]) -> None:
-    """Reject stale top-level BOM/CPL CSVs sitting alongside pcbway-kicad10/."""
-    if root.name != "pcbway-kicad10":
+    """Reject stale top-level BOM/CPL files sitting alongside pcbway-kicad10/."""
+    resolved = root.resolve()
+    if resolved.name != "pcbway-kicad10":
         return
-    board_dir = root.parent
+    board_dir = resolved.parent
     if not board_dir.is_dir():
         return
     for candidate in sorted(board_dir.iterdir()):
-        if not candidate.is_file() or candidate.suffix.lower() != ".csv":
+        if not candidate.is_file():
             continue
+        suffix = candidate.suffix.lower()
         stem = candidate.stem.lower()
-        if "bom" in stem or any(k in stem for k in ("cpl", "pnp", "centroid", "pick")):
+        is_stale_bom = suffix in {".csv", ".xlsx"} and "bom" in stem
+        is_stale_cpl = suffix == ".csv" and any(k in stem for k in ("cpl", "pnp", "centroid", "pick"))
+        if is_stale_bom or is_stale_cpl:
             errors.append(
-                f"Stale root BOM/CPL CSV found alongside {root.name}: {candidate.name} "
-                f"(single source of truth is {root.name}/01-pcb-pcba/)"
+                f"Stale root BOM/CPL file found alongside {resolved.name}: {candidate.name} "
+                f"(single source of truth is {resolved.name}/01-pcb-pcba/)"
             )
 
 

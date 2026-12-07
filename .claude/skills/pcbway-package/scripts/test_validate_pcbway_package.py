@@ -725,20 +725,38 @@ class TestDnpHygieneAndSingleSourceOfTruth(unittest.TestCase):
                     )
 
     def test_stale_root_bom_or_cpl_csv_alongside_pcbway_kicad10_rejected_red(self) -> None:
-        for stale_name in ("OwO-Pad-2x1-BOM.csv", "OwO-Pad-2x1-CPL.csv", "OwO-Terminal-S1-Audio-V3-bom.csv"):
+        for stale_name in ("OwO-Pad-2x1-BOM.csv", "OwO-Pad-2x1-BOM.xlsx", "OwO-Pad-2x1-CPL.csv", "OwO-Terminal-S1-Audio-V3-bom.csv"):
             with self.subTest(stale_name=stale_name):
                 with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-stale-root-") as tmp:
                     board_dir = Path(tmp) / "owo-board"
                     package_root = _write_minimal_pcb_package(board_dir / "pcbway-kicad10")
                     (board_dir / stale_name).write_text("stale,csv\n1,2\n", encoding="utf-8")
                     proc = subprocess.run(
-                        [sys.executable, str(SCRIPT_DIR / "validate_pcbway_package.py"), "--pcb-only", str(package_root)],
+                        [sys.executable, str(SCRIPT_DIR / "validate_pcbway_package.py"), "--pcb-only", "."],
+                        cwd=package_root,
                         capture_output=True,
                         text=True,
                         check=False,
                     )
                     self.assertNotEqual(proc.returncode, 0, f"{stale_name} should fail validation")
                     self.assertIn(stale_name, proc.stderr)
+
+    def test_non_integer_or_non_finite_qty_rejected_red(self) -> None:
+        for bad_qty in ("0.5", "1.5", "inf", "nan"):
+            with self.subTest(bad_qty=bad_qty):
+                bom = (
+                    "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+                    f"1,U1,{bad_qty},Espressif,ESP32-S3-WROOM-1-N16R8,MCU Module,SMD Module,SMT,DigiKey / LCSC,1965-ESP32-S3-WROOM-1-N16R8CT-ND / C2913202,\n"
+                )
+                with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-bad-qty-") as tmp:
+                    package_root = _write_minimal_pcb_package(Path(tmp), bom_content=bom)
+                    errors: list[str] = []
+                    warnings: list[str] = []
+                    validate_pcbway_package.check_pcb_pcba(package_root / "01-pcb-pcba", errors, warnings)
+                    self.assertTrue(
+                        any("non-numeric qty" in err.lower() for err in errors),
+                        f"{bad_qty}: expected non-numeric Qty error, got {errors}",
+                    )
 
 
 class TestTmpRootHelper(unittest.TestCase):
