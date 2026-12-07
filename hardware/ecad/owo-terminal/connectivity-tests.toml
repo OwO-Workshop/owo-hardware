@@ -667,7 +667,7 @@ max_count = 1
 [[rules]]
 id = "terminal_display_qspi_clk_33r_chain"
 kind = "series_chain"
-description = "ESP32-S3 QSPI CLK passes through 33 Ohm damping resistor (R34) to Hirose FH35C (J4.20)"
+description = "ESP32-S3 QSPI CLK passes through 33 Ohm damping resistor (R34) to Hirose FH35C (J4.26, mirrored panel pin 20)"
 start_net = "DISPLAY_QSPI_CLOCK"
 end_net = "DISPLAY_QSPI_CLOCK_FPC"
 steps = [{ refdes = "R34", deviceset = "RESISTOR_0603_33R" }]
@@ -675,7 +675,7 @@ steps = [{ refdes = "R34", deviceset = "RESISTOR_0603_33R" }]
 [[rules]]
 id = "terminal_display_qspi_cs_33r_chain"
 kind = "series_chain"
-description = "ESP32-S3 QSPI CS# passes through 33 Ohm damping resistor (R33) to Hirose FH35C (J4.21)"
+description = "ESP32-S3 QSPI CS# passes through 33 Ohm damping resistor (R33) to Hirose FH35C (J4.25, mirrored panel pin 21)"
 start_net = "DISPLAY_QSPI_CHIP_SELECT_N"
 end_net = "DISPLAY_QSPI_CHIP_SELECT_FPC_N"
 steps = [{ refdes = "R33", deviceset = "RESISTOR_0603_33R" }]
@@ -683,7 +683,7 @@ steps = [{ refdes = "R33", deviceset = "RESISTOR_0603_33R" }]
 [[rules]]
 id = "terminal_display_qspi_d0_33r_chain"
 kind = "series_chain"
-description = "ESP32-S3 QSPI D0 passes through 33 Ohm damping resistor (R35) to Hirose FH35C (J4.18)"
+description = "ESP32-S3 QSPI D0 passes through 33 Ohm damping resistor (R35) to Hirose FH35C (J4.28, mirrored panel pin 18)"
 start_net = "DISPLAY_QSPI_DATA0"
 end_net = "DISPLAY_QSPI_DATA0_FPC"
 steps = [{ refdes = "R35", deviceset = "RESISTOR_0603_33R" }]
@@ -691,7 +691,7 @@ steps = [{ refdes = "R35", deviceset = "RESISTOR_0603_33R" }]
 [[rules]]
 id = "terminal_display_qspi_d1_33r_chain"
 kind = "series_chain"
-description = "ESP32-S3 QSPI D1 passes through 33 Ohm damping resistor (R36) to Hirose FH35C (J4.19)"
+description = "ESP32-S3 QSPI D1 passes through 33 Ohm damping resistor (R36) to Hirose FH35C (J4.27, mirrored panel pin 19)"
 start_net = "DISPLAY_QSPI_DATA1"
 end_net = "DISPLAY_QSPI_DATA1_FPC"
 steps = [{ refdes = "R36", deviceset = "RESISTOR_0603_33R" }]
@@ -699,7 +699,7 @@ steps = [{ refdes = "R36", deviceset = "RESISTOR_0603_33R" }]
 [[rules]]
 id = "terminal_display_qspi_d2_33r_chain"
 kind = "series_chain"
-description = "ESP32-S3 QSPI D2 passes through 33 Ohm damping resistor (R37) to Hirose FH35C (J4.22)"
+description = "ESP32-S3 QSPI D2 passes through 33 Ohm damping resistor (R37) to Hirose FH35C (J4.24, mirrored panel pin 22)"
 start_net = "DISPLAY_QSPI_DATA2"
 end_net = "DISPLAY_QSPI_DATA2_FPC"
 steps = [{ refdes = "R37", deviceset = "RESISTOR_0603_33R" }]
@@ -707,7 +707,7 @@ steps = [{ refdes = "R37", deviceset = "RESISTOR_0603_33R" }]
 [[rules]]
 id = "terminal_display_qspi_d3_33r_chain"
 kind = "series_chain"
-description = "ESP32-S3 QSPI D3 passes through 33 Ohm damping resistor (R38) to Hirose FH35C (J4.23)"
+description = "ESP32-S3 QSPI D3 passes through 33 Ohm damping resistor (R38) to Hirose FH35C (J4.23, mirrored panel pin 23)"
 start_net = "DISPLAY_QSPI_DATA3"
 end_net = "DISPLAY_QSPI_DATA3_FPC"
 steps = [{ refdes = "R38", deviceset = "RESISTOR_0603_33R" }]
@@ -741,15 +741,15 @@ max_count = 1
 [[rules]]
 id = "terminal_display_logic_3v3_ldo_rail"
 kind = "power_rail"
-description = "TPS7A2033 (U8) low-noise DISPLAY_LOGIC_3V3 feeds Hirose FH35C (J4.9/11) with bulk + HF decoupling"
+description = "TPS7A2033 (U8) low-noise DISPLAY_LOGIC_3V3 feeds Hirose FH35C (J4.37/35, mirrored panel pins 9/11) with bulk + HF decoupling"
 net = "DISPLAY_LOGIC_3V3"
 ground_net = "GND"
 min_capacitance_uf = 10.0
 require_local_bulk_and_hf = true
 required_connected_pins = [
   { refdes = "U8", pin = "5" },
-  { refdes = "J4", pin = "9" },
-  { refdes = "J4", pin = "11" },
+  { refdes = "J4", pin = "37" },
+  { refdes = "J4", pin = "35" },
 ]
 
 # ---------------------------------------------------------------------------

@@ -527,13 +527,15 @@ class TerminalICAuditFixesTest(unittest.TestCase):
         ]
         self.assertLessEqual(min(crtyd_ys), -7.675, f"J4 FPC insertion courtyard min Y_local={min(crtyd_ys):.2f} > -7.675 mm")
 
-        # 2. J4 rotated +90 deg (mouth facing -X, Pin 1 at FRONT/-Y_w, Pin 45 at REAR/+Y_w)
+        # 2. J4 rotated 270 deg (-90 deg, mouth facing +X toward #198 AMOLED FPC slot, k <-> 46-k mirrored):
+        #    Panel Pin 1 (physical pad 45) at larger y_k (FRONT/-Y_w), Panel Pin 45 (physical pad 1) at smaller y_k (REAR/+Y_w).
         _fp_name, flayer, jx, jy, jrot, _val = self.fp_pos["J4"]
         self.assertEqual(flayer, "F.Cu")
-        self.assertAlmostEqual(jrot % 360.0, 90.0, delta=0.1)
+        self.assertAlmostEqual(jrot % 360.0, 270.0, delta=0.1)
         j4_pad1 = next(p for p in self.pads if p["ref"] == "J4" and p["pnum"] == "1")
         j4_pad45 = next(p for p in self.pads if p["ref"] == "J4" and p["pnum"] == "45")
-        self.assertGreater(j4_pad1["y"], j4_pad45["y"], "J4 Pin 1 must be at larger y_k (FRONT/-Y_w) than Pin 45")
+        self.assertGreater(j4_pad45["y"], j4_pad1["y"], "J4 Panel Pin 1 (pad 45) must be at larger y_k (FRONT/-Y_w) than Panel Pin 45 (pad 1)")
+        self.assertIn("PANEL PIN 1", self.pcb_text, "J4 silkscreen must mark PANEL PIN 1 (PAD 45) at -Y_w front end")
 
         # 3. Zero F.Cu components inside the 13.8 mm wide x >= 6.0 mm deep FPC insertion & stiffener corridor
         env_corners = [
@@ -572,15 +574,15 @@ class TerminalICAuditFixesTest(unittest.TestCase):
                 collisions.append(f"{ref}@({fx:.2f},{fy:.2f})")
         self.assertEqual(collisions, [], f"J4 FPC insertion corridor collides with F.Cu components: {collisions}")
 
-        # 4. Unused MIPI pins J4.35, J4.36, J4.39, J4.40 tied to GND in PCB and schematic
-        for pin in ("35", "36", "39", "40"):
+        # 4. Mirrored unused MIPI pins (panel 35,36,39,40 -> J4 pads 11,10,7,6) tied to GND in PCB and schematic
+        for pin in ("11", "10", "7", "6"):
             pad = next(p for p in self.pads if p["ref"] == "J4" and p["pnum"] == pin)
-            self.assertEqual(pad["net"], "GND", f"J4 pin {pin} must be tied to GND per RM690B0 §4.3")
+            self.assertEqual(pad["net"], "GND", f"J4 mirrored MIPI pad {pin} must be tied to GND per RM690B0 §4.3")
 
-        # 5. CPL.csv matches PCB placement for J4 and relocated passives
+        # 5. CPL.csv matches PCB placement for J4 and relocated passives (including R33-R39)
         with CPL_CSV.open(encoding="utf-8") as fh:
             cpl_by_ref = {row["Designator"].strip(): row for row in csv.DictReader(fh)}
-        for ref in ("J4", "R8", "R10", "R11", "R14", "R15", "R24", "R25", "R37", "R43", "R44", "R45", "R46", "R47"):
+        for ref in ("J4", "R8", "R10", "R11", "R14", "R15", "R24", "R25", "R33", "R34", "R35", "R36", "R37", "R38", "R39", "R43", "R44", "R45", "R46", "R47"):
             self.assertIn(ref, cpl_by_ref)
             _, _, px, py, prot, _ = self.fp_pos[ref]
             cx = float(cpl_by_ref[ref]["Mid X"].replace("mm", "").strip())
@@ -849,6 +851,73 @@ class TerminalICAuditFixesTest(unittest.TestCase):
             self.assertIn(ref, self.fp_pos, f"Missing CC ADC sensing resistor {ref}")
             self.assertEqual(self.fp_pos[ref][0], "SMD_0603_METRIC_1608")
             self.assertEqual(self.fp_pos[ref][5], "10k")
+
+    def test_14_issue_199_qspi_si_r33_r39_placement_and_vddio_notes(self) -> None:
+        """Regression guard (#199): Zero QSPI/RESX In2.Cu segments, F.Cu QSPI <= 2.0 mm skew, R33-R39 near U1, VDDIO notes."""
+        segs_by_net: dict[str, list[tuple[float, float, float, float, str]]] = defaultdict(list)
+        for m in re.finditer(
+            r'\(segment\s+\(start ([^ ]+) ([^ )]+)\)\s+\(end ([^ ]+) ([^ )]+)\)\s+'
+            r'\(width [^ )]+\)\s+\(layer "([^"]+)"\)\s+\(net "([^"]*)"\)',
+            self.pcb_text,
+        ):
+            segs_by_net[m.group(6)].append((
+                float(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)), m.group(5),
+            ))
+
+        def _net_len(net: str) -> float:
+            return sum(math.hypot(x2 - x1, y2 - y1) for x1, y1, x2, y2, _ in segs_by_net.get(net, []))
+
+        qspi_pairs = [
+            ("R33", "DISPLAY_QSPI_CHIP_SELECT_N", "DISPLAY_QSPI_CHIP_SELECT_FPC_N"),
+            ("R34", "DISPLAY_QSPI_CLOCK", "DISPLAY_QSPI_CLOCK_FPC"),
+            ("R35", "DISPLAY_QSPI_DATA0", "DISPLAY_QSPI_DATA0_FPC"),
+            ("R36", "DISPLAY_QSPI_DATA1", "DISPLAY_QSPI_DATA1_FPC"),
+            ("R37", "DISPLAY_QSPI_DATA2", "DISPLAY_QSPI_DATA2_FPC"),
+            ("R38", "DISPLAY_QSPI_DATA3", "DISPLAY_QSPI_DATA3_FPC"),
+        ]
+        # 1. Zero In2.Cu segments on any DISPLAY_QSPI_* or DISPLAY_RESET_* net, and QSPI strictly on F.Cu
+        for _, src_net, fpc_net in qspi_pairs:
+            for net in (src_net, fpc_net):
+                layers = {layer for *_, layer in segs_by_net.get(net, [])}
+                self.assertNotIn("In2.Cu", layers, f"{net} must not route on In2.Cu split power plane")
+                self.assertEqual(layers, {"F.Cu"}, f"{net} must route strictly on F.Cu over unbroken L2 GND (got {layers})")
+        for reset_net in ("DISPLAY_RESET_ACTIVE_LOW_N", "DISPLAY_RESET_FPC_DAMPED_N"):
+            layers = {layer for *_, layer in segs_by_net.get(reset_net, [])}
+            self.assertNotIn("In2.Cu", layers, f"{reset_net} must not route on In2.Cu split power plane")
+
+        # 2. R33-R38 trace distance to U1 < 6.0 mm (strictly before midpoint) and R39 near U1.12
+        for ref, src_net, fpc_net in qspi_pairs:
+            src_len = _net_len(src_net)
+            fpc_len = _net_len(fpc_net)
+            self.assertLess(src_len, 6.0, f"{ref} ({src_net}) trace to U1 is {src_len:.2f} mm >= 6.0 mm")
+            self.assertLess(src_len, fpc_len, f"{ref} ({src_net}) must sit before midpoint ({src_len:.2f} vs {fpc_len:.2f} mm)")
+        u1_p12 = next(p for p in self.pads if p["ref"] == "U1" and p["pnum"] == "12")
+        _, _, r39x, r39y, _, _ = self.fp_pos["R39"]
+        self.assertLessEqual(
+            math.hypot(r39x - u1_p12["x"], r39y - u1_p12["y"]),
+            6.0,
+            f"R39 must sit within 6.0 mm of U1.12 ({u1_p12['x']:.2f},{u1_p12['y']:.2f}), got ({r39x:.2f},{r39y:.2f})",
+        )
+        reset_src_len = _net_len("DISPLAY_RESET_ACTIVE_LOW_N")
+        reset_fpc_len = _net_len("DISPLAY_RESET_FPC_DAMPED_N")
+        self.assertLess(reset_src_len, 7.5, f"R39 source trace {reset_src_len:.2f} mm >= 7.5 mm")
+        self.assertLess(reset_src_len, reset_fpc_len, "R39 must sit strictly before DISPLAY_RESET midpoint")
+
+        # 3. Total QSPI CLK/D0-D3 length skew <= 2.0 mm
+        clk_data_lens = {
+            src_net: _net_len(src_net) + _net_len(fpc_net)
+            for ref, src_net, fpc_net in qspi_pairs
+            if ref != "R33"
+        }
+        skew = max(clk_data_lens.values()) - min(clk_data_lens.values())
+        self.assertLessEqual(skew, 2.0, f"QSPI CLK/D0-D3 total length skew {skew:.2f} mm > 2.0 mm: {clk_data_lens}")
+
+        # 4. Sheet3-Display.kicad_sch documents k<->46-k mirror + VDDIO 3.30 V headroom & boot sequencing
+        sch3 = (TERM_DIR / "OwO-Terminal-S1-Audio-V3-Sheet3-Display.kicad_sch").read_text(encoding="utf-8")
+        self.assertIn("46 - k", sch3, "Sheet3 must document FH35C k <-> 46 - k mirror rationale")
+        self.assertIn("VDDIO", sch3, "Sheet3 must document VDDIO 3.30 V headroom")
+        self.assertIn("DISPLAY_VDD_POWER_ENABLE", sch3, "Sheet3 must document DISPLAY_VDD_POWER_ENABLE boot sequence")
+        self.assertIn("DISPLAY_EL_BIPOLAR_ENABLE", sch3, "Sheet3 must document DISPLAY_EL_BIPOLAR_ENABLE boot sequence")
 
 
 if __name__ == "__main__":

@@ -29,7 +29,7 @@
 | `J2` | Hub Port 1 USB-C (`GCT USB4105-GF-A`) | `(49.00, 45.40)` | `R180` | `X_w = +14.00 mm`, `PCB_EDGE` flush `Y = 48.00 mm`, `Z = 10.50 mm` |
 | `J3` | Front 5-Pin Pogo (`Mill-Max 829-22-005`) | `(35.00, 5.05)` | `R0` | `X_w = 0.00 mm`, `Z_pogo = 10.17 mm` CL, `2× Ø1.50` NPTH `0.54 mm` from `Y=0` |
 | `U1` | `ESP32-S3-WROOM-1-N16R8` | `(16.25, 22.00)` | `R90` | Antenna `-X` into `[0.00..9.50, 10.50..33.50]` keepout |
-| `J4` | Display ZIF (`Hirose FH35C-45S-0.3SHW(50)`) | `(43.50, 17.50)` | `R0` | Zero tall (`> 1.5 mm`) parts within `4.0 mm`; **GATE 1 `#22` HOLD** |
+| `J4` | Display ZIF (`Hirose FH35C-45S-0.3SHW(50)`) | `(45.40, 14.80)` | `R270` (`+X` mouth) | `k ↔ 46-k` mirrored pinout, `≥ 6.0 mm` clear `+X` FPC corridor (`15.02 mm` slack), `PANEL PIN 1 (PAD 45)` silkscreen; **GATE 1 `#22` HOLD** |
 | `J5` | Speaker Header (`JST SM02B-GHS-TB`) | `(59.60, 35.80)` | `R180` | Shifted west of `H4` M2.5 standoff (`≥ 4.5 mm` plug/wire corridor), `Z = 13.15 mm` |
 | `L1` | Buck Inductor (`TDK SPM4020T-3R3M-LR`) | `(60.60, 20.50)` | `R0` | `26.1 mm` from front N52 magnets (`≥ 15.0 mm` PASS) |
 | `H1..H4` | M2.5 Mounting Holes (`Ø2.70 mm` NPTH) | `(4.5/65.5, 4.0/44.0)` | `R0` | Exact match to CNC brass base standoffs (`±30.5, 10/50 mm` World) |
@@ -51,7 +51,7 @@
 | `USB_PORT4_POGO_HUB_D_POSITIVE` / `USB_PORT4_POGO_HUB_D_NEGATIVE` | `25.65 mm` | `25.65 mm` | `0.00 mm` | `<= 0.55 mm` PASS |
 
 - **`24.000 MHz` Crystal (`Y1` + `C8/C9` `27 pF C0G`):** `XTALIN = 6.37 mm`, `XTALOUT = 6.58 mm` (skew `0.21 mm ≤ 1.00 mm`), zero `L3`/`L4` traces beneath `Y1`.
-- **`50 Ω` Display QSPI (`U1` → `33 Ω` `R33..R39` → `J4`):** `DISPLAY_QSPI_CLOCK` total `16.07 mm ≤ 35.0 mm`; all 7 `33 Ω` source-damping resistors placed adjacent to `U1`'s east/south pin boundary (`≤ 9.5 mm`).
+- **`50 Ω` Display QSPI & VDDIO Sequencing (`#199`, `U1` → `33 Ω` `R33..R39` → `J4`):** All 6 QSPI nets (`CLOCK`, `CHIP_SELECT_N`, `DATA0..3` + `_FPC`) routed **100% on `F.Cu`** over unbroken `In1.Cu` (`L2 GND`) with **zero `In2.Cu` crossings**, zero vias, and **`1.22 mm ≤ 2.00 mm` total length skew** across `CLK/D0–D3` (`33.80–35.02 mm`); `R33..R38` placed adjacent to `U1` (`3.56–5.06 mm < 6.0 mm` trace, strictly before midpoint) and `R39` immediately outside `U1.12` (`5.63 mm`, zero `In2.Cu` on `DISPLAY_RESET_*`). `VDDIO = 3.30 V ±1.5%` (`TPS7A2033PDBVR`) verified against `RM690B0 §7.1` abs max `+5.5 V` with boot/power-off sequencing and `R45/R46/R47` straps documented on Sheet 3.
 - **Rear Class-D Audio (`U13` `MAX98357AETE+T` → `J5` `SM02B-GHS-TB`):** `AUDIO_SPEAKER_OUTPUT_POSITIVE` `7.69 mm` / `NEGATIVE` `6.59 mm` at `0.50 mm` trace width (Net Class `4` `AUDIO_SPK_DIFF`, `L1` only), powered via 3rd `TPS2553DBVR` (`U14`, `R49 = 33.0 kΩ`) + **`150 µF 10 V` EIA 3528-21 polymer tantalum (`C46`, `0%` DC-bias derating) + `22 µF 0805` MLCC (`C47`) + `100 nF` (`C48`)** (`#193`).
 - **Buck Input & Port-1 Power Integrity (`#193`):** `C2` (`4.7 µF`) relocated directly adjacent to `U4` (`2.47 mm ≤ 2.50 mm` center-to-center on `0.50 mm` wide copper); Port-1 bulk cap `C21` upgraded to `150 µF 10 V` polymer tantalum (`≥ 120 µF` effective, USB 2.0 §7.2.4.1) with `R19 = 33.0 kΩ` (`I_OSmin = 716 mA ≥ 550 mA`); upstream `CC1`/`CC2` sensed by `ESP32-S3` `GPIO6`/`GPIO7` (`ADC1`) via `10 kΩ` series resistors `R57`/`R58` (`AUDIO_BCLK`/`LRCLK` reassigned to `GPIO47`/`GPIO48`).
 
