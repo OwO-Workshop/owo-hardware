@@ -1102,6 +1102,31 @@ class TestHardenedPcbwayGatesIssue180(unittest.TestCase):
             validate_pcbway_package.check_dru_and_u13_epad_hygiene(board, errors_ok)
             self.assertEqual(errors_ok, [], errors_ok)
 
+    def test_cnc_dir_rejects_mjf_stl_carryover_issue_178(self) -> None:
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-cnc-mjf-stl-") as tmp:
+            cnc_dir = Path(tmp) / "02-cnc-aluminum-shell"
+            cnc_dir.mkdir()
+            (cnc_dir / "OWO-V3-SHL-001.step").write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
+            (cnc_dir / "OWO-V3-SHL-001.pdf").write_bytes(
+                b"%PDF-1.4\n1 0 obj << >> stream\nBT "
+                b"(PROJECT OwO) Tj (DESCRIPTION Shell) Tj (MATERIAL 6061-T6) Tj "
+                b"(FINISH Matte Black) Tj (78.00 mm) Tj (67.00 mm) Tj (50.00 mm) Tj ET\n"
+                b"endstream\nendobj\n%%EOF\n"
+            )
+            (cnc_dir / "OWO-V3-SHL-001-MJF.stl").write_text("solid mjf\nendsolid\n", encoding="utf-8")
+
+            errors: list[str] = []
+            validate_pcbway_package.check_cnc_dir(cnc_dir, errors)
+            self.assertTrue(
+                any("mjf.stl" in e.lower() and "cnc" in e.lower() for e in errors),
+                errors,
+            )
+
+            (cnc_dir / "OWO-V3-SHL-001-MJF.stl").unlink()
+            errors_clean: list[str] = []
+            validate_pcbway_package.check_cnc_dir(cnc_dir, errors_clean)
+            self.assertEqual(errors_clean, [], errors_clean)
+
 
 class TestTmpRootHelper(unittest.TestCase):
     def test_tmp_root_env_precedence_whitespace_and_mkdir(self) -> None:
