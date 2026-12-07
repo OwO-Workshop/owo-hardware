@@ -14,10 +14,10 @@ board = "OwO-Terminal-S1-Audio-V3"
 [[rules]]
 id = "terminal_vbus_cap_ceiling_usb_if"
 kind = "power_rail"
-description = "Unswitched USB_HOST_5V_VBUS capacitance must stay strictly <= 10.0 uF (9.20 uF nominal, USB 2.0 §7.2.4.1 / ADR-0011)"
+description = "Unswitched USB_HOST_5V_VBUS capacitance must stay <= 9.00 uF nominal (<= 9.90 uF at +10% tolerance, USB 2.0 §7.2.4.1 / #193)"
 net = "USB_HOST_5V_VBUS"
 ground_net = "GND"
-max_capacitance_uf = 10.0
+max_capacitance_uf = 9.0
 min_capacitance_uf = 8.0
 require_local_bulk_and_hf = true
 required_connected_pins = [
@@ -106,6 +106,51 @@ connections = [
   { refdes = "J1", pin = "A5", other_refdes = "J1", other_pin = "B5" },
   { refdes = "J2", pin = "A5", other_refdes = "J2", other_pin = "B5" },
 ]
+
+[[rules]]
+id = "terminal_usbc_host_cc1_adc_series_10k"
+kind = "two_terminal"
+description = "Upstream Host USB-C CC1 sensed by ESP32-S3 GPIO6 (ADC1_CH5) via 10.0 kOhm series resistor (R57, #193)"
+net_a = "USB_UPSTREAM_HOST_CC1"
+net_b = "USB_HOST_CC1_ADC"
+refdes = "R57"
+expected_ohms = 10000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_usbc_host_cc2_adc_series_10k"
+kind = "two_terminal"
+description = "Upstream Host USB-C CC2 sensed by ESP32-S3 GPIO7 (ADC1_CH6) via 10.0 kOhm series resistor (R58, #193)"
+net_a = "USB_UPSTREAM_HOST_CC2"
+net_b = "USB_HOST_CC2_ADC"
+refdes = "R58"
+expected_ohms = 10000.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_port1_vbus_bulk_150uf_polymer"
+kind = "two_terminal"
+description = "USB 2.0 §7.2.4.1 Port 1 downstream VBUS requires >= 120 uF effective bulk capacitance via 150 uF 10 V polymer tantalum C21 (#193)"
+net_a = "USB_PORT1_5V_VBUS"
+net_b = "GND"
+refdes = "C21"
+expected_deviceset = "CAPACITOR_3528_150UF_POLYMER"
+expected_capacitance_uf = 150.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_port1_tps2553_rilim_33k"
+kind = "two_terminal"
+description = "Port 1 TPS2553DBVR (U5) current limit resistor R19 = 33.0 kOhm (I_OSmin = 716 mA >= 550 mA, #193)"
+net_a = "USB_PORT1_SWITCH_ILIM_NODE"
+net_b = "GND"
+refdes = "R19"
+expected_ohms = 33000.0
+min_count = 1
+max_count = 1
 
 [[rules]]
 id = "terminal_port1_cc1_rp_56k"
@@ -349,6 +394,8 @@ OWO_PIN_RGB_DATA = "AMBIENT_RGB_DATA_3V3"
 OWO_PIN_POGO_DOCK_ID_ADC = "POGO_DOCK_ID_ADC"
 OWO_PIN_POGO_DOCK_POWER_ENABLE = "POGO_DOCK_POWER_ENABLE"
 OWO_PIN_POGO_DOCK_PORT4_OVERCURRENT_N = "POGO_DOCK_PORT4_OVERCURRENT_N"
+OWO_PIN_USB_HOST_CC1_ADC = "USB_HOST_CC1_ADC"
+OWO_PIN_USB_HOST_CC2_ADC = "USB_HOST_CC2_ADC"
 OWO_PIN_AUDIO_BCLK = "AUDIO_I2S_BIT_CLOCK"
 OWO_PIN_AUDIO_LRCLK = "AUDIO_I2S_WORD_SELECT_LRCLK"
 OWO_PIN_AUDIO_DIN = "AUDIO_I2S_SERIAL_DATA_IN"
@@ -536,10 +583,10 @@ nets = [
 [[rules]]
 id = "terminal_audio_5v_rail_behind_3rd_tps2553"
 kind = "power_rail"
-description = "ADR-0011 MAX98357A (U13) powered strictly from switched AUDIO_AMPLIFIER_5V behind 3rd TPS2553 (U14) with 2x 22 uF + 100 nF"
+description = "ADR-0011 + #193 MAX98357A (U13) powered strictly from switched AUDIO_AMPLIFIER_5V behind 3rd TPS2553 (U14) with 150 uF polymer (C46) + 22 uF MLCC (C47) + 100 nF (C48)"
 net = "AUDIO_AMPLIFIER_5V"
 ground_net = "GND"
-min_capacitance_uf = 44.0
+min_capacitance_uf = 150.0
 require_local_bulk_and_hf = true
 required_connected_pins = [
   { refdes = "U14", pin = "6" },
@@ -548,15 +595,28 @@ required_connected_pins = [
 ]
 
 [[rules]]
-id = "terminal_audio_2x_22uf_mlcc"
+id = "terminal_audio_150uf_polymer_bulk"
 kind = "two_terminal"
-description = "ADR-0011 requires exactly 2x 22 uF 0805 MLCCs (C46, C47) on switched AUDIO_AMPLIFIER_5V"
+description = "Issue #193 requires 150 uF 10 V polymer tantalum (C46, zero DC-bias derating) on switched AUDIO_AMPLIFIER_5V"
 net_a = "AUDIO_AMPLIFIER_5V"
 net_b = "GND"
+refdes = "C46"
+expected_deviceset = "CAPACITOR_3528_150UF_POLYMER"
+expected_capacitance_uf = 150.0
+min_count = 1
+max_count = 1
+
+[[rules]]
+id = "terminal_audio_22uf_hf_mlcc"
+kind = "two_terminal"
+description = "Issue #193 pairs C46 polymer bulk with 22 uF 0805 MLCC (C47) for low-ESL switching decoupling on AUDIO_AMPLIFIER_5V"
+net_a = "AUDIO_AMPLIFIER_5V"
+net_b = "GND"
+refdes = "C47"
 expected_deviceset = "CAPACITOR_0805_22UF"
 expected_capacitance_uf = 22.0
-min_count = 2
-max_count = 2
+min_count = 1
+max_count = 1
 
 [[rules]]
 id = "terminal_audio_gain_0r_to_vdd"
@@ -737,6 +797,6 @@ kind = "bom_consolidation"
 description = "100% OwO-Custom-Parts library purity and consolidated passive R/C/L BOM SKUs (<= 23 family cap)"
 required_library = "OwO-Custom-Parts"
 max_resistor_skus = 12
-max_capacitor_skus = 7
+max_capacitor_skus = 8
 max_inductor_skus = 1
-max_total_passive_skus = 20
+max_total_passive_skus = 21

@@ -10,9 +10,9 @@
 
 - **Modular Sheets:** `4` (`POWER_USB_HUB_AND_DOCK_IO`, `ESP32_S3_MCU_AND_USB_UART_BRIDGE`, `AMOLED_DISPLAY_AND_POWER_RAILS`, `REAR_AUDIO_AND_AMBIENT_RGB`)
 - **Placed Board Components (excl. schematic supply symbols):** `154`
-- **Unique BOM SKUs:** `40` (`100%` from `OwO-Custom-Parts.lbr`)
-- **Merged Electrical Nets:** `107` (`0` single-pin dangling nets)
-- **Unswitched `USB_HOST_5V_VBUS` Capacitance:** **`9.20 µF` nominal** (`≤ 10.0 µF` USB 2.0 §7.2.4.1 **PASS**)
+- **Unique BOM SKUs:** `41` (`100%` from `OwO-Custom-Parts`)
+- **Merged Electrical Nets:** `109` (`0` single-pin dangling nets)
+- **Unswitched `USB_HOST_5V_VBUS` Capacitance:** **`9.00 µF` nominal** (`9.90 µF ≤ 10.0 µF` at `+10%` MLCC tolerance, USB 2.0 §7.2.4.1 / `#193` **PASS**)
 
 ## 2. Unswitched `USB_HOST_5V_VBUS` Capacitance Audit (USB 2.0 §7.2.4.1)
 
@@ -24,17 +24,15 @@
 | `C20` | `CAPACITOR_0603_100NF` | `0.10` |
 | `C24` | `CAPACITOR_0603_100NF` | `0.10` |
 | `C34` | `CAPACITOR_0603_2UF2` | `2.20` |
-| `C35` | `CAPACITOR_0603_100NF` | `0.10` |
 | `C42` | `CAPACITOR_0603_1UF` | `1.00` |
 | `C45` | `CAPACITOR_0603_100NF` | `0.10` |
-| `C49` | `CAPACITOR_0603_100NF` | `0.10` |
 | `C50` | `CAPACITOR_0603_100NF` | `0.10` |
 | `C51` | `CAPACITOR_0603_100NF` | `0.10` |
 | `C52` | `CAPACITOR_0603_100NF` | `0.10` |
 | `C53` | `CAPACITOR_0603_100NF` | `0.10` |
 | `C54` | `CAPACITOR_0603_100NF` | `0.10` |
 | `C55` | `CAPACITOR_0603_100NF` | `0.10` |
-| **TOTAL** | **`16` capacitors** | **`9.20 µF` (`≤ 10.00 µF` PASS)** |
+| **TOTAL** | **`14` capacitors (`C35`/`C49` removed per `#193`)** | **`9.00 µF` (`9.90 µF` max `+10%` `≤ 10.00 µF` PASS)** |
 
 ## 3. ESP32-S3-WROOM-1-N16R8 GPIO Lock Table (`U1` vs `owo_pins.h` & `ADR-0012`)
 
@@ -45,8 +43,10 @@
 | `GPIO2_SPARE` | `POGO_DOCK_PORT4_OVERCURRENT_N` | ADR-0012 Port 4 TPS2553 active-LOW overcurrent fault sense (10k PU) |
 | `GPIO4_AMBIENT_RGB_DATA` | `AMBIENT_RGB_DATA_3V3` | Locked to owo_pins.h / OwO-Custom-Parts |
 | `GPIO5_POGO_DOCK_ID_ADC_SENSE` | `POGO_DOCK_ID_ADC` | Locked to owo_pins.h / OwO-Custom-Parts |
-| `GPIO6_AUDIO_I2S_BCLK` | `AUDIO_I2S_BIT_CLOCK` | Locked to owo_pins.h / OwO-Custom-Parts |
-| `GPIO7_AUDIO_I2S_LRCLK` | `AUDIO_I2S_WORD_SELECT_LRCLK` | Locked to owo_pins.h / OwO-Custom-Parts |
+| `GPIO6_AUDIO_I2S_BCLK` | `USB_HOST_CC1_ADC` | `#193` Upstream USB-C CC1 Rp sense (`ADC1_CH5`, via `10 kΩ` `R57`) |
+| `GPIO7_AUDIO_I2S_LRCLK` | `USB_HOST_CC2_ADC` | `#193` Upstream USB-C CC2 Rp sense (`ADC1_CH6`, via `10 kΩ` `R58`) |
+| `GPIO47_SPARE` | `AUDIO_I2S_BIT_CLOCK` | `#193` Reassigned I2S BCLK (`OWO_PIN_AUDIO_BCLK = 47`) |
+| `GPIO48_SPARE` | `AUDIO_I2S_WORD_SELECT_LRCLK` | `#193` Reassigned I2S LRCLK (`OWO_PIN_AUDIO_LRCLK = 48`) |
 | `GPIO8_DISPLAY_RESET_N` | `DISPLAY_RESET_ACTIVE_LOW_N` | Locked to owo_pins.h / OwO-Custom-Parts |
 | `GPIO9_DISPLAY_QSPI_DATA3` | `DISPLAY_QSPI_DATA3` | Locked to owo_pins.h / OwO-Custom-Parts |
 | `GPIO10_DISPLAY_QSPI_CHIP_SELECT_N` | `DISPLAY_QSPI_CHIP_SELECT_N` | Locked to owo_pins.h / OwO-Custom-Parts |
@@ -82,13 +82,14 @@
 | 1 | `ABRACON_ABM8_24MHZ_CRYSTAL` | `Abracon LLC` | `ABM8-24.000MHZ-B2-T` | `Y1` |
 | 1 | `ANALOG_DEVICES_MAX98357A_CLASS_D_I2S_AMPLIFIER` | `Analog Devices` | `MAX98357AETE+T` | `U13` |
 | 3 | `BENCH_RECOVERY_TEST_PAD_DNP` | `PCB Feature` | `DNP_ENIG_TEST_PAD_1P6MM` | `TP1, TP2, TP3` |
-| 34 | `CAPACITOR_0603_100NF` | `Murata` | `GRM188R71E104KA01D` | `C1, C11, C12, C14, C15, C16, C17, C18, C19, C20, C22, C23, C24, C26, C27, C28, C3, C30, C33, C35, C39, C4, C41, C44, C45, C48, C49, C50, C51, C52, C53, C54, C55, C7` |
+| 32 | `CAPACITOR_0603_100NF` | `Murata` | `GRM188R71E104KA01D` | `C1, C11, C12, C14, C15, C16, C17, C18, C19, C20, C22, C23, C24, C26, C27, C28, C3, C30, C33, C39, C4, C41, C44, C45, C48, C50, C51, C52, C53, C54, C55, C7` |
 | 5 | `CAPACITOR_0603_10UF` | `Murata` | `GRM188R61A106ME69D` | `C25, C29, C38, C40, C43` |
 | 4 | `CAPACITOR_0603_1UF` | `Murata` | `GRM188R71E105KA12D` | `C10, C31, C36, C42` |
 | 2 | `CAPACITOR_0603_27PF` | `Murata` | `GRM1885C1H270JA01D` | `C8, C9` |
-| 2 | `CAPACITOR_0603_2UF2` | `Murata` | `GRM188R71C225KE15D` | `C34, C37` |
-| 3 | `CAPACITOR_0603_4UF7` | `Murata` | `GRM188R61A475KA73D` | `C13, C2, C32` |
-| 5 | `CAPACITOR_0805_22UF` | `Murata` | `GRM21BR61A226ME51L` | `C21, C46, C47, C5, C6` |
+| 1 | `CAPACITOR_0603_2UF2` | `Murata` | `GRM188R71C225KE15D` | `C34` |
+| 4 | `CAPACITOR_0603_4UF7` | `Murata` | `GRM188R61A475KA73D` | `C13, C2, C32, C37` |
+| 3 | `CAPACITOR_0805_22UF` | `Murata` | `GRM21BR61A226ME51L` | `C47, C5, C6` |
+| 2 | `CAPACITOR_3528_150UF_POLYMER` | `KEMET` | `T520B157M010ATE070` | `C21, C46` |
 | 1 | `ESP32_S3_WROOM_1_N16R8_MCU` | `Espressif Systems` | `ESP32-S3-WROOM-1-N16R8` | `U1` |
 | 2 | `GCT_USB4105_USB_C_RECEPTACLE` | `GCT (Global Connector Technology)` | `USB4105-GF-A` | `J1, J2` |
 | 1 | `HIROSE_FH35C_45PIN_DISPLAY_ZIF` | `Hirose Electric` | `FH35C-45S-0.3SHW(50)` | `J4` |

@@ -13,10 +13,16 @@ _Static_assert(!OWO_PIN_IS_SAFE_GPIO(37), "GPIO37 must be rejected by OWO_PIN_IS
 _Static_assert(OWO_PIN_POGO_DOCK_POWER_ENABLE == 1, "Terminal V3 locks POGO_DOCK_POWER_ENABLE to GPIO1");
 _Static_assert(OWO_PIN_POGO_DOCK_PORT4_OVERCURRENT_N == 2, "Terminal V3 locks POGO_DOCK_PORT4_OVERCURRENT_N to GPIO2");
 _Static_assert(OWO_PIN_POGO_DOCK_ID_ADC == 5, "Terminal V3 locks POGO_DOCK_ID_ADC to GPIO5 (ADC1_CH4)");
+_Static_assert(OWO_PIN_USB_HOST_CC1_ADC == 6, "Terminal V3 locks USB_HOST_CC1_ADC to GPIO6 (ADC1_CH5)");
+_Static_assert(OWO_PIN_USB_HOST_CC2_ADC == 7, "Terminal V3 locks USB_HOST_CC2_ADC to GPIO7 (ADC1_CH6)");
+_Static_assert(OWO_PIN_AUDIO_BCLK == 47, "Terminal V3 locks AUDIO_BCLK to GPIO47");
+_Static_assert(OWO_PIN_AUDIO_LRCLK == 48, "Terminal V3 locks AUDIO_LRCLK to GPIO48");
 #else
 _Static_assert(OWO_PIN_POGO_DOCK_POWER_ENABLE == OWO_PIN_NC, "Waveshare dev board has no POGO_DOCK_POWER_ENABLE");
 _Static_assert(OWO_PIN_POGO_DOCK_PORT4_OVERCURRENT_N == OWO_PIN_NC, "Waveshare dev board has no POGO_DOCK_PORT4_OVERCURRENT_N");
 _Static_assert(OWO_PIN_POGO_DOCK_ID_ADC == OWO_PIN_NC, "Waveshare dev board has no POGO_DOCK_ID_ADC");
+_Static_assert(OWO_PIN_USB_HOST_CC1_ADC == OWO_PIN_NC, "Waveshare dev board has no USB_HOST_CC1_ADC");
+_Static_assert(OWO_PIN_USB_HOST_CC2_ADC == OWO_PIN_NC, "Waveshare dev board has no USB_HOST_CC2_ADC");
 #endif
 
 static bool test_active_board_pinout_valid_and_no_octal_psram_conflict(void) {
@@ -27,10 +33,16 @@ static bool test_active_board_pinout_valid_and_no_octal_psram_conflict(void) {
     OWO_ASSERT_EQ_INT(5, pins.pogo_dock_id_adc);
     OWO_ASSERT_EQ_INT(1, pins.pogo_dock_power_enable);
     OWO_ASSERT_EQ_INT(2, pins.pogo_dock_port4_overcurrent_n);
+    OWO_ASSERT_EQ_INT(6, pins.usb_host_cc1_adc);
+    OWO_ASSERT_EQ_INT(7, pins.usb_host_cc2_adc);
+    OWO_ASSERT_EQ_INT(47, pins.audio_bclk);
+    OWO_ASSERT_EQ_INT(48, pins.audio_lrclk);
 #else
     OWO_ASSERT_EQ_INT(OWO_PIN_NC, pins.pogo_dock_id_adc);
     OWO_ASSERT_EQ_INT(OWO_PIN_NC, pins.pogo_dock_power_enable);
     OWO_ASSERT_EQ_INT(OWO_PIN_NC, pins.pogo_dock_port4_overcurrent_n);
+    OWO_ASSERT_EQ_INT(OWO_PIN_NC, pins.usb_host_cc1_adc);
+    OWO_ASSERT_EQ_INT(OWO_PIN_NC, pins.usb_host_cc2_adc);
 #endif
 
     /* Explicitly verify GPIO35, GPIO36, GPIO37 are forbidden by predicate. */

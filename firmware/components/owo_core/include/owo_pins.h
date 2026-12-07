@@ -71,10 +71,12 @@ extern "C" {
 /* Ambient RGB (6x SK6812MINI-E via SN74LV1T34 on J8 expansion header). */
 #define OWO_PIN_RGB_DATA     38
 
-/* 5-pin resistive Pogo Dock hardware absent on Waveshare dev board (ADR-0012). */
+/* 5-pin resistive Pogo Dock & USB-C host CC1/CC2 ADC sensing absent on Waveshare dev board. */
 #define OWO_PIN_POGO_DOCK_ID_ADC               OWO_PIN_NC
 #define OWO_PIN_POGO_DOCK_POWER_ENABLE         OWO_PIN_NC
 #define OWO_PIN_POGO_DOCK_PORT4_OVERCURRENT_N  OWO_PIN_NC
+#define OWO_PIN_USB_HOST_CC1_ADC               OWO_PIN_NC
+#define OWO_PIN_USB_HOST_CC2_ADC               OWO_PIN_NC
 
 /* External MAX98357A breakout wired to J8 expansion header (strictly avoiding GPIO35-37). */
 #define OWO_PIN_AUDIO_BCLK   39
@@ -110,9 +112,13 @@ extern "C" {
 #define OWO_PIN_POGO_DOCK_POWER_ENABLE         1 /* Active-HIGH into Port 4 TPS2553DBVR EN (10 kOhm PD) */
 #define OWO_PIN_POGO_DOCK_PORT4_OVERCURRENT_N  2 /* Active-LOW Port 4 TPS2553DBVR FAULT# (10 kOhm PU) */
 
-/* Rear Audio (MAX98357AETE+T + 3rd TI TPS2553DBVR soft-start, ADR-0011 V3). */
-#define OWO_PIN_AUDIO_BCLK    6
-#define OWO_PIN_AUDIO_LRCLK   7
+/* Upstream USB-C host CC1/CC2 Rp voltage sensing via 10 kOhm series resistors R57/R58 (issue #193). */
+#define OWO_PIN_USB_HOST_CC1_ADC               6 /* ADC1_CH5: 0.41V=500mA, 0.92V=1.5A, 1.68V=3.0A */
+#define OWO_PIN_USB_HOST_CC2_ADC               7 /* ADC1_CH6: flipped-plug CC2 counterpart */
+
+/* Rear Audio (MAX98357AETE+T + 3rd TI TPS2553DBVR soft-start, ADR-0011 V3; BCLK/LRCLK on GPIO47/48 per #193). */
+#define OWO_PIN_AUDIO_BCLK    47
+#define OWO_PIN_AUDIO_LRCLK   48
 #define OWO_PIN_AUDIO_DIN     15
 #define OWO_PIN_AUDIO_SD_MODE 16
 #define OWO_PIN_AUDIO_PWR_EN  38
@@ -142,6 +148,8 @@ _Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_RGB_DATA), "RGB_DATA violates ESP32-
 _Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_POGO_DOCK_ID_ADC), "POGO_DOCK_ID_ADC violates ESP32-S3-N16R8 pin safety");
 _Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_POGO_DOCK_POWER_ENABLE), "POGO_DOCK_POWER_ENABLE violates ESP32-S3-N16R8 pin safety");
 _Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_POGO_DOCK_PORT4_OVERCURRENT_N), "POGO_DOCK_PORT4_OVERCURRENT_N violates ESP32-S3-N16R8 pin safety");
+_Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_USB_HOST_CC1_ADC), "USB_HOST_CC1_ADC violates ESP32-S3-N16R8 pin safety");
+_Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_USB_HOST_CC2_ADC), "USB_HOST_CC2_ADC violates ESP32-S3-N16R8 pin safety");
 _Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_AUDIO_BCLK), "AUDIO_BCLK violates ESP32-S3-N16R8 pin safety");
 _Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_AUDIO_LRCLK), "AUDIO_LRCLK violates ESP32-S3-N16R8 pin safety");
 _Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_AUDIO_DIN), "AUDIO_DIN violates ESP32-S3-N16R8 pin safety");
@@ -156,6 +164,10 @@ _Static_assert(OWO_PIN_IS_SAFE_GPIO(OWO_PIN_UART0_RX), "UART0_RX violates ESP32-
 _Static_assert(OWO_PIN_POGO_DOCK_POWER_ENABLE == 1, "ADR-0012 locks POGO_DOCK_POWER_ENABLE to GPIO1");
 _Static_assert(OWO_PIN_POGO_DOCK_PORT4_OVERCURRENT_N == 2, "ADR-0012 locks POGO_DOCK_PORT4_OVERCURRENT_N to GPIO2");
 _Static_assert(OWO_PIN_POGO_DOCK_ID_ADC == 5, "ADR-0012 locks POGO_DOCK_ID_ADC to GPIO5 (ADC1_CH4)");
+_Static_assert(OWO_PIN_USB_HOST_CC1_ADC == 6, "Issue #193 locks USB_HOST_CC1_ADC to GPIO6 (ADC1_CH5)");
+_Static_assert(OWO_PIN_USB_HOST_CC2_ADC == 7, "Issue #193 locks USB_HOST_CC2_ADC to GPIO7 (ADC1_CH6)");
+_Static_assert(OWO_PIN_AUDIO_BCLK == 47, "Issue #193 moves AUDIO_BCLK to GPIO47");
+_Static_assert(OWO_PIN_AUDIO_LRCLK == 48, "Issue #193 moves AUDIO_LRCLK to GPIO48");
 #endif
 
 /** Runtime snapshot of the compiled board pinout for validation tests. */
@@ -176,6 +188,8 @@ typedef struct {
     int8_t pogo_dock_id_adc;
     int8_t pogo_dock_power_enable;
     int8_t pogo_dock_port4_overcurrent_n;
+    int8_t usb_host_cc1_adc;
+    int8_t usb_host_cc2_adc;
     int8_t audio_bclk;
     int8_t audio_lrclk;
     int8_t audio_din;
@@ -206,6 +220,8 @@ static inline owo_board_pins_t owo_board_pins_active(void) {
         .pogo_dock_id_adc = OWO_PIN_POGO_DOCK_ID_ADC,
         .pogo_dock_power_enable = OWO_PIN_POGO_DOCK_POWER_ENABLE,
         .pogo_dock_port4_overcurrent_n = OWO_PIN_POGO_DOCK_PORT4_OVERCURRENT_N,
+        .usb_host_cc1_adc = OWO_PIN_USB_HOST_CC1_ADC,
+        .usb_host_cc2_adc = OWO_PIN_USB_HOST_CC2_ADC,
         .audio_bclk = OWO_PIN_AUDIO_BCLK,
         .audio_lrclk = OWO_PIN_AUDIO_LRCLK,
         .audio_din = OWO_PIN_AUDIO_DIN,
@@ -229,7 +245,8 @@ static inline bool owo_board_pins_validate(const owo_board_pins_t *pins) {
         pins->disp_d2, pins->disp_d3, pins->disp_rst, pins->disp_te,
         pins->disp_vdd_en, pins->disp_el_en, pins->i2c_sda, pins->i2c_scl,
         pins->rgb_data, pins->pogo_dock_id_adc, pins->pogo_dock_power_enable,
-        pins->pogo_dock_port4_overcurrent_n, pins->audio_bclk, pins->audio_lrclk,
+        pins->pogo_dock_port4_overcurrent_n, pins->usb_host_cc1_adc,
+        pins->usb_host_cc2_adc, pins->audio_bclk, pins->audio_lrclk,
         pins->audio_din, pins->audio_sd_mode, pins->audio_pwr_en,
         pins->usb_dn, pins->usb_dp, pins->uart0_tx, pins->uart0_rx,
     };

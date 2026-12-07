@@ -1873,8 +1873,6 @@
 	(junction (at 387.35 358.14) (diameter 0) (color 0 0 0 0) (uuid "049ffc50-9519-57eb-a577-2a102c026388"))
 	(no_connect (at 114.3 184.15) (uuid "7b2cd9c6-7099-5a7f-8f0f-6a16fc1221e2"))
 	(no_connect (at 114.3 187.96) (uuid "a17df6c3-29af-5e77-9ff6-e785e863fee3"))
-	(no_connect (at 165.1 133.35) (uuid "92a22ae7-d93a-5317-ac81-cd3d13c460d7"))
-	(no_connect (at 165.1 137.16) (uuid "5df30d4a-ac7d-5cdc-939b-11302dd504ef"))
 	(no_connect (at 165.1 140.97) (uuid "2d4fdbe9-3dad-5f16-a492-f2165eae4687"))
 	(no_connect (at 165.1 144.78) (uuid "ea7ccac7-7c84-540e-a6c7-cf336085aa3a"))
 	(no_connect (at 165.1 148.59) (uuid "125d49ff-c467-52dd-ab26-1543fdf7da52"))
@@ -2236,7 +2234,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "AUDIO_I2S_BIT_CLOCK"
+	(global_label "USB_HOST_CC1_ADC"
 		(shape bidirectional)
 		(at 107.95 133.35 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -2246,7 +2244,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "AUDIO_I2S_WORD_SELECT_LRCLK"
+	(global_label "USB_HOST_CC2_ADC"
 		(shape bidirectional)
 		(at 107.95 137.16 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -3461,6 +3459,34 @@
 		(property "SUPPLIER_PN" "DNP" (at 533.4 327.66 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "b51206a1-3a78-55f3-96a0-f42857308e6f"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee/44e7ef50-671b-5573-9123-39c9e961050c" (reference "TP3") (unit 1))))
+	)
+	(wire (pts (xy 165.1 133.35) (xy 171.45 133.35))
+		(stroke (width 0) (type default))
+		(uuid "59cf055f-4000-5547-a8a9-b031bd1d9b8f")
+	)
+	(wire (pts (xy 165.1 137.16) (xy 171.45 137.16))
+		(stroke (width 0) (type default))
+		(uuid "071773b2-65a9-56dd-9430-8aef8079a114")
+	)
+	(global_label "AUDIO_I2S_BIT_CLOCK"
+		(shape bidirectional)
+		(at 171.45 133.35 0)
+		(effects (font (size 1.016 1.016)) (justify left))
+		(uuid "5ad6ce49-c6a8-5d0a-8f9f-c9cf07b12fb2")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 171.45 133.35 0)
+			(effects (font (size 1.016 1.016)) (hide yes))
+		)
+	)
+	(global_label "AUDIO_I2S_WORD_SELECT_LRCLK"
+		(shape bidirectional)
+		(at 171.45 137.16 0)
+		(effects (font (size 1.016 1.016)) (justify left))
+		(uuid "91788dc0-2cd3-5535-a190-153aa2ac131e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 171.45 137.16 0)
+			(effects (font (size 1.016 1.016)) (hide yes))
+		)
 	)
 	(sheet_instances
 		(path "/" (page "2"))

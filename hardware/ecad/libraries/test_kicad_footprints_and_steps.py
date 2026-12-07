@@ -39,7 +39,7 @@ SYM_PATH = LIBRARIES_DIR / "OwO-Custom-Parts.kicad_sym"
 MATTE_BLACK_LPI_MIN_DAM_MM = 0.127
 EPS = 1e-6
 
-# Expected (dx, dy, z_min, z_max) envelopes for all 23 3D STEP models (mm)
+# Expected (dx, dy, z_min, z_max) envelopes for all 24 3D STEP models (mm)
 EXPECTED_STEP_BBOXES: dict[str, tuple[float, float, float, float]] = {
     "CRYSTAL_SMD_3225_4PAD_ABM8": (3.20, 2.50, 0.00, 0.80),
     "ESP32_S3_WROOM_1_MODULE_41PIN": (18.00, 25.50, 0.00, 3.10),
@@ -56,6 +56,7 @@ EXPECTED_STEP_BBOXES: dict[str, tuple[float, float, float, float]] = {
     "SK6812MINI_E_REVERSE_MOUNT_CUTOUT": (5.60, 2.80, -0.94, 0.84),
     "SMD_0603_METRIC_1608": (1.60, 0.80, 0.00, 0.80),
     "SMD_0805_METRIC_2012": (2.00, 1.25, 0.00, 1.25),
+    "SMD_3528_21_TANTALUM_B": (3.50, 2.80, 0.00, 1.90),
     "SOP8_208MIL_WIDE_1P27MM_PITCH": (8.10, 5.28, 0.00, 2.16),
     "SOT23_3_0P95MM_PITCH": (2.90, 2.40, 0.00, 0.95),
     "SOT23_5_0P95MM_PITCH": (2.80, 2.90, 0.00, 1.15),

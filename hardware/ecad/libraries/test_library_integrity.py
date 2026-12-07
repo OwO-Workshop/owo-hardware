@@ -733,7 +733,7 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
         inductor_syms = [n for n in self.symbols if "INDUCTOR" in n]
 
         self.assertLessEqual(len(resistor_syms), 15, f"Too many resistor SKUs ({len(resistor_syms)} > 15): {resistor_syms}")
-        self.assertLessEqual(len(capacitor_syms), 8, f"Too many capacitor SKUs ({len(capacitor_syms)} > 8): {capacitor_syms}")
+        self.assertLessEqual(len(capacitor_syms), 9, f"Too many capacitor SKUs ({len(capacitor_syms)} > 9): {capacitor_syms}")
         self.assertEqual(len(inductor_syms), 1, f"Expected exactly 1 power inductor SKU, got: {inductor_syms}")
         for cap_name in capacitor_syms:
             self.assertNotIn("18PF", cap_name, "Erroneous 18 pF crystal load cap must be replaced by 27 pF / 15 pF")
@@ -1039,7 +1039,7 @@ class TestOwOCustomPartsLibrary(unittest.TestCase):
         self.assertTrue(SYM_PATH.is_file(), f"Missing native KiCad 10 symbol library: {SYM_PATH}")
         self.assertTrue(PRETTY_DIR.is_dir(), f"Missing native KiCad 10 footprint library: {PRETTY_DIR}")
         self.assertTrue(SHAPES_DIR.is_dir(), f"Missing native KiCad 10 3D shapes directory: {SHAPES_DIR}")
-        self.assertEqual(len(self.footprints), 27, "Expected 27 native KiCad 10 footprints")
+        self.assertEqual(len(self.footprints), 28, "Expected 28 native KiCad 10 footprints")
         self.assertGreaterEqual(len(self.symbols), 65, "Expected >= 65 native KiCad 10 symbols")
 
 

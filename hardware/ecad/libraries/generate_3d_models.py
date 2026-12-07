@@ -228,9 +228,16 @@ def build_all_models() -> dict[str, Compound]:
         children=[_box(4.40, 4.10, 2.00, 0.0, 0.0, 0.0, COLOR_FERRITE)]
     )
 
-    # 14. 0603 & 0805 SMD passives
+    # 14. 0603, 0805 & EIA-3528-21 (B-case) SMD passives
     models["SMD_0603_METRIC_1608"] = _smd_chip(1.60, 0.80, 0.80, COLOR_CERAMIC)
     models["SMD_0805_METRIC_2012"] = _smd_chip(2.00, 1.25, 1.25, COLOR_CERAMIC)
+    models["SMD_3528_21_TANTALUM_B"] = Compound(
+        children=[
+            _box(3.50, 2.80, 1.90, 0.0, 0.0, 0.0, COLOR_EPOXY),
+            _box(0.45, 2.20, 0.40, -1.525, 0.0, 0.0, COLOR_METAL),
+            _box(0.45, 2.20, 0.40, 1.525, 0.0, 0.0, COLOR_METAL),
+        ]
+    )
 
     return models
 

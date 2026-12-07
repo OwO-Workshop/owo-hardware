@@ -217,8 +217,8 @@ class TestKiCad10LibraryParity(unittest.TestCase):
         mod_files = {p.stem: p for p in PRETTY_DIR.glob("*.kicad_mod")}
         self.assertEqual(
             len(mod_files),
-            27,
-            f"Expected 27 footprints in OwO-Custom-Parts.pretty, found {len(mod_files)}",
+            28,
+            f"Expected 28 footprints in OwO-Custom-Parts.pretty, found {len(mod_files)}",
         )
 
         model_refs = 0
@@ -237,7 +237,7 @@ class TestKiCad10LibraryParity(unittest.TestCase):
                 self.assertTrue(step_file.is_file(), f"Missing 3D STEP model {step_file} referenced by {name}")
                 self.assertGreater(step_file.stat().st_size, 1024, f"Empty STEP model {step_file}")
 
-        self.assertEqual(model_refs, 23, "Expected 23 populated footprints to reference 3D STEP envelopes")
+        self.assertEqual(model_refs, 24, "Expected 24 populated footprints to reference 3D STEP envelopes")
 
         # Verify SK6812MINI-E cutout on Edge.Cuts and GCT_USB4105 plated oval slots + clean NPTH
         sk_txt = (PRETTY_DIR / "SK6812MINI_E_REVERSE_MOUNT_CUTOUT.kicad_mod").read_text(encoding="utf-8")

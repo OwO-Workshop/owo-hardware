@@ -12,7 +12,7 @@
 
 | Metric | Measured Result | Target / Spec | Status |
 |---|---:|---|:---:|
-| **Board Elements / Netlist Parity** | `154` parts / `107` nets | `154` / `107` (`1:1` with `.sch`) | **PASS** |
+| **Board Elements / Netlist Parity** | `154` parts / `109` nets | `154` / `109` (`1:1` with `.kicad_sch`) | **PASS** |
 | **Unrouted Nets / Airwires** | **`0`** | `0` (`100%` routed) | **PASS** |
 | **L2 Inner GND Signal Wires** | **`0`** | `0` (solid unbroken `L2 GND` plane) | **PASS** |
 | **`90°` Bends, Acute Traps or Mid-Segment X/T Crossings** | **`0`** | `0` (`45°` octilinear routing only) | **PASS** |
@@ -52,18 +52,19 @@
 
 - **`24.000 MHz` Crystal (`Y1` + `C8/C9` `27 pF C0G`):** `XTALIN = 6.37 mm`, `XTALOUT = 6.58 mm` (skew `0.21 mm ≤ 1.00 mm`), zero `L3`/`L4` traces beneath `Y1`.
 - **`50 Ω` Display QSPI (`U1` → `33 Ω` `R33..R39` → `J4`):** `DISPLAY_QSPI_CLOCK` total `16.07 mm ≤ 35.0 mm`; all 7 `33 Ω` source-damping resistors placed adjacent to `U1`'s east/south pin boundary (`≤ 9.5 mm`).
-- **Rear Class-D Audio (`U13` `MAX98357AETE+T` → `J5` `SM02B-GHS-TB`):** `AUDIO_SPEAKER_OUTPUT_POSITIVE` `7.69 mm` / `NEGATIVE` `6.59 mm` at `0.50 mm` trace width (Net Class `4` `AUDIO_SPK_DIFF`, `L1` only), powered via 3rd `TPS2553DBVR` (`U14`) + `2× 22 µF 0805` (`C46/C47`).
+- **Rear Class-D Audio (`U13` `MAX98357AETE+T` → `J5` `SM02B-GHS-TB`):** `AUDIO_SPEAKER_OUTPUT_POSITIVE` `7.69 mm` / `NEGATIVE` `6.59 mm` at `0.50 mm` trace width (Net Class `4` `AUDIO_SPK_DIFF`, `L1` only), powered via 3rd `TPS2553DBVR` (`U14`, `R49 = 33.0 kΩ`) + **`150 µF 10 V` EIA 3528-21 polymer tantalum (`C46`, `0%` DC-bias derating) + `22 µF 0805` MLCC (`C47`) + `100 nF` (`C48`)** (`#193`).
+- **Buck Input & Port-1 Power Integrity (`#193`):** `C2` (`4.7 µF`) relocated directly adjacent to `U4` (`2.47 mm ≤ 2.50 mm` center-to-center on `0.50 mm` wide copper); Port-1 bulk cap `C21` upgraded to `150 µF 10 V` polymer tantalum (`≥ 120 µF` effective, USB 2.0 §7.2.4.1) with `R19 = 33.0 kΩ` (`I_OSmin = 716 mA ≥ 550 mA`); upstream `CC1`/`CC2` sensed by `ESP32-S3` `GPIO6`/`GPIO7` (`ADC1`) via `10 kΩ` series resistors `R57`/`R58` (`AUDIO_BCLK`/`LRCLK` reassigned to `GPIO47`/`GPIO48`).
 
-### Single Host USB-C 5V Power Budget (`ADR-0011` / `ADR-0012`)
+### Single Host USB-C 5V Power Budget (`ADR-0011` / `ADR-0012` / `#193`)
 
 | Subsystem / Rail | Switch / Regulator | Typical Current | Peak / Cap Current | Hot-Plug / Protection |
 |---|---|---:|---:|---|
-| Unswitched upstream `5V VBUS` | Direct (`J1`) | — | `9.20 µF` nom cap | `≤ 10.0 µF` USB 2.0 §7.2.4.1 PASS |
-| `ESP32-S3` + `USB2514B` + `CP2102N` | `TPS562201DDCR` (`3.3 V` buck, `~90%` eff.) | `190 mA` @ 5V | `360 mA` @ 5V (Wi-Fi TX) | Local `10 µF` + `0.1 µF` decoupling |
+| Unswitched upstream `5V VBUS` | Direct (`J1`, `CC1`/`CC2` ADC1 sensed via `R57`/`R58`) | — | `9.00 µF` nom cap (`9.90 µF` max `+10%`) | `≤ 10.0 µF` USB 2.0 §7.2.4.1 PASS |
+| `ESP32-S3` + `USB2514B` + `CP2102N` | `TPS562201DDCR` (`3.3 V` buck, `~90%` eff.) | `190 mA` @ 5V | `360 mA` @ 5V (Wi-Fi TX) | Local `C2` (`4.7 µF`, `2.47 mm` from `U4`) + `10 µF` / `0.1 µF` |
 | `2.41"` `RM690B0` AMOLED | `LM27762DSSR` (`±3.6 V`) + `TPS7A2033` | `95 mA` @ 5V | `180 mA` @ 5V (full white) | Software-gated `DISPLAY_EL_BIPOLAR_ENABLE` |
-| Rear Audio (`MAX98357A` `6 dB` = `1.61 W`) | 3rd `TPS2553DBVR` (`U14`) + `2× 22 µF` | `120 mA` @ 5V | `380 mA` @ 5V (burst) | Soft-start isolated; `0 Ω` gain cap |
+| Rear Audio (`MAX98357A` `6 dB` = `1.61 W`) | 3rd `TPS2553DBVR` (`U14`, `R49 = 33.0 kΩ`) + `150 µF` polymer (`C46`) + `22 µF` (`C47`) | `120 mA` @ 5V | `380 mA` @ 5V (burst) | Soft-start isolated; `0 Ω` gain cap; `~157 µF` eff. @ 5V |
 | Ambient Underglow (`6× SK6812MINI-E`) | `SN74LV1T34DBVR` level-shifted | `80 mA` @ 5V | `180 mA` @ 5V (FW cap) | Firmware brightness cap `≤ 200 mA` |
-| Hub Port 1 Rear USB-C (Wooting UwU / peripheral) | `TPS2553DBVR` (`U5`, `500 mA` limit) | `150 mA` @ 5V | `500 mA` @ 5V (limit) | Independent over-current `OCS_N` |
+| Hub Port 1 Rear USB-C (Wooting UwU / peripheral) | `TPS2553DBVR` (`U5`, `R19 = 33.0 kΩ`, `716 mA` min) + `150 µF` polymer (`C21`) | `150 mA` @ 5V | `500 mA` @ 5V (USB 2.0 load) | Independent over-current `OCS_N`; `≥ 120 µF` eff. bulk |
 | Hub Port 4 Front 5-Pin Pogo (`OwO Pad`) | `TPS2553DBVR` (`U6`, `500 mA` limit) | `90 mA` @ 5V | `250 mA` @ 5V (Pad cap) | Resistive `POGO_DOCK_ID` ADC gated |
 | **Combined Typical / Typical Docked + UwU** | **Single USB-C 5V / 1.5 A–3.0 A host** | **`~725 mA`** | **`~1.35 A` typ peak / `1.85 A` worst-case** | Fits `5V / 1.5A` typ & `5V / 3.0A` USB-C host |
 
