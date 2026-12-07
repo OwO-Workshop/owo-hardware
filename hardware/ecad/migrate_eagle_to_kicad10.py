@@ -346,7 +346,7 @@ def _model_sexpr(fp_name: str, rel_shapes_dir: str, indent: str = "\t") -> str:
 
 
 def _patch_gct_usb4105_pads(text: str) -> str:
-    """Upgrade GCT_USB4105 shield PTH pads to plated oval slots and clean NPTH boss mask."""
+    """Upgrade GCT_USB4105 shield PTH pads to plated oval PIP slots and clean NPTH boss mask."""
     # Convert SHIELD_1/SHIELD_2 (size 2 1) drill 0.6 -> drill oval 1.5 0.6
     text = re.sub(
         r'(\(pad "SHIELD_[12]" thru_hole oval\s+\(at [^)]+\)\s+\(size 2 1\)\s+)\(drill 0\.6\)',
@@ -358,6 +358,26 @@ def _patch_gct_usb4105_pads(text: str) -> str:
         r'(\(pad "SHIELD_[34]" thru_hole oval\s+\(at [^)]+\)\s+\(size 2\.1 1\.05\)\s+)\(drill 0\.6\)',
         r"\1(drill oval 1.6 0.6)",
         text,
+    )
+    # Add F.Paste + 0.10 mm overprint for Paste-in-Hole (PIP) reflow of 0.95 mm shell stakes in 1.60 mm PCB
+    def _add_pip_paste(match: re.Match[str]) -> str:
+        blk = match.group(0)
+        if '"F.Paste"' not in blk:
+            blk = blk.replace('(layers "*.Cu" "*.Mask")', '(layers "*.Cu" "*.Mask" "F.Paste")', 1)
+        if "(solder_paste_margin " not in blk:
+            blk = re.sub(
+                r'([ \t]*)\(solder_mask_margin [0-9.]+\)',
+                r'\g<0>\n\1(solder_paste_margin 0.1)',
+                blk,
+                count=1,
+            )
+        return blk
+
+    text = re.sub(
+        r'\(pad "SHIELD_[1-4]" thru_hole oval.*?\n[ \t]*\)',
+        _add_pip_paste,
+        text,
+        flags=re.S,
     )
     # Fix EAGLE-inflated 0.9548 mm NPTH size back to datasheet 0.65 mm locating peg drill
     # and remove *.Mask so plastic locating pegs do not create mask bridges to A1_B12/B1_A12

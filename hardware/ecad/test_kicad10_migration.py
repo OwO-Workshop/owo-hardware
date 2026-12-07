@@ -14,6 +14,7 @@ and OpenCASCADE ``build123d.import_step()`` checks when available).
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import pathlib
@@ -689,6 +690,147 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
             redraw.split_top_level_sexprs('(unterminated "str)')
         with self.assertRaises(ValueError):
             redraw.unwrap_root_sexpr("(wrong_root)", "kicad_sch")
+
+    def test_10_usb4105_pip_paste_and_pad_hybrid_bom(self) -> None:
+        """Verify GCT USB4105 SHIELD_1..4 PIP F.Paste apertures and Pad J1 Hybrid BOM/FAB-NOTES (#130)."""
+        shield_names = ("SHIELD_1", "SHIELD_2", "SHIELD_3", "SHIELD_4")
+
+        def _assert_shield_pads_have_pip_paste(block: str, label: str) -> None:
+            for sname in shield_names:
+                m = re.search(rf'\(pad "{sname}" thru_hole oval(.*?)\n\t+\)', block, re.S)
+                self.assertIsNotNone(m, f"{label}: missing {sname} thru_hole oval pad")
+                pad_body = m.group(1)
+                self.assertIn(
+                    '(layers "*.Cu" "*.Mask" "F.Paste")',
+                    pad_body,
+                    f"{label} {sname}: missing F.Paste layer for PIP reflow",
+                )
+                self.assertIn(
+                    "(solder_paste_margin 0.1)",
+                    pad_body,
+                    f"{label} {sname}: missing 0.1 mm PIP solder_paste_margin for 0.10 mm stencil",
+                )
+
+        # 1. Library footprint
+        usb_mod = (PRETTY_DIR / "GCT_USB4105_GF_A_USBC_16PIN.kicad_mod").read_text(encoding="utf-8")
+        _assert_shield_pads_have_pip_paste(usb_mod, "GCT_USB4105_GF_A_USBC_16PIN.kicad_mod")
+
+        # 2. Migration helper _patch_gct_usb4105_pads
+        sys.path.insert(0, str(ECAD_DIR))
+        try:
+            import migrate_eagle_to_kicad10 as mig
+        finally:
+            sys.path.pop(0)
+        sample_fp = (
+            '\t(pad "SHIELD_1" thru_hole oval\n'
+            "\t\t(at -4.32 0 90)\n"
+            "\t\t(size 2 1)\n"
+            "\t\t(drill 0.6)\n"
+            '\t\t(layers "*.Cu" "*.Mask")\n'
+            "\t\t(remove_unused_layers no)\n"
+            "\t\t(solder_mask_margin 0.05)\n"
+            "\t)\n"
+            '\t(pad "SHIELD_3" thru_hole oval\n'
+            "\t\t(at -4.32 -4.18 90)\n"
+            "\t\t(size 2.1 1.05)\n"
+            "\t\t(drill 0.6)\n"
+            '\t\t(layers "*.Cu" "*.Mask")\n'
+            "\t\t(remove_unused_layers no)\n"
+            "\t\t(solder_mask_margin 0.05)\n"
+            "\t)\n"
+        )
+        patched_sample = mig._patch_gct_usb4105_pads(sample_fp)
+        self.assertIn("(drill oval 1.5 0.6)", patched_sample)
+        self.assertIn("(drill oval 1.6 0.6)", patched_sample)
+        self.assertEqual(patched_sample.count('(layers "*.Cu" "*.Mask" "F.Paste")'), 2)
+        self.assertEqual(patched_sample.count("(solder_paste_margin 0.1)"), 2)
+
+        # 3. Embedded footprints in Terminal (J1, J2) and Pad (J1) PCBs
+        for pcb_path, expected_refs in (
+            (TERMINAL_DIR / "OwO-Terminal-S1-Audio-V3.kicad_pcb", ("J1", "J2")),
+            (PAD_DIR / "OwO-Pad-2x1.kicad_pcb", ("J1",)),
+        ):
+            pcb_txt = pcb_path.read_text(encoding="utf-8")
+            usb_blocks = re.findall(
+                r'\t\(footprint "OwO-Custom-Parts:GCT_USB4105_GF_A_USBC_16PIN"(.*?)\n\t\)',
+                pcb_txt,
+                re.S,
+            )
+            found_refs: dict[str, str] = {}
+            for blk in usb_blocks:
+                rm = re.search(r'\(property "Reference" "([^"]+)"', blk)
+                self.assertIsNotNone(rm, f"{pcb_path.name}: USB4105 footprint missing Reference")
+                found_refs[rm.group(1)] = blk
+            for ref in expected_refs:
+                self.assertIn(ref, found_refs, f"{pcb_path.name}: missing USB4105 {ref}")
+                _assert_shield_pads_have_pip_paste(found_refs[ref], f"{pcb_path.name}:{ref}")
+
+        # 4. Exported .GTP Gerbers emit 16 paste flashes per USB-C receptacle (12 SMD + 4 SHIELD PIP)
+        for zip_path, gtp_member, refs in (
+            (
+                TERMINAL_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-terminal-v3-kicad10-gerbers.zip",
+                "owo-terminal-v3-kicad10.GTP",
+                ("J1", "J2"),
+            ),
+            (
+                PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-gerbers.zip",
+                "owo-pad-2x1-kicad10.GTP",
+                ("J1",),
+            ),
+        ):
+            with zipfile.ZipFile(zip_path) as zf:
+                gtp_txt = zf.read(gtp_member).decode("utf-8")
+            # Locate the oval PIP aperture codes (front 1.20x2.20 mm, rear 1.25x2.30 mm)
+            front_ap = re.search(r"%ADD(\d+)O,1\.200000X2\.200000\*%", gtp_txt)
+            rear_ap = re.search(r"%ADD(\d+)O,1\.250000X2\.300000\*%", gtp_txt)
+            self.assertIsNotNone(front_ap, f"{gtp_member}: missing 1.20x2.20 mm oval PIP aperture for SHIELD_1/2")
+            self.assertIsNotNone(rear_ap, f"{gtp_member}: missing 1.25x2.30 mm oval PIP aperture for SHIELD_3/4")
+            front_code, rear_code = f"D{front_ap.group(1)}*", f"D{rear_ap.group(1)}*"
+            for ref in refs:
+                blocks = re.findall(rf"%TO\.C,{ref}\*%.*?%TD\*%", gtp_txt, re.S)
+                self.assertTrue(blocks, f"{gtp_member}: missing %TO.C,{ref}*% block")
+                combined = "\n".join(blocks)
+                flashes = len(re.findall(r"D03\*", combined))
+                self.assertEqual(
+                    flashes,
+                    16,
+                    f"{gtp_member} {ref}: expected 16 paste flashes (12 SMD + 4 SHIELD PIP), got {flashes}",
+                )
+                self.assertIn(front_code, combined, f"{gtp_member} {ref}: missing SHIELD_1/2 PIP aperture {front_code}")
+                self.assertIn(rear_code, combined, f"{gtp_member} {ref}: missing SHIELD_3/4 PIP aperture {rear_code}")
+
+        # 5. Pad BOM marks J1 as Type=Hybrid and retains J1 in CPL
+        for bom_path in (
+            PAD_DIR / "OwO-Pad-2x1-BOM.csv",
+            PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-BOM.csv",
+        ):
+            with bom_path.open(encoding="utf-8", newline="") as fh:
+                rows = list(csv.DictReader(fh))
+            j1_rows = [r for r in rows if r.get("Designator") == "J1"]
+            self.assertEqual(len(j1_rows), 1, f"{bom_path.name}: expected 1 J1 row")
+            self.assertEqual(j1_rows[0]["MPN"], "USB4105-GF-A")
+            self.assertEqual(j1_rows[0]["Type"], "Hybrid", f"{bom_path.name}: J1 Type must be Hybrid")
+
+        for cpl_path in (
+            PAD_DIR / "OwO-Pad-2x1-CPL.csv",
+            PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-CPL.csv",
+        ):
+            with cpl_path.open(encoding="utf-8", newline="") as fh:
+                cpl_rows = list(csv.DictReader(fh))
+            j1_cpl = [r for r in cpl_rows if r.get("Designator") == "J1"]
+            self.assertEqual(len(j1_cpl), 1, f"{cpl_path.name}: J1 must be retained in CPL")
+
+        # 6. Pad FAB-NOTES.txt calls out Paste-in-Hole reflow for J1
+        for fab_path in (
+            PAD_DIR / "FAB-NOTES.txt",
+            PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "FAB-NOTES.txt",
+        ):
+            fab_txt = fab_path.read_text(encoding="utf-8")
+            self.assertRegex(
+                fab_txt,
+                r"(?i)paste-in-hole.*J1|J1.*paste-in-hole",
+                f"{fab_path}: missing Paste-in-Hole callout for J1",
+            )
 
 
 if __name__ == "__main__":

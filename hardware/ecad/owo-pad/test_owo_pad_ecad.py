@@ -867,7 +867,9 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
             self.assertEqual(int(row[bom_cols["qty"]]), len(refs), f"BOM qty mismatch on {refs}")
             self.assertTrue(row[bom_cols["description"]].strip(), f"Empty BOM description on {refs}")
             mount_type = row[bom_cols["type"]].strip()
-            self.assertIn(mount_type, {"SMT", "THT"})
+            self.assertIn(mount_type, {"SMT", "Hybrid", "THT"})
+            if "J1" in refs:
+                self.assertEqual(mount_type, "Hybrid", "J1 GCT USB4105-GF-A must be Type=Hybrid (PIP) in BOM")
             if "J2" in refs:
                 self.assertEqual(mount_type, "THT", "J2 Mill-Max 399 must be Type=THT in BOM")
             bom_refs.update(refs)

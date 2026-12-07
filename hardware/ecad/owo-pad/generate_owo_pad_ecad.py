@@ -1571,13 +1571,15 @@ def write_manufacturing_outputs(
         for idx, (deviceset_name, refs) in enumerate(grouped.items(), start=1):
             meta = ds_meta.get(deviceset_name, {})
             pkg = physical_parts[refs[0]]["package"]
-            mount_type = "THT" if deviceset_name in THT_DEVICESETS else "SMT"
             mpn = meta.get("MPN", "")
             if mpn == "USB4105-GF-A":
+                mount_type = "Hybrid"
                 remarks = "Paste-in-hole shield slots"
             elif mpn == "399-10-105-10-008000":
+                mount_type = "THT"
                 remarks = "Seat dead-flush to PCB top (Z_pogo=10.17mm target CL / 11.44mm insulator top)"
             else:
+                mount_type = "THT" if deviceset_name in THT_DEVICESETS else "SMT"
                 remarks = "No unauthorized suffix substitutions"
             writer.writerow(
                 [
@@ -1658,7 +1660,7 @@ def write_manufacturing_outputs(
                 "SMT Stencil & MSL    : 0.10 mm electropolished laser-cut stainless steel stencil;",
                 "                       55-60% windowpane paste on RP2040 QFN-56 EPAD over 3x3 tented 0.30 mm vias.",
                 "                       Bake MSL-3 SK6812MINI-E LEDs (60 C / 24 h) prior to lead-free reflow.",
-                "Dual-Side SMT Notes  : TOP = U1-U8, Y1, J1, J2 (THT), D4-D7 (underglow -Z), R1-R15, C23-C24, C32-C35",
+                "Dual-Side SMT Notes  : TOP = U1-U8, Y1, J1 (Hybrid paste-in-hole GCT USB4105-GF-A), J2 (THT), D4-D7 (underglow -Z), R1-R15, C23-C24, C32-C35",
                 "                       BOTTOM = SW1-SW3 (Kailh CPG151101S11), D1-D3 (per-key +Z), C1-C8/C10-C22/C25-C31/C36-C39, TP1-TP5 (DNP)",
                 "Milling Cutouts      : 7x 3.60 x 3.20 mm (R0.40) NPTH SK6812MINI-E cutouts + 4x plated J1 USB4105 slots",
                 "Companion Plate      : Order switch-plate/gerbers/ as 2-layer 1.50 mm FR-4 Matte Black + ENIG 2U\"",
