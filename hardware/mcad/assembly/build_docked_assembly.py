@@ -12,8 +12,8 @@ coordinate frame (78.0 x 107.0 x 50.0 mm docked monolith, desk plane Z = 0.00 mm
       OwO-Pad-2x1-PCB.step (223 solids),
       OwO-Pad-Switch-Plate-1p5mm.step (1 solid)
   - Parametric build123d COTS internal models:
-      Same Sky CES-693118-34L200 rear speaker + 1.0 mm Poron perimeter gasket,
-      2.41" BOE B024JMV-N50-6DP0 AMOLED cover glass + panel + 0.45 mm Poron cushion,
+      Same Sky CES-693118-34L200 rear speaker + factory T1.0 mm EVA gasket,
+      2.41" BOE B024JMV-N50-6DP0 AMOLED cover glass + panel + 0.51 mm Rogers PORON 4701-30 cushion,
       4x Ø8.0 x 3.0 mm N52 dock alignment magnets,
       3x Cherry MX2A-G1NA switches + 3x matte-black XDA PBT keycaps,
       2x recessed 50A silicone desk feet (Z = 0.00-1.00 mm desk gap).
@@ -271,7 +271,7 @@ def _build_speaker_and_gasket() -> tuple[Shape, Shape]:
 
 
 def _build_amoled_stack() -> tuple[Shape, Shape, Shape]:
-    """Build Path B 2.41" BOE B024JMV-N50-6DP0 cover glass, bare AMOLED panel & 0.45 mm Poron cushion."""
+    """Build Path B 2.41" BOE B024JMV-N50-6DP0 cover glass, bare AMOLED panel & 0.51 mm Rogers PORON 4701-30 cushion."""
     ramp = _plane_ramp()
 
     def _ramp_slab(w_mm: float, h_mm: float, r_mm: float, depth_top_mm: float, thickness_mm: float) -> Shape:
@@ -293,7 +293,7 @@ def _build_amoled_stack() -> tuple[Shape, Shape, Shape]:
         depth_top_mm=glass_depth_top,
         thickness_mm=term_spec.DISPLAY_COVER_GLASS_THICKNESS_MM,
     )
-    # Tier-2 cradle: 51.96 x 39.12 x 2.10 mm -> 0.90 mm bare AMOLED behind glass bottom + 0.45 mm Poron on floor.
+    # Tier-2 cradle: 51.96 x 39.12 x 2.10 mm -> 0.90 mm bare AMOLED behind glass bottom + 0.51 mm Rogers PORON on floor.
     panel_depth_top = round(glass_depth_top + term_spec.DISPLAY_COVER_GLASS_THICKNESS_MM + 0.01, 4)
     panel = _ramp_slab(
         term_spec.DISPLAY_PANEL_WIDTH_MM,
@@ -465,8 +465,8 @@ def assemble_docked_system() -> list[AssemblyComponent]:
     amoled_glass, amoled_panel, amoled_poron = _build_amoled_stack()
     pad_switches, pad_keycaps = _build_pad_switches_and_keycaps()
 
-    term_foot = _rounded_prism_xy(-35.0, 4.0, +35.0, 63.0, 1.2, 0.00, 1.45)
-    pad_foot = _rounded_prism_xy(-35.0, -36.0, +35.0, -4.0, 1.4, 0.00, 1.45)
+    term_foot = _rounded_prism_xy(-35.0, 4.0, +35.0, 63.0, 1.2, 0.00, term_spec.SILICONE_FOOT_THICKNESS_MM)
+    pad_foot = _rounded_prism_xy(-35.0, -36.0, +35.0, -4.0, 1.4, 0.00, term_spec.SILICONE_FOOT_THICKNESS_MM)
 
     # Captive blind N52 magnets centered inside their 3.12 mm DP420 channels (+0.06 mm/side bondline).
     term_mag_y = term_spec.MAGNET_CHANNEL_Y_MIN_MM + 0.06 + 0.5 * term_spec.MAGNET_THICKNESS_MM  # +3.06 mm
@@ -534,7 +534,7 @@ def assemble_docked_system() -> list[AssemblyComponent]:
             subsystem="OwO Terminal V3 Plinth",
             source_kind="cots_parametric",
             source_relpath=None,
-            material_label="50A Matte Black Silicone (1.45 mm + 0.05 mm 3M 467MP PSA)",
+            material_label='COTS 1/16" (1.59 mm) 50A Matte Black Silicone w/ Factory Silicone PSA',
             density_key="SILICONE_50A",
             shape=term_foot,
         ),
@@ -605,7 +605,7 @@ def assemble_docked_system() -> list[AssemblyComponent]:
             subsystem="OwO Terminal V3 Display",
             source_kind="cots_parametric",
             source_relpath=None,
-            material_label="0.45 mm Poron AMOLED Backing Cushion",
+            material_label='0.51 mm (0.020") Rogers PORON 4701-30 AMOLED Backing Cushion',
             density_key="PORON_FOAM",
             shape=amoled_poron,
         ),
@@ -690,7 +690,7 @@ def assemble_docked_system() -> list[AssemblyComponent]:
             subsystem="OwO Pad Plinth",
             source_kind="cots_parametric",
             source_relpath=None,
-            material_label="50A Matte Black Silicone (1.45 mm + 0.05 mm 3M 467MP PSA)",
+            material_label='COTS 1/16" (1.59 mm) 50A Matte Black Silicone w/ Factory Silicone PSA',
             density_key="SILICONE_50A",
             shape=pad_foot,
         ),

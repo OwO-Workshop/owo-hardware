@@ -72,7 +72,10 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
 
         self.assertAlmostEqual(spec.pcb_z_bottom_mm, 7.30, places=3)
         self.assertAlmostEqual(spec.pcb_z_top_mm, 8.90, places=3)
+        self.assertAlmostEqual(spec.brass_foot_pocket_floor_z_mm, 1.59, places=3)
+        self.assertAlmostEqual(spec.brass_foot_pocket_floor_z_mm - spec.z_brass_bottom_mm, 0.59, places=3)
         self.assertAlmostEqual(spec.brass_pocket_floor_z_mm, 3.70, places=3)
+        self.assertAlmostEqual(spec.brass_pocket_floor_z_mm - spec.brass_foot_pocket_floor_z_mm, 2.11, places=3)
         self.assertAlmostEqual(spec.switch_plate_z_bottom_mm, 12.40, places=3)
         self.assertAlmostEqual(spec.switch_plate_z_top_mm, 13.90, places=3)
         self.assertGreaterEqual(spec.keycap_top_z_mm, 28.60)
@@ -501,7 +504,7 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
         self.assertEqual(len(solids), 5)
         interferences = pad_mcad.analyze_brep_interferences(solids, self.spec)
         self.assertEqual(interferences, [], msg=f"Live B-Rep interferences: {interferences}")
-        # Confirm brass foot pocket rim at Z=1.00 is NOT chamfered (keeps full 0.50 mm pocket lip)
+        # Confirm brass foot pocket rim at Z=1.00 is NOT chamfered (keeps full 0.59 mm pocket lip)
         base_solid = solids["OWO-PAD-BAS-001"]
         foot_edges = [
             edge
