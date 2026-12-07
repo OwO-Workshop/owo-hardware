@@ -1253,6 +1253,11 @@ def audit_mjf_dfm() -> dict[str, Any]:
             pcb_front_clearance >= MJF_CLEARANCE_PER_SIDE_MM - eps,
             f"{pcb_front_clearance:.2f} mm",
         ),
+        (
+            "pcb_lower_cavity_z_bounds",
+            PCB_Z_TOP_MM + 0.16 - eps <= m["pcb_lower_cavity_z_max_mm"] <= SHELL_M25_BOSS_Z_MIN_MM + eps,
+            f"Z_max={m['pcb_lower_cavity_z_max_mm']:.2f} mm",
+        ),
         ("rear_corner_inner_walls", min(rear_col_bevel_wall, rear_col_outer_wall) >= min_wall - eps, f"{min(rear_col_bevel_wall, rear_col_outer_wall):.2f} mm"),
         ("dowel_outer_wall", dowel_outer_wall >= min_wall - eps, f"{dowel_outer_wall:.2f} mm"),
         ("speaker_retention_rib_thickness", rib_thickness >= min_wall - eps, f"{rib_thickness:.2f} mm"),

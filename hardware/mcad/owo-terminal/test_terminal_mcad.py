@@ -1272,6 +1272,8 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
         self.assertLessEqual(mjf["m2_heatset_pilot_mm"], 3.30)
         self.assertGreaterEqual(0.5 * (mjf["m2_keeper_boss_od_mm"] - mjf["m2_heatset_pilot_mm"]), 0.80)
         self.assertGreaterEqual(audit["mjf_keeper_boss_bend_clearance_mm"], 0.13)
+        self.assertGreaterEqual(audit["pcb_lower_front_wall_mm"], 0.80)
+        self.assertGreaterEqual(audit["pcb_front_clearance_mm"], 0.18)
 
         # +0.15-0.20 mm/side mating clearances over CNC nominal.
         for label, delta in (
@@ -1331,15 +1333,6 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
         keeper_mjf = build_terminal_mcad.build_steel_keeper().moved(
             Pos(0.0, spec.MJF_SHELL_SPEC["keeper_y_shift_mm"], 0.0)
         )
-        pcb_nom = build_terminal_mcad._make_rounded_rect_prism_xy(
-            -spec.PCB_WIDTH_MM * 0.5,
-            spec.PCB_WORLD_Y_ORIGIN_MM,
-            spec.PCB_WIDTH_MM * 0.5,
-            spec.PCB_WORLD_Y_MAX_MM,
-            1.40,
-            spec.PCB_Z_BOTTOM_MM,
-            spec.PCB_Z_TOP_MM,
-        )
         pcb_wc = build_terminal_mcad._make_rounded_rect_prism_xy(
             -35.10,
             spec.PCB_WORLD_Y_ORIGIN_MM - 0.05,
@@ -1351,7 +1344,6 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
         )
         for mate_name, mate_shape in (
             ("OWO-MAG-001-MJF-SHIFTED", keeper_mjf),
-            ("OWO-V3-PCB-NOM", pcb_nom),
             ("OWO-V3-PCB-WC", pcb_wc),
             ("OWO-V3-BAS-001", base),
             ("OWO-V3-DIF-001", diffuser),

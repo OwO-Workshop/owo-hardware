@@ -2187,36 +2187,33 @@ def build_shell_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
         spec.shell_pcb_datum_pad_z_max_mm + 0.20,
     )
 
-    stepped_h1_h4 = (
-        spec.shell_m2_boss_upper_od_mm is not None and spec.shell_m2_boss_step_z_mm is not None
-    )
-    boss_radius = 0.5 * (spec.shell_m2_boss_upper_od_mm if stepped_h1_h4 else spec.shell_m2_boss_od_mm)
+    if (spec.shell_m2_boss_upper_od_mm is None) != (spec.shell_m2_boss_step_z_mm is None):
+        raise ValueError("shell_m2_boss_upper_od_mm and shell_m2_boss_step_z_mm must both be set or both be None")
+    if spec.shell_m2_boss_upper_od_mm is not None and spec.shell_m2_boss_step_z_mm is not None:
+        upper_bore_mm = (
+            spec.shell_m2_upper_clearance_bore_mm
+            if spec.shell_m2_upper_clearance_bore_mm is not None
+            else spec.shell_m2_tap_drill_mm
+        )
+        if upper_bore_mm <= 0.0:
+            raise ValueError(f"shell_m2_upper_clearance_bore_mm must be positive, got {upper_bore_mm}")
+        boss_spans = (
+            (spec.shell_m2_boss_od_mm, spec.shell_m2_boss_z_min_mm, spec.shell_m2_boss_step_z_mm),
+            (spec.shell_m2_boss_upper_od_mm, spec.shell_m2_boss_step_z_mm - 0.10, spec.shell_cavity_ceiling_z_mm + 0.50),
+        )
+        bore_spans = (
+            (spec.shell_m2_tap_drill_mm, spec.shell_m2_boss_z_min_mm - 0.10, spec.shell_m2_boss_step_z_mm),
+            (upper_bore_mm, spec.shell_m2_boss_step_z_mm - 0.10, spec.shell_m2_thread_top_z_mm),
+        )
+    else:
+        boss_spans = ((spec.shell_m2_boss_od_mm, spec.shell_m2_boss_z_min_mm, spec.shell_cavity_ceiling_z_mm + 0.50),)
+        bore_spans = ((spec.shell_m2_tap_drill_mm, spec.shell_m2_boss_z_min_mm - 0.10, spec.shell_m2_thread_top_z_mm),)
+
+    boss_radius = 0.5 * spec.shell_m2_boss_od_mm
     web_half_y = min(boss_radius, 1.80)
     for hole_x, hole_y in spec.mounting_holes_world_xy_mm:
-        if stepped_h1_h4:
-            assert spec.shell_m2_boss_upper_od_mm is not None and spec.shell_m2_boss_step_z_mm is not None
-            solid = solid + _cylinder_xy(
-                hole_x,
-                hole_y,
-                spec.shell_m2_boss_od_mm,
-                spec.shell_m2_boss_z_min_mm,
-                spec.shell_m2_boss_step_z_mm,
-            )
-            solid = solid + _cylinder_xy(
-                hole_x,
-                hole_y,
-                spec.shell_m2_boss_upper_od_mm,
-                spec.shell_m2_boss_step_z_mm - 0.10,
-                spec.shell_cavity_ceiling_z_mm + 0.50,
-            )
-        else:
-            solid = solid + _cylinder_xy(
-                hole_x,
-                hole_y,
-                spec.shell_m2_boss_od_mm,
-                spec.shell_m2_boss_z_min_mm,
-                spec.shell_cavity_ceiling_z_mm + 0.50,
-            )
+        for diam_mm, z0_mm, z1_mm in boss_spans:
+            solid = solid + _cylinder_xy(hole_x, hole_y, diam_mm, z0_mm, z1_mm)
         # Web each H1-H4 boss directly into the adjacent cavity flank wall to eliminate narrow 9.25xD slits.
         web_x0, web_x1 = (-cavity_half_x - 0.20, hole_x) if hole_x < 0.0 else (hole_x, cavity_half_x + 0.20)
         solid = solid + _prism_xy(
@@ -2228,31 +2225,8 @@ def build_shell_solid(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> Any:
             spec.shell_cavity_ceiling_z_mm + 0.50,
         )
     for hole_x, hole_y in spec.mounting_holes_world_xy_mm:
-        if stepped_h1_h4:
-            assert spec.shell_m2_boss_step_z_mm is not None
-            solid = solid - _cylinder_xy(
-                hole_x,
-                hole_y,
-                spec.shell_m2_tap_drill_mm,
-                spec.shell_m2_boss_z_min_mm - 0.10,
-                spec.shell_m2_boss_step_z_mm,
-            )
-            upper_bore_mm = spec.shell_m2_upper_clearance_bore_mm or spec.shell_m2_tap_drill_mm
-            solid = solid - _cylinder_xy(
-                hole_x,
-                hole_y,
-                upper_bore_mm,
-                spec.shell_m2_boss_step_z_mm - 0.10,
-                spec.shell_m2_thread_top_z_mm,
-            )
-        else:
-            solid = solid - _cylinder_xy(
-                hole_x,
-                hole_y,
-                spec.shell_m2_tap_drill_mm,
-                spec.shell_m2_boss_z_min_mm - 0.10,
-                spec.shell_m2_thread_top_z_mm,
-            )
+        for diam_mm, z0_mm, z1_mm in bore_spans:
+            solid = solid - _cylinder_xy(hole_x, hole_y, diam_mm, z0_mm, z1_mm)
 
     solid = _add_rear_dock_features(solid, spec, spec.z_diffuser_top_mm)
 
@@ -2385,21 +2359,25 @@ def audit_mjf_dfm(mjf_spec: PadMcadSpec) -> dict[str, Any]:
     diffuser_rabbet_outer_x_wall_mm = 0.5 * (mjf_spec.body_width_mm - mjf_spec.diffuser_rabbet_width_mm)
     diffuser_rabbet_outer_y_wall_mm = 0.5 * (mjf_spec.body_depth_mm - mjf_spec.diffuser_rabbet_depth_mm)
     h1_h4_boss_wall_mm = 0.5 * (mjf_spec.shell_m2_boss_od_mm - mjf_spec.shell_m2_tap_drill_mm)
-    stepped_h1_h4 = (
-        mjf_spec.shell_m2_boss_upper_od_mm is not None and mjf_spec.shell_m2_boss_step_z_mm is not None
-    )
-    if stepped_h1_h4:
-        assert mjf_spec.shell_m2_boss_upper_od_mm is not None and mjf_spec.shell_m2_boss_step_z_mm is not None
-        upper_bore = mjf_spec.shell_m2_upper_clearance_bore_mm or mjf_spec.shell_m2_tap_drill_mm
+    if (mjf_spec.shell_m2_boss_upper_od_mm is None) != (mjf_spec.shell_m2_boss_step_z_mm is None):
+        raise ValueError("shell_m2_boss_upper_od_mm and shell_m2_boss_step_z_mm must both be set or both be None")
+    if mjf_spec.shell_m2_boss_upper_od_mm is not None and mjf_spec.shell_m2_boss_step_z_mm is not None:
+        upper_bore = (
+            mjf_spec.shell_m2_upper_clearance_bore_mm
+            if mjf_spec.shell_m2_upper_clearance_bore_mm is not None
+            else mjf_spec.shell_m2_tap_drill_mm
+        )
         h1_h4_upper_boss_wall_mm = 0.5 * (mjf_spec.shell_m2_boss_upper_od_mm - upper_bore)
+        h1_h4_insert_depth_mm = mjf_spec.shell_m2_boss_step_z_mm - mjf_spec.shell_m2_boss_z_min_mm
         h1_h4_step_axial_clearance_mm = mjf_spec.switch_plate_z_bottom_mm - mjf_spec.shell_m2_boss_step_z_mm
         plate_zone_boss_od_mm = (
             mjf_spec.shell_m2_boss_upper_od_mm
-            if h1_h4_step_axial_clearance_mm >= 0.20 - FLOAT_EPS_MM
+            if h1_h4_step_axial_clearance_mm >= 0.30 - FLOAT_EPS_MM
             else mjf_spec.shell_m2_boss_od_mm
         )
     else:
         h1_h4_upper_boss_wall_mm = h1_h4_boss_wall_mm
+        h1_h4_insert_depth_mm = mjf_spec.shell_m2_thread_top_z_mm - mjf_spec.shell_m2_boss_z_min_mm
         h1_h4_step_axial_clearance_mm = 0.0
         plate_zone_boss_od_mm = mjf_spec.shell_m2_boss_od_mm
     h1_h4_boss_to_switch_plate_clearance_mm = (
@@ -2422,6 +2400,7 @@ def audit_mjf_dfm(mjf_spec: PadMcadSpec) -> dict[str, Any]:
         ("roof_above_h1_h4_bores", roof_above_h1_h4_bores_mm >= min_wall_mm - FLOAT_EPS_MM, f"{roof_above_h1_h4_bores_mm:.2f} mm"),
         ("diffuser_rabbet_outer_wall", min(diffuser_rabbet_outer_x_wall_mm, diffuser_rabbet_outer_y_wall_mm) >= min_wall_mm - FLOAT_EPS_MM, f"{min(diffuser_rabbet_outer_x_wall_mm, diffuser_rabbet_outer_y_wall_mm):.2f} mm"),
         ("h1_h4_m2_heatset_boss_wall", h1_h4_boss_wall_mm >= 1.00 - FLOAT_EPS_MM, f"{h1_h4_boss_wall_mm:.2f} mm"),
+        ("h1_h4_m2_heatset_insert_depth", h1_h4_insert_depth_mm >= 3.00 - FLOAT_EPS_MM, f"{h1_h4_insert_depth_mm:.2f} mm"),
         ("h1_h4_upper_boss_wall", h1_h4_upper_boss_wall_mm >= min_wall_mm - FLOAT_EPS_MM, f"{h1_h4_upper_boss_wall_mm:.2f} mm"),
         (
             "h1_h4_boss_to_switch_plate_clearance",
