@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import pathlib
 import re
@@ -10,9 +11,13 @@ import unittest
 import zipfile
 
 PLATE_DIR = pathlib.Path(__file__).resolve().parent
+PAD_DIR = PLATE_DIR.parent
 PLATE_PCB = PLATE_DIR / "OwO-Pad-Switch-Plate-1p5mm.kicad_pcb"
+PLATE_JOBSET = PLATE_DIR / "OwO-Pad-Switch-Plate-1p5mm.kicad_jobset"
+PLATE_DXF = PLATE_DIR / "OwO-Pad-Switch-Plate-1p5mm.dxf"
 FAB_NOTES = PLATE_DIR / "README-FAB-NOTES.txt"
-GERBER_ZIP = PLATE_DIR / "gerbers-kicad10" / "OwO-Pad-Switch-Plate-1p5mm-gerbers.zip"
+GERBER_DIR = PLATE_DIR / "gerbers-kicad10"
+GERBER_ZIP = GERBER_DIR / "OwO-Pad-Switch-Plate-1p5mm-gerbers.zip"
 
 SWITCH_CENTERS_MM = (
     (16.75, -12.90),
@@ -306,6 +311,103 @@ class TestSwitchPlateDogbones(unittest.TestCase):
         fab_text = FAB_NOTES.read_text(encoding="utf-8")
         self.assertNotIn("2.30 mm NPTH", fab_text)
         self.assertIn("notch", fab_text.lower())
+
+    def test_04_two_layer_header_jobset_dxf_no_stale_gerbers_and_non_copper_cam(self) -> None:
+        """Regression test (#185): 2-layer header, borderless jobset, 1:1 mm DXF, no stale gerbers/, non-copper CAM."""
+        self.assertFalse(
+            (PLATE_DIR / "gerbers").exists(),
+            "Obsolete Dec 2 switch-plate/gerbers/ directory must be deleted (#185)",
+        )
+        for fab_path in (
+            PAD_DIR / "FAB-NOTES.txt",
+            PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "FAB-NOTES.txt",
+        ):
+            txt = fab_path.read_text(encoding="utf-8")
+            self.assertNotIn("switch-plate/gerbers/", txt, f"Stale switch-plate/gerbers/ ref in {fab_path}")
+            self.assertIn("switch-plate/gerbers-kicad10/", txt, f"Missing gerbers-kicad10 ref in {fab_path}")
+
+        pcb_text = PLATE_PCB.read_text(encoding="utf-8")
+        self.assertNotIn('"In1.Cu"', pcb_text, "Switch plate .kicad_pcb must be 2-layer (no In1.Cu)")
+        self.assertNotIn('"In2.Cu"', pcb_text, "Switch plate .kicad_pcb must be 2-layer (no In2.Cu)")
+        self.assertIn('(0 "F.Cu" signal)', pcb_text)
+        self.assertIn('(2 "B.Cu" signal)', pcb_text)
+
+        jobset = json.loads(PLATE_JOBSET.read_text(encoding="utf-8"))
+        gerber_job = next(j for j in jobset["jobs"] if j["id"] == "pcbway_gerbers")
+        self.assertIs(gerber_job["settings"].get("include_border_title"), False)
+        self.assertIs(gerber_job["settings"].get("plot_drawing_sheet"), False)
+
+        # 1:1 mm Edge.Cuts DXF exists and matches 71.60 x 24.40 mm board bounds
+        gerber_dxf = GERBER_DIR / "OwO-Pad-Switch-Plate-1p5mm.dxf"
+        self.assertTrue(PLATE_DXF.is_file(), f"Missing 2D DXF: {PLATE_DXF}")
+        self.assertTrue(gerber_dxf.is_file(), f"Missing gerbers-kicad10 DXF: {gerber_dxf}")
+        dxf_text = PLATE_DXF.read_text(encoding="utf-8")
+        self.assertEqual(dxf_text, gerber_dxf.read_text(encoding="utf-8"))
+        self.assertRegex(dxf_text, r"\$INSUNITS\s+70\s+4\b", "DXF must declare millimeter units ($INSUNITS = 4)")
+
+        dxf_lines = dxf_text.splitlines()
+        xs: list[float] = []
+        ys: list[float] = []
+        in_entities = False
+        i = 0
+        while i + 1 < len(dxf_lines):
+            code = dxf_lines[i].strip()
+            val = dxf_lines[i + 1].strip()
+            if code == "2" and val == "ENTITIES":
+                in_entities = True
+            elif code == "0" and val == "ENDSEC" and in_entities:
+                break
+            elif in_entities:
+                if code in ("10", "11"):
+                    xs.append(float(val))
+                elif code in ("20", "21"):
+                    ys.append(float(val))
+            i += 2
+        self.assertGreater(len(xs), 20, "DXF ENTITIES section has too few geometry coordinates")
+        self.assertAlmostEqual(max(xs) - min(xs), BOARD_W_MM, delta=0.05)
+        self.assertAlmostEqual(max(ys) - min(ys), BOARD_H_MM, delta=0.05)
+
+        # All Gerbers in ZIP fit within 71.60 x 24.40 mm, 2-layer metadata, and DXF included
+        coord_re = re.compile(r"(?:X(-?\d+))?(?:Y(-?\d+))?D0[123]\*")
+        fs_re = re.compile(r"%FSLAX\d(\d)Y\d(\d)\*%")
+        with zipfile.ZipFile(GERBER_ZIP) as zf:
+            names = set(zf.namelist())
+            self.assertIn("OwO-Pad-Switch-Plate-1p5mm.dxf", names)
+            self.assertIn("FAB-NOTES.txt", names)
+            drl_text = zf.read("OwO-Pad-Switch-Plate-1p5mm-NPTH.DRL").decode("utf-8")
+            self.assertIn("NonPlated,1,2,NPTH", drl_text)
+            gbl_text = zf.read("OwO-Pad-Switch-Plate-1p5mm.GBL").decode("utf-8")
+            self.assertIn("Copper,L2,Bot", gbl_text)
+
+            for name in names:
+                if not name.endswith((".GKO", ".GTL", ".GBL", ".GTS", ".GBS", ".GTO", ".GBO")):
+                    continue
+                gtext = zf.read(name).decode("utf-8")
+                fs_match = fs_re.search(gtext)
+                self.assertIsNotNone(fs_match, f"{name} missing %FSLAX..Y..*% format specification")
+                scale_x = 10 ** int(fs_match.group(1))
+                scale_y = 10 ** int(fs_match.group(2))
+                gxs: list[float] = []
+                gys: list[float] = []
+                for m in coord_re.finditer(gtext):
+                    if m.group(1) is not None:
+                        gxs.append(int(m.group(1)) / scale_x)
+                    if m.group(2) is not None:
+                        gys.append(int(m.group(2)) / scale_y)
+                if gxs:
+                    self.assertGreaterEqual(min(gxs), -0.05, f"{name} X min out of bounds: {min(gxs)}")
+                    self.assertLessEqual(max(gxs), BOARD_W_MM + 0.05, f"{name} X max out of bounds: {max(gxs)}")
+                if gys:
+                    self.assertGreaterEqual(min(gys), -0.05, f"{name} Y min out of bounds: {min(gys)}")
+                    self.assertLessEqual(max(gys), BOARD_H_MM + 0.05, f"{name} Y max out of bounds: {max(gys)}")
+                if name.endswith(".GKO"):
+                    self.assertAlmostEqual(max(gxs) - min(gxs), BOARD_W_MM, delta=0.05)
+                    self.assertAlmostEqual(max(gys) - min(gys), BOARD_H_MM, delta=0.05)
+
+        fab_text = FAB_NOTES.read_text(encoding="utf-8")
+        self.assertIn("non-copper", fab_text.lower())
+        self.assertIn(".dxf", fab_text.lower())
+        self.assertIn("1.60 mm", fab_text)
 
 
 if __name__ == "__main__":

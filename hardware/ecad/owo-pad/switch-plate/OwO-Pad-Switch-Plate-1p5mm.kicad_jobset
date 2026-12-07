@@ -13,6 +13,8 @@
           "B.SilkS",
           "Edge.Cuts"
         ],
+        "include_border_title": false,
+        "plot_drawing_sheet": false,
         "subtract_mask_from_silk": true,
         "use_protel_extensions": true
       },
@@ -38,7 +40,8 @@
           "F.CrtYd",
           "Edge.Cuts"
         ],
-        "output_filename": "OwO-Pad-Switch-Plate-1p5mm-Assembly-Top.pdf"
+        "output_filename": "OwO-Pad-Switch-Plate-1p5mm-Assembly-Top.pdf",
+        "plot_drawing_sheet": false
       },
       "type": "pcb_export_pdf"
     }
