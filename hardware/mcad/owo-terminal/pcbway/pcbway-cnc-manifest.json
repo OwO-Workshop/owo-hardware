@@ -23,7 +23,7 @@
         67.0,
         43.3
       ],
-      "mass_g": 82.26,
+      "mass_g": 82.29,
       "mass_source": "build123d_brep",
       "grille_hole_count": 215,
       "drawing_pdf": "02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf",
@@ -69,15 +69,17 @@
       "folder": "05-steel-keeper",
       "name": "1018 Steel Bolted L-Flange Flux Keeper",
       "material": "AISI 1018 Steel + Electroless Ni",
-      "process": "Fiber Laser + 90 deg R1.0 Press-Brake Bend",
+      "process": "Fiber Laser + 90 deg R1.0 Press-Brake Bend (K=0.42)",
       "envelope_mm": [
         45.0,
-        6.5,
+        7.5,
         7.9
       ],
-      "mass_g": 3.31,
+      "mass_g": 3.54,
       "mass_source": "build123d_brep",
       "drawing_pdf": "05-steel-keeper/OWO-MAG-001.pdf",
+      "flat_pattern_dxf": "05-steel-keeper/OWO-MAG-001-flat.dxf",
+      "drawing_notes": "05-steel-keeper/DRAWING-NOTES.txt",
       "est_unit_usd_qty_10_25": 0.75,
       "est_unit_usd_qty_100": 0.45
     },

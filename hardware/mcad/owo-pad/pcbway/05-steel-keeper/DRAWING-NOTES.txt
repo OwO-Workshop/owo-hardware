@@ -1,0 +1,11 @@
+*** GATE 1 #22 HOLD: Do NOT release CNC aluminum or sheet-metal tooling until #22 confirms Ø8×3 mm magnet pull calipers and Mill-Max 829/399 dock bench fit ***
+
+PART NUMBER : OWO-MAG-001 (Rev A — Preliminary Datasheet-Locked, Shared Terminal & Pad SKU)
+PART NAME   : 1018 Steel Bolted L-Flange Magnetic Flux Keeper (5-Pin Pogo Notch)
+MATERIAL    : 1.00 +/- 0.05 mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS — NEVER 304/316 SS!)
+PROCESS     : Fiber Laser Cut (OWO-MAG-001-flat.dxf) + 1x 90.0 +/- 0.5 deg Air-Bend (R1.00 inside, K=0.42) + 5-10 um Electroless Ni
+DATUMS      : A = Bottom L-Flange Outer Face | B = Vertical Plate Outer Mold Line (OML) | C = Bilateral Centerplane X = 0.00 mm
+FLAT BLANK  : 45.00 x 13.63 mm (K=0.42, BA=2.23 mm, BD=1.77 mm; bend CL 6.62 mm from flange free edge)
+CRITICAL    : 45.00 x 7.90 mm vertical OML plate; 7.50 mm horizontal OML L-flange;
+              16.60 x 3.90 mm central 5-pin pogo U-notch (symmetric X = +/-8.30 mm, R0.50 inner corners, 4.00 mm top bridge);
+              2x Ø2.20 +/- 0.05 mm bolt holes at X = +/-16.50 mm, 4.75 mm from OML bend face (1.65 mm to R1.00 bend tangent, 1.65 mm to flange edge; mates to 2x M2.0x4 mm low-head SS Torx).

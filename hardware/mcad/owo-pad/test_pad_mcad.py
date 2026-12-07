@@ -172,8 +172,9 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
         self.assertGreaterEqual(dfm["metrics"]["diffuser_radial_thermal_slip_y_mm"], 0.12)
         self.assertGreaterEqual(dfm["metrics"]["kailh_to_brass_floor_clearance_mm"], 1.75)
         self.assertGreaterEqual(dfm["metrics"]["pogo_tail_to_brass_floor_clearance_mm"], 2.00)
-        self.assertGreaterEqual(dfm["metrics"]["keeper_boss_to_bend_clearance_mm"], 0.10)
-        self.assertGreaterEqual(dfm["metrics"]["keeper_hole_to_bend_clearance_mm"], 1.00)
+        self.assertGreaterEqual(dfm["metrics"]["keeper_boss_to_bend_clearance_mm"], 0.50)
+        self.assertGreaterEqual(dfm["metrics"]["keeper_hole_to_bend_clearance_mm"], 1.50)
+        self.assertGreaterEqual(dfm["metrics"]["keeper_hole_to_flange_edge_mm"], 1.50)
         self.assertGreaterEqual(dfm["metrics"]["tongue_corner_radial_clearance_mm"], 0.08)
 
         bad_usbc = dataclasses.replace(self.spec, rear_usbc_center_x_mm=-26.00)
@@ -198,6 +199,16 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
 
         bad_boss = dataclasses.replace(self.spec, keeper_bolt_xy_mm=((-16.50, -5.50), (16.50, -5.50)))
         self.assertTrue(any("keeper_boss_to_bend" in f for f in pad_mcad.audit_cnc_dfm(bad_boss)["failures"]))
+
+        legacy_keeper = dataclasses.replace(
+            self.spec,
+            keeper_flange_depth_y_mm=6.50,
+            keeper_bolt_xy_mm=((-16.50, -6.80), (16.50, -6.80)),
+        )
+        legacy_failures = pad_mcad.audit_cnc_dfm(legacy_keeper)["failures"]
+        self.assertTrue(any("keeper_boss_to_bend" in f for f in legacy_failures))
+        self.assertTrue(any("keeper_hole_to_bend" in f for f in legacy_failures))
+        self.assertTrue(any("keeper_hole_to_flange_edge" in f for f in legacy_failures))
 
         undercut_ribs = dataclasses.replace(self.spec, shell_pcb_datum_pad_z_max_mm=9.20)
         self.assertTrue(any("datum_rib_no_undercut" in f for f in pad_mcad.audit_cnc_dfm(undercut_ribs)["failures"]))
@@ -284,7 +295,7 @@ class TestMergedEcadCrossCheckAndClearances(unittest.TestCase):
 
     def test_exact_1to1_alignment_and_zero_collision_across_all_88_components(self) -> None:
         audit = pad_mcad.audit_ecad_clearances(self.spec, PAD_BRD_PATH, PLATE_BRD_PATH)
-        self.assertEqual(audit["total_pcb_elements_audited"], 88)
+        self.assertEqual(audit["total_pcb_elements_audited"], 91)
         self.assertTrue(audit["passed"], msg=f"ECAD clearance failures: {audit['failures']}")
         self.assertEqual(audit["collisions"], [])
         self.assertAlmostEqual(audit["max_mounting_hole_error_mm"], 0.000, places=4)
@@ -676,7 +687,7 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
 
         t_bb = term_aligned.bounding_box()
         p_bb = pad_keeper.bounding_box()
-        for axis, expected_size in (("X", 45.00), ("Y", 6.50), ("Z", 7.90)):
+        for axis, expected_size in (("X", 45.00), ("Y", 7.50), ("Z", 7.90)):
             t_size = getattr(t_bb.size, axis)
             p_size = getattr(p_bb.size, axis)
             self.assertAlmostEqual(t_size, expected_size, delta=0.005, msg=f"Terminal keeper {axis} size mismatch")
@@ -699,6 +710,25 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
             1e-4,
             msg=f"(pad_keeper - term_aligned) volume = {diff_pad_minus_term:.6f} mm^3 != 0",
         )
+
+        # Flat-pattern DXF and local-datum DRAWING-NOTES.txt must be byte-identical shared SKUs.
+        term_keeper_dir = REPO_ROOT / "hardware" / "mcad" / "owo-terminal" / "pcbway" / "05-steel-keeper"
+        pad_keeper_dir = REPO_ROOT / "hardware" / "mcad" / "owo-pad" / "pcbway" / "05-steel-keeper"
+        for filename in ("OWO-MAG-001-flat.dxf", "DRAWING-NOTES.txt"):
+            term_file = term_keeper_dir / filename
+            pad_file = pad_keeper_dir / filename
+            self.assertTrue(term_file.is_file(), msg=f"Missing Terminal keeper file: {term_file}")
+            self.assertTrue(pad_file.is_file(), msg=f"Missing Pad keeper file: {pad_file}")
+            self.assertEqual(
+                term_file.read_bytes(),
+                pad_file.read_bytes(),
+                msg=f"Terminal and Pad {filename} must be byte-for-byte identical shared SKUs",
+            )
+        notes_text = (pad_keeper_dir / "DRAWING-NOTES.txt").read_text(encoding="utf-8")
+        self.assertIn("4.75 mm from OML", notes_text)
+        self.assertIn("K=0.42", notes_text)
+        self.assertNotIn("Y = 8.75", notes_text)
+        self.assertNotIn("Y = 9.37", notes_text)
 
 
 if __name__ == "__main__":

@@ -43,7 +43,7 @@
     "pad_switch_plate_z_max_mm": 13.9,
     "pad_keycap_top_z_mm": 28.8
   },
-  "total_assembly_mass_g": 440.52,
+  "total_assembly_mass_g": 441.0,
   "component_count": 26,
   "total_solid_count": 657,
   "pairs_checked": 325,
@@ -385,7 +385,7 @@
         "safety_factor_vs_pogo": 4.42
       }
     },
-    "pull_off_feel": "Crisp 1.39 kgf (13.64 N) nominal net snap-detent (SF 5.64x vs 2.94 N pogo pushback; 1.03 kgf / SF 4.42x worst-case). Lifts 126 g Pad cleanly when carrying Terminal, while detaching effortlessly one-handed on the desk.",
+    "pull_off_feel": "Crisp 1.39 kgf (13.64 N) nominal net snap-detent (SF 5.64x vs 2.94 N pogo pushback; 1.03 kgf / SF 4.42x worst-case). Lifts 127 g Pad cleanly when carrying Terminal, while detaching effortlessly one-handed on the desk.",
     "per_magnet_brep_checks": {
       "terminal_left": {
         "flush_vs_shell_mm3": 0.0,
@@ -441,8 +441,8 @@
         67.0,
         43.3
       ],
-      "volume_cm3": 30.468,
-      "mass_g": 82.26
+      "volume_cm3": 30.479,
+      "mass_g": 82.29
     },
     {
       "name": "OwO_Terminal_V3_Weighted_Base_Brass",
@@ -511,16 +511,16 @@
       ],
       "bbox_max_mm": [
         22.5,
-        11.12,
+        12.12,
         19.2
       ],
       "size_mm": [
         45.0,
-        6.5,
+        7.5,
         7.9
       ],
-      "volume_cm3": 0.421,
-      "mass_g": 3.31
+      "volume_cm3": 0.45,
+      "mass_g": 3.54
     },
     {
       "name": "OwO_Terminal_V3_Silicone_Desk_Foot",
@@ -844,7 +844,7 @@
       "solid_count": 1,
       "bbox_min_mm": [
         -22.5,
-        -9.17,
+        -10.17,
         11.3
       ],
       "bbox_max_mm": [
@@ -854,11 +854,11 @@
       ],
       "size_mm": [
         45.0,
-        6.5,
+        7.5,
         7.9
       ],
-      "volume_cm3": 0.421,
-      "mass_g": 3.31
+      "volume_cm3": 0.45,
+      "mass_g": 3.54
     },
     {
       "name": "OwO_Pad_Silicone_Desk_Foot",
@@ -1096,11 +1096,11 @@
     }
   ],
   "exported_sha256": {
-    "OwO-Docked-System-Assembly.step": "bcf632ff25bf1ecc103e9228b12f267fb7820d98bea2cc1e78aaf3a2e360a7ac",
-    "exports/OwO_Terminal_V3_Aluminum_Top_Shell.obj": "1b02d072ce51679378989ccb67b7ab94f5a424b9085e9a3c63cb64c614fc10c6",
+    "OwO-Docked-System-Assembly.step": "b020c73a821be40b0630bfba6aca3daddec700b1298531fdc900d05895a1404b",
+    "exports/OwO_Terminal_V3_Aluminum_Top_Shell.obj": "76d0f99669d140e5dac97002e2208ed116a51464a435b2c1fdaa069bf5351ff5",
     "exports/OwO_Terminal_V3_Weighted_Base_Brass.obj": "f7c6693bcd7fa1775b480feaf00a996f025f240f1d5d5976fbb29fbbfc4d5635",
     "exports/OwO_Terminal_V3_Diffuser_Rim_Polycarbonate.obj": "22c8e362baf2b1d4f532f36343f6d7ae517ba8ca21cc5e5b504d8abc98b6abd3",
-    "exports/OwO_Terminal_V3_Steel_Magnet_Keeper.obj": "6df5c32161ff25aadf07bd33d2e1eec5a88b43b8aeecca9cdf94c6815e07f110",
+    "exports/OwO_Terminal_V3_Steel_Magnet_Keeper.obj": "0aaaeafd9593cc16c7bf06c9e947072a3c089e6b08de393f682b3ac05873eb82",
     "exports/OwO_Terminal_V3_Silicone_Desk_Foot.obj": "40b3197551078fe8d95bb9e5decbdae6c42999083b8a01866da8f112827ea68a",
     "exports/OwO_Terminal_V3_Main_PCB_FR4_ENIG.obj": "3c8bb560332149a36242efcc0dea01c22163f5795b759281ccbfe848e15c9d67",
     "exports/OwO_Terminal_V3_Speaker_CES693118.obj": "902fecbd9338dc80f8eb9e4400d00411a8e5f184c9b3e8ae06ade9319c8e5553",
@@ -1110,10 +1110,10 @@
     "exports/OwO_Terminal_V3_AMOLED_Poron_Cushion.obj": "1c89e237994bd64de48657b5f1bbbe7cda07d7a9117beefdc0e8aa14c70dec48",
     "exports/OwO_Terminal_V3_Dock_Magnet_Left_N52.obj": "8e28b08fec4d93e234298cef1c663d489811546cf63c0d6fdb576efc4992ccbd",
     "exports/OwO_Terminal_V3_Dock_Magnet_Right_N52.obj": "f39684bd99612723233dbbc927596f0ba4ec40cdfca6606c4d83f13d77f5d99a",
-    "exports/OwO_Pad_Aluminum_Top_Shell.obj": "85588ca7b7bf956c788a6ba652b9928d8785f84153b49cf1d74a4b51da1477d2",
+    "exports/OwO_Pad_Aluminum_Top_Shell.obj": "a062bb389720c1bdcaacc75dcc4629a76ce0e6ffefa364eccef4a92d779187cf",
     "exports/OwO_Pad_Weighted_Base_Brass.obj": "d708e23a093604a14d416341e42a0680df6adacd96f92bc078722a7575aa0ba0",
     "exports/OwO_Pad_Diffuser_Rim_Polycarbonate.obj": "44e56d33fc837fe18fc4d42d01aa9e838ee2410ba7d747cbe5eedb6b0e17a1f0",
-    "exports/OwO_Pad_Steel_Magnet_Keeper.obj": "fef3ccc9d0ae7ffe6354a952b93b47158bb16245e8172ec51ae4003b77df767f",
+    "exports/OwO_Pad_Steel_Magnet_Keeper.obj": "3a045338fe726262eac59206bf1b355095860ca907a4fa268e4bcc7bc056260f",
     "exports/OwO_Pad_Silicone_Desk_Foot.obj": "a1810e836619a4a94c23c431f832fd39d3bea5ac7fc43ad4aceaef381e48370e",
     "exports/OwO_Pad_Main_PCB_FR4_ENIG.obj": "1842299de7182db5b6323a7ac5ea7fb67b28c5a91ca046fa2ae58c87030c5fef",
     "exports/OwO_Pad_FR4_Switch_Plate.obj": "d469d4077a326aa59e5f23ad982177525fee77bbdd22494749775d1f70df3159",
@@ -1124,6 +1124,6 @@
     "exports/USBC_Cable_Terminal_Host_J1.obj": "c3f06ec4e5b33bcc8117a3f26c9633c77fc4c2227ba7fe56bf7cf55c09848768",
     "exports/USBC_Cable_Terminal_Hub1_J2.obj": "82142038be9938abc275b1ceb3fd047067114f9d4f86205175b8a228f89517d7",
     "exports/USBC_Cable_Pad_Standalone_J1.obj": "ce473409af3e9e9293f3304f4b51d669f5eb3ae1ede2ced00d8e01796bc3c268",
-    "OwO-USBC-Cable-Clearance-Models.step": "6b2074c871959ee77bdfda2dca4204ef321afafdabb61d4786742e4d58a63c02"
+    "OwO-USBC-Cable-Clearance-Models.step": "a51ca3fde6d884de8e21cc75c307bfe502323105946b92dd25fa567bc934f379"
   }
 }
