@@ -13,5 +13,5 @@ SLIP FIT    : MJF tongue (47.44 mm W, Z=9.98..18.64 mm, protrusion 0.95 mm)
               provides 0.46 mm/side X, 0.46 mm bottom Z, and 0.36 mm top Z slip (>= 0.25 mm/side) into OWO-V3-COUPON-001-MJF so MJF/FDM prints mate zero-bind.
 BENCH TESTS : (1) Verify 5-pin Mill-Max 399-10-105 <-> 829-22-005 alignment & 0.25-1.25 mm compression stroke (nominal 0.699 mm);
               (2) Verify zero-bind tongue/recess mating and OWO-MAG-001 bolted keeper retention with 2x Ø8.0x3.0 mm N52 magnets (Ø5.00 mm pull-gauge hole at Y=-16.25 mm);
-              (3) MAGNET PULL NOTE: MJF combined skin gap is 1.80 mm (0.85 mm Terminal + 0.95 mm Pad) vs. 1.00 mm CNC (0.50 mm + 0.50 mm),
+              (3) MAGNET PULL NOTE: MJF combined skin gap is 1.80 mm (0.85 mm Terminal + 0.95 mm Pad, 0.90 mm solid wall above tongue) vs. 1.00 mm CNC (0.50 mm + 0.50 mm),
                   yielding reduced bench pull force on MJF/FDM prints. Use CNC coupons (OWO-PAD-COUPON-001 + OWO-V3-COUPON-001) or a 1.00 mm shim test for final 1.0-1.5 kgf pull signoff.

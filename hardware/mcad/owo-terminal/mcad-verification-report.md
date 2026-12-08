@@ -21,7 +21,7 @@
 | **`#7` PCB Mounting & Zero Undercuts** | `4× M2.5` at `H1..H4` World `(±30.50, 8.68/48.68 mm)` | Corner-webbed `H1/H2` shell columns (`Z ≥ 9.10 mm`, `R2.00` ties) + Brass Base tapped `H3/H4` + beveled `R3.00` rear-corner `M1.4` columns (`≥ 1.00 mm` wall, `2.50×D`) + `2× ISO 2338 Ø2.00 m6 x 6.0 mm hardened steel` press-fit front dowels + `2×` solid `1.40 mm` brass PCB datum pads | **PASS** |
 | **Dual Rear USB-C Reach** | `X = ±14.00`, `GCT USB4105` true `Z = 10.63 mm` | Bottom-open Al arches (`0` foil sliver) + split open-top Brass U-cradles (`0` foil roof, `0` Setup 3, open `D5` LED path) | **PASS** |
 | **Brass Relief Pockets** | `-X` RF `14.4×28.0` (`Z ≤ 3.50`) + `829` tail (`Z ≤ 4.20`) | `+3.80 mm` RF air gap & `+1.47 mm` `829` tail clearance; ballast lowered to `Z = 5.20 mm` (`+1.15 mm` clear of `USB4105` stakes) | **PASS** |
-| **Thermal TIM Gap Pad (`#184`)** | `25.0 × 15.0 × 2.50 mm` (`3.0 W/m·K`, `Henkel Bergquist TGP3000ULM-0.100-02-0816`) | Centered `(+14.0, 30.0)` on `Z = 5.20..7.30 mm` (`16.0%` nom); clears RF `+21.75`, pogo `+7.50`, standoffs `+9.27`, `B.Cu` pads `+8.32 mm` | **PASS** |
+| **Thermal TIM Gap Pad (`#184`)** | `25.0 × 15.0 × 2.50 mm` (`3.0 W/m·K`, `Henkel Bergquist TGP3000ULM-0.100-02-0816`) | Centered `(+14.0, 30.0)` on `Z = 5.20..7.30 mm` (`16.0%` nom); clears RF `+21.75`, pogo `+7.50`, standoffs `+9.27`, `B.Cu` pads `+3.07 mm` | **PASS** |
 | **Gate 1 `#22` Test Coupon** | `54.0 × 22.0 × 22.0 mm` front dock slice | `OWO-V3-COUPON-001` `.step` (`MANIFOLD_SOLID_BREP`) + `.stl` + `.pdf`; `49.0 mm` bay fits `45.0 mm` keeper (`0` collisions) | **PASS** |
 
 ## 2. Rear Speaker (`Same Sky CES-693118-34L200`) Clearances
@@ -86,7 +86,7 @@
 | `rear_usbc_no_foil_walls` | Open-top brass USB-C cradles (wall=1.70, floor=2.05 mm) & bottom-open Al arches (0 foil walls) | **PASS** |
 | `coupon_clears_production_keeper` | Dock Test Coupon rear bay 49.00 mm clears 45.00 mm steel keeper by +2.00 mm/side | **PASS** |
 | `adr0012_zero_hall_pocket` | Zero Ø4x2 mm Hall trigger magnet pocket (ADR-0012 5-pin resistive POGO_DOCK_ID) | **PASS** |
-| `brass_base_thermal_tim_pad` | 25.0x15.0x2.50 mm 3.0 W/m·K TIM pad at (+14.0, 30.0): 16.0% nom / [12.8%, 19.2%] gap-WC (full-WC [3.1%, 26.6%] <= 30%); RF +21.75, pogo +7.50, standoffs +9.27, B.Cu pads +8.32 mm | **PASS** |
+| `brass_base_thermal_tim_pad` | 25.0x15.0x2.50 mm 3.0 W/m·K TIM pad at (+14.0, 30.0): 16.0% nom / [12.8%, 19.2%] gap-WC (full-WC [3.1%, 26.6%] <= 30%); RF +21.75, pogo +7.50, standoffs +9.27, B.Cu pads +3.07 mm | **PASS** |
 
 ## 5. Mechanical Mass Budget (OpenCASCADE build123d B-Rep Measured) & FOSS B-Rep Sign-Off
 

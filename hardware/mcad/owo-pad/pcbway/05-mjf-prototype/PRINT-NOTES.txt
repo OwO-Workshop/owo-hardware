@@ -12,7 +12,7 @@ HEAT-SET    : (1) Corner H1-H4 stepped bosses: 4x M2 short brass heat-set insert
                   MPN: McMaster-Carr 94180A311 (M2x0.4, L=3.0 mm, OD=3.6 mm) OR CNC Kitchen M2x3.0 Short
                   Pilot bore: Ø3.20 mm x 5.00 mm deep in Ø4.82 mm bend-clear boss (0.81 mm wall).
               (Terminal H1/H2 uses M2.5 McMaster 94180A321 Ø4.00 x 7.00 mm pilot and Terminal rear corners use M1.4 Ø1.20 mm PA12 thread-forming; Pad uses M2 only.)
-MAGNET PULL : MJF blind magnet front skin is 0.95 mm (vs 0.50 mm CNC 6061-T6).
+MAGNET PULL : MJF blind magnet front skin is 0.95 mm (vs 0.50 mm CNC 6061-T6), with a 0.90 mm solid wall at Y=0.00 above the tongue (Z=18.64..19.06 mm).
               Paired with OWO-V3-SHL-001-MJF (0.85 mm skin), the combined MJF skin gap is 1.80 mm (0.85 mm + 0.95 mm)
               vs. 1.00 mm CNC (0.50 mm + 0.50 mm). Expect reduced magnetic bench pull force on MJF prints; use CNC coupons
               (OWO-PAD-COUPON-001 + OWO-V3-COUPON-001) or a 1.00 mm shim fixture for final 1.0-1.5 kgf pull signoff.

@@ -435,9 +435,9 @@ class TestMergedEcadCrossCheckAndClearances(unittest.TestCase):
         self.assertTrue(PAD_BRD_PATH.is_file(), f"Missing merged #29 PCB: {PAD_BRD_PATH}")
         self.assertTrue(PLATE_BRD_PATH.is_file(), f"Missing merged #29 plate: {PLATE_BRD_PATH}")
 
-    def test_exact_1to1_alignment_and_zero_collision_across_all_88_components(self) -> None:
+    def test_exact_1to1_alignment_and_zero_collision_across_all_101_components(self) -> None:
         audit = pad_mcad.audit_ecad_clearances(self.spec, PAD_BRD_PATH, PLATE_BRD_PATH)
-        self.assertEqual(audit["total_pcb_elements_audited"], 91)
+        self.assertEqual(audit["total_pcb_elements_audited"], 101)
         self.assertTrue(audit["passed"], msg=f"ECAD clearance failures: {audit['failures']}")
         self.assertEqual(audit["collisions"], [])
         self.assertAlmostEqual(audit["max_mounting_hole_error_mm"], 0.000, places=4)
@@ -1222,6 +1222,91 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
         fab_notes = (pad_mcad_dir / "FAB-NOTES-CNC.txt").read_text(encoding="utf-8")
         for token in ("SAME-SHEET-LOT", "anti-rock", "U-notches", "OWO-PAD-FOOT-001-silicone-foot.dxf"):
             self.assertIn(token, fab_notes, msg=f"Pad FAB-NOTES-CNC.txt missing '{token}'")
+
+    def test_issue_232_mjf_above_tongue_solid_wall_h3_esd_mask_and_pcb_diffuser_zero_clash(self) -> None:
+        """Regression (#232): Pad MJF >=0.85 mm solid wall at Y=0, Z in [18.64, 19.06]; H3 ESD mask; 0.0000 mm^3 PCB-vs-Diffuser clash."""
+        import build123d as b3d
+
+        spec = pad_mcad.LOCKED_PAD_MCAD_SPEC
+        mjf_spec = pad_mcad.make_mjf_pad_spec(spec)
+        self.assertLessEqual(mjf_spec.magnet_front_y_mm, 0.0 + 1e-6)
+
+        # 1. Live B-Rep wall probe across Y in [-0.85, 0.00], Z in [18.64, 19.06] for both MJF shell & MJF coupon.
+        mjf_shell = pad_mcad.build_shell_mjf_solid(spec)
+        mjf_coupon = pad_mcad.build_dock_coupon_mjf_solid(spec)
+        probe_half_w = 4.10
+        probe_depth = 0.85
+        probe_z0, probe_z1 = 18.64, 19.06
+        expected_probe_vol = (2.0 * probe_half_w) * probe_depth * (probe_z1 - probe_z0)
+        for part_name, solid in (
+            ("OWO-PAD-SHL-001-MJF", mjf_shell),
+            ("OWO-PAD-COUPON-001-MJF", mjf_coupon),
+        ):
+            for mag_x in (-spec.magnet_center_x_mm, spec.magnet_center_x_mm):
+                wall_probe = pad_mcad._prism_xy(
+                    mag_x - probe_half_w,
+                    -probe_depth,
+                    mag_x + probe_half_w,
+                    0.0,
+                    probe_z0,
+                    probe_z1,
+                    0.0,
+                )
+                filled_vol = pad_mcad._shape_volume_mm3(solid.intersect(wall_probe))
+                self.assertAlmostEqual(
+                    filled_vol,
+                    expected_probe_vol,
+                    delta=0.02,
+                    msg=f"{part_name} has through-slot void at X={mag_x:+.2f}, Y=[-0.85,0], Z=[18.64,19.06]: {filled_vol:.4f} vs {expected_probe_vol:.4f} mm^3",
+                )
+
+        # 2. Per-solid B-Rep interference check: OwO-Pad-2x1-PCB.step vs OWO-PAD-DIF-001.step == 0.0000 mm^3.
+        pcb_step = REPO_ROOT / "hardware" / "ecad" / "owo-pad" / "OwO-Pad-2x1-PCB.step"
+        dif_step = REPO_ROOT / "hardware" / "mcad" / "owo-pad" / "pcbway" / "04-diffuser-rim" / "OWO-PAD-DIF-001.step"
+        self.assertTrue(pcb_step.is_file(), msg=f"Missing {pcb_step}")
+        self.assertTrue(dif_step.is_file(), msg=f"Missing {dif_step}")
+        pcb_raw = b3d.import_step(str(pcb_step))
+        pcb_solids = pcb_raw.solids()
+        pcb_slab = max(pcb_solids, key=lambda s: s.volume)
+        slab_bb = pcb_slab.bounding_box()
+        pcb_moved = pcb_raw.moved(
+            b3d.Location(
+                (
+                    spec.pcb_origin_world_x_mm - slab_bb.min.X,
+                    spec.pcb_origin_world_y_mm - slab_bb.min.Y,
+                    spec.pcb_z_bottom_mm - slab_bb.min.Z,
+                )
+            )
+        )
+        dif_solid = b3d.import_step(str(dif_step))
+        dif_bb = dif_solid.bounding_box()
+        total_clash_mm3 = 0.0
+        for s in pcb_moved.solids():
+            sbb = s.bounding_box()
+            if (
+                sbb.max.X <= dif_bb.min.X
+                or sbb.min.X >= dif_bb.max.X
+                or sbb.max.Y <= dif_bb.min.Y
+                or sbb.min.Y >= dif_bb.max.Y
+                or sbb.max.Z <= dif_bb.min.Z
+                or sbb.min.Z >= dif_bb.max.Z
+            ):
+                continue
+            total_clash_mm3 += pad_mcad._shape_volume_mm3(s.intersect(dif_solid))
+        self.assertLessEqual(
+            total_clash_mm3,
+            1e-4,
+            msg=f"Per-solid OwO-Pad-2x1-PCB.step vs OWO-PAD-DIF-001.step clash = {total_clash_mm3:.6f} mm^3",
+        )
+
+        # 3. Bare-metal ESD grounding mask callout on Pad H3 in FAB-NOTES-CNC.txt & 2D drawing callouts.
+        fab_notes = (MCAD_DIR / "FAB-NOTES-CNC.txt").read_text(encoding="utf-8")
+        self.assertIn("ESD Ground Mask", fab_notes)
+        self.assertIn("H3 standoff", fab_notes)
+        self.assertIn("H3 boss", fab_notes)
+        for part_num in ("OWO-PAD-SHL-001", "OWO-PAD-BAS-001"):
+            joined = "\n".join(pad_mcad._drawing_callouts_for_part(part_num, spec)["callouts"])
+            self.assertIn("ESD MASK (H3)", joined, msg=f"Missing H3 ESD mask callout in {part_num}")
 
 
 if __name__ == "__main__":

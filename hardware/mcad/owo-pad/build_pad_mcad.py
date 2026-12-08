@@ -201,10 +201,13 @@ EAGLE_ROTATION_RE = re.compile(r"^(?:S)?(M)?R(\d+(?:\.\d+)?)$")
 #: Verified datasheet package envelopes (half_x_mm, half_y_mm, height_mm) for all #29 OwO Pad footprints.
 PACKAGE_HEIGHT_MM: dict[str, tuple[float, float, float]] = {
     "CRYSTAL_SMD_3225_4PAD_ABM8": (1.60, 1.25, 0.80),
+    "DIODE_SOD123FL_SMF": (1.85, 0.95, 1.08),
+    "DIODE_SOD323_SC76": (1.35, 0.68, 1.10),
     "GCT_USB4105_GF_A_USBC_16PIN": (4.47, 3.68, 3.31),
     "KAILH_CPG151101S11_MX_5PIN_HOTSWAP": (7.00, 7.00, 1.85),
     "MILL_MAX_399_5PIN_RA_TARGET_THT": (6.35, 2.80, 2.54),
     "MOUNTING_HOLE_M2_0_NPTH_2P2MM": (1.10, 1.10, 0.00),
+    "MOUNTING_HOLE_M2_0_PTH_GND_2P2MM": (1.10, 1.10, 0.00),
     "OPTICAL_FIDUCIAL_ENIG_1P0MM": (0.50, 0.50, 0.05),
     "QFN56_7X7MM_0P40MM_RP2040_GANG_MASK": (3.50, 3.50, 0.90),
     "SK6812MINI_E_REVERSE_MOUNT_CUTOUT": (3.50, 1.60, 0.65),
@@ -1786,6 +1789,7 @@ def generate_manufacturing_pack(
         f"   - Tapped Threads  : 4x M2.0x0.4-6H (H1..H4 at +/-33.00, -33.20 / -13.00 mm, bosses Z={spec.shell_m2_boss_z_min_mm:.2f}..{spec.shell_cavity_ceiling_z_mm:.2f} mm, tap drill Ø{spec.shell_m2_tap_drill_mm:.2f} mm to Z={spec.shell_m2_thread_top_z_mm:.2f} mm -> {dfm['metrics']['h1_h4_thread_engagement_mm']:.2f} mm engagement, {dfm['metrics']['h1_h4_blind_tip_clearance_mm']:.2f} mm tip clearance);",
         f"                       2x M2.0x0.4-6H vertical -Z keeper bosses (Ø{spec.keeper_boss_od_mm:.2f} OD) at (+/-{bolt_x_abs:.2f}, {bolt_y_val:.2f} mm).",
         "                       Mask/plug tapped holes prior to anodize OR chase post-anodize to pass 6H Go/No-Go gauge.",
+        f"   - ESD Ground Mask : MASK/KEEP BARE CONDUCTIVE ALUMINUM (NO Type II anodize) on H3 boss bottom seating face (X=-33.00, Y=-13.00 mm, Z={spec.shell_m2_boss_z_min_mm:.2f} mm) and H3 M2.0x0.4-6H thread (or post-anodize spot-face & chase bare) for single-point chassis ESD GND bond.",
         f"   - Critical Dims   : Bottom Datum A (Z={spec.z_diffuser_top_mm:.2f} mm) flatness 0.03 mm.",
         f"                       Rear alignment tongue {spec.tongue_width_mm:.2f} +0.00/-0.05 x {spec.tongue_height_mm:.2f} +0.00/-0.05 x {spec.tongue_protrusion_y_mm:.2f} +0.00/-0.05 mm,",
         f"                       outer corners R{spec.tongue_corner_radius_mm:.2f} mm (clears #8 R{spec.terminal_recess_corner_radius_mm:.2f} mm recess by +{dfm['metrics']['tongue_corner_radial_clearance_mm']:.3f} mm),",
@@ -1801,6 +1805,7 @@ def generate_manufacturing_pack(
         "",
         "2. OWO-PAD-BAS-001 — Weighted Base (C36000 Free-Machining Brass, 3-Axis CNC)",
         "   - Finish          : #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer.",
+        f"   - ESD Ground Mask : MASK/KEEP BARE CONDUCTIVE BRASS (NO clear anti-tarnish lacquer) on H3 standoff top seating face (X=-33.00, Y=-13.00 mm, Z={spec.pcb_z_bottom_mm:.2f} mm) and Ø{spec.brass_screw_through_diam_mm:.2f} thru/CSK bore so H3 M2.0 fastener forms a conductive single-point chassis ESD GND bond.",
         f"   - Critical Dims   : Exterior skirt height {spec.z_brass_top_mm - spec.z_brass_bottom_mm:.2f} +/-0.03 mm (Z={spec.z_brass_bottom_mm:.2f}..{spec.z_brass_top_mm:.2f} mm), parallelism 0.025 mm | A.",
         f"                       Underside silicone foot pocket {spec.brass_foot_pocket_width_mm:.2f} x {spec.brass_foot_pocket_depth_mm:.2f} x {spec.brass_foot_pocket_floor_z_mm - spec.z_brass_bottom_mm:.2f} +/-0.03 mm",
         f"                       (exterior bottom chamfer {spec.bottom_brass_chamfer_mm:.2f} mm ONLY; keep foot pocket rim sharp!).",
@@ -2039,8 +2044,8 @@ def generate_manufacturing_pack(
         f"                  MPN: McMaster-Carr 94180A311 (M2x0.4, L=3.0 mm, OD=3.6 mm) OR CNC Kitchen M2x3.0 Short\n"
         f"                  Pilot bore: Ø{mjf_spec.shell_m2_tap_drill_mm:.2f} mm x 5.00 mm deep in Ø{mjf_spec.keeper_boss_od_mm:.2f} mm bend-clear boss (0.81 mm wall).\n"
         f"              (Terminal H1/H2 uses M2.5 McMaster 94180A321 Ø4.00 x 7.00 mm pilot and Terminal rear corners use M1.4 Ø1.20 mm PA12 thread-forming; Pad uses M2 only.)\n"
-        f"MAGNET PULL : MJF blind magnet front skin is {mjf_spec.magnet_skin_thickness_mm:.2f} mm (vs {spec.magnet_skin_thickness_mm:.2f} mm CNC 6061-T6).\n"
-        f"              Paired with OWO-V3-SHL-001-MJF (0.85 mm skin), the combined MJF skin gap is 1.80 mm (0.85 mm + 0.95 mm)\n"
+        f"MAGNET PULL : MJF blind magnet front skin is {mjf_spec.magnet_skin_thickness_mm:.2f} mm (vs {spec.magnet_skin_thickness_mm:.2f} mm CNC 6061-T6), with a 0.90 mm solid wall at Y=0.00 above the tongue (Z={mjf_spec.tongue_z_max_mm:.2f}..{mjf_spec.magnet_channel_ceiling_z_mm:.2f} mm).\n"
+        f"              Paired with OWO-V3-SHL-001-MJF (0.85 mm skin), the combined MJF skin gap is {0.85 + mjf_spec.magnet_skin_thickness_mm:.2f} mm (0.85 mm + {mjf_spec.magnet_skin_thickness_mm:.2f} mm)\n"
         f"              vs. 1.00 mm CNC (0.50 mm + 0.50 mm). Expect reduced magnetic bench pull force on MJF prints; use CNC coupons\n"
         f"              (OWO-PAD-COUPON-001 + OWO-V3-COUPON-001) or a 1.00 mm shim fixture for final 1.0-1.5 kgf pull signoff.\n",
         encoding="utf-8",
@@ -2063,7 +2068,7 @@ def generate_manufacturing_pack(
         f"              provides 0.46 mm/side X, 0.46 mm bottom Z, and 0.36 mm top Z slip (>= 0.25 mm/side) into OWO-V3-COUPON-001-MJF so MJF/FDM prints mate zero-bind.\n"
         f"BENCH TESTS : (1) Verify 5-pin Mill-Max 399-10-105 <-> 829-22-005 alignment & 0.25-1.25 mm compression stroke (nominal 0.699 mm);\n"
         f"              (2) Verify zero-bind tongue/recess mating and OWO-MAG-001 bolted keeper retention with 2x Ø8.0x3.0 mm N52 magnets (Ø{spec.coupon_pull_hole_diam_mm:.2f} mm pull-gauge hole at Y={spec.coupon_pull_hole_y_mm:.2f} mm);\n"
-        f"              (3) MAGNET PULL NOTE: MJF combined skin gap is 1.80 mm (0.85 mm Terminal + 0.95 mm Pad) vs. 1.00 mm CNC (0.50 mm + 0.50 mm),\n"
+        f"              (3) MAGNET PULL NOTE: MJF combined skin gap is {0.85 + mjf_spec.magnet_skin_thickness_mm:.2f} mm (0.85 mm Terminal + {mjf_spec.magnet_skin_thickness_mm:.2f} mm Pad, 0.90 mm solid wall above tongue) vs. 1.00 mm CNC (0.50 mm + 0.50 mm),\n"
         f"                  yielding reduced bench pull force on MJF/FDM prints. Use CNC coupons (OWO-PAD-COUPON-001 + OWO-V3-COUPON-001) or a 1.00 mm shim test for final 1.0-1.5 kgf pull signoff.\n",
         encoding="utf-8",
     )
@@ -2319,9 +2324,18 @@ def _add_rear_dock_features(target_solid: Any, spec: PadMcadSpec, base_z_mm: flo
     cut_z_min = base_z_mm - 0.10
     upper_z_min = spec.magnet_upper_pocket_z_min_mm
     lower_cut_height = (upper_z_min + 0.05) - cut_z_min
-    upper_cut_height = spec.magnet_channel_ceiling_z_mm - upper_z_min
+    above_tongue_step = spec.magnet_channel_ceiling_z_mm > spec.tongue_z_max_mm + FLOAT_EPS_MM
+    # Offset 0.10 mm below tongue_z_max_mm when stepping back above the tongue to avoid a non-manifold knife-edge at (Y=0, Z=tongue_z_max).
+    upper_front_z_max = (
+        round(spec.tongue_z_max_mm - 0.10, 4)
+        if above_tongue_step
+        else spec.magnet_channel_ceiling_z_mm
+    )
+    upper_cut_height = upper_front_z_max - upper_z_min
     lower_y_max = min(spec.magnet_front_y_mm, -spec.magnet_lower_wall_thickness_mm)
     lower_dogbone_center_y = lower_y_max - dogbone_radius
+    # When magnet_channel_ceiling_z_mm exceeds tongue_z_max_mm (MJF), step the front wall back to Y=-0.90 mm above tongue_z_max_mm to prevent an open through-slot at Y=0.00.
+    above_tongue_front_y_max = min(spec.magnet_front_y_mm, -0.90)
     for magnet_x in (-spec.magnet_center_x_mm, spec.magnet_center_x_mm):
         lower_channel = _prism_xy(
             magnet_x - magnet_half_width,
@@ -2342,7 +2356,7 @@ def _add_rear_dock_features(target_solid: Any, spec: PadMcadSpec, base_z_mm: flo
             magnet_x + magnet_half_width,
             spec.magnet_front_y_mm,
             upper_z_min,
-            spec.magnet_channel_ceiling_z_mm,
+            upper_front_z_max,
             spec.magnet_channel_corner_radius_mm,
         )
         # Swept front X-dogbone pass tangent to magnet_front_y_mm above upper_z_min keeps both tongue skin and lower wall intact.
@@ -2350,7 +2364,19 @@ def _add_rear_dock_features(target_solid: Any, spec: PadMcadSpec, base_z_mm: flo
             with b3d.Locations((magnet_x, dogbone_center_y)):
                 b3d.SlotOverall(dogbone_overall_width, 2.0 * dogbone_radius)
         dogbone_relief = b3d.extrude(dogbone_sketch.sketch, amount=upper_cut_height)
-        solid = solid - (lower_channel + lower_dogbone_relief + upper_channel + dogbone_relief)
+        magnet_cut = lower_channel + lower_dogbone_relief + upper_channel + dogbone_relief
+        if spec.magnet_channel_ceiling_z_mm > upper_front_z_max + FLOAT_EPS_MM:
+            above_tongue_channel = _prism_xy(
+                magnet_x - magnet_half_width,
+                spec.magnet_channel_y_min_mm - 0.50,
+                magnet_x + magnet_half_width,
+                above_tongue_front_y_max,
+                upper_front_z_max - 0.05,
+                spec.magnet_channel_ceiling_z_mm,
+                spec.magnet_channel_corner_radius_mm,
+            )
+            magnet_cut = magnet_cut + above_tongue_channel
+        solid = solid - magnet_cut
 
     solid = solid - _prism_xy(
         -spec.keeper_slot_half_x_mm,
@@ -2532,7 +2558,7 @@ def make_mjf_pad_spec(spec: PadMcadSpec = LOCKED_PAD_MCAD_SPEC) -> PadMcadSpec:
     """Derive a DFM-compliant HP MJF PA12 prototype PadMcadSpec from the locked CNC aluminum spec."""
     clearance_per_side = 0.18
     axial_clearance = 0.16
-    # 0.95 mm skin places magnet_front_y_mm = 0.00 mm (strictly inside Z=20.00 main body, zero tongue break-through).
+    # 0.95 mm skin places magnet_front_y_mm = 0.00 mm (behind 0.95 mm tongue for Z<=18.64; stepped to Y=-0.90 mm above tongue Z=18.64..19.06 mm).
     magnet_skin_mjf = 0.95
     magnet_depth_mjf = round(spec.magnet_channel_depth_y_mm + clearance_per_side, 4)
     magnet_y_min_mjf = round((spec.tongue_protrusion_y_mm - magnet_skin_mjf) - magnet_depth_mjf, 4)
@@ -2630,8 +2656,11 @@ def audit_mjf_dfm(mjf_spec: PadMcadSpec) -> dict[str, Any]:
     )
     mjf_keeper_boss_bend_clearance_mm = keeper_bend_end_y - keeper_boss_max_y
 
+    above_tongue_front_wall_mm = 0.90 if mjf_spec.magnet_channel_ceiling_z_mm > mjf_spec.tongue_z_max_mm + FLOAT_EPS_MM else mjf_spec.magnet_skin_thickness_mm
+
     checks: list[tuple[str, bool, str]] = [
         ("magnet_skin_thickness", mjf_spec.magnet_skin_thickness_mm >= min_wall_mm - FLOAT_EPS_MM, f"{mjf_spec.magnet_skin_thickness_mm:.2f} mm"),
+        ("magnet_above_tongue_front_wall", above_tongue_front_wall_mm >= 0.85 - FLOAT_EPS_MM, f"wall={above_tongue_front_wall_mm:.2f} mm"),
         ("magnet_inside_main_body", mjf_spec.magnet_front_y_mm <= 0.0 + FLOAT_EPS_MM, f"magnet_front_y={mjf_spec.magnet_front_y_mm:.2f} mm"),
         ("usbc_to_magnet_outer_web", usbc_to_magnet_outer_web_mm >= min_wall_mm - FLOAT_EPS_MM, f"{usbc_to_magnet_outer_web_mm:.2f} mm"),
         ("roof_above_magnet", roof_above_magnet_mm >= min_wall_mm - FLOAT_EPS_MM, f"{roof_above_magnet_mm:.2f} mm"),
@@ -3304,6 +3333,7 @@ def _drawing_callouts_for_part(part_num: str, spec: PadMcadSpec = LOCKED_PAD_MCA
                 f"MAGNET POCKETS: 2x X=+/-{spec.magnet_center_x_mm:.2f}, W={spec.magnet_channel_width_mm:.2f} +0.05/-0.00, skin {spec.magnet_skin_thickness_mm:.2f} +/-0.05, R{spec.magnet_channel_corner_radius_mm:.2f} CNC dogbone.",
                 f"PCB X-DATUM RIBS: X=+/-{spec.shell_pcb_datum_pad_half_x_mm:.2f} +/-0.04 (Z={spec.shell_pcb_datum_pad_z_min_mm:.2f}..{spec.shell_pcb_datum_pad_z_max_mm:.2f}). Rabbet: {spec.diffuser_rabbet_width_mm:.2f}x{spec.diffuser_rabbet_depth_mm:.2f}x{spec.diffuser_rabbet_height_mm:.2f}.",
                 "COSMETIC: #120-#150 Bead Blast + Type II Matte Black Anodize (SAME batch as OWO-V3-SHL-001). Rack in blind M2 bosses only.",
+                f"ESD MASK (H3): Mask/keep bare conductive Al (NO anodize) on H3 boss face Z={spec.shell_m2_boss_z_min_mm:.2f} & M2.0-6H thread at (-{hole_x_abs:.2f},{hole_ys[-1]:.2f}).",
             ],
             "view_tags": (
                 f"{spec.body_width_mm:.2f} x {spec.body_depth_mm:.2f} | Key Well {spec.key_well_width_mm:.2f}x{spec.key_well_depth_mm:.2f}",
@@ -3332,6 +3362,7 @@ def _drawing_callouts_for_part(part_num: str, spec: PadMcadSpec = LOCKED_PAD_MCA
                 f"INTERIOR FLOOR: Z={spec.brass_pocket_floor_z_mm:.2f} +/-0.05 ({brass_floor_thickness_mm:.2f} mm solid floor thickness); inner pocket {spec.diffuser_inner_width_mm:.2f} x {spec.diffuser_inner_depth_mm:.2f} (R{spec.shell_cavity_corner_radius_mm:.2f}).",
                 f"DIFFUSER RABBET: {spec.diffuser_rabbet_width_mm:.2f} x {spec.diffuser_rabbet_depth_mm:.2f} x {spec.diffuser_rabbet_height_mm:.2f} +/-0.03 (floor Z={rabbet_floor_z_mm:.2f}).",
                 "FINISH: C36000 Free-Machining Brass, #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer.",
+                f"ESD MASK (H3): Mask/keep bare conductive brass (NO lacquer) on H3 standoff face Z={spec.pcb_z_bottom_mm:.2f} & thru/CSK bore at (-{hole_x_abs:.2f},{hole_ys[-1]:.2f}).",
             ],
             "view_tags": (
                 f"{spec.body_width_mm:.2f} x {spec.body_depth_mm:.2f} | Foot Pocket {spec.brass_foot_pocket_width_mm:.2f}x{spec.brass_foot_pocket_depth_mm:.2f}",
