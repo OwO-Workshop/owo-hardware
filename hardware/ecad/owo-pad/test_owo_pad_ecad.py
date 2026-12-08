@@ -976,7 +976,7 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
         gerber_count = 0
         with zipfile.ZipFile(zip_path) as zf:
             for name in sorted(zf.namelist()):
-                if name.upper().endswith((".DRL", ".XLN")):
+                if name.upper().endswith((".DRL", ".XLN", ".TXT")):
                     continue
                 gerber_count += 1
                 data = zf.read(name).decode("utf-8", errors="ignore")
@@ -1120,6 +1120,45 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
         for pdf_name in ("owo-pad-2x1-kicad10-Assembly-Top.pdf", "owo-pad-2x1-kicad10-Assembly-Bottom.pdf"):
             pdf_path = PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / pdf_name
             self.assertTrue(pdf_path.is_file() and pdf_path.read_bytes().startswith(b"%PDF-"), f"Invalid {pdf_name}")
+
+    def test_d9_d10_diffuser_clearance_silk_and_cam_sync_issue_231(self) -> None:
+        """Regression guard (#231): D9/D10 inboard of Diffuser Rim, TP1-5 0.15 mm silk, FAB-NOTES in ZIP, BOM & signoff sync."""
+        pcb = load_pcb(BOARD_PATH)
+        for ref in ("D9", "D10"):
+            fp = pcb["footprints"][ref]
+            y_pcb = fp["y"]
+            self.assertLessEqual(y_pcb, 31.5, f"{ref} must sit inboard at Y_pcb <= 31.5 mm (got {y_pcb:.2f} mm)")
+
+        # TP1-TP5 B.SilkS labels must have >= 0.15 mm stroke width
+        pcb_txt = BOARD_PATH.read_text(encoding="utf-8")
+        for lbl in ("GND", "BOOT", "RUN", "SWCLK", "SWDIO"):
+            m = re.search(
+                rf'\(gr_text\s+"{lbl}".*?\(layer\s+"B\.SilkS"\).*?\(thickness\s+([0-9.]+)\)',
+                pcb_txt,
+                re.DOTALL,
+            )
+            self.assertIsNotNone(m, f"Missing B.SilkS gr_text '{lbl}'")
+            assert m is not None
+            self.assertGreaterEqual(float(m.group(1)), 0.15, f"TP label '{lbl}' stroke < 0.15 mm")
+
+        # FAB-NOTES.txt bundled inside Gerber ZIP and documents R16-R17 + TP6-TP10
+        zip_path = PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-gerbers.zip"
+        with zipfile.ZipFile(zip_path) as zf:
+            self.assertIn("FAB-NOTES.txt", zf.namelist(), "FAB-NOTES.txt must be bundled inside Pad Gerber ZIP")
+        for fab_path in (FAB_NOTES_PATH, PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "FAB-NOTES.txt"):
+            txt = fab_path.read_text(encoding="utf-8")
+            self.assertIn("R16-R17", txt, f"{fab_path} missing R16-R17")
+            self.assertIn("TP6-TP10", txt, f"{fab_path} missing TP6-TP10")
+
+        # BOM Mouser PN typo fixed (KE3D -> KE43D)
+        bom_txt = (PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-BOM.csv").read_text(encoding="utf-8")
+        self.assertNotIn("81-GRM188Z71C225KE3D", bom_txt, "Stale Mouser typo KE3D still present in Pad BOM")
+        self.assertIn("81-GRM188Z71C225KE43D", bom_txt, "Missing corrected Mouser PN 81-GRM188Z71C225KE43D in Pad BOM")
+
+        # kicad-signoff.json summary counters synced to actual PCB
+        signoff = json.loads(SIGNOFF_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(signoff["footprints"], 101)
+        self.assertEqual(signoff["nets"], 51)
 
 
 if __name__ == "__main__":
