@@ -1615,7 +1615,8 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
         self.assertGreater(clearances["rf_pocket_clearance_mm"], 10.0)
         self.assertGreater(clearances["pogo_pocket_clearance_mm"], 5.0)
         self.assertGreater(clearances["min_standoff_clearance_mm"], 5.0)
-        self.assertGreater(clearances["min_bcu_testpad_clearance_mm"], 5.0)
+        self.assertEqual(len(spec.PCB_BCU_RECOVERY_PADS_WORLD_XY_MM), 12)
+        self.assertGreaterEqual(clearances["min_bcu_testpad_clearance_mm"], 3.0)
         self.assertGreater(clearances["usbc_stakes_clearance_mm"], 5.0)
         self.assertGreater(clearances["min_rgb_led_clearance_mm"], 2.0)
         self.assertGreater(clearances["usbc_cradle_clearance_mm"], 5.0)
@@ -1644,6 +1645,11 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
             self.assertIn("2.50", text, msg=f"{label} missing 2.50 mm TIM pad thickness")
         self.assertIn("debris", base_notes.lower())
         self.assertIn("debris", fab_notes.lower())
+        # Bare-metal ESD grounding lacquer mask callout on Terminal H4 (+30.50, 48.68 mm) (#232).
+        self.assertIn("ESD MASK", base_notes)
+        self.assertIn("H4 standoff", base_notes)
+        self.assertIn("ESD GROUND MASK", fab_notes)
+        self.assertIn("H4 standoff", fab_notes)
 
         cots = manifest["cots_enclosure_items_usd"]
         self.assertIn("thermal_tim_pad", cots)

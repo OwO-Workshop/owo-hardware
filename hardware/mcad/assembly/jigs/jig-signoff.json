@@ -12,7 +12,7 @@
   "stations": {
     "pad_j2_399": {
       "pcb_step_relpath": "hardware/ecad/owo-pad/OwO-Pad-2x1-PCB.step",
-      "pcb_solid_count": 223,
+      "pcb_solid_count": 238,
       "clashing_solid_count": 0,
       "total_clash_mm3": 0.0,
       "datum_lever_arm_mm": 13.3,
@@ -22,7 +22,7 @@
     },
     "terminal_j3_829": {
       "pcb_step_relpath": "hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3-PCB.step",
-      "pcb_solid_count": 406,
+      "pcb_solid_count": 421,
       "clashing_solid_count": 0,
       "total_clash_mm3": 0.0,
       "datum_lever_arm_mm": 9.5,
@@ -67,7 +67,7 @@
     "edge_slip_mm": 0.15
   },
   "exported_sha256": {
-    "OWO-JIG-POGO-EVT.step": "e8e2810a91da30f67f0e8a0f4179b8e1b145ff01a3e0951036365773616e99d5",
+    "OWO-JIG-POGO-EVT.step": "94f341017e81b7ceacd4e2820d01c71392efe4594a258c89a795bc518aec6e36",
     "OWO-JIG-POGO-EVT.stl": "e1f34a4c8cdba5409612fb047d3cd3350487e24c05d73164eff9c32bfaf75460"
   }
 }

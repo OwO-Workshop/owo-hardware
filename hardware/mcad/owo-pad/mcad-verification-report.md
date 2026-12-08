@@ -4,7 +4,7 @@
 
 - **Locked Envelope (`ADR-0011`):** `78.00 × 40.00 × 20.00 mm` (`28.80 mm` nominal to XDA PBT keycap tops, inside `28.60–29.00 mm`)
 - **Coplanar Plinth (`Z = 0.00–6.70 mm`):** `1.00 mm` silicone gap → `3.50 mm` C36000 brass skirt → `2.20 mm` smoky PC Diffuser Rim (`76.80 × 38.80 mm`, `0.00 mm` nominal step vs `#8`)
-- **ECAD Lock (`#29`):** Cross-checked against `hardware/ecad/owo-pad/OwO-Pad-2x1.brd` (`91` elements) & `OwO-Pad-Switch-Plate-1p5mm.brd` (`0.000 mm` mounting-hole & `0.000 mm` switch-center error)
+- **ECAD Lock (`#29`):** Cross-checked against `hardware/ecad/owo-pad/OwO-Pad-2x1.brd` (`101` elements) & `OwO-Pad-Switch-Plate-1p5mm.brd` (`0.000 mm` mounting-hole & `0.000 mm` switch-center error)
 
 ## 1. Key Engineering Reconciliations Against Merged `#29` PCB & `#8` Terminal V3
 
@@ -26,7 +26,7 @@
 
 ## 3. Merged `#29` ECAD 88-Component 3D Clearance Audit
 
-- **Elements Audited:** `91` (`0` 3D AABB collisions; status: **PASS**)
+- **Elements Audited:** `101` (`0` 3D AABB collisions; status: **PASS**)
 - **Max Mounting Hole Error (`H1..H4` PCB + Switch Plate):** `0.0000 mm`
 - **Max Switch Center Error (`SW1..SW3`):** `0.0000 mm`
 - **`J1` USB-C World X / `J2` Pogo Target Face Y:** `-29.00 mm` / `-0.112 mm`

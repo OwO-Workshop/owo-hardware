@@ -170,6 +170,7 @@
     ],
     "keeper_boss_od_mm": 4.0,
     "keeper_boss_z_min_mm": 12.3,
+    "keeper_m2_tap_drill_mm": null,
     "keeper_bolt_hole_diam_mm": 2.2,
     "keeper_screw_head_height_mm": 1.1,
     "keeper_slot_y_min_mm": -4.6,
@@ -271,7 +272,7 @@
   },
   "ecad_clearance_audit": {
     "passed": true,
-    "total_pcb_elements_audited": 91,
+    "total_pcb_elements_audited": 101,
     "max_mounting_hole_error_mm": 0.0,
     "max_switch_center_error_mm": 0.0,
     "j1_usbc_world_x_mm": -29.0,

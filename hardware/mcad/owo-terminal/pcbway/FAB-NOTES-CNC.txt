@@ -33,6 +33,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
   [2] 03-cnc-weighted-base/OWO-V3-BAS-001.step + OWO-V3-BAS-001.pdf
       Material : C36000 Free-Machining Brass (78.0 x 67.0 mm; 3.50 +/- 0.03 mm exterior skirt)
       Finish   : #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer (or Clear PVD)
+                 ESD GROUND MASK: MASK/KEEP BARE CONDUCTIVE BRASS (NO clear lacquer/PVD) on H4 standoff top seating face (+30.50, 48.68 mm, Z=7.30 mm) and H4 M2.5x0.45-6H thread (plug prior to lacquer or chase bare) for single-point chassis ESD GND bond.
       Setups   : Pure 2-Setup 3-Axis CNC (+Z top features, -Z underside foot pocket & CBOREs)
       Features : Underside silicone foot pocket (70.4 x 59.4 x 0.59 +/- 0.03 mm);
                  2x concealed H1/H2 M2.5 flat CBOREs (Ø5.00 x 1.70 mm for low-head M2.5 SHCS);

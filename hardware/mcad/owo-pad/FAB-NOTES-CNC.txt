@@ -18,6 +18,7 @@ General Tolerances   : ISO 2768-m (Metals) | ISO 2768-c (Polycarbonate) | Units:
    - Tapped Threads  : 4x M2.0x0.4-6H (H1..H4 at +/-33.00, -33.20 / -13.00 mm, bosses Z=9.10..17.80 mm, tap drill Ø1.60 mm to Z=16.50 mm -> 4.49 mm engagement, 2.91 mm tip clearance);
                        2x M2.0x0.4-6H vertical -Z keeper bosses (Ø4.00 OD) at (+/-16.50, -7.42 mm).
                        Mask/plug tapped holes prior to anodize OR chase post-anodize to pass 6H Go/No-Go gauge.
+   - ESD Ground Mask : MASK/KEEP BARE CONDUCTIVE ALUMINUM (NO Type II anodize) on H3 boss bottom seating face (X=-33.00, Y=-13.00 mm, Z=9.10 mm) and H3 M2.0x0.4-6H thread (or post-anodize spot-face & chase bare) for single-point chassis ESD GND bond.
    - Critical Dims   : Bottom Datum A (Z=6.70 mm) flatness 0.03 mm.
                        Rear alignment tongue 47.80 +0.00/-0.05 x 9.40 +0.00/-0.05 x 0.95 +0.00/-0.05 mm,
                        outer corners R2.00 mm (clears #8 R2.00 mm recess by +0.141 mm),
@@ -33,6 +34,7 @@ General Tolerances   : ISO 2768-m (Metals) | ISO 2768-c (Polycarbonate) | Units:
 
 2. OWO-PAD-BAS-001 — Weighted Base (C36000 Free-Machining Brass, 3-Axis CNC)
    - Finish          : #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer.
+   - ESD Ground Mask : MASK/KEEP BARE CONDUCTIVE BRASS (NO clear anti-tarnish lacquer) on H3 standoff top seating face (X=-33.00, Y=-13.00 mm, Z=7.30 mm) and Ø2.20 thru/CSK bore so H3 M2.0 fastener forms a conductive single-point chassis ESD GND bond.
    - Critical Dims   : Exterior skirt height 3.50 +/-0.03 mm (Z=1.00..4.50 mm), parallelism 0.025 mm | A.
                        Underside silicone foot pocket 71.60 x 32.40 x 0.59 +/-0.03 mm
                        (exterior bottom chamfer 0.40 mm ONLY; keep foot pocket rim sharp!).

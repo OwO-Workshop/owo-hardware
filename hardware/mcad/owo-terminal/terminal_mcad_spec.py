@@ -250,11 +250,20 @@ THERMAL_TIM_PAD_CNC_STEP_TOL_MM: float = 0.030  # Same-setup CNC brass ballast-t
 THERMAL_TIM_PAD_PCB_BOW_TOL_MM: float = 0.050  # Local PCB bow/flatness across 25 mm span between standoffs
 THERMAL_TIM_PAD_MIN_COMPRESSION_PCT: float = 10.0
 THERMAL_TIM_PAD_MAX_COMPRESSION_PCT: float = 30.0
-# PCB bottom-side & through-hole keepout coordinates (from #7 OwO-Terminal-S1-Audio-V3.kicad_pcb)
+# PCB bottom-side & through-hole keepout coordinates (all TP1-TP12 from OwO-Terminal-S1-Audio-V3.kicad_pcb, synced post-#230)
 PCB_BCU_RECOVERY_PADS_WORLD_XY_MM: tuple[tuple[float, float], ...] = (
-    (13.00, 13.18),  # TP1 GND
-    (16.50, 13.18),  # TP2 EN
-    (20.00, 13.18),  # TP3 GPIO0
+    (+13.00, 13.18),  # TP1 GND
+    (+16.50, 13.18),  # TP2 EN
+    (+20.00, 13.18),  # TP3 GPIO0
+    (-13.50, 22.68),  # TP4 5V_VBUS
+    (-7.50, 25.18),   # TP5 3V3_SYS
+    (+6.50, 18.43),   # TP6 ELVDD
+    (+4.00, 17.18),   # TP7 ELVSS
+    (+32.25, 20.18),  # TP8 AUDIO_5V
+    (-10.00, 10.68),  # TP9 POGO_ID
+    (-19.00, 34.18),  # TP10 UART0_TX
+    (-6.25, 30.43),   # TP11 UART0_RX
+    (-16.00, 32.18),  # TP12 GND
 )
 PCB_BCU_RECOVERY_PAD_RADIUS_MM: float = 1.00
 PCB_USBC_STAKES_WORLD_Y_MIN_MM: float = 45.00  # Forward-most GCT USB4105-GF-A through-hole stake extent

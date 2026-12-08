@@ -1877,7 +1877,7 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
                 f"-X RF RELIEF: {spec.BRASS_RF_POCKET_WIDTH_MM:.1f}x{spec.BRASS_RF_POCKET_DEPTH_MM:.1f} mm, FLOOR Z <= {spec.BRASS_RF_POCKET_FLOOR_Z_MM:.2f} (+{rf_air_gap:.2f} gap)",
                 f"POGO TAIL RELIEF: {spec.BRASS_POGO_POCKET_WIDTH_MM:.1f}x{pogo_pocket_depth:.1f} mm, FLOOR Z <= {spec.BRASS_POGO_POCKET_FLOOR_Z_MM:.2f} (+{pogo_tail_gap:.2f} gap)",
                 f"PCB STANDOFFS (4x): Top Z={spec.PCB_Z_BOTTOM_MM:.2f} +/-0.05 mm at H1..H4",
-                f"H3/H4 TAPS: 2x M2.5-6H (Ø{spec.BRASS_H3_H4_TAP_DRILL_MM:.2f}x4.5) at (+/-{abs(h3_x):.2f},{h3_y:.2f})",
+                f"H3/H4 TAPS: 2x M2.5-6H (Ø{spec.BRASS_H3_H4_TAP_DRILL_MM:.2f}x4.5) at (+/-{abs(h3_x):.2f},{h3_y:.2f}); MASK H4 (+{abs(h3_x):.2f},{h3_y:.2f}) BARE BRASS (NO LACQUER) FOR ESD GND",
                 f"H1/H2 CBORES: 2x Ø{spec.PCB_MOUNTING_HOLE_DRILL_MM:.2f} THRU + Ø5.00x1.70 (-Z) at (+/-{abs(h1_x):.2f},{h1_y:.2f})",
                 f"REAR M1.4 CBORES: 2x Ø{spec.REAR_CORNER_CLEARANCE_DRILL_MM:.2f} THRU + Ø{spec.REAR_CORNER_CBORE_DIAMETER_MM:.2f}x{spec.REAR_CORNER_CBORE_DEPTH_MM:.2f} (-Z) at (+/-{abs(rear_screw_x):.2f},{rear_screw_y:.2f})",
                 f"DOWEL BORES: 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} P7/M7 x{spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM:.2f} blind press-fit ({spec.SHELL_TO_BASE_DOWEL_PIN_SPEC})",
@@ -2490,6 +2490,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
   [2] 03-cnc-weighted-base/OWO-V3-BAS-001.step + OWO-V3-BAS-001.pdf
       Material : C36000 Free-Machining Brass ({spec.TERMINAL_WIDTH_MM:.1f} x {spec.TERMINAL_DEPTH_MM:.1f} mm; {spec.BRASS_SKIRT_HEIGHT_MM:.2f} +/- 0.03 mm exterior skirt)
       Finish   : #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer (or Clear PVD)
+                 ESD GROUND MASK: MASK/KEEP BARE CONDUCTIVE BRASS (NO clear lacquer/PVD) on H4 standoff top seating face (+{abs(h3_x):.2f}, {h3_y:.2f} mm, Z={spec.PCB_Z_BOTTOM_MM:.2f} mm) and H4 M2.5x0.45-6H thread (plug prior to lacquer or chase bare) for single-point chassis ESD GND bond.
       Setups   : Pure 2-Setup 3-Axis CNC (+Z top features, -Z underside foot pocket & CBOREs)
       Features : Underside silicone foot pocket ({spec.SILICONE_FOOT_POCKET_WIDTH_MM:.1f} x {spec.SILICONE_FOOT_POCKET_DEPTH_Y_MM:.1f} x {spec.SILICONE_FOOT_POCKET_DEPTH_MM:.2f} +/- 0.03 mm);
                  2x concealed H1/H2 M2.5 flat CBOREs (Ø5.00 x 1.70 mm for low-head M2.5 SHCS);
@@ -2597,6 +2598,7 @@ CRITICAL    : {spec.DISPLAY_OUTER_POCKET_DEPTH_MM:.2f} +/- 0.03 mm Path B glass 
 PART NAME   : OwO Terminal S1-Audio (V3) Satin-Brass Weighted Base
 MATERIAL    : C36000 Free-Machining Brass
 FINISH      : #120 Glass Bead Blast + Matte Clear Anti-Tarnish Lacquer
+ESD MASK    : MASK/KEEP BARE CONDUCTIVE BRASS (NO clear anti-tarnish lacquer) on H4 standoff top seating face (+{abs(h3_x):.2f}, {h3_y:.2f} mm, Z={spec.PCB_Z_BOTTOM_MM:.2f} mm) and H4 M2.5x0.45-6H thread (plug prior to lacquer or chase bare) so H4 PTH GND forms a conductive single-point chassis ESD ground.
 DATUMS      : A = Top Diffuser Seating Ledge Z={spec.BRASS_SKIRT_TOP_Z_MM:.2f} (flatness 0.025) | B = Front Edge Y=0.00
 3-AXIS OPS  : Pure 2-Setup CNC: Setup 1 (+Z centering lip, ballast Z={spec.BRASS_BALLAST_TOP_Z_MM:.2f}, RF & pogo relief pockets, 4x standoffs, H3/H4 taps, 2x blind reamed Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} P7/M7 x {spec.SHELL_TO_BASE_DOWEL_BASE_BORE_DEPTH_MM:.2f} press-fit dowel bores, 2x solid {spec.PCB_FRONT_DATUM_STOP_WIDTH_MM:.1f}x{spec.PCB_FRONT_DATUM_STOP_THICKNESS_MM:.2f}x{spec.PCB_FRONT_DATUM_STOP_HEIGHT_MM:.1f} PCB front datum pads, split open-top USB-C U-cradles);
               Setup 2 (-Z underside {spec.SILICONE_FOOT_POCKET_WIDTH_MM:.1f}x{spec.SILICONE_FOOT_POCKET_DEPTH_Y_MM:.1f}x{spec.SILICONE_FOOT_POCKET_DEPTH_MM:.2f} silicone foot pocket + 2x H1/H2 M2.5 CBOREs Ø5.00x1.70 + 2x rear-corner M1.4 CBOREs Ø{spec.REAR_CORNER_CBORE_DIAMETER_MM:.2f}x{spec.REAR_CORNER_CBORE_DEPTH_MM:.2f}).
