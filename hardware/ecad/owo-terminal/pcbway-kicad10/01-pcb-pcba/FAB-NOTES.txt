@@ -27,7 +27,7 @@ verified with headless kicad-cli 0-error ERC / 0-error DRC / 0 unconnected items
        FR-4 Core (TG150+)         | 1.065 mm    | Central structural core (L2-L3)
        L3 (Inner 2, .GL3)         | 0.0175 mm   | 0.5 oz — Power Zones (+5V/+3V3/+-3V6) + GND
        Prepreg (1 x 7628, Er~4.5) | 0.2104 mm   | Controlled-impedance dielectric (L3-L4)
-       L4 (Bottom Copper, .GBL)   | 0.035 mm    | 1.0 oz — Bottom Signal + Stitched GND + TP1-3
+       L4 (Bottom Copper, .GBL)   | 0.035 mm    | 1.0 oz — Bottom Signal + Stitched GND + TP1-TP12
        Bottom Matte Black LPI     | 0.025 mm    | Matte Black LPI (>= 0.127 mm min dam)
    - Gerber & Drill Filename-to-Layer Mapping (RS-274X / Excellon mm):
        File                                | KiCad Layer | PCBWay CAM Function
@@ -44,13 +44,13 @@ verified with headless kicad-cli 0-error ERC / 0-error DRC / 0 unconnected items
        owo-terminal-v3-kicad10.GBP         | B.Paste     | Bottom Solder Paste (empty — 0 bot SMT)
        owo-terminal-v3-kicad10.GKO         | Edge.Cuts   | Board Outline (70.0 x 48.0 mm) & Cutouts
        owo-terminal-v3-kicad10-PTH.DRL     | Drill PTH   | Plated Through-Hole Drills & USB-C Slots
-       owo-terminal-v3-kicad10-NPTH.DRL    | Drill NPTH  | Non-Plated Holes (H1-H4, J3 pegs)
+       owo-terminal-v3-kicad10-NPTH.DRL    | Drill NPTH  | Non-Plated Holes (H1-H3, J3 pegs)
        FAB-NOTES.txt                       | Notes       | Fabrication, Stackup & Assembly Notes
    - RF Antenna Keepout: Maintain 9.5 x 23.0 mm 4-layer zero-copper keepout at -X ESP32-S3 antenna edge (X = 0.00..9.50 mm, Y = 10.50..33.50 mm).
    - Milled Cutouts & Plated Slots (.GKO):
        * 6x reverse-mount SK6812MINI-E non-plated cutouts (3.60 x 3.20 mm, R0.40 mm corners, >= 1.20 mm FR-4 web to board edge, >= 0.30 mm copper-to-cutout clearance on all 4 layers).
        * 8x plated through-hole (PTH) shield slots across 2x GCT USB4105-GF-A receptacles (4 slots per connector).
-       * 2x Ø1.50 mm NPTH alignment holes at J3 (Mill-Max 829-22-005-20-001101) + 4x Ø2.70 mm NPTH M2.5 mounting holes (H1-H4).
+       * 2x Ø1.50 mm NPTH alignment holes at J3 (Mill-Max 829-22-005-20-001101) + 3x Ø2.70 mm NPTH M2.5 mounting holes (H1-H3) + 1x Ø2.70 mm PTH GND chassis ESD boss (H4).
    - Unswitched Upstream VBUS Capacitance: 9.20 uF nominal (16 caps: C2 4.7 uF + C34 2.2 uF + C42 1.0 uF + 13x 100 nF; strictly <= 10.0 uF USB 2.0 §7.2.4.1).
 
 2. CONTROLLED IMPEDANCE (OUTER LAYERS OVER ADJACENT REFERENCE PLANES)
@@ -66,14 +66,14 @@ verified with headless kicad-cli 0-error ERC / 0-error DRC / 0 unconnected items
    - PCBWay Order Number: Remove PCBWay order number (or place strictly on Bottom silkscreen outside the -X ESP32-S3 RF keepout X = 0.00..9.50 mm, Y = 10.50..33.50 mm).
 
 4. SMT ASSEMBLY, THT, STENCIL & MSL HANDLING
-   - Assembly Sides: Single-sided Top SMT (L1) + Hybrid paste-in-hole J1/J2 (GCT USB4105-GF-A); THT J3 (Mill-Max 829-22-005-20-001101) is DNP — bench hand-solder for EVT (from Gate 1 #22 kit). Bottom side (L4) holds signal routing, stitched GND pour, and 3x DNP ENIG recovery pads (TP1-TP3) — zero bottom-side populated components.
+   - Assembly Sides: Single-sided Top SMT (L1) + Hybrid paste-in-hole J1/J2 (GCT USB4105-GF-A); THT J3 (Mill-Max 829-22-005-20-001101) is DNP — bench hand-solder for EVT (from Gate 1 #22 kit). Bottom side (L4) holds signal routing, stitched GND pour, and 12x DNP ENIG test & recovery pads (TP1-TP12) — zero bottom-side populated components.
    - Stencil: 0.10 mm (4 mil) electropolished laser-cut stainless steel stencil for 0.30 mm staggered Hirose FH35C-45S-0.3SHW(50), 12-WSON LM27762DSSR, TQFN-16 MAX98357AETE+T, QFN-24 CP2102N, and QFN-36 USB2514B-AEZC-TR.
    - Zero Unfilled Via-in-Pad (NO VIPPO Required): Standard tented vias ONLY (no IPC-4761 Type VII resin-fill/cap required). ZERO vias inside any non-EPAD SMD pad and ZERO vias inside U13 Pad 17 (fanned out to offset GND vias outside the 1.1 x 1.1 mm EPAD).
    - Thermal Pad Paste & EPAD Vias: Window-pane 45-60% solder paste coverage on QFN/WSON/TQFN/ESP32 exposed pads (U2 50.9%, U3 50.9%, U7 45.6%, U13 53.8%, U1 60.5%); U2 (Pad 37), U3 (Pad 25), and U7 (Pad 13) use bottom-side tented / top-side open-mask EPAD thermal vias with >= 0.15 mm drill-to-paste pull-back strictly outside F.Paste apertures (NO VIPPO required); U1 uses 4 tented vias at the 4 solder-mask-covered 3x3 grid intersections.
    - MSL-5a & Reflow Profile: Opsco SK6812MINI-E (6x) is MSL-5a (24 h floor life @ <=30°C/60% RH, <=0.5 h pasted-on-PCB prior to reflow; bake 70°C +/-5°C >=12 h if exposed >2 h) with strict LEAD-FREE PEAK REFLOW TEMP <= 240°C MAX (<10 s within 5°C per Opsco Rev. 02 Sec. 3.7). Bake ESP32-S3-WROOM-1-N16R8 per Espressif JEDEC J-STD-033 MSL-3 spec if opened >168 h.
    - THT Front Pogo Header (J3 — DNP — bench hand-solder for EVT): Do NOT populate J3 at PCBWay EVT PCBA (hand-solder from Gate 1 #22 bench kit during EVT bring-up; keep footprints/drills unchanged). When hand-soldering or in production, seat 5-pin Mill-Max 829-22-005-20-001101 dead-flush to PCB top face (plunger centerline Z_pogo = 10.17 mm / insulator top 11.44 mm above desk, 2x Ø1.50 mm NPTH pegs fully seated).
    - Polarity & Orientation: Follow Assembly-Top.pdf for IC Pin-1 dots, reverse-mount SK6812MINI-E cutouts (6x, F.Fab Pin-3 GND chamfer + Pin-1 VDD dot), Q1/Q2 MMBT3904LT1G (IPC-7351B zero orientation, CPL Rotation = 90.0 deg, F.Fab Pin-1 Base chamfer + dot), JST SM02B-GHS-TB Pin-1 (+), J1/J2 GCT USB4105-GF-A (F.Fab A1/B12 + MATING arrow; CPL Mid Y = 44.325 mm applies 1.075 mm body-centroid pick offset from front shield slot origin), and FH35C Pin-1 (F.Fab Pin-1 chamfer + dot; GATED ON #22!).
-   - DNP Features: Do NOT populate J3 (Mill-Max 829-22-005-20-001101 — DNP bench hand-solder for EVT from Gate 1 #22 kit), TP1, TP2, TP3 (internal ENIG bench recovery pads), H1-H4 (M2.5 NPTH), or FID1-FID7 (optical fiducials).
+   - DNP Features: Do NOT populate J3 (Mill-Max 829-22-005-20-001101 — DNP bench hand-solder for EVT from Gate 1 #22 kit), TP1-TP12 (internal ENIG bench recovery & EVT test pads), H1-H3 (M2.5 NPTH), H4 (M2.5 PTH GND chassis ESD boss), or FID1-FID7 (optical fiducials).
    - Sourcing Lock: Tier-1 verified MPNs ONLY — no unauthorized suffix substitutions (NO discontinued USB2514B-AEZG, NO USB2514B-AEZC tray, NO MAX98357AETE+ tray, NO TPS2553-1DBVR; approved industrial alt: USB2514BI-AEZG-TR / USB2514BT/M2, Bourns SRP4020TA-3R3M, TLV75533PDBVR).
 
 5. PANELIZATION & QUALITY TESTING
