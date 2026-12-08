@@ -41,9 +41,19 @@ jobs:
           set -u
           idf.py -C firmware set-target esp32s3
           idf.py -C firmware build
-          test -s firmware/build/owo_terminal.bin
+          idf.py -C firmware merge-bin -o owo_terminal_merged.bin
+          test -s firmware/build/owo_terminal_merged.bin
+          python3 -c '
+          import pathlib
+          data = pathlib.Path("firmware/build/owo_terminal_merged.bin").read_bytes()
+          assert 0x20000 < len(data) <= 16 * 1024 * 1024, f"unexpected merged size: {len(data)}"
+          assert data[0] == 0xE9, f"missing bootloader magic at 0x0: {data[0]:#x}"
+          assert data[0x8000:0x8002] == b"\xaa\x50", f"missing partition table magic at 0x8000: {data[0x8000:0x8002].hex()}"
+          assert data[0x20000] == 0xE9, f"missing ota_0 app magic at 0x20000: {data[0x20000]:#x}"
+          print(f"Verified merged 0x0 ESP32-S3 image ({len(data)} bytes)")
+          '
           mkdir -p "$RUNNER_TEMP/dist"
-          cp -- firmware/build/owo_terminal.bin "$RUNNER_TEMP/dist/owo-hardware-terminal-${VERSION}.bin"
+          cp -- firmware/build/owo_terminal_merged.bin "$RUNNER_TEMP/dist/owo-hardware-terminal-${VERSION}.bin"
 
       - name: Upload Terminal firmware artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
