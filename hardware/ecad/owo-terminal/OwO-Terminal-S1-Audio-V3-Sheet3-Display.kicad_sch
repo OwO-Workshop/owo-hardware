@@ -3132,7 +3132,7 @@
 		(property "MANUFACTURER" "Murata" (at 33.02 134.62 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MPN" "GRM188Z71C225KE43D" (at 33.02 134.62 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey / Mouser / LCSC" (at 33.02 134.62 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "490-GRM188Z71C225KE43DCT-ND / 81-GRM188Z71C225KE3D / C576485" (at 33.02 134.62 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "490-GRM188Z71C225KE43DCT-ND / 81-GRM188Z71C225KE43D / C576485" (at 33.02 134.62 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "9018b199-cedb-5410-ae30-6f1178564756"))
 		(pin "2" (uuid "b0701b50-8c7e-517b-b054-2116207f7b56"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee/4cdc6cdc-9d0a-5c7b-96f2-b2e8c08e1509" (reference "C34") (unit 1))))

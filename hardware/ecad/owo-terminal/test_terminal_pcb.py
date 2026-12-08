@@ -767,6 +767,151 @@ class TestTerminalV3PCB(unittest.TestCase):
         asm_pdf = TERM_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-terminal-v3-kicad10-Assembly-Top.pdf"
         self.assertTrue(asm_pdf.is_file() and asm_pdf.read_bytes().startswith(b"%PDF-"))
 
+    def test_12_round2_audit_r3_l1_lpi_dams_tim_tps_fab_gto_bom_issue_230(self) -> None:
+        """Regression guard (#230): R3/L1 clearance, >=0.127mm LPI dams, TP1-12 TIM clearance, GTO %LPC*%, FAB-NOTES & BOM."""
+        root = self.pcb["root"]
+
+        def _transform(lx: float, ly: float, fx: float, fy: float, rot_deg: float) -> tuple[float, float]:
+            rad = math.radians(-rot_deg)
+            c, s = math.cos(rad), math.sin(rad)
+            return fx + lx * c - ly * s, fy + lx * s + ly * c
+
+        def _fp_crtyd_bbox(fp_node: list[Any], fx: float, fy: float, rot_deg: float) -> tuple[float, float, float, float]:
+            xs: list[float] = []
+            ys: list[float] = []
+            for tag in ("fp_line", "fp_rect"):
+                for item in _children(fp_node, tag):
+                    ly = _child(item, "layer")
+                    if ly and str(ly[1]) in ("F.CrtYd", "B.CrtYd"):
+                        for pt_tag in ("start", "end"):
+                            pt = _child(item, pt_tag)
+                            if pt:
+                                wx, wy = _transform(float(pt[1]), float(pt[2]), fx, fy, rot_deg)
+                                xs.append(wx)
+                                ys.append(wy)
+            return (min(xs), min(ys), max(xs), max(ys))
+
+        fp_nodes = {
+            _props(fp).get("Reference", ""): fp
+            for fp in _children(root, "footprint")
+            if _props(fp).get("Reference", "")
+        }
+
+        # 1. R3 clear of L1 (0 courtyard/body overlap)
+        r3_bb = _fp_crtyd_bbox(fp_nodes["R3"], self.fps["R3"]["x"], self.fps["R3"]["y"], self.fps["R3"]["rot"])
+        l1_bb = _fp_crtyd_bbox(fp_nodes["L1"], self.fps["L1"]["x"], self.fps["L1"]["y"], self.fps["L1"]["rot"])
+        dx_rl = max(0.0, max(r3_bb[0] - l1_bb[2], l1_bb[0] - r3_bb[2]))
+        dy_rl = max(0.0, max(r3_bb[1] - l1_bb[3], l1_bb[1] - r3_bb[3]))
+        self.assertGreater(
+            math.hypot(dx_rl, dy_rl),
+            0.0,
+            f"R3 courtyard {r3_bb} overlaps L1 courtyard {l1_bb}",
+        )
+
+        # 2. All inter-footprint different-net pad pairs have >= 0.127 mm Matte Black LPI solder mask dam
+        mask_margin = 0.05
+        pads: list[dict[str, Any]] = []
+        for ref, fp_node in fp_nodes.items():
+            fx, fy, rot = self.fps[ref]["x"], self.fps[ref]["y"], self.fps[ref]["rot"]
+            for pad in _children(fp_node, "pad"):
+                pnum = str(pad[1])
+                pat = _child(pad, "at")
+                psz = _child(pad, "size")
+                ply = _child(pad, "layers")
+                pnet = _child(pad, "net")
+                if not (pat and psz and ply):
+                    continue
+                layers = {str(v) for v in ply[1:]}
+                net_name = str(pnet[2]) if (pnet and len(pnet) >= 3) else ""
+                px, py = _transform(float(pat[1]), float(pat[2]), fx, fy, rot)
+                prot = (float(pat[3]) if len(pat) > 3 else 0.0)
+                pw, ph = float(psz[1]), float(psz[2])
+                # Axis-aligned bounding box of rotated pad
+                arad = math.radians(prot)
+                c, s = abs(math.cos(arad)), abs(math.sin(arad))
+                bw = pw * c + ph * s
+                bh = pw * s + ph * c
+                for side, ml in (("F", "F.Mask"), ("B", "B.Mask")):
+                    if ml in layers or "*.Mask" in layers:
+                        pads.append(
+                            {
+                                "ref": ref,
+                                "num": pnum,
+                                "net": net_name,
+                                "side": side,
+                                "x1": px - bw / 2.0 - mask_margin,
+                                "y1": py - bh / 2.0 - mask_margin,
+                                "x2": px + bw / 2.0 + mask_margin,
+                                "y2": py + bh / 2.0 + mask_margin,
+                            }
+                        )
+
+        dam_violations: list[str] = []
+        for i in range(len(pads)):
+            a = pads[i]
+            for j in range(i + 1, len(pads)):
+                b = pads[j]
+                if a["side"] != b["side"] or a["ref"] == b["ref"]:
+                    continue
+                if a["net"] and a["net"] == b["net"]:
+                    continue
+                dx = max(0.0, max(a["x1"] - b["x2"], b["x1"] - a["x2"]))
+                dy = max(0.0, max(a["y1"] - b["y2"], b["y1"] - a["y2"]))
+                if dx == 0.0 and dy == 0.0:
+                    dam = -min(min(a["x2"], b["x2"]) - max(a["x1"], b["x1"]), min(a["y2"], b["y2"]) - max(a["y1"], b["y1"]))
+                else:
+                    dam = math.hypot(dx, dy)
+                if dam < 0.127 - 1e-6:
+                    dam_violations.append(
+                        f"[{a['side']}] {a['ref']}.{a['num']}({a['net']})<->{b['ref']}.{b['num']}({b['net']}): {dam:.4f}mm"
+                    )
+        self.assertEqual(dam_violations, [], f"Matte Black LPI mask dams < 0.127 mm: {dam_violations}")
+
+        # 3. TP1-TP12 edge-to-edge clearance >= 3.00 mm from 25x15 mm TIM pad (X in [+1.5,+26.5], Y in [22.5,37.5] world)
+        tim_x1, tim_x2 = 1.5, 26.5
+        tim_y1, tim_y2 = 22.5, 37.5
+        tp_radius = 0.80
+        for idx in range(1, 13):
+            ref = f"TP{idx}"
+            self.assertIn(ref, self.fps, f"Missing {ref}")
+            wx = self.fps[ref]["x"] - 35.0
+            wy = 4.68 - self.fps[ref]["y"]
+            dx = max(0.0, max(tim_x1 - wx, wx - tim_x2))
+            dy = max(0.0, max(tim_y1 - wy, wy - tim_y2))
+            if dx == 0.0 and dy == 0.0:
+                edge_clr = -min(wx - tim_x1, tim_x2 - wx, wy - tim_y1, tim_y2 - wy) - tp_radius
+            else:
+                edge_clr = math.hypot(dx, dy) - tp_radius
+            self.assertGreaterEqual(
+                edge_clr,
+                3.00 - 1e-6,
+                f"{ref} @ world ({wx:+.2f}, {wy:.2f}) has TIM edge clearance {edge_clr:.2f} mm < 3.00 mm",
+            )
+
+        # 4. GTO/GBO have %LPC*% solder-mask subtraction & FAB-NOTES.txt synced for H4 PTH GND + TP1-TP12
+        fab_txt = FAB_NOTES_PATH.read_text(encoding="utf-8")
+        self.assertNotIn("H1-H4 (M2.5 NPTH)", fab_txt)
+        self.assertNotIn("Non-Plated Holes (H1-H4", fab_txt)
+        self.assertNotIn("4x Ø2.70 mm NPTH M2.5 mounting holes (H1-H4)", fab_txt)
+        self.assertNotIn("3x DNP ENIG recovery pads (TP1-TP3)", fab_txt)
+        self.assertIn("TP1-TP12", fab_txt)
+        with zipfile.ZipFile(GERBER_ZIP_PATH) as zf:
+            gto_txt = zf.read("owo-terminal-v3-kicad10.GTO").decode("utf-8", errors="ignore")
+            gbo_txt = zf.read("owo-terminal-v3-kicad10.GBO").decode("utf-8", errors="ignore")
+            zip_fab = zf.read("FAB-NOTES.txt").decode("utf-8")
+            self.assertIn("%LPC*%", gto_txt, "GTO missing %LPC*% solder-mask subtraction")
+            self.assertIn("%LPC*%", gbo_txt, "GBO missing %LPC*% solder-mask subtraction")
+            self.assertEqual(zip_fab, fab_txt, "FAB-NOTES.txt inside Gerber ZIP drifted from standalone FAB-NOTES.txt")
+
+        # 5. BOM CSV drops invalid LCSC C2831185 (DigiKey/Mouser enforced) & fixes Mouser typo KE3D -> KE43D
+        bom_path = TERM_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-terminal-v3-kicad10-BOM.csv"
+        with bom_path.open(encoding="utf-8", newline="") as fh:
+            bom_rows = {r["MPN"]: r for r in csv.DictReader(fh)}
+        self.assertNotIn("C2831185", bom_rows["T520B157M010ATE070"]["Supplier PN"])
+        self.assertNotIn("LCSC", bom_rows["T520B157M010ATE070"]["Supplier"])
+        self.assertIn("81-GRM188Z71C225KE43D", bom_rows["GRM188Z71C225KE43D"]["Supplier PN"])
+        self.assertNotIn("81-GRM188Z71C225KE3D", bom_rows["GRM188Z71C225KE43D"]["Supplier PN"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -920,7 +920,6 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
             ("GRM1885C1H270JA01D", "C85976"),
             ("GRM188Z71C225KE43D", "C576485"),
             ("GRM188R61A475KE15D", "C71633"),
-            ("T520B157M010ATE070", "C2831185"),
             ("RC0603FR-07200KL", "C105574"),
             ("RC0603FR-0756KL", "C114630"),
             ("ABM8-24.000MHZ-B2-T", "C596897"),

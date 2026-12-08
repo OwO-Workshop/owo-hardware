@@ -19,17 +19,17 @@
   "gate1_issue_22_hold": true,
   "sha256": {
     "OwO-Custom-Parts.kicad_sym": "5df6b703f5fb978d9c19286f95cc16c7301c92d33f82a5958ab9c3890711997a",
-    "OwO-Terminal-S1-Audio-V3.kicad_sch": "599fa3cd2c9bb49fb38626da4fa278a7dcf0ebf929b101309904c7f8be4e5b28",
+    "OwO-Terminal-S1-Audio-V3.kicad_sch": "f715d0acfc791b25417b76d0e4ec4ae17441c39cb0a7be9e9d2c00ded36af24b",
     "OwO-Terminal-S1-Audio-V3-Sheet2-MCU.kicad_sch": "79a79c0d3620a1812ac3fcbf1566d37a1ccded36d3998bf217b22ab69c426109",
-    "OwO-Terminal-S1-Audio-V3-Sheet3-Display.kicad_sch": "65063bdb201cb587ba4e20a4d8ad558095ebd526ae82a409593d4eed69f68d43",
-    "OwO-Terminal-S1-Audio-V3-Sheet4-Audio-RGB.kicad_sch": "d3d21672a57441f355cf8535e29b628060775efff46a6d0848391f00ed1a4828",
-    "OwO-Terminal-S1-Audio-V3.kicad_pcb": "acece97a966718f7b3e935a56dd0a852f36d2d467ad8a9429df33f3419926681",
+    "OwO-Terminal-S1-Audio-V3-Sheet3-Display.kicad_sch": "973f581a335d6092eed1c66d8aead63c08a7b755afb836068ec5881299f51e1f",
+    "OwO-Terminal-S1-Audio-V3-Sheet4-Audio-RGB.kicad_sch": "c679402f5c4f60bb90148fd53116904106698597787cb6e045aaed5762230ec3",
+    "OwO-Terminal-S1-Audio-V3.kicad_pcb": "037554e20a2c8b8a179e20362eff7d765915b2d7f72abe9e8d9dfb75aa3bdc7b",
     "OwO-Terminal-S1-Audio-V3.kicad_pro": "b2b0fc24e9f49e82c451da824ed4f643bfa88bf4bf33ba703ccf123e5fb15f8a",
     "OwO-Terminal-S1-Audio-V3.kicad_dru": "3e79c4942cbfe7ef9eaf43ec5ebf0771f7b5eff408178006d83ea4f3e57b62ea",
     "OwO-Terminal-S1-Audio-V3.kicad_jobset": "9a4a2cb99daf242d4e06166eb2946b405029ad08be94c22b6ceb56165665e3c4",
-    "OwO-Terminal-S1-Audio-V3-PCB.step": "f495dced522bf001bc1a1c294f66c3d5a6c9b60d4bb2608b4f920469bbef2c97",
-    "owo-terminal-v3-kicad10-gerbers.zip": "4435598cf3baf24e55b70baa4c7bcc9c5f6f80dfc02944b98fc5516c78f03512"
+    "OwO-Terminal-S1-Audio-V3-PCB.step": "e88b9144dd304ac0869f801560a6be901e51489c4119fc45dacdd328aa14c2ce",
+    "owo-terminal-v3-kicad10-gerbers.zip": "e8d9c5f8f0307c9c3f7417e9b62e017a4cd19c012eec38bbb601739dfa51b6c4"
   },
-  "timestamp_utc": "2026-12-07T22:42:37Z",
+  "timestamp_utc": "2026-12-08T00:56:01Z",
   "unconnected_items": 0
 }
