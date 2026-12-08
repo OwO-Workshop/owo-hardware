@@ -170,6 +170,7 @@
     ],
     "keeper_boss_od_mm": 4.0,
     "keeper_boss_z_min_mm": 12.3,
+    "keeper_m2_tap_drill_mm": null,
     "keeper_bolt_hole_diam_mm": 2.2,
     "keeper_screw_head_height_mm": 1.1,
     "keeper_slot_y_min_mm": -4.6,

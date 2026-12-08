@@ -33,7 +33,7 @@
       "stl_relpath": "pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.stl",
       "pdf_relpath": "pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.pdf",
       "step_sha256": "957412a00f3acabc2be4d13c6dd4321be0171843f6dd87d607b78a66e9eab868",
-      "pdf_sha256": "0eae0be44a545de3237785b0afe7e33e1848ff70cc20444f402427fe8040af56"
+      "pdf_sha256": "c0b09c2038cf42e9e5cdd9ee35c68945aae2ba60f63199fb3f9af936901b2ae7"
     },
     {
       "part_number": "OWO-PAD-BAS-001",
@@ -58,7 +58,7 @@
       "stl_relpath": "pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.stl",
       "pdf_relpath": "pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.pdf",
       "step_sha256": "4190bd6358bd889573ce7dab7eae8956e835694c43e9ed0c194c506d27562f9d",
-      "pdf_sha256": "55fb16b28f97ed3d356da9d31b70b1be1d28e6027ba7463b2f4bccec975a9c7c"
+      "pdf_sha256": "75a9f3a40f4b87397569d2ff3f642933e775d54e34c21508e7ac02e5a979b022"
     },
     {
       "part_number": "OWO-PAD-DIF-001",
@@ -83,7 +83,7 @@
       "stl_relpath": "pcbway/04-diffuser-rim/OWO-PAD-DIF-001.stl",
       "pdf_relpath": "pcbway/04-diffuser-rim/OWO-PAD-DIF-001.pdf",
       "step_sha256": "cc40bfba3544cb6c7e88c5197bd8eed129df62ae54d388a4629ac66417ed7215",
-      "pdf_sha256": "3f0deb5364e83f768dfcbabe383737e394402b5b661a0d501a01dd7fc490666b"
+      "pdf_sha256": "4d0f957666bb1552b4690901cc7bc65a4fc18251500173748fcfb368756d0555"
     },
     {
       "part_number": "OWO-MAG-001",
@@ -108,7 +108,7 @@
       "stl_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.stl",
       "pdf_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.pdf",
       "step_sha256": "4a8ddba70e41cbe1156b21dce28763a72673ba0383bbdc7164731642fcd668ac",
-      "pdf_sha256": "1c6555c9f6c576d9660c3027083f7d7520ffccb835807a7c730701b2e9311d3d",
+      "pdf_sha256": "20245362dba5d1da48b6603d7065f7808a80655dd01146961aaf35fe2e251730",
       "dxf_relpath": "pcbway/05-steel-keeper/OWO-MAG-001-flat.dxf",
       "dxf_sha256": "449ebf6f30a3f3632a431abbc3728720fc8fe4fac35653e8a6dab6221875bb19"
     },
@@ -135,52 +135,52 @@
       "stl_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.stl",
       "pdf_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.pdf",
       "step_sha256": "ff9089ec390569d659e98844286e2b904cd23b58a7aada2b52b609838a08f4cc",
-      "pdf_sha256": "537ac0baa534c7be0ee18780f08df448a4e4303bf56a0c360fc7dba97b981339"
+      "pdf_sha256": "9c768ef6e9c1ce417a813337a8fcdbeaeb82efd56a8f721ce1fdefa5ff243c5f"
     }
   ],
   "mjf_prototype": {
     "part_number": "OWO-PAD-SHL-001-MJF",
     "material": "HP PA12 Nylon (MJF Dyed Black)",
-    "volume_cm3": 9.876,
-    "mass_g": 9.97,
-    "magnet_gap_delta_per_shell_mm": 0.45,
+    "volume_cm3": 9.9356,
+    "mass_g": 10.03,
+    "magnet_gap_delta_per_shell_mm": 1.35,
     "fastener_notes": "Stepped M2x3.0 mm H1-H4 (pilot 3.20 mm Z=9.10..12.10, \u00d82.40 mm tip bore Z=12.10..16.50) and M2 keeper brass heat-set inserts (pilot 3.20 mm)",
     "step_relpath": "pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.step",
     "stl_relpath": "pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.stl",
     "threemf_relpath": "pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.3mf",
-    "step_sha256": "bb2c9a8fb7858fc87971fa1ab33e3b14d8ecd4c0e5414b0c2677662cd95e1fc0",
-    "stl_sha256": "bcf9c567c9e575c2330181408d51f0644b8bb7607c25b99a8f476efaf3c3036b",
-    "threemf_sha256": "0c2bc9c17cb65b05c573f0c7d98643c817a9c0b60d9133d3ba34b781870af7c1",
+    "step_sha256": "6b48b05dad710260c07465c1f76c755f653d3bc4e67571e4240e4cfd78917ffa",
+    "stl_sha256": "7c39b757da74295619d71fdfe15ce27c0e6c7369b2a1edaa4496aae85cdc5d39",
+    "threemf_sha256": "64db7f6aa6a29a71a8317ffb7e4848342f51cc79b7e7cbd7ffede43c49417e23",
     "dfm_audit": {
       "passed": true,
       "failures": [],
       "usbc_to_magnet_outer_web_mm": 1.22,
       "roof_above_keeper_slot_mm": 0.8,
       "roof_above_h1_h4_bores_mm": 3.5,
-      "magnet_skin_thickness_mm": 0.95,
-      "magnet_gap_delta_per_shell_mm": 0.45,
+      "magnet_skin_thickness_mm": 1.85,
+      "magnet_gap_delta_per_shell_mm": 1.35,
       "h1_h4_boss_wall_mm": 1.0,
       "h1_h4_upper_boss_wall_mm": 1.0,
       "h1_h4_step_axial_clearance_mm": 0.3,
       "h1_h4_boss_to_switch_plate_clearance_mm": 0.4,
-      "keeper_boss_wall_mm": 0.81,
-      "keeper_boss_to_slot_wall_mm": 0.84,
-      "mjf_keeper_boss_bend_clearance_mm": 0.34
+      "keeper_boss_wall_mm": 0.825,
+      "keeper_boss_to_slot_wall_mm": 1.55,
+      "mjf_keeper_boss_bend_clearance_mm": 1.05
     }
   },
   "mjf_coupon": {
     "part_number": "OWO-PAD-COUPON-001-MJF",
     "material": "HP PA12 Nylon (MJF Dyed Black) or 0.12 mm FDM PLA/PETG",
-    "volume_cm3": 16.0077,
-    "mass_g": 16.17,
-    "magnet_skin_thickness_mm": 0.95,
+    "volume_cm3": 16.0673,
+    "mass_g": 16.23,
+    "magnet_skin_thickness_mm": 1.85,
     "m2_heatset_pilot_mm": 3.2,
-    "keeper_y_shift_mm": -0.63,
+    "keeper_y_shift_mm": -1.53,
     "step_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001-MJF.step",
     "stl_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001-MJF.stl",
     "threemf_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001-MJF.3mf",
-    "step_sha256": "c5df4e9f7d871b0f3dd25760afa1bb518b8bc4079513781b7f7c964914b4715e",
-    "stl_sha256": "06d83d96daff5f0b362e3569d4e72bf12a1aa4f3078a134dc5223b9e8fbf9cac",
-    "threemf_sha256": "f0ba0604f4c762aa7adef6b6b4edf087887743df38a0e1e3ba0acb474c7daac9"
+    "step_sha256": "50a43227873babccf8bf294ba492ab348f051f866aa4833f023fc48b509bb611",
+    "stl_sha256": "6117931c412b0be282956093c3c1f5221a3829b4e780063399604204ef342426",
+    "threemf_sha256": "45deb0b67ab90efe266ee451f3a367dd96f5097b83076cd1e9b269a25f6d6830"
   }
 }

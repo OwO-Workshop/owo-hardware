@@ -868,7 +868,8 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
         self.assertGreaterEqual(mjf_spec.shell_m2_tap_drill_mm, 3.10)
         self.assertLessEqual(mjf_spec.shell_m2_tap_drill_mm, 3.30)
         self.assertGreaterEqual(0.5 * (mjf_spec.shell_m2_boss_od_mm - mjf_spec.shell_m2_tap_drill_mm), 1.00)
-        self.assertGreaterEqual(0.5 * (mjf_spec.keeper_boss_od_mm - mjf_spec.shell_m2_tap_drill_mm), 0.80)
+        keeper_tap_drill = mjf_spec.keeper_m2_tap_drill_mm or mjf_spec.shell_m2_tap_drill_mm
+        self.assertGreaterEqual(0.5 * (mjf_spec.keeper_boss_od_mm - keeper_tap_drill), 0.80)
         self.assertGreaterEqual(audit["mjf_keeper_boss_bend_clearance_mm"], 0.13)
         self.assertGreaterEqual(audit["h1_h4_boss_to_switch_plate_clearance_mm"], 0.35)
         unstepped = dataclasses.replace(mjf_spec, shell_m2_boss_upper_od_mm=None, shell_m2_boss_step_z_mm=None)
@@ -1001,9 +1002,9 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
                 "HP Multi Jet Fusion PA12",
                 "94180A311",
                 "3.20 mm",
-                "1.80 mm",
+                "2.70 mm",
                 "0.85 mm",
-                "0.95 mm",
+                "1.85 mm",
                 "1.00 mm",
             ):
                 self.assertIn(token, notes, msg=f"Pad {label}/PRINT-NOTES.txt missing '{token}'")
@@ -1229,9 +1230,9 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
 
         spec = pad_mcad.LOCKED_PAD_MCAD_SPEC
         mjf_spec = pad_mcad.make_mjf_pad_spec(spec)
-        self.assertLessEqual(mjf_spec.magnet_front_y_mm, 0.0 + 1e-6)
+        self.assertLessEqual(mjf_spec.magnet_front_y_mm, -0.85 + 1e-6)
 
-        # 1. Live B-Rep wall probe across Y in [-0.85, 0.00], Z in [18.64, 19.06] for both MJF shell & MJF coupon.
+        # 1. Live B-Rep wall probe across Y in [-0.85, 0.00], Z in [18.64, 19.06] + seated N52 magnet 0.0000 mm^3 clash on both MJF shell & coupon.
         mjf_shell = pad_mcad.build_shell_mjf_solid(spec)
         mjf_coupon = pad_mcad.build_dock_coupon_mjf_solid(spec)
         probe_half_w = 4.10
@@ -1259,6 +1260,25 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
                     delta=0.02,
                     msg=f"{part_name} has through-slot void at X={mag_x:+.2f}, Y=[-0.85,0], Z=[18.64,19.06]: {filled_vol:.4f} vs {expected_probe_vol:.4f} mm^3",
                 )
+                for pose_name, front_y in (
+                    ("flush", mjf_spec.magnet_front_y_mm),
+                    ("dp420", mjf_spec.magnet_front_y_mm - 0.06),
+                ):
+                    magnet_cyl = (
+                        b3d.Cylinder(
+                            radius=0.5 * mjf_spec.magnet_diameter_mm,
+                            height=mjf_spec.magnet_thickness_mm,
+                            align=(b3d.Align.CENTER, b3d.Align.CENTER, b3d.Align.MAX),
+                        )
+                        .rotate(b3d.Axis.X, -90.0)
+                        .moved(b3d.Pos(mag_x, front_y, mjf_spec.magnet_center_z_mm))
+                    )
+                    mag_clash = pad_mcad._shape_volume_mm3(solid.intersect(magnet_cyl))
+                    self.assertLessEqual(
+                        mag_clash,
+                        1e-4,
+                        msg=f"{part_name} clashes with {pose_name} N52 magnet at X={mag_x:+.2f}: {mag_clash:.6f} mm^3",
+                    )
 
         # 2. Per-solid B-Rep interference check: OwO-Pad-2x1-PCB.step vs OWO-PAD-DIF-001.step == 0.0000 mm^3.
         pcb_step = REPO_ROOT / "hardware" / "ecad" / "owo-pad" / "OwO-Pad-2x1-PCB.step"

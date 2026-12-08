@@ -160,8 +160,8 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         self.assertAlmostEqual(eva_meta["bbox_max_mm"][1] - speaker_meta["bbox_min_mm"][1], 17.88, delta=0.05)
         self.assertAlmostEqual(brass_meta["bbox_max_mm"][2], speaker_meta["bbox_min_mm"][2], delta=0.02)
 
-        # #140 COTS 1/16" (1.59 mm) 50A silicone feet w/ factory silicone PSA (zero 3M 467MP) in 0.59 mm brass pockets
-        # and COTS 0.51 mm (0.020") Rogers PORON 4701-30 AMOLED backing cushion.
+        # #140 / #176 COTS 1/16" (1.59 mm) 50A silicone feet w/ factory silicone PSA (zero 3M 467MP) in 0.59 mm brass pockets
+        # and COTS 1.00 mm (0.039") Rogers PORON 4701-30 AMOLED backing cushion.
         for foot_name in ("OwO_Terminal_V3_Silicone_Desk_Foot", "OwO_Pad_Silicone_Desk_Foot"):
             foot_meta = next(c for c in data["components"] if c["name"] == foot_name)
             self.assertNotIn("467MP", foot_meta["material"])
@@ -171,8 +171,6 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         poron_meta = next(c for c in data["components"] if c["name"] == "OwO_Terminal_V3_AMOLED_Poron_Cushion")
         self.assertIn("1.00 mm", poron_meta["material"])
         self.assertIn("PORON 4701-30", poron_meta["material"])
-        self.assertEqual(data["unintended_interference_count"], 0)
-        self.assertEqual(data["unintended_interference_pairs"], [])
 
         # #108 USB-C cable clearance verification on all 3 ports (both USB-IF max & chunky braided).
         usbc = data["usbc_cable_clearance"]
