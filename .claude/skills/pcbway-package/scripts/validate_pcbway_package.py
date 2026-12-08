@@ -1092,14 +1092,20 @@ def check_engineering_pdf(pdf_path: Path, folder_name: str, errors: list[str]) -
         )
 
 
+COUPON_MJF_STL_RE = re.compile(r"^.+?-coupon-.+-mjf\.stl$", re.IGNORECASE)
+
+
 def check_cnc_dir(folder: Path, errors: list[str]) -> None:
     if not folder.is_dir():
         errors.append(f"Missing CNC directory: {folder}")
         return
+    allow_coupon_mjf = folder.name == "06-dock-test-coupon"
     mjf_stls = [
         p.name
         for p in sorted(folder.iterdir())
-        if p.is_file() and p.name.lower().endswith("-mjf.stl")
+        if p.is_file()
+        and p.name.lower().endswith("-mjf.stl")
+        and not (allow_coupon_mjf and COUPON_MJF_STL_RE.match(p.name))
     ]
     if mjf_stls:
         errors.append(

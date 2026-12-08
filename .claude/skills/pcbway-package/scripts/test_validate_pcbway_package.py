@@ -1127,6 +1127,50 @@ class TestHardenedPcbwayGatesIssue180(unittest.TestCase):
             validate_pcbway_package.check_cnc_dir(cnc_dir, errors_clean)
             self.assertEqual(errors_clean, [], errors_clean)
 
+    def test_dock_test_coupon_allows_coupon_mjf_stl_and_rejects_stray_mjf_issue_233(self) -> None:
+        valid_pdf = _make_minimal_pdf([
+            "PROJECT OwO Terminal DESCRIPTION OWO-V3-COUPON-001",
+            "MATERIAL PA12 MJF FINISH Dyed Matte Black",
+            "54.00 mm x 22.00 mm x 18.50 mm",
+        ])
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-coupon-mjf-") as tmp:
+            coupon_dir = Path(tmp) / "06-dock-test-coupon"
+            coupon_dir.mkdir()
+            (coupon_dir / "OWO-V3-COUPON-001.step").write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
+            (coupon_dir / "OWO-V3-COUPON-001.pdf").write_bytes(valid_pdf)
+            (coupon_dir / "OWO-V3-COUPON-001-MJF.stl").write_text("solid coupon\nendsolid\n", encoding="utf-8")
+            (coupon_dir / "OWO-PAD-COUPON-001-MJF.stl").write_text("solid pad_coupon\nendsolid\n", encoding="utf-8")
+
+            errors_coupon: list[str] = []
+            validate_pcbway_package.check_cnc_dir(coupon_dir, errors_coupon)
+            self.assertEqual(errors_coupon, [], errors_coupon)
+
+            # Non-coupon MJF STL inside 06-dock-test-coupon must still be rejected.
+            stray_mjf = coupon_dir / "OWO-V3-SHL-001-MJF.stl"
+            stray_mjf.write_text("solid shell\nendsolid\n", encoding="utf-8")
+            errors_stray: list[str] = []
+            validate_pcbway_package.check_cnc_dir(coupon_dir, errors_stray)
+            self.assertTrue(
+                any("OWO-V3-SHL-001-MJF.stl" in e and "mjf.stl" in e.lower() for e in errors_stray),
+                errors_stray,
+            )
+            stray_mjf.unlink()
+
+            # Coupon MJF STL placed inside a CNC directory must still be rejected.
+            for cnc_name in ("02-cnc-aluminum-shell", "05-steel-keeper"):
+                with self.subTest(cnc_dir=cnc_name):
+                    cnc_dir = Path(tmp) / cnc_name
+                    cnc_dir.mkdir()
+                    (cnc_dir / "OWO-PART.step").write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
+                    (cnc_dir / "OWO-PART.pdf").write_bytes(valid_pdf)
+                    (cnc_dir / "OWO-V3-COUPON-001-MJF.stl").write_text("solid coupon\nendsolid\n", encoding="utf-8")
+                    errors_cnc: list[str] = []
+                    validate_pcbway_package.check_cnc_dir(cnc_dir, errors_cnc)
+                    self.assertTrue(
+                        any("OWO-V3-COUPON-001-MJF.stl" in e and "mjf.stl" in e.lower() for e in errors_cnc),
+                        errors_cnc,
+                    )
+
 
 class TestTmpRootHelper(unittest.TestCase):
     def test_tmp_root_env_precedence_whitespace_and_mkdir(self) -> None:
