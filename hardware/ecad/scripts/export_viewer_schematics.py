@@ -133,6 +133,8 @@ def validate_svg_csp_hygiene(svg_text: str) -> list[str]:
     lower = svg_text.lower()
     if "<script" in lower:
         violations.append("contains forbidden <script> element")
+    if any(tag in lower for tag in ("<foreignobject", "<iframe", "<object", "<embed")):
+        violations.append("contains forbidden embedded-content element")
     if "<image" in lower or "<feimage" in lower:
         violations.append("contains forbidden <image>/<feImage> element")
     if "javascript:" in lower:
@@ -508,6 +510,20 @@ def verify_committed_assets(
 
     if total_bytes > MAX_TOTAL_BYTES:
         errors.append(f"Total schematic assets size {total_bytes} exceeds {MAX_TOTAL_BYTES} bytes")
+
+    expected_svgs = {
+        sheet["svg"]
+        for board in boards.values()
+        for sheet in board.get("sheets", [])
+        if isinstance(sheet.get("svg"), str)
+    }
+    actual_svgs = {
+        str(p.relative_to(schematics_dir).as_posix())
+        for p in schematics_dir.rglob("*.svg")
+    }
+    orphans = sorted(actual_svgs - expected_svgs)
+    if orphans:
+        errors.append(f"Orphaned SVG files not listed in manifest: {orphans}")
 
     return errors
 

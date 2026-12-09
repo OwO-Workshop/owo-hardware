@@ -6,7 +6,6 @@ import csv
 import hashlib
 import json
 import pathlib
-import shutil
 import sys
 import tempfile
 import unittest
@@ -83,6 +82,7 @@ L35.2500 45.7500
     def test_csp_hygiene_rejects_scripts_events_and_external_urls(self) -> None:
         bad_svgs = [
             '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+            '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div>x</div></foreignObject></svg>',
             '<svg xmlns="http://www.w3.org/2000/svg"><rect onclick="alert(1)"/></svg>',
             '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.example/a.png"/></svg>',
             '<svg xmlns="http://www.w3.org/2000/svg"><style>@import url("https://evil.example/f.css");</style></svg>',
