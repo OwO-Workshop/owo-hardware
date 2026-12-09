@@ -210,14 +210,27 @@ function extractApprovalChallenge(action: string, raw: unknown): ApprovalChallen
 }
 
 function extractToolError(action: string, raw: unknown): HardwareControlError | null {
-  const obj = asRecord(raw);
-  if (!obj) {
+  const outer = asRecord(raw);
+  if (!outer) {
     return null;
   }
-  if (obj.is_error === true || obj.isError === true) {
-    const first = Array.isArray(obj.content) ? asRecord(obj.content[0]) : null;
-    const message = nonEmptyString(first?.text) ?? `owo_hardware_${action} returned an error.`;
-    return new HardwareControlError("BROKER_ERROR", message);
+  const inner = asRecord(outer.result);
+  for (const candidate of [outer, inner]) {
+    if (!candidate) continue;
+    if (candidate.is_error === true || candidate.isError === true) {
+      const first = Array.isArray(candidate.content) ? asRecord(candidate.content[0]) : null;
+      const message = nonEmptyString(first?.text) ?? `owo_hardware_${action} returned an error.`;
+      return new HardwareControlError("BROKER_ERROR", message);
+    }
+    if (candidate.ok === false) {
+      const errObj = asRecord(candidate.error);
+      const message =
+        nonEmptyString(errObj?.message) ??
+        nonEmptyString(candidate.message) ??
+        nonEmptyString(candidate.error) ??
+        `owo_hardware_${action} failed.`;
+      return new HardwareControlError("BROKER_ERROR", message);
+    }
   }
   return null;
 }
@@ -238,7 +251,11 @@ function buildApprovalPrompt(challenge: ApprovalChallenge): ApprovalPromptConfig
     scopeParts.push(`approval_id: ${challenge.approvalId}`);
   }
   if (challenge.expiresAtSecs !== null) {
-    scopeParts.push(`ttl: ${challenge.expiresAtSecs}s`);
+    scopeParts.push(
+      challenge.expiresAtSecs > 1_000_000_000
+        ? `expires: ${new Date(challenge.expiresAtSecs * 1000).toISOString()}`
+        : `ttl: ${challenge.expiresAtSecs}s`,
+    );
   }
   return {
     title,

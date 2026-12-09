@@ -1173,7 +1173,20 @@ export class OwOPadController {
             if (this.activeTransport !== transport || !transport.isOpen()) {
               throw new Error("OwO Pad HID disconnected during preset write");
             }
-            await transport.sendReport(write.packet);
+            if (transport instanceof BrokerTransport) {
+              const resolvedKey = resolveQmkKeycode(write.binding.keycode);
+              if (!resolvedKey.ok) {
+                throw new Error(resolvedKey.message);
+              }
+              await transport.setKeymap({
+                layer: write.layerIndex,
+                row: 0,
+                col: write.keyIndex,
+                keycode: resolvedKey.code,
+              });
+            } else {
+              await transport.sendReport(write.packet);
+            }
             writtenCount += 1;
           }
         } catch (sendError) {
@@ -1371,13 +1384,28 @@ export class OwOPadController {
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
     try {
       if (transport instanceof BrokerTransport) {
-        const res = await transport.getMacroBuffer({ offset: 0 });
-        if (res.bufferSize === 0) {
+        const firstPage = await transport.getMacroBuffer({ offset: 0 });
+        if (firstPage.bufferSize === 0) {
           return { ok: false, message: "OwO Pad reported 0-byte VIA macro buffer." };
         }
-        this.deviceMacroBufferSize = res.bufferSize;
+        const rawBuffer = new Uint8Array(firstPage.bufferSize);
+        let filled = Math.min(firstPage.data.length, firstPage.bufferSize);
+        rawBuffer.set(firstPage.data.subarray(0, filled), 0);
+        while (filled < firstPage.bufferSize) {
+          const nextPage = await transport.getMacroBuffer({ offset: filled });
+          if (nextPage.data.length === 0) {
+            return {
+              ok: false,
+              message: `OwO Pad macro buffer read stalled at offset ${filled}/${firstPage.bufferSize}.`,
+            };
+          }
+          const copyLen = Math.min(nextPage.data.length, firstPage.bufferSize - filled);
+          rawBuffer.set(nextPage.data.subarray(0, copyLen), filled);
+          filled += copyLen;
+        }
+        this.deviceMacroBufferSize = firstPage.bufferSize;
         this.macrosHydratedFromDevice = true;
-        this.updateState({ macros: decodeViaMacroBuffer(res.data) });
+        this.updateState({ macros: decodeViaMacroBuffer(rawBuffer) });
         return { ok: true };
       }
 
@@ -1451,7 +1479,7 @@ export class OwOPadController {
 
   private startMatrixPolling(): void {
     this.stopMatrixPolling();
-    if (this.matrixPollIntervalMs <= 0) {
+    if (this.matrixPollIntervalMs <= 0 || this.activeTransport?.mode === "broker") {
       return;
     }
     this.matrixPollTimer = setInterval(() => {

@@ -326,14 +326,15 @@ function parseByteArray(raw: unknown): Uint8Array {
     return raw;
   }
   if (!Array.isArray(raw)) {
-    return new Uint8Array(0);
+    throw new Error("owo-hw-broker returned missing or non-array Vial macro buffer data.");
   }
   const bytes = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i += 1) {
     const val = raw[i];
-    if (typeof val === "number" && Number.isInteger(val) && val >= 0 && val <= 255) {
-      bytes[i] = val;
+    if (typeof val !== "number" || !Number.isInteger(val) || val < 0 || val > 255) {
+      throw new Error(`owo-hw-broker returned invalid byte at macro buffer index ${i}.`);
     }
+    bytes[i] = val;
   }
   return bytes;
 }
@@ -425,9 +426,11 @@ export class BrokerTransport implements PadHidTransport {
 
   public async getLayerCount(): Promise<number> {
     const record = await this.invokeConnected("vial_get_layer_count", {});
-    const count = typeof record.layer_count === "number" ? record.layer_count : 0;
-    this.layerCount = count;
-    return count;
+    if (typeof record.layer_count !== "number" || !Number.isInteger(record.layer_count) || record.layer_count < 0) {
+      throw new Error("owo-hw-broker returned missing or invalid Vial layer_count.");
+    }
+    this.layerCount = record.layer_count;
+    return record.layer_count;
   }
 
   public async getKeymap(
@@ -513,12 +516,15 @@ export class BrokerTransport implements PadHidTransport {
   ): Promise<DataView> {
     let timer: ReturnType<typeof setTimeout> | null = null;
     try {
+      const dispatchPromise = this.dispatchViaPacket(packet);
+      // Prevent unhandled rejection if the timeout wins the race.
+      dispatchPromise.catch(() => {});
       const timeoutPromise = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
           reject(new Error(`Broker Vial HID command 0x${(packet[0] ?? 0).toString(16)} timed out`));
         }, timeoutMs);
       });
-      const reply = await Promise.race([this.dispatchViaPacket(packet), timeoutPromise]);
+      const reply = await Promise.race([dispatchPromise, timeoutPromise]);
       if (!reply) {
         throw new Error(`Broker Vial HID command 0x${(packet[0] ?? 0).toString(16)} returned no report bytes.`);
       }

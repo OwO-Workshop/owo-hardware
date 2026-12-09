@@ -179,8 +179,12 @@ export function createHardwareControlClient(
       if (params.progress !== undefined) {
         payload.progress = params.progress;
       }
-      if (params.accent && /^#[0-9a-fA-F]{6}$/.test(params.accent.trim())) {
-        payload.accent = params.accent.trim();
+      const accent = params.accent?.trim();
+      if (accent && accent.length > 0) {
+        if (!/^#[0-9a-fA-F]{6}$/.test(accent)) {
+          throw new Error("Status Card accent must be a 6-digit hex color (e.g. #22C55E).");
+        }
+        payload.accent = accent;
       }
       if (params.monoSnippet && params.monoSnippet.trim().length > 0) {
         payload.mono_snippet = params.monoSnippet.trim();
