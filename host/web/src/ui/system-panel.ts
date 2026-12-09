@@ -44,7 +44,7 @@ export function mountSystemPanel(deps: {
   let isFlashing = false;
 
   const diagList = requireElement<HTMLDListElement>("diagnostics-list");
-  diagList.innerHTML = "";
+  diagList.replaceChildren();
   const diagKeys: readonly [keyof DiagnosticsSummary, string][] = [
     ["hw", "Hardware rev"],
     ["fw", "Firmware"],

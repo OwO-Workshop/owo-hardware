@@ -1,6 +1,9 @@
 #ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #endif
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+#define _DARWIN_C_SOURCE 1
+#endif
 
 #include "test_framework.h"
 
@@ -152,11 +155,17 @@ static bool test_storage_nvs_record_roundtrip_and_corruption(void) {
 /* --- 2. storage_fs_core POSIX chunk staging, offset check, abort & kind delete (#5, #11, #12) --- */
 
 static bool make_clean_test_dir(char *dir_out, size_t cap, const char *suffix) {
-    int n = snprintf(dir_out, cap, "build_host/test_fs_%s_%ld", suffix, (long)getpid());
+    const char *tmp_root = getenv("TMPDIR");
+    if (tmp_root == NULL || tmp_root[0] == '\0') {
+        tmp_root = "/tmp";
+    }
+    size_t root_len = strlen(tmp_root);
+    while (root_len > 0u && tmp_root[root_len - 1u] == '/') {
+        root_len--;
+    }
+    int n = snprintf(dir_out, cap, "%.*s/owo_test_fs_%s_XXXXXX", (int)root_len, tmp_root, suffix);
     if (n < 0 || (size_t)n >= cap) return false;
-    if (mkdir("build_host", 0755) != 0 && errno != EEXIST) return false;
-    if (mkdir(dir_out, 0755) != 0 && errno != EEXIST) return false;
-    return true;
+    return mkdtemp(dir_out) != NULL;
 }
 
 static void remove_test_dir_files(const char *dir) {
@@ -172,11 +181,11 @@ static void remove_test_dir_files(const char *dir) {
 }
 
 static bool test_storage_fs_chunk_integrity_abort_and_kind_delete(void) {
-    char dir[128];
+    char dir[256];
     OWO_ASSERT(make_clean_test_dir(dir, sizeof(dir), "assets"));
 
     /* Path building & filename parsing. */
-    char path[160];
+    char path[320];
     OWO_ASSERT_EQ_INT(OWO_OK, owo_storage_build_asset_path(dir, "beep_01", OWO_ASSET_KIND_FOLEY_WAV, path, sizeof(path)));
     OWO_ASSERT_CONTAINS(path, "/beep_01.wav");
     OWO_ASSERT_EQ_INT(OWO_ERR_INVALID_ARG, owo_storage_build_asset_path(dir, "../bad", OWO_ASSET_KIND_AVATAR, path, sizeof(path)));
@@ -490,7 +499,7 @@ static owo_error_t wipe_format_cb(void *ctx) {
 }
 
 static bool test_max98357_wav_large_list_header_and_sync_stop_before_wipe(void) {
-    char dir[128];
+    char dir[256];
     OWO_ASSERT(make_clean_test_dir(dir, sizeof(dir), "audio"));
 
     /* Finding #4 + PROG-020 boundary: exact 2048 B header (12+24+8+1996+8=2048) MUST pass;

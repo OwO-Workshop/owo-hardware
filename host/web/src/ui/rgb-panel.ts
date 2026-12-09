@@ -34,7 +34,7 @@ export function mountRgbPanel(deps: {
   );
 
   const modeGrid = requireElement<HTMLDivElement>("rgb-mode-grid");
-  modeGrid.innerHTML = "";
+  modeGrid.replaceChildren();
   for (const mode of OWO_RGB_MODES) {
     const btn = document.createElement("button");
     btn.type = "button";

@@ -583,7 +583,6 @@ def _parse_cli_args():
     parser.add_argument("--manifest", default=None, help="Output path for docked components_manifest.json")
     parser.add_argument(
         "--cad-dir",
-        "--fusion-dir",
         dest="cad_dir",
         default=None,
         help="Optional build123d / KiCad export directory",
