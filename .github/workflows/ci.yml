@@ -18,7 +18,7 @@ jobs:
     name: Verify Version Sync
     uses: OwO-Workshop/.github/.github/workflows/verify-version-sync.yml@main
     with:
-      package_json: host/package.json,host/mcp/package.json,host/protocol/package.json,host/web/package.json
+      package_json: host/package.json,host/protocol/package.json,host/web/package.json
       pyproject_toml: hardware/pyproject.toml
 
   firmware-tests:
@@ -95,7 +95,7 @@ jobs:
           test -s "$RUNNER_TEMP/owo_pad_vial.uf2"
 
   host-tests:
-    name: Host Protocol, MCP & Web CI
+    name: Host Protocol & Web CI
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:

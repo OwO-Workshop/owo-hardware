@@ -13,7 +13,6 @@ KEYCHAIN_SERVICES=(
 )
 EXACT_PROCESS_NAMES=(
   "owo-hw-broker"
-  "cad-mcp"
 )
 
 usage() {
@@ -390,9 +389,7 @@ main() {
   safe_remove_dir "${HOME_CLEAN}/.local/share/owo/hardware/node_modules/@owo-workshop/mcp"
 
   safe_remove_file "${HOME_CLEAN}/.local/bin/owo-terminal-mcp"
-  safe_remove_file "${HOME_CLEAN}/.local/bin/cad-mcp"
   safe_remove_file "${HOME_CLEAN}/.local/bin/owo-hw-broker"
-  safe_remove_file "${HOME_CLEAN}/.cargo/bin/cad-mcp"
   safe_remove_file "${HOME_CLEAN}/.cargo/bin/owo-hw-broker"
 
   if [ -L "$app_support_dir" ]; then
