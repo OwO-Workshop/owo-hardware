@@ -2,7 +2,7 @@
 
 - **Protocol Version:** `1` (`0x01`)
 - **Target Hardware:** `OwO Terminal S1-Audio (V3)` (`ADR-0011`, `docs/SPEC.md` v2.1 §8–§9)
-- **Transport:** USB CDC-ACM over Hub Port 2 (`ESP32-S3-WROOM-1-N16R8` native USB — WebSerial in Chromium & standard serial for `Mini MCP` / CLI tools)
+- **Transport:** USB CDC-ACM over Hub Port 2 (`ESP32-S3-WROOM-1-N16R8` native USB — WebSerial in Chromium & standard serial for `owo-hw-broker` / One-CLI tools)
 - **Flashing & Hard Recovery Port:** Hub Port 3 (`CP2102N-A02-GQFN24R` UART0 + `DTR`/`RTS` Unbrickable Auto-Reset — separate from Wire Protocol runtime)
 - **License:** Apache-2.0 (`LICENSE`)
 
@@ -124,7 +124,7 @@ Numeric codes are permanently assigned and never reused:
 ### 5.1 Handshake & Device Telemetry
 
 #### `hello` *(alias: `device.ping`)*
-Verifies link liveness, protocol version, board target, and hardware capabilities. Used by `Mini MCP` and `Web Configurator` during USB serial auto-discovery.
+Verifies link liveness, protocol version, board target, and hardware capabilities. Used by `owo-hw-broker` (One-CLI) and the static `Web Configurator` fallback during USB serial auto-discovery.
 
 - **Request:** `{"cmd":"hello"}` (or `{"cmd":"device.ping"}`)
 - **Response:**

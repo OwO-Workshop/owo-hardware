@@ -158,7 +158,8 @@ jobs:
           }
 
           const indexHtml = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
-          const cspMatch = indexHtml.match(/http-equiv="Content-Security-Policy"[^>]*content="([^"]+)"/i);
+          const cspMetaTag = indexHtml.match(/<meta\b[^>]*http-equiv="Content-Security-Policy"[^>]*>/i);
+          const cspMatch = cspMetaTag ? cspMetaTag[0].match(/\bcontent="([^"]+)"/i) : null;
           if (!cspMatch) throw new Error("index.html missing Content-Security-Policy meta tag");
           const htmlCsp = cspMatch[1];
           for (const directive of requiredCsp) {
@@ -176,6 +177,7 @@ jobs:
               const full = path.join(dir, entry.name);
               if (entry.isDirectory()) out.push(...walk(full));
               else if (entry.isFile()) out.push(path.relative(distDir, full).split(path.sep).join("/"));
+              else throw new Error(`unexpected non-regular entry in bundle: ${path.relative(distDir, full)}`);
             }
             return out;
           }
@@ -207,11 +209,13 @@ jobs:
           '
           mkdir -p "$RUNNER_TEMP/dist"
           tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
-            -czf "$RUNNER_TEMP/dist/owo-hardware-ui-${VERSION}.tar.gz" \
+            --use-compress-program='gzip -n' \
+            -cf "$RUNNER_TEMP/dist/owo-hardware-ui-${VERSION}.tar.gz" \
             -C host/web/dist-owo-ui-hardware .
           test -s "$RUNNER_TEMP/dist/owo-hardware-ui-${VERSION}.tar.gz"
-          tar -tzf "$RUNNER_TEMP/dist/owo-hardware-ui-${VERSION}.tar.gz" | grep -qx './bundle-manifest.json'
-          tar -tzf "$RUNNER_TEMP/dist/owo-hardware-ui-${VERSION}.tar.gz" | grep -qx './index.html'
+          tar_list="$(tar -tzf "$RUNNER_TEMP/dist/owo-hardware-ui-${VERSION}.tar.gz")"
+          grep -qx './bundle-manifest.json' <<< "$tar_list"
+          grep -qx './index.html' <<< "$tar_list"
 
       - name: Upload owo ui hardware bundle artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

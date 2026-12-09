@@ -11,8 +11,6 @@ On Apple Silicon macOS, hardware operations run through [`OwO Control`](https://
 - **MCP (`owo mcp --service hardware` / `owo mcp --profile hardware`):** Exposes hardware actions to any stdio MCP agent without a separate Node.js MCP server.
 - **Pillar 5 Micro-Approval Cards & `RULE-036`:** Privileged operations — `espflash`, `system_factory_wipe`, and Vial EEPROM writes (`vial_set_keymap`, `vial_set_macro_buffer`, `vial_reset_eeprom`) — fail closed behind `prompt-user` Micro-Approval Cards (`owo ui approve`).
 
-The static GitHub Pages build (`host/web/`) is strictly the **public interactive demo** and **non-Mac browser recovery fallback** (WebSerial + Vial WebHID).
-
 ## Features
 
 - **Real-Time 60 FPS 3D Digital Twin (Three.js):** Live interactive model of the locked `78.0 × 107.0 × 50.0 mm` docked `OwO Terminal S1-Audio (V3)` + `2×1` `OwO Pad` pair (`35.0°` live AMOLED canvas texture, coplanar `Z = 4.5–6.7 mm` glowing polycarbonate Diffuser Rim, rear CNC micro-dot grille with Foley acoustic wave ripples, clickable `3×` XDA PBT keycaps with `3.6 mm` travel depression, magnetic dock/undock animation, orbit controls + 5 camera presets).
