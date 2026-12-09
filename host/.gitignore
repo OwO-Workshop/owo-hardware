@@ -2,6 +2,6 @@ node_modules/
 protocol/dist/
 mcp/dist/
 web/dist/
-web/dist-hardware-studio/
+web/dist-owo-ui-hardware/
 *.tsbuildinfo
 .vite/

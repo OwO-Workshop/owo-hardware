@@ -15,7 +15,7 @@ import path from "node:path";
 const webRoot = path.resolve(import.meta.dirname, "..");
 const repoRoot = path.resolve(webRoot, "../..");
 const specRoot = path.join(repoRoot, ".owo-spec");
-const distDir = path.join(webRoot, "dist-hardware-studio");
+const distDir = path.join(webRoot, "dist-owo-ui-hardware");
 const viteBin = path.join(repoRoot, "host/node_modules/.bin/vite");
 
 function copyRelativeFile(sourceRoot, relativePath, destRoot) {
@@ -44,12 +44,12 @@ function collectFilesSorted(rootDir, currentDir = rootDir) {
   return results;
 }
 
-execFileSync(viteBin, ["build", "--config", "vite.hardware-studio.config.ts"], {
+execFileSync(viteBin, ["build", "--config", "vite.hardware-ui.config.ts"], {
   cwd: webRoot,
   stdio: "inherit",
 });
 
-const builtHtml = path.join(distDir, "hardware-studio.html");
+const builtHtml = path.join(distDir, "hardware-ui.html");
 const indexHtml = path.join(distDir, "index.html");
 if (existsSync(builtHtml)) {
   renameSync(builtHtml, indexHtml);
@@ -58,7 +58,7 @@ if (!existsSync(indexHtml)) {
   throw new Error(`owo ui hardware build did not produce ${indexHtml}`);
 }
 
-// Copy synced .owo-spec design system assets so dist-hardware-studio/ is 100% self-contained.
+// Copy synced .owo-spec design system assets so dist-owo-ui-hardware/ is 100% self-contained.
 for (const asset of [
   "tokens/tokens.css",
   "themes/themes.css",

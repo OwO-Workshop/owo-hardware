@@ -1,13 +1,20 @@
 import { OWO_PAD_VIAL_USAGE, OWO_PAD_VIAL_USAGE_PAGE } from "@owo-workshop/protocol";
+import {
+  invokeHardwareTool,
+  unwrapControlRecord,
+  type HardwareApprovalHandler,
+  type OwOControlCaller,
+} from "./hardware-approval.js";
+
+export { unwrapControlRecord, type OwOControlCaller };
 
 const VIA_HID_REPORT_BYTE_LENGTH = 32;
-const BROKER_BASE_PATH = "/api/svc/hw-broker";
-
-export type OwOControlCaller = (
-  endpoint: string,
-  body?: unknown,
-  options?: { readonly method?: string },
-) => Promise<unknown>;
+const VIA_CMD_SET_KEYCODE = 0x05;
+const VIA_CMD_EEPROM_RESET = 0x0a;
+const VIA_CMD_MACRO_GET_BUFFER_SIZE = 0x0d;
+const VIA_CMD_MACRO_GET_BUFFER = 0x0e;
+const VIA_CMD_MACRO_SET_BUFFER = 0x0f;
+const VIAL_RESET_EEPROM_CONFIRM = "RESET_EEPROM";
 
 interface GlobalOwOUIHost {
   readonly OwOUI?: {
@@ -48,7 +55,7 @@ export type PadHidConnectResult =
 
 /**
  * Transport interface abstracting Vial Raw HID (0xFF60 / 0x61) I/O across
- * Chromium WebHID (`WebHidTransport`) and `owo-control`'s `/api/svc/hw-broker/*`
+ * Chromium WebHID (`WebHidTransport`) and `owo-control`'s `/api/svc/hardware/vial_*`
  * proxy (`BrokerTransport`, used inside Mux WKWebView where WebHID is absent).
  */
 export interface PadHidTransport {
@@ -276,71 +283,86 @@ export class WebHidTransport implements PadHidTransport {
 
 export interface BrokerTransportOptions {
   readonly call?: OwOControlCaller;
+  readonly onApproval?: HardwareApprovalHandler;
 }
 
-/** Unwraps an `owo-control` / Service RPC JSON object (supporting flat or `{ result: {...} }` shapes). */
-export function unwrapControlRecord(raw: unknown): Record<string, unknown> {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return {};
-  }
-  const obj = raw as Record<string, unknown>;
-  if (obj.result && typeof obj.result === "object" && !Array.isArray(obj.result)) {
-    return obj.result as Record<string, unknown>;
-  }
-  return obj;
+export interface BrokerVialKeymapReadResult {
+  readonly layer?: number;
+  readonly row?: number;
+  readonly col?: number;
+  readonly keycode?: number;
+  readonly offset?: number;
+  readonly size?: number;
+  readonly data?: readonly number[];
 }
 
-function parseBrokerReportBytes(record: Record<string, unknown>): DataView | null {
-  const raw = record.response ?? record.report ?? record.data;
-  if (raw instanceof Uint8Array) {
-    return new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
-  }
-  if (Array.isArray(raw)) {
-    const bytes = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i += 1) {
-      const value = raw[i];
-      if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 255) {
-        return null;
-      }
-      bytes[i] = value;
+export interface BrokerVialMacroBufferResult {
+  readonly bufferSize: number;
+  readonly offset: number;
+  readonly data: Uint8Array;
+}
+
+function extractDeviceName(record: Record<string, unknown>): string {
+  const deviceObj =
+    record.device && typeof record.device === "object" && !Array.isArray(record.device)
+      ? (record.device as Record<string, unknown>)
+      : null;
+  for (const candidate of [
+    deviceObj?.product_name,
+    deviceObj?.product,
+    deviceObj?.name,
+    record.device_name,
+    record.device,
+  ]) {
+    if (typeof candidate === "string" && candidate.trim().length > 0) {
+      return candidate.trim();
     }
-    return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
-  return null;
+  return "OwO Pad (owo-hw-broker)";
 }
 
-function formatBrokerApprovalMessage(record: Record<string, unknown>): string | null {
-  if (record.approval_required !== true && record.status !== "approval_required") {
-    return null;
+function parseByteArray(raw: unknown): Uint8Array {
+  if (raw instanceof Uint8Array) {
+    return raw;
   }
-  const detail =
-    typeof record.message === "string" && record.message.trim().length > 0
-      ? record.message.trim()
-      : "OwO Pad write requires human approval in OwO Control.";
-  const approvalId =
-    typeof record.approval_id === "string" && record.approval_id.trim().length > 0
-      ? ` (approval ${record.approval_id.trim()})`
-      : "";
-  return `${detail}${approvalId}`;
+  if (!Array.isArray(raw)) {
+    throw new Error("owo-hw-broker returned missing or non-array Vial macro buffer data.");
+  }
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) {
+    const val = raw[i];
+    if (typeof val !== "number" || !Number.isInteger(val) || val < 0 || val > 255) {
+      throw new Error(`owo-hw-broker returned invalid byte at macro buffer index ${i}.`);
+    }
+    bytes[i] = val;
+  }
+  return bytes;
 }
 
 /**
- * `owo-hw-broker` Vial HID transport routed through `owo-control`'s
- * `/api/svc/hw-broker/*` RPC proxy (`OwOUI.call`). Used automatically when
- * WebHID is unavailable (e.g. `WKWebView` inside OwO Mux).
+ * `owo-hw-broker` Vial HID transport routed through `owo-control`'s canonical
+ * `/api/svc/hardware/vial_*` RPC proxy (`OwOUI.call`) with Pillar 5 Micro-Approval support.
+ * Used automatically when WebHID is unavailable (e.g. `WKWebView` inside OwO Mux).
  */
 export class BrokerTransport implements PadHidTransport {
   public readonly mode = "broker" as const;
   private readonly injectedCaller: OwOControlCaller | undefined;
+  private readonly onApproval: HardwareApprovalHandler | undefined;
   private openState = false;
+  private layerCount: number | null = null;
   private readonly inputListeners = new Set<(data: DataView) => void>();
 
   public constructor(options: BrokerTransportOptions = {}) {
     this.injectedCaller = options.call;
+    this.onApproval = options.onApproval;
   }
 
   public isOpen(): boolean {
     return this.openState;
+  }
+
+  public getLayerCountCache(): number | null {
+    return this.layerCount;
   }
 
   public onInputReport(listener: (data: DataView) => void): () => void {
@@ -364,22 +386,32 @@ export class BrokerTransport implements PadHidTransport {
     }
 
     try {
-      const raw = await caller(`${BROKER_BASE_PATH}/vial.status`, {});
-      const record = unwrapControlRecord(raw);
-      if (record.connected === false) {
+      const versionRecord = await invokeHardwareTool({
+        caller,
+        action: "vial_get_protocol_version",
+        payload: {},
+        onApproval: this.onApproval,
+      });
+      if (versionRecord.ok === false || versionRecord.connected === false) {
         this.openState = false;
         const reason =
-          typeof record.message === "string" && record.message.trim().length > 0
-            ? record.message.trim()
+          typeof versionRecord.message === "string" && versionRecord.message.trim().length > 0
+            ? versionRecord.message.trim()
             : "No OwO Pad detected by owo-hw-broker.";
         return { ok: false, message: reason };
       }
+      const layerRecord = await invokeHardwareTool({
+        caller,
+        action: "vial_get_layer_count",
+        payload: {},
+        onApproval: this.onApproval,
+      });
+      this.layerCount =
+        typeof layerRecord.layer_count === "number" && Number.isInteger(layerRecord.layer_count)
+          ? layerRecord.layer_count
+          : null;
       this.openState = true;
-      const deviceName =
-        typeof record.device_name === "string" && record.device_name.trim().length > 0
-          ? record.device_name.trim()
-          : "OwO Pad (owo-hw-broker)";
-      return { ok: true, deviceName };
+      return { ok: true, deviceName: extractDeviceName(versionRecord) };
     } catch (connectError) {
       this.openState = false;
       const message = connectError instanceof Error ? connectError.message : String(connectError);
@@ -389,10 +421,87 @@ export class BrokerTransport implements PadHidTransport {
 
   public async disconnect(): Promise<void> {
     this.openState = false;
+    this.layerCount = null;
+  }
+
+  public async getLayerCount(): Promise<number> {
+    const record = await this.invokeConnected("vial_get_layer_count", {});
+    if (typeof record.layer_count !== "number" || !Number.isInteger(record.layer_count) || record.layer_count < 0) {
+      throw new Error("owo-hw-broker returned missing or invalid Vial layer_count.");
+    }
+    this.layerCount = record.layer_count;
+    return record.layer_count;
+  }
+
+  public async getKeymap(
+    params:
+      | { readonly layer: number; readonly row: number; readonly col: number }
+      | { readonly offset?: number; readonly size: number },
+  ): Promise<BrokerVialKeymapReadResult> {
+    const record = await this.invokeConnected("vial_get_keymap", { ...params });
+    return {
+      layer: typeof record.layer === "number" ? record.layer : undefined,
+      row: typeof record.row === "number" ? record.row : undefined,
+      col: typeof record.col === "number" ? record.col : undefined,
+      keycode: typeof record.keycode === "number" ? record.keycode : undefined,
+      offset: typeof record.offset === "number" ? record.offset : undefined,
+      size: typeof record.size === "number" ? record.size : undefined,
+      data: Array.isArray(record.data) ? (record.data as number[]) : undefined,
+    };
+  }
+
+  public async getMacroBuffer(params?: {
+    readonly offset?: number;
+    readonly size?: number;
+  }): Promise<BrokerVialMacroBufferResult> {
+    const payload: Record<string, unknown> = {};
+    if (params?.offset !== undefined) {
+      payload.offset = params.offset;
+    }
+    if (params?.size !== undefined) {
+      payload.size = params.size;
+    }
+    const record = await this.invokeConnected("vial_get_macro_buffer", payload);
+    const data = parseByteArray(record.data);
+    const bufferSize =
+      typeof record.buffer_size === "number" && Number.isInteger(record.buffer_size)
+        ? record.buffer_size
+        : data.length;
+    const offset = typeof record.offset === "number" ? record.offset : (params?.offset ?? 0);
+    return { bufferSize, offset, data };
+  }
+
+  public async setKeymap(params: {
+    readonly layer: number;
+    readonly row: number;
+    readonly col: number;
+    readonly keycode: number;
+  }): Promise<Record<string, unknown>> {
+    return this.invokeConnected("vial_set_keymap", {
+      layer: params.layer,
+      row: params.row,
+      col: params.col,
+      keycode: params.keycode,
+    });
+  }
+
+  public async setMacroBuffer(params: {
+    readonly offset?: number;
+    readonly data: readonly number[];
+  }): Promise<Record<string, unknown>> {
+    const payload: Record<string, unknown> = { data: Array.from(params.data) };
+    if (params.offset !== undefined) {
+      payload.offset = params.offset;
+    }
+    return this.invokeConnected("vial_set_macro_buffer", payload);
+  }
+
+  public async resetEeprom(): Promise<Record<string, unknown>> {
+    return this.invokeConnected("vial_reset_eeprom", { confirm: VIAL_RESET_EEPROM_CONFIRM });
   }
 
   public async sendReport(packet: Uint8Array<ArrayBuffer>): Promise<void> {
-    const reply = await this.dispatchBrokerHid(packet);
+    const reply = await this.dispatchViaPacket(packet);
     if (reply) {
       for (const listener of this.inputListeners) {
         listener(reply);
@@ -407,12 +516,15 @@ export class BrokerTransport implements PadHidTransport {
   ): Promise<DataView> {
     let timer: ReturnType<typeof setTimeout> | null = null;
     try {
+      const dispatchPromise = this.dispatchViaPacket(packet);
+      // Prevent unhandled rejection if the timeout wins the race.
+      dispatchPromise.catch(() => {});
       const timeoutPromise = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
           reject(new Error(`Broker Vial HID command 0x${(packet[0] ?? 0).toString(16)} timed out`));
         }, timeoutMs);
       });
-      const reply = await Promise.race([this.dispatchBrokerHid(packet), timeoutPromise]);
+      const reply = await Promise.race([dispatchPromise, timeoutPromise]);
       if (!reply) {
         throw new Error(`Broker Vial HID command 0x${(packet[0] ?? 0).toString(16)} returned no report bytes.`);
       }
@@ -431,7 +543,26 @@ export class BrokerTransport implements PadHidTransport {
     return this.injectedCaller ?? getGlobalOwOUICaller();
   }
 
-  private async dispatchBrokerHid(packet: Uint8Array<ArrayBuffer>): Promise<DataView | null> {
+  private async invokeConnected(
+    action: string,
+    payload: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    if (!this.openState) {
+      throw new Error("OwO Pad broker transport is not connected.");
+    }
+    const caller = this.resolveCaller();
+    if (!caller) {
+      throw new Error("owo-hw-broker caller is unavailable.");
+    }
+    return invokeHardwareTool({
+      caller,
+      action,
+      payload,
+      onApproval: this.onApproval,
+    });
+  }
+
+  private async dispatchViaPacket(packet: Uint8Array<ArrayBuffer>): Promise<DataView | null> {
     if (!this.openState) {
       throw new Error("OwO Pad broker transport is not connected.");
     }
@@ -440,26 +571,57 @@ export class BrokerTransport implements PadHidTransport {
         `Invalid VIA HID report length ${packet.byteLength}; expected ${VIA_HID_REPORT_BYTE_LENGTH} bytes.`,
       );
     }
-    const caller = this.resolveCaller();
-    if (!caller) {
-      throw new Error("owo-hw-broker caller is unavailable.");
+
+    const cmd = packet[0] ?? 0;
+    if (cmd === VIA_CMD_SET_KEYCODE) {
+      const layer = packet[1] ?? 0;
+      const row = packet[2] ?? 0;
+      const col = packet[3] ?? 0;
+      const keycode = ((packet[4] ?? 0) << 8) | (packet[5] ?? 0);
+      await this.setKeymap({ layer, row, col, keycode });
+      return new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
+    }
+    if (cmd === VIA_CMD_EEPROM_RESET) {
+      await this.resetEeprom();
+      return new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
+    }
+    if (cmd === VIA_CMD_MACRO_GET_BUFFER_SIZE) {
+      const res = await this.getMacroBuffer({ offset: 0, size: 0 });
+      const reply = new Uint8Array(VIA_HID_REPORT_BYTE_LENGTH);
+      reply[0] = VIA_CMD_MACRO_GET_BUFFER_SIZE;
+      reply[1] = (res.bufferSize >>> 8) & 0xff;
+      reply[2] = res.bufferSize & 0xff;
+      return new DataView(reply.buffer, reply.byteOffset, reply.byteLength);
+    }
+    if (cmd === VIA_CMD_MACRO_GET_BUFFER) {
+      const offset = ((packet[1] ?? 0) << 8) | (packet[2] ?? 0);
+      const size = packet[3] ?? 0;
+      const res = await this.getMacroBuffer({ offset, size });
+      const reply = new Uint8Array(VIA_HID_REPORT_BYTE_LENGTH);
+      reply[0] = VIA_CMD_MACRO_GET_BUFFER;
+      reply[1] = packet[1] ?? 0;
+      reply[2] = packet[2] ?? 0;
+      reply[3] = size;
+      reply.set(res.data.subarray(0, Math.min(size, VIA_HID_REPORT_BYTE_LENGTH - 4)), 4);
+      return new DataView(reply.buffer, reply.byteOffset, reply.byteLength);
+    }
+    if (cmd === VIA_CMD_MACRO_SET_BUFFER) {
+      const offset = ((packet[1] ?? 0) << 8) | (packet[2] ?? 0);
+      const len = packet[3] ?? 0;
+      const slice = Array.from(packet.subarray(4, 4 + len));
+      await this.setMacroBuffer({ offset, data: slice });
+      return new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
     }
 
-    const raw = await caller(`${BROKER_BASE_PATH}/vial.raw_hid`, {
-      report: Array.from(packet),
-    });
-    const record = unwrapControlRecord(raw);
-    const approvalError = formatBrokerApprovalMessage(record);
-    if (approvalError) {
-      throw new Error(approvalError);
-    }
-    return parseBrokerReportBytes(record);
+    throw new Error(
+      `VIA raw command 0x${cmd.toString(16)} is not supported over owo-hw-broker typed Vial RPC.`,
+    );
   }
 }
 
 /**
  * Picks `WebHidTransport` when browser WebHID (`navigator.hid`) is available,
- * and falls back automatically to `BrokerTransport` (`/api/svc/hw-broker/*`)
+ * and falls back automatically to `BrokerTransport` (`/api/svc/hardware/vial_*`)
  * in WKWebView / non-WebHID environments.
  */
 export function createDefaultPadHidTransport(options?: BrokerTransportOptions): PadHidTransport {

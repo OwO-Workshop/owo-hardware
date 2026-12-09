@@ -8,8 +8,8 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "build": "vite build && npm run build:hardware-studio",
-    "build:hardware-studio": "node ./scripts/build-hardware-studio.mjs",
+    "build": "vite build && npm run build:hardware-ui",
+    "build:hardware-ui": "node ./scripts/build-hardware-ui.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -2,9 +2,6 @@ import "./styles.css";
 import {
   OWO_AVATAR_STATES,
   OWO_BUILTIN_FOLEY_CLIPS,
-  OWO_RGB_DEFAULT_CAP_MA,
-  OWO_RGB_HARD_MAX_CAP_MA,
-  OWO_RGB_MIN_CAP_MA,
   OWO_RGB_MODES,
   type OwoAvatarState,
   type OwoBuiltinFoleyClipId,
@@ -23,6 +20,7 @@ import {
   resolveQmkKeycode,
   type OwOPadState,
 } from "../pad-controller.js";
+import { HardwareControlError } from "../hardware-approval.js";
 import {
   createHardwareControlClient,
   resolveHardwareUiRoute,
@@ -45,6 +43,15 @@ function notify(message: string, kind: "ok" | "warn" | "error" = "ok"): void {
   if (typeof ui.toast === "function") {
     ui.toast(message, kind);
   }
+}
+
+function notifyError(err: unknown): void {
+  if (err instanceof HardwareControlError) {
+    const kind = err.code === "APPROVAL_REQUIRED" || err.code === "APPROVAL_DENIED" ? "warn" : "error";
+    notify(err.message, kind);
+    return;
+  }
+  notify(err instanceof Error ? err.message : String(err), "error");
 }
 
 function requireEl<T extends HTMLElement>(id: string): T {
@@ -107,7 +114,7 @@ function bootstrapHardwareUi(): void {
   });
 
   // =========================================================================
-  // TAB 1: OWO TERMINAL (owo-hw-broker)
+  // TAB 1: OWO TERMINAL (owo-hw-broker /api/svc/hardware/*)
   // =========================================================================
   let selectedAvatar: OwoAvatarState = "idle";
   const terminalStatusDetail = requireEl<HTMLParagraphElement>("terminal-status-detail");
@@ -115,12 +122,18 @@ function bootstrapHardwareUi(): void {
   const terminalOfflineBanner = requireEl<HTMLDivElement>("terminal-offline-banner");
   const terminalAvatarGrid = requireEl<HTMLDivElement>("terminal-avatar-grid");
   const terminalSubtitleInput = requireEl<HTMLInputElement>("terminal-subtitle-input");
+  const terminalCardTitle = requireEl<HTMLInputElement>("terminal-card-title");
+  const terminalCardLines = requireEl<HTMLTextAreaElement>("terminal-card-lines");
+  const terminalCardProgress = requireEl<HTMLInputElement>("terminal-card-progress");
+  const terminalCardAccent = requireEl<HTMLInputElement>("terminal-card-accent");
+  const terminalCardMono = requireEl<HTMLInputElement>("terminal-card-mono");
   const terminalRgbMode = requireEl<HTMLSelectElement>("terminal-rgb-mode");
   const terminalRgbColor = requireEl<HTMLInputElement>("terminal-rgb-color");
   const terminalRgbBrightness = requireEl<HTMLInputElement>("terminal-rgb-brightness");
-  const terminalRgbCap = requireEl<HTMLInputElement>("terminal-rgb-cap");
+  const terminalRgbSpeed = requireEl<HTMLInputElement>("terminal-rgb-speed");
   const terminalFoleySelect = requireEl<HTMLSelectElement>("terminal-foley-select");
-  const terminalFlashPath = requireEl<HTMLInputElement>("terminal-flash-path");
+  const terminalFlashSha256 = requireEl<HTMLInputElement>("terminal-flash-sha256");
+  const terminalFlashPort = requireEl<HTMLInputElement>("terminal-flash-port");
 
   for (const mode of OWO_RGB_MODES) {
     const opt = document.createElement("option");
@@ -186,7 +199,44 @@ function bootstrapHardwareUi(): void {
     void controlClient
       .setAvatarState(selectedAvatar, terminalSubtitleInput.value)
       .then(() => notify(`Updated avatar state to "${selectedAvatar}"`, "ok"))
-      .catch((err: unknown) => notify(err instanceof Error ? err.message : String(err), "error"));
+      .catch(notifyError);
+  });
+
+  requireEl<HTMLButtonElement>("terminal-show-card-btn").addEventListener("click", () => {
+    const title = terminalCardTitle.value.trim();
+    if (!title) {
+      notify("Enter a Status Card title.", "warn");
+      return;
+    }
+    const accent = terminalCardAccent.value.trim();
+    if (accent.length > 0 && !/^#[0-9a-fA-F]{6}$/.test(accent)) {
+      notify("Enter a valid 6-digit hex accent color (e.g. #22C55E).", "warn");
+      return;
+    }
+    const lines = terminalCardLines.value
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
+      .slice(0, 6);
+    const parsedProgress = Number.parseInt(terminalCardProgress.value, 10);
+    const progress = Number.isNaN(parsedProgress) ? -1 : Math.max(-1, Math.min(100, parsedProgress));
+    void controlClient
+      .showStatusCard({
+        title,
+        lines: lines.length > 0 ? lines : undefined,
+        progress,
+        accent: accent.length > 0 ? accent : undefined,
+        monoSnippet: terminalCardMono.value.trim() || undefined,
+      })
+      .then(() => notify(`Displayed Status Card "${title}"`, "ok"))
+      .catch(notifyError);
+  });
+
+  requireEl<HTMLButtonElement>("terminal-clear-card-btn").addEventListener("click", () => {
+    void controlClient
+      .clearCard()
+      .then(() => notify("Cleared active Status Card", "ok"))
+      .catch(notifyError);
   });
 
   requireEl<HTMLButtonElement>("terminal-apply-rgb-btn").addEventListener("click", () => {
@@ -198,53 +248,43 @@ function bootstrapHardwareUi(): void {
     }
     const parsedBrightness = Number.parseInt(terminalRgbBrightness.value, 10);
     const brightness = Number.isNaN(parsedBrightness) ? 65 : Math.max(0, Math.min(100, parsedBrightness));
-    const parsedCap = Number.parseInt(terminalRgbCap.value, 10);
-    const capMa = Number.isNaN(parsedCap)
-      ? OWO_RGB_DEFAULT_CAP_MA
-      : Math.max(OWO_RGB_MIN_CAP_MA, Math.min(OWO_RGB_HARD_MAX_CAP_MA, parsedCap));
+    const parsedSpeed = Number.parseInt(terminalRgbSpeed.value, 10);
+    const speed = Number.isNaN(parsedSpeed) ? 50 : Math.max(0, Math.min(100, parsedSpeed));
     void controlClient
-      .setAmbientRgb({ mode, color, brightness, capMa })
-      .then(() => notify(`Applied Ambient RGB (${mode}, ${capMa} mA cap)`, "ok"))
-      .catch((err: unknown) => notify(err instanceof Error ? err.message : String(err), "error"));
+      .setAmbientRgb({ mode, color, brightness, speed })
+      .then(() => notify(`Applied Ambient RGB (${mode}, brightness ${brightness}%, speed ${speed}%)`, "ok"))
+      .catch(notifyError);
   });
 
   requireEl<HTMLButtonElement>("terminal-play-foley-btn").addEventListener("click", () => {
-    const clip = (terminalFoleySelect.value as OwoBuiltinFoleyClipId) || "click_confirm";
+    const clipId = (terminalFoleySelect.value as OwoBuiltinFoleyClipId) || "click_confirm";
     void controlClient
-      .playFoley(clip)
-      .then(() => notify(`Played Foley clip "${clip}"`, "ok"))
-      .catch((err: unknown) => notify(err instanceof Error ? err.message : String(err), "error"));
+      .playFoley(clipId)
+      .then(() => notify(`Played Foley clip "${clipId}"`, "ok"))
+      .catch(notifyError);
   });
 
   requireEl<HTMLButtonElement>("terminal-flash-btn").addEventListener("click", () => {
-    const imagePath = terminalFlashPath.value.trim();
-    if (!imagePath || !imagePath.toLowerCase().endsWith(".bin") || imagePath.split("/").includes("..")) {
-      notify("Enter a valid local .bin firmware path without '..' traversal.", "warn");
+    const firmwareSha256 = terminalFlashSha256.value.trim();
+    if (firmwareSha256.length > 0 && !/^[0-9a-fA-F]{64}$/.test(firmwareSha256)) {
+      notify("Enter a valid 64-character hex SHA-256 digest (or leave blank for bootloader entry).", "warn");
       return;
     }
+    const port = terminalFlashPort.value.trim();
     void controlClient
-      .requestFirmwareFlash(imagePath)
-      .then((res) => {
-        if (res.approval_required === true) {
-          notify("Micro-Approval Card sent to OwO Control for espflash.", "warn");
-        } else {
-          notify("Firmware flash request submitted to owo-hw-broker.", "ok");
-        }
+      .requestFirmwareFlash({
+        firmwareSha256: firmwareSha256 || undefined,
+        port: port || undefined,
       })
-      .catch((err: unknown) => notify(err instanceof Error ? err.message : String(err), "error"));
+      .then(() => notify("espflash command executed via owo-hw-broker.", "ok"))
+      .catch(notifyError);
   });
 
   requireEl<HTMLButtonElement>("terminal-wipe-btn").addEventListener("click", () => {
     void controlClient
       .requestFactoryWipe()
-      .then((res) => {
-        if (res.approval_required === true) {
-          notify("Micro-Approval Card sent to OwO Control for Factory Wipe.", "warn");
-        } else {
-          notify("Factory Wipe request submitted to owo-hw-broker.", "ok");
-        }
-      })
-      .catch((err: unknown) => notify(err instanceof Error ? err.message : String(err), "error"));
+      .then(() => notify("Factory Wipe executed via owo-hw-broker.", "ok"))
+      .catch(notifyError);
   });
 
   const hydrateThemeFromControl = async (): Promise<void> => {
@@ -315,9 +355,7 @@ function bootstrapHardwareUi(): void {
             notify(`Wrote "${preset.label}" to MACRO_${slotIndex} and bound Key ${selectedPadKey + 1}`, "ok");
           }
         })
-        .catch((err: unknown) => {
-          notify(err instanceof Error ? err.message : String(err), "error");
-        });
+        .catch(notifyError);
     });
     padMacroPresetsEl.appendChild(btn);
   }
@@ -333,15 +371,11 @@ function bootstrapHardwareUi(): void {
           notify(`Connected to ${padController.getState().deviceName}`, "ok");
         }
       })
-      .catch((err: unknown) => {
-        notify(err instanceof Error ? err.message : String(err), "error");
-      });
+      .catch(notifyError);
   });
 
   padDisconnectBtn.addEventListener("click", () => {
-    void padController.disconnect().catch((err: unknown) => {
-      notify(err instanceof Error ? err.message : String(err), "error");
-    });
+    void padController.disconnect().catch(notifyError);
   });
 
   requireEl<HTMLButtonElement>("pad-save-key-btn").addEventListener("click", () => {
@@ -355,9 +389,7 @@ function bootstrapHardwareUi(): void {
         if (!res.ok) notify(res.message, "error");
         else notify(`Saved ${label} (${keycode})`, "ok");
       })
-      .catch((err: unknown) => {
-        notify(err instanceof Error ? err.message : String(err), "error");
-      });
+      .catch(notifyError);
   });
 
   requireEl<HTMLButtonElement>("pad-apply-thc-btn").addEventListener("click", () => {
@@ -367,9 +399,7 @@ function bootstrapHardwareUi(): void {
         if (!res.ok) notify(res.message, "error");
         else notify("Applied Talk / Hop / Confirm preset", "ok");
       })
-      .catch((err: unknown) => {
-        notify(err instanceof Error ? err.message : String(err), "error");
-      });
+      .catch(notifyError);
   });
 
   requireEl<HTMLButtonElement>("pad-bind-attn-btn").addEventListener("click", () => {
@@ -380,9 +410,7 @@ function bootstrapHardwareUi(): void {
         if (!res.ok) notify(res.message, "error");
         else notify("Bound Focus Next Attention (OwO Mux)", "ok");
       })
-      .catch((err: unknown) => {
-        notify(err instanceof Error ? err.message : String(err), "error");
-      });
+      .catch(notifyError);
   });
 
   requireEl<HTMLButtonElement>("pad-reset-btn").addEventListener("click", () => {
@@ -392,9 +420,7 @@ function bootstrapHardwareUi(): void {
         if (!res.ok) notify(res.message, "error");
         else notify("Restored OwO Pad defaults", "ok");
       })
-      .catch((err: unknown) => {
-        notify(err instanceof Error ? err.message : String(err), "error");
-      });
+      .catch(notifyError);
   });
 
   const renderPadPanel = (padState: OwOPadState): void => {
