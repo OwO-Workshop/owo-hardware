@@ -1,6 +1,6 @@
 [project]
 name = "owo-hardware"
-version = "0.1.0"
+version = "0.2.0"
 description = "100% FOSS hardware engineering environment for OwO Terminal and OwO Pad (build123d + OpenCASCADE OCP + automated 2D CNC engineering drawings)"
 requires-python = ">=3.11,<3.14"
 dependencies = [
