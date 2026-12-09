@@ -476,7 +476,18 @@ function bootstrapHardwareUi(): void {
 
   const initialRoute = resolveHardwareUiRoute(window.location.pathname, window.location.hash);
   setActiveRoute(initialRoute);
-  void themeSync.hydrate();
+  // Wait for deferred /hardware-bootstrap.js (injected by owo-control) to hydrate X-OwO-Token before calling /api/theme.
+  if (document.readyState === "complete") {
+    void themeSync.hydrate();
+  } else {
+    window.addEventListener(
+      "load",
+      () => {
+        void themeSync.hydrate();
+      },
+      { once: true },
+    );
+  }
   window.addEventListener("pagehide", () => {
     themeSync.dispose();
   });

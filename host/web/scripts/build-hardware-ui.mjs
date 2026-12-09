@@ -93,6 +93,15 @@ function validateAndStageComponentManifest() {
     throw new Error(`Component manifest service_id must be "hardware", got ${String(componentManifest.service_id)}`);
   }
   copyRelativeFile(repoRoot, componentManifestRelPath, distDir);
+  if (typeof componentManifest.config_schema_path === "string" && componentManifest.config_schema_path.length > 0) {
+    const schemaSrc = path.join(specRoot, componentManifest.config_schema_path);
+    if (!existsSync(schemaSrc)) {
+      throw new Error(`Declared config_schema_path missing in .owo-spec: ${schemaSrc}`);
+    }
+    const stagedSchemaDest = path.join(distDir, "share/owo/components", componentManifest.config_schema_path);
+    mkdirSync(path.dirname(stagedSchemaDest), { recursive: true });
+    copyFileSync(schemaSrc, stagedSchemaDest);
+  }
 }
 
 function copyRelativeFile(sourceRoot, relativePath, destRoot) {

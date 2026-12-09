@@ -678,6 +678,7 @@ describe("owo ui hardware reproducible CSP-safe bundle build", () => {
     expect(manifest.files["assets/product-icons/svg/owo-terminal.svg"]).toBeDefined();
     expect(manifest.files["assets/product-icons/svg/owo-studio.svg"]).toBeUndefined();
     expect(manifest.files["share/owo/components/hardware.json"]).toBeDefined();
+    expect(manifest.files["share/owo/components/schemas/v1/hardware.schema.json"]).toBeDefined();
 
     // Zero localStorage access in the owo ui hardware bundle.
     expect(jsBundle).not.toMatch(/\blocalStorage\b/);
@@ -796,6 +797,7 @@ describe("share/owo/components/hardware.json drop-in component manifest", () => 
 
     expect(manifest.schema_version).toBe(1);
     expect(manifest.service_id).toBe("hardware");
+    expect(manifest.direct_socket).toBe("~/Library/Application Support/owo/hardware/control.sock");
     expect(manifest.config_file).toBe("hardware.toml");
     expect(manifest.config_schema_path).toBe("schemas/v1/hardware.schema.json");
     expect(existsSync(path.join(repoRoot, ".owo-spec", String(manifest.config_schema_path)))).toBe(true);
@@ -851,9 +853,15 @@ describe("owo ui hardware live theme sync (zero localStorage)", () => {
     expect(extractThemePresetFromPayload({ effective: { theme: { preset: "slate_light" } } })).toBe(
       "slate_light",
     );
+    expect(extractThemePresetFromPayload({ config: { theme: { preset: "tokyo-night" } } })).toBe(
+      "tokyo_night",
+    );
     expect(extractThemePresetFromPayload({ type: "owo:theme-change", detail: { preset: "owo_brass" } })).toBe(
       "owo_brass",
     );
+    expect(extractThemePresetFromPayload("nord")).toBeNull();
+    expect(extractThemePresetFromPayload("ready")).toBeNull();
+    expect(extractThemePresetFromPayload({ preset: "unknown_theme" })).toBeNull();
     expect(extractThemePresetFromPayload(null)).toBeNull();
     expect(extractThemePresetFromPayload({})).toBeNull();
   });
@@ -914,7 +922,6 @@ describe("owo ui hardware live theme sync (zero localStorage)", () => {
     };
 
     const docListeners = new Map<string, Set<(event: unknown) => void>>();
-    const docRootListeners = new Map<string, Set<(event: unknown) => void>>();
     const fakeDocument = {
       visibilityState: "visible",
       documentElement: {
@@ -925,22 +932,6 @@ describe("owo ui hardware live theme sync (zero localStorage)", () => {
           set owoTheme(val: string) {
             currentTheme = val;
           },
-        },
-        addEventListener(type: string, listener: (event: unknown) => void) {
-          let set = docRootListeners.get(type);
-          if (!set) {
-            set = new Set();
-            docRootListeners.set(type, set);
-          }
-          set.add(listener);
-        },
-        removeEventListener(type: string, listener: (event: unknown) => void) {
-          docRootListeners.get(type)?.delete(listener);
-        },
-        dispatch(type: string, event: unknown) {
-          for (const listener of docRootListeners.get(type) ?? []) {
-            listener(event);
-          }
         },
       },
       addEventListener(type: string, listener: (event: unknown) => void) {
@@ -997,10 +988,18 @@ describe("owo ui hardware live theme sync (zero localStorage)", () => {
       });
       expect(applied).toEqual(["nord", "tokyo_night", "catppuccin"]);
 
-      // 4. Cross-origin postMessage is rejected fail-closed.
+      // 4. Cross-origin, bare-string, and unknown-preset postMessages are rejected fail-closed.
       fakeWindow.dispatch("message", {
         origin: "https://evil.example",
         data: { method: "theme.set", params: { preset: "slate_light" } },
+      });
+      fakeWindow.dispatch("message", {
+        origin: "http://127.0.0.1:41234",
+        data: "ready",
+      });
+      fakeWindow.dispatch("message", {
+        origin: "http://127.0.0.1:41234",
+        data: { method: "theme.set", params: { preset: "not_a_theme" } },
       });
       expect(applied).toEqual(["nord", "tokyo_night", "catppuccin"]);
 
@@ -1014,9 +1013,9 @@ describe("owo ui hardware live theme sync (zero localStorage)", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(applied).toEqual(["nord", "tokyo_night", "catppuccin", "gruvbox"]);
 
-      // 6. DOM owo:theme-change applies new theme and avoids re-entrant duplicate calls.
-      fakeDocument.documentElement.dispatch("owo:theme-change", { detail: { preset: "midnight" } });
-      fakeDocument.documentElement.dispatch("owo:theme-change", { detail: { preset: "midnight" } });
+      // 6. Window owo:theme-change applies new theme and avoids re-entrant duplicate calls.
+      fakeWindow.dispatch("owo:theme-change", { detail: { preset: "midnight" } });
+      fakeWindow.dispatch("owo:theme-change", { detail: { preset: "midnight" } });
       expect(applied).toEqual(["nord", "tokyo_night", "catppuccin", "gruvbox", "midnight"]);
 
       // 7. Visibility change re-hydrates from owod / owo.toml.
@@ -1034,5 +1033,47 @@ describe("owo ui hardware live theme sync (zero localStorage)", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("ignores stale hydrate() completions after live updates or dispose()", async () => {
+    let resolveSlowTheme: ((val: Record<string, unknown>) => void) | null = null;
+    const applied: string[] = [];
+    const bcListeners = new Set<(event: { readonly data: unknown }) => void>();
+
+    const sync = startHardwareThemeSync({
+      controlClient: {
+        getTheme: () =>
+          new Promise<Record<string, unknown>>((resolve) => {
+            resolveSlowTheme = resolve;
+          }),
+        getConfig: async () => ({ effective: { theme: { preset: "gruvbox" } } }),
+      },
+      applyTheme: (preset) => {
+        applied.push(preset);
+        return preset;
+      },
+      createChannel: () => ({
+        addEventListener: (_type, listener) => bcListeners.add(listener),
+        removeEventListener: (_type, listener) => bcListeners.delete(listener),
+        close: () => undefined,
+      }),
+      win: { location: { origin: "http://127.0.0.1:41234" }, addEventListener: () => undefined, removeEventListener: () => undefined },
+      doc: { visibilityState: "visible", documentElement: { dataset: { owoTheme: "owo_brass" } }, addEventListener: () => undefined, removeEventListener: () => undefined },
+    });
+
+    const pendingHydrate = sync.hydrate();
+    // Live update arrives before slow hydrate resolves.
+    for (const listener of bcListeners) {
+      listener({ data: { preset: "tokyo_night" } });
+    }
+    resolveSlowTheme?.({ active_preset: "nord" });
+    await pendingHydrate;
+    expect(applied).toEqual(["tokyo_night"]);
+
+    // hydrate() after dispose() is a no-op.
+    sync.dispose();
+    const afterDispose = await sync.hydrate();
+    expect(afterDispose).toBeNull();
+    expect(applied).toEqual(["tokyo_night"]);
   });
 });
