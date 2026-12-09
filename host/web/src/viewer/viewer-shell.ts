@@ -14,16 +14,23 @@ import type { PartRecord, PartSelectionEvent, ViewerSelectionState } from "./par
 import {
   HardwareViewerScene3D,
   mapViewerModelToState,
+  resolveModelIdFromState,
+  validateViewerStateV1,
   type ModelsManifestDocument,
   type ViewerMode,
   type ViewerModelId,
   type ViewerStateV1,
 } from "./scene-3d.js";
+import {
+  ViewerAgentBridge,
+  type ViewerAgentBridgeOptions,
+} from "./agent-bridge.js";
 import { SchematicControls } from "./schematic-controls.js";
 import {
   SchematicViewer,
   type SchematicBoardId,
   type SchematicDesignatorEntry,
+  type SchematicExportPngOptions,
   type SchematicSearchResult,
   type SchematicSheetMetadata,
   type SchematicThemeAppearance,
@@ -71,6 +78,7 @@ export interface ViewerScene3DLike {
   };
   handlePointerClick?(clientX: number, clientY: number, additive?: boolean): PartSelectionEvent;
   renderDeterministicFrame(): void;
+  captureDataUrl?(mimeType?: "image/png" | "image/webp"): string;
   dispose(): void;
 }
 
@@ -81,12 +89,17 @@ export interface ViewerSchematicLike {
   setBoard(board: SchematicBoardId): Promise<SchematicViewportState>;
   setSheet(sheetId: string): Promise<SchematicViewportState>;
   setZoom(zoom: number): SchematicViewportState;
+  setPan?(x: number, y: number): SchematicViewportState;
+  setSchematic?(
+    next: Partial<SchematicViewportState> & Pick<SchematicViewportState, "board" | "sheet">,
+  ): Promise<SchematicViewportState>;
   fitToSheet(): SchematicViewportState;
   resetView(): SchematicViewportState;
   highlightDesignators(designators: readonly string[]): SchematicViewportState;
   focusDesignator(designator: string, board?: SchematicBoardId): Promise<SchematicViewportState>;
   searchDesignators(query: string, board?: SchematicBoardId): SchematicSearchResult[];
   setThemeAppearance(appearance: SchematicThemeAppearance): void;
+  exportPngDataUrl?(options?: SchematicExportPngOptions): Promise<string>;
   destroy(): void;
 }
 
@@ -98,6 +111,7 @@ export interface HardwareViewerShellOptions {
   readonly fetchFn?: typeof fetch;
   readonly onError?: (error: unknown) => void;
   readonly onStateChange?: (state: ViewerStateV1) => void;
+  readonly agentBridge?: Omit<ViewerAgentBridgeOptions, "host">;
   readonly createScene3D?: (options: {
     readonly container: HTMLElement;
     readonly assetBaseUrl: string;
@@ -278,6 +292,7 @@ export class HardwareViewerShell {
   private readonly onStateChange?: (state: ViewerStateV1) => void;
 
   private readonly rootEl: HTMLElement;
+  private readonly toolbarEl: HTMLElement;
   private readonly statusBannerEl: HTMLElement;
   private readonly modeButtons: HTMLButtonElement[] = [];
   private readonly modelSelectEl: HTMLSelectElement;
@@ -294,11 +309,18 @@ export class HardwareViewerShell {
   private readonly scene3D: ViewerScene3DLike;
   private readonly schematicViewer: ViewerSchematicLike;
   private readonly schematicControls: SchematicControls;
+  private readonly agentBridge: ViewerAgentBridge;
 
   private mode: ViewerMode = "3d";
   private activeModelId: ViewerModelId = "docked_cad";
   private isCrossProbing = false;
   private disposed = false;
+  private hudSnapshot: {
+    readonly toolbar: boolean;
+    readonly inspector: boolean;
+    readonly schematicControls: boolean;
+    readonly statusBanner: boolean;
+  } | null = null;
   private readonly readyPromise: Promise<void>;
 
   public constructor(options: HardwareViewerShellOptions) {
@@ -314,6 +336,7 @@ export class HardwareViewerShell {
 
     const toolbarEl = this.doc.createElement("div");
     toolbarEl.setAttribute("class", "owo-viewer-toolbar");
+    this.toolbarEl = toolbarEl;
 
     const modeGroup = this.doc.createElement("div");
     modeGroup.setAttribute("class", "owo-viewer-segmented");
@@ -528,7 +551,113 @@ export class HardwareViewerShell {
     });
 
     this.scene3D.partInspector.renderInspectorPanel(this.inspectorEl, null);
+    this.agentBridge = new ViewerAgentBridge({
+      host: {
+        ready: () => this.ready(),
+        getMode: () => this.getMode(),
+        getViewerState: () => this.getViewerState(),
+        applyFullViewerState: (next) => this.applyFullViewerState(next),
+        setHudHidden: (hidden) => this.setHudHidden(hidden),
+        capture3dPngDataUrl: () => this.capture3dPngDataUrl(),
+        exportSchematicPngDataUrl: (opts) => this.exportSchematicPngDataUrl(opts),
+      },
+      ...options.agentBridge,
+    });
     this.readyPromise = this.initialize(options.initialParams);
+  }
+
+  public getAgentBridge(): ViewerAgentBridge {
+    return this.agentBridge;
+  }
+
+  public setHudHidden(hidden: boolean): void {
+    if (hidden) {
+      if (!this.hudSnapshot) {
+        this.hudSnapshot = {
+          toolbar: Boolean(this.toolbarEl.hidden),
+          inspector: Boolean(this.inspectorEl.hidden),
+          schematicControls: Boolean(this.schematicControlsHostEl.hidden),
+          statusBanner: Boolean(this.statusBannerEl.hidden),
+        };
+      }
+      this.toolbarEl.hidden = true;
+      this.inspectorEl.hidden = true;
+      this.schematicControlsHostEl.hidden = true;
+      this.statusBannerEl.hidden = true;
+    } else if (this.hudSnapshot) {
+      this.toolbarEl.hidden = this.hudSnapshot.toolbar;
+      this.inspectorEl.hidden = this.hudSnapshot.inspector;
+      this.schematicControlsHostEl.hidden = this.hudSnapshot.schematicControls;
+      this.statusBannerEl.hidden = this.hudSnapshot.statusBanner;
+      this.hudSnapshot = null;
+    }
+  }
+
+  public capture3dPngDataUrl(): string {
+    this.scene3D.renderDeterministicFrame();
+    if (typeof this.scene3D.captureDataUrl !== "function") {
+      throw new Error("3D scene does not support PNG capture in this environment");
+    }
+    return this.scene3D.captureDataUrl("image/png");
+  }
+
+  public async exportSchematicPngDataUrl(options?: SchematicExportPngOptions): Promise<string> {
+    if (typeof this.schematicViewer.exportPngDataUrl !== "function") {
+      throw new Error("Schematic viewer does not support PNG export in this environment");
+    }
+    return this.schematicViewer.exportPngDataUrl(options);
+  }
+
+  public async applyFullViewerState(nextState: ViewerStateV1): Promise<ViewerStateV1> {
+    const validated = validateViewerStateV1(nextState);
+    if (this.disposed) {
+      return this.getViewerState();
+    }
+
+    this.mode = validated.mode;
+    this.rootEl.setAttribute("data-mode", validated.mode);
+    for (const btn of this.modeButtons) {
+      btn.setAttribute("aria-pressed", String(btn.getAttribute("data-viewer-mode") === validated.mode));
+    }
+
+    const targetModelId = resolveModelIdFromState(validated.model);
+    if (targetModelId !== this.activeModelId) {
+      await this.loadModel(targetModelId);
+    }
+
+    this.syncBlowoutControls(validated.blowout);
+    if ("preset" in validated.camera && VALID_PRESET_SET.has(validated.camera.preset)) {
+      this.presetSelectEl.value = validated.camera.preset;
+    }
+
+    this.isCrossProbing = true;
+    try {
+      await this.scene3D.applyViewerState(validated, { instant: true });
+      this.scene3D.partInspector.renderInspectorPanel(
+        this.inspectorEl,
+        validated.selection.selected[0] ?? null,
+      );
+
+      if (typeof this.schematicViewer.setSchematic === "function") {
+        const nextSchem = await this.schematicViewer.setSchematic(validated.schematic);
+        this.schematicControls.syncFromState(nextSchem);
+      } else {
+        await this.schematicViewer.setBoard(validated.schematic.board);
+        await this.schematicViewer.setSheet(validated.schematic.sheet);
+        this.schematicViewer.setZoom(validated.schematic.zoom);
+        this.schematicViewer.setPan?.(validated.schematic.pan.x, validated.schematic.pan.y);
+        this.schematicViewer.highlightDesignators(validated.schematic.highlight_designators);
+        this.schematicControls.syncFromState(this.schematicViewer.getViewportState());
+      }
+    } finally {
+      this.isCrossProbing = false;
+    }
+
+    if (this.mode !== "schematic") {
+      this.scene3D.renderDeterministicFrame();
+    }
+    this.emitStateChange();
+    return this.getViewerState();
   }
 
   public ready(): Promise<void> {
@@ -649,6 +778,7 @@ export class HardwareViewerShell {
       return;
     }
     this.disposed = true;
+    this.agentBridge.dispose();
     this.schematicControls.destroy();
     this.schematicViewer.destroy();
     this.scene3D.dispose();
