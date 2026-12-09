@@ -72,7 +72,11 @@ function getDefaultScreenshotDir() {
 }
 
 function getDefaultAllowedOutputRoots() {
-  return [getDefaultScreenshotDir(), "/Volumes/Tabletop/.tmp"];
+  const roots = [getDefaultScreenshotDir(), os.tmpdir()];
+  if (process.env.OWO_SCREENSHOT_ALLOWED_ROOT) {
+    roots.push(process.env.OWO_SCREENSHOT_ALLOWED_ROOT);
+  }
+  return roots;
 }
 
 function assertNotSymlink(targetPath) {
