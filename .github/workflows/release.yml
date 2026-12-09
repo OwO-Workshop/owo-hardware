@@ -216,6 +216,9 @@ jobs:
           tar_list="$(tar -tzf "$RUNNER_TEMP/dist/owo-hardware-ui-${VERSION}.tar.gz")"
           grep -qx './bundle-manifest.json' <<< "$tar_list"
           grep -qx './index.html' <<< "$tar_list"
+          grep -qx './share/owo/components/hardware.json' <<< "$tar_list"
+          cp -- share/owo/components/hardware.json "$RUNNER_TEMP/dist/owo-hardware-component-${VERSION}.json"
+          test -s "$RUNNER_TEMP/dist/owo-hardware-component-${VERSION}.json"
 
       - name: Upload owo ui hardware bundle artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -263,6 +266,7 @@ jobs:
           test -s "$RUNNER_TEMP/release-stage/owo-hardware-pad-${{ needs.verify-version-sync.outputs.version }}.uf2"
           test -s "$RUNNER_TEMP/release-stage/owo-hardware-pad-${{ needs.verify-version-sync.outputs.version }}-NOTICE-GPLv2.md"
           test -s "$RUNNER_TEMP/release-stage/owo-hardware-ui-${{ needs.verify-version-sync.outputs.version }}.tar.gz"
+          test -s "$RUNNER_TEMP/release-stage/owo-hardware-component-${{ needs.verify-version-sync.outputs.version }}.json"
           test -x "$RUNNER_TEMP/release-stage/owo-hardware-uninstall-${{ needs.verify-version-sync.outputs.version }}.sh"
 
       - name: Upload combined release artifacts

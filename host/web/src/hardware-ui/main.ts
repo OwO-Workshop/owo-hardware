@@ -27,6 +27,7 @@ import {
   type HardwareUiRoute,
   type TerminalBrokerStatus,
 } from "./control-client.js";
+import { startHardwareThemeSync } from "./theme-sync.js";
 
 interface OwOUIGlobal {
   readonly applyTheme?: (preset: string) => string;
@@ -287,21 +288,10 @@ function bootstrapHardwareUi(): void {
       .catch(notifyError);
   });
 
-  const hydrateThemeFromControl = async (): Promise<void> => {
-    try {
-      const data = await controlClient.getConfig();
-      const effective =
-        data.effective && typeof data.effective === "object"
-          ? (data.effective as Record<string, unknown>)
-          : data;
-      const themeObj = effective.theme as { preset?: unknown } | undefined;
-      if (typeof themeObj?.preset === "string") {
-        getOwOUI().applyTheme?.(themeObj.preset);
-      }
-    } catch {
-      // Offline preview mode keeps default owo_brass theme.
-    }
-  };
+  const themeSync = startHardwareThemeSync({
+    controlClient,
+    applyTheme: (preset) => getOwOUI().applyTheme?.(preset),
+  });
 
   // =========================================================================
   // TAB 2: OWO PAD (VIAL) + 4 MACRO PRESETS
@@ -486,7 +476,21 @@ function bootstrapHardwareUi(): void {
 
   const initialRoute = resolveHardwareUiRoute(window.location.pathname, window.location.hash);
   setActiveRoute(initialRoute);
-  void hydrateThemeFromControl();
+  // Wait for deferred /hardware-bootstrap.js (injected by owo-control) to hydrate X-OwO-Token before calling /api/theme.
+  if (document.readyState === "complete") {
+    void themeSync.hydrate();
+  } else {
+    window.addEventListener(
+      "load",
+      () => {
+        void themeSync.hydrate();
+      },
+      { once: true },
+    );
+  }
+  window.addEventListener("pagehide", () => {
+    themeSync.dispose();
+  });
 }
 
 if (typeof document !== "undefined") {

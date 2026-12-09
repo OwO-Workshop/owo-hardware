@@ -15,8 +15,94 @@ import path from "node:path";
 const webRoot = path.resolve(import.meta.dirname, "..");
 const repoRoot = path.resolve(webRoot, "../..");
 const specRoot = path.join(repoRoot, ".owo-spec");
+const componentManifestRelPath = "share/owo/components/hardware.json";
+const componentSchemaPath = path.join(specRoot, "schemas/v1/component-manifest.schema.json");
 const distDir = path.join(webRoot, "dist-owo-ui-hardware");
 const viteBin = path.join(repoRoot, "host/node_modules/.bin/vite");
+
+function validateSchemaObject(value, schemaNode, defs, jsonPath = "$") {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`Component manifest ${jsonPath} must be a JSON object`);
+  }
+  const props = schemaNode.properties ?? {};
+  for (const reqKey of schemaNode.required ?? []) {
+    if (!Object.prototype.hasOwnProperty.call(value, reqKey)) {
+      throw new Error(`Component manifest ${jsonPath} missing required field "${reqKey}"`);
+    }
+  }
+  if (schemaNode.additionalProperties === false) {
+    for (const key of Object.keys(value)) {
+      if (!Object.prototype.hasOwnProperty.call(props, key)) {
+        throw new Error(`Component manifest ${jsonPath}.${key} is not allowed by component-manifest.schema.json`);
+      }
+    }
+  }
+  for (const [key, propVal] of Object.entries(value)) {
+    let spec = props[key];
+    if (!spec) continue;
+    if (typeof spec.$ref === "string" && spec.$ref.startsWith("#/$defs/")) {
+      spec = defs[spec.$ref.slice("#/$defs/".length)];
+    }
+    if (!spec) {
+      throw new Error(`Unresolved schema spec for ${jsonPath}.${key}`);
+    }
+    if (spec.const !== undefined && propVal !== spec.const) {
+      throw new Error(`Component manifest ${jsonPath}.${key} must equal ${JSON.stringify(spec.const)}`);
+    }
+    if (Array.isArray(spec.enum) && !spec.enum.includes(propVal)) {
+      throw new Error(`Component manifest ${jsonPath}.${key} must be one of ${spec.enum.join(", ")}`);
+    }
+    if (spec.type === "string") {
+      if (typeof propVal !== "string") {
+        throw new Error(`Component manifest ${jsonPath}.${key} must be a string`);
+      }
+      if (spec.minLength !== undefined && propVal.length < spec.minLength) {
+        throw new Error(`Component manifest ${jsonPath}.${key} shorter than minLength ${spec.minLength}`);
+      }
+      if (spec.maxLength !== undefined && propVal.length > spec.maxLength) {
+        throw new Error(`Component manifest ${jsonPath}.${key} exceeds maxLength ${spec.maxLength}`);
+      }
+      if (spec.pattern && !new RegExp(spec.pattern).test(propVal)) {
+        throw new Error(`Component manifest ${jsonPath}.${key} does not match ${spec.pattern}`);
+      }
+      if (spec.not?.pattern && new RegExp(spec.not.pattern).test(propVal)) {
+        throw new Error(`Component manifest ${jsonPath}.${key} matches forbidden pattern ${spec.not.pattern}`);
+      }
+    } else if (spec.type === "boolean") {
+      if (typeof propVal !== "boolean") {
+        throw new Error(`Component manifest ${jsonPath}.${key} must be a boolean`);
+      }
+    } else if (spec.type === "object") {
+      validateSchemaObject(propVal, spec, defs, `${jsonPath}.${key}`);
+    }
+  }
+}
+
+function validateAndStageComponentManifest() {
+  const srcPath = path.join(repoRoot, componentManifestRelPath);
+  if (!existsSync(srcPath)) {
+    throw new Error(`Required component manifest missing: ${srcPath}`);
+  }
+  if (!existsSync(componentSchemaPath)) {
+    throw new Error(`Required .owo-spec component manifest schema missing: ${componentSchemaPath}`);
+  }
+  const schema = JSON.parse(readFileSync(componentSchemaPath, "utf8"));
+  const componentManifest = JSON.parse(readFileSync(srcPath, "utf8"));
+  validateSchemaObject(componentManifest, schema, schema.$defs ?? {});
+  if (componentManifest.service_id !== "hardware") {
+    throw new Error(`Component manifest service_id must be "hardware", got ${String(componentManifest.service_id)}`);
+  }
+  copyRelativeFile(repoRoot, componentManifestRelPath, distDir);
+  if (typeof componentManifest.config_schema_path === "string" && componentManifest.config_schema_path.length > 0) {
+    const schemaSrc = path.join(specRoot, componentManifest.config_schema_path);
+    if (!existsSync(schemaSrc)) {
+      throw new Error(`Declared config_schema_path missing in .owo-spec: ${schemaSrc}`);
+    }
+    const stagedSchemaDest = path.join(distDir, "share/owo/components", componentManifest.config_schema_path);
+    mkdirSync(path.dirname(stagedSchemaDest), { recursive: true });
+    copyFileSync(schemaSrc, stagedSchemaDest);
+  }
+}
 
 function copyRelativeFile(sourceRoot, relativePath, destRoot) {
   const src = path.join(sourceRoot, relativePath);
@@ -78,6 +164,8 @@ if (existsSync(fontsDir)) {
     }
   }
 }
+
+validateAndStageComponentManifest();
 
 const pkg = JSON.parse(readFileSync(path.join(webRoot, "package.json"), "utf8"));
 const specVersion = existsSync(path.join(specRoot, "SPEC_VERSION"))
