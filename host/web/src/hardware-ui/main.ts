@@ -80,10 +80,38 @@ function bootstrapHardwareUi(): void {
         ? "Loopback Browser"
         : "Offline Preview";
 
+  const hwShell = document.querySelector<HTMLElement>(".hw-shell");
   const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".hw-tab"));
   const panels: Record<HardwareUiRoute, HTMLElement> = {
     terminal: requireEl<HTMLElement>("panel-terminal"),
     pad: requireEl<HTMLElement>("panel-pad"),
+    viewer: requireEl<HTMLElement>("panel-viewer"),
+  };
+  const viewerMount = requireEl<HTMLDivElement>("hw-viewer-mount");
+  let viewerShellPromise: Promise<import("../viewer/viewer-shell.js").HardwareViewerShell> | null =
+    null;
+
+  const ensureViewerMounted = (hash: string): void => {
+    if (!viewerShellPromise) {
+      viewerShellPromise = import("../viewer/viewer-shell.js").then(
+        ({ HardwareViewerShell, parseViewerHashParams }) =>
+          new HardwareViewerShell({
+            container: viewerMount,
+            assetBaseUrl: "./assets/viewer",
+            initialParams: parseViewerHashParams(hash),
+            onError: notifyError,
+          }),
+      );
+      return;
+    }
+    void Promise.all([viewerShellPromise, import("../viewer/viewer-shell.js")]).then(
+      ([shell, { parseViewerHashParams }]) => {
+        const params = parseViewerHashParams(hash);
+        if (Object.keys(params).length > 0) {
+          void shell.ready().then(() => shell.applyHashParams(params));
+        }
+      },
+    );
   };
 
   const setActiveRoute = (route: HardwareUiRoute, syncHash: boolean = false): void => {
@@ -94,14 +122,22 @@ function bootstrapHardwareUi(): void {
     }
     panels.terminal.hidden = route !== "terminal";
     panels.pad.hidden = route !== "pad";
+    panels.viewer.hidden = route !== "viewer";
+    hwShell?.classList.toggle("is-viewer-route", route === "viewer");
     if (syncHash && typeof window !== "undefined") {
       const targetHash = `#${route}`;
-      if (window.location.hash !== targetHash && typeof window.history?.replaceState === "function") {
+      const currentBaseHash = (window.location.hash.split("?")[0] ?? "").toLowerCase();
+      if (
+        currentBaseHash !== targetHash &&
+        typeof window.history?.replaceState === "function"
+      ) {
         window.history.replaceState(null, "", targetHash);
       }
     }
     if (route === "terminal") {
       void refreshTerminalStatus();
+    } else if (route === "viewer") {
+      ensureViewerMounted(typeof window !== "undefined" ? window.location.hash : "");
     }
   };
 
@@ -548,6 +584,9 @@ function bootstrapHardwareUi(): void {
   window.addEventListener("pagehide", () => {
     themeSync.dispose();
     stateWatch.dispose();
+    if (viewerShellPromise) {
+      void viewerShellPromise.then((shell) => shell.dispose());
+    }
   });
 }
 

@@ -42,7 +42,9 @@ export function reportIfFailed(result: {
   }
 }
 
-export function initializeTabs(): () => void {
+export function initializeTabs(
+  options?: { readonly onTabChange?: (tab: string) => void },
+): () => void {
   const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".tab-btn"));
   const panels = Array.from(document.querySelectorAll<HTMLElement>(".panel"));
   const defaultTab = tabButtons[0]?.dataset.tab;
@@ -62,10 +64,12 @@ export function initializeTabs(): () => void {
     }
     if (syncHash && typeof window !== "undefined") {
       const nextHash = `#${targetTab}`;
-      if (window.location.hash !== nextHash && typeof window.history?.replaceState === "function") {
+      const currentBase = (window.location.hash.split("?")[0] ?? "").toLowerCase();
+      if (currentBase !== nextHash && typeof window.history?.replaceState === "function") {
         window.history.replaceState(null, "", nextHash);
       }
     }
+    options?.onTabChange?.(targetTab);
   };
 
   for (const button of tabButtons) {
@@ -81,7 +85,9 @@ export function initializeTabs(): () => void {
     if (typeof window === "undefined") {
       return;
     }
-    const hashTab = window.location.hash.replace(/^#/, "").trim().toLowerCase();
+    const hashTab = (window.location.hash.replace(/^#/, "").split("?")[0] ?? "")
+      .trim()
+      .toLowerCase();
     if (hashTab.length === 0) {
       if (defaultTab) {
         activateTab(defaultTab);

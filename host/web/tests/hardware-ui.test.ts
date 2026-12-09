@@ -445,12 +445,17 @@ describe("Four Vial macro-slot presets (yes / yes+Return / no / no+Return)", () 
 });
 
 describe("owo ui hardware route resolution & canonical /api/svc/hardware/* RPC client", () => {
-  it("resolves deep-link routes strictly for terminal and pad (no retired helper/setup routes)", () => {
+  it("resolves deep-link routes strictly for terminal, pad, and viewer (including query hashes)", () => {
     expect(resolveHardwareUiRoute("/hardware", "")).toBe("terminal");
     expect(resolveHardwareUiRoute("/hardware/terminal", "")).toBe("terminal");
     expect(resolveHardwareUiRoute("/hardware/pad", "")).toBe("pad");
+    expect(resolveHardwareUiRoute("/hardware/viewer", "")).toBe("viewer");
     expect(resolveHardwareUiRoute("/hardware", "#pad")).toBe("pad");
     expect(resolveHardwareUiRoute("/hardware", "#terminal")).toBe("terminal");
+    expect(resolveHardwareUiRoute("/hardware", "#viewer")).toBe("viewer");
+    expect(
+      resolveHardwareUiRoute("/hardware", "#viewer?mode=3d&blowout=full_blowout&preset=hero"),
+    ).toBe("viewer");
     expect(resolveHardwareUiRoute("/hardware/setup", "")).toBe("terminal");
     expect(resolveHardwareUiRoute("/hardware", "#keys")).toBe("terminal");
   });
@@ -676,17 +681,35 @@ describe("owo ui hardware reproducible CSP-safe bundle build", () => {
     expect(manifest.schemaVersion).toBe(1);
     expect(manifest.surface).toBe("hardware");
     expect(manifest.entry).toBe("index.html");
-    expect(manifest.routes).toEqual(["", "terminal", "pad"]);
-    expect(Object.keys(manifest.files).length).toBeGreaterThanOrEqual(5);
+    expect(manifest.routes).toEqual(["", "terminal", "pad", "viewer"]);
+    expect(Object.keys(manifest.files).length).toBeGreaterThanOrEqual(20);
+    expect(Object.keys(manifest.files).length).toBeLessThanOrEqual(256);
     expect(manifest.files["assets/hardware-ui.js"]).toBeDefined();
     expect(manifest.files["assets/product-icons/svg/owo-terminal.svg"]).toBeDefined();
     expect(manifest.files["assets/product-icons/svg/owo-studio.svg"]).toBeUndefined();
     expect(manifest.files["share/owo/components/hardware.json"]).toBeDefined();
     expect(manifest.files["share/owo/components/schemas/v1/hardware.schema.json"]).toBeDefined();
+    expect(manifest.files["assets/viewer/models/models-manifest.json"]).toBeDefined();
+    expect(manifest.files["assets/viewer/models/blowout-offsets.json"]).toBeDefined();
+    expect(manifest.files["assets/viewer/models/OwO-Docked-System-Assembly.glb"]).toBeDefined();
+    expect(manifest.files["assets/viewer/schematics/schematics-manifest.json"]).toBeDefined();
+    expect(
+      manifest.files["assets/viewer/schematics/terminal/sheet-1-power-usb-hub.svg"],
+    ).toBeDefined();
+    expect(
+      manifest.files["assets/viewer/schematics/pad/sheet-1-power-usb-pogo.svg"],
+    ).toBeDefined();
 
-    // Zero localStorage access in the owo ui hardware bundle.
+    // Zero localStorage access in the owo ui hardware bundle JS assets.
     expect(jsBundle).not.toMatch(/\blocalStorage\b/);
+    for (const relPath of Object.keys(manifest.files)) {
+      if (relPath.startsWith("assets/") && relPath.endsWith(".js")) {
+        const chunkText = readFileSync(path.join(distDir, relPath), "utf8");
+        expect(chunkText, `${relPath} must not access localStorage`).not.toMatch(/\blocalStorage\b/);
+      }
+    }
 
+    let totalBundleBytes = 0;
     for (const [relPath, meta] of Object.entries(manifest.files)) {
       const fullPath = path.join(distDir, relPath);
       expect(existsSync(fullPath), `Manifest file missing: ${relPath}`).toBe(true);
@@ -694,7 +717,10 @@ describe("owo ui hardware reproducible CSP-safe bundle build", () => {
       const digest = createHash("sha256").update(data).digest("hex");
       expect(digest).toBe(meta.sha256);
       expect(data.length).toBe(meta.bytes);
+      expect(meta.bytes, `${relPath} exceeds 4 MiB cap`).toBeLessThanOrEqual(4 * 1024 * 1024);
+      totalBundleBytes += meta.bytes;
     }
+    expect(totalBundleBytes).toBeLessThanOrEqual(16 * 1024 * 1024);
 
     // Reproducibility: a second build produces a byte-for-byte identical manifest.
     const firstManifestText = readFileSync(manifestPath, "utf8");
@@ -704,6 +730,36 @@ describe("owo ui hardware reproducible CSP-safe bundle build", () => {
     });
     const secondManifestText = readFileSync(manifestPath, "utf8");
     expect(secondManifestText).toBe(firstManifestText);
+  });
+
+  it("fails closed when bundle budgets exceed ui_hardware_bundle.rs limits (>256 files, >4 MiB/file, >16 MiB total)", async () => {
+    const {
+      assertHardwareBundleBudgets,
+      HARDWARE_BUNDLE_MAX_FILES,
+      HARDWARE_BUNDLE_MAX_FILE_BYTES,
+      HARDWARE_BUNDLE_MAX_TOTAL_BYTES,
+    } = await import("../scripts/stage-viewer-assets.mjs");
+
+    const tooMany: Record<string, { sha256: string; bytes: number }> = {};
+    for (let i = 0; i <= HARDWARE_BUNDLE_MAX_FILES; i += 1) {
+      tooMany[`f${i}.txt`] = { sha256: "0".repeat(64), bytes: 1 };
+    }
+    expect(() => assertHardwareBundleBudgets(tooMany)).toThrow(/exceeds.*limit/i);
+
+    expect(() =>
+      assertHardwareBundleBudgets({
+        "huge.glb": { sha256: "0".repeat(64), bytes: HARDWARE_BUNDLE_MAX_FILE_BYTES + 1 },
+      }),
+    ).toThrow(/per-file limit/i);
+
+    const tooBigTotal: Record<string, { sha256: string; bytes: number }> = {};
+    for (let i = 0; i < 5; i += 1) {
+      tooBigTotal[`part${i}.glb`] = {
+        sha256: "0".repeat(64),
+        bytes: Math.ceil(HARDWARE_BUNDLE_MAX_TOTAL_BYTES / 4),
+      };
+    }
+    expect(() => assertHardwareBundleBudgets(tooBigTotal)).toThrow(/total limit/i);
   });
 });
 

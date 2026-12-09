@@ -16,7 +16,7 @@
     />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
   </head>
   <body>
@@ -96,6 +96,9 @@
             </button>
             <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="system">
               System
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="viewer">
+              Viewer
             </button>
           </nav>
 
@@ -443,6 +446,11 @@
                   1-Click Factory Wipe
                 </button>
               </div>
+            </section>
+
+            <!-- HARDWARE VIEWER TAB -->
+            <section id="panel-viewer" class="panel" role="tabpanel" hidden>
+              <div id="web-viewer-mount" class="web-viewer-mount"></div>
             </section>
           </div>
         </aside>

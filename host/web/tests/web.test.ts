@@ -432,13 +432,15 @@ describe("OwOPadController (Vial WebHID companion & coplanar RGB sync)", () => {
 describe("OwO Hardware Zero-Network CSP, self-hosted OFL fonts (<30 kB), and design tokens", () => {
   const webRoot = path.resolve(import.meta.dirname, "..");
 
-  it("enforces strict zero-network CSP and zero Google Fonts / GitHub API references in index.html", () => {
+  it("enforces strict same-origin CSP (connect-src 'self') and zero Google Fonts / GitHub API references in index.html", () => {
     const indexHtml = readFileSync(path.join(webRoot, "index.html"), "utf8");
 
     expect(indexHtml).not.toMatch(/fonts\.googleapis\.com/i);
     expect(indexHtml).not.toMatch(/fonts\.gstatic\.com/i);
     expect(indexHtml).not.toMatch(/api\.github\.com/i);
     expect(indexHtml).not.toContain('id="check-release-btn"');
+    expect(indexHtml).toContain('data-tab="viewer"');
+    expect(indexHtml).toContain('id="panel-viewer"');
 
     const cspMatch = /<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"\s*\/>/i.exec(
       indexHtml,
@@ -451,7 +453,7 @@ describe("OwO Hardware Zero-Network CSP, self-hosted OFL fonts (<30 kB), and des
       "style-src 'self'",
       "img-src 'self' data:",
       "font-src 'self'",
-      "connect-src 'none'",
+      "connect-src 'self'",
       "object-src 'none'",
       "base-uri 'none'",
       "form-action 'none'",
