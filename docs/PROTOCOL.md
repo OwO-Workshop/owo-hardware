@@ -2,7 +2,7 @@
 
 - **Protocol Version:** `1` (`0x01`)
 - **Target Hardware:** `OwO Terminal S1-Audio (V3)` (`ADR-0011`, `docs/SPEC.md` v2.1 §8–§9)
-- **Transport:** USB CDC-ACM over Hub Port 2 (`ESP32-S3-WROOM-1-N16R8` native USB — WebSerial in Chromium & standard serial for `Mini MCP` / CLI tools)
+- **Transport:** USB CDC-ACM over Hub Port 2 (`ESP32-S3-WROOM-1-N16R8` native USB — WebSerial in Chromium & standard serial for `owo-hw-broker` / One-CLI tools)
 - **Flashing & Hard Recovery Port:** Hub Port 3 (`CP2102N-A02-GQFN24R` UART0 + `DTR`/`RTS` Unbrickable Auto-Reset — separate from Wire Protocol runtime)
 - **License:** Apache-2.0 (`LICENSE`)
 
@@ -124,7 +124,7 @@ Numeric codes are permanently assigned and never reused:
 ### 5.1 Handshake & Device Telemetry
 
 #### `hello` *(alias: `device.ping`)*
-Verifies link liveness, protocol version, board target, and hardware capabilities. Used by `Mini MCP` and `Web Configurator` during USB serial auto-discovery.
+Verifies link liveness, protocol version, board target, and hardware capabilities. Used by `owo-hw-broker` (One-CLI) and the static `Web Configurator` fallback during USB serial auto-discovery.
 
 - **Request:** `{"cmd":"hello"}` (or `{"cmd":"device.ping"}`)
 - **Response:**
@@ -508,6 +508,6 @@ For high-rate custom graphics, shaders, or Web Configurator frame previews, the 
 
 | Host Surface | Commands Used |
 |---|---|
-| **Universal MCP (`@owo-workshop/mcp`, `host/mcp/`)** | `hello` / `device.ping` (auto-discovery), `avatar.set` (`set_avatar_state` + optional `foley`), `foley.play` (`play_foley`), `rgb.set` (`set_ambient_rgb`), `card.show` / `card.clear` (`show_status_card` / `clear_card`), `frame.push` (`push_frame`), `device.info` (`get_terminal_status`) |
-| **GitHub Pages `Web Configurator` (`host/web/`)** | All v1 commands including `asset.upload`/`list`/`delete`, `config.get`/`set` (with optional write-only `wifi_ssid`/`wifi_password`), `foley.play`/`stop`/`mute`, `rgb.set` (coplanar sync), `telemetry.subscribe` + `telemetry.state` (60 FPS Three.js 3D Digital Twin), and 1-click `system.factory_wipe` |
+| **One-CLI (`owo hardware <action>`, `owo ui hardware`, `owo mcp --service hardware` / `--profile hardware`) via `owo-hw-broker` + `owod`** | `hello` / `device.ping` (auto-discovery), `avatar.set` (`set-avatar-state` + optional `foley`), `foley.play` (`play-foley`), `rgb.set` (`set-ambient-rgb`), `card.show` / `card.clear` (`show-status-card` / `clear-card`), `frame.push`, `device.info` (`get-terminal-status`); Pillar 5 Micro-Approval (`owo ui approve`, `RULE-036`) gates `espflash`, `system.factory_wipe`, and Vial EEPROM writes (`vial_set_keymap`, `vial_set_macro_buffer`, `vial_reset_eeprom`) |
+| **Static Web Fallback (`host/web/` on GitHub Pages)** | Public interactive demo and non-Mac browser recovery fallback: all v1 commands including `asset.upload`/`list`/`delete`, `config.get`/`set` (with optional write-only `wifi_ssid`/`wifi_password`), `foley.play`/`stop`/`mute`, `rgb.set` (coplanar sync), `telemetry.subscribe` + `telemetry.state` (60 FPS Three.js 3D Digital Twin), and 1-click `system.factory_wipe` |
 | **EOL Gift Batch QC (`host/qc/owo_qc.py`)** | `device.info`, `frame.push`, `card.show`, `rgb.set`, `foley.play`, `config.get`, `system.factory_wipe` |

@@ -83,11 +83,11 @@ The open, documented USB serial protocol used by host tools to drive **Avatar St
 _Avoid_: proprietary API, binary RPC, firmware command bus
 
 **Web Configurator**:
-The Wooting-style, zero-install static browser application hosted on GitHub Pages that configures **OwO Terminal** (over WebSerial: visuals, status cards, Foley clips, RGB, firmware flashing, **Factory Wipe**) and **OwO Pad** (over Vial WebHID: keymaps, macros, RGB sync)—never hosted on either device.
+The Wooting-style, zero-install static browser application (`host/web/`, hosted on GitHub Pages) serving as the public interactive demo and non-Mac browser recovery fallback for **OwO Terminal** (WebSerial: visuals, status cards, Foley clips, RGB, local `.bin` flashing, **Factory Wipe**) and **OwO Pad** (Vial WebHID: keymaps, macros, RGB sync)—never hosted on either device. On Apple Silicon macOS, primary configuration runs through `owo ui hardware` (`terminal` / `pad`).
 _Avoid_: captive portal, on-device web server, desktop companion app
 
-**Mini MCP**:
-The lightweight host-side MCP server—installed via a single Claude command with a GitHub URL—that bridges AI sessions and local workflows to **OwO Terminal** over the **Wire Protocol**.
+**One-CLI Hardware Surface**:
+The unified [`OwO Control`](https://github.com/OwO-Workshop/owo-control) host interface backed by `owo-hw-broker` + `owod` exposing schema-driven CLI commands (`owo hardware <action>` via `abilities.get` -> `command.invoke`), the local WebView configurator (`owo ui hardware`), and zero-network stdio MCP routing (`owo mcp --service hardware` / `owo mcp --profile hardware`), with Pillar 5 `prompt-user` Micro-Approval Cards (`owo ui approve`, `RULE-036`) gating `espflash`, `system_factory_wipe`, and Vial EEPROM writes (`vial_set_keymap`, `vial_set_macro_buffer`, `vial_reset_eeprom`). *(Replaces the retired standalone Node.js Mini MCP package.)*
 _Avoid_: Host Bridge, agent daemon, background service
 
 **Factory Wipe**:

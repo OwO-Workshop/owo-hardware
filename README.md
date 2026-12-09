@@ -32,18 +32,24 @@ Every tool in **[The OwO Line](https://constdecimalserrno.dev/owo/)** works stan
 
 ## Works with Any Agent
 
-OwO Terminal exposes an open COBS + CRC-16 USB CDC Wire Protocol v1 (`host/protocol/`) and a stdio MCP server (`@owo-workshop/mcp`, transitioning on macOS to native `owo mcp` + `owo-hw-broker`), while OwO Pad sends standard USB HID keys (`Right Ctrl` Talk, `F13` Hop, `Return` Confirm, `F16`-`F18` Macros) that optionally pair with standalone **[OwO Macros](https://github.com/OwO-Workshop/owo-macros)** (`OwO Macros.app`). Agent configs are optional examples - never hard lock-in.
+OwO Terminal exposes an open COBS + CRC-16 USB CDC Wire Protocol v1 (`host/protocol/`) managed on macOS by `owo-hw-broker` + `owod` through the One-CLI surface:
+- **CLI (`owo hardware <action>`):** Schema-driven commands resolved via `owod` (`abilities.get` -> `command.invoke`), including `owo hardware get-terminal-status`, `owo hardware set-avatar-state`, `owo hardware set-ambient-rgb`, `owo hardware play-foley`, `owo hardware show-status-card`, and `owo hardware clear-card`.
+- **UI (`owo ui hardware`):** Local WebView configurator (`terminal` and `pad` routes) backed by `owo-hw-broker`, with `host/web/` as the public interactive demo and non-Mac browser recovery fallback.
+- **MCP (`owo mcp --service hardware` / `owo mcp --profile hardware`):** Agent-agnostic stdio MCP routing through [`OwO Control`](https://github.com/OwO-Workshop/owo-control).
+- **Pillar 5 Micro-Approval Cards & `RULE-036`:** Privileged operations — `espflash`, `system_factory_wipe`, and Vial EEPROM writes (`vial_set_keymap`, `vial_set_macro_buffer`, `vial_reset_eeprom`) — are fail-closed behind `prompt-user` Micro-Approval Cards (`owo ui approve`).
+
+OwO Pad sends standard USB HID keys (`Right Ctrl` Talk, `F13` Hop, `Return` Confirm, `F16`–`F18` Macros) that optionally pair with standalone **[OwO Macros](https://github.com/OwO-Workshop/owo-macros)** (`OwO Macros.app`). Agent configs are optional examples — never hard lock-in.
 
 | Agent | OwO Terminal (AMOLED / Audio / RGB) | OwO Pad & OwO Macros (Talk / Hop / Confirm / Macros) |
 |---|---|---|
-| **Claude Code** | Stdio MCP adapter (`@owo-workshop/mcp` / `owo mcp`) | Works directly via USB HID + [`OwO Macros`](https://github.com/OwO-Workshop/owo-macros) (`OwO Mux` or iTerm2/Ghostty) |
-| **Codex** | Stdio MCP adapter (`config.toml` example) | Works directly via USB HID + `OwO Macros` |
-| **Antigravity (`agy`)** | Stdio MCP adapter | Works directly via USB HID + `OwO Macros` |
-| **OpenCode** | Stdio MCP adapter | Works directly via USB HID + `OwO Macros` |
-| **Goose** | Stdio MCP adapter | Works directly via USB HID + `OwO Macros` |
-| **Cursor** | Stdio MCP adapter | Works directly via USB HID + `OwO Macros` |
-| **Aider** | Wire Protocol v1 CLI / shell scripts | Works directly via USB HID + `OwO Macros` |
-| **Any CLI / MCP / Shell** | Open USB CDC Wire Protocol v1 (`VID 0x303A`) or MCP stdio | Pure USB HID keypad (`RP2040` QMK/Vial) + `~/.config/owo/macros.toml` scripts via `OwO Macros` |
+| **Claude Code** | `owo mcp --service hardware` (or `--profile hardware`) | Works directly via USB HID + [`OwO Macros`](https://github.com/OwO-Workshop/owo-macros) (`OwO Mux` or iTerm2/Ghostty) |
+| **Codex** | `owo mcp --service hardware` (`config.toml` example) | Works directly via USB HID + `OwO Macros` |
+| **Antigravity (`agy`)** | `owo mcp --service hardware` | Works directly via USB HID + `OwO Macros` |
+| **OpenCode** | `owo mcp --service hardware` | Works directly via USB HID + `OwO Macros` |
+| **Goose** | `owo mcp --service hardware` | Works directly via USB HID + `OwO Macros` |
+| **Cursor** | `owo mcp --service hardware` | Works directly via USB HID + `OwO Macros` |
+| **Aider** | `owo hardware <action>` CLI / Wire Protocol v1 shell scripts | Works directly via USB HID + `OwO Macros` |
+| **Any CLI / MCP / Shell** | `owo hardware <action>`, `owo mcp --service hardware`, or Wire Protocol v1 (`VID 0x303A`) | Pure USB HID keypad (`RP2040` QMK/Vial) + `~/.config/owo/macros.toml` scripts via `OwO Macros` |
 
 ## Industrial Design & Hardware Overview
 
@@ -79,7 +85,7 @@ ESP32-S3-WROOM-1-N16R8 (16 MB Flash / 8 MB Octal PSRAM; GPIO35–37 NC)
 - **Single modular motherboard & Black & Gold PCBs:** One `70.0 × 48.0 mm` OwO Terminal PCB (`Z = 7.30–8.90 mm`) with decoupled schematic/layout sub-blocks and Tier-1, 3+ year longevity parts (`Espressif`, `Microchip`, `TI`, `Silicon Labs`, `Analog Devices`, `Same Sky`, `ST`, `Hirose`, `Mill-Max`, `GCT`, `TDK`, `Cherry`) fabricated via PCBWay — all OwO FR-4 boards (Terminal V3 Single Motherboard, OwO Pad 4-layer PCB, and OwO Pad `1.5 mm` FR-4 switch plate) lock **Matte Black LPI solder mask + ENIG `2U"` immersion gold + White silkscreen**.
 - **Hardware Configurator (`owo ui hardware` + Static Web Fallback):** Primary local WebView configuration runs on demand via `owo ui hardware` (served by [`OwO Control`](https://github.com/OwO-Workshop/owo-control) and backed by `owo-hw-broker`), paired with a zero-network static web app ([`host/web/`](host/web/README.md)) on GitHub Pages with strict CSP (`connect-src 'none'`), self-hosted OFL-1.1 webfonts (`< 30 kB`), and zero third-party CDNs as the public interactive demo and non-Mac recovery fallback for **OwO Terminal** (WebSerial: avatars, status cards, Foley clips, Ambient RGB, optional Wi-Fi, local `.bin` firmware flashing, 1-click Factory Wipe) and **OwO Pad** (Vial WebHID keymaps, macros, RGB sync) - never an on-device web server.
 - **Optional Standalone macOS Companion ([`OwO Macros`](https://github.com/OwO-Workshop/owo-macros)):** Standalone Apple Silicon (`arm64-apple-macos15`) headless `LSUIElement` daemon (`OwO Macros.app`, installable via `brew install --cask owo-macros`, configured via `owo ui macros`) for OS-level global hotkeys (`F13` **OwO Mux**-first Hop with iTerm2/Ghostty fallback, `F16`–`F18` agent-agnostic macros in `~/.config/owo/macros.toml`) — strictly optional, never replacing the configurator.
-- **Universal MCP Server (`@owo-workshop/mcp`) & External Build Tools ([`OwO Maker`](https://github.com/OwO-Workshop/owo-maker) + [`OwO Print`](https://github.com/OwO-Workshop/owo-print)):** Open USB serial protocol plus the zero-network, agent-agnostic stdio MCP server at [`host/mcp/`](host/mcp/README.md) (`owo-terminal`) for live device avatars, status cards, Foley clips, and Ambient RGB. Generic offline ECAD/MCAD/Blender/PCBWay compilation and verification (`ADR-0014` / `ADR-0015`) live in standalone [`OwO-Workshop/owo-maker`](https://github.com/OwO-Workshop/owo-maker), paired with [`OwO-Workshop/owo-print`](https://github.com/OwO-Workshop/owo-print) for local 3D printing and prototyping.
+- **One-CLI Hardware Control & MCP ([`OwO Control`](https://github.com/OwO-Workshop/owo-control)) + External Build Tools ([`OwO Maker`](https://github.com/OwO-Workshop/owo-maker) + [`OwO Print`](https://github.com/OwO-Workshop/owo-print)):** Open USB serial protocol paired with `owo-hw-broker` + `owod` for `owo hardware <action>`, `owo ui hardware` (`terminal` / `pad`), and zero-network stdio MCP (`owo mcp --service hardware` / `owo mcp --profile hardware`) with Pillar 5 Micro-Approval Cards (`owo ui approve`) gating `espflash`, `system_factory_wipe`, and Vial EEPROM writes. Generic offline ECAD/MCAD/Blender/PCBWay compilation and verification (`ADR-0014` / `ADR-0015`) live in standalone [`OwO-Workshop/owo-maker`](https://github.com/OwO-Workshop/owo-maker), paired with [`OwO-Workshop/owo-print`](https://github.com/OwO-Workshop/owo-print) for local 3D printing and prototyping.
 
 ## Repository Layout
 
@@ -88,7 +94,7 @@ owo-hardware/
 ├── .owo-spec/      # Read-only synced mirror of OwO-Workshop/owo-spec (verified by check-owo-spec.yml)
 ├── hardware/       # 100% FOSS CAD/ECAD: build123d (.py/.step/2D PDFs), KiCad 10 (.kicad_sch/.kicad_pcb), Blender 5.2.1 LTS, PCBWay packs, BOM.md, datasheets/
 ├── firmware/       # ESP32-S3 OwO Terminal firmware & RP2040 OwO Pad Vial-QMK firmware
-├── host/           # Mini MCP server, Wire Protocol lib, owo ui hardware & static Web Configurator fallback
+├── host/           # Wire Protocol lib, owo ui hardware bundle, and static Web Configurator fallback
 ├── docs/           # SPEC.md (v2.2 Locked), architecture decision records (adr/), mfg-prep/, research notes, agent docs
 ├── GLOSSARY.md     # Canonical domain terminology
 ├── CONTRIBUTING.md # No-CLA (Inbound = Outbound) contribution guide
@@ -110,7 +116,7 @@ owo-hardware/
 - [ADR-0016: Headless OwO Helper & Unified Configuration via `owo ui hardware` (split to `OwO-Workshop/owo-macros`)](docs/adr/0016-headless-owo-helper-and-owo-ui-hardware.md)
 - [OwO Macros (`OwO-Workshop/owo-macros`) — Optional macOS Companion](https://github.com/OwO-Workshop/owo-macros)
 - [Hardware Configurator (`owo ui hardware` & `host/web/` fallback)](host/web/README.md)
-- [Universal MCP Server (`@owo-workshop/mcp`)](host/mcp/README.md)
+- [OwO Control (`OwO-Workshop/owo-control`) — One-CLI (`owo hardware`, `owo ui hardware`, `owo mcp --service hardware`), `owod`, & `owo-hw-broker`](https://github.com/OwO-Workshop/owo-control)
 - [OwO Maker (`OwO-Workshop/owo-maker`) — External Local FOSS CAD/ECAD/Blender/DFM Toolchain & MCP](https://github.com/OwO-Workshop/owo-maker)
 - [OwO Print (`OwO-Workshop/owo-print`) — External Local 3D Printing & Prototyping Companion](https://github.com/OwO-Workshop/owo-print)
 - [OwO Pad `pid.codes` USB PID Registration](docs/pid-codes-registration.md)

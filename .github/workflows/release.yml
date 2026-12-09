@@ -101,12 +101,136 @@ jobs:
           path: ${{ runner.temp }}/dist/*
           if-no-files-found: error
 
+  build-hardware-ui:
+    name: Build & Pack owo ui hardware Bundle
+    needs: verify-version-sync
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.verify-version-sync.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.14.0"
+          cache: "npm"
+          cache-dependency-path: "host/package-lock.json"
+
+      - name: Build, verify, and package owo ui hardware bundle
+        run: |
+          set -euo pipefail
+          npm --prefix host ci
+          npm --prefix host run ci
+          node -e '
+          const crypto = require("node:crypto");
+          const fs = require("node:fs");
+          const path = require("node:path");
+
+          const distDir = path.resolve("host/web/dist-owo-ui-hardware");
+          const manifestPath = path.join(distDir, "bundle-manifest.json");
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+
+          if (manifest.schemaVersion !== 1) throw new Error(`unexpected schemaVersion: ${manifest.schemaVersion}`);
+          if (manifest.surface !== "hardware") throw new Error(`unexpected surface: ${manifest.surface}`);
+          if (manifest.entry !== "index.html") throw new Error(`unexpected entry: ${manifest.entry}`);
+
+          const requiredCsp = [
+            "default-src \x27self\x27",
+            "script-src \x27self\x27",
+            "style-src \x27self\x27",
+            "font-src \x27self\x27",
+            "connect-src \x27self\x27",
+            "object-src \x27none\x27",
+            "base-uri \x27none\x27",
+            "form-action \x27none\x27",
+          ];
+          const manifestCsp = String(manifest.csp ?? "");
+          for (const directive of [...requiredCsp, "frame-ancestors \x27none\x27"]) {
+            if (!manifestCsp.includes(directive)) {
+              throw new Error(`manifest.csp missing directive: ${directive}`);
+            }
+          }
+          if (/unsafe-inline|unsafe-eval/i.test(manifestCsp)) {
+            throw new Error(`manifest.csp must not allow unsafe-inline or unsafe-eval: ${manifestCsp}`);
+          }
+
+          const indexHtml = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
+          const cspMetaTag = indexHtml.match(/<meta\b[^>]*http-equiv="Content-Security-Policy"[^>]*>/i);
+          const cspMatch = cspMetaTag ? cspMetaTag[0].match(/\bcontent="([^"]+)"/i) : null;
+          if (!cspMatch) throw new Error("index.html missing Content-Security-Policy meta tag");
+          const htmlCsp = cspMatch[1];
+          for (const directive of requiredCsp) {
+            if (!htmlCsp.includes(directive)) {
+              throw new Error(`index.html CSP missing directive: ${directive}`);
+            }
+          }
+          if (/unsafe-inline|unsafe-eval/i.test(htmlCsp)) {
+            throw new Error(`index.html CSP must not allow unsafe-inline or unsafe-eval: ${htmlCsp}`);
+          }
+
+          function walk(dir) {
+            const out = [];
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) out.push(...walk(full));
+              else if (entry.isFile()) out.push(path.relative(distDir, full).split(path.sep).join("/"));
+              else throw new Error(`unexpected non-regular entry in bundle: ${path.relative(distDir, full)}`);
+            }
+            return out;
+          }
+
+          const diskFiles = walk(distDir).filter((f) => f !== "bundle-manifest.json").sort();
+          const manifestFiles = Object.keys(manifest.files ?? {}).sort();
+          if (manifestFiles.length === 0 || !manifest.files["index.html"]) {
+            throw new Error("manifest.files must be non-empty and include index.html");
+          }
+          if (JSON.stringify(diskFiles) !== JSON.stringify(manifestFiles)) {
+            throw new Error(`manifest.files mismatch with disk files: disk=${diskFiles.length}, manifest=${manifestFiles.length}`);
+          }
+
+          for (const rel of manifestFiles) {
+            if (rel.startsWith("/") || rel.split("/").includes("..")) {
+              throw new Error(`unsafe manifest path: ${rel}`);
+            }
+            const data = fs.readFileSync(path.join(distDir, rel));
+            const sha256 = crypto.createHash("sha256").update(data).digest("hex");
+            const meta = manifest.files[rel];
+            if (meta.bytes !== data.length) {
+              throw new Error(`byte length mismatch for ${rel}: expected ${meta.bytes}, got ${data.length}`);
+            }
+            if (meta.sha256 !== sha256) {
+              throw new Error(`sha256 mismatch for ${rel}: expected ${meta.sha256}, got ${sha256}`);
+            }
+          }
+          console.log(`Verified owo ui hardware bundle (${manifestFiles.length} files, strict CSP OK).`);
+          '
+          mkdir -p "$RUNNER_TEMP/dist"
+          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
+            --use-compress-program='gzip -n' \
+            -cf "$RUNNER_TEMP/dist/owo-hardware-ui-${VERSION}.tar.gz" \
+            -C host/web/dist-owo-ui-hardware .
+          test -s "$RUNNER_TEMP/dist/owo-hardware-ui-${VERSION}.tar.gz"
+          tar_list="$(tar -tzf "$RUNNER_TEMP/dist/owo-hardware-ui-${VERSION}.tar.gz")"
+          grep -qx './bundle-manifest.json' <<< "$tar_list"
+          grep -qx './index.html' <<< "$tar_list"
+
+      - name: Upload owo ui hardware bundle artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-part-hardware-ui
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+
   stage-release:
     name: Stage Release Artifacts
     needs:
       - verify-version-sync
       - build-terminal-firmware
       - build-pad-firmware
+      - build-hardware-ui
     runs-on: macos-15
     timeout-minutes: 10
     steps:
@@ -138,6 +262,7 @@ jobs:
           test -s "$RUNNER_TEMP/release-stage/owo-hardware-terminal-${{ needs.verify-version-sync.outputs.version }}.bin"
           test -s "$RUNNER_TEMP/release-stage/owo-hardware-pad-${{ needs.verify-version-sync.outputs.version }}.uf2"
           test -s "$RUNNER_TEMP/release-stage/owo-hardware-pad-${{ needs.verify-version-sync.outputs.version }}-NOTICE-GPLv2.md"
+          test -s "$RUNNER_TEMP/release-stage/owo-hardware-ui-${{ needs.verify-version-sync.outputs.version }}.tar.gz"
           test -x "$RUNNER_TEMP/release-stage/owo-hardware-uninstall-${{ needs.verify-version-sync.outputs.version }}.sh"
 
       - name: Upload combined release artifacts

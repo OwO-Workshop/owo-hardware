@@ -90,6 +90,7 @@ mkdir -p -- \
   "$FAKE_HOME_DRY/.config/owo" \
   "$FAKE_HOME_DRY/.local/bin"
 : > "$FAKE_HOME_DRY/Library/LaunchAgents/dev.constdecimalserrno.owo-hw-broker.plist"
+: > "$FAKE_HOME_DRY/Library/Application Support/owo/hardware/control.sock"
 : > "$FAKE_HOME_DRY/Library/Application Support/owo/hardware/broker.sock"
 : > "$FAKE_HOME_DRY/Library/Application Support/owo/hardware/vault.owoe"
 : > "$FAKE_HOME_DRY/.config/owo/hardware.toml"
@@ -98,6 +99,7 @@ mkdir -p -- \
 dry_out="$(HOME="${FAKE_HOME_DRY}///" "$UNINSTALL_SCRIPT" --dry-run 2>&1)"
 assert_contains "$dry_out" "[dry-run]" "tier-1 dry-run"
 assert_exists "$FAKE_HOME_DRY/Library/LaunchAgents/dev.constdecimalserrno.owo-hw-broker.plist"
+assert_exists "$FAKE_HOME_DRY/Library/Application Support/owo/hardware/control.sock"
 assert_exists "$FAKE_HOME_DRY/Library/Application Support/owo/hardware/broker.sock"
 assert_exists "$FAKE_HOME_DRY/.config/owo/hardware.toml"
 assert_exists "$FAKE_HOME_DRY/.local/bin/owo-terminal-mcp"
@@ -154,6 +156,7 @@ mkdir -p -- \
   "$FAKE_HOME_T1/.cargo/bin" \
   "$FAKE_HOME_T1/.local/lib/node_modules/@owo-workshop/mcp"
 : > "$FAKE_HOME_T1/Library/LaunchAgents/dev.constdecimalserrno.owo-hw-broker.plist"
+: > "$FAKE_HOME_T1/Library/Application Support/owo/hardware/control.sock"
 : > "$FAKE_HOME_T1/Library/Application Support/owo/hardware/broker.sock"
 printf 'keep-me\n' > "$FAKE_HOME_T1/Library/Application Support/owo/hardware/vault.owoe"
 printf 'schema_version = 1\n' > "$FAKE_HOME_T1/.config/owo/hardware.toml"
@@ -168,6 +171,7 @@ printf 'schema_version = 1\n' > "$FAKE_HOME_T1/.config/owo/hardware.toml"
 HOME="$FAKE_HOME_T1" PATH="${MOCK_BIN}:${PATH}" "$UNINSTALL_SCRIPT" --yes >/dev/null
 
 assert_not_exists "$FAKE_HOME_T1/Library/LaunchAgents/dev.constdecimalserrno.owo-hw-broker.plist"
+assert_not_exists "$FAKE_HOME_T1/Library/Application Support/owo/hardware/control.sock"
 assert_not_exists "$FAKE_HOME_T1/Library/Application Support/owo/hardware/broker.sock"
 assert_not_exists "$FAKE_HOME_T1/Library/Caches/owo/hardware"
 assert_not_exists "$FAKE_HOME_T1/Library/Caches/dev.constdecimalserrno.owo-hw-broker"
@@ -279,6 +283,21 @@ HOME="$FAKE_HOME_SYMTARGET" PATH="${MOCK_BIN}:${PATH}" "$UNINSTALL_SCRIPT" --pur
 assert_not_exists "$FAKE_HOME_SYMTARGET/Library/Application Support/owo/hardware"
 assert_exists "${INNOCENT_VAULT}/keep.txt"
 pass "symlink target unlinked without recursing into symlink destination"
+
+# 9b. Symlinked app_support_dir skips control.sock and broker.sock removal in Tier-1
+FAKE_HOME_SYMSOCK="${TEST_ROOT}/home-symsock"
+INNOCENT_SOCK_DIR="${TEST_ROOT}/innocent-sock-dir"
+mkdir -p -- "$FAKE_HOME_SYMSOCK/Library/Application Support/owo" "$INNOCENT_SOCK_DIR"
+: > "${INNOCENT_SOCK_DIR}/control.sock"
+: > "${INNOCENT_SOCK_DIR}/broker.sock"
+ln -s -- "$INNOCENT_SOCK_DIR" "$FAKE_HOME_SYMSOCK/Library/Application Support/owo/hardware"
+
+sym_sock_out="$(HOME="$FAKE_HOME_SYMSOCK" PATH="${MOCK_BIN}:${PATH}" "$UNINSTALL_SCRIPT" --yes 2>&1)"
+assert_exists "${INNOCENT_SOCK_DIR}/control.sock"
+assert_exists "${INNOCENT_SOCK_DIR}/broker.sock"
+assert_contains "$sym_sock_out" "control.sock" "symlinked app_support_dir skips control.sock"
+assert_contains "$sym_sock_out" "broker.sock" "symlinked app_support_dir skips broker.sock"
+pass "symlinked app_support_dir skips both control.sock and broker.sock"
 
 # 10. Symlinked LaunchAgent plist must be unlinked without passing to launchctl bootout
 FAKE_HOME_SYMPLIST="${TEST_ROOT}/home-symplist"

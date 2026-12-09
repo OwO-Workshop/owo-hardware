@@ -392,15 +392,18 @@ main() {
   safe_remove_file "${HOME_CLEAN}/.local/bin/owo-hw-broker"
   safe_remove_file "${HOME_CLEAN}/.cargo/bin/owo-hw-broker"
 
-  if [ -L "$app_support_dir" ]; then
-    if [ "$DRY_RUN" -eq 1 ]; then
-      log_info "[dry-run] skipping runtime socket inside symlinked directory: ${app_support_dir}/broker.sock"
+  local sock=""
+  for sock in control.sock broker.sock; do
+    if [ -L "$app_support_dir" ]; then
+      if [ "$DRY_RUN" -eq 1 ]; then
+        log_info "[dry-run] skipping runtime socket inside symlinked directory: ${app_support_dir}/${sock}"
+      else
+        log_info "Skipping runtime socket inside symlinked directory: ${app_support_dir}/${sock}"
+      fi
     else
-      log_info "Skipping runtime socket inside symlinked directory: ${app_support_dir}/broker.sock"
+      safe_remove_file "${app_support_dir}/${sock}"
     fi
-  else
-    safe_remove_file "${app_support_dir}/broker.sock"
-  fi
+  done
   safe_remove_dir "${HOME_CLEAN}/Library/Caches/owo/hardware"
   safe_remove_dir "${HOME_CLEAN}/Library/Caches/dev.constdecimalserrno.owo-hw-broker"
 
