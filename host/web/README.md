@@ -1,6 +1,17 @@
 # OwO Hardware Configurator — `owo ui hardware` & Static Web Fallback (`@owo-workshop/web`)
 
-Primary local WebView hardware configurator (`owo ui hardware`, backed by `owo-hw-broker` on Apple Silicon macOS) plus zero-install static web demo and non-Mac recovery fallback for **OwO Terminal S1-Audio (`V3`)** and **OwO Pad**, hosted on GitHub Pages (never served from either device per `ADR-0004`). Global macOS hotkeys and macro routing live in standalone [`OwO-Workshop/owo-macros`](https://github.com/OwO-Workshop/owo-macros) (`owo ui macros`).
+Primary local WebView hardware configurator (`owo ui hardware` — `terminal` and `pad` routes, backed by `owo-hw-broker` + `owod` on Apple Silicon macOS) plus zero-install static web public interactive demo and non-Mac browser recovery fallback (`host/web/`) for **OwO Terminal S1-Audio (`V3`)** and **OwO Pad**, hosted on GitHub Pages (never served from either device per `ADR-0004`). Global macOS hotkeys and macro routing live in standalone [`OwO-Workshop/owo-macros`](https://github.com/OwO-Workshop/owo-macros) (`owo ui macros`).
+
+## One-CLI Entrypoints & Pillar 5 Approvals
+
+On Apple Silicon macOS, hardware operations run through [`OwO Control`](https://github.com/OwO-Workshop/owo-control) (`owo-hw-broker` + `owod`):
+
+- **CLI (`owo hardware <action>`):** Schema-driven actions resolved via `owod` (`abilities.get` -> `command.invoke`), including `owo hardware get-terminal-status`, `owo hardware set-avatar-state`, `owo hardware set-ambient-rgb`, `owo hardware play-foley`, `owo hardware show-status-card`, and `owo hardware clear-card`.
+- **UI (`owo ui hardware`):** Launches the self-contained `dist-owo-ui-hardware` bundle (`terminal` / `pad` routes) over `/api/svc/hardware/*`.
+- **MCP (`owo mcp --service hardware` / `owo mcp --profile hardware`):** Exposes hardware actions to any stdio MCP agent without a separate Node.js MCP server.
+- **Pillar 5 Micro-Approval Cards & `RULE-036`:** Privileged operations — `espflash`, `system_factory_wipe`, and Vial EEPROM writes (`vial_set_keymap`, `vial_set_macro_buffer`, `vial_reset_eeprom`) — fail closed behind `prompt-user` Micro-Approval Cards (`owo ui approve`).
+
+The static GitHub Pages build (`host/web/`) is strictly the **public interactive demo** and **non-Mac browser recovery fallback** (WebSerial + Vial WebHID).
 
 ## Features
 
