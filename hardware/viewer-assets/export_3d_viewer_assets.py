@@ -168,6 +168,9 @@ def parse_glb_node_names(glb_path: pathlib.Path) -> list[str]:
     names = [str(node["name"]) for node in gltf.get("nodes", []) if "name" in node]
     if not names:
         raise ValueError(f"GLB contains no named nodes: {glb_path}")
+    if len(names) != len(set(names)):
+        dupes = sorted({n for n in names if names.count(n) > 1})
+        raise ValueError(f"GLB contains duplicate node names {dupes}: {glb_path}")
     return names
 
 

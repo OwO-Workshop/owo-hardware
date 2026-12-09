@@ -57,6 +57,13 @@ class TestCoordinateAndGlbHelpers(unittest.TestCase):
             with self.assertRaises(ValueError):
                 exporter.parse_glb_node_names(bad_path)
 
+    def test_parse_glb_node_names_rejects_duplicate_names(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dup_path = pathlib.Path(tmpdir) / "dup.glb"
+            dup_path.write_bytes(_make_minimal_glb(["Dup_Node", "Dup_Node"]))
+            with self.assertRaises(ValueError):
+                exporter.parse_glb_node_names(dup_path)
+
     def test_validate_bundle_budget_rejects_oversized_file(self) -> None:
         entries = [
             {"path": "huge.glb", "bytes": exporter.MAX_FILE_BYTES + 1},
@@ -177,6 +184,23 @@ class TestCanonicalViewerAssetPack(unittest.TestCase):
                 self.assertEqual(pad_pcb[name]["cadOffsetMm"], [round(v, 3) for v in pad_pcb_table[cat]])
             else:
                 self.assertFalse(pad_pcb[name]["visible"])
+
+        # 4. docked_components matches build_docked_system.py + blowout_pad.py with forward gap
+        term_cat_table = exporter.extract_docked_terminal_category_offsets_mm(REPO_ROOT)
+        docked_manifest = json.loads(
+            (REPO_ROOT / "hardware/blender/docked/exports/components_manifest.json").read_text(encoding="utf-8")
+        )
+        docked_full = self.blowout["models"]["docked_components"]["modes"]["full_blowout"]["nodes"]
+        for comp in docked_manifest["components"]:
+            name = comp["object_name"]
+            cat = comp["category"]
+            if name.startswith("OwO_Terminal_V3_"):
+                if cat in term_cat_table:
+                    self.assertEqual(docked_full[name]["cadOffsetMm"], [round(v, 3) for v in term_cat_table[cat]])
+            else:
+                px, py, pz = pad_full_table[cat]
+                expected = [round(px, 3), round(py - exporter.DOCKED_PAD_FORWARD_GAP_MM, 3), round(pz, 3)]
+                self.assertEqual(docked_full[name]["cadOffsetMm"], expected)
 
     def test_camera_presets_complete_and_unit_consistent(self) -> None:
         required_presets = {
