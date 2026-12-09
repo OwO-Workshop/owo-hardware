@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AmoledFrameScheduler,
@@ -502,7 +504,6 @@ interface FakeElement {
   type: string;
   value: string;
   textContent: string;
-  innerHTML: string;
   className: string;
   hidden: boolean;
   disabled: boolean;
@@ -518,6 +519,7 @@ interface FakeElement {
   dispatch(type: string): void;
   appendChild(child: FakeElement): FakeElement;
   append(...children: FakeElement[]): void;
+  replaceChildren(...children: FakeElement[]): void;
   focus(): void;
   remove(): void;
 }
@@ -530,7 +532,6 @@ function createFakeElement(tagName: string, initialValue: string = "", type: str
     type,
     value: initialValue,
     textContent: "",
-    innerHTML: "",
     className: "",
     hidden: false,
     disabled: false,
@@ -569,6 +570,9 @@ function createFakeElement(tagName: string, initialValue: string = "", type: str
     },
     append(...children) {
       el.children.push(...children);
+    },
+    replaceChildren(...children) {
+      el.children = [...children];
     },
     focus() {},
     remove() {},
@@ -1082,5 +1086,13 @@ describe("Finding #13p2 — OwoTerminalController delegates COBS framing/timeout
       expect(disconnectedRes.error.message).toMatch(/disconnected/i);
     }
     expect(disconnectController.getState().connectionMode).toBe("disconnected");
+  });
+
+  it("never uses innerHTML in host/web/src (policies/security.md)", () => {
+    const srcDir = resolve(import.meta.dirname, "../src");
+    const offenders = readdirSync(srcDir, { recursive: true, encoding: "utf8" })
+      .filter((rel) => rel.endsWith(".ts") || rel.endsWith(".tsx"))
+      .filter((rel) => readFileSync(join(srcDir, rel), "utf8").includes("innerHTML"));
+    expect(offenders).toEqual([]);
   });
 });

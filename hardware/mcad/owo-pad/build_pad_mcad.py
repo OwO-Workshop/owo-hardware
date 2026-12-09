@@ -195,8 +195,8 @@ PART_DENSITIES_G_CM3: dict[str, float] = {
     "OWO-MAG-001": 7.87,
     "OWO-PAD-COUPON-001": 1.01,
 }
-#: Regular expression parsing EAGLE element rotation strings (e.g., R0, R90, MR180, SMR270).
-EAGLE_ROTATION_RE = re.compile(r"^(?:S)?(M)?R(\d+(?:\.\d+)?)$")
+#: Regular expression parsing PCB element rotation strings (e.g., R0, R90, MR180, SMR270).
+PCB_ROTATION_RE = re.compile(r"^(?:S)?(M)?R(\d+(?:\.\d+)?)$")
 
 #: Verified datasheet package envelopes (half_x_mm, half_y_mm, height_mm) for all #29 OwO Pad footprints.
 PACKAGE_HEIGHT_MM: dict[str, tuple[float, float, float]] = {
@@ -1033,24 +1033,24 @@ class Aabb3D:
         )
 
 
-def _parse_eagle_rotation(rotation_text: str) -> tuple[bool, float]:
-    """Parse an EAGLE element `rot` attribute into `(is_mirrored, angle_deg)`."""
-    match = EAGLE_ROTATION_RE.match(rotation_text.strip())
+def _parse_pcb_rotation(rotation_text: str) -> tuple[bool, float]:
+    """Parse a PCB element `rot` attribute into `(is_mirrored, angle_deg)`."""
+    match = PCB_ROTATION_RE.match(rotation_text.strip())
     if match is None:
-        raise ValueError(f"Unsupported EAGLE rotation syntax: {rotation_text!r}")
+        raise ValueError(f"Unsupported PCB rotation syntax: {rotation_text!r}")
     is_mirrored = match.group(1) == "M"
     angle_deg = float(match.group(2)) % 360.0
     return is_mirrored, angle_deg
 
 
 def _component_world_aabbs(spec: PadMcadSpec, element: ET.Element) -> list[Aabb3D]:
-    """Convert an EAGLE board `<element>` into physically accurate 3D world AABB(s) (mm)."""
+    """Convert a PCB board `<element>` into physically accurate 3D world AABB(s) (mm)."""
     refdes = element.attrib["name"]
     package_name = element.attrib["package"]
     if package_name not in PACKAGE_HEIGHT_MM:
         raise ValueError(f"Unknown ECAD package height for {refdes}: {package_name!r}")
     half_x, half_y, height_mm = PACKAGE_HEIGHT_MM[package_name]
-    is_mirrored, angle_deg = _parse_eagle_rotation(element.attrib.get("rot", "R0"))
+    is_mirrored, angle_deg = _parse_pcb_rotation(element.attrib.get("rot", "R0"))
     if abs(angle_deg - 90.0) < 1e-3 or abs(angle_deg - 270.0) < 1e-3:
         half_x, half_y = half_y, half_x
 

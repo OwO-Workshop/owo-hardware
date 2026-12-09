@@ -56,7 +56,7 @@ function renderStageAndTopbar(state: TerminalUiState): void {
 
 function mountCameraPresets(twin: OwODigitalTwinScene): void {
   const cameraContainer = requireElement<HTMLDivElement>("camera-presets");
-  cameraContainer.innerHTML = "";
+  cameraContainer.replaceChildren();
   const cameraButtons = new Map<CameraPreset["id"], HTMLButtonElement>();
   let activeCameraPreset: CameraPreset["id"] = "hero";
 

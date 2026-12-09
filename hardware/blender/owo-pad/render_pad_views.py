@@ -248,7 +248,6 @@ def _parse_cli_args():
     parser.add_argument("--only", default=None, help="Comma-separated shot numbers to render (e.g. 1,3,5)")
     parser.add_argument(
         "--cad-dir",
-        "--fusion-dir",
         dest="cad_dir",
         default=None,
         help="Optional build123d / KiCad export override directory",

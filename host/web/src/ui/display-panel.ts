@@ -19,7 +19,7 @@ export function mountDisplayPanel(deps: {
   const avatarButtons = new Map<OwoAvatarState, HTMLButtonElement>();
 
   const avatarGrid = requireElement<HTMLDivElement>("avatar-grid");
-  avatarGrid.innerHTML = "";
+  avatarGrid.replaceChildren();
   for (const avatarState of OWO_AVATAR_STATES) {
     const btn = document.createElement("button");
     btn.type = "button";

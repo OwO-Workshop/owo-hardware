@@ -198,7 +198,6 @@ def _parse_cli_args():
     parser.add_argument("--mode", choices=VALID_MODES, default="assembled")
     parser.add_argument(
         "--cad-dir",
-        "--fusion-dir",
         dest="cad_dir",
         default=None,
         help="Optional build123d / KiCad per-component export folder (.glb/.usdz/.obj/.stl/.step)",

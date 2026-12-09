@@ -48,7 +48,7 @@ export function mountFoleyPanel(deps: {
   let lastRenderedAssetsSignature = "";
 
   const stockList = requireElement<HTMLDivElement>("stock-foley-list");
-  stockList.innerHTML = "";
+  stockList.replaceChildren();
   for (const clipId of OWO_BUILTIN_FOLEY_CLIPS) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -137,7 +137,7 @@ export function mountFoleyPanel(deps: {
     lastRenderedAssetsSignature = signature;
 
     const assetList = requireElement<HTMLDivElement>("uploaded-assets-list");
-    assetList.innerHTML = "";
+    assetList.replaceChildren();
     for (const asset of state.assets) {
       const row = document.createElement("div");
       row.className = "asset-row";

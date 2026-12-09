@@ -31,7 +31,7 @@ export function mountPadPanel(deps: {
   const padKeyButtons: { button: HTMLButtonElement; labelEl: HTMLElement; codeEl: HTMLElement }[] = [];
 
   const layerTabs = requireElement<HTMLDivElement>("pad-layer-tabs");
-  layerTabs.innerHTML = "";
+  layerTabs.replaceChildren();
   for (let layerIndex = 0; layerIndex < OWO_PAD_LAYER_COUNT; layerIndex += 1) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -45,7 +45,7 @@ export function mountPadPanel(deps: {
   }
 
   const keysVisual = requireElement<HTMLDivElement>("pad-keys-visual");
-  keysVisual.innerHTML = "";
+  keysVisual.replaceChildren();
   for (let index = 0; index < OWO_PAD_KEY_COUNT; index += 1) {
     const keyIndex = index as 0 | 1 | 2;
     const btn = document.createElement("button");
@@ -83,7 +83,7 @@ export function mountPadPanel(deps: {
   }
 
   const keycodeDatalist = requireElement<HTMLDataListElement>("pad-keycode-list");
-  keycodeDatalist.innerHTML = "";
+  keycodeDatalist.replaceChildren();
   for (const code of PAD_COMMON_KEYCODES) {
     const option = document.createElement("option");
     option.value = code;
