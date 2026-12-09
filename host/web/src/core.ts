@@ -1,3 +1,4 @@
+export * from "./hardware-approval.js";
 export * from "./serial-adapter.js";
 export * from "./terminal-controller.js";
 export * from "./pad-hid-transport.js";

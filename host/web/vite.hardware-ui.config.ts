@@ -12,16 +12,16 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: "dist-hardware-studio",
+    outDir: "dist-owo-ui-hardware",
     emptyOutDir: true,
     sourcemap: false,
     target: "es2022",
     cssCodeSplit: false,
     modulePreload: { polyfill: false },
     rollupOptions: {
-      input: path.resolve(webRootDirectory, "hardware-studio.html"),
+      input: path.resolve(webRootDirectory, "hardware-ui.html"),
       output: {
-        entryFileNames: "assets/hardware-studio.js",
+        entryFileNames: "assets/hardware-ui.js",
         chunkFileNames: "assets/[name].js",
         assetFileNames: "assets/[name][extname]",
       },

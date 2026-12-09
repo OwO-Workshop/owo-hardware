@@ -9,6 +9,7 @@ import {
   type RgbColor,
 } from "@owo-workshop/protocol";
 import {
+  BrokerTransport,
   WebHidTransport,
   createDefaultPadHidTransport,
   isWebHidSupported,
@@ -810,7 +811,7 @@ export function buildPadMacroPresetPackets(
 
 /**
  * OwO Pad companion controller supporting Vial Raw HID over WebHID (`WebHidTransport`)
- * or `owo-control`'s `/api/svc/hw-broker/*` proxy (`BrokerTransport`), plus Offline Virtual Pad mode.
+ * or `owo-control`'s `/api/svc/hardware/vial_*` proxy (`BrokerTransport`), plus Offline Virtual Pad mode.
  * Enforces <= 148.2 mA (brightness <= 85) across 7x SK6812MINI-E.
  */
 export class OwOPadController {
@@ -867,7 +868,7 @@ export class OwOPadController {
 
   /**
    * Connects using the configured transport, or automatically picks WebHID when available
-   * and falls back to `BrokerTransport` (`/api/svc/hw-broker/*`) when WebHID is missing.
+   * and falls back to `BrokerTransport` (`/api/svc/hardware/vial_*`) when WebHID is missing.
    */
   public async connect(): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
     const preferredMode = isWebHidSupported() ? "webhid" : "broker";
@@ -935,7 +936,7 @@ export class OwOPadController {
       deviceName: result.deviceName,
       lastEventNote:
         transport.mode === "broker"
-          ? "Connected over owo-hw-broker Vial HID (/api/svc/hw-broker/*)"
+          ? "Connected over owo-hw-broker Vial HID (/api/svc/hardware/vial_*)"
           : "Connected over Vial Raw HID (0xFF60 / 0x61)",
     });
     return { ok: true };
@@ -1056,10 +1057,11 @@ export class OwOPadController {
 
     return this.enqueueHidOperation(async () => {
       let nextMacros = this.state.macros;
+      let encodedMacroBytes: Uint8Array | null = null;
       let macroPackets: readonly Uint8Array<ArrayBuffer>[] = [];
 
       if (macroSlot !== null) {
-        // Hydrate existing hardware EEPROM macros via 0x0D/0x0E before writing offset 0 so sibling slots survive.
+        // Hydrate existing hardware EEPROM macros via 0x0D/0x0E (or broker vial_get_macro_buffer) before writing offset 0 so sibling slots survive.
         if (this.activeTransport?.isOpen() && !this.macrosHydratedFromDevice) {
           const hydrateRes = await this.hydrateMacrosFromDeviceLocked(this.activeTransport);
           if (!hydrateRes.ok) {
@@ -1076,17 +1078,33 @@ export class OwOPadController {
           return { ok: false, message: encodedMacros.message };
         }
         nextMacros = updatedMacros;
+        encodedMacroBytes = encodedMacros.bytes;
         macroPackets = buildViaMacroSetBufferPackets(encodedMacros.bytes);
       }
 
       if (this.activeTransport?.isOpen()) {
-        const keycodePacket = buildVialSetKeycodePacket(layerIndex, keyIndex, resolved.normalized);
         try {
-          // Write macro buffer (0x0F) BEFORE binding keycode (0x05) so USB error never points key at partial data.
-          for (const macroPacket of macroPackets) {
-            await this.activeTransport.sendReport(macroPacket);
+          if (this.activeTransport instanceof BrokerTransport) {
+            if (encodedMacroBytes !== null) {
+              await this.activeTransport.setMacroBuffer({
+                offset: 0,
+                data: Array.from(encodedMacroBytes),
+              });
+            }
+            await this.activeTransport.setKeymap({
+              layer: layerIndex,
+              row: 0,
+              col: keyIndex,
+              keycode: resolved.code,
+            });
+          } else {
+            const keycodePacket = buildVialSetKeycodePacket(layerIndex, keyIndex, resolved.normalized);
+            // Write macro buffer (0x0F) BEFORE binding keycode (0x05) so USB error never points key at partial data.
+            for (const macroPacket of macroPackets) {
+              await this.activeTransport.sendReport(macroPacket);
+            }
+            await this.activeTransport.sendReport(keycodePacket);
           }
-          await this.activeTransport.sendReport(keycodePacket);
         } catch (sendError) {
           const message = sendError instanceof Error ? sendError.message : String(sendError);
           this.updateState({ lastEventNote: `Vial HID write failed: ${message}` });
@@ -1250,10 +1268,14 @@ export class OwOPadController {
   public async resetDefaults(): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
     return this.enqueueHidOperation(async () => {
       if (this.activeTransport?.isOpen()) {
-        const packet = new Uint8Array(new ArrayBuffer(VIA_RAW_HID_PACKET_SIZE));
-        packet[0] = VIA_CMD_EEPROM_RESET;
         try {
-          await this.activeTransport.sendReport(packet);
+          if (this.activeTransport instanceof BrokerTransport) {
+            await this.activeTransport.resetEeprom();
+          } else {
+            const packet = new Uint8Array(new ArrayBuffer(VIA_RAW_HID_PACKET_SIZE));
+            packet[0] = VIA_CMD_EEPROM_RESET;
+            await this.activeTransport.sendReport(packet);
+          }
         } catch (sendError) {
           const message = sendError instanceof Error ? sendError.message : String(sendError);
           this.updateState({ lastEventNote: `Pad EEPROM reset failed: ${message}` });
@@ -1348,6 +1370,17 @@ export class OwOPadController {
     transport: PadHidTransport,
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
     try {
+      if (transport instanceof BrokerTransport) {
+        const res = await transport.getMacroBuffer({ offset: 0 });
+        if (res.bufferSize === 0) {
+          return { ok: false, message: "OwO Pad reported 0-byte VIA macro buffer." };
+        }
+        this.deviceMacroBufferSize = res.bufferSize;
+        this.macrosHydratedFromDevice = true;
+        this.updateState({ macros: decodeViaMacroBuffer(res.data) });
+        return { ok: true };
+      }
+
       const sizeResponse = await transport.transactReport(
         buildViaMacroGetBufferSizePacket(),
         (data) => data.byteLength >= 3 && data.getUint8(0) === VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER_SIZE,

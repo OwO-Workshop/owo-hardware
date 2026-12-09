@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="./themes/themes.css" />
     <link rel="stylesheet" href="./ui-kit/owo-ui.css" />
     <script src="./ui-kit/owo-ui.js" defer></script>
-    <script type="module" src="/src/hardware-studio/main.ts"></script>
+    <script type="module" src="/src/hardware-ui/main.ts"></script>
   </head>
   <body>
     <div class="hw-shell">
@@ -57,7 +57,7 @@
       </header>
 
       <main class="hw-main">
-        <!-- OWO TERMINAL TAB (owo-hw-broker: AMOLED, RGB, Foley, Micro-Approval recovery) -->
+        <!-- OWO TERMINAL TAB (owo-hw-broker: AMOLED, Status Card, RGB, Foley, Pillar 5 Micro-Approval recovery) -->
         <section id="panel-terminal" class="hw-panel" role="tabpanel" aria-labelledby="tab-terminal">
           <article class="owo-card hw-card">
             <div class="hw-card-head">
@@ -99,8 +99,48 @@
           <article class="owo-card hw-card">
             <div class="hw-card-head">
               <div>
+                <h2>AMOLED Status Card</h2>
+                <p class="hw-muted">Display or clear a structured Status Card overlay on the 600×450 AMOLED panel</p>
+              </div>
+            </div>
+            <div class="hw-terminal-grid">
+              <label class="hw-field">
+                <span>Title (max 64 chars)</span>
+                <input id="terminal-card-title" class="owo-input" type="text" maxlength="64" placeholder="Build #42" />
+              </label>
+              <label class="hw-field">
+                <span>Progress (-1 hides bar, 0–100)</span>
+                <input id="terminal-card-progress" class="owo-input" type="number" min="-1" max="100" value="-1" />
+              </label>
+              <label class="hw-field">
+                <span>Accent (hex)</span>
+                <input id="terminal-card-accent" class="owo-input hw-mono" type="text" value="#22C55E" maxlength="7" />
+              </label>
+              <label class="hw-field">
+                <span>Mono snippet (optional, max 128)</span>
+                <input id="terminal-card-mono" class="owo-input hw-mono" type="text" maxlength="128" placeholder="npm run ci" />
+              </label>
+            </div>
+            <label class="hw-field">
+              <span>Lines (optional, up to 6 lines, 80 chars each)</span>
+              <textarea id="terminal-card-lines" class="owo-input" rows="2" placeholder="One line per row"></textarea>
+            </label>
+            <div class="hw-card-footer">
+              <span class="hw-muted">Parity with owo hardware show_status_card / clear_card</span>
+              <div class="hw-btn-row">
+                <button id="terminal-clear-card-btn" type="button" class="owo-btn">Clear Card</button>
+                <button id="terminal-show-card-btn" type="button" class="owo-btn owo-btn-primary">
+                  Show Status Card
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article class="owo-card hw-card">
+            <div class="hw-card-head">
+              <div>
                 <h2>Ambient RGB &amp; Rear Foley</h2>
-                <p class="hw-muted">Coplanar Z = 4.5–6.7 mm Diffuser Rim (≤ 200 mA) and 300 Hz HPF rear speaker</p>
+                <p class="hw-muted">Coplanar Z = 4.5–6.7 mm Diffuser Rim (firmware ≤ 200 mA cap) and 300 Hz HPF rear speaker</p>
               </div>
             </div>
             <div class="hw-terminal-grid">
@@ -117,8 +157,8 @@
                 <input id="terminal-rgb-brightness" class="owo-input" type="number" min="0" max="100" value="65" />
               </label>
               <label class="hw-field">
-                <span>Current Cap (mA, max 200)</span>
-                <input id="terminal-rgb-cap" class="owo-input" type="number" min="50" max="200" value="180" />
+                <span>Speed (%)</span>
+                <input id="terminal-rgb-speed" class="owo-input" type="number" min="0" max="100" value="50" />
               </label>
             </div>
             <div class="hw-card-footer">
@@ -138,21 +178,32 @@
           <article class="owo-card hw-card">
             <div class="hw-card-head">
               <div>
-                <h2>Recovery &amp; Micro-Approval Actions</h2>
+                <h2>Recovery &amp; Pillar 5 Micro-Approval Actions</h2>
                 <p class="hw-muted">
-                  Privileged hardware operations require 1-click Micro-Approval confirmation in OwO Control.
+                  Privileged hardware operations require 1-click Micro-Approval confirmation in OwO Control (owo ui approve).
                 </p>
               </div>
               <span class="owo-pill">Micro-Approval Gated</span>
             </div>
             <div class="hw-terminal-row">
               <label class="hw-field">
-                <span>Local firmware image path (.bin) for espflash</span>
+                <span>Firmware SHA-256 digest (optional, 64 hex chars)</span>
                 <input
-                  id="terminal-flash-path"
+                  id="terminal-flash-sha256"
                   class="owo-input hw-mono"
                   type="text"
-                  placeholder="firmware/build/owo-terminal.bin"
+                  maxlength="64"
+                  placeholder="64-hex SHA-256 of verified firmware image"
+                />
+              </label>
+              <label class="hw-field">
+                <span>Serial port (optional)</span>
+                <input
+                  id="terminal-flash-port"
+                  class="owo-input hw-mono"
+                  type="text"
+                  maxlength="256"
+                  placeholder="/dev/cu.usbmodem101"
                 />
               </label>
               <div class="hw-btn-row">
