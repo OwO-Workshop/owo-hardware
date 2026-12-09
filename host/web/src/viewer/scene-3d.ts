@@ -664,6 +664,7 @@ export class HardwareViewerScene3D {
       disposeObjectResources(this.activeModelRoot);
       this.activeModelRoot = null;
     }
+    disposeObjectResources(this.scene);
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);
@@ -846,7 +847,7 @@ export class HardwareViewerScene3D {
 
 function disposeObjectResources(root: THREE.Object3D): void {
   root.traverse((node) => {
-    if (node instanceof THREE.Mesh) {
+    if (node instanceof THREE.Mesh || node instanceof THREE.LineSegments) {
       node.geometry.dispose();
       const materials = Array.isArray(node.material) ? node.material : [node.material];
       for (const mat of materials) {
