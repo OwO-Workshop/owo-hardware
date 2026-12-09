@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { assertHardwareBundleBudgets, stageViewerAssets } from "./stage-viewer-assets.mjs";
 
 const webRoot = path.resolve(import.meta.dirname, "..");
 const repoRoot = path.resolve(webRoot, "../..");
@@ -166,6 +167,7 @@ if (existsSync(fontsDir)) {
 }
 
 validateAndStageComponentManifest();
+stageViewerAssets(repoRoot, path.join(distDir, "assets", "viewer"));
 
 const pkg = JSON.parse(readFileSync(path.join(webRoot, "package.json"), "utf8"));
 const specVersion = existsSync(path.join(specRoot, "SPEC_VERSION"))
@@ -182,13 +184,15 @@ for (const relPath of collectFilesSorted(distDir)) {
   };
 }
 
+assertHardwareBundleBudgets(files);
+
 const manifest = {
   schemaVersion: 1,
   surface: "hardware",
   version: String(pkg.version ?? "0.1.0"),
   specVersion,
   entry: "index.html",
-  routes: ["", "terminal", "pad"],
+  routes: ["", "terminal", "pad", "viewer"],
   csp: "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   files,
 };

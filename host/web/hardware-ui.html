@@ -53,6 +53,16 @@
           >
             OwO Pad (Vial)
           </button>
+          <button
+            id="tab-viewer"
+            type="button"
+            class="hw-tab"
+            role="tab"
+            aria-selected="false"
+            data-route="viewer"
+          >
+            Hardware Viewer
+          </button>
         </nav>
       </header>
 
@@ -296,6 +306,11 @@
             </div>
             <div id="pad-macro-presets" class="hw-preset-grid"></div>
           </article>
+        </section>
+
+        <!-- HARDWARE VIEWER TAB (3D CAD/Blowout + KiCad Schematics + Split cross-probing) -->
+        <section id="panel-viewer" class="hw-panel hw-panel--viewer" role="tabpanel" aria-labelledby="tab-viewer" hidden>
+          <div id="hw-viewer-mount" class="hw-viewer-mount"></div>
         </section>
       </main>
     </div>

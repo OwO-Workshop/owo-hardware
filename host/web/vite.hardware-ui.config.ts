@@ -18,12 +18,19 @@ export default defineConfig({
     target: "es2022",
     cssCodeSplit: false,
     modulePreload: { polyfill: false },
+    chunkSizeWarningLimit: 700,
     rollupOptions: {
       input: path.resolve(webRootDirectory, "hardware-ui.html"),
       output: {
         entryFileNames: "assets/hardware-ui.js",
         chunkFileNames: "assets/[name].js",
         assetFileNames: "assets/[name][extname]",
+        manualChunks(id: string): string | undefined {
+          if (id.includes("node_modules/three")) {
+            return "vendor-three";
+          }
+          return undefined;
+        },
       },
     },
   },

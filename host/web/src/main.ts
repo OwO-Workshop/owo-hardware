@@ -79,7 +79,42 @@ function mountCameraPresets(twin: OwODigitalTwinScene): void {
 
 async function bootstrap(): Promise<void> {
   const disposeThemeSwitcher = initializeThemeSwitcher();
-  const disposeTabs = initializeTabs();
+  const workbenchEl = document.querySelector<HTMLElement>(".workbench");
+  const webViewerMount = requireElement<HTMLDivElement>("web-viewer-mount");
+  let viewerShellPromise: Promise<import("./viewer/viewer-shell.js").HardwareViewerShell> | null =
+    null;
+
+  const ensureWebViewerMounted = (hash: string): void => {
+    if (!viewerShellPromise) {
+      viewerShellPromise = import("./viewer/viewer-shell.js").then(
+        ({ HardwareViewerShell, parseViewerHashParams }) =>
+          new HardwareViewerShell({
+            container: webViewerMount,
+            assetBaseUrl: "./assets/viewer",
+            initialParams: parseViewerHashParams(hash),
+            onError: (err) => showToast(err instanceof Error ? err.message : String(err), true),
+          }),
+      );
+      return;
+    }
+    void Promise.all([viewerShellPromise, import("./viewer/viewer-shell.js")]).then(
+      ([shell, { parseViewerHashParams }]) => {
+        const params = parseViewerHashParams(hash);
+        if (Object.keys(params).length > 0) {
+          void shell.ready().then(() => shell.applyHashParams(params));
+        }
+      },
+    );
+  };
+
+  const disposeTabs = initializeTabs({
+    onTabChange: (tab) => {
+      workbenchEl?.classList.toggle("workbench--viewer", tab === "viewer");
+      if (tab === "viewer") {
+        ensureWebViewerMounted(window.location.hash);
+      }
+    },
+  });
 
   const terminalController = new OwoTerminalController();
   const padController = new OwOPadController();
@@ -172,6 +207,9 @@ async function bootstrap(): Promise<void> {
     disposeTabs();
     rgbPanel.dispose();
     twin.dispose();
+    if (viewerShellPromise) {
+      void viewerShellPromise.then((shell) => shell.dispose());
+    }
   });
 }
 

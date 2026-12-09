@@ -7,6 +7,14 @@
   gap: 18px;
 }
 
+.hw-shell.is-viewer-route {
+  max-width: 1440px;
+}
+
+.hw-viewer-mount {
+  min-height: 640px;
+}
+
 .hw-header {
   display: flex;
   flex-wrap: wrap;

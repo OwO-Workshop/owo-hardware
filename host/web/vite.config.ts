@@ -1,7 +1,19 @@
 import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
+import { stageViewerAssets } from "./scripts/stage-viewer-assets.mjs";
 
 const webRootDirectory = path.resolve(import.meta.dirname);
+const repoRootDirectory = path.resolve(webRootDirectory, "../..");
+
+function stageViewerAssetsForWebDist(): Plugin {
+  return {
+    name: "owo-stage-viewer-assets",
+    apply: "build",
+    closeBundle(): void {
+      stageViewerAssets(repoRootDirectory, path.join(webRootDirectory, "dist", "assets", "viewer"));
+    },
+  };
+}
 
 /**
  * Strips the production CSP <meta> only during local `vite dev` so Vite's HMR WebSocket
@@ -19,7 +31,7 @@ function stripCspInDevServe(): Plugin {
 
 export default defineConfig({
   base: "./",
-  plugins: [stripCspInDevServe()],
+  plugins: [stripCspInDevServe(), stageViewerAssetsForWebDist()],
   server: {
     fs: {
       allow: [

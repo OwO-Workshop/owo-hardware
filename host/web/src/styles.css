@@ -161,6 +161,18 @@ body {
   min-height: 0;
 }
 
+.workbench.workbench--viewer {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.workbench.workbench--viewer .twin-stage {
+  display: none;
+}
+
+.web-viewer-mount {
+  min-height: calc(100vh - 132px);
+}
+
 .twin-stage {
   position: relative;
   background: radial-gradient(
