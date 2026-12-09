@@ -1,0 +1,231 @@
+{
+  "$comment": "Canonical golden test vectors for product-agnostic owod state.watch -> OwO Terminal 6-state aggregation. Shared contract for host/protocol, host/web, and owo-control/crates/owo-hw-broker.",
+  "schema_version": 1,
+  "precedence": ["alert", "working", "thinking", "happy", "idle", "sleeping"],
+  "vectors": [
+    {
+      "name": "empty_recovers_to_idle",
+      "description": "No active products recovers cleanly to idle default.",
+      "options": { "nowMs": 1730000100000, "maxAgeMs": 60000 },
+      "entries": [],
+      "expected": {
+        "avatar": "idle",
+        "subtitle": "",
+        "rgb": { "mode": "follow_avatar", "color": "#7C5CFF", "brightness": 55, "speed": 35 },
+        "foley": null,
+        "statusCard": null,
+        "activeSourceId": null,
+        "activeCount": 0,
+        "evictedCount": 0
+      }
+    },
+    {
+      "name": "empty_recovers_to_sleeping_after_idle_timeout",
+      "description": "When no products are active and lastActivityMs exceeds idleTimeoutMs, Terminal transitions to sleeping.",
+      "options": {
+        "nowMs": 1730000900000,
+        "maxAgeMs": 60000,
+        "idleTimeoutMs": 300000,
+        "lastActivityMs": 1730000100000
+      },
+      "entries": [],
+      "expected": {
+        "avatar": "sleeping",
+        "subtitle": "",
+        "rgb": { "mode": "breathe", "color": "#282A5C", "brightness": 20, "speed": 15 },
+        "foley": "whoosh_sleep",
+        "statusCard": null,
+        "activeSourceId": null,
+        "activeCount": 0,
+        "evictedCount": 0
+      }
+    },
+    {
+      "name": "single_product_working_with_card",
+      "description": "Single active product in working state projects subtitle, RGB, and statusCard.",
+      "options": { "nowMs": 1730000100000, "maxAgeMs": 60000 },
+      "entries": [
+        {
+          "source_id": "print",
+          "state": "working",
+          "summary": "Printing Benchy (42%)",
+          "updated_at": 1730000095000,
+          "card": {
+            "title": "Print Job",
+            "lines": ["Layer 84 / 200", "Nozzle 215C"],
+            "progress": 42,
+            "accent": "#E3B341"
+          }
+        }
+      ],
+      "expected": {
+        "avatar": "working",
+        "subtitle": "Printing Benchy (42%)",
+        "rgb": { "mode": "breathe", "color": "#E3B341", "brightness": 75, "speed": 60 },
+        "foley": null,
+        "statusCard": {
+          "title": "Print Job",
+          "lines": ["Layer 84 / 200", "Nozzle 215C"],
+          "progress": 42,
+          "accent": "#E3B341"
+        },
+        "activeSourceId": "print",
+        "activeCount": 1,
+        "evictedCount": 0
+      }
+    },
+    {
+      "name": "multi_product_contention_alert_wins_over_working_and_thinking",
+      "description": "Strict severity precedence: alert > working > thinking > happy > idle > sleeping.",
+      "options": { "nowMs": 1730000100000, "maxAgeMs": 60000 },
+      "entries": [
+        {
+          "source_id": "mux",
+          "state": "thinking",
+          "summary": "Waiting on tool call",
+          "updated_at": 1730000099000
+        },
+        {
+          "source_id": "maker",
+          "state": "working",
+          "summary": "Exporting STEP",
+          "updated_at": 1730000098000
+        },
+        {
+          "source_id": "speak",
+          "state": "alert",
+          "summary": "Microphone permission required",
+          "updated_at": 1730000090000
+        }
+      ],
+      "expected": {
+        "avatar": "alert",
+        "subtitle": "Microphone permission required",
+        "rgb": { "mode": "pulse", "color": "#FF6A5C", "brightness": 90, "speed": 85 },
+        "foley": "tone_alert",
+        "statusCard": null,
+        "activeSourceId": "speak",
+        "activeCount": 3,
+        "evictedCount": 0
+      }
+    },
+    {
+      "name": "unknown_future_product_id_zero_hardcoding",
+      "description": "Arbitrary unknown drop-in product IDs participate identically with zero product-name hardcoding.",
+      "options": { "nowMs": 1730000100000, "maxAgeMs": 60000 },
+      "entries": [
+        {
+          "source_id": "mux",
+          "state": "idle",
+          "summary": "Standing by",
+          "updated_at": 1730000090000
+        },
+        {
+          "source_id": "synthwave-cnc-9000",
+          "state": "happy",
+          "subtitle": "Calibration complete",
+          "foley": "ding_happy",
+          "updated_at": 1730000098000
+        }
+      ],
+      "expected": {
+        "avatar": "happy",
+        "subtitle": "Calibration complete",
+        "rgb": { "mode": "follow_avatar", "color": "#56D364", "brightness": 70, "speed": 50 },
+        "foley": "ding_happy",
+        "statusCard": null,
+        "activeSourceId": "synthwave-cnc-9000",
+        "activeCount": 2,
+        "evictedCount": 0
+      }
+    },
+    {
+      "name": "tie_break_prefers_most_recent_then_source_id_lexicographical",
+      "description": "Same precedence tier breaks ties by newest updated_at first, then deterministic lexicographical source_id.",
+      "options": { "nowMs": 1730000100000, "maxAgeMs": 60000 },
+      "entries": [
+        {
+          "source_id": "zeta-plugin",
+          "state": "thinking",
+          "summary": "Zeta thinking",
+          "updated_at": 1730000095000
+        },
+        {
+          "source_id": "alpha-plugin",
+          "state": "thinking",
+          "summary": "Alpha thinking",
+          "updated_at": 1730000095000
+        }
+      ],
+      "expected": {
+        "avatar": "thinking",
+        "subtitle": "Alpha thinking",
+        "rgb": { "mode": "breathe", "color": "#39C5CF", "brightness": 65, "speed": 45 },
+        "foley": "pulse_think",
+        "statusCard": null,
+        "activeSourceId": "alpha-plugin",
+        "activeCount": 2,
+        "evictedCount": 0
+      }
+    },
+    {
+      "name": "stale_and_disconnected_product_eviction",
+      "description": "Stale entries (older than maxAgeMs) and connected=false entries are evicted so remaining live product wins.",
+      "options": { "nowMs": 1730000200000, "maxAgeMs": 60000 },
+      "entries": [
+        {
+          "source_id": "stale-alert-svc",
+          "state": "alert",
+          "summary": "Old fault",
+          "updated_at": 1730000100000
+        },
+        {
+          "source_id": "offline-worker",
+          "state": "working",
+          "summary": "Disconnected job",
+          "updated_at": 1730000199000,
+          "connected": false
+        },
+        {
+          "source_id": "harness",
+          "state": "happy",
+          "summary": "All checks passed",
+          "updated_at": 1730000195000
+        }
+      ],
+      "expected": {
+        "avatar": "happy",
+        "subtitle": "All checks passed",
+        "rgb": { "mode": "follow_avatar", "color": "#56D364", "brightness": 70, "speed": 50 },
+        "foley": "ding_happy",
+        "statusCard": null,
+        "activeSourceId": "harness",
+        "activeCount": 1,
+        "evictedCount": 2
+      }
+    },
+    {
+      "name": "all_entries_evicted_recovers_to_idle",
+      "description": "When every entry is stale or disconnected, aggregator recovers cleanly to default idle.",
+      "options": { "nowMs": 1730000200000, "maxAgeMs": 60000 },
+      "entries": [
+        {
+          "source_id": "print",
+          "state": "alert",
+          "summary": "Stale jam",
+          "updated_at": 1730000010000
+        }
+      ],
+      "expected": {
+        "avatar": "idle",
+        "subtitle": "",
+        "rgb": { "mode": "follow_avatar", "color": "#7C5CFF", "brightness": 55, "speed": 35 },
+        "foley": null,
+        "statusCard": null,
+        "activeSourceId": null,
+        "activeCount": 0,
+        "evictedCount": 1
+      }
+    }
+  ]
+}
