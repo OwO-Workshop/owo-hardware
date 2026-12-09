@@ -335,7 +335,7 @@ jobs:
           /bin/bash scripts/uninstall.sh --dry-run
           /bin/bash scripts/uninstall.sh --purge-data --dry-run
           cp -- scripts/uninstall.sh "$RUNNER_TEMP/release-stage/owo-hardware-uninstall-${VERSION}.sh"
-          chmod 755 -- "$RUNNER_TEMP/release-stage/owo-hardware-uninstall-${VERSION}.sh"
+          chmod 755 "$RUNNER_TEMP/release-stage/owo-hardware-uninstall-${VERSION}.sh"
 
       - name: Verify staged release artifacts
         env:
