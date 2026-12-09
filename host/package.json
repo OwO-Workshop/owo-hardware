@@ -6,23 +6,21 @@
   "type": "module",
   "workspaces": [
     "protocol",
-    "mcp",
     "web"
   ],
   "engines": {
     "node": ">=22.12.0"
   },
   "scripts": {
-    "typecheck": "npm run typecheck --workspace=@owo-workshop/protocol && npm run typecheck --workspace=@owo-workshop/mcp && npm run typecheck --workspace=@owo-workshop/web",
+    "typecheck": "npm run typecheck --workspace=@owo-workshop/protocol && npm run typecheck --workspace=@owo-workshop/web",
     "test": "vitest run",
-    "build": "npm run build --workspace=@owo-workshop/protocol && npm run build --workspace=@owo-workshop/mcp && npm run build --workspace=@owo-workshop/web",
+    "build": "npm run build --workspace=@owo-workshop/protocol && npm run build --workspace=@owo-workshop/web",
     "audit": "npm audit --omit=dev --audit-level=high",
     "ci": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@types/node": "24.10.0",
     "@types/three": "0.187.0",
-    "esbuild": "0.28.2",
     "typescript": "7.0.2",
     "vite": "8.4.0",
     "vitest": "5.1.2"

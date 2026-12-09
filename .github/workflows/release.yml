@@ -14,7 +14,7 @@ jobs:
     name: Verify Version Sync
     uses: OwO-Workshop/.github/.github/workflows/verify-version-sync.yml@main
     with:
-      package_json: host/package.json,host/mcp/package.json,host/protocol/package.json,host/web/package.json
+      package_json: host/package.json,host/protocol/package.json,host/web/package.json
       pyproject_toml: hardware/pyproject.toml
       expected_tag: ${{ github.ref_name }}
 
@@ -101,50 +101,12 @@ jobs:
           path: ${{ runner.temp }}/dist/*
           if-no-files-found: error
 
-  build-host-mcp:
-    name: Build & Pack @owo-workshop/mcp
-    needs: verify-version-sync
-    if: ${{ !startsWith(github.ref_name, 'firmware-v') }}
-    runs-on: macos-15
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: host
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Setup Node.js 22
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "22.14.0"
-          cache: "npm"
-          cache-dependency-path: "host/package-lock.json"
-
-      - name: Install, verify, and pack @owo-workshop/mcp
-        run: |
-          set -euo pipefail
-          npm ci
-          npm run ci
-          mkdir -p "$RUNNER_TEMP/dist"
-          npm pack --workspace=@owo-workshop/mcp --pack-destination "$RUNNER_TEMP/dist"
-          ls -la "$RUNNER_TEMP/dist"
-
-      - name: Upload @owo-workshop/mcp tarball artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: release-part-host-mcp
-          path: ${{ runner.temp }}/dist/*.tgz
-          if-no-files-found: error
-
   stage-release:
     name: Stage Release Artifacts
     needs:
       - verify-version-sync
       - build-terminal-firmware
       - build-pad-firmware
-      - build-host-mcp
-    if: ${{ always() && needs.verify-version-sync.result == 'success' && needs.build-terminal-firmware.result == 'success' && needs.build-pad-firmware.result == 'success' && (needs.build-host-mcp.result == 'success' || needs.build-host-mcp.result == 'skipped') }}
     runs-on: macos-15
     timeout-minutes: 10
     steps:

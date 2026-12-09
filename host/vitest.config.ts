@@ -12,7 +12,6 @@ export default defineConfig({
   test: {
     include: [
       "protocol/tests/**/*.test.ts",
-      "mcp/tests/**/*.test.ts",
       "web/tests/**/*.test.ts",
     ],
     environment: "node",
