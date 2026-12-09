@@ -21,6 +21,44 @@ jobs:
       package_json: host/package.json,host/protocol/package.json,host/web/package.json
       pyproject_toml: hardware/pyproject.toml
 
+  verify-firmware-version-sync:
+    name: Verify Firmware Version Sync
+    needs: verify-version-sync
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      EXPECTED_VERSION: ${{ needs.verify-version-sync.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Verify OWO_FIRMWARE_VERSION_STR matches canonical version
+        run: |
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import re
+
+          expected = os.environ["EXPECTED_VERSION"].strip()
+          header = pathlib.Path("firmware/components/owo_core/include/owo_protocol.h")
+          text = header.read_text(encoding="utf-8")
+          matches = re.findall(
+              r'^\s*#\s*define\s+OWO_FIRMWARE_VERSION_STR\s+"([^"]+)"\s*$',
+              text,
+              flags=re.MULTILINE,
+          )
+          if len(matches) != 1:
+              raise SystemExit(
+                  f"ERROR: expected exactly 1 OWO_FIRMWARE_VERSION_STR definition in {header}, found {len(matches)}"
+              )
+          actual = matches[0].strip()
+          if actual != expected:
+              raise SystemExit(
+                  f"ERROR: {header} OWO_FIRMWARE_VERSION_STR={actual!r} != canonical version {expected!r}"
+              )
+          print(f"OK: {header} OWO_FIRMWARE_VERSION_STR matches canonical version ({actual})")
+          PY
+
   firmware-tests:
     name: Firmware & OwO Pad Host Tests
     runs-on: ubuntu-24.04
@@ -40,7 +78,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
-      image: espressif/idf:v5.3.2
+      image: espressif/idf:v5.3.2@sha256:5b8f58d9d9caa45b689a31a0b6a0cc53b84594e0ba5fdd8d28eeef7d6123242a
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -84,7 +122,7 @@ jobs:
             libnewlib-arm-none-eabi \
             python3-venv
           python3 -m venv "$RUNNER_TEMP/qmk-venv"
-          "$RUNNER_TEMP/qmk-venv/bin/pip" install --no-cache-dir qmk
+          "$RUNNER_TEMP/qmk-venv/bin/pip" install --no-cache-dir qmk==1.2.0
 
       - name: Build OwO Pad RP2040 Vial UF2
         run: |
@@ -161,8 +199,8 @@ jobs:
       - name: Syntax check and shellcheck
         run: |
           set -euo pipefail
-          bash -n scripts/uninstall.sh scripts/test_uninstall.sh
-          shellcheck scripts/uninstall.sh scripts/test_uninstall.sh
+          bash -n scripts/uninstall.sh scripts/test_uninstall.sh firmware/owo-pad/scripts/build_vial_qmk.sh
+          shellcheck scripts/uninstall.sh scripts/test_uninstall.sh firmware/owo-pad/scripts/build_vial_qmk.sh
 
       - name: Run uninstall.sh automated test suite and dry-run checks
         run: |

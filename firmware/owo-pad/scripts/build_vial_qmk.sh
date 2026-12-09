@@ -5,8 +5,8 @@
 # that do not support keyboard.json.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PAD_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PAD_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 KB_SRC_DIR="$PAD_ROOT/keyboards/owo_pad"
 CORE_DIR="$PAD_ROOT/core"
 
@@ -63,13 +63,13 @@ python3 "$PAD_ROOT/tests/validate_qmk_vial_json.py"
 WORK_ROOT=""
 cleanup() {
     if [[ -n "$WORK_ROOT" && -d "$WORK_ROOT" ]]; then
-        rm -rf "$WORK_ROOT"
+        rm -rf -- "$WORK_ROOT"
     fi
 }
 trap cleanup EXIT
 
 if [[ -z "$VIAL_QMK_DIR" ]]; then
-    WORK_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/owo-pad-vial-qmk.XXXXXX")"
+    WORK_ROOT="$(umask 077 && mktemp -d "${TMPDIR:-/tmp}/owo-pad-vial-qmk.XXXXXX")"
     VIAL_QMK_DIR="$WORK_ROOT/vial-qmk"
     echo "Cloning vial-qmk at pinned commit $VIAL_QMK_COMMIT..."
     git init -q "$VIAL_QMK_DIR"
@@ -92,16 +92,16 @@ if [[ ! -f "$VIAL_QMK_DIR/Makefile" ]]; then
 fi
 
 STAGED_KB_DIR="$VIAL_QMK_DIR/keyboards/owo_pad"
-rm -rf "$STAGED_KB_DIR"
-mkdir -p "$STAGED_KB_DIR"
-cp -R "$KB_SRC_DIR/." "$STAGED_KB_DIR/"
+rm -rf -- "$STAGED_KB_DIR"
+mkdir -p -- "$STAGED_KB_DIR"
+cp -R -- "$KB_SRC_DIR/." "$STAGED_KB_DIR/"
 
 if [[ ! -f "$VIAL_QMK_DIR/lib/python/qmk/info.py" ]] || \
-   ! grep -q "keyboard\.json" "$VIAL_QMK_DIR/lib/python/qmk/info.py"; then
+   ! grep -q "keyboard\.json" -- "$VIAL_QMK_DIR/lib/python/qmk/info.py"; then
     echo "Staging legacy vial-qmk compatibility: keyboard.json -> info.json"
-    mv "$STAGED_KB_DIR/keyboard.json" "$STAGED_KB_DIR/info.json"
+    mv -- "$STAGED_KB_DIR/keyboard.json" "$STAGED_KB_DIR/info.json"
 else
-    rm -f "$STAGED_KB_DIR/info.json"
+    rm -f -- "$STAGED_KB_DIR/info.json"
 fi
 
 echo "Building owo_pad:vial (RP2040 UF2)..."
@@ -131,6 +131,6 @@ if data[:4] != b"UF2\n":
 print(f"Verified UF2 artifact: {len(data)} bytes ({len(data) // 512} blocks)")
 PY
 
-mkdir -p "$(dirname "$OUTPUT_PATH")"
-cp "$BUILT_UF2" "$OUTPUT_PATH"
+mkdir -p -- "$(dirname -- "$OUTPUT_PATH")"
+cp -- "$BUILT_UF2" "$OUTPUT_PATH"
 echo "OwO Pad RP2040 Vial firmware written to: $OUTPUT_PATH"
