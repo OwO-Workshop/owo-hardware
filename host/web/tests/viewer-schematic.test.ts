@@ -220,10 +220,7 @@ class FakeDocument {
 function createFakeSvgDomParser(doc: FakeDocument): SchematicDomParserLike {
   return {
     parseFromString(input: string, _mimeType: "image/svg+xml") {
-      const cleaned = input
-        .replace(/<\?xml[\s\S]*?\?>/gi, "")
-        .replace(/<!--[\s\S]*?-->/g, "")
-        .trim();
+      const cleaned = input.trim();
 
       const tagRegex = /<(\/?)([A-Za-z_][\w:.-]*)([^>]*?)(\/?)>/g;
       const stack: FakeElement[] = [];
