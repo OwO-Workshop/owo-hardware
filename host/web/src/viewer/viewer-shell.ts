@@ -315,6 +315,12 @@ export class HardwareViewerShell {
   private activeModelId: ViewerModelId = "docked_cad";
   private isCrossProbing = false;
   private disposed = false;
+  private hudSnapshot: {
+    readonly toolbar: boolean;
+    readonly inspector: boolean;
+    readonly schematicControls: boolean;
+    readonly statusBanner: boolean;
+  } | null = null;
   private readonly readyPromise: Promise<void>;
 
   public constructor(options: HardwareViewerShellOptions) {
@@ -565,11 +571,25 @@ export class HardwareViewerShell {
   }
 
   public setHudHidden(hidden: boolean): void {
-    this.toolbarEl.hidden = hidden;
-    this.inspectorEl.hidden = hidden;
-    this.schematicControlsHostEl.hidden = hidden;
     if (hidden) {
+      if (!this.hudSnapshot) {
+        this.hudSnapshot = {
+          toolbar: Boolean(this.toolbarEl.hidden),
+          inspector: Boolean(this.inspectorEl.hidden),
+          schematicControls: Boolean(this.schematicControlsHostEl.hidden),
+          statusBanner: Boolean(this.statusBannerEl.hidden),
+        };
+      }
+      this.toolbarEl.hidden = true;
+      this.inspectorEl.hidden = true;
+      this.schematicControlsHostEl.hidden = true;
       this.statusBannerEl.hidden = true;
+    } else if (this.hudSnapshot) {
+      this.toolbarEl.hidden = this.hudSnapshot.toolbar;
+      this.inspectorEl.hidden = this.hudSnapshot.inspector;
+      this.schematicControlsHostEl.hidden = this.hudSnapshot.schematicControls;
+      this.statusBannerEl.hidden = this.hudSnapshot.statusBanner;
+      this.hudSnapshot = null;
     }
   }
 
@@ -623,11 +643,11 @@ export class HardwareViewerShell {
         this.schematicControls.syncFromState(nextSchem);
       } else {
         await this.schematicViewer.setBoard(validated.schematic.board);
-        const nextSchem = await this.schematicViewer.setSheet(validated.schematic.sheet);
+        await this.schematicViewer.setSheet(validated.schematic.sheet);
         this.schematicViewer.setZoom(validated.schematic.zoom);
         this.schematicViewer.setPan?.(validated.schematic.pan.x, validated.schematic.pan.y);
         this.schematicViewer.highlightDesignators(validated.schematic.highlight_designators);
-        this.schematicControls.syncFromState(nextSchem);
+        this.schematicControls.syncFromState(this.schematicViewer.getViewportState());
       }
     } finally {
       this.isCrossProbing = false;

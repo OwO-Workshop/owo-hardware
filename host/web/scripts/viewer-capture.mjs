@@ -67,12 +67,25 @@ const MIME_TYPES = {
   ".woff": "font/woff",
 };
 
-export function getDefaultScreenshotDir() {
+function getDefaultScreenshotDir() {
   return path.join(os.homedir(), "Library/Caches/owo/hardware/viewer-screenshots");
 }
 
-export function getDefaultAllowedOutputRoots() {
+function getDefaultAllowedOutputRoots() {
   return [getDefaultScreenshotDir(), "/Volumes/Tabletop/.tmp"];
+}
+
+function assertNotSymlink(targetPath) {
+  try {
+    if (lstatSync(targetPath).isSymbolicLink()) {
+      throw new Error(`Refusing to use symlink at ${targetPath}`);
+    }
+  } catch (err) {
+    if (err && typeof err === "object" && "code" in err && err.code === "ENOENT") {
+      return;
+    }
+    throw err;
+  }
 }
 
 function expandTilde(inputPath) {
@@ -129,10 +142,11 @@ export function validateCaptureOutputPath(outPath, allowedRoots = getDefaultAllo
       `Output path "${resolvedOut}" is outside allowed screenshot directories (${normalizedRoots.join(", ")})`,
     );
   }
+  assertNotSymlink(resolvedOut);
   return resolvedOut;
 }
 
-export function assertPngBytes(buf) {
+function assertPngBytes(buf) {
   if (!Buffer.isBuffer(buf) || buf.length < PNG_MAGIC.length) {
     throw new Error("Invalid PNG buffer: payload too short");
   }
@@ -152,17 +166,13 @@ export function writeSecurePngFile(outPath, pngBytes, allowedRoots = getDefaultA
 
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(dir, 0o700);
-
-  if (existsSync(safePath) && lstatSync(safePath).isSymbolicLink()) {
-    throw new Error(`Refusing to overwrite symlink at ${safePath}`);
-  }
+  assertNotSymlink(safePath);
 
   const tmpPath = `${safePath}.${process.pid}.${Date.now()}.tmp`;
   try {
     writeFileSync(tmpPath, buf, { mode: 0o600, flag: "wx" });
     chmodSync(tmpPath, 0o600);
     renameSync(tmpPath, safePath);
-    chmodSync(safePath, 0o600);
   } catch (err) {
     if (existsSync(tmpPath)) {
       try {
@@ -348,19 +358,35 @@ export function buildStateFromCliFlags(opts) {
   }
 
   if (opts.azimuth !== null || opts.elevation !== null || opts.distance !== null) {
+    const azimuth = opts.azimuth ?? 35;
+    const elevation = opts.elevation ?? 24;
+    const distance = opts.distance ?? 240;
+    if (azimuth < -360 || azimuth > 360) {
+      throw new Error(`--azimuth must be in [-360, 360], got ${azimuth}`);
+    }
+    if (elevation < -89.9 || elevation > 89.9) {
+      throw new Error(`--elevation must be in [-89.9, 89.9], got ${elevation}`);
+    }
+    if (distance < 10 || distance > 2000) {
+      throw new Error(`--distance must be in [10, 2000], got ${distance}`);
+    }
     base.camera = {
-      azimuth_deg: opts.azimuth ?? 35,
-      elevation_deg: opts.elevation ?? 24,
-      distance_mm: opts.distance ?? 240,
+      azimuth_deg: azimuth,
+      elevation_deg: elevation,
+      distance_mm: distance,
       target: [0, 12, 22],
     };
   } else if (opts.preset !== null) {
     if (!VALID_PRESETS.has(opts.preset)) {
       throw new Error(`Invalid --preset: ${opts.preset}`);
     }
-    const normalized =
-      opts.preset === "hero" ? "iso_front" : opts.preset === "amoled" ? "display_ramp" : opts.preset;
-    base.camera = { preset: normalized };
+    if (opts.preset === "plinth") {
+      base.camera = { position: [-155.0, -12.0, 10.0], target: [0.0, 0.0, 5.6], fov: 30.0 };
+    } else {
+      const normalized =
+        opts.preset === "hero" ? "iso_front" : opts.preset === "amoled" ? "display_ramp" : opts.preset;
+      base.camera = { preset: normalized };
+    }
   }
 
   if (opts.blowout !== null || opts.factor !== null || opts.cables !== null) {
@@ -402,18 +428,27 @@ export function buildStateFromCliFlags(opts) {
   }
 
   if (opts.highlight !== null) {
+    const deduped = [];
+    const seen = new Set();
     for (const des of opts.highlight) {
       if (!DESIGNATOR_REGEX.test(des)) {
         throw new Error(`Invalid designator in --highlight: ${des}`);
       }
+      if (!seen.has(des)) {
+        seen.add(des);
+        deduped.push(des);
+      }
     }
-    base.schematic = { ...base.schematic, highlight_designators: opts.highlight };
+    if (deduped.length > 128) {
+      throw new Error(`--highlight supports at most 128 unique designators, got ${deduped.length}`);
+    }
+    base.schematic = { ...base.schematic, highlight_designators: deduped };
   }
 
   return base;
 }
 
-export function detectChromiumBinary(explicitPath = null) {
+function detectChromiumBinary(explicitPath = null) {
   const candidates = [
     explicitPath,
     process.env.OWO_CHROME_BIN,
@@ -436,8 +471,20 @@ export function detectChromiumBinary(explicitPath = null) {
 function startLoopbackStaticServer(bundleDir) {
   const absRoot = realpathSync(bundleDir);
   const server = http.createServer((req, res) => {
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      res.writeHead(405);
+      res.end("Method Not Allowed");
+      return;
+    }
     const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1");
-    let pathname = decodeURIComponent(reqUrl.pathname);
+    let pathname;
+    try {
+      pathname = decodeURIComponent(reqUrl.pathname);
+    } catch {
+      res.writeHead(400);
+      res.end("Bad Request");
+      return;
+    }
     if (pathname === "/" || pathname === "/viewer" || pathname === "/terminal" || pathname === "/pad") {
       pathname = "/index.html";
     }
@@ -458,13 +505,23 @@ function startLoopbackStaticServer(bundleDir) {
       res.end("Not Found");
       return;
     }
-    const ext = path.extname(target).toLowerCase();
+    const realTarget = realpathSync(target);
+    if (!realTarget.startsWith(`${absRoot}${path.sep}`) && realTarget !== absRoot) {
+      res.writeHead(403);
+      res.end("Forbidden");
+      return;
+    }
+    const ext = path.extname(realTarget).toLowerCase();
     res.writeHead(200, {
       "Content-Type": MIME_TYPES[ext] ?? "application/octet-stream",
       "Content-Security-Policy": STRICT_CSP,
       "Cache-Control": "no-store",
     });
-    res.end(readFileSync(target));
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+    res.end(readFileSync(realTarget));
   });
 
   return new Promise((resolvePromise, rejectPromise) => {
@@ -489,78 +546,147 @@ function startLoopbackStaticServer(bundleDir) {
  */
 async function captureViaChromePipe({ chromeBin, bundleDir, state, width, height, timeoutMs = 20_000 }) {
   const staticSrv = await startLoopbackStaticServer(bundleDir);
-  const child = spawn(
-    chromeBin,
-    [
-      "--headless=new",
-      "--remote-debugging-pipe",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--disable-background-networking",
-      "--disable-component-update",
-      "--disable-sync",
-      "--use-gl=angle",
-      "--use-angle=swiftshader-webgl",
-      "--enable-webgl",
-      "--ignore-gpu-blocklist",
-      `--window-size=${width},${height}`,
-      "about:blank",
-    ],
-    {
-      stdio: ["ignore", "pipe", "pipe", "pipe", "pipe"],
-    },
-  );
-
-  const cdpWrite = child.stdio[3];
-  const cdpRead = child.stdio[4];
-  let nextId = 1;
+  let child = null;
+  let cdpWrite = null;
+  let cdpRead = null;
   const pending = new Map();
-  let readBuf = Buffer.alloc(0);
+  const eventWaiters = new Map();
+  let stderrTail = "";
 
-  cdpRead.on("data", (chunk) => {
-    readBuf = Buffer.concat([readBuf, chunk]);
-    let nulIdx = readBuf.indexOf(0);
-    while (nulIdx >= 0) {
-      const msgStr = readBuf.subarray(0, nulIdx).toString("utf8");
-      readBuf = readBuf.subarray(nulIdx + 1);
-      if (msgStr.length > 0) {
-        const msg = JSON.parse(msgStr);
-        if (msg.id && pending.has(msg.id)) {
-          const entry = pending.get(msg.id);
-          pending.delete(msg.id);
-          if (msg.error) {
-            entry.reject(new Error(`CDP error (${msg.error.code}): ${msg.error.message}`));
-          } else {
-            entry.resolve(msg.result);
-          }
-        }
-      }
-      nulIdx = readBuf.indexOf(0);
+  const rejectAllPending = (err) => {
+    for (const [, entry] of pending) {
+      entry.reject(err);
     }
-  });
-
-  const sendCdp = (method, params = {}, sessionId = undefined) =>
-    new Promise((resolvePromise, rejectPromise) => {
-      const id = nextId++;
-      const timer = setTimeout(() => {
-        pending.delete(id);
-        rejectPromise(new Error(`CDP call timed out: ${method}`));
-      }, timeoutMs);
-      pending.set(id, {
-        resolve: (val) => {
-          clearTimeout(timer);
-          resolvePromise(val);
-        },
-        reject: (err) => {
-          clearTimeout(timer);
-          rejectPromise(err);
-        },
-      });
-      const payload = sessionId ? { id, method, params, sessionId } : { id, method, params };
-      cdpWrite.write(`${JSON.stringify(payload)}\0`);
-    });
+    pending.clear();
+    for (const [, waiters] of eventWaiters) {
+      for (const w of waiters) {
+        w.reject(err);
+      }
+    }
+    eventWaiters.clear();
+  };
 
   try {
+    child = spawn(
+      chromeBin,
+      [
+        "--headless=new",
+        "--remote-debugging-pipe",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-background-networking",
+        "--disable-component-update",
+        "--disable-sync",
+        "--use-gl=angle",
+        "--use-angle=swiftshader-webgl",
+        "--enable-webgl",
+        "--ignore-gpu-blocklist",
+        `--window-size=${width},${height}`,
+        "about:blank",
+      ],
+      {
+        stdio: ["ignore", "pipe", "pipe", "pipe", "pipe"],
+      },
+    );
+
+    child.stdout?.resume();
+    child.stderr?.on("data", (chunk) => {
+      stderrTail = `${stderrTail}${chunk.toString("utf8")}`.slice(-2048);
+    });
+
+    cdpWrite = child.stdio[3];
+    cdpRead = child.stdio[4];
+    let nextId = 1;
+    let readBuf = Buffer.alloc(0);
+
+    child.on("error", (err) => rejectAllPending(err));
+    child.on("exit", (code, signal) => {
+      rejectAllPending(
+        new Error(`Chrome exited unexpectedly (code=${String(code)}, signal=${String(signal)}): ${stderrTail.trim()}`),
+      );
+    });
+    cdpWrite.on("error", (err) => rejectAllPending(err));
+    cdpRead.on("error", (err) => rejectAllPending(err));
+    cdpRead.on("close", () => {
+      rejectAllPending(new Error("Chrome CDP pipe closed unexpectedly"));
+    });
+
+    cdpRead.on("data", (chunk) => {
+      readBuf = Buffer.concat([readBuf, chunk]);
+      let nulIdx = readBuf.indexOf(0);
+      while (nulIdx >= 0) {
+        const msgStr = readBuf.subarray(0, nulIdx).toString("utf8");
+        readBuf = readBuf.subarray(nulIdx + 1);
+        if (msgStr.length > 0) {
+          let msg;
+          try {
+            msg = JSON.parse(msgStr);
+          } catch (err) {
+            rejectAllPending(new Error(`Malformed CDP JSON message: ${err instanceof Error ? err.message : String(err)}`));
+            return;
+          }
+          if (msg.id && pending.has(msg.id)) {
+            const entry = pending.get(msg.id);
+            pending.delete(msg.id);
+            if (msg.error) {
+              entry.reject(new Error(`CDP error (${msg.error.code}): ${msg.error.message}`));
+            } else {
+              entry.resolve(msg.result);
+            }
+          } else if (typeof msg.method === "string") {
+            const waiters = eventWaiters.get(msg.method);
+            if (waiters && waiters.length > 0) {
+              eventWaiters.delete(msg.method);
+              for (const w of waiters) {
+                w.resolve(msg.params);
+              }
+            }
+          }
+        }
+        nulIdx = readBuf.indexOf(0);
+      }
+    });
+
+    const waitForCdpEvent = (method) =>
+      new Promise((resolvePromise, rejectPromise) => {
+        const timer = setTimeout(() => {
+          rejectPromise(new Error(`Timed out waiting for CDP event: ${method}`));
+        }, timeoutMs);
+        const list = eventWaiters.get(method) ?? [];
+        list.push({
+          resolve: (val) => {
+            clearTimeout(timer);
+            resolvePromise(val);
+          },
+          reject: (err) => {
+            clearTimeout(timer);
+            rejectPromise(err);
+          },
+        });
+        eventWaiters.set(method, list);
+      });
+
+    const sendCdp = (method, params = {}, sessionId = undefined) =>
+      new Promise((resolvePromise, rejectPromise) => {
+        const id = nextId++;
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          rejectPromise(new Error(`CDP call timed out: ${method}`));
+        }, timeoutMs);
+        pending.set(id, {
+          resolve: (val) => {
+            clearTimeout(timer);
+            resolvePromise(val);
+          },
+          reject: (err) => {
+            clearTimeout(timer);
+            rejectPromise(err);
+          },
+        });
+        const payload = sessionId ? { id, method, params, sessionId } : { id, method, params };
+        cdpWrite.write(`${JSON.stringify(payload)}\0`);
+      });
+
     const { targetInfos } = await sendCdp("Target.getTargets");
     let pageTarget = targetInfos.find((t) => t.type === "page");
     if (!pageTarget) {
@@ -579,7 +705,9 @@ async function captureViaChromePipe({ chromeBin, bundleDir, state, width, height
       { width, height, deviceScaleFactor: 1, mobile: false },
       sessionId,
     );
+    const loadDone = waitForCdpEvent("Page.loadEventFired");
     await sendCdp("Page.navigate", { url: staticSrv.url }, sessionId);
+    await loadDone;
 
     const evalScript = `
       (async () => {
@@ -625,7 +753,14 @@ async function captureViaChromePipe({ chromeBin, bundleDir, state, width, height
       revision: typeof parsed.revision === "number" ? parsed.revision : state.revision,
     };
   } finally {
-    child.kill("SIGKILL");
+    rejectAllPending(new Error("Chrome CDP session closed"));
+    cdpWrite?.destroy();
+    cdpRead?.destroy();
+    try {
+      child?.kill("SIGKILL");
+    } catch {
+      // Child may already have exited.
+    }
     await staticSrv.close();
   }
 }

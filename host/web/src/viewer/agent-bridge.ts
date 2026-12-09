@@ -256,60 +256,54 @@ export class ViewerAgentBridge implements OwOViewerAgentApi {
     mode: ViewerMode,
     model?: ViewerModelId | ViewerModelState,
   ): Promise<ViewerStateV1> {
-    const current = this.getState();
-    const nextModel: ViewerModelState =
-      model === undefined
-        ? current.model
-        : typeof model === "string"
-          ? mapViewerModelToState(model)
-          : model;
-    return this.applyLocalMutation({
+    return this.applyLocalMutation((current) => ({
       ...current,
       mode,
-      model: nextModel,
-    });
+      model:
+        model === undefined
+          ? current.model
+          : typeof model === "string"
+            ? mapViewerModelToState(model)
+            : model,
+    }));
   }
 
   public async setCamera(camera: ViewerCameraState): Promise<ViewerStateV1> {
-    const current = this.getState();
-    return this.applyLocalMutation({
+    return this.applyLocalMutation((current) => ({
       ...current,
       camera,
-    });
+    }));
   }
 
   public async setBlowout(blowout: Partial<ViewerBlowoutState>): Promise<ViewerStateV1> {
-    const current = this.getState();
-    return this.applyLocalMutation({
+    return this.applyLocalMutation((current) => ({
       ...current,
       blowout: {
         ...current.blowout,
         ...blowout,
       },
-    });
+    }));
   }
 
   public async selectParts(selection: Partial<ViewerSelectionState>): Promise<ViewerStateV1> {
-    const current = this.getState();
-    return this.applyLocalMutation({
+    return this.applyLocalMutation((current) => ({
       ...current,
       selection: {
         ...current.selection,
         ...selection,
       },
-    });
+    }));
   }
 
   public async setSchematic(schematic: Partial<ViewerSchematicState>): Promise<ViewerStateV1> {
-    const current = this.getState();
-    return this.applyLocalMutation({
+    return this.applyLocalMutation((current) => ({
       ...current,
       schematic: {
         ...current.schematic,
         ...schematic,
         pan: schematic.pan ? { x: schematic.pan.x, y: schematic.pan.y } : current.schematic.pan,
       },
-    });
+    }));
   }
 
   public async applyState(state: ViewerStateV1): Promise<ViewerStateV1> {
@@ -321,36 +315,23 @@ export class ViewerAgentBridge implements OwOViewerAgentApi {
       if (validated.revision < this.appliedRevision) {
         return this.getState();
       }
-      await this.host.ready();
-      if (this.disposed) {
-        return this.getState();
-      }
-      const applied = await this.host.applyFullViewerState(validated);
-      this.revision = Math.max(this.revision, validated.revision);
-      this.appliedRevision = Math.max(this.appliedRevision, validated.revision);
-      await waitAnimationFrameSettle();
-      return validateViewerStateV1({
-        ...applied,
-        revision: this.revision,
-        applied_revision: this.appliedRevision,
-        camera: serializeCameraStateForSchema(applied.camera),
-      });
+      return this.commitStateLocked(validated);
     });
   }
 
   public async reset(): Promise<ViewerStateV1> {
-    const current = this.getState();
-    const defaults = createDefaultViewerState({
-      revision: this.revision + 1,
-      applied_revision: this.appliedRevision,
-      schematic: {
-        ...current.schematic,
-        zoom: 1.0,
-        pan: { x: 0, y: 0 },
-        highlight_designators: [],
-      },
-    });
-    return this.applyState(defaults);
+    return this.applyLocalMutation((current) =>
+      createDefaultViewerState({
+        revision: current.revision,
+        applied_revision: current.applied_revision,
+        schematic: {
+          ...current.schematic,
+          zoom: 1.0,
+          pan: { x: 0, y: 0 },
+          highlight_designators: [],
+        },
+      }),
+    );
   }
 
   public async waitForIdle(): Promise<ViewerStateV1> {
@@ -413,15 +394,44 @@ export class ViewerAgentBridge implements OwOViewerAgentApi {
     return this.injectedCaller ?? getGlobalOwOUICaller();
   }
 
-  private async applyLocalMutation(nextBase: ViewerStateV1): Promise<ViewerStateV1> {
-    const nextRevision = this.revision + 1;
-    const candidate = validateViewerStateV1({
-      ...nextBase,
-      schema_version: 1,
-      revision: nextRevision,
+  private async commitStateLocked(validated: ViewerStateV1): Promise<ViewerStateV1> {
+    await this.host.ready();
+    if (this.disposed) {
+      return this.getState();
+    }
+    const applied = await this.host.applyFullViewerState(validated);
+    this.revision = Math.max(this.revision, validated.revision);
+    this.appliedRevision = Math.max(this.appliedRevision, validated.revision);
+    await waitAnimationFrameSettle();
+    return validateViewerStateV1({
+      ...applied,
+      revision: this.revision,
       applied_revision: this.appliedRevision,
+      camera: serializeCameraStateForSchema(applied.camera),
     });
-    return this.applyState(candidate);
+  }
+
+  private applyLocalMutation(
+    updater: (current: ViewerStateV1) => ViewerStateV1,
+  ): Promise<ViewerStateV1> {
+    return this.enqueue(async () => {
+      if (this.disposed) {
+        return this.getState();
+      }
+      await this.host.ready();
+      if (this.disposed) {
+        return this.getState();
+      }
+      const current = this.getState();
+      const nextRevision = this.revision + 1;
+      const candidate = validateViewerStateV1({
+        ...updater(current),
+        schema_version: 1,
+        revision: nextRevision,
+        applied_revision: this.appliedRevision,
+      });
+      return this.commitStateLocked(candidate);
+    });
   }
 
   private handleIncomingPayload(data: unknown): void {
@@ -433,20 +443,31 @@ export class ViewerAgentBridge implements OwOViewerAgentApi {
       return;
     }
     this.brokerConnected = true;
-    void this.applyRemoteState(incoming);
+    void this.applyRemoteState(incoming).catch(() => {
+      // Remote push errors are non-fatal; next poll/sync will retry cleanly.
+    });
   }
 
   private async applyRemoteState(incoming: ViewerStateV1): Promise<ViewerStateV1 | null> {
-    if (incoming.revision < this.appliedRevision) {
+    const validated = validateViewerStateV1(incoming);
+    const applied = await this.enqueue(async (): Promise<ViewerStateV1 | null> => {
+      if (this.disposed) {
+        return null;
+      }
+      if (validated.revision < this.appliedRevision) {
+        return null;
+      }
+      if (
+        validated.revision === this.appliedRevision &&
+        validated.applied_revision >= validated.revision
+      ) {
+        return null;
+      }
+      return this.commitStateLocked(validated);
+    });
+    if (!applied) {
       return null;
     }
-    if (
-      incoming.revision === this.appliedRevision &&
-      incoming.applied_revision >= incoming.revision
-    ) {
-      return null;
-    }
-    const applied = await this.applyState(incoming);
     await this.acknowledgeRevision(applied.applied_revision);
     return applied;
   }

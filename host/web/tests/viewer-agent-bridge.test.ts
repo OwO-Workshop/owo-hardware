@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -758,6 +758,29 @@ describe("ViewerAgentBridge — OwO Mux sync, monotonic revisions, offline degra
     h.shell.dispose();
   });
 
+  it("serializes concurrent local mutations without clobbering state or reusing revisions", async () => {
+    const h = createFakeShellHarness({ registerGlobal: true });
+    await h.shell.ready();
+    const api = (globalThis as unknown as { __OWO_VIEWER__?: OwOViewerAgentApi }).__OWO_VIEWER__;
+    expect(api).toBeDefined();
+    if (!api) return;
+
+    const [r1, r2, r3] = await Promise.all([
+      api.setView("split", "docked_components"),
+      api.setBlowout({ mode: "full_blowout", factor: 0.75, show_cables: true }),
+      api.setCamera({ preset: "pogo_dock" }),
+    ]);
+
+    expect(r1.revision).toBe(1);
+    expect(r2.revision).toBe(2);
+    expect(r3.revision).toBe(3);
+    expect(r3.mode).toBe("split");
+    expect(r3.blowout).toEqual({ mode: "full_blowout", factor: 0.75, show_cables: true });
+    expect(r3.camera).toEqual({ preset: "pogo_dock" });
+
+    h.shell.dispose();
+  });
+
   it("hydrates deep-link hash params into ViewerAgentBridge state cleanly", async () => {
     const h = createFakeShellHarness({
       initialHash:
@@ -878,6 +901,25 @@ describe("viewer-capture.mjs — offline CLI flags, path-traversal guard, 0700/0
 
     const safe = validateCaptureOutputPath(join(tempRoot, "sub", "shot.png"), [tempRoot]);
     expect(safe).toBe(resolve(tempRoot, "sub", "shot.png"));
+
+    // Dangling symlink inside allowed root must be rejected
+    const danglingLink = join(tempRoot, "dangling.png");
+    symlinkSync(join(tempRoot, "nonexistent-target.png"), danglingLink);
+    expect(() => validateCaptureOutputPath(danglingLink, [tempRoot!])).toThrow(/symlink/i);
+
+    // Spherical bounds & plinth normalization & highlight deduplication
+    expect(() =>
+      buildStateFromCliFlags(parseCaptureCliArgs(["--elevation", "95"])),
+    ).toThrow(/elevation/i);
+    expect(() =>
+      buildStateFromCliFlags(parseCaptureCliArgs(["--distance", "5"])),
+    ).toThrow(/distance/i);
+    const plinthState = buildStateFromCliFlags(
+      parseCaptureCliArgs(["--preset", "plinth", "--highlight", "U1,J1,U1"]),
+    );
+    expect(validateViewerStateV1(plinthState)).toEqual(plinthState);
+    expect("position" in plinthState.camera).toBe(true);
+    expect(plinthState.schematic.highlight_designators).toEqual(["U1", "J1"]);
   });
 
   it("writes 0600 PNG inside 0700 directory and returns { path, width, height, revision, sha256 }", async () => {

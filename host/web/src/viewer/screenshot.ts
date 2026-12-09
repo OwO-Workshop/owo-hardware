@@ -1,9 +1,9 @@
 import type { ViewerMode } from "./scene-3d.js";
 
-export const SCREENSHOT_DEFAULT_WIDTH = 1280;
-export const SCREENSHOT_DEFAULT_HEIGHT = 720;
-export const SCREENSHOT_MIN_DIMENSION = 1;
-export const SCREENSHOT_MAX_DIMENSION = 8192;
+const SCREENSHOT_DEFAULT_WIDTH = 1280;
+const SCREENSHOT_DEFAULT_HEIGHT = 720;
+const SCREENSHOT_MIN_DIMENSION = 1;
+const SCREENSHOT_MAX_DIMENSION = 8192;
 
 const PNG_DATA_URL_PREFIX = "data:image/png;base64,";
 const PNG_MAGIC_BYTES = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
@@ -31,7 +31,7 @@ export interface ViewerScreenshotCapture {
 export interface ViewerScreenshotTarget {
   getMode(): ViewerMode;
   setHudHidden(hidden: boolean): void;
-  capture3dPngDataUrl(options?: { readonly width?: number; readonly height?: number }): string;
+  capture3dPngDataUrl(): string;
   exportSchematicPngDataUrl(options?: {
     readonly width?: number;
     readonly height?: number;
@@ -92,18 +92,19 @@ export function parsePngDataUrl(dataUrl: string): Uint8Array {
 
 function encodeUtf8ToBase64(input: string): string {
   const bytes = new TextEncoder().encode(input);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]!);
+  const chunks: string[] = [];
+  const chunkSize = 8192;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    chunks.push(String.fromCharCode(...bytes.subarray(i, i + chunkSize)));
   }
-  return globalThis.btoa(binary);
+  return globalThis.btoa(chunks.join(""));
 }
 
 /**
  * Rasterizes an SVG string to a PNG data URL using a `data:image/svg+xml;base64,...` URI
  * (compliant with strict CSP `img-src 'self' data:` without needing `blob:` URLs).
  */
-export async function rasterizeSvgDataUrlToPng(
+async function rasterizeSvgDataUrlToPng(
   svgMarkup: string,
   width: number,
   height: number,
@@ -125,21 +126,21 @@ export async function rasterizeSvgDataUrlToPng(
   }
 
   const svgDataUrl = `data:image/svg+xml;base64,${encodeUtf8ToBase64(svgMarkup)}`;
-  const img = await decodeImageElement(svgDataUrl);
+  const img = await decodeImageElement(svgDataUrl, "schematic SVG");
   ctx.fillStyle = "#121417";
   ctx.fillRect(0, 0, width, height);
   ctx.drawImage(img, 0, 0, width, height);
   return canvas.toDataURL("image/png");
 }
 
-async function decodeImageElement(dataUrl: string): Promise<HTMLImageElement> {
+async function decodeImageElement(dataUrl: string, label: string): Promise<HTMLImageElement> {
   if (typeof globalThis.Image !== "function") {
-    throw new Error("Split-view PNG compositing requires a browser Image environment");
+    throw new Error(`Image decoding (${label}) requires a browser Image environment`);
   }
   const img = new Image();
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve();
-    img.onerror = () => reject(new Error("Failed to decode PNG frame for split-view composite"));
+    img.onerror = () => reject(new Error(`Failed to decode ${label} image`));
     img.src = dataUrl;
   });
   return img;
@@ -168,8 +169,8 @@ async function compositeSideBySideBrowser(
   }
 
   const [leftImg, rightImg] = await Promise.all([
-    decodeImageElement(leftPngDataUrl),
-    decodeImageElement(rightPngDataUrl),
+    decodeImageElement(leftPngDataUrl, "3D PNG"),
+    decodeImageElement(rightPngDataUrl, "schematic PNG"),
   ]);
 
   const leftWidth = Math.floor(width / 2);
@@ -216,7 +217,7 @@ export async function captureViewerScreenshot(
 
     let dataUrl: string;
     if (mode === "3d") {
-      dataUrl = target.capture3dPngDataUrl({ width, height });
+      dataUrl = target.capture3dPngDataUrl();
     } else if (mode === "schematic") {
       dataUrl = await target.exportSchematicPngDataUrl({
         width,
@@ -226,7 +227,7 @@ export async function captureViewerScreenshot(
     } else {
       const leftWidth = Math.max(1, Math.floor(width / 2));
       const rightWidth = Math.max(1, width - leftWidth);
-      const leftDataUrl = target.capture3dPngDataUrl({ width: leftWidth, height });
+      const leftDataUrl = target.capture3dPngDataUrl();
       const rightDataUrl = await target.exportSchematicPngDataUrl({
         width: rightWidth,
         height,
