@@ -374,6 +374,38 @@ describe("KiCad Schematic Viewer (OwO Terminal V3 + OwO Pad 2x1)", () => {
 
       await expect(viewer.setSheet("sheet-99-nonexistent")).rejects.toThrow(/Unknown schematic sheet/);
     });
+
+    it("ignores stale out-of-order async sheet loads (monotonic loadGeneration guard)", async () => {
+      const doc = new FakeDocument();
+      const container = doc.createElement("div");
+      let resolveSlow!: (value: Response) => void;
+      const slowPromise = new Promise<Response>((resolve) => {
+        resolveSlow = resolve;
+      });
+      const diskFetch = createDiskFetchFn();
+
+      const viewer = new SchematicViewer({
+        container: container as unknown as HTMLElement,
+        manifest: realManifest,
+        baseUrl: "/viewer-assets/schematics",
+        fetchFn: ((input: string | URL | Request) => {
+          const url = typeof input === "string" ? input : input.toString();
+          if (url.endsWith("sheet-2-mcu-uart.svg")) {
+            return slowPromise;
+          }
+          return diskFetch(input);
+        }) as typeof fetch,
+        domParser: createFakeSvgDomParser(doc),
+        doc: doc as unknown as Document,
+      });
+
+      const slowLoad = viewer.setSheet("sheet-2-mcu-uart");
+      await viewer.setSheet("sheet-3-display-rails");
+      resolveSlow(await diskFetch("/viewer-assets/schematics/terminal/sheet-2-mcu-uart.svg"));
+      await slowLoad;
+
+      expect(viewer.getViewportState().sheet).toBe("sheet-3-display-rails");
+    });
   });
 
   describe("Pan/zoom bounds clamping & viewport transitions", () => {
@@ -582,6 +614,10 @@ describe("KiCad Schematic Viewer (OwO Terminal V3 + OwO Pad 2x1)", () => {
         {
           name: "protocol-relative // URL",
           svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><image href="//evil.example/a.png"/></svg>',
+        },
+        {
+          name: "DOCTYPE / ENTITY declaration",
+          svg: '<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg">&xxe;</svg>',
         },
       ];
 

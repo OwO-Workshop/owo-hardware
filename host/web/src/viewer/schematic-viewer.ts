@@ -134,6 +134,7 @@ const EXTERNAL_URL_PATTERN = /(?:https?:\/\/|(?<![:\w])\/\/)/i;
 const RAW_FORBIDDEN_TAG_PATTERN =
   /<\s*(?:[a-z0-9_-]+:)?(?:script|foreignobject|iframe|object|embed|applet)\b/i;
 const RAW_EVENT_HANDLER_PATTERN = /\s+on[a-z]+\s*=/i;
+const RAW_DOCTYPE_OR_ENTITY_PATTERN = /<!\s*(?:DOCTYPE|ENTITY)\b/i;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -246,6 +247,9 @@ export function validateAndParseSvg(
   if (typeof svgText !== "string" || svgText.trim().length === 0) {
     throw new Error("SVG input must be a non-empty string");
   }
+  if (RAW_DOCTYPE_OR_ENTITY_PATTERN.test(svgText)) {
+    throw new Error("CSP violation: DOCTYPE/ENTITY declarations are not allowed in SVG markup");
+  }
   if (RAW_FORBIDDEN_TAG_PATTERN.test(svgText)) {
     throw new Error("CSP violation: forbidden active tag detected in SVG markup");
   }
@@ -356,6 +360,7 @@ export class SchematicViewer {
   private readonly svgTextCache = new Map<string, string>();
   private currentSvgMarkup = "";
   private activeSheetMeta: SchematicSheetMetadata | null = null;
+  private loadGeneration = 0;
   private themeAppearance: SchematicThemeAppearance;
 
   private state: SchematicViewportState = {
@@ -503,8 +508,10 @@ export class SchematicViewer {
       sheet: firstSheet.id,
       highlight_designators: [],
     };
-    await this.loadAndRenderSheet(board, firstSheet, nextState);
-    this.emitStateChange();
+    const applied = await this.loadAndRenderSheet(board, firstSheet, nextState);
+    if (applied) {
+      this.emitStateChange();
+    }
     return this.getViewportState();
   }
 
@@ -516,8 +523,10 @@ export class SchematicViewer {
       throw new Error(`Unknown schematic sheet "${sheetId}" for board "${this.state.board}"`);
     }
     const nextState: SchematicViewportState = { ...this.state, sheet: sheetMeta.id };
-    await this.loadAndRenderSheet(this.state.board, sheetMeta, nextState);
-    this.emitStateChange();
+    const applied = await this.loadAndRenderSheet(this.state.board, sheetMeta, nextState);
+    if (applied) {
+      this.emitStateChange();
+    }
     return this.getViewportState();
   }
 
@@ -622,8 +631,12 @@ export class SchematicViewer {
     };
 
     if (needsReload) {
-      await this.loadAndRenderSheet(next.board, sheetMeta, nextState);
+      const applied = await this.loadAndRenderSheet(next.board, sheetMeta, nextState);
+      if (!applied) {
+        return this.getViewportState();
+      }
     } else {
+      this.loadGeneration += 1;
       this.state = nextState;
       this.applyStageTransform();
       this.renderHighlightOverlay();
@@ -780,8 +793,9 @@ export class SchematicViewer {
     board: SchematicBoardId,
     sheetMeta: SchematicSheetMetadata,
     nextState: SchematicViewportState,
-  ): Promise<void> {
+  ): Promise<boolean> {
     assertSafeRelativeSvgPath(sheetMeta.svg);
+    const generation = ++this.loadGeneration;
     const cacheKey = `${board}/${sheetMeta.id}`;
     let svgText = this.svgTextCache.get(cacheKey);
     if (!svgText) {
@@ -791,6 +805,10 @@ export class SchematicViewer {
         throw new Error(`Failed to fetch schematic SVG "${sheetMeta.svg}" (${response.status} ${response.statusText})`);
       }
       svgText = await response.text();
+    }
+
+    if (generation !== this.loadGeneration) {
+      return false;
     }
 
     const parsedSvg = validateAndParseSvg(svgText, this.domParser);
@@ -809,6 +827,7 @@ export class SchematicViewer {
     this.overlayEl.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.width} ${vb.height}`);
     this.applyStageTransform();
     this.renderHighlightOverlay();
+    return true;
   }
 
   private applyStageTransform(): void {
