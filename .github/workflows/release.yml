@@ -18,13 +18,59 @@ jobs:
       pyproject_toml: hardware/pyproject.toml
       expected_tag: ${{ github.ref_name }}
 
+  verify-firmware-version-sync:
+    name: Verify Firmware Version Sync
+    needs: verify-version-sync
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      EXPECTED_VERSION: ${{ needs.verify-version-sync.outputs.version }}
+      EXPECTED_TAG: ${{ github.ref_name }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Verify OWO_FIRMWARE_VERSION_STR matches canonical version and release tag
+        run: |
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import re
+
+          TAG_RE = re.compile(r"^(?:[a-z0-9-]+-)?v([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)$")
+          expected = os.environ["EXPECTED_VERSION"].strip()
+          expected_tag = os.environ["EXPECTED_TAG"].strip()
+          m = TAG_RE.match(expected_tag)
+          if not m:
+              raise SystemExit(f"ERROR: invalid release tag {expected_tag!r}")
+          tag_version = m.group(1)
+
+          header = pathlib.Path("firmware/components/owo_core/include/owo_protocol.h")
+          text = header.read_text(encoding="utf-8")
+          matches = re.findall(
+              r'^\s*#\s*define\s+OWO_FIRMWARE_VERSION_STR\s+"([^"]+)"\s*$',
+              text,
+              flags=re.MULTILINE,
+          )
+          if len(matches) != 1:
+              raise SystemExit(
+                  f"ERROR: expected exactly 1 OWO_FIRMWARE_VERSION_STR definition in {header}, found {len(matches)}"
+              )
+          actual = matches[0].strip()
+          if actual != expected or actual != tag_version:
+              raise SystemExit(
+                  f"ERROR: {header} OWO_FIRMWARE_VERSION_STR={actual!r} != canonical={expected!r} / tag={tag_version!r}"
+              )
+          print(f"OK: {header} OWO_FIRMWARE_VERSION_STR matches canonical version and tag {expected_tag} ({actual})")
+          PY
+
   build-terminal-firmware:
     name: Build OwO Terminal Firmware (ESP32-S3)
-    needs: verify-version-sync
+    needs: [verify-version-sync, verify-firmware-version-sync]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
-      image: espressif/idf:v5.3.2
+      image: espressif/idf:v5.3.2@sha256:5b8f58d9d9caa45b689a31a0b6a0cc53b84594e0ba5fdd8d28eeef7d6123242a
     env:
       VERSION: ${{ needs.verify-version-sync.outputs.version }}
     steps:
@@ -64,7 +110,7 @@ jobs:
 
   build-pad-firmware:
     name: Build OwO Pad Firmware (RP2040 Vial-QMK)
-    needs: verify-version-sync
+    needs: [verify-version-sync, verify-firmware-version-sync]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -82,7 +128,7 @@ jobs:
             libnewlib-arm-none-eabi \
             python3-venv
           python3 -m venv "$RUNNER_TEMP/qmk-venv"
-          "$RUNNER_TEMP/qmk-venv/bin/pip" install --no-cache-dir qmk
+          "$RUNNER_TEMP/qmk-venv/bin/pip" install --no-cache-dir qmk==1.2.0
 
       - name: Build OwO Pad RP2040 Vial UF2
         run: |
@@ -103,9 +149,13 @@ jobs:
 
   build-hardware-ui:
     name: Build & Pack owo ui hardware Bundle
-    needs: verify-version-sync
+    needs: [verify-version-sync, verify-firmware-version-sync]
+    if: ${{ !startsWith(github.ref_name, 'firmware-v') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      tarball: ${{ steps.pack.outputs.tarball }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
     env:
       VERSION: ${{ needs.verify-version-sync.outputs.version }}
     steps:
@@ -120,6 +170,7 @@ jobs:
           cache-dependency-path: "host/package-lock.json"
 
       - name: Build, verify, and package owo ui hardware bundle
+        id: pack
         run: |
           set -euo pipefail
           npm --prefix host ci
@@ -207,16 +258,29 @@ jobs:
           }
           console.log(`Verified owo ui hardware bundle (${manifestFiles.length} files, strict CSP OK).`);
           '
-          mkdir -p "$RUNNER_TEMP/dist"
+          UI_STAGE_DIR="$RUNNER_TEMP/ui-tar-stage"
+          rm -rf -- "$UI_STAGE_DIR"
+          mkdir -p -- "$UI_STAGE_DIR/scripts"
+          cp -R -- host/web/dist-owo-ui-hardware/. "$UI_STAGE_DIR/"
+          cp -- scripts/uninstall.sh "$UI_STAGE_DIR/scripts/uninstall.sh"
+          chmod 755 -- "$UI_STAGE_DIR/scripts/uninstall.sh"
+          mkdir -p -- "$RUNNER_TEMP/dist"
+          TARBALL="owo-hardware-ui-${VERSION}.tar.gz"
           tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
             --use-compress-program='gzip -n' \
-            -cf "$RUNNER_TEMP/dist/owo-hardware-ui-${VERSION}.tar.gz" \
-            -C host/web/dist-owo-ui-hardware .
-          test -s "$RUNNER_TEMP/dist/owo-hardware-ui-${VERSION}.tar.gz"
-          tar_list="$(tar -tzf "$RUNNER_TEMP/dist/owo-hardware-ui-${VERSION}.tar.gz")"
+            -cf "$RUNNER_TEMP/dist/${TARBALL}" \
+            -C "$UI_STAGE_DIR" .
+          test -s "$RUNNER_TEMP/dist/${TARBALL}"
+          tar_list="$(tar -tzf "$RUNNER_TEMP/dist/${TARBALL}")"
           grep -qx './bundle-manifest.json' <<< "$tar_list"
           grep -qx './index.html' <<< "$tar_list"
           grep -qx './share/owo/components/hardware.json' <<< "$tar_list"
+          grep -qx './scripts/uninstall.sh' <<< "$tar_list"
+          SHA256="$(sha256sum "$RUNNER_TEMP/dist/${TARBALL}" | awk '{print $1}')"
+          {
+            printf 'tarball=%s\n' "$TARBALL"
+            printf 'sha256=%s\n' "$SHA256"
+          } >> "$GITHUB_OUTPUT"
           cp -- share/owo/components/hardware.json "$RUNNER_TEMP/dist/owo-hardware-component-${VERSION}.json"
           test -s "$RUNNER_TEMP/dist/owo-hardware-component-${VERSION}.json"
 
@@ -231,9 +295,23 @@ jobs:
     name: Stage Release Artifacts
     needs:
       - verify-version-sync
+      - verify-firmware-version-sync
       - build-terminal-firmware
       - build-pad-firmware
       - build-hardware-ui
+    if: >-
+      ${{
+        always() &&
+        !cancelled() &&
+        needs.verify-version-sync.result == 'success' &&
+        needs.verify-firmware-version-sync.result == 'success' &&
+        needs.build-terminal-firmware.result == 'success' &&
+        needs.build-pad-firmware.result == 'success' &&
+        (
+          (startsWith(github.ref_name, 'firmware-v') && needs.build-hardware-ui.result == 'skipped') ||
+          (!startsWith(github.ref_name, 'firmware-v') && needs.build-hardware-ui.result == 'success')
+        )
+      }}
     runs-on: macos-15
     timeout-minutes: 10
     steps:
@@ -248,6 +326,7 @@ jobs:
           path: ${{ runner.temp }}/release-stage
 
       - name: Verify and bundle scripts/uninstall.sh
+        if: ${{ !startsWith(github.ref_name, 'firmware-v') }}
         env:
           VERSION: ${{ needs.verify-version-sync.outputs.version }}
         run: |
@@ -259,15 +338,20 @@ jobs:
           chmod 755 -- "$RUNNER_TEMP/release-stage/owo-hardware-uninstall-${VERSION}.sh"
 
       - name: Verify staged release artifacts
+        env:
+          VERSION: ${{ needs.verify-version-sync.outputs.version }}
+          IS_FIRMWARE_ONLY: ${{ startsWith(github.ref_name, 'firmware-v') }}
         run: |
           set -euo pipefail
           ls -la "$RUNNER_TEMP/release-stage"
-          test -s "$RUNNER_TEMP/release-stage/owo-hardware-terminal-${{ needs.verify-version-sync.outputs.version }}.bin"
-          test -s "$RUNNER_TEMP/release-stage/owo-hardware-pad-${{ needs.verify-version-sync.outputs.version }}.uf2"
-          test -s "$RUNNER_TEMP/release-stage/owo-hardware-pad-${{ needs.verify-version-sync.outputs.version }}-NOTICE-GPLv2.md"
-          test -s "$RUNNER_TEMP/release-stage/owo-hardware-ui-${{ needs.verify-version-sync.outputs.version }}.tar.gz"
-          test -s "$RUNNER_TEMP/release-stage/owo-hardware-component-${{ needs.verify-version-sync.outputs.version }}.json"
-          test -x "$RUNNER_TEMP/release-stage/owo-hardware-uninstall-${{ needs.verify-version-sync.outputs.version }}.sh"
+          test -s "$RUNNER_TEMP/release-stage/owo-hardware-terminal-${VERSION}.bin"
+          test -s "$RUNNER_TEMP/release-stage/owo-hardware-pad-${VERSION}.uf2"
+          test -s "$RUNNER_TEMP/release-stage/owo-hardware-pad-${VERSION}-NOTICE-GPLv2.md"
+          if [ "$IS_FIRMWARE_ONLY" != "true" ]; then
+            test -s "$RUNNER_TEMP/release-stage/owo-hardware-ui-${VERSION}.tar.gz"
+            test -s "$RUNNER_TEMP/release-stage/owo-hardware-component-${VERSION}.json"
+            test -x "$RUNNER_TEMP/release-stage/owo-hardware-uninstall-${VERSION}.sh"
+          fi
 
       - name: Upload combined release artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -278,7 +362,7 @@ jobs:
 
   attest-and-verify-release:
     name: Attest & Verify Release
-    needs: [verify-version-sync, stage-release]
+    needs: [verify-version-sync, verify-firmware-version-sync, stage-release]
     uses: OwO-Workshop/.github/.github/workflows/attest-and-verify-release.yml@main
     permissions:
       contents: write
@@ -290,3 +374,35 @@ jobs:
       verify_macos: false
       create_release: true
       prerelease: ${{ contains(needs.verify-version-sync.outputs.version, '-') }}
+
+  dispatch-homebrew-tap:
+    name: Dispatch Verified Homebrew Tap Bump
+    needs: [verify-version-sync, build-hardware-ui, attest-and-verify-release]
+    if: ${{ !startsWith(github.ref_name, 'firmware-v') && !contains(needs.verify-version-sync.outputs.version, '-') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_DISPATCH_TOKEN }}
+      TAG: ${{ github.ref_name }}
+      ARTIFACT: ${{ needs.build-hardware-ui.outputs.tarball }}
+      SHA256: ${{ needs.build-hardware-ui.outputs.sha256 }}
+    steps:
+      - name: Dispatch bump-release to OwO-Workshop/homebrew-owo
+        run: |
+          set -euo pipefail
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "::notice::HOMEBREW_TAP_DISPATCH_TOKEN not configured; skipping automated homebrew-owo tap bump dispatch."
+            exit 0
+          fi
+          GH_TOKEN="$TAP_TOKEN" gh api \
+            --method POST \
+            repos/OwO-Workshop/homebrew-owo/dispatches \
+            -f event_type=bump-release \
+            -f "client_payload[repo]=owo-hardware" \
+            -f "client_payload[tag]=${TAG}" \
+            -f "client_payload[artifact]=${ARTIFACT}" \
+            -f "client_payload[sha256]=${SHA256}" \
+            -f "client_payload[kind]=formula" \
+            -f "client_payload[target]=owo-hardware"
