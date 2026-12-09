@@ -238,6 +238,12 @@ describe("HardwareViewerShell unified workspace & live cross-probing", () => {
       return ev;
     });
 
+    const applyViewerStateSpy = vi.fn(async (st: ViewerStateV1) => {
+      blowoutState = st.blowout;
+      cameraState = st.camera;
+      return { ...st, applied_revision: st.revision };
+    });
+
     const scene3D: ViewerScene3DLike = {
       loadManifests: vi.fn(async () => ({
         modelsManifest: {
@@ -250,7 +256,7 @@ describe("HardwareViewerShell unified workspace & live cross-probing", () => {
         },
       })),
       loadModel: loadModelSpy,
-      applyViewerState: vi.fn(async (st: ViewerStateV1) => ({ ...st, applied_revision: st.revision })),
+      applyViewerState: applyViewerStateSpy,
       getViewerState: () => ({
         schema_version: 1,
         revision: 0,
@@ -387,6 +393,7 @@ describe("HardwareViewerShell unified workspace & live cross-probing", () => {
       loadModelSpy,
       applyCameraSpy,
       applyBlowoutSpy,
+      applyViewerStateSpy,
       trigger3dSelection: (partId: string) => selectPartSpy(partId),
       triggerSchemClick: (designator: string, board: SchematicBoardId) =>
         onSchemClick?.(
@@ -465,12 +472,23 @@ describe("HardwareViewerShell unified workspace & live cross-probing", () => {
 
     expect(h.shell.getMode()).toBe("split");
     expect(h.loadModelSpy).toHaveBeenCalledWith("docked_components");
-    expect(h.applyBlowoutSpy).toHaveBeenCalledWith(
-      { mode: "full_blowout", factor: 0.85, show_cables: true },
-      false,
+    expect(h.applyViewerStateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        blowout: { mode: "full_blowout", factor: 0.85, show_cables: true },
+      }),
+      { instant: true },
     );
     expect(h.applyCameraSpy).toHaveBeenCalledWith({ preset: "pogo_dock" }, { instant: true });
     expect(h.focusDesignatorSpy).toHaveBeenCalledWith("U1", "pad");
+
+    // Switching back to assembled without explicit factor resets factor to 0.0
+    await h.shell.applyHashParams({ blowout: "assembled" });
+    expect(h.applyViewerStateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        blowout: { mode: "assembled", factor: 0.0, show_cables: true },
+      }),
+      { instant: true },
+    );
 
     h.shell.dispose();
   });

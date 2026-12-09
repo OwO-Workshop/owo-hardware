@@ -367,7 +367,15 @@ export class HardwareViewerShell {
       this.blowoutSelectEl.appendChild(opt);
     }
     this.blowoutSelectEl.value = "assembled";
-    this.blowoutSelectEl.addEventListener("change", () => this.applyBlowoutFromControls());
+    this.blowoutSelectEl.addEventListener("change", () => {
+      const selectedMode = this.blowoutSelectEl.value as BlowoutMode;
+      if (selectedMode === "assembled") {
+        this.factorRangeEl.value = "0";
+      } else if (Number(this.factorRangeEl.value) === 0) {
+        this.factorRangeEl.value = "100";
+      }
+      this.applyBlowoutFromControls();
+    });
 
     this.factorRangeEl = this.doc.createElement("input") as HTMLInputElement;
     this.factorRangeEl.setAttribute("type", "range");
@@ -594,14 +602,15 @@ export class HardwareViewerShell {
         factor:
           params.factor !== undefined
             ? clampBlowoutFactor(params.factor)
-            : params.blowout && params.blowout !== "assembled" && current.factor === 0
-              ? 1.0
-              : current.factor,
+            : params.blowout === "assembled"
+              ? 0.0
+              : params.blowout && current.factor === 0
+                ? 1.0
+                : current.factor,
         show_cables: params.showCables ?? current.show_cables,
       };
       this.syncBlowoutControls(nextBlowout);
-      this.scene3D.blowoutController.applyState(nextBlowout, false);
-      this.scene3D.renderDeterministicFrame();
+      await this.applyBlowoutState(nextBlowout);
     }
     if (params.preset) {
       this.presetSelectEl.value = params.preset;
@@ -687,9 +696,23 @@ export class HardwareViewerShell {
       show_cables: this.cablesCheckboxEl.checked,
     };
     this.factorLabelEl.textContent = `${Math.round(factor * 100)}%`;
-    this.scene3D.blowoutController.applyState(next, false);
-    this.scene3D.renderDeterministicFrame();
-    this.emitStateChange();
+    void this.applyBlowoutState(next);
+  }
+
+  private async applyBlowoutState(next: ViewerBlowoutState): Promise<void> {
+    try {
+      const current = this.getViewerState();
+      await this.scene3D.applyViewerState(
+        {
+          ...current,
+          blowout: next,
+        },
+        { instant: true },
+      );
+      this.emitStateChange();
+    } catch (error) {
+      this.reportError(error);
+    }
   }
 
   private syncBlowoutControls(state: ViewerBlowoutState): void {
