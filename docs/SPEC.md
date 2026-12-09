@@ -12,8 +12,8 @@ Together they form a compact **`78.0 × 107.0 × 50.0 mm`** desktop cyberdeck wi
 
 Primary goals:
 1. **Gift-grade industrial design:** Matching CNC bead-blasted matte-black Type II anodized 6061-T6 aluminum housings (`6×` machined flank ribs, continuous unbroken `35.0°` AMOLED ramp, sleek rear micro-dot speaker grille), satin-brass **Weighted Bases** (`3.5 mm` exterior skirt), coplanar smoky polycarbonate **Diffuser Rims** (`Z = 4.5–6.7 mm`), **Black & Gold** PCBs (**Matte Black LPI solder mask + ENIG `2U"` immersion gold + White silkscreen**, with optional DRC-safe exposed-ENIG gold branding accents across Terminal PCB, Pad PCB, and Pad `1.5 mm` FR-4 switch plate), a flush `2.41"` 4:3 AMOLED, warm `300 Hz` rear-firing Foley audio, and 5-pin MX hot-swap sockets + `1.5 mm` Matte Black + ENIG `2U"` FR-4 switch plate with RGB clear-housing **`Cherry MX2A-G1NB`** baseline switches (100% compatible with `TTC Silent Bluish White V2` or any 3/5-pin MX switch, plus matte-black XDA PBT caps).
-2. **Productizable open-source engineering:** Clean modular architecture, Tier-1 multi-year component longevity verified via official PDFs and live distributor stock (`hardware/datasheets/`), zero DIY acoustic chamber or O-ring leaks, `~7–9 min/unit` zero-solder assembly, **`$113.43`** small-batch (**`$86.50`** qty-100) Terminal BOM (`$157.79` / `$117.22` complete pair), and a zero-install GitHub Pages **Web Configurator**.
-3. **Zero-friction AI integration:** Open **Wire Protocol** plus a one-line-install **Mini MCP** server so Claude sessions and local scripts drive **Avatar States**, **Status Cards**, **Foley Clips**, and **Ambient RGB** directly.
+2. **Productizable open-source engineering:** Clean modular architecture, Tier-1 multi-year component longevity verified via official PDFs and live distributor stock (`hardware/datasheets/`), zero DIY acoustic chamber or O-ring leaks, `~7–9 min/unit` zero-solder assembly, **`$113.43`** small-batch (**`$86.50`** qty-100) Terminal BOM (`$157.79` / `$117.22` complete pair), and local **`owo ui hardware`** configuration (plus a zero-install GitHub Pages static web fallback).
+3. **Zero-friction AI integration:** Open **Wire Protocol** plus the One Master CLI/UI/MCP layer (`owo hardware <action>`, `owo ui hardware`, `owo mcp --service hardware`) so any coding agent or local script drives **Avatar States**, **Status Cards**, **Foley Clips**, and **Ambient RGB** directly.
 4. **Zero-maintenance ownership:** Single host USB-C cable (no wall power brick), zero external controls on **OwO Terminal**, no on-device web server, and unbrickable USB recovery/**Factory Wipe**.
 
 ---
@@ -222,11 +222,11 @@ Exact binary/COBS framing and schema will be finalized during firmware prototypi
 
 ---
 
-## 10. Web Configurator (GitHub Pages)
+## 10. Hardware UI (`owo ui hardware` & GitHub Pages Fallback)
 
-Modeled directly after Wooting's no-install browser experience:
-- **Hosting:** Static web application hosted on **GitHub Pages** (built from `host/web/`).
-- **Transport:** Browser **WebSerial API** (for **OwO Terminal**) and **Vial WebHID** (for **OwO Pad**) in Chromium-based browsers.
+- **Primary macOS surface (`owo ui hardware`):** On Apple Silicon macOS, primary configuration runs through `owo ui hardware` (`terminal` and `pad` routes) hosted inside the One Master UI shell (`OwO Mux` `WKWebView` over `owo-ui://` or hardened loopback fallback) and backed by `libexec/owo-hw-broker`.
+- **Static Web Configurator fallback (GitHub Pages):** Modeled after Wooting's no-install browser experience, the static web application hosted on **GitHub Pages** (built from `host/web/`) serves as the public interactive demo and non-Mac browser recovery fallback.
+- **Transport:** Native `owo-hw-broker` IPC on macOS (`owo ui hardware`); browser **WebSerial API** (for **OwO Terminal**) and **Vial WebHID** (for **OwO Pad**) in Chromium-based browsers for the static fallback.
 - **No on-device web server:** Zero captive portal, zero on-device HTML/JS serving on either **OwO Terminal** or **OwO Pad**.
 - **Embedded Real-Time 3D Digital Twin (Three.js, 60 FPS):** Interactive 3D viewer of the active OwO hardware (`OwO Terminal S1-Audio V3` + `OwO Pad`, plus future `v2` `OwO Arm` bodies) embedded directly inside the live configuration workspace:
   - **Config → Twin & Hardware:** Live RGB **Diffuser Rim** color/mode edits, AMOLED **Avatar State** / **Status Card** previews, **Foley Clip** auditioning, brightness/volume sliders, and **OwO Pad** keymap tests update both the connected hardware (WebSerial / Vial WebHID) and the 3D model simultaneously.
@@ -245,18 +245,15 @@ Modeled directly after Wooting's no-install browser experience:
 
 ---
 
-## 11. Universal MCP Server (`@owo-workshop/mcp`)
+## 11. One Master CLI, UI & MCP Architecture
 
-- **Purpose:** Lets any MCP-compatible coding agent (Claude Code, Antigravity, Codex CLI, OpenCode, Cursor, Windsurf, Zed, Goose, or plain stdio callers) drive **OwO Terminal** visuals, **Foley Clips**, and **Ambient RGB** natively during coding, research, and agent runs.
-- **Distribution:** Agent-agnostic Node.js stdio bundle (`host/mcp/dist/cli.js`) built explicitly from `OwO-Workshop/owo-hardware` with copy-paste setup configs for 8 MCP clients in `host/mcp/README.md`.
-- **Transport:** Auto-discovers **OwO Terminal** over USB serial (by USB VID/PID or **Wire Protocol** handshake) with graceful no-op/error reporting when unplugged.
-- **Core MCP tools (`v1` `S1-Audio V3`):**
-  - `set_avatar_state(state, subtitle?, foley?)`
-  - `play_foley(clip_id, volume?)`
-  - `set_ambient_rgb(mode, color?, brightness?)`
-  - `show_status_card(title, lines, progress?, accent?)`
-  - `clear_card()`
-  - `get_terminal_status()`
+- **Purpose:** Lets both humans and any MCP-compatible coding agent (Claude Code, Antigravity, Codex CLI, OpenCode, Cursor, Windsurf, Zed, Goose, or plain stdio callers) control **OwO Terminal** (AMOLED **Avatar States**, **Status Cards**, **Foley Clips**, **Ambient RGB**) and **OwO Pad** (Vial keymaps and macros) through the unified [`OwO-Workshop/owo-control`](https://github.com/OwO-Workshop/owo-control) host layer with 100% agent-user action parity.
+- **CLI (`owo hardware <action>`):** Schema-driven dynamic dispatch via `owod` (`abilities.get` → `command.invoke`), exposing hyphenated actions including `get-terminal-status`, `set-avatar-state`, `set-ambient-rgb`, `play-foley`, `show-status-card`, and `clear-card`.
+- **UI (`owo ui hardware`):** Mounted `terminal` and `pad` panels inside the One Master UI shell (`OwO Mux` `WKWebView` over `owo-ui://` `0600` `AF_UNIX`, or hardened loopback fallback when Mux is not running).
+- **MCP (`owo mcp --service hardware`):** Single zero-network stdio MCP entry point (also selectable via `owo mcp --profile hardware`) routing `owo_hardware_*` abilities to the hardware broker without a separate standalone Node.js MCP package.
+- **Broker & component manifest:** Off-`$PATH` `libexec/owo-hw-broker` auto-discovers **OwO Terminal** over USB CDC Port 2 (by USB VID/PID and **Wire Protocol** handshake) and **OwO Pad** over Vial HID with graceful no-op/error reporting when unplugged. Drop-in discovery, UI bundle mounting, policy tier, and Tier-2 purge metadata are declared in `share/owo/components/hardware.json`.
+- **Trust boundary (Pillar 5 Micro-Approval Cards):** Non-destructive display, audio, and RGB actions execute according to `~/.config/owo/mcp-policy.toml`. Privileged mutations — `espflash`, `system_factory_wipe`, and Vial EEPROM writes (`vial_set_keymap`, `vial_set_macro_buffer`, `vial_reset_eeprom`) — fail closed to `prompt-user` Micro-Approval Cards (`owo ui approve`).
+- **State streaming (`state.watch` 6-state aggregator):** `owod`'s `state.watch` stream aggregates ecosystem activity into the canonical 6-state model (`idle`, `thinking`, `working`, `happy`, `alert`, `sleeping`) to keep **OwO Terminal** **Avatar States** and `owo ui hardware` live status badges synchronized.
 
 ---
 
@@ -271,7 +268,7 @@ Modeled directly after Wooting's no-install browser experience:
   - Interchange & Digital Twin formats: `.step` assemblies/parts, 2D CNC & schematic `.pdf`s, `.obj` bridge meshes, and Three.js `.glb` Digital Twins
   - Turnkey PCBWay manufacturing pack: RS-274X Gerbers, Excellon drill files, centroid/CPL, BOM CSV, CNC/MJF drawings & Black & Gold finish specs (see `.claude/skills/pcbway-package/`)
   - Verified component datasheets: `hardware/datasheets/`
-- **Repository layout:** `hardware/`, `firmware/`, `host/`, `docs/`.
+- **Repository layout:** `hardware/`, `firmware/`, `host/`, `scripts/`, `share/`, `docs/`.
 - **Licensing:**
   - Hardware (`hardware/`): **CERN-OHL-P-2.0** (`LICENSE-HARDWARE`)
   - Software, firmware, host tooling (`firmware/`, `host/`): **Apache-2.0** (`LICENSE`); compiled OwO Pad QMK/Vial `.uf2` binaries carry the GPLv2 / `GPL-2.0-or-later` notice in `firmware/owo-pad/NOTICE-GPLv2.md`

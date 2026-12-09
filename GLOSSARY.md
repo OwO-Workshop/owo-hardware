@@ -1,6 +1,6 @@
 # OwO (OwO Terminal & OwO Pad)
 
-Shared vocabulary for the **OwO** desktop AI companion hardware, firmware, and host ecosystem *(repository: `constdecimalserrno/owo-terminal`)*.
+Shared vocabulary for the **OwO** desktop AI companion hardware, firmware, and host ecosystem *(repository: `OwO-Workshop/owo-hardware`)*.
 
 ## Language
 

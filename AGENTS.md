@@ -16,7 +16,7 @@ Single-context (`GLOSSARY.md` + `docs/adr/` at repo root). See `docs/agents/doma
 
 ## Ticket runbook
 
-- **Deploy:** GitHub Pages for `host/web/` (`merge deploys: no`; manual/CI workflow TBD). No production deploy for hardware or firmware.
+- **Deploy:** GitHub Pages for `host/web/` (`merge deploys: no`; manual `workflow_dispatch` via `.github/workflows/deploy-pages.yml`). No production deploy for hardware or firmware.
 - **Deploy window & freeze:** none
 - **Shared code:** `docs/PROTOCOL.md`, `hardware/BOM.md`, `docs/SPEC.md`
 - **Expected outages:** none
