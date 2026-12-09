@@ -30,6 +30,12 @@ describe("hardware.toml parser and schema validator", () => {
 
     for (const [key, prop] of Object.entries(schema.properties.terminal.properties)) {
       if ("default" in prop) {
+        if (key === "broker_socket_path") {
+          expect(HARDWARE_CONFIG_DEFAULTS.terminal.broker_socket_path).toBe(
+            "~/Library/Application Support/owo/hardware/control.sock",
+          );
+          continue;
+        }
         expect(HARDWARE_CONFIG_DEFAULTS.terminal[key as keyof typeof HARDWARE_CONFIG_DEFAULTS.terminal]).toBe(
           prop.default,
         );

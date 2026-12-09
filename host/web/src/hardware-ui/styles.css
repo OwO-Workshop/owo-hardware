@@ -282,3 +282,38 @@
   color: var(--owo-status-error, #ff6a5c);
   font-size: 12px;
 }
+
+.hw-live-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--owo-border-subtle, #262930);
+}
+
+@media (max-width: 720px) {
+  .hw-live-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hw-live-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hw-live-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--owo-text-muted, #8c8f96);
+}
+
+.hw-live-value-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

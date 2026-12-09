@@ -30,6 +30,10 @@ import {
   startHardwareThemeSync,
   type ThemeBroadcastChannelLike,
 } from "../src/hardware-ui/theme-sync.js";
+import {
+  startHardwareStateWatch,
+  type HardwareLiveStateView,
+} from "../src/hardware-ui/state-watch.js";
 
 function createMockHidDevice(options: { readonly macroBuffer?: Uint8Array } = {}): {
   device: BrowserHidDeviceLike;
@@ -1075,5 +1079,234 @@ describe("owo ui hardware live theme sync (zero localStorage)", () => {
     const afterDispose = await sync.hydrate();
     expect(afterDispose).toBeNull();
     expect(applied).toEqual(["tokyo_night"]);
+  });
+});
+
+describe("owo ui hardware live state.watch consumer", () => {
+  it("hydrates hardware USB/HID presence and product-agnostic ecosystem aggregate from /api/shell/nav and reacts to live state.delta updates", async () => {
+    const snapshots: HardwareLiveStateView[] = [];
+    const bcListeners = new Set<(event: { readonly data: unknown }) => void>();
+    let bcClosed = false;
+
+    const targetListeners = new Map<string, Set<(event: unknown) => void>>();
+    const fakeWindow = {
+      location: { origin: "http://127.0.0.1:41234" },
+      addEventListener(type: string, listener: (event: unknown) => void) {
+        let set = targetListeners.get(type);
+        if (!set) {
+          set = new Set();
+          targetListeners.set(type, set);
+        }
+        set.add(listener);
+      },
+      removeEventListener(type: string, listener: (event: unknown) => void) {
+        targetListeners.get(type)?.delete(listener);
+      },
+      dispatch(type: string, event: unknown) {
+        for (const listener of targetListeners.get(type) ?? []) {
+          listener(event);
+        }
+      },
+    };
+
+    const client = createHardwareControlClient(async (endpoint) => {
+      if (endpoint === "/api/shell/nav") {
+        return {
+          owod_connected: true,
+          products: [
+            {
+              service_id: "hardware",
+              summary_state: "happy",
+              state_entries: [
+                {
+                  key: "presence",
+                  summary_state: "happy",
+                  updated_at_unix_ms: 1730000095000,
+                  payload: {
+                    terminal: {
+                      connected: true,
+                      port: "/dev/cu.usbmodem2101",
+                      firmware_version: "0.2.0",
+                      active_avatar: "working",
+                      pad_docked: true,
+                      serial_health: "healthy",
+                    },
+                    pad: {
+                      connected: true,
+                      transport: "vial_hid",
+                      vial_protocol_version: 9,
+                      hid_health: "healthy",
+                    },
+                  },
+                },
+              ],
+            },
+            {
+              service_id: "future-cnc-mill",
+              summary_state: "working",
+              state_entries: [
+                {
+                  key: "job",
+                  summary_state: "working",
+                  updated_at_unix_ms: 1730000098000,
+                  payload: { summary: "Milling enclosure" },
+                },
+              ],
+            },
+          ],
+        };
+      }
+      throw new Error(`unexpected endpoint ${endpoint}`);
+    });
+
+    const watcher = startHardwareStateWatch({
+      controlClient: client,
+      onUpdate: (view) => snapshots.push(view),
+      createChannel: () => ({
+        addEventListener: (_type, listener) => bcListeners.add(listener),
+        removeEventListener: (_type, listener) => bcListeners.delete(listener),
+        close: () => {
+          bcClosed = true;
+        },
+      }),
+      win: fakeWindow,
+      doc: {
+        visibilityState: "visible",
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      },
+      now: () => 1730000100000,
+      pollIntervalMs: 0,
+    });
+
+    const hydrated = await watcher.hydrate();
+    expect(hydrated?.owodConnected).toBe(true);
+    expect(hydrated?.presence?.terminal.connected).toBe(true);
+    expect(hydrated?.presence?.terminal.port).toBe("/dev/cu.usbmodem2101");
+    expect(hydrated?.presence?.pad.vial_protocol_version).toBe(9);
+    expect(hydrated?.aggregate.avatar).toBe("working");
+    expect(hydrated?.aggregate.activeSourceId).toBe("future-cnc-mill");
+    expect(hydrated?.aggregate.subtitle).toBe("Milling enclosure");
+
+    // Live state.delta alert from another unknown product overrides working via BroadcastChannel.
+    for (const listener of bcListeners) {
+      listener({
+        data: {
+          method: "state.delta",
+          params: {
+            service_id: "custom-sensor-hub",
+            key: "thermal",
+            removed: false,
+            summary_state: "alert",
+            payload: { summary: "Chamber over-temp" },
+            updated_at_unix_ms: 1730000099000,
+          },
+        },
+      });
+    }
+    expect(snapshots.at(-1)?.aggregate.avatar).toBe("alert");
+    expect(snapshots.at(-1)?.aggregate.activeSourceId).toBe("custom-sensor-hub");
+
+    // Cross-origin postMessage is rejected fail-closed.
+    fakeWindow.dispatch("message", {
+      origin: "https://evil.example",
+      data: {
+        method: "state.delta",
+        params: {
+          service_id: "custom-sensor-hub",
+          key: "thermal",
+          removed: true,
+          updated_at_unix_ms: 1730000099500,
+        },
+      },
+    });
+    expect(snapshots.at(-1)?.aggregate.avatar).toBe("alert");
+
+    // Same-origin tombstone removal restores future-cnc-mill working state.
+    fakeWindow.dispatch("message", {
+      origin: "http://127.0.0.1:41234",
+      data: {
+        method: "state.delta",
+        params: {
+          service_id: "custom-sensor-hub",
+          key: "thermal",
+          removed: true,
+          updated_at_unix_ms: 1730000099500,
+        },
+      },
+    });
+    expect(snapshots.at(-1)?.aggregate.avatar).toBe("working");
+    expect(snapshots.at(-1)?.aggregate.activeSourceId).toBe("future-cnc-mill");
+
+    // Canonical owo-ctl/v1 resOkEnvelope for state.watch replaces snapshot and ignores invalid service_id.
+    fakeWindow.dispatch("message", {
+      origin: "http://127.0.0.1:41234",
+      data: {
+        type: "res",
+        id: "req-1",
+        ok: true,
+        result: {
+          subscribed: true,
+          snapshot: [
+            {
+              service_id: "INVALID SPACE!",
+              key: "bad",
+              summary_state: "alert",
+              payload: {},
+              updated_at_unix_ms: 1730000099900,
+            },
+            {
+              service_id: "synth-node-7",
+              key: "status",
+              summary_state: "happy",
+              payload: { summary: "Render done" },
+              updated_at_unix_ms: 1730000099900,
+            },
+          ],
+        },
+      },
+    });
+    expect(snapshots.at(-1)?.aggregate.avatar).toBe("happy");
+    expect(snapshots.at(-1)?.aggregate.activeSourceId).toBe("synth-node-7");
+
+    watcher.dispose();
+    expect(bcClosed).toBe(true);
+    expect(bcListeners.size).toBe(0);
+  });
+
+  it("degrades cleanly when offline and keeps static web demo independent of owod", async () => {
+    const snapshots: HardwareLiveStateView[] = [];
+    const client = createHardwareControlClient(async () => {
+      throw new Error("OwO Control transport unavailable");
+    });
+
+    const watcher = startHardwareStateWatch({
+      controlClient: client,
+      onUpdate: (view) => snapshots.push(view),
+      createChannel: () => null,
+      win: {
+        location: { origin: "http://127.0.0.1:41234" },
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      },
+      doc: {
+        visibilityState: "visible",
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      },
+      pollIntervalMs: 0,
+    });
+
+    const res = await watcher.hydrate();
+    expect(res?.owodConnected).toBe(false);
+    expect(res?.presence).toBeNull();
+    expect(res?.aggregate.avatar).toBe("idle");
+    expect(snapshots.length).toBe(1);
+    watcher.dispose();
+
+    // Non-Mac static web demo fallback (host/web/src/main.ts) stays completely independent of owod.
+    const demoMainPath = path.resolve(import.meta.dirname, "..", "src", "main.ts");
+    const demoSrc = readFileSync(demoMainPath, "utf8");
+    expect(demoSrc).not.toMatch(/state-watch|\/api\/shell\/nav|\bowod\b/i);
   });
 });

@@ -28,6 +28,10 @@ import {
   type TerminalBrokerStatus,
 } from "./control-client.js";
 import { startHardwareThemeSync } from "./theme-sync.js";
+import {
+  startHardwareStateWatch,
+  type HardwareLiveStateView,
+} from "./state-watch.js";
 
 interface OwOUIGlobal {
   readonly applyTheme?: (preset: string) => string;
@@ -121,6 +125,10 @@ function bootstrapHardwareUi(): void {
   const terminalStatusDetail = requireEl<HTMLParagraphElement>("terminal-status-detail");
   const terminalConnPill = requireEl<HTMLSpanElement>("terminal-connection-pill");
   const terminalOfflineBanner = requireEl<HTMLDivElement>("terminal-offline-banner");
+  const ecosystemAvatarPill = requireEl<HTMLSpanElement>("ecosystem-avatar-pill");
+  const ecosystemSourceDetail = requireEl<HTMLSpanElement>("ecosystem-source-detail");
+  const padPresencePill = requireEl<HTMLSpanElement>("pad-presence-pill");
+  const padPresenceDetail = requireEl<HTMLSpanElement>("pad-presence-detail");
   const terminalAvatarGrid = requireEl<HTMLDivElement>("terminal-avatar-grid");
   const terminalSubtitleInput = requireEl<HTMLInputElement>("terminal-subtitle-input");
   const terminalCardTitle = requireEl<HTMLInputElement>("terminal-card-title");
@@ -166,7 +174,11 @@ function bootstrapHardwareUi(): void {
   };
   renderAvatarButtons();
 
-  const renderTerminalStatus = (status: TerminalBrokerStatus | null, errorMessage?: string): void => {
+  const renderTerminalStatus = (
+    status: TerminalBrokerStatus | null,
+    errorMessage?: string,
+    serialHealth?: string,
+  ): void => {
     if (!status) {
       terminalOfflineBanner.hidden = false;
       terminalOfflineBanner.textContent =
@@ -177,8 +189,9 @@ function bootstrapHardwareUi(): void {
     terminalOfflineBanner.hidden = true;
     terminalConnPill.textContent = status.connected ? "Connected" : "Unplugged";
     const dockText = status.padDocked ? "OwO Pad docked" : "OwO Pad undocked";
+    const healthPart = serialHealth ? ` · ${serialHealth}` : "";
     terminalStatusDetail.textContent = status.connected
-      ? `${status.port ?? "USB CDC Port 2"} · fw ${status.firmwareVersion ?? "unknown"} · ${dockText}`
+      ? `${status.port ?? "USB CDC Port 2"} · fw ${status.firmwareVersion ?? "unknown"}${healthPart} · ${dockText}`
       : "No OwO Terminal plugged in on USB CDC Port 2 (VID 0x303A).";
   };
 
@@ -286,6 +299,48 @@ function bootstrapHardwareUi(): void {
       .requestFactoryWipe()
       .then(() => notify("Factory Wipe executed via owo-hw-broker.", "ok"))
       .catch(notifyError);
+  });
+
+  const renderLiveStateView = (view: HardwareLiveStateView): void => {
+    const { aggregate, presence, owodConnected } = view;
+    ecosystemAvatarPill.textContent = aggregate.avatar;
+    if (!owodConnected) {
+      ecosystemSourceDetail.textContent = "owod offline — using manual status refresh";
+    } else if (aggregate.activeSourceId) {
+      const subtitlePart = aggregate.subtitle ? ` · ${aggregate.subtitle}` : "";
+      ecosystemSourceDetail.textContent = `Driven by ${aggregate.activeSourceId}${subtitlePart} (${aggregate.activeCount} active)`;
+    } else {
+      ecosystemSourceDetail.textContent = "No active ecosystem products reported";
+    }
+
+    if (presence) {
+      renderTerminalStatus(
+        {
+          connected: presence.terminal.connected,
+          port: presence.terminal.port,
+          firmwareVersion: presence.terminal.firmware_version,
+          activeAvatar: presence.terminal.active_avatar,
+          padDocked: presence.terminal.pad_docked,
+        },
+        undefined,
+        presence.terminal.serial_health,
+      );
+      padPresencePill.textContent = presence.pad.connected ? "Connected" : "Unplugged";
+      padPresenceDetail.textContent = presence.pad.connected
+        ? `${presence.pad.transport} · Vial v${presence.pad.vial_protocol_version ?? "?"} · ${presence.pad.hid_health}`
+        : `No OwO Pad HID detected (${presence.pad.hid_health})`;
+    } else if (!owodConnected) {
+      padPresencePill.textContent = "Offline";
+      padPresenceDetail.textContent = "Live HID presence unavailable while owod is offline.";
+    } else {
+      padPresencePill.textContent = "Unknown";
+      padPresenceDetail.textContent = "Awaiting hardware StateTable…";
+    }
+  };
+
+  const stateWatch = startHardwareStateWatch({
+    controlClient,
+    onUpdate: renderLiveStateView,
   });
 
   const themeSync = startHardwareThemeSync({
@@ -479,17 +534,20 @@ function bootstrapHardwareUi(): void {
   // Wait for deferred /hardware-bootstrap.js (injected by owo-control) to hydrate X-OwO-Token before calling /api/theme.
   if (document.readyState === "complete") {
     void themeSync.hydrate();
+    void stateWatch.hydrate();
   } else {
     window.addEventListener(
       "load",
       () => {
         void themeSync.hydrate();
+        void stateWatch.hydrate();
       },
       { once: true },
     );
   }
   window.addEventListener("pagehide", () => {
     themeSync.dispose();
+    stateWatch.dispose();
   });
 }
 

@@ -60,6 +60,7 @@ export interface HardwareControlClientOptions {
 export interface HardwareControlClient {
   getTheme(): Promise<Record<string, unknown>>;
   getConfig(): Promise<Record<string, unknown>>;
+  getShellNav(): Promise<Record<string, unknown>>;
   getTerminalStatus(): Promise<TerminalBrokerStatus>;
   setAvatarState(
     state: OwoAvatarState,
@@ -129,6 +130,9 @@ export function createHardwareControlClient(
     },
     async getConfig(): Promise<Record<string, unknown>> {
       return unwrapControlRecord(await resolveCaller()("/api/config", undefined, { method: "GET" }));
+    },
+    async getShellNav(): Promise<Record<string, unknown>> {
+      return unwrapControlRecord(await resolveCaller()("/api/shell/nav", undefined, { method: "GET" }));
     },
     async getTerminalStatus(): Promise<TerminalBrokerStatus> {
       return normalizeTerminalStatus(await invokeHardware("get_terminal_status", {}));
