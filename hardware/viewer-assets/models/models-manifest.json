@@ -1,0 +1,402 @@
+{
+  "blowoutOffsets": {
+    "bytes": 354388,
+    "path": "hardware/viewer-assets/models/blowout-offsets.json",
+    "sha256": "dc20aa98052fad300eaf362ffe87ce4e40fdcc43a299e6262d51d9c365885626",
+    "stagedName": "models/blowout-offsets.json"
+  },
+  "bundleBudget": {
+    "headroomBytes": 9369509,
+    "largestFileBytes": 2414212,
+    "largestFilePath": "hardware/mcad/assembly/OwO-Docked-System-Assembly.glb",
+    "maxFileBytes": 4194304,
+    "maxFileCount": 256,
+    "maxTotalBytes": 16777216,
+    "minHeadroomBytes": 3145728,
+    "stagedFileCount": 8,
+    "totalBytes": 7407707
+  },
+  "cameraPresets": {
+    "amoled": {
+      "fovDeg": 32.0,
+      "label": "AMOLED Ramp",
+      "positionM": [
+        0.0,
+        0.118,
+        0.108
+      ],
+      "positionMm": [
+        0.0,
+        -108.0,
+        118.0
+      ],
+      "projection": "perspective",
+      "targetM": [
+        0.0,
+        0.035,
+        -0.0214
+      ],
+      "targetMm": [
+        0.0,
+        21.4,
+        35.0
+      ]
+    },
+    "bottom": {
+      "fovDeg": 34.0,
+      "label": "Bottom Plinth",
+      "positionM": [
+        0.0,
+        -0.22,
+        -0.013
+      ],
+      "positionMm": [
+        0.0,
+        13.0,
+        -220.0
+      ],
+      "projection": "perspective",
+      "targetM": [
+        0.0,
+        0.006,
+        -0.0135
+      ],
+      "targetMm": [
+        0.0,
+        13.5,
+        6.0
+      ]
+    },
+    "front": {
+      "fovDeg": 34.0,
+      "label": "Front",
+      "positionM": [
+        0.0,
+        0.028,
+        0.24
+      ],
+      "positionMm": [
+        0.0,
+        -240.0,
+        28.0
+      ],
+      "projection": "perspective",
+      "targetM": [
+        0.0,
+        0.024,
+        -0.012
+      ],
+      "targetMm": [
+        0.0,
+        12.0,
+        24.0
+      ]
+    },
+    "hero": {
+      "fovDeg": 34.0,
+      "label": "Hero 3/4",
+      "positionM": [
+        -0.182,
+        0.132,
+        0.196
+      ],
+      "positionMm": [
+        -182.0,
+        -196.0,
+        132.0
+      ],
+      "projection": "perspective",
+      "targetM": [
+        0.0,
+        0.022,
+        -0.012
+      ],
+      "targetMm": [
+        0.0,
+        12.0,
+        22.0
+      ]
+    },
+    "left": {
+      "fovDeg": 30.0,
+      "label": "Left Profile",
+      "positionM": [
+        -0.26,
+        0.024,
+        -0.0135
+      ],
+      "positionMm": [
+        -260.0,
+        13.5,
+        24.0
+      ],
+      "projection": "orthographic",
+      "targetM": [
+        0.0,
+        0.024,
+        -0.0135
+      ],
+      "targetMm": [
+        0.0,
+        13.5,
+        24.0
+      ]
+    },
+    "plinth": {
+      "fovDeg": 30.0,
+      "label": "Coplanar Plinth",
+      "positionM": [
+        -0.155,
+        0.01,
+        0.012
+      ],
+      "positionMm": [
+        -155.0,
+        -12.0,
+        10.0
+      ],
+      "projection": "perspective",
+      "targetM": [
+        0.0,
+        0.0056,
+        0.0
+      ],
+      "targetMm": [
+        0.0,
+        0.0,
+        5.6
+      ]
+    },
+    "pogo_dock": {
+      "fovDeg": 32.0,
+      "label": "5-Pin Pogo Dock",
+      "positionM": [
+        -0.048,
+        0.054,
+        0.052
+      ],
+      "positionMm": [
+        -48.0,
+        -52.0,
+        54.0
+      ],
+      "projection": "perspective",
+      "targetM": [
+        0.0,
+        0.0115,
+        -0.001
+      ],
+      "targetMm": [
+        0.0,
+        1.0,
+        11.5
+      ]
+    },
+    "rear": {
+      "fovDeg": 34.0,
+      "label": "Rear I/O & Grille",
+      "positionM": [
+        -0.176,
+        0.114,
+        -0.224
+      ],
+      "positionMm": [
+        -176.0,
+        224.0,
+        114.0
+      ],
+      "projection": "perspective",
+      "targetM": [
+        0.0,
+        0.022,
+        -0.016
+      ],
+      "targetMm": [
+        0.0,
+        16.0,
+        22.0
+      ]
+    },
+    "right": {
+      "fovDeg": 30.0,
+      "label": "Right Profile",
+      "positionM": [
+        0.26,
+        0.024,
+        -0.0135
+      ],
+      "positionMm": [
+        260.0,
+        13.5,
+        24.0
+      ],
+      "projection": "orthographic",
+      "targetM": [
+        0.0,
+        0.024,
+        -0.0135
+      ],
+      "targetMm": [
+        0.0,
+        13.5,
+        24.0
+      ]
+    },
+    "top": {
+      "fovDeg": 34.0,
+      "label": "Top Plan",
+      "positionM": [
+        0.0,
+        0.26,
+        -0.013
+      ],
+      "positionMm": [
+        0.0,
+        13.0,
+        260.0
+      ],
+      "projection": "perspective",
+      "targetM": [
+        0.0,
+        0.02,
+        -0.0135
+      ],
+      "targetMm": [
+        0.0,
+        13.5,
+        20.0
+      ]
+    }
+  },
+  "coordinateSystem": {
+    "cad": "right-handed Z-up millimeters",
+    "cadToGltf": "[x * 0.001, z * 0.001, -y * 0.001]",
+    "gltf": "right-handed Y-up meters"
+  },
+  "defaultModelId": "docked_cad",
+  "models": {
+    "docked_cad": {
+      "componentsManifest": null,
+      "defaultCameraPreset": "hero",
+      "envelopeMm": [
+        78.0,
+        107.0,
+        50.0
+      ],
+      "glb": {
+        "bytes": 2414212,
+        "nodeCount": 26,
+        "path": "hardware/mcad/assembly/OwO-Docked-System-Assembly.glb",
+        "sha256": "64cac87bc7dd3e7ff94d9b1cbb0860aa43f0d92a326e5af02214b9f6ad599bff",
+        "stagedName": "models/OwO-Docked-System-Assembly.glb"
+      },
+      "granularity": "cad",
+      "id": "docked_cad",
+      "label": "OwO Docked System (Real CAD)",
+      "modes": [
+        "assembled",
+        "cutaway",
+        "full_blowout",
+        "pcb_ic_blowout"
+      ],
+      "unit": "docked"
+    },
+    "docked_components": {
+      "componentsManifest": {
+        "bytes": 82964,
+        "componentCount": 93,
+        "path": "hardware/blender/docked/exports/components_manifest.json",
+        "sha256": "678e701ca7dd7d7f73a69b1d84936c8c3631e53e67ea3e4a054334bf9530fa08",
+        "stagedName": "models/docked_components_manifest.json"
+      },
+      "defaultCameraPreset": "hero",
+      "envelopeMm": [
+        78.0,
+        107.0,
+        50.0
+      ],
+      "glb": {
+        "bytes": 1591256,
+        "nodeCount": 93,
+        "path": "hardware/blender/docked/exports/owo_docked_system_components.glb",
+        "sha256": "248008e0890c05e14dec73adf2317fdaa6a4c72f1d82041830ecf7a31b092c71",
+        "stagedName": "models/owo_docked_system_components.glb"
+      },
+      "granularity": "components",
+      "id": "docked_components",
+      "label": "OwO Docked System (Components)",
+      "modes": [
+        "assembled",
+        "cutaway",
+        "full_blowout",
+        "pcb_ic_blowout"
+      ],
+      "unit": "docked"
+    },
+    "pad_components": {
+      "componentsManifest": {
+        "bytes": 71392,
+        "componentCount": 80,
+        "path": "hardware/blender/owo-pad/exports/components_manifest.json",
+        "sha256": "cda4c0466e69ee7f36018b4c6306cf616951f2a1f395d94ded6d5dbf9754c999",
+        "stagedName": "models/pad_components_manifest.json"
+      },
+      "defaultCameraPreset": "hero",
+      "envelopeMm": [
+        78.0,
+        40.0,
+        20.0
+      ],
+      "glb": {
+        "bytes": 1333252,
+        "nodeCount": 80,
+        "path": "hardware/blender/owo-pad/exports/owo_pad_components.glb",
+        "sha256": "5015a94e323f94eaf90434afdf0f0f22c3fa6d03da2a732d50c3ccf6e1fd3eb7",
+        "stagedName": "models/owo_pad_components.glb"
+      },
+      "granularity": "components",
+      "id": "pad_components",
+      "label": "OwO Pad 2x1 (Components)",
+      "modes": [
+        "assembled",
+        "cutaway",
+        "full_blowout",
+        "pcb_ic_blowout"
+      ],
+      "unit": "pad"
+    },
+    "terminal_components": {
+      "componentsManifest": {
+        "bytes": 52607,
+        "componentCount": 78,
+        "path": "hardware/blender/terminal-v3/exports/components_manifest.json",
+        "sha256": "6d4e61d0048383171e30fdf7879ee476929c1518afa92f604eb0fb001a1725a3",
+        "stagedName": "models/terminal_components_manifest.json"
+      },
+      "defaultCameraPreset": "hero",
+      "envelopeMm": [
+        78.0,
+        67.0,
+        50.0
+      ],
+      "glb": {
+        "bytes": 1507636,
+        "nodeCount": 78,
+        "path": "hardware/blender/terminal-v3/exports/owo_terminal_v3_components.glb",
+        "sha256": "5c50f93b7577f00f0afb96367c32edbcad5048e9a65b72697655fa461e294b02",
+        "stagedName": "models/owo_terminal_v3_components.glb"
+      },
+      "granularity": "components",
+      "id": "terminal_components",
+      "label": "OwO Terminal S1-Audio V3 (Components)",
+      "modes": [
+        "assembled",
+        "cutaway",
+        "full_blowout",
+        "pcb_ic_blowout"
+      ],
+      "unit": "terminal"
+    }
+  },
+  "schemaVersion": 1
+}
