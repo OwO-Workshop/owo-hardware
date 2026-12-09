@@ -174,7 +174,11 @@ function bootstrapHardwareUi(): void {
   };
   renderAvatarButtons();
 
-  const renderTerminalStatus = (status: TerminalBrokerStatus | null, errorMessage?: string): void => {
+  const renderTerminalStatus = (
+    status: TerminalBrokerStatus | null,
+    errorMessage?: string,
+    serialHealth?: string,
+  ): void => {
     if (!status) {
       terminalOfflineBanner.hidden = false;
       terminalOfflineBanner.textContent =
@@ -185,8 +189,9 @@ function bootstrapHardwareUi(): void {
     terminalOfflineBanner.hidden = true;
     terminalConnPill.textContent = status.connected ? "Connected" : "Unplugged";
     const dockText = status.padDocked ? "OwO Pad docked" : "OwO Pad undocked";
+    const healthPart = serialHealth ? ` · ${serialHealth}` : "";
     terminalStatusDetail.textContent = status.connected
-      ? `${status.port ?? "USB CDC Port 2"} · fw ${status.firmwareVersion ?? "unknown"} · ${dockText}`
+      ? `${status.port ?? "USB CDC Port 2"} · fw ${status.firmwareVersion ?? "unknown"}${healthPart} · ${dockText}`
       : "No OwO Terminal plugged in on USB CDC Port 2 (VID 0x303A).";
   };
 
@@ -309,16 +314,17 @@ function bootstrapHardwareUi(): void {
     }
 
     if (presence) {
-      renderTerminalStatus({
-        connected: presence.terminal.connected,
-        port: presence.terminal.port,
-        firmwareVersion: presence.terminal.firmware_version,
-        activeAvatar: presence.terminal.active_avatar,
-        padDocked: presence.terminal.pad_docked,
-      });
-      if (presence.terminal.connected) {
-        terminalStatusDetail.textContent = `${presence.terminal.port ?? "USB CDC Port 2"} · fw ${presence.terminal.firmware_version ?? "unknown"} · ${presence.terminal.serial_health} · ${presence.terminal.pad_docked ? "OwO Pad docked" : "OwO Pad undocked"}`;
-      }
+      renderTerminalStatus(
+        {
+          connected: presence.terminal.connected,
+          port: presence.terminal.port,
+          firmwareVersion: presence.terminal.firmware_version,
+          activeAvatar: presence.terminal.active_avatar,
+          padDocked: presence.terminal.pad_docked,
+        },
+        undefined,
+        presence.terminal.serial_health,
+      );
       padPresencePill.textContent = presence.pad.connected ? "Connected" : "Unplugged";
       padPresenceDetail.textContent = presence.pad.connected
         ? `${presence.pad.transport} · Vial v${presence.pad.vial_protocol_version ?? "?"} · ${presence.pad.hid_health}`
@@ -326,6 +332,9 @@ function bootstrapHardwareUi(): void {
     } else if (!owodConnected) {
       padPresencePill.textContent = "Offline";
       padPresenceDetail.textContent = "Live HID presence unavailable while owod is offline.";
+    } else {
+      padPresencePill.textContent = "Unknown";
+      padPresenceDetail.textContent = "Awaiting hardware StateTable…";
     }
   };
 

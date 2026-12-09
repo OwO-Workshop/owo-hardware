@@ -68,7 +68,7 @@ export interface HardwareThemeSyncHandle {
   dispose(): void;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
+export function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
@@ -139,7 +139,7 @@ function isConfigChangedPayload(payload: unknown): boolean {
   return rec !== null && rec.method === "config.changed";
 }
 
-function isTrustedMessageEvent(event: Record<string, unknown>, win: ThemeSyncWindowLike | undefined): boolean {
+export function isTrustedMessageEvent(event: Record<string, unknown>, win: ThemeSyncWindowLike | undefined): boolean {
   const expectedOrigin = win?.location?.origin;
   const eventOrigin = event.origin;
   if (typeof expectedOrigin !== "string" || expectedOrigin.length === 0 || typeof eventOrigin !== "string") {
@@ -155,7 +155,7 @@ function isTrustedMessageEvent(event: Record<string, unknown>, win: ThemeSyncWin
   return eventOrigin === expectedOrigin;
 }
 
-function defaultCreateChannel(name: string): ThemeBroadcastChannelLike | null {
+export function defaultCreateChannel(name: string): ThemeBroadcastChannelLike | null {
   if (typeof BroadcastChannel === "undefined") {
     return null;
   }

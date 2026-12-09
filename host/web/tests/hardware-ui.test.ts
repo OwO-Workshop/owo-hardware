@@ -1238,6 +1238,37 @@ describe("owo ui hardware live state.watch consumer", () => {
     expect(snapshots.at(-1)?.aggregate.avatar).toBe("working");
     expect(snapshots.at(-1)?.aggregate.activeSourceId).toBe("future-cnc-mill");
 
+    // Canonical owo-ctl/v1 resOkEnvelope for state.watch replaces snapshot and ignores invalid service_id.
+    fakeWindow.dispatch("message", {
+      origin: "http://127.0.0.1:41234",
+      data: {
+        type: "res",
+        id: "req-1",
+        ok: true,
+        result: {
+          subscribed: true,
+          snapshot: [
+            {
+              service_id: "INVALID SPACE!",
+              key: "bad",
+              summary_state: "alert",
+              payload: {},
+              updated_at_unix_ms: 1730000099900,
+            },
+            {
+              service_id: "synth-node-7",
+              key: "status",
+              summary_state: "happy",
+              payload: { summary: "Render done" },
+              updated_at_unix_ms: 1730000099900,
+            },
+          ],
+        },
+      },
+    });
+    expect(snapshots.at(-1)?.aggregate.avatar).toBe("happy");
+    expect(snapshots.at(-1)?.aggregate.activeSourceId).toBe("synth-node-7");
+
     watcher.dispose();
     expect(bcClosed).toBe(true);
     expect(bcListeners.size).toBe(0);

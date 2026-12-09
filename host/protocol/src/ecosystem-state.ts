@@ -24,15 +24,6 @@ export const ECOSYSTEM_STATE_PRECEDENCE: readonly OwoAvatarState[] = [
   "sleeping",
 ] as const;
 
-export const ECOSYSTEM_STATE_PRIORITY: Readonly<Record<OwoAvatarState, number>> = Object.freeze({
-  alert: 5,
-  working: 4,
-  thinking: 3,
-  happy: 2,
-  idle: 1,
-  sleeping: 0,
-});
-
 export interface EcosystemRgbOutput {
   readonly mode: OwoRgbMode;
   readonly color: string;
@@ -308,7 +299,8 @@ function compareSnapshotsByPrecedence(
   a: EcosystemProductStatusSnapshot,
   b: EcosystemProductStatusSnapshot,
 ): number {
-  const prioDiff = ECOSYSTEM_STATE_PRIORITY[b.state] - ECOSYSTEM_STATE_PRIORITY[a.state];
+  const prioDiff =
+    ECOSYSTEM_STATE_PRECEDENCE.indexOf(a.state) - ECOSYSTEM_STATE_PRECEDENCE.indexOf(b.state);
   if (prioDiff !== 0) {
     return prioDiff;
   }
@@ -316,7 +308,7 @@ function compareSnapshotsByPrecedence(
   if (timeDiff !== 0) {
     return timeDiff;
   }
-  return a.source_id.localeCompare(b.source_id);
+  return a.source_id < b.source_id ? -1 : a.source_id > b.source_id ? 1 : 0;
 }
 
 /**
@@ -339,6 +331,9 @@ export function aggregateEcosystemState(
       options.nowMs !== undefined &&
       options.idleTimeoutMs !== undefined &&
       options.lastActivityMs !== undefined &&
+      Number.isFinite(options.nowMs) &&
+      Number.isFinite(options.idleTimeoutMs) &&
+      Number.isFinite(options.lastActivityMs) &&
       options.idleTimeoutMs >= 0 &&
       options.nowMs - options.lastActivityMs >= options.idleTimeoutMs;
     const avatar: OwoAvatarState = timedOutToSleep
@@ -391,6 +386,12 @@ export function applyStateWatchDelta(
   entries: readonly OwoStateTableEntry[],
   delta: OwoStateWatchDelta,
 ): OwoStateTableEntry[] {
+  const existing = entries.find(
+    (entry) => entry.service_id === delta.service_id && entry.key === delta.key,
+  );
+  if (existing && delta.updated_at_unix_ms < existing.updated_at_unix_ms) {
+    return [...entries];
+  }
   const filtered = entries.filter(
     (entry) => !(entry.service_id === delta.service_id && entry.key === delta.key),
   );
@@ -437,27 +438,26 @@ export function stateEntriesToEcosystemSnapshots(
     if (excluded.has(entry.service_id)) {
       continue;
     }
+    const payload = isPlainObject(entry.payload) ? entry.payload : {};
     const candidateState =
       entry.summary_state ??
-      (typeof entry.payload.state === "string" ? entry.payload.state : undefined);
+      (typeof payload.state === "string" ? payload.state : undefined);
     if (!isAvatarState(candidateState)) {
       continue;
     }
-    const subtitle =
-      typeof entry.payload.subtitle === "string" ? entry.payload.subtitle : undefined;
+    const subtitle = typeof payload.subtitle === "string" ? payload.subtitle : undefined;
     const summary =
-      typeof entry.payload.summary === "string"
-        ? entry.payload.summary
-        : typeof entry.payload.message === "string"
-          ? entry.payload.message
+      typeof payload.summary === "string"
+        ? payload.summary
+        : typeof payload.message === "string"
+          ? payload.message
           : undefined;
     const foley =
-      typeof entry.payload.foley === "string" && isBuiltinFoleyClip(entry.payload.foley)
-        ? (entry.payload.foley as OwoBuiltinFoleyClipId)
+      typeof payload.foley === "string" && isBuiltinFoleyClip(payload.foley)
+        ? (payload.foley as OwoBuiltinFoleyClipId)
         : undefined;
-    const card = parseCardFromPayload(entry.payload.card ?? entry.payload.status_card);
-    const connected =
-      typeof entry.payload.connected === "boolean" ? entry.payload.connected : true;
+    const card = parseCardFromPayload(payload.card ?? payload.status_card);
+    const connected = typeof payload.connected === "boolean" ? payload.connected : true;
 
     snapshots.push({
       source_id: entry.service_id,

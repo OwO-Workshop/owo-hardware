@@ -10,19 +10,24 @@ import {
   type OwoStateWatchDelta,
 } from "@owo-workshop/protocol";
 import type { HardwareControlClient } from "./control-client.js";
-import type {
-  ThemeBroadcastChannelLike,
-  ThemeSyncDocumentLike,
-  ThemeSyncWindowLike,
+import {
+  asRecord,
+  defaultCreateChannel,
+  isTrustedMessageEvent,
+  type ThemeBroadcastChannelLike,
+  type ThemeSyncDocumentLike,
+  type ThemeSyncWindowLike,
 } from "./theme-sync.js";
 
 export const OWO_STATE_BROADCAST_CHANNEL = "owo-state";
 const DEFAULT_POLL_INTERVAL_MS = 5_000;
 const DEFAULT_MAX_AGE_MS = 300_000;
+const MAX_STATE_SNAPSHOT_ENTRIES = 256;
+const SERVICE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+const STATE_KEY_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 
 export interface HardwareLiveStateView {
   readonly owodConnected: boolean;
-  readonly entries: readonly OwoStateTableEntry[];
   readonly presence: HardwareStateTableSnapshot | null;
   readonly aggregate: EcosystemAggregateOutput;
 }
@@ -40,44 +45,11 @@ export interface HardwareStateWatchOptions {
 
 export interface HardwareStateWatchHandle {
   hydrate(): Promise<HardwareLiveStateView | null>;
-  getView(): HardwareLiveStateView;
   dispose(): void;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-function isTrustedMessageEvent(
-  event: Record<string, unknown>,
-  win: ThemeSyncWindowLike | undefined,
-): boolean {
-  const expectedOrigin = win?.location?.origin;
-  const eventOrigin = event.origin;
-  if (typeof expectedOrigin !== "string" || expectedOrigin.length === 0 || typeof eventOrigin !== "string") {
-    return false;
-  }
-  if (expectedOrigin === "null") {
-    if (eventOrigin !== "null") {
-      return false;
-    }
-    const source = event.source;
-    return source === undefined || source === win || source === win?.parent;
-  }
-  return eventOrigin === expectedOrigin;
-}
-
-function defaultCreateChannel(name: string): ThemeBroadcastChannelLike | null {
-  if (typeof BroadcastChannel === "undefined") {
-    return null;
-  }
-  try {
-    return new BroadcastChannel(name);
-  } catch {
-    return null;
-  }
+function isValidUnixMs(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function parseStateEntry(raw: unknown, fallbackServiceId?: string): OwoStateTableEntry | null {
@@ -86,16 +58,17 @@ function parseStateEntry(raw: unknown, fallbackServiceId?: string): OwoStateTabl
     return null;
   }
   const serviceId =
-    typeof rec.service_id === "string" && rec.service_id.trim().length > 0
-      ? rec.service_id.trim()
-      : fallbackServiceId;
-  const key = typeof rec.key === "string" && rec.key.trim().length > 0 ? rec.key.trim() : null;
-  const updatedAt =
-    typeof rec.updated_at_unix_ms === "number" && Number.isFinite(rec.updated_at_unix_ms)
-      ? rec.updated_at_unix_ms
-      : null;
+    typeof rec.service_id === "string" ? rec.service_id.trim() : fallbackServiceId;
+  const key = typeof rec.key === "string" ? rec.key.trim() : null;
   const payload = asRecord(rec.payload);
-  if (!serviceId || !key || updatedAt === null || !payload) {
+  if (
+    !serviceId ||
+    !SERVICE_ID_PATTERN.test(serviceId) ||
+    !key ||
+    !STATE_KEY_PATTERN.test(key) ||
+    !isValidUnixMs(rec.updated_at_unix_ms) ||
+    !payload
+  ) {
     return null;
   }
   const summaryState = isAvatarState(rec.summary_state) ? rec.summary_state : undefined;
@@ -104,7 +77,7 @@ function parseStateEntry(raw: unknown, fallbackServiceId?: string): OwoStateTabl
     key,
     ...(summaryState !== undefined ? { summary_state: summaryState } : {}),
     payload,
-    updated_at_unix_ms: updatedAt,
+    updated_at_unix_ms: rec.updated_at_unix_ms,
   };
 }
 
@@ -117,22 +90,21 @@ function parseStateDelta(raw: unknown): OwoStateWatchDelta | null {
   if (!body) {
     return null;
   }
+  const serviceId = typeof body.service_id === "string" ? body.service_id.trim() : "";
+  const key = typeof body.key === "string" ? body.key.trim() : "";
   if (
-    typeof body.service_id !== "string" ||
-    body.service_id.trim().length === 0 ||
-    typeof body.key !== "string" ||
-    body.key.trim().length === 0 ||
+    !SERVICE_ID_PATTERN.test(serviceId) ||
+    !STATE_KEY_PATTERN.test(key) ||
     typeof body.removed !== "boolean" ||
-    typeof body.updated_at_unix_ms !== "number" ||
-    !Number.isFinite(body.updated_at_unix_ms)
+    !isValidUnixMs(body.updated_at_unix_ms)
   ) {
     return null;
   }
   const summaryState = isAvatarState(body.summary_state) ? body.summary_state : undefined;
   const payload = asRecord(body.payload) ?? undefined;
   return {
-    service_id: body.service_id.trim(),
-    key: body.key.trim(),
+    service_id: serviceId,
+    key,
     removed: body.removed,
     ...(summaryState !== undefined ? { summary_state: summaryState } : {}),
     ...(payload !== undefined ? { payload } : {}),
@@ -145,12 +117,17 @@ function parseStateWatchSnapshot(raw: unknown): OwoStateTableEntry[] | null {
   if (!rec) {
     return null;
   }
-  const body = rec.method === "state.watch" ? asRecord(rec.result ?? rec.params) : rec;
+  let body: Record<string, unknown> | null = rec;
+  if (rec.method === "state.watch") {
+    body = asRecord(rec.result ?? rec.params);
+  } else if (rec.type === "res" && rec.ok === true) {
+    body = asRecord(rec.result);
+  }
   if (!body || !Array.isArray(body.snapshot)) {
     return null;
   }
   const entries: OwoStateTableEntry[] = [];
-  for (const item of body.snapshot) {
+  for (const item of body.snapshot.slice(0, MAX_STATE_SNAPSHOT_ENTRIES)) {
     const parsed = parseStateEntry(item);
     if (parsed) {
       entries.push(parsed);
@@ -159,7 +136,7 @@ function parseStateWatchSnapshot(raw: unknown): OwoStateTableEntry[] | null {
   return entries;
 }
 
-export function extractStateEntriesFromShellNav(nav: Record<string, unknown>): {
+function extractStateEntriesFromShellNav(nav: Record<string, unknown>): {
   readonly owodConnected: boolean;
   readonly entries: OwoStateTableEntry[];
 } {
@@ -170,23 +147,27 @@ export function extractStateEntriesFromShellNav(nav: Record<string, unknown>): {
   }
   for (const rawProduct of nav.products) {
     const prod = asRecord(rawProduct);
-    if (!prod || typeof prod.service_id !== "string" || prod.service_id.trim().length === 0) {
+    if (!prod || typeof prod.service_id !== "string") {
       continue;
     }
     const serviceId = prod.service_id.trim();
-    if (Array.isArray(prod.state_entries)) {
-      for (const rawEntry of prod.state_entries) {
-        const parsed = parseStateEntry(rawEntry, serviceId);
-        if (parsed) {
-          entries.push(parsed);
-        }
+    if (!SERVICE_ID_PATTERN.test(serviceId) || !Array.isArray(prod.state_entries)) {
+      continue;
+    }
+    for (const rawEntry of prod.state_entries) {
+      if (entries.length >= MAX_STATE_SNAPSHOT_ENTRIES) {
+        return { owodConnected, entries };
+      }
+      const parsed = parseStateEntry(rawEntry, serviceId);
+      if (parsed) {
+        entries.push(parsed);
       }
     }
   }
   return { owodConnected, entries };
 }
 
-export function extractHardwarePresenceFromEntries(
+function extractHardwarePresenceFromEntries(
   entries: readonly OwoStateTableEntry[],
 ): HardwareStateTableSnapshot | null {
   const hardwareEntries = entries
@@ -229,31 +210,19 @@ export function startHardwareStateWatch(options: HardwareStateWatchOptions): Har
   let owodConnected = false;
   let entries: readonly OwoStateTableEntry[] = [];
 
-  const buildView = (): HardwareLiveStateView => {
-    const presence = extractHardwarePresenceFromEntries(entries);
-    const ecosystemSnapshots = stateEntriesToEcosystemSnapshots(entries, {
-      excludeServiceIds: ["hardware"],
-    });
-    const aggregate = aggregateEcosystemState(ecosystemSnapshots, {
-      nowMs: nowFn(),
-      maxAgeMs,
-    });
-    return {
-      owodConnected,
-      entries,
-      presence,
-      aggregate,
-    };
-  };
-
-  let currentView = buildView();
-
   const emit = (): HardwareLiveStateView => {
-    currentView = buildView();
+    const view: HardwareLiveStateView = {
+      owodConnected,
+      presence: extractHardwarePresenceFromEntries(entries),
+      aggregate: aggregateEcosystemState(
+        stateEntriesToEcosystemSnapshots(entries, { excludeServiceIds: ["hardware"] }),
+        { nowMs: nowFn(), maxAgeMs },
+      ),
+    };
     if (!disposed) {
-      options.onUpdate(currentView);
+      options.onUpdate(view);
     }
-    return currentView;
+    return view;
   };
 
   const hydrate = async (): Promise<HardwareLiveStateView | null> => {
@@ -261,23 +230,24 @@ export function startHardwareStateWatch(options: HardwareStateWatchOptions): Har
       return null;
     }
     const reqGen = ++generation;
+    let nextConnected = false;
+    let nextEntries: readonly OwoStateTableEntry[] = [];
     try {
       const nav = await options.controlClient.getShellNav();
       if (disposed || reqGen !== generation) {
         return null;
       }
       const extracted = extractStateEntriesFromShellNav(nav);
-      owodConnected = extracted.owodConnected;
-      entries = extracted.entries;
-      return emit();
+      nextConnected = extracted.owodConnected;
+      nextEntries = extracted.entries;
     } catch {
       if (disposed || reqGen !== generation) {
         return null;
       }
-      owodConnected = false;
-      entries = [];
-      return emit();
     }
+    owodConnected = nextConnected;
+    entries = nextEntries;
+    return emit();
   };
 
   const handlePayload = (data: unknown): void => {
@@ -330,7 +300,7 @@ export function startHardwareStateWatch(options: HardwareStateWatchOptions): Har
   doc?.addEventListener("visibilitychange", onVisibilityChange);
 
   const pollTimer =
-    pollIntervalMs > 0
+    Number.isFinite(pollIntervalMs) && pollIntervalMs > 0
       ? setInterval(() => {
           if (!disposed && doc?.visibilityState !== "hidden") {
             void hydrate();
@@ -340,9 +310,6 @@ export function startHardwareStateWatch(options: HardwareStateWatchOptions): Har
 
   return {
     hydrate,
-    getView(): HardwareLiveStateView {
-      return currentView;
-    },
     dispose(): void {
       disposed = true;
       if (pollTimer !== null) {

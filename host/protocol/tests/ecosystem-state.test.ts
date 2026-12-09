@@ -143,6 +143,20 @@ describe("product-agnostic 6-state ecosystem aggregator (golden vectors)", () =>
       updated_at_unix_ms: 1730000005000,
     });
     expect(afterTombstone.length).toBe(2);
+
+    // Out-of-order older delta must not overwrite a newer existing entry.
+    const afterStaleDelta = applyStateWatchDelta(afterUpsert, {
+      service_id: "future-laser-cutter",
+      key: "job",
+      removed: false,
+      summary_state: "alert",
+      payload: { summary: "Stale replay" },
+      updated_at_unix_ms: 1730000002000,
+    });
+    expect(afterStaleDelta.find((e) => e.service_id === "future-laser-cutter")?.summary_state).toBe(
+      "working",
+    );
+
     const recovered = aggregateEcosystemState(
       stateEntriesToEcosystemSnapshots(afterTombstone, { excludeServiceIds: ["hardware"] }),
       { nowMs: 1730000006000, maxAgeMs: 60000 },
