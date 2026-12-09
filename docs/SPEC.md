@@ -222,11 +222,11 @@ Exact binary/COBS framing and schema will be finalized during firmware prototypi
 
 ---
 
-## 10. Web Configurator (GitHub Pages)
+## 10. Hardware UI (`owo ui hardware` & GitHub Pages Fallback)
 
-Modeled directly after Wooting's no-install browser experience:
-- **Hosting:** Static web application hosted on **GitHub Pages** (built from `host/web/`).
-- **Transport:** Browser **WebSerial API** (for **OwO Terminal**) and **Vial WebHID** (for **OwO Pad**) in Chromium-based browsers.
+- **Primary macOS surface (`owo ui hardware`):** On Apple Silicon macOS, primary configuration runs through `owo ui hardware` (`terminal` and `pad` routes) hosted inside the One Master UI shell (`OwO Mux` `WKWebView` over `owo-ui://` or hardened loopback fallback) and backed by `libexec/owo-hw-broker`.
+- **Static Web Configurator fallback (GitHub Pages):** Modeled after Wooting's no-install browser experience, the static web application hosted on **GitHub Pages** (built from `host/web/`) serves as the public interactive demo and non-Mac browser recovery fallback.
+- **Transport:** Native `owo-hw-broker` IPC on macOS (`owo ui hardware`); browser **WebSerial API** (for **OwO Terminal**) and **Vial WebHID** (for **OwO Pad**) in Chromium-based browsers for the static fallback.
 - **No on-device web server:** Zero captive portal, zero on-device HTML/JS serving on either **OwO Terminal** or **OwO Pad**.
 - **Embedded Real-Time 3D Digital Twin (Three.js, 60 FPS):** Interactive 3D viewer of the active OwO hardware (`OwO Terminal S1-Audio V3` + `OwO Pad`, plus future `v2` `OwO Arm` bodies) embedded directly inside the live configuration workspace:
   - **Config → Twin & Hardware:** Live RGB **Diffuser Rim** color/mode edits, AMOLED **Avatar State** / **Status Card** previews, **Foley Clip** auditioning, brightness/volume sliders, and **OwO Pad** keymap tests update both the connected hardware (WebSerial / Vial WebHID) and the 3D model simultaneously.
@@ -245,18 +245,15 @@ Modeled directly after Wooting's no-install browser experience:
 
 ---
 
-## 11. Universal MCP Server (`@owo-workshop/mcp`)
+## 11. One Master CLI, UI & MCP Architecture
 
-- **Purpose:** Lets any MCP-compatible coding agent (Claude Code, Antigravity, Codex CLI, OpenCode, Cursor, Windsurf, Zed, Goose, or plain stdio callers) drive **OwO Terminal** visuals, **Foley Clips**, and **Ambient RGB** natively during coding, research, and agent runs.
-- **Distribution:** Agent-agnostic Node.js stdio bundle (`host/mcp/dist/cli.js`) built explicitly from `OwO-Workshop/owo-hardware` with copy-paste setup configs for 8 MCP clients in `host/mcp/README.md`.
-- **Transport:** Auto-discovers **OwO Terminal** over USB serial (by USB VID/PID or **Wire Protocol** handshake) with graceful no-op/error reporting when unplugged.
-- **Core MCP tools (`v1` `S1-Audio V3`):**
-  - `set_avatar_state(state, subtitle?, foley?)`
-  - `play_foley(clip_id, volume?)`
-  - `set_ambient_rgb(mode, color?, brightness?)`
-  - `show_status_card(title, lines, progress?, accent?)`
-  - `clear_card()`
-  - `get_terminal_status()`
+- **Purpose:** Lets both humans and any MCP-compatible coding agent (Claude Code, Antigravity, Codex CLI, OpenCode, Cursor, Windsurf, Zed, Goose, or plain stdio callers) control **OwO Terminal** (AMOLED **Avatar States**, **Status Cards**, **Foley Clips**, **Ambient RGB**) and **OwO Pad** (Vial keymaps and macros) through the unified [`OwO-Workshop/owo-control`](https://github.com/OwO-Workshop/owo-control) host layer with 100% agent-user action parity.
+- **CLI (`owo hardware <action>`):** Schema-driven dynamic dispatch via `owod` (`abilities.get` → `command.invoke`), exposing hyphenated actions including `get-terminal-status`, `set-avatar-state`, `set-ambient-rgb`, `play-foley`, `show-status-card`, and `clear-card`.
+- **UI (`owo ui hardware`):** Mounted `terminal` and `pad` panels inside the One Master UI shell (`OwO Mux` `WKWebView` over `owo-ui://` `0600` `AF_UNIX`, or hardened loopback fallback when Mux is not running).
+- **MCP (`owo mcp --service hardware`):** Single zero-network stdio MCP entry point (also selectable via `owo mcp --profile hardware`) routing `owo_hardware_*` abilities to the hardware broker without a separate standalone Node.js MCP package.
+- **Broker & component manifest:** Off-`$PATH` `libexec/owo-hw-broker` auto-discovers **OwO Terminal** over USB CDC Port 2 (by USB VID/PID and **Wire Protocol** handshake) and **OwO Pad** over Vial HID with graceful no-op/error reporting when unplugged. Drop-in discovery, UI bundle mounting, policy tier, and Tier-2 purge metadata are declared in `share/owo/components/hardware.json`.
+- **Trust boundary (Pillar 5 Micro-Approval Cards):** Non-destructive display, audio, and RGB actions execute according to `~/.config/owo/mcp-policy.toml`. Privileged mutations — `espflash`, `system_factory_wipe`, and Vial EEPROM writes (`vial_set_keymap`, `vial_set_macro_buffer`, `vial_reset_eeprom`) — fail closed to `prompt-user` Micro-Approval Cards (`owo ui approve`, `RULE-036`).
+- **State streaming (`state.watch` 6-state aggregator):** `owod`'s `state.watch` stream aggregates ecosystem activity into the canonical 6-state model (`idle`, `thinking`, `working`, `happy`, `alert`, `sleeping`) to keep **OwO Terminal** **Avatar States** and `owo ui hardware` live status badges synchronized.
 
 ---
 

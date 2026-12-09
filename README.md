@@ -27,8 +27,10 @@ Every tool in **[The OwO Line](https://constdecimalserrno.dev/owo/)** works stan
 | **Layer 1 (Control)** | **OwO Control**, `owo` CLI/TUI & `owo mcp` | [`OwO-Workshop/owo-control`](https://github.com/OwO-Workshop/owo-control) | Control plane & `owo ui <product>` launcher, `owo-config-core`, standalone zero-network `owo mcp` router, `owo-hw-broker`, 3-zone verified installer |
 | **Layer 1 (Cockpit)** | **OwO Mux & OwO Buddy** | [`OwO-Workshop/owo-mux`](https://github.com/OwO-Workshop/owo-mux) | Native Apple Silicon Rust/GPUI Metal multiplexer for parallel local & remote SSH agent sessions with clean-room 2-color pixel companions |
 | **Layer 1 (Voice)** | **OwO Speak** | [`OwO-Workshop/owo-speak`](https://github.com/OwO-Workshop/owo-speak) | Native Apple Silicon zero-network local dictation and encrypted `.owoe` raw meeting transcription |
-| **Layer 1 (Macros)** | **OwO Macros** | [`OwO-Workshop/owo-macros`](https://github.com/OwO-Workshop/owo-macros) | Optional headless Apple Silicon macOS global-hotkey & macro daemon (`OwO Macros.app`, `brew install --cask owo-macros`, configured via `owo ui macros`) for `OwO Pad` `F13` Hop + `F16`–`F18` Macros |
 | **Layer 2 (Hardware)** | **OwO Terminal & OwO Pad** *(this repo)* | **[`OwO-Workshop/owo-hardware`](https://github.com/OwO-Workshop/owo-hardware)** | **100% FOSS (`build123d` + `KiCad 10` + `Blender 5.2.1 LTS`) CNC aluminum/brass AMOLED/audio companion (`ESP32-S3`), snap-on 3-key hot-swap keypad (`RP2040`/QMK), and `owo ui hardware` + static web configurator fallback** |
+| **Layer 2 (Dev)** | **OwO Macros** | [`OwO-Workshop/owo-macros`](https://github.com/OwO-Workshop/owo-macros) | Optional headless Apple Silicon macOS global-hotkey & macro daemon (`OwO Macros.app`, `brew install --cask owo-macros`, configured via `owo ui macros`) for `OwO Pad` `F13` Hop + `F16`–`F18` Macros |
+| **Layer 2 (Maker)** | **OwO Maker** | [`OwO-Workshop/owo-maker`](https://github.com/OwO-Workshop/owo-maker) | Local-only `ADR-0014` `build123d` MCAD, `KiCad 10` ECAD, `Blender` & offline PCBWay/DFM daemon (`libexec/owo-maker`, `owo maker ...`, `owo ui maker`, `owo_maker_*` MCP) |
+| **Layer 2 (Maker)** | **OwO Print** | [`OwO-Workshop/owo-print`](https://github.com/OwO-Workshop/owo-print) | Lean standalone LAN-only 3D printer control & headless slicing daemon (`libexec/owo-printd`, `owo print ...`, `owo ui print`, `owo_print_*` MCP) |
 
 ## Works with Any Agent
 
@@ -95,6 +97,8 @@ owo-hardware/
 ├── hardware/       # 100% FOSS CAD/ECAD: build123d (.py/.step/2D PDFs), KiCad 10 (.kicad_sch/.kicad_pcb), Blender 5.2.1 LTS, PCBWay packs, BOM.md, datasheets/
 ├── firmware/       # ESP32-S3 OwO Terminal firmware & RP2040 OwO Pad Vial-QMK firmware
 ├── host/           # Wire Protocol lib, owo ui hardware bundle, and static Web Configurator fallback
+├── scripts/        # Local uninstall & verification scripts (`uninstall.sh`, `test_uninstall.sh`)
+├── share/          # Drop-in component manifest (`share/owo/components/hardware.json`)
 ├── docs/           # SPEC.md (v2.2 Locked), architecture decision records (adr/), mfg-prep/, research notes, agent docs
 ├── GLOSSARY.md     # Canonical domain terminology
 ├── CONTRIBUTING.md # No-CLA (Inbound = Outbound) contribution guide
