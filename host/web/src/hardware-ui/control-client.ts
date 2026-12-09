@@ -58,6 +58,7 @@ export interface HardwareControlClientOptions {
 }
 
 export interface HardwareControlClient {
+  getTheme(): Promise<Record<string, unknown>>;
   getConfig(): Promise<Record<string, unknown>>;
   getTerminalStatus(): Promise<TerminalBrokerStatus>;
   setAvatarState(
@@ -123,6 +124,9 @@ export function createHardwareControlClient(
     });
 
   return {
+    async getTheme(): Promise<Record<string, unknown>> {
+      return unwrapControlRecord(await resolveCaller()("/api/theme", undefined, { method: "GET" }));
+    },
     async getConfig(): Promise<Record<string, unknown>> {
       return unwrapControlRecord(await resolveCaller()("/api/config", undefined, { method: "GET" }));
     },

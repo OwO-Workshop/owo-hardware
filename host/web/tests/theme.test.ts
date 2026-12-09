@@ -269,6 +269,30 @@ describe("OwO Hardware shared theme presets (.owo-spec/themes/)", () => {
     warnSpy.mockRestore();
   });
 
+  it("migrates OWO_THEME_STORAGE_KEY away from retired owo-studio-theme with one-way read fallback", () => {
+    expect(OWO_THEME_STORAGE_KEY).not.toBe("owo-studio-theme");
+    expect(OWO_THEME_STORAGE_KEY).toBe("owo-hardware-demo-theme");
+
+    const { doc, selectEl, dataset } = createFakeThemeDom();
+    const store = new Map<string, string>([["owo-studio-theme", "tokyo_night"]]);
+    const storage: ThemeStorageLike = {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => {
+        store.set(key, value);
+      },
+    };
+
+    const dispose = initializeThemeSwitcher({ doc, search: "", storage });
+    expect(dataset.owoTheme).toBe("tokyo_night");
+    expect(selectEl.value).toBe("tokyo_night");
+
+    selectEl.value = "gruvbox";
+    selectEl.dispatch("change");
+    expect(store.get(OWO_THEME_STORAGE_KEY)).toBe("gruvbox");
+    expect(store.get("owo-studio-theme")).toBe("tokyo_night");
+    dispose();
+  });
+
   it("wires .owo-spec/themes/themes.css directly into Studio and covers all 9 presets + CSS custom properties", () => {
     const mainTs = readFileSync(path.join(webRoot, "src", "main.ts"), "utf8");
     const stylesCss = readFileSync(path.join(webRoot, "src", "styles.css"), "utf8");

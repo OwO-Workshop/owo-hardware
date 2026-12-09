@@ -46,7 +46,9 @@ interface ThemeSwitcherOptions {
   readonly storage?: ThemeStorageLike | null;
 }
 
-export const OWO_THEME_STORAGE_KEY = "owo-studio-theme";
+// Strictly scoped to the non-Mac static web demo fallback (host/web/src/main.ts).
+export const OWO_THEME_STORAGE_KEY = "owo-hardware-demo-theme";
+const LEGACY_OWO_THEME_STORAGE_KEY = "owo-studio-theme";
 
 const MAX_THEME_INPUT_LENGTH = 64;
 const CANONICAL_ID_SET = new Set<string>(CANONICAL_PRESET_IDS);
@@ -150,7 +152,7 @@ export function initializeThemeSwitcher(options: ThemeSwitcherOptions = {}): () 
   let storedTheme: string | null = null;
   if (storage) {
     try {
-      storedTheme = storage.getItem(OWO_THEME_STORAGE_KEY);
+      storedTheme = storage.getItem(OWO_THEME_STORAGE_KEY) ?? storage.getItem(LEGACY_OWO_THEME_STORAGE_KEY);
     } catch (err) {
       console.warn("OwO Hardware: failed to read saved theme preset:", err);
     }

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -25,6 +25,11 @@ import {
   createHardwareControlClient,
   resolveHardwareUiRoute,
 } from "../src/hardware-ui/control-client.js";
+import {
+  extractThemePresetFromPayload,
+  startHardwareThemeSync,
+  type ThemeBroadcastChannelLike,
+} from "../src/hardware-ui/theme-sync.js";
 
 function createMockHidDevice(options: { readonly macroBuffer?: Uint8Array } = {}): {
   device: BrowserHidDeviceLike;
@@ -672,6 +677,10 @@ describe("owo ui hardware reproducible CSP-safe bundle build", () => {
     expect(manifest.files["assets/hardware-ui.js"]).toBeDefined();
     expect(manifest.files["assets/product-icons/svg/owo-terminal.svg"]).toBeDefined();
     expect(manifest.files["assets/product-icons/svg/owo-studio.svg"]).toBeUndefined();
+    expect(manifest.files["share/owo/components/hardware.json"]).toBeDefined();
+
+    // Zero localStorage access in the owo ui hardware bundle.
+    expect(jsBundle).not.toMatch(/\blocalStorage\b/);
 
     for (const [relPath, meta] of Object.entries(manifest.files)) {
       const fullPath = path.join(distDir, relPath);
@@ -690,5 +699,340 @@ describe("owo ui hardware reproducible CSP-safe bundle build", () => {
     });
     const secondManifestText = readFileSync(manifestPath, "utf8");
     expect(secondManifestText).toBe(firstManifestText);
+  });
+});
+
+interface JsonSchemaObject {
+  readonly required?: readonly string[];
+  readonly additionalProperties?: boolean;
+  readonly properties?: Readonly<Record<string, JsonSchemaProperty>>;
+  readonly $defs?: Readonly<Record<string, JsonSchemaObject & JsonSchemaProperty>>;
+}
+
+interface JsonSchemaProperty {
+  readonly $ref?: string;
+  readonly const?: unknown;
+  readonly type?: string;
+  readonly enum?: readonly unknown[];
+  readonly pattern?: string;
+  readonly minLength?: number;
+  readonly maxLength?: number;
+  readonly not?: { readonly pattern?: string };
+}
+
+function validateAgainstComponentSchema(
+  value: Record<string, unknown>,
+  schemaNode: JsonSchemaObject,
+  defs: Readonly<Record<string, JsonSchemaObject & JsonSchemaProperty>>,
+  jsonPath: string = "$",
+): void {
+  const allowedProps = schemaNode.properties ?? {};
+  for (const reqKey of schemaNode.required ?? []) {
+    expect(value, `${jsonPath} missing required key "${reqKey}"`).toHaveProperty(reqKey);
+  }
+  if (schemaNode.additionalProperties === false) {
+    for (const key of Object.keys(value)) {
+      expect(
+        Object.prototype.hasOwnProperty.call(allowedProps, key),
+        `${jsonPath}.${key} is not allowed by component-manifest.schema.json`,
+      ).toBe(true);
+    }
+  }
+  for (const [key, propVal] of Object.entries(value)) {
+    let spec = allowedProps[key];
+    if (!spec) continue;
+    if (spec.$ref?.startsWith("#/$defs/")) {
+      const defName = spec.$ref.slice("#/$defs/".length);
+      spec = defs[defName];
+    }
+    expect(spec, `unresolved schema spec for ${jsonPath}.${key}`).toBeDefined();
+    if (!spec) continue;
+
+    if (spec.const !== undefined) {
+      expect(propVal, `${jsonPath}.${key} const mismatch`).toBe(spec.const);
+    }
+    if (spec.enum) {
+      expect(spec.enum, `${jsonPath}.${key} enum mismatch`).toContain(propVal);
+    }
+    if (spec.type === "string") {
+      expect(typeof propVal, `${jsonPath}.${key} must be string`).toBe("string");
+      const str = propVal as string;
+      if (spec.minLength !== undefined) expect(str.length).toBeGreaterThanOrEqual(spec.minLength);
+      if (spec.maxLength !== undefined) expect(str.length).toBeLessThanOrEqual(spec.maxLength);
+      if (spec.pattern) expect(str).toMatch(new RegExp(spec.pattern));
+      if (spec.not?.pattern) expect(str).not.toMatch(new RegExp(spec.not.pattern));
+    } else if (spec.type === "boolean") {
+      expect(typeof propVal, `${jsonPath}.${key} must be boolean`).toBe("boolean");
+    } else if (spec.type === "object") {
+      expect(
+        typeof propVal === "object" && propVal !== null && !Array.isArray(propVal),
+        `${jsonPath}.${key} must be object`,
+      ).toBe(true);
+      validateAgainstComponentSchema(
+        propVal as Record<string, unknown>,
+        spec as JsonSchemaObject,
+        defs,
+        `${jsonPath}.${key}`,
+      );
+    }
+  }
+}
+
+describe("share/owo/components/hardware.json drop-in component manifest", () => {
+  const webRoot = path.resolve(import.meta.dirname, "..");
+  const repoRoot = path.resolve(webRoot, "..", "..");
+  const manifestPath = path.join(repoRoot, "share", "owo", "components", "hardware.json");
+  const schemaPath = path.join(repoRoot, ".owo-spec", "schemas", "v1", "component-manifest.schema.json");
+  const uninstallPath = path.join(repoRoot, "scripts", "uninstall.sh");
+
+  it("conforms strictly to .owo-spec/schemas/v1/component-manifest.schema.json and declares zero standalone Mac CLI/MCP entry points", () => {
+    expect(existsSync(manifestPath)).toBe(true);
+    expect(existsSync(schemaPath)).toBe(true);
+
+    const schema = JSON.parse(readFileSync(schemaPath, "utf8")) as JsonSchemaObject;
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+
+    validateAgainstComponentSchema(manifest, schema, schema.$defs ?? {});
+
+    expect(manifest.schema_version).toBe(1);
+    expect(manifest.service_id).toBe("hardware");
+    expect(manifest.config_file).toBe("hardware.toml");
+    expect(manifest.config_schema_path).toBe("schemas/v1/hardware.schema.json");
+    expect(existsSync(path.join(repoRoot, ".owo-spec", String(manifest.config_schema_path)))).toBe(true);
+
+    // Off-$PATH libexec broker only (zero standalone $PATH CLI or standalone MCP binary on Mac).
+    expect(String(manifest.binary_path)).toMatch(/\/libexec\/owo-hw-broker$/);
+    expect(String(manifest.binary_path)).not.toMatch(/\/bin\/|owo-terminal-mcp/);
+
+    const uiSurface = manifest.ui_surface as Record<string, unknown>;
+    expect(uiSurface.surface).toBe("hardware");
+    expect(typeof uiSurface.bundle_dir).toBe("string");
+    expect(String(uiSurface.bundle_dir)).not.toContain("..");
+
+    // Purge metadata matches scripts/uninstall.sh canonically.
+    const uninstallScript = readFileSync(uninstallPath, "utf8");
+    const purge = manifest.purge_metadata as Record<string, unknown>;
+    expect(purge.runtime_dir).toBe("hardware");
+    expect(purge.bundle_id).toBe("dev.constdecimalserrno.owo-hw-broker");
+    expect(purge.keychain_service).toBe("dev.constdecimalserrno.owo-hw-broker");
+    expect(purge.tcc_reset).toBe(true);
+    expect(uninstallScript).toContain(`BUNDLE_ID="${String(purge.bundle_id)}"`);
+    expect(uninstallScript).toContain(`"${String(purge.keychain_service)}"`);
+    expect(uninstallScript).toContain(`Application Support/owo/${String(purge.runtime_dir)}`);
+
+    const coldStart = manifest.cold_start as Record<string, unknown>;
+    expect(coldStart.kind).toBe("launchd");
+    expect(coldStart.label).toBe("dev.constdecimalserrno.owo-hw-broker");
+    expect(uninstallScript).toContain(`${String(coldStart.label)}.plist`);
+  });
+});
+
+describe("owo ui hardware live theme sync (zero localStorage)", () => {
+  it("contains zero localStorage references across host/web/src/hardware-ui/", () => {
+    const hwUiDir = path.resolve(import.meta.dirname, "..", "src", "hardware-ui");
+    const entries = readdirSync(hwUiDir).filter((name) => name.endsWith(".ts"));
+    expect(entries.length).toBeGreaterThanOrEqual(3);
+    for (const file of entries) {
+      const src = readFileSync(path.join(hwUiDir, file), "utf8");
+      expect(src, `${file} must not access localStorage`).not.toMatch(/\blocalStorage\b/);
+    }
+  });
+
+  it("extracts theme presets from owod/master-shell payloads safely", () => {
+    expect(extractThemePresetFromPayload({ preset: "nord" })).toBe("nord");
+    expect(extractThemePresetFromPayload({ active_preset: "gruvbox" })).toBe("gruvbox");
+    expect(extractThemePresetFromPayload({ method: "theme.set", params: { preset: "tokyo_night" } })).toBe(
+      "tokyo_night",
+    );
+    expect(extractThemePresetFromPayload({ op: "theme.set", preset: "catppuccin" })).toBe("catppuccin");
+    expect(
+      extractThemePresetFromPayload({ method: "config.changed", params: { theme: { preset: "midnight" } } }),
+    ).toBe("midnight");
+    expect(extractThemePresetFromPayload({ effective: { theme: { preset: "slate_light" } } })).toBe(
+      "slate_light",
+    );
+    expect(extractThemePresetFromPayload({ type: "owo:theme-change", detail: { preset: "owo_brass" } })).toBe(
+      "owo_brass",
+    );
+    expect(extractThemePresetFromPayload(null)).toBeNull();
+    expect(extractThemePresetFromPayload({})).toBeNull();
+  });
+
+  it("hydrates from /api/theme (fallback /api/config), reacts to live BroadcastChannel, postMessage, owo:theme-change, and focus with zero localStorage access", async () => {
+    const applied: string[] = [];
+    let currentTheme = "owo_brass";
+    let themeApiResponse: Record<string, unknown> = { active_preset: "nord" };
+    let failThemeEndpoint = false;
+    let configApiResponse: Record<string, unknown> = { effective: { theme: { preset: "gruvbox" } } };
+
+    const client = createHardwareControlClient(async (endpoint) => {
+      if (endpoint === "/api/theme") {
+        if (failThemeEndpoint) {
+          throw new Error("theme endpoint unavailable");
+        }
+        return themeApiResponse;
+      }
+      if (endpoint === "/api/config") {
+        return configApiResponse;
+      }
+      throw new Error(`unexpected endpoint ${endpoint}`);
+    });
+
+    const bcListeners = new Set<(event: { readonly data: unknown }) => void>();
+    let bcClosed = false;
+    const channel: ThemeBroadcastChannelLike = {
+      addEventListener(_type, listener) {
+        bcListeners.add(listener);
+      },
+      removeEventListener(_type, listener) {
+        bcListeners.delete(listener);
+      },
+      close() {
+        bcClosed = true;
+      },
+    };
+
+    const targetListeners = new Map<string, Set<(event: unknown) => void>>();
+    const fakeWindow = {
+      location: { origin: "http://127.0.0.1:41234" },
+      addEventListener(type: string, listener: (event: unknown) => void) {
+        let set = targetListeners.get(type);
+        if (!set) {
+          set = new Set();
+          targetListeners.set(type, set);
+        }
+        set.add(listener);
+      },
+      removeEventListener(type: string, listener: (event: unknown) => void) {
+        targetListeners.get(type)?.delete(listener);
+      },
+      dispatch(type: string, event: unknown) {
+        for (const listener of targetListeners.get(type) ?? []) {
+          listener(event);
+        }
+      },
+    };
+
+    const docListeners = new Map<string, Set<(event: unknown) => void>>();
+    const docRootListeners = new Map<string, Set<(event: unknown) => void>>();
+    const fakeDocument = {
+      visibilityState: "visible",
+      documentElement: {
+        dataset: {
+          get owoTheme() {
+            return currentTheme;
+          },
+          set owoTheme(val: string) {
+            currentTheme = val;
+          },
+        },
+        addEventListener(type: string, listener: (event: unknown) => void) {
+          let set = docRootListeners.get(type);
+          if (!set) {
+            set = new Set();
+            docRootListeners.set(type, set);
+          }
+          set.add(listener);
+        },
+        removeEventListener(type: string, listener: (event: unknown) => void) {
+          docRootListeners.get(type)?.delete(listener);
+        },
+        dispatch(type: string, event: unknown) {
+          for (const listener of docRootListeners.get(type) ?? []) {
+            listener(event);
+          }
+        },
+      },
+      addEventListener(type: string, listener: (event: unknown) => void) {
+        let set = docListeners.get(type);
+        if (!set) {
+          set = new Set();
+          docListeners.set(type, set);
+        }
+        set.add(listener);
+      },
+      removeEventListener(type: string, listener: (event: unknown) => void) {
+        docListeners.get(type)?.delete(listener);
+      },
+      dispatch(type: string, event: unknown) {
+        for (const listener of docListeners.get(type) ?? []) {
+          listener(event);
+        }
+      },
+    };
+
+    // Guard against any accidental localStorage read/write.
+    const storageGuard = vi.fn(() => {
+      throw new Error("localStorage must never be accessed in owo ui hardware");
+    });
+    vi.stubGlobal("localStorage", { getItem: storageGuard, setItem: storageGuard });
+
+    try {
+      const sync = startHardwareThemeSync({
+        controlClient: client,
+        applyTheme: (preset) => {
+          applied.push(preset);
+          currentTheme = preset;
+          return preset;
+        },
+        createChannel: () => channel,
+        win: fakeWindow,
+        doc: fakeDocument,
+      });
+
+      // 1. Initial hydration from GET /api/theme.
+      await sync.hydrate();
+      expect(applied).toEqual(["nord"]);
+
+      // 2. Live BroadcastChannel("owo-theme") update from master owo ui shell.
+      for (const listener of bcListeners) {
+        listener({ data: { preset: "tokyo_night" } });
+      }
+      expect(applied).toEqual(["nord", "tokyo_night"]);
+
+      // 3. Same-origin postMessage theme.set event.
+      fakeWindow.dispatch("message", {
+        origin: "http://127.0.0.1:41234",
+        data: { method: "theme.set", params: { preset: "catppuccin" } },
+      });
+      expect(applied).toEqual(["nord", "tokyo_night", "catppuccin"]);
+
+      // 4. Cross-origin postMessage is rejected fail-closed.
+      fakeWindow.dispatch("message", {
+        origin: "https://evil.example",
+        data: { method: "theme.set", params: { preset: "slate_light" } },
+      });
+      expect(applied).toEqual(["nord", "tokyo_night", "catppuccin"]);
+
+      // 5. Same-origin config.changed without inline preset triggers re-hydration from /api/theme -> /api/config fallback.
+      failThemeEndpoint = true;
+      configApiResponse = { effective: { theme: { preset: "gruvbox" } } };
+      fakeWindow.dispatch("message", {
+        origin: "http://127.0.0.1:41234",
+        data: { method: "config.changed", params: { file: "owo.toml" } },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(applied).toEqual(["nord", "tokyo_night", "catppuccin", "gruvbox"]);
+
+      // 6. DOM owo:theme-change applies new theme and avoids re-entrant duplicate calls.
+      fakeDocument.documentElement.dispatch("owo:theme-change", { detail: { preset: "midnight" } });
+      fakeDocument.documentElement.dispatch("owo:theme-change", { detail: { preset: "midnight" } });
+      expect(applied).toEqual(["nord", "tokyo_night", "catppuccin", "gruvbox", "midnight"]);
+
+      // 7. Visibility change re-hydrates from owod / owo.toml.
+      failThemeEndpoint = false;
+      themeApiResponse = { active_preset: "monochrome_light" };
+      fakeDocument.dispatch("visibilitychange", {});
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(applied).toEqual(["nord", "tokyo_night", "catppuccin", "gruvbox", "midnight", "monochrome_light"]);
+
+      expect(storageGuard).not.toHaveBeenCalled();
+
+      sync.dispose();
+      expect(bcClosed).toBe(true);
+      expect(bcListeners.size).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
