@@ -21,6 +21,67 @@ import {
 /** Scale: 1 Three.js unit = 10 mm so the docked 78x107x50 mm pair sits cleanly around ~10 units. */
 const MM_TO_UNITS = 0.1;
 
+/**
+ * Pure 02 Slim Cyberdeck Wedge CNC aluminum upper shell geometry for OwO Terminal
+ * in assembly coordinates (X = width, Y = vertical Z_cad, Z = -Y_cad).
+ */
+export function createTerminalUpperShellGeometry(): THREE.ExtrudeGeometry {
+  const t = TERMINAL_DIMENSIONS_MM;
+  const widthU = t.width * MM_TO_UNITS;
+  const depthU = t.depth * MM_TO_UNITS;
+  const shellBottom = t.diffuserTopZ * MM_TO_UNITS;
+  const frontTop = t.frontDockHeight * MM_TO_UNITS;
+  const topHeight = t.height * MM_TO_UNITS;
+  const rampRun = t.displaySlopeRunY * MM_TO_UNITS;
+
+  const bevelThickness = 0.04;
+  const bevelSize = 0.035;
+
+  // ExtrudeGeometry expands bevelSize outward along every 2D edge normal and bevelThickness along +/- extrusion ends.
+  // Inset all five profile edges (including exact miter corners along the 35.0-deg front ramp) so the outer envelope
+  // lands on exact ADR-0011 bounds (Z = 6.70..50.00 mm, X = +/-39.00 mm, Y = 0..67.00 mm).
+  const rampDx = rampRun;
+  const rampDy = topHeight - frontTop;
+  const rampLen = Math.hypot(rampDx, rampDy);
+  const insetFrontTop = frontTop - bevelSize * ((rampLen - rampDy) / rampDx);
+  const insetRampRun = rampRun + bevelSize * ((rampLen - rampDx) / rampDy);
+
+  const wedgeProfile = new THREE.Shape();
+  wedgeProfile.moveTo(bevelSize, shellBottom + bevelSize);
+  wedgeProfile.lineTo(bevelSize, insetFrontTop);
+  wedgeProfile.lineTo(insetRampRun, topHeight - bevelSize);
+  wedgeProfile.lineTo(depthU - bevelSize, topHeight - bevelSize);
+  wedgeProfile.lineTo(depthU - bevelSize, shellBottom + bevelSize);
+  wedgeProfile.closePath();
+
+  const wedgeGeo = new THREE.ExtrudeGeometry(wedgeProfile, {
+    depth: widthU - bevelThickness * 2,
+    bevelEnabled: true,
+    bevelThickness,
+    bevelSize,
+    bevelSegments: 3,
+  });
+  // Map profile X (0..depthU) -> Three.js -Z (0..-depthU), extrude Z (-bevelThickness..widthU-bevelThickness) -> Three.js X (-widthU/2..+widthU/2)
+  wedgeGeo.rotateY(Math.PI / 2);
+  wedgeGeo.translate(-widthU / 2 + bevelThickness, 0, 0);
+  return wedgeGeo;
+}
+
+/**
+ * Smooth-top anodized 6061 aluminum deck geometry for OwO Pad in assembly coordinates
+ * (X = width, Y = vertical Z_cad, Z = +Y_cad from dock plane).
+ */
+export function createPadUpperShellGeometry(): THREE.BoxGeometry {
+  const p = PAD_DIMENSIONS_MM;
+  const widthU = p.width * MM_TO_UNITS;
+  const depthU = p.depth * MM_TO_UNITS;
+  const centerZ = (p.depth / 2) * MM_TO_UNITS;
+  const shellHeight = (p.height - p.diffuserTopZ) * MM_TO_UNITS;
+  const geo = new THREE.BoxGeometry(widthU, shellHeight, depthU);
+  geo.translate(0, p.diffuserTopZ * MM_TO_UNITS + shellHeight / 2, centerZ);
+  return geo;
+}
+
 export interface DigitalTwinCallbacks {
   readonly onKeycapPressChange?: (keyIndex: 0 | 1 | 2, pressed: boolean) => void;
 }
@@ -356,29 +417,7 @@ export class OwODigitalTwinScene {
     group.add(diffuser);
 
     // 4. Pure 02 Slim Cyberdeck Wedge CNC aluminum upper shell (Z = 6.7 -> 50.0 mm, 35.0-deg front ramp)
-    const shellBottom = t.diffuserTopZ * MM_TO_UNITS;
-    const frontTop = t.frontDockHeight * MM_TO_UNITS;
-    const topHeight = t.height * MM_TO_UNITS;
-    const rampRun = t.displaySlopeRunY * MM_TO_UNITS;
-
-    const wedgeProfile = new THREE.Shape();
-    wedgeProfile.moveTo(0, shellBottom);
-    wedgeProfile.lineTo(0, frontTop);
-    wedgeProfile.lineTo(rampRun, topHeight);
-    wedgeProfile.lineTo(depthU, topHeight);
-    wedgeProfile.lineTo(depthU, shellBottom);
-    wedgeProfile.closePath();
-
-    const wedgeGeo = new THREE.ExtrudeGeometry(wedgeProfile, {
-      depth: widthU,
-      bevelEnabled: true,
-      bevelThickness: 0.04,
-      bevelSize: 0.035,
-      bevelSegments: 3,
-    });
-    // Map profile X (0..depthU) -> Three.js -Z (0..-depthU), extrude Z (0..widthU) -> Three.js X (-widthU/2..+widthU/2)
-    wedgeGeo.rotateY(Math.PI / 2);
-    wedgeGeo.translate(-widthU / 2, 0, 0);
+    const wedgeGeo = createTerminalUpperShellGeometry();
 
     const wedgeMesh = new THREE.Mesh(wedgeGeo, alumMat);
     wedgeMesh.castShadow = true;
@@ -545,9 +584,7 @@ export class OwODigitalTwinScene {
     group.add(diffuser);
 
     // 4. Smooth-top anodized 6061 aluminum deck (Z = 6.7 - 20.0 mm)
-    const shellHeight = (p.height - p.diffuserTopZ) * MM_TO_UNITS;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(widthU, shellHeight, depthU), alumMat);
-    body.position.set(0, p.diffuserTopZ * MM_TO_UNITS + shellHeight / 2, centerZ);
+    const body = new THREE.Mesh(createPadUpperShellGeometry(), alumMat);
     body.castShadow = true;
     body.receiveShadow = true;
     group.add(body);
