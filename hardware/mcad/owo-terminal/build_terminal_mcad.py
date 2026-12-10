@@ -65,35 +65,22 @@ from build123d import (
 )
 
 
-def _ensure_macos_cairo_library_path() -> None:
-    """Expose Homebrew's libcairo.2.dylib to uv-managed CPython on Apple Silicon macOS."""
-    if sys.platform != "darwin":
-        return
-    homebrew_lib = pathlib.Path("/opt/homebrew/lib")
-    if not homebrew_lib.is_dir():
-        return
-    existing = os.environ.get("DYLD_FALLBACK_LIBRARY_PATH", "")
-    parts = [part for part in existing.split(":") if part]
-    if str(homebrew_lib) not in parts:
-        os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = ":".join([*parts, str(homebrew_lib)])
-
-
-_ensure_macos_cairo_library_path()
-
-try:
-    import cairosvg
-except (ImportError, OSError) as exc:
-    raise RuntimeError(
-        "Failed to load cairosvg / native Cairo library required for 2D CNC PDF export. "
-        "On macOS arm64, ensure Homebrew cairo is installed and set "
-        "DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib."
-    ) from exc
-
 MCAD_DIR = pathlib.Path(__file__).resolve().parent
 MCAD_ROOT_DIR = MCAD_DIR.parent
 for _path in (MCAD_DIR, MCAD_ROOT_DIR):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
+
+from common_drawing import (  # noqa: E402
+    ensure_macos_cairo_library_path as _ensure_macos_cairo_library_path,
+    export_svg_to_pdf,
+    import_cairosvg,
+    project_view_svg_fragment as _project_view_svg_fragment,
+    render_title_block_svg,
+    wrap_drawing_callouts as _wrap_drawing_callouts,
+)
+
+cairosvg = import_cairosvg()
 
 import cots_cut_templates  # noqa: E402
 import keeper_flat_pattern  # noqa: E402
@@ -1720,92 +1707,8 @@ def validate_step_file(step_path: pathlib.Path, expected_solids: int = 1) -> Non
 
 
 # ---------------------------------------------------------------------------
-# Automated 2D CNC Engineering Drawing PDF Generator (project_to_viewport -> SVG -> PDF)
+# Automated 2D CNC Engineering Drawing PDF Generator (shared in hardware/mcad/common_drawing.py)
 # ---------------------------------------------------------------------------
-
-def _project_view_svg_fragment(
-    shape: Shape,
-    view_direction: tuple[float, float, float],
-    viewport_up: tuple[float, float, float],
-    box_x: float,
-    box_y: float,
-    box_width: float,
-    box_height: float,
-    view_label: str,
-    include_hidden: bool = True,
-) -> str:
-    """Project a B-Rep shape along pure direction view_direction (look_at origin) into an SVG box."""
-    padding_mm = 4.5
-    avail_width = box_width - 2.0 * padding_mm
-    avail_height = box_height - 2.0 * padding_mm - 5.5
-    if avail_width <= 0.0 or avail_height <= 0.0:
-        raise ValueError(
-            f"Drawing box too small for view '{view_label}': "
-            f"avail={avail_width:.2f}x{avail_height:.2f} mm"
-        )
-
-    # Pure direction vector + look_at=(0,0,0) prevents center-of-mass tilt on asymmetric parts.
-    visible, hidden = shape.project_to_viewport(
-        view_direction, viewport_up=viewport_up, look_at=(0.0, 0.0, 0.0)
-    )
-    all_edges = list(visible) + (list(hidden) if include_hidden else [])
-    if not all_edges:
-        raise RuntimeError(f"View '{view_label}' produced zero projected edges")
-
-    projected_bbox = Compound(children=all_edges).bounding_box()
-    raw_width = max(projected_bbox.size.X, 1e-3)
-    raw_height = max(projected_bbox.size.Y, 1e-3)
-    estimated_scale = min(avail_width / raw_width, avail_height / raw_height)
-
-    # Normalize stroke weight by zoom scale so every view prints at uniform ISO 0.26 / 0.13 mm width.
-    visible_weight = 0.26 / estimated_scale
-    hidden_weight = 0.13 / estimated_scale
-
-    exporter = ExportSVG(unit=Unit.MM, scale=1.0, margin=0.0)
-    exporter.add_layer("visible", line_color=(0.067, 0.067, 0.067), line_weight=visible_weight)
-    exporter.add_layer(
-        "hidden", line_color=(0.55, 0.55, 0.55), line_weight=hidden_weight, line_type=LineType.HIDDEN
-    )
-    exporter.add_shape(visible, layer="visible")
-    if include_hidden and hidden:
-        exporter.add_shape(hidden, layer="hidden")
-
-    svg_buffer = io.BytesIO()
-    exporter.write(svg_buffer)
-    try:
-        root = ET.fromstring(svg_buffer.getvalue().decode("utf-8"))
-    except ET.ParseError as exc:
-        raise RuntimeError(f"ExportSVG emitted malformed XML for view '{view_label}'") from exc
-
-    raw_viewbox = root.attrib.get("viewBox")
-    if not raw_viewbox:
-        raise RuntimeError(f"ExportSVG output missing viewBox attribute for view '{view_label}'")
-    viewbox_tokens = raw_viewbox.split()
-    if len(viewbox_tokens) != 4:
-        raise RuntimeError(f"Unexpected viewBox '{raw_viewbox}' for view '{view_label}'")
-    viewbox_x, viewbox_y, viewbox_width, viewbox_height = (float(token) for token in viewbox_tokens)
-    viewbox_width = max(viewbox_width, 1e-3)
-    viewbox_height = max(viewbox_height, 1e-3)
-
-    scale = min(avail_width / viewbox_width, avail_height / viewbox_height)
-    draw_width = viewbox_width * scale
-    draw_height = viewbox_height * scale
-    draw_x = box_x + (box_width - draw_width) * 0.5
-    draw_y = box_y + 2.5 + (avail_height - draw_height) * 0.5
-
-    inner_chunks = [ET.tostring(child, encoding="unicode") for child in root]
-    return (
-        f'<rect x="{box_x:.2f}" y="{box_y:.2f}" width="{box_width:.2f}" height="{box_height:.2f}" '
-        f'fill="#ffffff" stroke="#cbd5e1" stroke-width="0.25"/>'
-        f'<svg x="{draw_x:.2f}" y="{draw_y:.2f}" width="{draw_width:.2f}" height="{draw_height:.2f}" '
-        f'viewBox="{viewbox_x:.4f} {viewbox_y:.4f} {viewbox_width:.4f} {viewbox_height:.4f}" '
-        f'preserveAspectRatio="xMidYMid meet">'
-        f'{"".join(inner_chunks)}'
-        f"</svg>"
-        f'<text x="{box_x + 2.5:.2f}" y="{box_y + box_height - 2.0:.2f}" '
-        f'font-family="Helvetica, Arial, sans-serif" font-size="2.7" font-weight="bold" fill="#1e293b">'
-        f"{html.escape(view_label)} (SCALE {scale:.2f}:1)</text>"
-    )
 
 
 def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str, Any]:
@@ -2016,22 +1919,6 @@ def _drawing_callouts_for_part(part_number: str, grille_count: int) -> dict[str,
     raise ValueError(f"Unknown Terminal MCAD part_number for 2D drawing: {part_number!r}")
 
 
-def _wrap_drawing_callouts(callouts: list[str], max_width: int = 60) -> list[str]:
-    """Wrap numbered 2D CNC drawing callouts so every rendered line fits cleanly inside the A4 notes panel."""
-    wrapped_lines: list[str] = []
-    for idx, line in enumerate(callouts, start=1):
-        chunks = textwrap.wrap(
-            line,
-            width=max_width,
-            initial_indent=f"{idx:02d}. ",
-            subsequent_indent="    ",
-            break_long_words=True,
-            break_on_hyphens=False,
-        )
-        wrapped_lines.extend(chunks if chunks else [f"{idx:02d}. "])
-    return wrapped_lines
-
-
 def generate_engineering_drawing_pdf(
     part_info: dict[str, Any],
     metrics: dict[str, Any],
@@ -2122,28 +2009,19 @@ def generate_engineering_drawing_pdf(
         ("BBOX / MASS", f"{size_str}  |  {metrics['volume_cm3']:.3f} cm³  |  {metrics['mass_g']:.2f} g"),
         ("TOL / PROJ", f"{meta['general_tol']}  |  ORTHOGRAPHIC MULTI-VIEW (MM)  |  build123d {build123d.__version__}"),
     )
-    title_svg: list[str] = [
-        f'<rect x="{panel_x:.2f}" y="{title_y:.2f}" width="{panel_width:.2f}" height="{title_height:.2f}" '
-        f'fill="#ffffff" stroke="#0f172a" stroke-width="0.45"/>',
-    ]
-    row_height = title_height / len(title_rows)
-    for row_index, (key, val) in enumerate(title_rows):
-        row_y = title_y + row_index * row_height
-        if row_index > 0:
-            title_svg.append(
-                f'<line x1="{panel_x:.2f}" y1="{row_y:.2f}" x2="{panel_x + panel_width:.2f}" y2="{row_y:.2f}" '
-                f'stroke="#64748b" stroke-width="0.22"/>'
-            )
-        title_svg.append(
-            f'<text x="{panel_x + 2.0:.2f}" y="{row_y + 3.0:.2f}" '
-            f'font-family="Helvetica, Arial, sans-serif" font-size="1.95" font-weight="bold" fill="#475569">'
-            f"{html.escape(key)}</text>"
-        )
-        title_svg.append(
-            f'<text x="{panel_x + 2.0:.2f}" y="{row_y + 6.1:.2f}" '
-            f'font-family="Helvetica, Arial, sans-serif" font-size="2.3" font-weight="bold" fill="#0f172a">'
-            f"{html.escape(val)}</text>"
-        )
+    title_svg = render_title_block_svg(
+        panel_x,
+        title_y,
+        panel_width,
+        title_height,
+        title_rows,
+        stroke_color="#0f172a",
+        key_font_size=1.95,
+        val_font_size=2.3,
+        key_y_offset=3.0,
+        val_y_offset=6.1,
+        indent="",
+    )
 
     svg_doc = f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="{SVG_NAMESPACE}" width="{sheet_width}mm" height="{sheet_height}mm" viewBox="0 0 {sheet_width} {sheet_height}">
@@ -2156,14 +2034,7 @@ def generate_engineering_drawing_pdf(
   {"".join(title_svg)}
 </svg>
 """
-    pdf_path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        cairosvg.svg2pdf(bytestring=svg_doc.encode("utf-8"), write_to=str(pdf_path))
-    except Exception as exc:
-        raise RuntimeError(f"cairosvg failed rendering 2D CNC PDF for {part_number} -> {pdf_path}") from exc
-    if not pdf_path.is_file() or pdf_path.stat().st_size == 0:
-        raise RuntimeError(f"Generated 2D CNC engineering drawing PDF missing or empty: {pdf_path}")
-    return pdf_path
+    return export_svg_to_pdf(svg_doc, pdf_path, min_bytes=1, label=f"2D CNC PDF for {part_number}")
 
 
 # ---------------------------------------------------------------------------
