@@ -18,8 +18,11 @@ function redactValue(value: unknown, depth: number): unknown {
   if (typeof value === "string") {
     return SENSITIVE_VAL_RE.test(value) ? REDACTED : value;
   }
-  if (depth >= 4 || value === null || typeof value !== "object") {
+  if (value === null || typeof value !== "object") {
     return value;
+  }
+  if (depth >= 4) {
+    return REDACTED;
   }
   if (Array.isArray(value)) {
     return value.map((item) => redactValue(item, depth + 1));

@@ -164,6 +164,12 @@ describe("owoLog WebView structured logging (policies/logging.md)", () => {
         safe_count: 3,
       },
     });
+
+    const circular: Record<string, unknown> = { ok: true };
+    circular.self = circular;
+    const redactedCircular = redactOwoLogFields(circular);
+    expect(() => JSON.stringify(redactedCircular)).not.toThrow();
+    expect(JSON.stringify(redactedCircular)).toContain("[REDACTED]");
   });
 });
 
