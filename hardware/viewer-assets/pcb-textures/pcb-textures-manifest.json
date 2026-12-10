@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "pbrFormat": {
+    "baseColorColorSpace": "sRGB",
+    "metallicRoughnessColorSpace": "linear",
+    "metallicRoughnessChannels": {
+      "r": "unused_255",
+      "g": "roughness",
+      "b": "metallic"
+    }
+  },
+  "uvConvention": {
+    "bottomMirrored": false,
+    "svgCoordinateSpace": "top-down (+X right, +Y down from top-left)",
+    "blenderPlanarUv": "u = (x_mm - x_min_mm) / width_mm, v = (y_mm - y_min_mm) / height_mm (identical for Top +Z and Bottom -Z faces; B.SilkS is unmirrored in top-down space so it reads left-to-right when viewed from -Z)",
+    "gltfPlanarUv": "u = (x_mm - x_min_mm) / width_mm, v = 1.0 - (y_mm - y_min_mm) / height_mm (identical for Top +Z and Bottom -Z faces)"
+  },
+  "materials": {
+    "substrate": {
+      "label": "Matte Black LPI Solder Mask",
+      "hex": "#0B0D10",
+      "metallic": 0.04,
+      "roughness": 0.4
+    },
+    "masked_copper": {
+      "label": "Masked Copper Traces (Cu \\ Mask)",
+      "hex": "#14181E",
+      "metallic": 0.08,
+      "roughness": 0.33
+    },
+    "enig_gold": {
+      "label": "Exposed ENIG 2U\" Immersion Gold (Cu \u2229 Mask)",
+      "hex": "#E6B84C",
+      "metallic": 0.96,
+      "roughness": 0.18
+    },
+    "silkscreen": {
+      "label": "Crisp Matte White Silkscreen (SilkS \\ Mask)",
+      "hex": "#F2F4F7",
+      "metallic": 0.0,
+      "roughness": 0.68
+    }
+  },
+  "boards": {
+    "terminal": {
+      "name": "OwO Terminal S1-Audio V3 Motherboard",
+      "sourcePcb": "hardware/ecad/owo-terminal/OwO-Terminal-S1-Audio-V3.kicad_pcb",
+      "boardSizeMm": {
+        "width": 70.0,
+        "height": 48.0
+      },
+      "svgViewBoxMm": {
+        "width": 69.977,
+        "height": 47.9806
+      },
+      "textureSizePx": {
+        "width": 2048,
+        "height": 1404
+      },
+      "sides": {
+        "top": {
+          "baseColor": {
+            "file": "owo-terminal-v3-top-basecolor.png",
+            "sizeBytes": 433726,
+            "sha256": "8ffd995efccb98cedbbafa649a61c68c5b9f395daa09ea9021f412b499866559"
+          },
+          "metallicRoughness": {
+            "file": "owo-terminal-v3-top-metallic-roughness.png",
+            "sizeBytes": 333333,
+            "sha256": "08bf0ceb3b09e2bcbd044d2ae6612e0f49f405f02541b73a31e0daf49bf2d87c"
+          }
+        },
+        "bottom": {
+          "baseColor": {
+            "file": "owo-terminal-v3-bottom-basecolor.png",
+            "sizeBytes": 328923,
+            "sha256": "598dd41b010d28e4e14fba07ef9763acbf35de2859b9acd97af3d4445896082e"
+          },
+          "metallicRoughness": {
+            "file": "owo-terminal-v3-bottom-metallic-roughness.png",
+            "sizeBytes": 271049,
+            "sha256": "204eebae5a16decbd65466cf31b8c25dd81574a4b54c7e1bc0804c53ad02b504"
+          }
+        }
+      }
+    },
+    "pad": {
+      "name": "OwO Pad 2x1 Main PCB",
+      "sourcePcb": "hardware/ecad/owo-pad/OwO-Pad-2x1.kicad_pcb",
+      "boardSizeMm": {
+        "width": 72.0,
+        "height": 34.5
+      },
+      "svgViewBoxMm": {
+        "width": 71.9836,
+        "height": 34.4932
+      },
+      "textureSizePx": {
+        "width": 2048,
+        "height": 981
+      },
+      "sides": {
+        "top": {
+          "baseColor": {
+            "file": "owo-pad-2x1-top-basecolor.png",
+            "sizeBytes": 191204,
+            "sha256": "767b3a1e2d3ed5d4ae8f6eac85511021f2a384a823521f75ef25a741e70297f4"
+          },
+          "metallicRoughness": {
+            "file": "owo-pad-2x1-top-metallic-roughness.png",
+            "sizeBytes": 145552,
+            "sha256": "72303b6f0f5d9551729e703daacfca04e8b2a5f85e624dddfe3da5d9c92afaa0"
+          }
+        },
+        "bottom": {
+          "baseColor": {
+            "file": "owo-pad-2x1-bottom-basecolor.png",
+            "sizeBytes": 201115,
+            "sha256": "34ba3f9980a98df8aea50342fab7ffd0c27c8a51fc2d7755185ee9d9a3a6557d"
+          },
+          "metallicRoughness": {
+            "file": "owo-pad-2x1-bottom-metallic-roughness.png",
+            "sizeBytes": 150864,
+            "sha256": "becc0b51a6b410343b08d8c43ba182a3fa95c8938aa5f3237ce6538d8859977b"
+          }
+        }
+      }
+    },
+    "pad-switch-plate": {
+      "name": "OwO Pad 1.5mm FR-4 Switch Plate",
+      "sourcePcb": "hardware/ecad/owo-pad/switch-plate/OwO-Pad-Switch-Plate-1p5mm.kicad_pcb",
+      "boardSizeMm": {
+        "width": 71.6,
+        "height": 24.4
+      },
+      "svgViewBoxMm": {
+        "width": 71.5772,
+        "height": 24.384
+      },
+      "textureSizePx": {
+        "width": 2048,
+        "height": 698
+      },
+      "sides": {
+        "top": {
+          "baseColor": {
+            "file": "owo-pad-switch-plate-top-basecolor.png",
+            "sizeBytes": 23267,
+            "sha256": "c828e0066f05ff155c0240be236075dec0731e29de95004b09fb919301430d7c"
+          },
+          "metallicRoughness": {
+            "file": "owo-pad-switch-plate-top-metallic-roughness.png",
+            "sizeBytes": 17276,
+            "sha256": "e204349688d2f6092e972f4f206b36371f150401372605e91676bb65f0f15377"
+          }
+        },
+        "bottom": {
+          "baseColor": {
+            "file": "owo-pad-switch-plate-bottom-basecolor.png",
+            "sizeBytes": 5465,
+            "sha256": "cf60dc84569c58cff1ce290d889bc219a0dbb6f34f85f1cc78ea89c7e08e9cce"
+          },
+          "metallicRoughness": {
+            "file": "owo-pad-switch-plate-bottom-metallic-roughness.png",
+            "sizeBytes": 5465,
+            "sha256": "60f4b2069af04c7ac99f6e10e02be974c04a099c7cd6ea31e50b313deecb8980"
+          }
+        }
+      }
+    }
+  }
+}
