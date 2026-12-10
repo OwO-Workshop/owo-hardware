@@ -11,6 +11,7 @@ import {
 } from "@owo-workshop/protocol";
 import type { HardwareControlClient } from "./control-client.js";
 import { extractFailClosedError, negotiateOwoCtlSemver } from "../hardware-approval.js";
+import { owoLog } from "../owo-log.js";
 import {
   asRecord,
   defaultCreateChannel,
@@ -291,6 +292,10 @@ export function startHardwareStateWatch(options: HardwareStateWatchOptions): Har
       if (failClosed?.code === "UNSUPPORTED_VERSION") {
         nextProtocolError = failClosed.message;
       }
+      owoLog("warn", "hardware.ui.state_watch", "state_watch.refresh_failed", {
+        http_status: httpStatus ?? null,
+        code: failClosed?.code ?? null,
+      });
     }
     protocolVersion = nextProtocolVersion;
     protocolError = nextProtocolError;
