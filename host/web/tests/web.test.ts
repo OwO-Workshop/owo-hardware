@@ -536,7 +536,7 @@ describe("OwO Hardware Zero-Network CSP, self-hosted OFL fonts (<30 kB), and des
       /<link\s+rel="icon"\s+type="image\/svg\+xml"\s+href="\.\.\/\.\.\/\.owo-spec\/assets\/product-icons\/svg\/owo-terminal\.svg"\s*\/>/,
     );
     expect(indexHtml).toMatch(
-      /<img\b[^>]*class="brand-mark"[^>]*src="\.\.\/\.\.\/\.owo-spec\/assets\/product-icons\/svg\/owo-terminal\.svg"/,
+      /<img\b[^>]*class="owo-product-badge-icon"[^>]*src="\.\.\/\.\.\/\.owo-spec\/assets\/product-icons\/svg\/owo-terminal\.svg"/,
     );
 
     const readme = readFileSync(path.join(repoRoot, "README.md"), "utf8");

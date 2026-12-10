@@ -32,11 +32,24 @@ import {
   startHardwareStateWatch,
   type HardwareLiveStateView,
 } from "./state-watch.js";
+import { applySemanticPillState } from "./pill-state.js";
+
+interface OwOProductBadgeHandle {
+  readonly element: HTMLElement;
+  readonly setState: (state?: string) => void;
+}
 
 interface OwOUIGlobal {
   readonly applyTheme?: (preset: string) => string;
   readonly transport?: () => string;
   readonly toast?: (message: string, kind?: "ok" | "warn" | "error") => void;
+  readonly mountProductBadge?: (config: {
+    slug: string;
+    name: string;
+    iconBase?: string;
+    state?: string;
+    container?: Element;
+  }) => OwOProductBadgeHandle | null;
 }
 
 function getOwOUI(): OwOUIGlobal {
@@ -79,6 +92,39 @@ function bootstrapHardwareUi(): void {
       : transportMode === "loopback"
         ? "Loopback Browser"
         : "Offline Preview";
+  applySemanticPillState(
+    transportBadge,
+    transportMode === "owo-ui" ? "happy" : transportMode === "loopback" ? "working" : "idle",
+  );
+
+  let productBadgeHandle: OwOProductBadgeHandle | null = null;
+  const topbarActions = document.querySelector(".owo-topbar-actions");
+  if (topbarActions) {
+    const mountFn = getOwOUI().mountProductBadge;
+    if (typeof mountFn === "function") {
+      topbarActions.querySelector("[data-hw-badge-placeholder]")?.remove();
+      productBadgeHandle = mountFn({
+        slug: "owo-terminal",
+        name: "OwO Hardware",
+        iconBase: "./assets/product-icons/svg",
+        container: topbarActions,
+      });
+    } else {
+      const existing = topbarActions.querySelector<HTMLElement>(".owo-product-badge");
+      if (existing) {
+        productBadgeHandle = {
+          element: existing,
+          setState(nextState?: string) {
+            if (nextState) {
+              existing.setAttribute("data-owo-state", nextState);
+            } else {
+              existing.removeAttribute("data-owo-state");
+            }
+          },
+        };
+      }
+    }
+  }
 
   const hwShell = document.querySelector<HTMLElement>(".hw-shell");
   const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".hw-tab"));
@@ -199,7 +245,9 @@ function bootstrapHardwareUi(): void {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "hw-seg-btn";
-      btn.classList.toggle("is-active", selectedAvatar === state);
+      const active = selectedAvatar === state;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
       btn.textContent = state;
       btn.addEventListener("click", () => {
         selectedAvatar = state;
@@ -229,11 +277,13 @@ function bootstrapHardwareUi(): void {
         errorMessage ?? "owo-hw-broker is unavailable. Open via owo ui hardware to control live USB devices.";
       syncTerminalOfflineBanner();
       terminalConnPill.textContent = "Offline";
+      applySemanticPillState(terminalConnPill, "alert");
       return;
     }
     activeBrokerOfflineError = null;
     syncTerminalOfflineBanner();
     terminalConnPill.textContent = status.connected ? "Connected" : "Unplugged";
+    applySemanticPillState(terminalConnPill, status.connected ? "happy" : "working");
     const dockText = status.padDocked ? "OwO Pad docked" : "OwO Pad undocked";
     const healthPart = serialHealth ? ` · ${serialHealth}` : "";
     terminalStatusDetail.textContent = status.connected
@@ -270,7 +320,7 @@ function bootstrapHardwareUi(): void {
     }
     const accent = terminalCardAccent.value.trim();
     if (accent.length > 0 && !/^#[0-9a-fA-F]{6}$/.test(accent)) {
-      notify("Enter a valid 6-digit hex accent color (e.g. #22C55E).", "warn");
+      notify("Enter a valid 6-digit hex accent color (e.g. #56D364).", "warn");
       return;
     }
     const lines = terminalCardLines.value
@@ -351,6 +401,8 @@ function bootstrapHardwareUi(): void {
     const { aggregate, presence, owodConnected, protocolError } = view;
     activeProtocolError = protocolError;
     ecosystemAvatarPill.textContent = aggregate.avatar;
+    applySemanticPillState(ecosystemAvatarPill, aggregate.avatar);
+    productBadgeHandle?.setState(aggregate.avatar);
     if (!owodConnected) {
       ecosystemSourceDetail.textContent = "owod offline — using manual status refresh";
     } else if (aggregate.activeSourceId) {
@@ -373,14 +425,17 @@ function bootstrapHardwareUi(): void {
         presence.terminal.serial_health,
       );
       padPresencePill.textContent = presence.pad.connected ? "Connected" : "Unplugged";
+      applySemanticPillState(padPresencePill, presence.pad.connected ? "happy" : "working");
       padPresenceDetail.textContent = presence.pad.connected
         ? `${presence.pad.transport} · Vial v${presence.pad.vial_protocol_version ?? "?"} · ${presence.pad.hid_health}`
         : `No OwO Pad HID detected (${presence.pad.hid_health})`;
     } else if (!owodConnected) {
       padPresencePill.textContent = "Offline";
+      applySemanticPillState(padPresencePill, "alert");
       padPresenceDetail.textContent = "Live HID presence unavailable while owod is offline.";
     } else {
       padPresencePill.textContent = "Unknown";
+      applySemanticPillState(padPresencePill, "idle");
       padPresenceDetail.textContent = "Awaiting hardware StateTable…";
     }
 
@@ -525,6 +580,10 @@ function bootstrapHardwareUi(): void {
         : padState.connectedMode === "broker"
           ? "Broker (IOKit HID)"
           : "Virtual";
+    applySemanticPillState(
+      padTransportPill,
+      padState.connectedMode === "virtual" ? "idle" : "happy",
+    );
     padConnectBtn.hidden = padState.connectedMode !== "virtual";
     padDisconnectBtn.hidden = padState.connectedMode === "virtual";
     padEventNote.textContent = padState.lastEventNote;
@@ -534,7 +593,9 @@ function bootstrapHardwareUi(): void {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "hw-seg-btn";
-      btn.classList.toggle("is-active", padState.activeLayer === l);
+      const activeLayer = padState.activeLayer === l;
+      btn.classList.toggle("is-active", activeLayer);
+      btn.setAttribute("aria-pressed", String(activeLayer));
       btn.textContent = `L${l}`;
       btn.addEventListener("click", () => padController.setActiveLayer(l));
       padLayerTabs.appendChild(btn);
@@ -547,7 +608,9 @@ function bootstrapHardwareUi(): void {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "hw-pad-key-btn";
-      btn.classList.toggle("is-selected", selectedPadKey === keyIdx);
+      const selected = selectedPadKey === keyIdx;
+      btn.classList.toggle("is-selected", selected);
+      btn.setAttribute("aria-pressed", String(selected));
       btn.classList.toggle("is-pressed", padState.pressedKeys[keyIdx] === true);
       const labelEl = document.createElement("strong");
       labelEl.textContent = binding.label;

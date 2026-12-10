@@ -191,7 +191,7 @@ export function createHardwareControlClient(
       const accent = params.accent?.trim();
       if (accent && accent.length > 0) {
         if (!/^#[0-9a-fA-F]{6}$/.test(accent)) {
-          throw new Error("Status Card accent must be a 6-digit hex color (e.g. #22C55E).");
+          throw new Error("Status Card accent must be a 6-digit hex color (e.g. #56D364).");
         }
         payload.accent = accent;
       }

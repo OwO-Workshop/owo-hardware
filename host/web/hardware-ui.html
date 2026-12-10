@@ -19,58 +19,65 @@
   </head>
   <body>
     <div class="hw-shell">
-      <header class="hw-header">
-        <div class="hw-brand">
-          <img
-            class="hw-brand-dot"
-            src="./assets/product-icons/svg/owo-terminal.svg"
-            alt=""
-            width="24"
-            height="24"
-            aria-hidden="true"
-          />
+      <header class="owo-topbar hw-header">
+        <div class="owo-topbar-title hw-topbar-left">
           <h1>OwO Hardware</h1>
-          <span id="hw-transport-badge" class="owo-pill">Connecting…</span>
+          <nav class="hw-tabs" role="tablist" aria-label="OwO Hardware sections">
+            <button
+              id="tab-terminal"
+              type="button"
+              class="hw-tab is-active"
+              role="tab"
+              aria-selected="true"
+              data-route="terminal"
+            >
+              OwO Terminal
+            </button>
+            <button
+              id="tab-pad"
+              type="button"
+              class="hw-tab"
+              role="tab"
+              aria-selected="false"
+              data-route="pad"
+            >
+              OwO Pad (Vial)
+            </button>
+            <button
+              id="tab-viewer"
+              type="button"
+              class="hw-tab"
+              role="tab"
+              aria-selected="false"
+              data-route="viewer"
+            >
+              Hardware Viewer
+            </button>
+          </nav>
         </div>
-        <nav class="hw-tabs" role="tablist" aria-label="OwO Hardware sections">
-          <button
-            id="tab-terminal"
-            type="button"
-            class="hw-tab is-active"
-            role="tab"
-            aria-selected="true"
-            data-route="terminal"
-          >
-            OwO Terminal
-          </button>
-          <button
-            id="tab-pad"
-            type="button"
-            class="hw-tab"
-            role="tab"
-            aria-selected="false"
-            data-route="pad"
-          >
-            OwO Pad (Vial)
-          </button>
-          <button
-            id="tab-viewer"
-            type="button"
-            class="hw-tab"
-            role="tab"
-            aria-selected="false"
-            data-route="viewer"
-          >
-            Hardware Viewer
-          </button>
-        </nav>
+        <div class="owo-topbar-actions">
+          <span id="hw-transport-badge" class="owo-pill owo-pill--idle">Connecting…</span>
+          <div class="owo-product-badge" data-hw-badge-placeholder="true">
+            <img
+              class="owo-product-badge-icon"
+              src="./assets/product-icons/svg/owo-terminal.svg"
+              alt=""
+              width="24"
+              height="24"
+              decoding="async"
+              aria-hidden="true"
+            />
+            <span class="owo-product-badge-title">OwO Hardware</span>
+            <span class="owo-product-badge-dot" aria-hidden="true"></span>
+          </div>
+        </div>
       </header>
 
       <main class="hw-main">
         <!-- OWO TERMINAL TAB (owo-hw-broker: AMOLED, Status Card, RGB, Foley, Recovery & Firmware Actions) -->
         <section id="panel-terminal" class="hw-panel" role="tabpanel" aria-labelledby="tab-terminal">
           <article class="owo-card hw-card">
-            <div class="hw-card-head">
+            <div class="owo-card-header hw-card-head">
               <div>
                 <h2>OwO Terminal (S1-Audio V3)</h2>
                 <p id="terminal-status-detail" class="hw-muted">
@@ -78,80 +85,86 @@
                 </p>
               </div>
               <div class="hw-btn-row">
-                <span id="terminal-connection-pill" class="owo-pill">Checking…</span>
+                <span id="terminal-connection-pill" class="owo-pill owo-pill--idle">Checking…</span>
                 <button id="terminal-refresh-btn" type="button" class="owo-btn owo-btn-primary">
                   Refresh Status
                 </button>
               </div>
             </div>
-            <div id="terminal-offline-banner" class="hw-alert" hidden></div>
-            <div class="hw-live-strip" aria-live="polite">
-              <div class="hw-live-metric">
-                <span class="hw-live-label">Ecosystem Aggregate</span>
-                <div class="hw-live-value-row">
-                  <span id="ecosystem-avatar-pill" class="owo-pill">idle</span>
-                  <span id="ecosystem-source-detail" class="hw-muted">Waiting for owod state.watch…</span>
+            <div class="owo-card-body hw-card-body">
+              <div id="terminal-offline-banner" class="hw-alert" hidden></div>
+              <div class="hw-live-strip" aria-live="polite">
+                <div class="hw-live-metric">
+                  <span class="hw-live-label">Ecosystem Aggregate</span>
+                  <div class="hw-live-value-row">
+                    <span id="ecosystem-avatar-pill" class="owo-pill owo-pill--idle">idle</span>
+                    <span id="ecosystem-source-detail" class="hw-muted">Waiting for owod state.watch…</span>
+                  </div>
                 </div>
-              </div>
-              <div class="hw-live-metric">
-                <span class="hw-live-label">OwO Pad Presence (HID)</span>
-                <div class="hw-live-value-row">
-                  <span id="pad-presence-pill" class="owo-pill">Unknown</span>
-                  <span id="pad-presence-detail" class="hw-muted">Awaiting hardware StateTable…</span>
+                <div class="hw-live-metric">
+                  <span class="hw-live-label">OwO Pad Presence (HID)</span>
+                  <div class="hw-live-value-row">
+                    <span id="pad-presence-pill" class="owo-pill owo-pill--idle">Unknown</span>
+                    <span id="pad-presence-detail" class="hw-muted">Awaiting hardware StateTable…</span>
+                  </div>
                 </div>
               </div>
             </div>
           </article>
 
           <article class="owo-card hw-card">
-            <div class="hw-card-head">
+            <div class="owo-card-header hw-card-head">
               <div>
                 <h2>AMOLED Avatar State</h2>
                 <p class="hw-muted">2.41&quot; 600×450 RM690B0 QSPI AMOLED status and subtitle</p>
               </div>
             </div>
-            <div id="terminal-avatar-grid" class="hw-avatar-grid" role="group" aria-label="Avatar state"></div>
-            <div class="hw-terminal-row">
-              <label class="hw-field">
-                <span>Subtitle (optional, max 64 bytes)</span>
-                <input id="terminal-subtitle-input" class="owo-input" type="text" maxlength="64" placeholder="Ready for work" />
-              </label>
-              <button id="terminal-apply-avatar-btn" type="button" class="owo-btn owo-btn-primary">
-                Apply Avatar
-              </button>
+            <div class="owo-card-body hw-card-body">
+              <div id="terminal-avatar-grid" class="hw-avatar-grid" role="group" aria-label="Avatar state"></div>
+              <div class="hw-terminal-row">
+                <label class="hw-field">
+                  <span>Subtitle (optional, max 64 bytes)</span>
+                  <input id="terminal-subtitle-input" class="owo-input" type="text" maxlength="64" placeholder="Ready for work" />
+                </label>
+                <button id="terminal-apply-avatar-btn" type="button" class="owo-btn owo-btn-primary">
+                  Apply Avatar
+                </button>
+              </div>
             </div>
           </article>
 
           <article class="owo-card hw-card">
-            <div class="hw-card-head">
+            <div class="owo-card-header hw-card-head">
               <div>
                 <h2>AMOLED Status Card</h2>
                 <p class="hw-muted">Display or clear a structured Status Card overlay on the 600×450 AMOLED panel</p>
               </div>
             </div>
-            <div class="hw-terminal-grid">
+            <div class="owo-card-body hw-card-body">
+              <div class="hw-terminal-grid">
+                <label class="hw-field">
+                  <span>Title (max 64 chars)</span>
+                  <input id="terminal-card-title" class="owo-input" type="text" maxlength="64" placeholder="Build #42" />
+                </label>
+                <label class="hw-field">
+                  <span>Progress (-1 hides bar, 0–100)</span>
+                  <input id="terminal-card-progress" class="owo-input" type="number" min="-1" max="100" value="-1" />
+                </label>
+                <label class="hw-field">
+                  <span>Accent (hex)</span>
+                  <input id="terminal-card-accent" class="owo-input hw-mono" type="text" value="#56D364" maxlength="7" />
+                </label>
+                <label class="hw-field">
+                  <span>Mono snippet (optional, max 128)</span>
+                  <input id="terminal-card-mono" class="owo-input hw-mono" type="text" maxlength="128" placeholder="npm run ci" />
+                </label>
+              </div>
               <label class="hw-field">
-                <span>Title (max 64 chars)</span>
-                <input id="terminal-card-title" class="owo-input" type="text" maxlength="64" placeholder="Build #42" />
-              </label>
-              <label class="hw-field">
-                <span>Progress (-1 hides bar, 0–100)</span>
-                <input id="terminal-card-progress" class="owo-input" type="number" min="-1" max="100" value="-1" />
-              </label>
-              <label class="hw-field">
-                <span>Accent (hex)</span>
-                <input id="terminal-card-accent" class="owo-input hw-mono" type="text" value="#22C55E" maxlength="7" />
-              </label>
-              <label class="hw-field">
-                <span>Mono snippet (optional, max 128)</span>
-                <input id="terminal-card-mono" class="owo-input hw-mono" type="text" maxlength="128" placeholder="npm run ci" />
+                <span>Lines (optional, up to 6 lines, 80 chars each)</span>
+                <textarea id="terminal-card-lines" class="owo-textarea" rows="2" placeholder="One line per row"></textarea>
               </label>
             </div>
-            <label class="hw-field">
-              <span>Lines (optional, up to 6 lines, 80 chars each)</span>
-              <textarea id="terminal-card-lines" class="owo-input" rows="2" placeholder="One line per row"></textarea>
-            </label>
-            <div class="hw-card-footer">
+            <div class="owo-card-footer hw-card-footer">
               <span class="hw-muted">Parity with owo hardware show-status-card / clear-card</span>
               <div class="hw-btn-row">
                 <button id="terminal-clear-card-btn" type="button" class="owo-btn">Clear Card</button>
@@ -163,31 +176,33 @@
           </article>
 
           <article class="owo-card hw-card">
-            <div class="hw-card-head">
+            <div class="owo-card-header hw-card-head">
               <div>
                 <h2>Ambient RGB &amp; Rear Foley</h2>
                 <p class="hw-muted">Coplanar Z = 4.5–6.7 mm Diffuser Rim (firmware ≤ 200 mA cap) and 300 Hz HPF rear speaker</p>
               </div>
             </div>
-            <div class="hw-terminal-grid">
-              <label class="hw-field">
-                <span>RGB Mode</span>
-                <select id="terminal-rgb-mode" class="owo-select"></select>
-              </label>
-              <label class="hw-field">
-                <span>Color (hex)</span>
-                <input id="terminal-rgb-color" class="owo-input hw-mono" type="text" value="#7C5CFF" maxlength="7" />
-              </label>
-              <label class="hw-field">
-                <span>Brightness (%)</span>
-                <input id="terminal-rgb-brightness" class="owo-input" type="number" min="0" max="100" value="65" />
-              </label>
-              <label class="hw-field">
-                <span>Speed (%)</span>
-                <input id="terminal-rgb-speed" class="owo-input" type="number" min="0" max="100" value="50" />
-              </label>
+            <div class="owo-card-body hw-card-body">
+              <div class="hw-terminal-grid">
+                <label class="hw-field">
+                  <span>RGB Mode</span>
+                  <select id="terminal-rgb-mode" class="owo-select"></select>
+                </label>
+                <label class="hw-field">
+                  <span>Color (hex)</span>
+                  <input id="terminal-rgb-color" class="owo-input hw-mono" type="text" value="#7C5CFF" maxlength="7" />
+                </label>
+                <label class="hw-field">
+                  <span>Brightness (%)</span>
+                  <input id="terminal-rgb-brightness" class="owo-input" type="number" min="0" max="100" value="65" />
+                </label>
+                <label class="hw-field">
+                  <span>Speed (%)</span>
+                  <input id="terminal-rgb-speed" class="owo-input" type="number" min="0" max="100" value="50" />
+                </label>
+              </div>
             </div>
-            <div class="hw-card-footer">
+            <div class="owo-card-footer hw-card-footer">
               <div class="hw-btn-row">
                 <label class="hw-inline-select">
                   <span>Foley clip</span>
@@ -202,7 +217,7 @@
           </article>
 
           <article class="owo-card hw-card">
-            <div class="hw-card-head">
+            <div class="owo-card-header hw-card-head">
               <div>
                 <h2>Recovery &amp; Firmware Actions</h2>
                 <p class="hw-muted">
@@ -211,27 +226,35 @@
               </div>
               <span class="owo-pill">Policy-Configurable</span>
             </div>
-            <div class="hw-terminal-row">
-              <label class="hw-field">
-                <span>Firmware SHA-256 digest (optional, 64 hex chars)</span>
-                <input
-                  id="terminal-flash-sha256"
-                  class="owo-input hw-mono"
-                  type="text"
-                  maxlength="64"
-                  placeholder="64-hex SHA-256 of verified firmware image"
-                />
-              </label>
-              <label class="hw-field">
-                <span>Serial port (optional)</span>
-                <input
-                  id="terminal-flash-port"
-                  class="owo-input hw-mono"
-                  type="text"
-                  maxlength="256"
-                  placeholder="/dev/cu.usbmodem101"
-                />
-              </label>
+            <div class="owo-card-body hw-card-body">
+              <div class="hw-terminal-row">
+                <label class="hw-field">
+                  <span>Firmware SHA-256 digest (optional, 64 hex chars)</span>
+                  <input
+                    id="terminal-flash-sha256"
+                    class="owo-input hw-mono"
+                    type="text"
+                    maxlength="64"
+                    placeholder="64-hex SHA-256 of verified firmware image"
+                  />
+                </label>
+                <label class="hw-field">
+                  <span>Serial port (optional)</span>
+                  <input
+                    id="terminal-flash-port"
+                    class="owo-input hw-mono"
+                    type="text"
+                    maxlength="256"
+                    placeholder="/dev/cu.usbmodem101"
+                  />
+                </label>
+              </div>
+            </div>
+            <div class="owo-card-footer hw-card-footer">
+              <p class="hw-muted">
+                Global macOS hotkeys and macro bindings (F13 Hop, F16–F18 Macros) live in standalone
+                <code class="hw-mono">owo ui macros</code> (OwO Macros).
+              </p>
               <div class="hw-btn-row">
                 <button id="terminal-flash-btn" type="button" class="owo-btn">Flash Firmware (espflash)</button>
                 <button id="terminal-wipe-btn" type="button" class="owo-btn owo-btn-danger">
@@ -239,54 +262,56 @@
                 </button>
               </div>
             </div>
-            <p class="hw-muted">
-              Global macOS hotkeys and macro bindings (F13 Hop, F16–F18 Macros) live in standalone
-              <code class="hw-mono">owo ui macros</code> (OwO Macros).
-            </p>
           </article>
         </section>
 
         <!-- OWO PAD (VIAL) TAB -->
         <section id="panel-pad" class="hw-panel" role="tabpanel" aria-labelledby="tab-pad" hidden>
           <article class="owo-card hw-card">
-            <div class="hw-card-head">
+            <div class="owo-card-header hw-card-head">
               <div>
                 <h2>OwO Pad Connection</h2>
                 <p id="pad-device-label" class="hw-muted">Virtual OwO Pad (2×1 XDA)</p>
               </div>
               <div class="hw-btn-row">
-                <span id="pad-transport-pill" class="owo-pill">Virtual</span>
+                <span id="pad-transport-pill" class="owo-pill owo-pill--idle">Virtual</span>
                 <button id="pad-connect-btn" type="button" class="owo-btn owo-btn-primary">Connect Pad</button>
                 <button id="pad-disconnect-btn" type="button" class="owo-btn" hidden>Disconnect</button>
               </div>
             </div>
 
-            <div class="hw-pad-controls">
-              <div id="pad-layer-tabs" class="hw-segmented" role="group" aria-label="OwO Pad layers"></div>
-              <div id="pad-keys-visual" class="hw-pad-keys"></div>
+            <div class="owo-card-body hw-card-body">
+              <div class="hw-pad-controls">
+                <div class="hw-pad-toolbar">
+                  <div id="pad-layer-tabs" class="hw-segmented" role="group" aria-label="OwO Pad layers"></div>
+                  <div class="hw-btn-row">
+                    <button id="pad-apply-thc-btn" type="button" class="owo-btn">Talk / Hop / Confirm Preset</button>
+                    <button id="pad-bind-attn-btn" type="button" class="owo-btn">Bind Focus Next Attention</button>
+                  </div>
+                </div>
+                <div id="pad-keys-visual" class="hw-pad-keys"></div>
+              </div>
+
+              <div class="hw-pad-editor">
+                <label class="hw-field">
+                  <span>Key label</span>
+                  <input id="pad-key-label" class="owo-input" type="text" maxlength="24" />
+                </label>
+                <label class="hw-field">
+                  <span>QMK / Vial keycode</span>
+                  <input id="pad-key-code" class="owo-input hw-mono" type="text" list="pad-keycode-list" />
+                  <datalist id="pad-keycode-list"></datalist>
+                </label>
+                <label class="hw-field">
+                  <span>Macro text (when bound to MACRO_0..15)</span>
+                  <input id="pad-key-macro" class="owo-input hw-mono" type="text" maxlength="128" />
+                </label>
+              </div>
             </div>
 
-            <div class="hw-pad-editor">
-              <label class="hw-field">
-                <span>Key label</span>
-                <input id="pad-key-label" class="owo-input" type="text" maxlength="24" />
-              </label>
-              <label class="hw-field">
-                <span>QMK / Vial keycode</span>
-                <input id="pad-key-code" class="owo-input hw-mono" type="text" list="pad-keycode-list" />
-                <datalist id="pad-keycode-list"></datalist>
-              </label>
-              <label class="hw-field">
-                <span>Macro text (when bound to MACRO_0..15)</span>
-                <input id="pad-key-macro" class="owo-input hw-mono" type="text" maxlength="128" />
-              </label>
-            </div>
-
-            <div class="hw-card-footer">
+            <div class="owo-card-footer hw-card-footer">
               <span id="pad-event-note" class="hw-muted"></span>
               <div class="hw-btn-row">
-                <button id="pad-apply-thc-btn" type="button" class="owo-btn">Talk / Hop / Confirm Preset</button>
-                <button id="pad-bind-attn-btn" type="button" class="owo-btn">Bind Focus Next Attention</button>
                 <button id="pad-reset-btn" type="button" class="owo-btn owo-btn-danger">Reset Defaults</button>
                 <button id="pad-save-key-btn" type="button" class="owo-btn owo-btn-primary">Save Key</button>
               </div>
@@ -294,7 +319,7 @@
           </article>
 
           <article class="owo-card hw-card">
-            <div class="hw-card-head">
+            <div class="owo-card-header hw-card-head">
               <div>
                 <h2>Vial Macro-Slot Presets (yes / no)</h2>
                 <p class="hw-muted">Write a 1-tap confirmation or rejection macro into an EEPROM macro slot and bind the selected key.</p>
@@ -304,7 +329,9 @@
                 <select id="pad-macro-slot-select" class="owo-select"></select>
               </label>
             </div>
-            <div id="pad-macro-presets" class="hw-preset-grid"></div>
+            <div class="owo-card-body hw-card-body">
+              <div id="pad-macro-presets" class="hw-preset-grid"></div>
+            </div>
           </article>
         </section>
 
