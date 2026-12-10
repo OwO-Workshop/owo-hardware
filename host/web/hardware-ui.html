@@ -22,38 +22,6 @@
       <header class="owo-topbar hw-header">
         <div class="owo-topbar-title hw-topbar-left">
           <h1>OwO Hardware</h1>
-          <nav class="hw-tabs" role="tablist" aria-label="OwO Hardware sections">
-            <button
-              id="tab-terminal"
-              type="button"
-              class="hw-tab is-active"
-              role="tab"
-              aria-selected="true"
-              data-route="terminal"
-            >
-              OwO Terminal
-            </button>
-            <button
-              id="tab-pad"
-              type="button"
-              class="hw-tab"
-              role="tab"
-              aria-selected="false"
-              data-route="pad"
-            >
-              OwO Pad (Vial)
-            </button>
-            <button
-              id="tab-viewer"
-              type="button"
-              class="hw-tab"
-              role="tab"
-              aria-selected="false"
-              data-route="viewer"
-            >
-              Hardware Viewer
-            </button>
-          </nav>
         </div>
         <div class="owo-topbar-actions">
           <span id="hw-transport-badge" class="owo-pill owo-pill--idle">Connecting…</span>
@@ -73,8 +41,41 @@
         </div>
       </header>
 
+      <nav class="owo-subnav hw-tabs" role="tablist" aria-label="OwO Hardware sections">
+        <button
+          id="tab-terminal"
+          type="button"
+          class="hw-tab is-active"
+          role="tab"
+          aria-selected="true"
+          data-route="terminal"
+        >
+          OwO Terminal
+        </button>
+        <button
+          id="tab-pad"
+          type="button"
+          class="hw-tab"
+          role="tab"
+          aria-selected="false"
+          data-route="pad"
+        >
+          OwO Pad
+        </button>
+        <button
+          id="tab-firmware"
+          type="button"
+          class="hw-tab"
+          role="tab"
+          aria-selected="false"
+          data-route="firmware"
+        >
+          Firmware
+        </button>
+      </nav>
+
       <main class="hw-main">
-        <!-- OWO TERMINAL TAB (owo-hw-broker: AMOLED, Status Card, RGB, Foley, Recovery & Firmware Actions) -->
+        <!-- OWO TERMINAL TAB (AMOLED 6-State, Status Card, Ambient RGB, Rear Foley, USB CDC Port 2 Status) -->
         <section id="panel-terminal" class="hw-panel" role="tabpanel" aria-labelledby="tab-terminal">
           <article class="owo-card hw-card">
             <div class="owo-card-header hw-card-head">
@@ -215,54 +216,6 @@
               </button>
             </div>
           </article>
-
-          <article class="owo-card hw-card">
-            <div class="owo-card-header hw-card-head">
-              <div>
-                <h2>Recovery &amp; Firmware Actions</h2>
-                <p class="hw-muted">
-                  Executes directly under default-open policy; prompts for 1-click confirmation if restricted to prompt-user in mcp-policy.toml.
-                </p>
-              </div>
-              <span class="owo-pill">Policy-Configurable</span>
-            </div>
-            <div class="owo-card-body hw-card-body">
-              <div class="hw-terminal-row">
-                <label class="hw-field">
-                  <span>Firmware SHA-256 digest (optional, 64 hex chars)</span>
-                  <input
-                    id="terminal-flash-sha256"
-                    class="owo-input hw-mono"
-                    type="text"
-                    maxlength="64"
-                    placeholder="64-hex SHA-256 of verified firmware image"
-                  />
-                </label>
-                <label class="hw-field">
-                  <span>Serial port (optional)</span>
-                  <input
-                    id="terminal-flash-port"
-                    class="owo-input hw-mono"
-                    type="text"
-                    maxlength="256"
-                    placeholder="/dev/cu.usbmodem101"
-                  />
-                </label>
-              </div>
-            </div>
-            <div class="owo-card-footer hw-card-footer">
-              <p class="hw-muted">
-                Global macOS hotkeys and macro bindings (F13 Hop, F16–F18 Macros) live in standalone
-                <code class="hw-mono">owo ui macros</code> (OwO Macros).
-              </p>
-              <div class="hw-btn-row">
-                <button id="terminal-flash-btn" type="button" class="owo-btn">Flash Firmware (espflash)</button>
-                <button id="terminal-wipe-btn" type="button" class="owo-btn owo-btn-danger">
-                  Factory Wipe
-                </button>
-              </div>
-            </div>
-          </article>
         </section>
 
         <!-- OWO PAD (VIAL) TAB -->
@@ -312,7 +265,7 @@
             <div class="owo-card-footer hw-card-footer">
               <span id="pad-event-note" class="hw-muted"></span>
               <div class="hw-btn-row">
-                <button id="pad-reset-btn" type="button" class="owo-btn owo-btn-danger">Reset Defaults</button>
+                <button id="pad-reset-btn" type="button" class="owo-btn">Reset Defaults</button>
                 <button id="pad-save-key-btn" type="button" class="owo-btn owo-btn-primary">Save Key</button>
               </div>
             </div>
@@ -335,8 +288,117 @@
           </article>
         </section>
 
-        <!-- HARDWARE VIEWER TAB (3D CAD/Blowout + KiCad Schematics + Split cross-probing) -->
-        <section id="panel-viewer" class="hw-panel hw-panel--viewer" role="tabpanel" aria-labelledby="tab-viewer" hidden>
+        <!-- FIRMWARE TAB (Version Readout, SHA-256 Verification, espflash, RP2040 Bootloader, Explicit-Confirmation Recovery) -->
+        <section id="panel-firmware" class="hw-panel" role="tabpanel" aria-labelledby="tab-firmware" hidden>
+          <article class="owo-card hw-card">
+            <div class="owo-card-header hw-card-head">
+              <div>
+                <h2>Installed Firmware &amp; Transport</h2>
+                <p class="hw-muted">Live version readout for OwO Terminal (ESP32-S3) and OwO Pad (RP2040 / Vial)</p>
+              </div>
+              <div class="hw-btn-row">
+                <span id="firmware-connection-pill" class="owo-pill owo-pill--idle">Checking…</span>
+                <button id="firmware-refresh-btn" type="button" class="owo-btn">Refresh Status</button>
+              </div>
+            </div>
+            <div class="owo-card-body hw-card-body">
+              <div class="hw-live-strip" aria-live="polite">
+                <div class="hw-live-metric">
+                  <span class="hw-live-label">OwO Terminal (ESP32-S3)</span>
+                  <div class="hw-live-value-row">
+                    <span id="firmware-terminal-version" class="hw-mono hw-fw-value">Unknown</span>
+                    <span id="firmware-terminal-port" class="hw-muted">USB CDC Port 2 (VID 0x303A)</span>
+                  </div>
+                </div>
+                <div class="hw-live-metric">
+                  <span class="hw-live-label">OwO Pad (RP2040 / QMK Vial)</span>
+                  <div class="hw-live-value-row">
+                    <span id="firmware-pad-version" class="hw-mono hw-fw-value">Virtual</span>
+                    <span id="firmware-pad-detail" class="hw-muted">Layer 3 (Hold Right + Middle → Left) enters UF2 bootloader</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="owo-card hw-card">
+            <div class="owo-card-header hw-card-head">
+              <div>
+                <h2>Firmware &amp; Recovery</h2>
+                <p class="hw-muted">
+                  Executes directly under default-open policy; prompts for 1-click confirmation if restricted to prompt-user in mcp-policy.toml.
+                </p>
+              </div>
+              <span class="owo-pill">Policy-Configurable</span>
+            </div>
+            <div class="owo-card-body hw-card-body">
+              <div class="hw-terminal-row">
+                <label class="hw-field">
+                  <span>Firmware SHA-256 digest (optional, 64 hex chars)</span>
+                  <input
+                    id="terminal-flash-sha256"
+                    class="owo-input hw-mono"
+                    type="text"
+                    maxlength="64"
+                    placeholder="64-hex SHA-256 of verified firmware image"
+                  />
+                </label>
+                <label class="hw-field">
+                  <span>Serial port (optional)</span>
+                  <input
+                    id="terminal-flash-port"
+                    class="owo-input hw-mono"
+                    type="text"
+                    maxlength="256"
+                    placeholder="/dev/cu.usbmodem101"
+                  />
+                </label>
+              </div>
+            </div>
+            <div class="owo-card-footer hw-card-footer">
+              <p class="hw-muted">
+                Global macOS hotkeys and macro bindings (F13 Hop, F16–F18 Macros) live in standalone
+                <code class="hw-mono">owo ui macros</code> (OwO Macros).
+              </p>
+              <button id="terminal-flash-btn" type="button" class="owo-btn owo-btn-primary">
+                Flash Firmware (espflash)
+              </button>
+            </div>
+          </article>
+
+          <article class="owo-card hw-card">
+            <div class="owo-card-body hw-card-body">
+              <details id="firmware-recovery-details" class="hw-recovery-details">
+                <summary class="hw-recovery-summary">Device Recovery (Factory Wipe)</summary>
+                <div class="hw-recovery-body">
+                  <p class="hw-muted">
+                    Clears OwO Terminal NVS settings and stored assets back to factory defaults. Type
+                    <code class="hw-mono">FACTORY_WIPE</code> to unlock recovery.
+                  </p>
+                  <div class="hw-terminal-row">
+                    <label class="hw-field">
+                      <span>Explicit confirmation token</span>
+                      <input
+                        id="firmware-wipe-confirm"
+                        class="owo-input hw-mono"
+                        type="text"
+                        maxlength="32"
+                        autocomplete="off"
+                        placeholder="Type FACTORY_WIPE to enable"
+                      />
+                    </label>
+                    <button id="firmware-wipe-btn" type="button" class="owo-btn" disabled>
+                      Factory Wipe
+                    </button>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+        </section>
+
+        <!-- HARDWARE VIEWER DEEP-LINK PANEL (#viewer / /hardware/viewer — preserved without a 4th top-level tab) -->
+        <section id="panel-viewer" class="hw-panel hw-panel--viewer" role="tabpanel" aria-label="Hardware Viewer" hidden>
           <div id="hw-viewer-mount" class="hw-viewer-mount"></div>
         </section>
       </main>

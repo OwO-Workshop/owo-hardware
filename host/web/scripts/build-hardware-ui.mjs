@@ -204,7 +204,7 @@ const manifest = {
   minProtocolVersion: componentManifest.min_protocol_version,
   specVersion,
   entry: "index.html",
-  routes: ["", "terminal", "pad", "viewer"],
+  routes: ["", "terminal", "pad", "firmware", "viewer"],
   csp: "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   files,
 };

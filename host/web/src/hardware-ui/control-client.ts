@@ -14,11 +14,16 @@ import { getGlobalOwOUICaller } from "../pad-hid-transport.js";
 
 const ESPFLASH_CONFIRM_TOKEN = "ESPFLASH";
 
-export type HardwareUiRoute = "terminal" | "pad" | "viewer";
+export type HardwareUiRoute = "terminal" | "pad" | "firmware" | "viewer";
 
 export function resolveHardwareUiRoute(pathname: string, hash: string): HardwareUiRoute {
   const cleanHash = (hash.replace(/^#/, "").split("?")[0] ?? "").trim().toLowerCase();
-  if (cleanHash === "pad" || cleanHash === "terminal" || cleanHash === "viewer") {
+  if (
+    cleanHash === "pad" ||
+    cleanHash === "terminal" ||
+    cleanHash === "firmware" ||
+    cleanHash === "viewer"
+  ) {
     return cleanHash;
   }
   const segments = pathname
@@ -27,7 +32,7 @@ export function resolveHardwareUiRoute(pathname: string, hash: string): Hardware
     .map((segment) => segment.trim())
     .filter((segment) => segment.length > 0);
   const last = segments[segments.length - 1];
-  if (last === "pad" || last === "viewer") {
+  if (last === "pad" || last === "firmware" || last === "viewer") {
     return last;
   }
   return "terminal";

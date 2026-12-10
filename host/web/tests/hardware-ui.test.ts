@@ -530,13 +530,15 @@ describe("Four Vial macro-slot presets (yes / yes+Return / no / no+Return)", () 
 });
 
 describe("owo ui hardware route resolution & canonical /api/svc/hardware/* RPC client", () => {
-  it("resolves deep-link routes strictly for terminal, pad, and viewer (including query hashes)", () => {
+  it("resolves deep-link routes strictly for terminal, pad, firmware, and viewer (including query hashes)", () => {
     expect(resolveHardwareUiRoute("/hardware", "")).toBe("terminal");
     expect(resolveHardwareUiRoute("/hardware/terminal", "")).toBe("terminal");
     expect(resolveHardwareUiRoute("/hardware/pad", "")).toBe("pad");
+    expect(resolveHardwareUiRoute("/hardware/firmware", "")).toBe("firmware");
     expect(resolveHardwareUiRoute("/hardware/viewer", "")).toBe("viewer");
     expect(resolveHardwareUiRoute("/hardware", "#pad")).toBe("pad");
     expect(resolveHardwareUiRoute("/hardware", "#terminal")).toBe("terminal");
+    expect(resolveHardwareUiRoute("/hardware", "#firmware")).toBe("firmware");
     expect(resolveHardwareUiRoute("/hardware", "#viewer")).toBe("viewer");
     expect(
       resolveHardwareUiRoute("/hardware", "#viewer?mode=3d&blowout=full_blowout&preset=hero"),
@@ -770,7 +772,7 @@ describe("owo ui hardware reproducible CSP-safe bundle build", () => {
     expect(manifest.protocolVersion).toBe("2.0.0");
     expect(manifest.minProtocolVersion).toBe("2.0.0");
     expect(manifest.entry).toBe("index.html");
-    expect(manifest.routes).toEqual(["", "terminal", "pad", "viewer"]);
+    expect(manifest.routes).toEqual(["", "terminal", "pad", "firmware", "viewer"]);
     expect(Object.keys(manifest.files).length).toBeGreaterThanOrEqual(20);
     expect(Object.keys(manifest.files).length).toBeLessThanOrEqual(256);
     expect(manifest.files["assets/hardware-ui.js"]).toBeDefined();
@@ -1901,16 +1903,49 @@ describe("Default-open allow policy parity, opt-in prompt-user/deny, and safety 
     await expect(deniedClient.requestFactoryWipe()).rejects.toThrow(/owo ui policy/);
   });
 
-  it("reflects default-open allow copy in host/web/hardware-ui.html with no legacy Micro-Approval Gated wording", () => {
+  it("reflects 3-tab embedded UI (OwO Terminal / OwO Pad / Firmware), default-open allow copy, and zero scary red lock button on Terminal (#299)", () => {
     const htmlPath = path.resolve(import.meta.dirname, "..", "hardware-ui.html");
     const html = readFileSync(htmlPath, "utf8");
-    expect(html).toContain("Recovery &amp; Firmware Actions");
-    expect(html).toContain(
+
+    // 1. Sub-nav sits outside .owo-topbar so hiding .owo-topbar in embedded mode preserves the 3-tab strip.
+    const headerMatch = html.match(/<header[^>]*class="owo-topbar[^"]*"[^>]*>[\s\S]*?<\/header>/);
+    expect(headerMatch).not.toBeNull();
+    expect(headerMatch?.[0]).not.toContain('role="tablist"');
+
+    const navMatch = html.match(/<nav[^>]*class="owo-subnav hw-tabs"[^>]*>[\s\S]*?<\/nav>/);
+    expect(navMatch).not.toBeNull();
+    const tabMatches = Array.from(
+      navMatch?.[0].matchAll(/<button[^>]*data-route="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g) ?? [],
+    ).map((m) => ({ route: m[1], label: (m[2] ?? "").trim() }));
+    expect(tabMatches).toEqual([
+      { route: "terminal", label: "OwO Terminal" },
+      { route: "pad", label: "OwO Pad" },
+      { route: "firmware", label: "Firmware" },
+    ]);
+    expect(html).not.toContain('id="tab-viewer"');
+    expect(html).toContain('id="panel-viewer"');
+
+    // 2. Main OwO Terminal panel has zero scary red lock / destructive button.
+    const terminalPanelMatch = html.match(/<section id="panel-terminal"[\s\S]*?<\/section>/);
+    expect(terminalPanelMatch).not.toBeNull();
+    expect(terminalPanelMatch?.[0]).not.toContain("terminal-wipe-btn");
+    expect(terminalPanelMatch?.[0]).not.toContain("owo-btn-danger");
+    expect(terminalPanelMatch?.[0]).not.toContain("Factory Wipe");
+
+    // 3. Firmware tab owns version readout, espflash, default-open copy, and explicit-confirmation recovery.
+    const firmwarePanelMatch = html.match(/<section id="panel-firmware"[\s\S]*?<\/section>/);
+    expect(firmwarePanelMatch).not.toBeNull();
+    const firmwarePanel = firmwarePanelMatch?.[0] ?? "";
+    expect(firmwarePanel).toContain("Firmware &amp; Recovery");
+    expect(firmwarePanel).toContain(
       "Executes directly under default-open policy; prompts for 1-click confirmation if restricted to prompt-user in mcp-policy.toml.",
     );
-    expect(html).toContain("Policy-Configurable");
-    expect(html).toContain("Flash Firmware (espflash)");
-    expect(html).toMatch(/<button[^>]*id="terminal-wipe-btn"[^>]*>\s*Factory Wipe\s*<\/button>/);
+    expect(firmwarePanel).toContain("Policy-Configurable");
+    expect(firmwarePanel).toContain("Flash Firmware (espflash)");
+    expect(firmwarePanel).toContain('id="firmware-recovery-details"');
+    expect(firmwarePanel).toContain('id="firmware-wipe-confirm"');
+    expect(firmwarePanel).toMatch(/<button[^>]*id="firmware-wipe-btn"[^>]*disabled[^>]*>\s*Factory Wipe\s*<\/button>/);
+
     expect(html).not.toContain("Recovery &amp; Pillar 5");
     expect(html).not.toContain("Micro-Approval Gated");
     expect(html).not.toContain("Request espflash");
