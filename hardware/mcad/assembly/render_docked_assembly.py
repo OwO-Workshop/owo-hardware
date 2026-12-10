@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Blender 5.2.1 LTS Real-CAD Studio Renderer & Three.js GLB Exporter for Unified Docked System (#31/#108).
 
-Consumes ONLY the real build123d + KiCad 10 `.obj` exports from `hardware/mcad/assembly/exports/`
+Consumes ONLY the real build123d `.obj` exports from `hardware/mcad/assembly/exports/` together
+with populated KiCad 10 `.glb` exports (`kicad-cli pcb export glb --subst-models`) and baked
+Black & Gold PBR textures from `hardware/viewer-assets/pcb-textures/`
 (read-only verification/rendering consumer per ADR-0014) and produces:
   1. 8 studio & close-up Cycles Metal GPU renders under `hardware/mcad/assembly/renders/`:
        - 01-docked-hero-front34.png
@@ -540,6 +542,8 @@ def _import_textured_kicad_pcb(
 
     # Bake glTF hierarchy transforms into local KiCad mm->m vertices and drop wrapper empties.
     for obj in created_meshes:
+        if obj.data.users > 1:
+            obj.data = obj.data.copy()
         world_mat = obj.matrix_world.copy()
         obj.parent = None
         obj.matrix_world = Matrix.Identity(4)
@@ -567,7 +571,9 @@ def _import_textured_kicad_pcb(
         for obj in created_meshes:
             obj.select_set(True)
         bpy.context.view_layer.objects.active = substrate
-        bpy.ops.object.join()
+        join_res = bpy.ops.object.join()
+        if join_res != {"FINISHED"}:
+            raise RuntimeError(f"Failed to join KiCad GLB meshes for {name}: {join_res}")
 
     primary = substrate
     for c in list(primary.users_collection):
@@ -670,7 +676,6 @@ def _import_all_real_cad_objs(mats: dict[str, bpy.types.Material]) -> dict[str, 
         "OwO_Pad_Diffuser_Rim_Polycarbonate": "diffuser_glow",
         "OwO_Pad_Steel_Magnet_Keeper": "steel_nickel",
         "OwO_Pad_Silicone_Desk_Foot": "silicone",
-        "OwO_Pad_FR4_Switch_Plate": "pcb_black",
         "OwO_Pad_Dock_Magnet_Left_N52": "magnet_n52",
         "OwO_Pad_Dock_Magnet_Right_N52": "magnet_n52",
         "OwO_Pad_Cherry_MX2A_Switches": "mx_switch",
@@ -887,7 +892,6 @@ def _export_compact_real_cad_glb(
             use_selection=True,
             export_apply=True,
             export_materials="EXPORT",
-            export_keep_originals=True,
             export_draco_mesh_compression_enable=False,
         )
         if res != {"FINISHED"}:
@@ -910,8 +914,8 @@ def _export_compact_real_cad_glb(
         print(f"[GLB] Planar-dissolved non-PCB real-CAD GLB size: {size / (1024 * 1024):.2f} MB")
 
     if size > MAX_GLB_BYTES:
-        # Step 2: Mild collapse decimation on non-PCB meshes (capped at >= 0.35 to keep 78x107x50 mm envelope exact).
-        for ratio in (0.55, 0.45, 0.35):
+        # Step 2: Mild collapse decimation on non-PCB meshes (capped at >= 0.25 to keep 78x107x50 mm envelope exact).
+        for ratio in (0.50, 0.35, 0.25):
             for name, obj in export_objs.items():
                 if name in KICAD_PCB_GLB_SPECS or len(obj.data.polygons) < 1500:
                     continue
@@ -927,44 +931,28 @@ def _export_compact_real_cad_glb(
                 break
 
     if size > MAX_GLB_BYTES:
-        # Step 3: If embedded PNGs still exceed 4.0 MiB, downscale packed PCB textures cleanly as max-compressed RGB PNGs.
+        # Step 3: Downscale PCB textures cleanly from their original source PNGs (no cumulative blur) until <= 4.0 MiB.
         pcb_images = [
-            img
+            (img, pathlib.Path(bpy.path.abspath(img.filepath)))
             for img in bpy.data.images
-            if img.name.startswith("owo-") and img.size[0] > 0 and img.size[1] > 0
+            if img.name.startswith("owo-") and img.filepath
         ]
-        with tempfile.TemporaryDirectory(prefix="owo_pcb_tex_scale_", dir=_resolve_temp_root()) as tex_tmp:
-            tex_tmp_dir = pathlib.Path(tex_tmp)
-            scene = bpy.context.scene
-            prev_fmt = scene.render.image_settings.file_format
-            prev_mode = scene.render.image_settings.color_mode
-            prev_comp = scene.render.image_settings.compression
-            scene.render.image_settings.file_format = "PNG"
-            scene.render.image_settings.color_mode = "RGB"
-            scene.render.image_settings.compression = 100
-            try:
-                for max_edge in (1536, 1280, 1024):
-                    for img in pcb_images:
-                        w, h = img.size[0], img.size[1]
-                        long_edge = max(w, h)
-                        if long_edge > max_edge:
-                            scale = max_edge / float(long_edge)
-                            img.scale(max(1, int(round(w * scale))), max(1, int(round(h * scale))))
-                            out_png = tex_tmp_dir / f"{max_edge}_{img.name}"
-                            img.filepath_raw = str(out_png)
-                            img.file_format = "PNG"
-                            img.save()
-                            img.filepath = str(out_png)
-                            img.reload()
-                            img.pack()
-                    size = _do_export()
-                    print(f"[GLB] Scaled PCB textures (max_edge={max_edge}px) real-CAD GLB size: {size / (1024 * 1024):.2f} MB")
-                    if size <= MAX_GLB_BYTES:
-                        break
-            finally:
-                scene.render.image_settings.file_format = prev_fmt
-                scene.render.image_settings.color_mode = prev_mode
-                scene.render.image_settings.compression = prev_comp
+        for max_edge in (1280, 1024, 896):
+            for img, src_path in pcb_images:
+                if img.packed_file is not None:
+                    img.unpack(method="REMOVE")
+                img.filepath = str(src_path)
+                img.reload()
+                w, h = img.size[0], img.size[1]
+                long_edge = max(w, h)
+                if long_edge > max_edge:
+                    scale = max_edge / float(long_edge)
+                    img.scale(max(1, int(round(w * scale))), max(1, int(round(h * scale))))
+                img.pack()
+            size = _do_export()
+            print(f"[GLB] Scaled PCB textures (max_edge={max_edge}px) real-CAD GLB size: {size / (1024 * 1024):.2f} MB")
+            if size <= MAX_GLB_BYTES:
+                break
 
     if size > MAX_GLB_BYTES:
         raise RuntimeError(f"Real-CAD GLB size {size} bytes still exceeds {MAX_GLB_BYTES} byte limit")
