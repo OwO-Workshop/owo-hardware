@@ -6,15 +6,15 @@
     "stagedName": "models/blowout-offsets.json"
   },
   "bundleBudget": {
-    "headroomBytes": 9369509,
-    "largestFileBytes": 2414212,
+    "headroomBytes": 8009249,
+    "largestFileBytes": 3774472,
     "largestFilePath": "hardware/mcad/assembly/OwO-Docked-System-Assembly.glb",
     "maxFileBytes": 4194304,
     "maxFileCount": 256,
     "maxTotalBytes": 16777216,
     "minHeadroomBytes": 3145728,
     "stagedFileCount": 8,
-    "totalBytes": 7407707
+    "totalBytes": 8767967
   },
   "cameraPresets": {
     "amoled": {
@@ -284,10 +284,10 @@
         50.0
       ],
       "glb": {
-        "bytes": 2414212,
+        "bytes": 3774472,
         "nodeCount": 26,
         "path": "hardware/mcad/assembly/OwO-Docked-System-Assembly.glb",
-        "sha256": "64cac87bc7dd3e7ff94d9b1cbb0860aa43f0d92a326e5af02214b9f6ad599bff",
+        "sha256": "e7ea3ee860ff910bb0b84d34c68325a230e3bc9df3503ce6d6d6f6c70102c1fc",
         "stagedName": "models/OwO-Docked-System-Assembly.glb"
       },
       "granularity": "cad",

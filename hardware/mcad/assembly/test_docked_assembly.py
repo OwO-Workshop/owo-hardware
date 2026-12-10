@@ -413,6 +413,108 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         self.assertTrue(mag_ver["all_passed"])
         self.assertAlmostEqual(mag_ver["max_brep_clash_mm3"], 0.0, places=4)
 
+    def test_07_real_cad_glb_has_textured_kicad_pcbs_and_switch_plate(self) -> None:
+        """Verify all 3 KiCad 10 PCB/plate nodes embed real Top+Bottom PBR PNGs & AMOLED face stays intact (#272)."""
+        raw = GLB_PATH.read_bytes()
+        gltf = _parse_glb_json_chunk(GLB_PATH)
+        json_chunk_len, _ = struct.unpack_from("<I4s", raw, 12)
+        bin_header_off = 20 + json_chunk_len
+        bin_len, bin_type = struct.unpack_from("<I4s", raw, bin_header_off)
+        self.assertEqual(bin_type, b"BIN\x00", "Expected binary BIN chunk after JSON chunk")
+        bin_data = raw[bin_header_off + 8 : bin_header_off + 8 + bin_len]
+
+        nodes_by_name = {node.get("name", ""): node for node in gltf.get("nodes", [])}
+        meshes = gltf.get("meshes", [])
+        materials = gltf.get("materials", [])
+        textures = gltf.get("textures", [])
+        images = gltf.get("images", [])
+        buffer_views = gltf.get("bufferViews", [])
+        accessors = gltf.get("accessors", [])
+
+        self.assertGreaterEqual(len(images), 13, "Expected >= 13 embedded PNGs (12 PCB PBR + 1 AMOLED face)")
+
+        def _decode_embedded_png(img_idx: int) -> tuple[int, int, int]:
+            img = images[img_idx]
+            self.assertNotIn("uri", img, f"GLB image[{img_idx}] must be embedded, not external uri={img.get('uri')}")
+            self.assertIn("bufferView", img, f"GLB image[{img_idx}] missing bufferView")
+            bv = buffer_views[img["bufferView"]]
+            off = int(bv.get("byteOffset", 0))
+            length = int(bv["byteLength"])
+            png_bytes = bin_data[off : off + length]
+            self.assertTrue(png_bytes.startswith(PNG_MAGIC), f"GLB image[{img_idx}] is not a valid PNG")
+            w, h = struct.unpack_from(">II", png_bytes, 16)
+            return w, h, length
+
+        # Verify Mat_AMOLED_OwO_Face keeps its embedded 600x450 emissiveTexture (no white-screen regression).
+        amoled_mat = next((m for m in materials if m.get("name") == "Mat_AMOLED_OwO_Face"), None)
+        self.assertIsNotNone(amoled_mat, "Missing Mat_AMOLED_OwO_Face material")
+        self.assertIn("emissiveTexture", amoled_mat, "Mat_AMOLED_OwO_Face missing emissiveTexture")
+        amoled_img_idx = textures[amoled_mat["emissiveTexture"]["index"]]["source"]
+        amoled_w, amoled_h, amoled_len = _decode_embedded_png(amoled_img_idx)
+        self.assertEqual((amoled_w, amoled_h), (600, 450))
+        self.assertGreater(amoled_len, 1000)
+
+        board_specs = (
+            ("OwO_Terminal_V3_Main_PCB_FR4_ENIG", True, 7.30),
+            ("OwO_Pad_Main_PCB_FR4_ENIG", True, 7.30),
+            ("OwO_Pad_FR4_Switch_Plate", False, 12.40),
+        )
+        for node_name, expect_3d_components, expected_z_min_mm in board_specs:
+            self.assertIn(node_name, nodes_by_name, f"Missing node {node_name}")
+            node = nodes_by_name[node_name]
+            self.assertIn("mesh", node, f"Node {node_name} has no mesh")
+            mesh = meshes[node["mesh"]]
+            prims = mesh.get("primitives", [])
+            self.assertGreater(len(prims), 0, f"Node {node_name} has no primitives")
+
+            pbr_textured_mat_indices: set[int] = set()
+            untextured_mat_indices: set[int] = set()
+            textured_z_mins_mm: list[float] = []
+            for prim in prims:
+                pos_idx = prim.get("attributes", {}).get("POSITION")
+                mat_idx = prim.get("material")
+                if mat_idx is None:
+                    continue
+                pbr = materials[mat_idx].get("pbrMetallicRoughness", {})
+                has_bc = "baseColorTexture" in pbr
+                has_mr = "metallicRoughnessTexture" in pbr
+                if has_bc and has_mr:
+                    self.assertIn(
+                        "TEXCOORD_0",
+                        prim.get("attributes", {}),
+                        f"Textured primitive on {node_name} missing TEXCOORD_0",
+                    )
+                    if pos_idx is not None and "min" in accessors[pos_idx]:
+                        # glTF Y-up meters -> CAD Z is glTF Y (index 1).
+                        textured_z_mins_mm.append(float(accessors[pos_idx]["min"][1]) * 1000.0)
+                    for tex_key in ("baseColorTexture", "metallicRoughnessTexture"):
+                        img_idx = textures[pbr[tex_key]["index"]]["source"]
+                        w, h, nbytes = _decode_embedded_png(img_idx)
+                        self.assertGreaterEqual(w, 512, f"{node_name} {tex_key} width {w} < 512")
+                        self.assertGreaterEqual(h, 128, f"{node_name} {tex_key} height {h} < 128")
+                        self.assertGreaterEqual(nbytes, 2048, f"{node_name} {tex_key} size {nbytes} < 2048 B")
+                    pbr_textured_mat_indices.add(mat_idx)
+                else:
+                    untextured_mat_indices.add(mat_idx)
+
+            self.assertGreaterEqual(
+                len(pbr_textured_mat_indices),
+                2,
+                f"{node_name} must bind both Top and Bottom PBR BaseColor+MetallicRoughness textures",
+            )
+            self.assertAlmostEqual(
+                min(textured_z_mins_mm),
+                expected_z_min_mm,
+                delta=0.15,
+                msg=f"{node_name} textured substrate bottom Z mismatch",
+            )
+            if expect_3d_components:
+                self.assertGreaterEqual(
+                    len(untextured_mat_indices),
+                    4,
+                    f"{node_name} must retain KiCad 10 3D component materials alongside textured substrate",
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
