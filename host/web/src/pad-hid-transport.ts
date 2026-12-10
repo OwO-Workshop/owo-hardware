@@ -611,8 +611,13 @@ export class BrokerTransport implements PadHidTransport {
     let timer: ReturnType<typeof setTimeout> | null = null;
     try {
       const dispatchPromise = this.dispatchViaPacket(packet);
-      // Prevent unhandled rejection if the timeout wins the race.
-      dispatchPromise.catch(() => {});
+      // Surface late broker rejections after timeout so transport faults are never silently dropped (RULE-025).
+      dispatchPromise.catch((err: unknown) => {
+        const reason = err instanceof Error ? err.message : String(err);
+        console.warn(
+          `[owo-pad-hid] late broker rejection for command 0x${(packet[0] ?? 0).toString(16)}: ${reason}`,
+        );
+      });
       const timeoutPromise = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
           reject(new Error(`Broker Vial HID command 0x${(packet[0] ?? 0).toString(16)} timed out`));

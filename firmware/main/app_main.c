@@ -1,5 +1,6 @@
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 #include "esp_log.h"
 #include "esp_system.h"
@@ -103,8 +104,8 @@ void app_main(void) {
 
     owo_board_pins_t active_pins = owo_board_pins_active();
     if (!owo_board_pins_validate(&active_pins)) {
-        ESP_LOGE(TAG, "Board pinout safety check failed");
-        return;
+        ESP_LOGE(TAG, "Board pinout safety check failed; halting deterministically");
+        abort();
     }
 
     if (pogo_dock_drv_init(&s_pogo_dock) != OWO_OK) {

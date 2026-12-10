@@ -249,18 +249,38 @@ export function unpackWireFrame(cobsWithoutDelimiter: Uint8Array): Result<Decode
   });
 }
 
+export interface WireFrameStreamStats {
+  readonly emptyDelimiters: number;
+  readonly overflowFrames: number;
+  readonly droppedOverflowBytes: number;
+}
+
 /**
  * Resync-safe streaming accumulator for USB CDC byte chunks.
- * Silently ignores consecutive 0x00 flush bytes and recovers cleanly after overflowed or corrupted frames.
+ * Counts consecutive 0x00 flush bytes and overflow drops via `stats()` while recovering cleanly after overflowed or corrupted frames.
  */
 export class WireFrameStreamDecoder {
   private readonly accumulator = new Uint8Array(OWO_PROTOCOL_MAX_COBS_BYTES);
   private accumulatorLength = 0;
   private overflowed = false;
+  private emptyDelimiters = 0;
+  private overflowFrames = 0;
+  private droppedOverflowBytes = 0;
 
   public reset(): void {
     this.accumulatorLength = 0;
     this.overflowed = false;
+    this.emptyDelimiters = 0;
+    this.overflowFrames = 0;
+    this.droppedOverflowBytes = 0;
+  }
+
+  public stats(): WireFrameStreamStats {
+    return {
+      emptyDelimiters: this.emptyDelimiters,
+      overflowFrames: this.overflowFrames,
+      droppedOverflowBytes: this.droppedOverflowBytes,
+    };
   }
 
   public feed(chunk: Uint8Array): Result<DecodedWireFrame, OwoProtocolError>[] {
@@ -272,6 +292,7 @@ export class WireFrameStreamDecoder {
         if (this.overflowed) {
           this.overflowed = false;
           this.accumulatorLength = 0;
+          this.overflowFrames += 1;
           results.push(
             protocolError(
               OWO_ERROR_CODE.ERR_PAYLOAD_TOO_LARGE,
@@ -281,6 +302,7 @@ export class WireFrameStreamDecoder {
           continue;
         }
         if (this.accumulatorLength === 0) {
+          this.emptyDelimiters += 1;
           continue;
         }
         const frameSlice = this.accumulator.slice(0, this.accumulatorLength);
@@ -290,10 +312,12 @@ export class WireFrameStreamDecoder {
       }
 
       if (this.overflowed) {
+        this.droppedOverflowBytes += 1;
         continue;
       }
       if (this.accumulatorLength >= OWO_PROTOCOL_MAX_COBS_BYTES) {
         this.overflowed = true;
+        this.droppedOverflowBytes += 1;
         continue;
       }
       this.accumulator[this.accumulatorLength] = byteValue;

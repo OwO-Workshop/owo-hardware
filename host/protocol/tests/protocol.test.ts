@@ -936,6 +936,47 @@ describe("Shared CobsWireClient", () => {
     expect(seenBoundarySeqs).toEqual([1, 0xfffe, 0xffff, 1]);
     await client.disconnect();
   });
+
+  it("tracks consecutive 0x00 delimiters and overflow drops via WireFrameStreamDecoder.stats() and clears on reset()", () => {
+    const decoder = new WireFrameStreamDecoder();
+    expect(decoder.stats()).toEqual({
+      emptyDelimiters: 0,
+      overflowFrames: 0,
+      droppedOverflowBytes: 0,
+    });
+
+    // Consecutive 0x00 flush bytes are counted instead of silently discarded.
+    const emptyOut = decoder.feed(new Uint8Array([0x00, 0x00, 0x00]));
+    expect(emptyOut).toHaveLength(0);
+    expect(decoder.stats()).toEqual({
+      emptyDelimiters: 3,
+      overflowFrames: 0,
+      droppedOverflowBytes: 0,
+    });
+
+    // Exceeding OWO_PROTOCOL_MAX_COBS_BYTES (4113) by 5 bytes records overflow frame + 5 dropped bytes.
+    const oversized = new Uint8Array(4113 + 5 + 1);
+    oversized.fill(0x41, 0, 4113 + 5);
+    oversized[4113 + 5] = 0x00;
+    const overflowOut = decoder.feed(oversized);
+    expect(overflowOut).toHaveLength(1);
+    expect(overflowOut[0]?.ok).toBe(false);
+    if (overflowOut[0] && !overflowOut[0].ok) {
+      expect(overflowOut[0].error.code).toBe(OWO_ERROR_CODE.ERR_PAYLOAD_TOO_LARGE);
+    }
+    expect(decoder.stats()).toEqual({
+      emptyDelimiters: 3,
+      overflowFrames: 1,
+      droppedOverflowBytes: 5,
+    });
+
+    decoder.reset();
+    expect(decoder.stats()).toEqual({
+      emptyDelimiters: 0,
+      overflowFrames: 0,
+      droppedOverflowBytes: 0,
+    });
+  });
 });
 
 describe("Avatar accent token parity (.owo-spec/tokens/tokens.json)", () => {
