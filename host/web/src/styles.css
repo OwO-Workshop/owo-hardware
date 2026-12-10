@@ -523,13 +523,13 @@ a:focus-visible {
 }
 
 .btn--danger {
-  background: rgb(var(--owo-status-error-rgb, 255 106 92) / 0.14);
+  background: color-mix(in srgb, var(--surface-recessed) 92%, var(--danger) 8%);
   border-color: rgb(var(--owo-status-error-rgb, 255 106 92) / 0.55);
   color: var(--danger);
 }
 
 .btn--danger:hover:not(:disabled) {
-  background: rgb(var(--owo-status-error-rgb, 255 106 92) / 0.22);
+  background: color-mix(in srgb, var(--surface-recessed) 86%, var(--danger) 14%);
 }
 
 .btn--sm {
