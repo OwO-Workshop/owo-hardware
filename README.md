@@ -38,7 +38,7 @@ OwO Terminal exposes an open COBS + CRC-16 USB CDC Wire Protocol v1 (`host/proto
 - **CLI (`owo hardware <action>`):** Schema-driven commands resolved via `owod` (`abilities.get` -> `command.invoke`), including `owo hardware get-terminal-status`, `owo hardware set-avatar-state`, `owo hardware set-ambient-rgb`, `owo hardware play-foley`, `owo hardware show-status-card`, and `owo hardware clear-card`.
 - **UI (`owo ui hardware`):** Local WebView configurator (`terminal` and `pad` routes) backed by `owo-hw-broker`, with `host/web/` as the public interactive demo and non-Mac browser recovery fallback.
 - **MCP (`owo mcp --service hardware` / `owo mcp --profile hardware`):** Agent-agnostic stdio MCP routing through [`OwO Control`](https://github.com/OwO-Workshop/owo-control).
-- **Pillar 5 Micro-Approval Cards & `RULE-036`:** Privileged operations — `espflash`, `system_factory_wipe`, and Vial EEPROM writes (`vial_set_keymap`, `vial_set_macro_buffer`, `vial_reset_eeprom`) — are fail-closed behind `prompt-user` Micro-Approval Cards (`owo ui approve`).
+- **Default-Open Policy & Opt-In Approvals (`RULE-036`):** `hardware` defaults to `allow` (full agent-user parity including `espflash`, `system_factory_wipe`, and Vial EEPROM writes: `vial_set_keymap`, `vial_set_macro_buffer`, `vial_reset_eeprom`) unless explicitly restricted via `prompt-user` (Micro-Approval Cards in `owo ui approve`) or `deny` in `~/.config/owo/mcp-policy.toml`.
 
 OwO Pad sends standard USB HID keys (`Right Ctrl` Talk, `F13` Hop, `Return` Confirm, `F16`–`F18` Macros) that optionally pair with standalone **[OwO Macros](https://github.com/OwO-Workshop/owo-macros)** (`OwO Macros.app`). Agent configs are optional examples — never hard lock-in.
 

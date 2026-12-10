@@ -249,18 +249,26 @@ function formatFailClosedGuidance(
 }
 
 export function extractFailClosedError(raw: unknown, httpStatus?: number): HardwareControlError | null {
-  const obj = asRecord(raw);
-  const errObj = asRecord(obj?.error);
-  const rawCode = nonEmptyString(errObj?.code) ?? nonEmptyString(obj?.code);
-  const detail = nonEmptyString(errObj?.message) ?? nonEmptyString(obj?.message) ?? nonEmptyString(obj?.error);
-
-  if (
-    rawCode === "POLICY_DENIED" ||
-    rawCode === "SECRET_REJECTED" ||
-    rawCode === "UNAUTHORIZED" ||
-    rawCode === "UNSUPPORTED_VERSION"
-  ) {
-    return new HardwareControlError(rawCode, formatFailClosedGuidance(rawCode, detail));
+  const outer = asRecord(raw);
+  const inner = asRecord(outer?.result);
+  let detail: string | null = null;
+  for (const obj of [outer, inner]) {
+    if (!obj) continue;
+    const errObj = asRecord(obj.error);
+    const rawCode = nonEmptyString(errObj?.code) ?? nonEmptyString(obj.code);
+    const candidateDetail =
+      nonEmptyString(errObj?.message) ?? nonEmptyString(obj.message) ?? nonEmptyString(obj.error);
+    if (candidateDetail && !detail) {
+      detail = candidateDetail;
+    }
+    if (
+      rawCode === "POLICY_DENIED" ||
+      rawCode === "SECRET_REJECTED" ||
+      rawCode === "UNAUTHORIZED" ||
+      rawCode === "UNSUPPORTED_VERSION"
+    ) {
+      return new HardwareControlError(rawCode, formatFailClosedGuidance(rawCode, candidateDetail));
+    }
   }
   if (httpStatus === 401) {
     return new HardwareControlError("UNAUTHORIZED", formatFailClosedGuidance("UNAUTHORIZED", detail));
@@ -278,48 +286,49 @@ export function extractFailClosedError(raw: unknown, httpStatus?: number): Hardw
 }
 
 function extractApprovalChallenge(action: string, raw: unknown): ApprovalChallenge | null {
-  const obj = asRecord(raw);
-  if (!obj) {
-    return null;
-  }
+  const outer = asRecord(raw);
+  const inner = asRecord(outer?.result);
+  for (const obj of [outer, inner]) {
+    if (!obj) continue;
 
-  // Shape 1: canonical owo-ctl/v1 error envelope { ok: false, error: { code: "APPROVAL_REQUIRED", approval_id, data: {...} } }
-  const errObj = asRecord(obj.error);
-  if (errObj && nonEmptyString(errObj.code) === "APPROVAL_REQUIRED") {
-    const data = asRecord(errObj.data);
-    const approvalId =
-      nonEmptyString(errObj.approval_id) ??
-      nonEmptyString(data?.approval_id) ??
-      nonEmptyString(obj.approval_id);
-    const uiSurface = nonEmptyString(data?.ui_surface) ?? "approve";
-    const expiresAtSecs = finiteNumber(data?.expires_at_secs);
-    const highRisk = data?.high_risk === true || HIGH_RISK_HARDWARE_ACTIONS.has(action);
-    const message =
-      nonEmptyString(errObj.message) ??
-      `Action '${action}' requires human confirmation via owo ui ${uiSurface}.`;
-    return { action, approvalId, uiSurface, expiresAtSecs, highRisk, message };
-  }
+    // Shape 1: canonical owo-ctl/v1 error envelope { ok: false, error: { code: "APPROVAL_REQUIRED", approval_id, data: {...} } }
+    const errObj = asRecord(obj.error);
+    if (errObj && nonEmptyString(errObj.code) === "APPROVAL_REQUIRED") {
+      const data = asRecord(errObj.data);
+      const approvalId =
+        nonEmptyString(errObj.approval_id) ??
+        nonEmptyString(data?.approval_id) ??
+        nonEmptyString(obj.approval_id);
+      const uiSurface = nonEmptyString(data?.ui_surface) ?? "approve";
+      const expiresAtSecs = finiteNumber(data?.expires_at_secs);
+      const highRisk = data?.high_risk === true || HIGH_RISK_HARDWARE_ACTIONS.has(action);
+      const message =
+        nonEmptyString(errObj.message) ??
+        `Action '${action}' requires human confirmation via owo ui ${uiSurface}.`;
+      return { action, approvalId, uiSurface, expiresAtSecs, highRisk, message };
+    }
 
-  // Shape 2: flat owo-control UI API response { approval_required: true, approval_id?, approval?: {...} }
-  const status = nonEmptyString(obj.status);
-  if (
-    obj.approval_required === true ||
-    status === "approval_required" ||
-    status === "prompt_user_required"
-  ) {
-    const card = asRecord(obj.approval);
-    const approvalId = nonEmptyString(obj.approval_id) ?? nonEmptyString(card?.id);
-    const uiSurface = nonEmptyString(obj.ui_surface) ?? "approve";
-    const expiresAtSecs = finiteNumber(obj.expires_at_secs) ?? finiteNumber(card?.expires_at_secs);
-    const highRisk =
-      obj.high_risk === true ||
-      card?.high_risk === true ||
-      card?.danger === true ||
-      HIGH_RISK_HARDWARE_ACTIONS.has(action);
-    const message =
-      nonEmptyString(obj.message) ??
-      `Action '${action}' requires human confirmation via owo ui ${uiSurface}.`;
-    return { action, approvalId, uiSurface, expiresAtSecs, highRisk, message };
+    // Shape 2: flat owo-control UI API response { approval_required: true, approval_id?, approval?: {...} }
+    const status = nonEmptyString(obj.status);
+    if (
+      obj.approval_required === true ||
+      status === "approval_required" ||
+      status === "prompt_user_required"
+    ) {
+      const card = asRecord(obj.approval);
+      const approvalId = nonEmptyString(obj.approval_id) ?? nonEmptyString(card?.id);
+      const uiSurface = nonEmptyString(obj.ui_surface) ?? "approve";
+      const expiresAtSecs = finiteNumber(obj.expires_at_secs) ?? finiteNumber(card?.expires_at_secs);
+      const highRisk =
+        obj.high_risk === true ||
+        card?.high_risk === true ||
+        card?.danger === true ||
+        HIGH_RISK_HARDWARE_ACTIONS.has(action);
+      const message =
+        nonEmptyString(obj.message) ??
+        `Action '${action}' requires human confirmation via owo ui ${uiSurface}.`;
+      return { action, approvalId, uiSurface, expiresAtSecs, highRisk, message };
+    }
   }
 
   return null;
@@ -461,7 +470,8 @@ export async function invokeHardwareTool(
   }
 
   const decision = await handler(buildApprovalPrompt(challenge), challenge);
-  const approved = typeof decision === "boolean" ? decision : decision.approved;
+  const decisionRecord = asRecord(decision);
+  const approved = typeof decision === "boolean" ? decision : decisionRecord?.approved === true;
   if (!approved) {
     throw new HardwareControlError(
       "APPROVAL_DENIED",
@@ -474,9 +484,7 @@ export async function invokeHardwareTool(
     );
   }
 
-  const approvalToken =
-    (typeof decision === "object" ? nonEmptyString(decision.approvalToken) : null) ??
-    challenge.approvalId;
+  const approvalToken = nonEmptyString(decisionRecord?.approvalToken) ?? challenge.approvalId;
   if (!approvalToken) {
     throw new HardwareControlError("APPROVAL_REQUIRED", formatHandoffMessage(challenge), {
       approvalId: challenge.approvalId,

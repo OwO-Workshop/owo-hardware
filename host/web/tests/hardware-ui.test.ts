@@ -1829,7 +1829,7 @@ describe("Default-open allow policy parity, opt-in prompt-user/deny, and safety 
     );
     expect(html).toContain("Policy-Configurable");
     expect(html).toContain("Flash Firmware (espflash)");
-    expect(html).toContain(">\n                  Factory Wipe\n                </button>");
+    expect(html).toMatch(/<button[^>]*id="terminal-wipe-btn"[^>]*>\s*Factory Wipe\s*<\/button>/);
     expect(html).not.toContain("Recovery &amp; Pillar 5");
     expect(html).not.toContain("Micro-Approval Gated");
     expect(html).not.toContain("Request espflash");
@@ -1888,7 +1888,54 @@ describe("Default-open allow policy parity, opt-in prompt-user/deny, and safety 
       }
     }
 
-    // 4. Invalid firmware_sha256 inputs are rejected before any RPC dispatch
+    // 4. Null/undefined decision from onApproval fails closed as APPROVAL_DENIED without throwing TypeError
+    for (const badDecision of [null, undefined]) {
+      await expect(
+        invokeHardwareTool({
+          caller: async () => ({
+            ok: false,
+            error: { code: "APPROVAL_REQUIRED", message: "confirm", approval_id: "apr_null_guard" },
+          }),
+          action: "vial_set_keymap",
+          payload: { layer: 0, row: 0, col: 0, keycode: 4 },
+          onApproval: async () => badDecision as unknown as boolean,
+        }),
+      ).rejects.toMatchObject({ code: "APPROVAL_DENIED" });
+    }
+
+    // 5. Nested { result: ... } envelopes preserve POLICY_DENIED and APPROVAL_REQUIRED handling
+    await expect(
+      invokeHardwareTool({
+        caller: async () => ({
+          result: { ok: false, error: { code: "POLICY_DENIED", message: "nested deny" } },
+        }),
+        action: "system_factory_wipe",
+        payload: { confirm: "FACTORY_WIPE" },
+      }),
+    ).rejects.toMatchObject({ code: "POLICY_DENIED" });
+
+    let nestedRetry = 0;
+    const nestedResult = await invokeHardwareTool({
+      caller: async (_endpoint, body) => {
+        nestedRetry += 1;
+        if (!(body as Record<string, unknown>).approval_token) {
+          return {
+            result: {
+              ok: false,
+              error: { code: "APPROVAL_REQUIRED", message: "nested prompt", approval_id: "apr_nested" },
+            },
+          };
+        }
+        return { result: { ok: true, nested: true } };
+      },
+      action: "vial_set_keymap",
+      payload: { layer: 0, row: 0, col: 0, keycode: 4 },
+      onApproval: async () => true,
+    });
+    expect(nestedRetry).toBe(2);
+    expect(nestedResult).toEqual({ ok: true, nested: true });
+
+    // 6. Invalid firmware_sha256 inputs are rejected before any RPC dispatch
     const rpcSpy = vi.fn(async () => ({ ok: true }));
     const client = createHardwareControlClient(rpcSpy);
     for (const badSha of ["abc", "z".repeat(64), "a".repeat(63), "a".repeat(65), "../etc/passwd"]) {
