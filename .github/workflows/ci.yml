@@ -247,3 +247,17 @@ jobs:
             fi
           fi
           echo "ADR-0002 privacy leak gate passed (0 matches)."
+
+  override-ratchet-gate:
+    name: ADR-0017 Native-First De-Bloat Ratchet
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Run override ratchet unit tests
+        run: python3 -m unittest discover -s scripts -p "test_*.py" -v
+
+      - name: Verify ADR-0017 override ratchet ceilings
+        run: python3 scripts/check-override-ratchet.py
