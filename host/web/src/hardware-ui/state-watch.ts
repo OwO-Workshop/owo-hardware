@@ -10,6 +10,7 @@ import {
   type OwoStateWatchDelta,
 } from "@owo-workshop/protocol";
 import type { HardwareControlClient } from "./control-client.js";
+import { negotiateOwoCtlSemver } from "../hardware-approval.js";
 import {
   asRecord,
   defaultCreateChannel,
@@ -28,8 +29,36 @@ const STATE_KEY_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 
 export interface HardwareLiveStateView {
   readonly owodConnected: boolean;
+  readonly protocolVersion: string | null;
+  readonly protocolError: string | null;
   readonly presence: HardwareStateTableSnapshot | null;
   readonly aggregate: EcosystemAggregateOutput;
+}
+
+export interface ProtocolBannerLike {
+  hidden: boolean | string;
+  textContent: string | null;
+}
+
+/**
+ * Surfaces or clears `protocolError` on `#terminal-offline-banner` without
+ * clobbering unrelated offline banners when no protocol error is active.
+ */
+export function applyProtocolErrorBanner(
+  banner: ProtocolBannerLike,
+  protocolError: string | null,
+  wasShowingProtocolBanner: boolean,
+): boolean {
+  if (protocolError) {
+    banner.hidden = false;
+    banner.textContent = protocolError;
+    return true;
+  }
+  if (wasShowingProtocolBanner) {
+    banner.hidden = true;
+    banner.textContent = "";
+  }
+  return false;
 }
 
 export interface HardwareStateWatchOptions {
@@ -138,12 +167,26 @@ function parseStateWatchSnapshot(raw: unknown): OwoStateTableEntry[] | null {
 
 function extractStateEntriesFromShellNav(nav: Record<string, unknown>): {
   readonly owodConnected: boolean;
+  readonly protocolVersion: string | null;
+  readonly protocolError: string | null;
   readonly entries: OwoStateTableEntry[];
 } {
   const owodConnected = nav.owod_connected === true;
+  const rawProtocol = nav.protocol_semver ?? nav.owo_ctl_version;
+  let protocolVersion: string | null = null;
+  let protocolError: string | null = null;
+  if (owodConnected || rawProtocol !== undefined) {
+    const negotiated = negotiateOwoCtlSemver(rawProtocol);
+    if (negotiated.ok) {
+      protocolVersion = negotiated.negotiated;
+    } else {
+      protocolError = negotiated.error;
+    }
+  }
+
   const entries: OwoStateTableEntry[] = [];
   if (!Array.isArray(nav.products)) {
-    return { owodConnected, entries };
+    return { owodConnected, protocolVersion, protocolError, entries };
   }
   for (const rawProduct of nav.products) {
     const prod = asRecord(rawProduct);
@@ -156,7 +199,7 @@ function extractStateEntriesFromShellNav(nav: Record<string, unknown>): {
     }
     for (const rawEntry of prod.state_entries) {
       if (entries.length >= MAX_STATE_SNAPSHOT_ENTRIES) {
-        return { owodConnected, entries };
+        return { owodConnected, protocolVersion, protocolError, entries };
       }
       const parsed = parseStateEntry(rawEntry, serviceId);
       if (parsed) {
@@ -164,7 +207,7 @@ function extractStateEntriesFromShellNav(nav: Record<string, unknown>): {
       }
     }
   }
-  return { owodConnected, entries };
+  return { owodConnected, protocolVersion, protocolError, entries };
 }
 
 function extractHardwarePresenceFromEntries(
@@ -208,11 +251,15 @@ export function startHardwareStateWatch(options: HardwareStateWatchOptions): Har
   let disposed = false;
   let generation = 0;
   let owodConnected = false;
+  let protocolVersion: string | null = null;
+  let protocolError: string | null = null;
   let entries: readonly OwoStateTableEntry[] = [];
 
   const emit = (): HardwareLiveStateView => {
     const view: HardwareLiveStateView = {
       owodConnected,
+      protocolVersion,
+      protocolError,
       presence: extractHardwarePresenceFromEntries(entries),
       aggregate: aggregateEcosystemState(
         stateEntriesToEcosystemSnapshots(entries, { excludeServiceIds: ["hardware"] }),
@@ -231,6 +278,8 @@ export function startHardwareStateWatch(options: HardwareStateWatchOptions): Har
     }
     const reqGen = ++generation;
     let nextConnected = false;
+    let nextProtocolVersion: string | null = null;
+    let nextProtocolError: string | null = null;
     let nextEntries: readonly OwoStateTableEntry[] = [];
     try {
       const nav = await options.controlClient.getShellNav();
@@ -239,6 +288,8 @@ export function startHardwareStateWatch(options: HardwareStateWatchOptions): Har
       }
       const extracted = extractStateEntriesFromShellNav(nav);
       nextConnected = extracted.owodConnected;
+      nextProtocolVersion = extracted.protocolVersion;
+      nextProtocolError = extracted.protocolError;
       nextEntries = extracted.entries;
     } catch {
       if (disposed || reqGen !== generation) {
@@ -246,6 +297,8 @@ export function startHardwareStateWatch(options: HardwareStateWatchOptions): Har
       }
     }
     owodConnected = nextConnected;
+    protocolVersion = nextProtocolVersion;
+    protocolError = nextProtocolError;
     entries = nextEntries;
     return emit();
   };

@@ -1,9 +1,28 @@
 export const HARDWARE_SERVICE_BASE_PATH = "/api/svc/hardware";
+export const OWO_CTL_PROTOCOL_SEMVER = "2.0.0";
+export const OWO_CTL_MIN_PROTOCOL_SEMVER = "2.0.0";
+
+const STRICT_SEMVER_PATTERN = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
+const MAX_SEMVER_LEN = 32;
+const MAX_SEMVER_COMPONENT = 0xffff;
+
+export type OwoCtlVersionNegotiationResult =
+  | {
+      readonly ok: true;
+      readonly negotiated: string;
+      readonly server: string;
+      readonly client: string;
+    }
+  | {
+      readonly ok: false;
+      readonly error: string;
+    };
 
 export type HardwareErrorCode =
   | "POLICY_DENIED"
   | "SECRET_REJECTED"
   | "UNAUTHORIZED"
+  | "UNSUPPORTED_VERSION"
   | "APPROVAL_REQUIRED"
   | "APPROVAL_DENIED"
   | "BROKER_ERROR";
@@ -131,7 +150,94 @@ export function unwrapControlRecord(raw: unknown): Record<string, unknown> {
   return obj;
 }
 
-function formatFailClosedGuidance(code: "POLICY_DENIED" | "SECRET_REJECTED" | "UNAUTHORIZED", detail: string | null): string {
+function parseStrictSemver(raw: unknown): readonly [number, number, number] | null {
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > MAX_SEMVER_LEN) {
+    return null;
+  }
+  const match = STRICT_SEMVER_PATTERN.exec(raw);
+  if (!match) {
+    return null;
+  }
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
+  if (
+    major > MAX_SEMVER_COMPONENT ||
+    minor > MAX_SEMVER_COMPONENT ||
+    patch > MAX_SEMVER_COMPONENT
+  ) {
+    return null;
+  }
+  return [major, minor, patch];
+}
+
+function compareSemver(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+): number {
+  if (a[0] !== b[0]) return a[0] - b[0];
+  if (a[1] !== b[1]) return a[1] - b[1];
+  return a[2] - b[2];
+}
+
+function formatSemver(v: readonly [number, number, number]): string {
+  return `${v[0]}.${v[1]}.${v[2]}`;
+}
+
+/**
+ * Pure fail-closed SemVer 2.0.0 negotiator for `owo-ctl`.
+ * Requires same major version and `min(client, server) >= minSemver`,
+ * rejecting missing, non-string, oversized, or malformed versions without throwing.
+ */
+export function negotiateOwoCtlSemver(
+  serverSemver: unknown,
+  clientSemver: string = OWO_CTL_PROTOCOL_SEMVER,
+  minSemver: string = OWO_CTL_MIN_PROTOCOL_SEMVER,
+): OwoCtlVersionNegotiationResult {
+  const client = parseStrictSemver(clientSemver);
+  const min = parseStrictSemver(minSemver);
+  if (!client || !min || compareSemver(min, client) > 0) {
+    return {
+      ok: false,
+      error: `Invalid client owo-ctl version bounds (${String(minSemver)}..${String(clientSemver)}). Run 'owo update' to reinstall OwO Hardware.`,
+    };
+  }
+  const server = parseStrictSemver(serverSemver);
+  if (!server) {
+    const label =
+      typeof serverSemver === "string" && serverSemver.length > 0
+        ? JSON.stringify(serverSemver.slice(0, MAX_SEMVER_LEN))
+        : "missing";
+    return {
+      ok: false,
+      error: `Incompatible or malformed owo-ctl protocol version (${label}); expected ${client[0]}.x (>= ${formatSemver(min)}). Run 'owo update' to align OwO Control and OwO Hardware.`,
+    };
+  }
+  if (server[0] !== client[0]) {
+    return {
+      ok: false,
+      error: `Incompatible owo-ctl protocol version ${formatSemver(server)} (expected major ${client[0]}.x, client ${formatSemver(client)}). Run 'owo update' to align OwO Control and OwO Hardware.`,
+    };
+  }
+  const negotiated = compareSemver(client, server) <= 0 ? client : server;
+  if (compareSemver(negotiated, min) < 0) {
+    return {
+      ok: false,
+      error: `Incompatible owo-ctl protocol version ${formatSemver(server)} is below minimum ${formatSemver(min)}. Run 'owo update' to upgrade OwO Control.`,
+    };
+  }
+  return {
+    ok: true,
+    negotiated: formatSemver(negotiated),
+    server: formatSemver(server),
+    client: formatSemver(client),
+  };
+}
+
+function formatFailClosedGuidance(
+  code: "POLICY_DENIED" | "SECRET_REJECTED" | "UNAUTHORIZED" | "UNSUPPORTED_VERSION",
+  detail: string | null,
+): string {
   const suffix = detail ? ` (${detail})` : "";
   switch (code) {
     case "POLICY_DENIED":
@@ -140,6 +246,8 @@ function formatFailClosedGuidance(code: "POLICY_DENIED" | "SECRET_REJECTED" | "U
       return `Payload rejected by RULE-036 secret filter (SECRET_REJECTED)${suffix}. Remove any tokens, keys, or credentials and try again.`;
     case "UNAUTHORIZED":
       return `OwO Control session is unauthorized (UNAUTHORIZED)${suffix}. Reopen this surface via 'owo ui hardware' to refresh your session token.`;
+    case "UNSUPPORTED_VERSION":
+      return `Incompatible owo-ctl protocol version (UNSUPPORTED_VERSION)${suffix}. Run 'owo update' to align OwO Control, owo-hw-broker, and OwO Hardware on owo-ctl ${OWO_CTL_PROTOCOL_SEMVER}.`;
   }
 }
 
@@ -149,7 +257,12 @@ function extractFailClosedError(raw: unknown, httpStatus?: number): HardwareCont
   const rawCode = nonEmptyString(errObj?.code) ?? nonEmptyString(obj?.code);
   const detail = nonEmptyString(errObj?.message) ?? nonEmptyString(obj?.message) ?? nonEmptyString(obj?.error);
 
-  if (rawCode === "POLICY_DENIED" || rawCode === "SECRET_REJECTED" || rawCode === "UNAUTHORIZED") {
+  if (
+    rawCode === "POLICY_DENIED" ||
+    rawCode === "SECRET_REJECTED" ||
+    rawCode === "UNAUTHORIZED" ||
+    rawCode === "UNSUPPORTED_VERSION"
+  ) {
     return new HardwareControlError(rawCode, formatFailClosedGuidance(rawCode, detail));
   }
   if (httpStatus === 401) {

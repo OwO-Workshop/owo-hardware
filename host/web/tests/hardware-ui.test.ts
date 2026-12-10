@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   BrokerTransport,
   HardwareControlError,
+  OWO_CTL_MIN_PROTOCOL_SEMVER,
+  OWO_CTL_PROTOCOL_SEMVER,
   OWO_PAD_MACRO_PRESETS,
   OwOPadController,
   VIA_CMD_DYNAMIC_KEYMAP_MACRO_GET_BUFFER,
@@ -18,6 +20,8 @@ import {
   createDefaultPadHidTransport,
   decodeViaMacroBuffer,
   findPadMacroPreset,
+  invokeHardwareTool,
+  negotiateOwoCtlSemver,
   type BrowserHidDeviceLike,
   type OwOControlCaller,
 } from "../src/core.js";
@@ -31,6 +35,7 @@ import {
   type ThemeBroadcastChannelLike,
 } from "../src/hardware-ui/theme-sync.js";
 import {
+  applyProtocolErrorBanner,
   startHardwareStateWatch,
   type HardwareLiveStateView,
 } from "../src/hardware-ui/state-watch.js";
@@ -674,12 +679,16 @@ describe("owo ui hardware reproducible CSP-safe bundle build", () => {
       schemaVersion: number;
       surface: string;
       version: string;
+      protocolVersion: string;
+      minProtocolVersion: string;
       entry: string;
       routes: string[];
       files: Record<string, { sha256: string; bytes: number }>;
     };
     expect(manifest.schemaVersion).toBe(1);
     expect(manifest.surface).toBe("hardware");
+    expect(manifest.protocolVersion).toBe("2.0.0");
+    expect(manifest.minProtocolVersion).toBe("2.0.0");
     expect(manifest.entry).toBe("index.html");
     expect(manifest.routes).toEqual(["", "terminal", "pad", "viewer"]);
     expect(Object.keys(manifest.files).length).toBeGreaterThanOrEqual(20);
@@ -856,6 +865,8 @@ describe("share/owo/components/hardware.json drop-in component manifest", () => 
     validateAgainstComponentSchema(manifest, schema, schema.$defs ?? {});
 
     expect(manifest.schema_version).toBe(1);
+    expect(manifest.protocol_version).toBe("2.0.0");
+    expect(manifest.min_protocol_version).toBe("2.0.0");
     expect(manifest.service_id).toBe("hardware");
     expect(manifest.direct_socket).toBe("~/Library/Application Support/owo/hardware/control.sock");
     expect(manifest.config_file).toBe("hardware.toml");
@@ -1169,6 +1180,7 @@ describe("owo ui hardware live state.watch consumer", () => {
       if (endpoint === "/api/shell/nav") {
         return {
           owod_connected: true,
+          protocol_semver: "2.0.0",
           products: [
             {
               service_id: "hardware",
@@ -1237,6 +1249,8 @@ describe("owo ui hardware live state.watch consumer", () => {
 
     const hydrated = await watcher.hydrate();
     expect(hydrated?.owodConnected).toBe(true);
+    expect(hydrated?.protocolVersion).toBe("2.0.0");
+    expect(hydrated?.protocolError).toBeNull();
     expect(hydrated?.presence?.terminal.connected).toBe(true);
     expect(hydrated?.presence?.terminal.port).toBe("/dev/cu.usbmodem2101");
     expect(hydrated?.presence?.pad.vial_protocol_version).toBe(9);
@@ -1355,6 +1369,8 @@ describe("owo ui hardware live state.watch consumer", () => {
 
     const res = await watcher.hydrate();
     expect(res?.owodConnected).toBe(false);
+    expect(res?.protocolVersion).toBeNull();
+    expect(res?.protocolError).toBeNull();
     expect(res?.presence).toBeNull();
     expect(res?.aggregate.avatar).toBe("idle");
     expect(snapshots.length).toBe(1);
@@ -1364,5 +1380,229 @@ describe("owo ui hardware live state.watch consumer", () => {
     const demoMainPath = path.resolve(import.meta.dirname, "..", "src", "main.ts");
     const demoSrc = readFileSync(demoMainPath, "utf8");
     expect(demoSrc).not.toMatch(/state-watch|\/api\/shell\/nav|\bowod\b/i);
+  });
+});
+
+describe("owo-ctl SemVer 2.0.0 negotiation and UNSUPPORTED_VERSION fail-closed handling", () => {
+  it("exports canonical SemVer 2.0.0 constants and negotiates compatible 2.x versions", () => {
+    expect(OWO_CTL_PROTOCOL_SEMVER).toBe("2.0.0");
+    expect(OWO_CTL_MIN_PROTOCOL_SEMVER).toBe("2.0.0");
+
+    expect(negotiateOwoCtlSemver("2.0.0")).toEqual({
+      ok: true,
+      negotiated: "2.0.0",
+      server: "2.0.0",
+      client: "2.0.0",
+    });
+    expect(negotiateOwoCtlSemver("2.3.1")).toEqual({
+      ok: true,
+      negotiated: "2.0.0",
+      server: "2.3.1",
+      client: "2.0.0",
+    });
+    expect(negotiateOwoCtlSemver("2.1.4", "2.2.0", "2.0.0")).toEqual({
+      ok: true,
+      negotiated: "2.1.4",
+      server: "2.1.4",
+      client: "2.2.0",
+    });
+  });
+
+  it("fails closed on major mismatch, below-floor, inverted range, missing, or malformed SemVer", () => {
+    for (const bad of ["1.0.0", "1.9.9", "3.0.0", "0.1.0"]) {
+      const res = negotiateOwoCtlSemver(bad);
+      expect(res.ok, `expected major mismatch failure for ${bad}`).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toMatch(/owo update/i);
+      }
+    }
+
+    const belowFloor = negotiateOwoCtlSemver("2.0.0", "2.2.0", "2.1.0");
+    expect(belowFloor.ok).toBe(false);
+
+    const invertedRange = negotiateOwoCtlSemver("2.1.0", "2.0.0", "2.1.0");
+    expect(invertedRange.ok).toBe(false);
+
+    const fuzzInputs: unknown[] = [
+      undefined,
+      null,
+      "",
+      "   ",
+      "2",
+      "2.0",
+      "2.0.0.1",
+      "v2.0.0",
+      " 2.0.0",
+      "2.0.0 ",
+      "02.0.0",
+      "2.01.0",
+      "2.0.00",
+      "2.0.0-alpha.1",
+      "2.0.0-legacy",
+      "2.0.0+build.123",
+      "65536.0.0",
+      "2.65536.0",
+      "2.0.65536",
+      `2.0.${"9".repeat(40)}`,
+      `2.0.${"1".repeat(10_000)}`,
+      "2.0.0\n",
+      "2.0.0\u0000",
+      2,
+      2.0,
+      NaN,
+      true,
+      false,
+      {},
+      [],
+      { toString: () => "2.0.0" },
+    ];
+    for (const input of fuzzInputs) {
+      const res = negotiateOwoCtlSemver(input);
+      expect(res.ok, `expected fail-closed for ${String(input)}`).toBe(false);
+    }
+  });
+
+  it("maps UNSUPPORTED_VERSION to a non-retried HardwareControlError with upgrade guidance", async () => {
+    const onApproval = vi.fn(async () => true);
+    let callCount = 0;
+
+    const returnedCaller: OwOControlCaller = async () => {
+      callCount += 1;
+      return {
+        ok: false,
+        error: {
+          code: "UNSUPPORTED_VERSION",
+          message: "server requires owo-ctl 2.0.0 (got 1.0.0)",
+          data: {
+            server_version: "2.0.0",
+            server_min_version: "2.0.0",
+            client_version: "1.0.0",
+            upgrade_cmd: "owo update",
+          },
+        },
+      };
+    };
+
+    await expect(
+      invokeHardwareTool({
+        caller: returnedCaller,
+        action: "get_terminal_status",
+        payload: {},
+        onApproval,
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(HardwareControlError);
+      const hc = err as HardwareControlError;
+      expect(hc.code).toBe("UNSUPPORTED_VERSION");
+      expect(hc.message).toContain("UNSUPPORTED_VERSION");
+      expect(hc.message).toMatch(/owo update/i);
+      return true;
+    });
+    expect(callCount).toBe(1);
+    expect(onApproval).not.toHaveBeenCalled();
+
+    let thrownCount = 0;
+    const thrownCaller: OwOControlCaller = async () => {
+      thrownCount += 1;
+      const err = new Error("HTTP 426") as Error & { status?: number; payload?: unknown };
+      err.status = 426;
+      err.payload = {
+        ok: false,
+        error: {
+          code: "UNSUPPORTED_VERSION",
+          message: "incompatible daemon version 1.0.0",
+        },
+      };
+      throw err;
+    };
+
+    await expect(
+      invokeHardwareTool({
+        caller: thrownCaller,
+        action: "set_avatar_state",
+        payload: { state: "happy" },
+        onApproval,
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(HardwareControlError);
+      expect((err as HardwareControlError).code).toBe("UNSUPPORTED_VERSION");
+      return true;
+    });
+    expect(thrownCount).toBe(1);
+    expect(onApproval).not.toHaveBeenCalled();
+  });
+
+  it("negotiates /api/shell/nav protocol_semver / owo_ctl_version and surfaces mismatches in #terminal-offline-banner", async () => {
+    const runNavCase = async (navPayload: Record<string, unknown>): Promise<HardwareLiveStateView | null> => {
+      const client = createHardwareControlClient(async (endpoint) => {
+        if (endpoint === "/api/shell/nav") {
+          return navPayload;
+        }
+        throw new Error(`unexpected endpoint ${endpoint}`);
+      });
+      const watcher = startHardwareStateWatch({
+        controlClient: client,
+        onUpdate: () => undefined,
+        createChannel: () => null,
+        win: {
+          location: { origin: "http://127.0.0.1:41234" },
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        },
+        doc: {
+          visibilityState: "visible",
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        },
+        pollIntervalMs: 0,
+      });
+      const view = await watcher.hydrate();
+      watcher.dispose();
+      return view;
+    };
+
+    // Compatible 2.0.0 via protocol_semver
+    const okView = await runNavCase({ owod_connected: true, protocol_semver: "2.0.0", products: [] });
+    expect(okView?.protocolVersion).toBe("2.0.0");
+    expect(okView?.protocolError).toBeNull();
+
+    // Compatible 2.2.0 via fallback owo_ctl_version negotiates down to 2.0.0
+    const minorAheadView = await runNavCase({ owod_connected: true, owo_ctl_version: "2.2.0", products: [] });
+    expect(minorAheadView?.protocolVersion).toBe("2.0.0");
+    expect(minorAheadView?.protocolError).toBeNull();
+
+    // Incompatible 1.0.0, 3.0.0, missing, malformed, and fuzzed non-string types fail closed
+    for (const badNav of [
+      { owod_connected: true, protocol_semver: "1.0.0", products: [] },
+      { owod_connected: true, protocol_semver: "3.0.0", products: [] },
+      { owod_connected: true, owo_ctl_version: "1.0.0-legacy", products: [] },
+      { owod_connected: true, products: [] },
+      { owod_connected: true, protocol_semver: 200, products: [] },
+      { owod_connected: true, protocol_semver: `2.0.${"9".repeat(512)}`, products: [] },
+      { owod_connected: true, protocol_semver: { major: 2 }, products: [] },
+    ]) {
+      const badView = await runNavCase(badNav);
+      expect(badView?.protocolVersion).toBeNull();
+      expect(typeof badView?.protocolError).toBe("string");
+      expect(badView?.protocolError).toMatch(/owo update/i);
+    }
+
+    // Banner helper surfaces protocolError and clears cleanly once compatible
+    const banner = { hidden: true, textContent: "" };
+    let showingProtocolBanner = false;
+
+    showingProtocolBanner = applyProtocolErrorBanner(
+      banner,
+      "Incompatible owo-ctl version 1.0.0; run 'owo update'.",
+      showingProtocolBanner,
+    );
+    expect(showingProtocolBanner).toBe(true);
+    expect(banner.hidden).toBe(false);
+    expect(banner.textContent).toContain("1.0.0");
+
+    showingProtocolBanner = applyProtocolErrorBanner(banner, null, showingProtocolBanner);
+    expect(showingProtocolBanner).toBe(false);
+    expect(banner.hidden).toBe(true);
+    expect(banner.textContent).toBe("");
   });
 });

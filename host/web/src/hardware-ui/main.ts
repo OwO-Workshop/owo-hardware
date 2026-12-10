@@ -29,6 +29,7 @@ import {
 } from "./control-client.js";
 import { startHardwareThemeSync } from "./theme-sync.js";
 import {
+  applyProtocolErrorBanner,
   startHardwareStateWatch,
   type HardwareLiveStateView,
 } from "./state-watch.js";
@@ -337,8 +338,10 @@ function bootstrapHardwareUi(): void {
       .catch(notifyError);
   });
 
+  let showingProtocolBanner = false;
+
   const renderLiveStateView = (view: HardwareLiveStateView): void => {
-    const { aggregate, presence, owodConnected } = view;
+    const { aggregate, presence, owodConnected, protocolError } = view;
     ecosystemAvatarPill.textContent = aggregate.avatar;
     if (!owodConnected) {
       ecosystemSourceDetail.textContent = "owod offline — using manual status refresh";
@@ -372,6 +375,12 @@ function bootstrapHardwareUi(): void {
       padPresencePill.textContent = "Unknown";
       padPresenceDetail.textContent = "Awaiting hardware StateTable…";
     }
+
+    showingProtocolBanner = applyProtocolErrorBanner(
+      terminalOfflineBanner,
+      protocolError,
+      showingProtocolBanner,
+    );
   };
 
   const stateWatch = startHardwareStateWatch({

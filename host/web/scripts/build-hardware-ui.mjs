@@ -93,6 +93,15 @@ function validateAndStageComponentManifest() {
   if (componentManifest.service_id !== "hardware") {
     throw new Error(`Component manifest service_id must be "hardware", got ${String(componentManifest.service_id)}`);
   }
+  if (typeof componentManifest.protocol_version !== "string" || componentManifest.protocol_version.length === 0) {
+    throw new Error(`Component manifest missing required owo-ctl protocol_version`);
+  }
+  if (
+    typeof componentManifest.min_protocol_version !== "string" ||
+    componentManifest.min_protocol_version.length === 0
+  ) {
+    throw new Error(`Component manifest missing required owo-ctl min_protocol_version`);
+  }
   copyRelativeFile(repoRoot, componentManifestRelPath, distDir);
   if (typeof componentManifest.config_schema_path === "string" && componentManifest.config_schema_path.length > 0) {
     const schemaSrc = path.join(specRoot, componentManifest.config_schema_path);
@@ -103,6 +112,7 @@ function validateAndStageComponentManifest() {
     mkdirSync(path.dirname(stagedSchemaDest), { recursive: true });
     copyFileSync(schemaSrc, stagedSchemaDest);
   }
+  return componentManifest;
 }
 
 function copyRelativeFile(sourceRoot, relativePath, destRoot) {
@@ -166,7 +176,7 @@ if (existsSync(fontsDir)) {
   }
 }
 
-validateAndStageComponentManifest();
+const componentManifest = validateAndStageComponentManifest();
 stageViewerAssets(repoRoot, path.join(distDir, "assets", "viewer"));
 
 const pkg = JSON.parse(readFileSync(path.join(webRoot, "package.json"), "utf8"));
@@ -190,6 +200,8 @@ const manifest = {
   schemaVersion: 1,
   surface: "hardware",
   version: String(pkg.version ?? "0.1.0"),
+  protocolVersion: componentManifest.protocol_version,
+  minProtocolVersion: componentManifest.min_protocol_version,
   specVersion,
   entry: "index.html",
   routes: ["", "terminal", "pad", "viewer"],
