@@ -24,7 +24,7 @@ const MIN_DIMENSION = 1;
 const MAX_DIMENSION = 8192;
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const STRICT_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 const VALID_MODES = new Set(["3d", "schematic", "split"]);
 const VALID_BLOWOUTS = new Set(["assembled", "cutaway", "full_blowout", "pcb_ic_blowout"]);

@@ -77,8 +77,8 @@ MAGNET_DIAM_MM = 8.00
 MAGNET_THICK_MM = 3.00
 MAGNET_SKIN_MM = 0.50
 
-PAD_USBC_X_MM = -27.50  # >=2.12 mm solid aluminum web to left Ø8 mm magnet channel
-PAD_USBC_Z_MM = 10.00   # Locked ADR-0011 Pad standalone USB-C centerline
+PAD_USBC_X_MM = -29.00  # Locked ADR-0011 Pad standalone USB-C (+1.06 mm outer arch, +2.86 mm inner web)
+PAD_USBC_Z_MM = 10.63   # Locked ADR-0011 Pad standalone USB-C centerline
 PAD_USBC_CUTOUT_W_MM = 9.60
 PAD_USBC_CUTOUT_H_MM = 3.70
 

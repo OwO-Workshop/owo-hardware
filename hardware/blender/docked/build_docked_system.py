@@ -430,67 +430,44 @@ def _build_standalone_terminal_v3(mats, parent_collection):
             value_or_spec=f"Dia 8.0 x 3.0 mm N52 Ni-Cu-Ni ({pol} pole)", subsystem="OwO Terminal V3 Dock",
         )
 
-    # 3. Co-leveled 70.0 x 48.0 mm Motherboard (Z = 7.30..8.90 mm) + ESP32-S3 + 5-Pin Mill-Max 829 + Rear USB-C
-    pcb = make_chamfered_slab(
-        "OwO_Terminal_V3_Main_PCB_FR4_ENIG",
-        width_mm=TERM_PCB_W_MM,
-        depth_mm=TERM_PCB_D_MM,
-        z0_mm=Z_PCB_BOT_MM,
-        z1_mm=Z_PCB_TOP_MM,
-        radius_mm=1.4,
-        chamfer_bot_mm=0.08,
-        chamfer_top_mm=0.08,
-        center_y_mm=TERM_PCB_CENTER_Y_MM,
-        mat=mats["pcb_black"],
+    # 3. Real KiCad 10 70.0 x 48.0 mm Textured Motherboard (Z = 7.30..8.90 mm) + all 145 RefDes 3D components (#273)
+    common_dir = THIS_DIR.parent / "common"
+    if str(common_dir) not in sys.path:
+        sys.path.insert(0, str(common_dir))
+    from kicad_pcb_import import import_kicad_board_and_components
+
+    imported_term = import_kicad_board_and_components(
+        board_key="terminal",
+        substrate_object_name="OwO_Terminal_V3_Main_PCB_FR4_ENIG",
+        edge_mat=mats["pcb_black"],
+        max_texture_width_px=768,
     )
+    pcb = imported_term["substrate"]
     register_component(
         pcb, registry, coll_pcb, "OWO-V3-PCB-001", "pcb_bare",
         designator="PCB-TERM", verbose_name="OwO Terminal V3 4-Layer Matte Black ENIG Motherboard",
-        value_or_spec="70.0 x 48.0 x 1.60 mm FR-4 Matte Black LPI + ENIG 2U\" + White Silk (Z = 7.30-8.90 mm)", subsystem="OwO Terminal V3 PCB",
+        value_or_spec='70.0 x 48.0 x 1.60 mm FR-4 Matte Black LPI + ENIG 2U" + White Silk (Z = 7.30-8.90 mm)',
+        subsystem="OwO Terminal V3 PCB",
+        extra_props={"mount_side": "BOTH", "geometry_source": "kicad_glb"},
     )
 
-    esp_builder = MultiMaterialMeshBuilder("OwO_Terminal_V3_ESP32_S3_Module")
-    esp_builder.add_box((25.5, 18.0, 0.80), (0.0, 0.0, 0.40), bevel_mm=0.08, mat=mats["ic_epoxy"])
-    esp_builder.add_box((18.0, 17.6, 2.30), (+3.6, 0.0, 0.80 + 1.15), bevel_mm=0.22, mat=mats["rf_shield"])
-    for k in range(4):
-        esp_builder.add_box((5.2, 1.4, 0.08), (-9.0, -5.0 + k * 3.3, 0.84), mat=mats["gold"])
-    esp = esp_builder.build(loc_xyz_mm=(-21.8, 28.0, Z_PCB_TOP_MM), split_angle_deg=26.0)
-    register_component(
-        esp, registry, coll_pcb, "ESP32-S3-WROOM-1-N16R8", "mcu_module",
-        designator="U-TERM-1", verbose_name="Espressif ESP32-S3-WROOM-1-N16R8 MCU Module",
-        value_or_spec="16 MB Flash / 8 MB Octal PSRAM (-X Antenna Keepout)", subsystem="OwO Terminal V3 PCB",
-    )
-
-    # ADR-0012 5-Pin Mill-Max 829-22-005-20-001101: recessed behind Y = 0.00, TH tails inside PCB (Y = 7.00 mm)
-    pogo_builder = MultiMaterialMeshBuilder("OwO_Terminal_V3_Mill_Max_829_Pogo_Header")
-    pogo_builder.add_box((12.70, 4.40, 4.19), (0.0, 0.0, 0.0), bevel_mm=0.14, mat=mats["insulator"])
-    tail_bot_local = (Z_PCB_TOP_MM - 3.05) - Z_POGO_CENTER_MM
-    for px in POGO_PIN_XS_MM:
-        pogo_builder.add_cylinder(1.38, 2.20, "Y", (px, -2.50, 0.0), segs=16, mat=mats["gold"])
-        pogo_builder.add_cylinder(0.95, 1.40, "Y", (px, -3.90, 0.0), segs=16, bevel_mm=0.25, mat=mats["gold"])
-        pogo_builder.add_cylinder(0.65, abs(tail_bot_local), "Z", (px, +2.00, tail_bot_local * 0.5), segs=12, mat=mats["gold"])
-    # Anchored at Y = 5.00 -> plunger tips end at Y = 5.00 - 4.60 = +0.40 mm (recessed!), tails at Y = +7.00 mm inside PCB!
-    pogo_829 = pogo_builder.build(loc_xyz_mm=(0.0, 5.00, Z_POGO_CENTER_MM), split_angle_deg=28.0)
-    register_component(
-        pogo_829, registry, coll_pcb, "829-22-005-20-001101", "front_pogo_connector",
-        designator="J-TERM-POGO", verbose_name="Mill-Max 829 5-Pin Spring Pogo Dock Header",
-        value_or_spec="5-Pin 2.54 mm Pitch R/A Spring Header (Z_pogo = 11.44 mm)", subsystem="OwO Terminal V3 PCB",
-        extra_props={"pin_count": POGO_PIN_COUNT},
-    )
-
-    # Rear dual GCT USB4105-GF-A aligned flush behind V3 Y = 67.0 mm rear wall (Y_center = 61.50 mm)
-    for sx, name, desig, vname in (
-        (-14.0, "OwO_Terminal_V3_Host_USBC_Receptacle", "J-TERM-HOST", "Terminal Host Upstream USB-C Receptacle"),
-        (+14.0, "OwO_Terminal_V3_Hub_Port1_USBC_Receptacle", "J-TERM-HUB1", "Terminal Hub Port 1 Downstream USB-C Receptacle"),
-    ):
-        usbc_builder = MultiMaterialMeshBuilder(name)
-        usbc_builder.add_box((8.94, 7.35, 3.16), (0.0, 0.0, 0.0), bevel_mm=0.35, mat=mats["steel"])
-        usbc_builder.add_box((6.60, 5.20, 0.72), (0.0, 0.50, 0.0), mat=mats["insulator"])
-        usbc_obj = usbc_builder.build(loc_xyz_mm=(sx, 61.50, TERM_USBC_Z_MM), split_angle_deg=28.0)
+    pogo_829 = None
+    for comp in imported_term["components"]:
+        extra = {"mount_side": comp["mount_side"], "geometry_source": "kicad_glb"}
+        if comp["refdes"] == "J3":
+            extra["pin_count"] = POGO_PIN_COUNT
+            pogo_829 = comp["object"]
         register_component(
-            usbc_obj, registry, coll_pcb, "USB4105-GF-A", "rear_usbc_connector",
-            designator=desig, verbose_name=vname,
-            value_or_spec=f"16-Pin USB 2.0 Type-C (X = {sx:+.1f} mm, Z = 10.5 mm)", subsystem="OwO Terminal V3 PCB",
+            comp["object"],
+            registry,
+            coll_pcb,
+            comp["mpn"],
+            comp["category"],
+            designator=comp["refdes"],
+            verbose_name=comp["verbose_name"],
+            value_or_spec=comp["value_or_spec"],
+            subsystem=comp["subsystem"],
+            extra_props=extra,
         )
 
     return {
@@ -514,6 +491,7 @@ def build_docked_system_scene(mats=None, cad_exports_dir=None):
         mats=mats,
         parent_collection=system_coll,
         cad_exports_dir=cad_exports_dir,
+        max_texture_width_px=768,
     )
     terminal_scene = _try_import_external_terminal_v3(mats, system_coll)
     if terminal_scene is None:
@@ -545,11 +523,18 @@ TERMINAL_BLOWOUT_CATEGORY_OFFSETS_MM = {
     "silicone_foot": (0.0, 0.0, 0.0),
     "weighted_base": (0.0, 0.0, 14.0),
     "diffuser_rim": (0.0, 0.0, 32.0),
+    "rgb_led_underglow": (0.0, 0.0, 40.0),
     "pcb_bare": (0.0, 0.0, 50.0),
-    "mcu_module": (0.0, 0.0, 62.0),
-    "active_ic": (0.0, 0.0, 62.0),
+    "passive_capacitor": (0.0, 0.0, 59.0),
+    "passive_resistor": (0.0, 0.0, 59.0),
+    "esd_tvs_diode": (0.0, 0.0, 59.0),
+    "board_connector": (0.0, 0.0, 64.0),
     "front_pogo_connector": (0.0, -14.0, 64.0),
     "rear_usbc_connector": (0.0, 14.0, 64.0),
+    "crystal": (0.0, 0.0, 72.0),
+    "power_inductor": (0.0, 0.0, 72.0),
+    "active_ic": (0.0, 0.0, 72.0),
+    "mcu_module": (0.0, 0.0, 74.0),
     "rear_speaker": (0.0, 28.0, 88.0),
     "cnc_enclosure": (0.0, 0.0, 118.0),
     "dock_magnet": (0.0, -14.0, 118.0),

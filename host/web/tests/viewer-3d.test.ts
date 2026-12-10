@@ -313,12 +313,13 @@ describe("part-inspector", () => {
   it("loads both owo-components-manifest-v2 and terminal-v3 manifests and searches by name/designator/MPN/subsystem", () => {
     const inspector = new PartInspector();
     const parts = inspector.loadManifest(DOCKED_COMPONENTS_MANIFEST);
-    expect(parts.length).toBe(93);
+    expect(parts.length).toBe(255);
 
     const crystalByDesignator = inspector.searchParts("Y1");
-    expect(crystalByDesignator.some((p) => p.id === "Abracon_12MHz_RP2040_Crystal")).toBe(true);
+    expect(crystalByDesignator.some((p) => p.id === "OwO_Pad_PCB_Y1")).toBe(true);
+    expect(crystalByDesignator.some((p) => p.id === "OwO_Terminal_V3_PCB_Y1")).toBe(true);
 
-    const crystalByMpn = inspector.searchParts("ABM8-12.000MHZ-B2-T");
+    const crystalByMpn = inspector.searchParts("ABM8-272-T3");
     expect(crystalByMpn.some((p) => p.designator === "Y1")).toBe(true);
 
     const bySubsystem = inspector.searchParts("Fasteners");
@@ -326,17 +327,17 @@ describe("part-inspector", () => {
 
     const tree = inspector.getPartTree();
     expect(tree.length).toBeGreaterThan(0);
-    expect(tree.reduce((sum, g) => sum + g.parts.length, 0)).toBe(93);
+    expect(tree.reduce((sum, g) => sum + g.parts.length, 0)).toBe(255);
 
-    // Also supports terminal-v3 manifest (no schema field, no bbox field) and pad manifest.
+    // Also supports terminal-v3 manifest (167 = 21 mechanical + 1 PCB + 145 KiCad RefDes) and pad manifest (101 = 21 mechanical + 1 PCB + 79 KiCad RefDes).
     const terminalInspector = new PartInspector();
     const terminalParts = terminalInspector.loadManifest(TERMINAL_COMPONENTS_MANIFEST);
-    expect(terminalParts.length).toBe(78);
+    expect(terminalParts.length).toBe(167);
     expect(terminalParts.every((p) => p.id.length > 0 && p.subsystem.length > 0)).toBe(true);
 
     const padInspector = new PartInspector();
     const padParts = padInspector.loadManifest(PAD_COMPONENTS_MANIFEST);
-    expect(padParts.length).toBe(80);
+    expect(padParts.length).toBe(101);
     expect(padInspector.searchParts("RP2040").length).toBeGreaterThan(0);
   });
 
@@ -347,39 +348,39 @@ describe("part-inspector", () => {
     });
     inspector.loadManifest(DOCKED_COMPONENTS_MANIFEST);
 
-    inspector.selectPart("Abracon_12MHz_RP2040_Crystal");
+    inspector.selectPart("OwO_Pad_PCB_Y1");
     expect(events).toHaveLength(1);
     expect(events[0]?.designators).toEqual(["Y1"]);
-    expect(events[0]?.primaryPart?.mpn).toBe("ABM8-12.000MHZ-B2-T");
+    expect(events[0]?.primaryPart?.mpn).toBe("ABM8-272-T3");
 
-    inspector.toggleHidden("Abracon_12MHz_RP2040_Crystal");
-    expect(inspector.getSelectionState().hidden).toContain("Abracon_12MHz_RP2040_Crystal");
+    inspector.toggleHidden("OwO_Pad_PCB_Y1");
+    expect(inspector.getSelectionState().hidden).toContain("OwO_Pad_PCB_Y1");
 
     const hiddenRender = resolvePartRenderState(
-      "Abracon_12MHz_RP2040_Crystal",
+      "OwO_Pad_PCB_Y1",
       inspector.getSelectionState(),
       true,
       false,
     );
     expect(hiddenRender.visible).toBe(false);
 
-    inspector.toggleHidden("Abracon_12MHz_RP2040_Crystal");
-    inspector.toggleIsolated("Abracon_12MHz_RP2040_Crystal");
+    inspector.toggleHidden("OwO_Pad_PCB_Y1");
+    inspector.toggleIsolated("OwO_Pad_PCB_Y1");
     expect(
-      resolvePartRenderState("Abracon_12MHz_RP2040_Crystal", inspector.getSelectionState(), true, false).visible,
+      resolvePartRenderState("OwO_Pad_PCB_Y1", inspector.getSelectionState(), true, false).visible,
     ).toBe(true);
     expect(
       resolvePartRenderState("Base_Torx_Screw_M2_Front_Left", inspector.getSelectionState(), true, false).visible,
     ).toBe(false);
 
-    inspector.toggleXray("Abracon_12MHz_RP2040_Crystal");
+    inspector.toggleXray("OwO_Pad_PCB_Y1");
     expect(
-      resolvePartRenderState("Abracon_12MHz_RP2040_Crystal", inspector.getSelectionState(), true, false).xray,
+      resolvePartRenderState("OwO_Pad_PCB_Y1", inspector.getSelectionState(), true, false).xray,
     ).toBe(true);
 
     inspector.resetVisibility();
     expect(inspector.getSelectionState()).toEqual({
-      selected: ["Abracon_12MHz_RP2040_Crystal"],
+      selected: ["OwO_Pad_PCB_Y1"],
       isolated: [],
       hidden: [],
       xray: [],
@@ -392,7 +393,7 @@ describe("part-inspector", () => {
       new THREE.BoxGeometry(0.1, 0.1, 0.1),
       new THREE.MeshStandardMaterial(),
     );
-    frontMesh.name = "Abracon_12MHz_RP2040_Crystal";
+    frontMesh.name = "OwO_Pad_PCB_Y1";
     frontMesh.position.set(0, 0, 0);
 
     const backMesh = new THREE.Mesh(
@@ -414,7 +415,7 @@ describe("part-inspector", () => {
     inspector.loadManifest(DOCKED_COMPONENTS_MANIFEST, root);
 
     const hit1 = inspector.raycastPointer(0, 0, camera, root);
-    expect(hit1?.id).toBe("Abracon_12MHz_RP2040_Crystal");
+    expect(hit1?.id).toBe("OwO_Pad_PCB_Y1");
 
     frontMesh.visible = false;
     const hit2 = inspector.raycastPointer(0, 0, camera, root);

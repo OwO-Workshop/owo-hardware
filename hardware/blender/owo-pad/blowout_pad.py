@@ -13,6 +13,8 @@ FULL_BLOWOUT_OFFSETS_MM = {
     "diffuser_rim": (0.0, 0.0, 28.0),
     "hotswap_socket": (0.0, 0.0, 42.0),
     "passive_capacitor_bottom": (0.0, 0.0, 46.5),
+    "passive_resistor_bottom": (0.0, 0.0, 46.5),
+    "esd_diode_bottom": (0.0, 0.0, 46.5),
     "rgb_led_perkey": (0.0, 0.0, 50.0),
     "pcb_bare": (0.0, 0.0, 58.0),
     "rgb_led_underglow": (0.0, 0.0, 64.0),
@@ -34,6 +36,8 @@ FULL_BLOWOUT_OFFSETS_MM = {
 PCB_IC_BLOWOUT_OFFSETS_MM = {
     "hotswap_socket": (0.0, 0.0, -14.0),
     "passive_capacitor_bottom": (0.0, 0.0, -9.5),
+    "passive_resistor_bottom": (0.0, 0.0, -9.5),
+    "esd_diode_bottom": (0.0, 0.0, -9.5),
     "rgb_led_perkey": (0.0, 0.0, -5.5),
     "pcb_bare": (0.0, 0.0, 0.0),
     "rgb_led_underglow": (0.0, 0.0, 5.0),

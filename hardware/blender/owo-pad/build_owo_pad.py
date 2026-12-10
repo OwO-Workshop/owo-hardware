@@ -46,6 +46,7 @@ def build_owo_pad_scene(
     mats=None,
     parent_collection=None,
     cad_exports_dir=None,
+    max_texture_width_px=896,
 ):
     """Build the complete 2x1 OwO Pad with 100% individual named components."""
     if mats is None:
@@ -55,7 +56,12 @@ def build_owo_pad_scene(
     registry = {}
 
     build_pad_mechanical_components(pad_root_coll, mats, registry)
-    build_pad_pcb_components(pad_root_coll, mats, registry)
+    build_pad_pcb_components(
+        pad_root_coll,
+        mats,
+        registry,
+        max_texture_width_px=max_texture_width_px,
+    )
 
     cad_replaced = []
     if cad_exports_dir is not None:
