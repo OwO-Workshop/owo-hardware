@@ -9,11 +9,16 @@ import {
 export { unwrapControlRecord, type OwOControlCaller };
 
 const VIA_HID_REPORT_BYTE_LENGTH = 32;
+const VIA_CMD_GET_KEYBOARD_VALUE = 0x02;
+const VIA_KB_VALUE_SWITCH_MATRIX_STATE = 0x03;
 const VIA_CMD_SET_KEYCODE = 0x05;
+const VIA_CMD_LIGHTING_SET_VALUE = 0x07;
+const VIA_CMD_LIGHTING_GET_VALUE = 0x08;
 const VIA_CMD_EEPROM_RESET = 0x0a;
 const VIA_CMD_MACRO_GET_BUFFER_SIZE = 0x0d;
 const VIA_CMD_MACRO_GET_BUFFER = 0x0e;
 const VIA_CMD_MACRO_SET_BUFFER = 0x0f;
+const VIALRGB_CMD_MODE = 0x41;
 const VIAL_RESET_EEPROM_CONFIRM = "RESET_EEPROM";
 
 interface GlobalOwOUIHost {
@@ -500,6 +505,95 @@ export class BrokerTransport implements PadHidTransport {
     return this.invokeConnected("vial_reset_eeprom", { confirm: VIAL_RESET_EEPROM_CONFIRM });
   }
 
+  public async getSwitchMatrix(): Promise<{ readonly mask: number; readonly data: Uint8Array }> {
+    const record = await this.invokeConnected("vial_get_switch_matrix", {});
+    if (Array.isArray(record.data)) {
+      const data = parseByteArray(record.data);
+      return { mask: data[0] ?? 0, data };
+    }
+    if (typeof record.mask === "number" && Number.isInteger(record.mask)) {
+      const mask = record.mask & 0xff;
+      return { mask, data: new Uint8Array([mask]) };
+    }
+    if (typeof record.row0_mask === "number" && Number.isInteger(record.row0_mask)) {
+      const mask = record.row0_mask & 0xff;
+      return { mask, data: new Uint8Array([mask]) };
+    }
+    if (Array.isArray(record.pressed_keys)) {
+      let mask = 0;
+      for (let i = 0; i < Math.min(record.pressed_keys.length, 8); i += 1) {
+        if (record.pressed_keys[i]) {
+          mask |= 1 << i;
+        }
+      }
+      return { mask, data: new Uint8Array([mask]) };
+    }
+    throw new Error("owo-hw-broker returned missing or invalid Vial switch matrix payload.");
+  }
+
+  public async getKeyboardValue(valueId: number): Promise<Uint8Array> {
+    const record = await this.invokeConnected("vial_get_keyboard_value", { value_id: valueId });
+    if (Array.isArray(record.data)) {
+      return parseByteArray(record.data);
+    }
+    if (typeof record.value === "number" && Number.isInteger(record.value)) {
+      return new Uint8Array([record.value & 0xff]);
+    }
+    return new Uint8Array(0);
+  }
+
+  public async setLightingValue(params: {
+    readonly subcmd: number;
+    readonly data: readonly number[];
+    readonly effectId?: number;
+    readonly speed?: number;
+    readonly hue?: number;
+    readonly sat?: number;
+    readonly val?: number;
+  }): Promise<Record<string, unknown>> {
+    const payload: Record<string, unknown> = {
+      subcmd: params.subcmd,
+      data: Array.from(params.data),
+    };
+    if (params.effectId !== undefined) payload.effect_id = params.effectId;
+    if (params.speed !== undefined) payload.speed = params.speed;
+    if (params.hue !== undefined) payload.hue = params.hue;
+    if (params.sat !== undefined) payload.sat = params.sat;
+    if (params.val !== undefined) payload.val = params.val;
+    return this.invokeConnected("vial_set_lighting_value", payload);
+  }
+
+  public async getLightingValue(params: {
+    readonly subcmd: number;
+    readonly data?: readonly number[];
+  }): Promise<Uint8Array> {
+    const payload: Record<string, unknown> = { subcmd: params.subcmd };
+    if (params.data !== undefined && params.data.length > 0) {
+      payload.data = Array.from(params.data);
+    }
+    const record = await this.invokeConnected("vial_get_lighting_value", payload);
+    if (Array.isArray(record.data)) {
+      return parseByteArray(record.data);
+    }
+    if (
+      typeof record.effect_id === "number" &&
+      typeof record.speed === "number" &&
+      typeof record.hue === "number" &&
+      typeof record.sat === "number" &&
+      typeof record.val === "number"
+    ) {
+      return new Uint8Array([
+        record.effect_id & 0xff,
+        (record.effect_id >>> 8) & 0xff,
+        record.speed & 0xff,
+        record.hue & 0xff,
+        record.sat & 0xff,
+        record.val & 0xff,
+      ]);
+    }
+    return new Uint8Array(0);
+  }
+
   public async sendReport(packet: Uint8Array<ArrayBuffer>): Promise<void> {
     const reply = await this.dispatchViaPacket(packet);
     if (reply) {
@@ -573,6 +667,20 @@ export class BrokerTransport implements PadHidTransport {
     }
 
     const cmd = packet[0] ?? 0;
+    if (cmd === VIA_CMD_GET_KEYBOARD_VALUE) {
+      const valueId = packet[1] ?? 0;
+      const reply = new Uint8Array(VIA_HID_REPORT_BYTE_LENGTH);
+      reply[0] = VIA_CMD_GET_KEYBOARD_VALUE;
+      reply[1] = valueId;
+      if (valueId === VIA_KB_VALUE_SWITCH_MATRIX_STATE) {
+        const matrix = await this.getSwitchMatrix();
+        reply.set(matrix.data.subarray(0, VIA_HID_REPORT_BYTE_LENGTH - 2), 2);
+      } else {
+        const valueBytes = await this.getKeyboardValue(valueId);
+        reply.set(valueBytes.subarray(0, VIA_HID_REPORT_BYTE_LENGTH - 2), 2);
+      }
+      return new DataView(reply.buffer, reply.byteOffset, reply.byteLength);
+    }
     if (cmd === VIA_CMD_SET_KEYCODE) {
       const layer = packet[1] ?? 0;
       const row = packet[2] ?? 0;
@@ -580,6 +688,34 @@ export class BrokerTransport implements PadHidTransport {
       const keycode = ((packet[4] ?? 0) << 8) | (packet[5] ?? 0);
       await this.setKeymap({ layer, row, col, keycode });
       return new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
+    }
+    if (cmd === VIA_CMD_LIGHTING_SET_VALUE) {
+      const subcmd = packet[1] ?? 0;
+      const data = Array.from(packet.subarray(2));
+      if (subcmd === VIALRGB_CMD_MODE) {
+        const effectId = (packet[2] ?? 0) | ((packet[3] ?? 0) << 8);
+        await this.setLightingValue({
+          subcmd,
+          data,
+          effectId,
+          speed: packet[4] ?? 0,
+          hue: packet[5] ?? 0,
+          sat: packet[6] ?? 0,
+          val: packet[7] ?? 0,
+        });
+      } else {
+        await this.setLightingValue({ subcmd, data });
+      }
+      return new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
+    }
+    if (cmd === VIA_CMD_LIGHTING_GET_VALUE) {
+      const subcmd = packet[1] ?? 0;
+      const bytes = await this.getLightingValue({ subcmd, data: Array.from(packet.subarray(2)) });
+      const reply = new Uint8Array(VIA_HID_REPORT_BYTE_LENGTH);
+      reply[0] = VIA_CMD_LIGHTING_GET_VALUE;
+      reply[1] = subcmd;
+      reply.set(bytes.subarray(0, VIA_HID_REPORT_BYTE_LENGTH - 2), 2);
+      return new DataView(reply.buffer, reply.byteOffset, reply.byteLength);
     }
     if (cmd === VIA_CMD_EEPROM_RESET) {
       await this.resetEeprom();

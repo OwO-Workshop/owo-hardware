@@ -44,7 +44,7 @@ export const HARDWARE_CONFIG_DEFAULTS: HardwareConfig = Object.freeze({
     rgb_current_cap_ma: 180,
     foley_enabled: true,
     foley_volume: 0.6,
-    broker_socket_path: "~/Library/Application Support/owo/hardware/control.sock",
+    broker_socket_path: "~/Library/Application Support/owo/hardware/broker.sock",
     default_state: "idle",
   }),
   pad: Object.freeze({

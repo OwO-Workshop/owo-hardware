@@ -1479,7 +1479,7 @@ export class OwOPadController {
 
   private startMatrixPolling(): void {
     this.stopMatrixPolling();
-    if (this.matrixPollIntervalMs <= 0 || this.activeTransport?.mode === "broker") {
+    if (this.matrixPollIntervalMs <= 0) {
       return;
     }
     this.matrixPollTimer = setInterval(() => {

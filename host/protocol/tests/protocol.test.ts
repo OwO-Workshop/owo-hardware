@@ -408,6 +408,34 @@ describe("VirtualOwoTerminal wire-level protocol simulator", () => {
     expect(device.getSnapshot().activeAvatar).toBe("idle");
     expect(device.getSnapshot().cardActive).toBe(false);
 
+    // system.bootloader requires exact ESPFLASH confirm token and validates mode + firmware_sha256
+    const bootDenied = sendCommand(61, { cmd: "system.bootloader", mode: "espflash", confirm: "NOPE" });
+    expect(bootDenied.ok).toBe(false);
+    expect(bootDenied.code).toBe(OWO_ERROR_CODE.ERR_CONFIRMATION_REQUIRED);
+
+    const bootBadMode = sendCommand(62, { cmd: "system.bootloader", mode: "jtag", confirm: "ESPFLASH" });
+    expect(bootBadMode.ok).toBe(false);
+    expect(bootBadMode.code).toBe(OWO_ERROR_CODE.ERR_INVALID_ARG);
+
+    const bootBadSha = sendCommand(63, {
+      cmd: "system.bootloader",
+      mode: "espflash",
+      confirm: "ESPFLASH",
+      firmware_sha256: "not-hex",
+    });
+    expect(bootBadSha.ok).toBe(false);
+    expect(bootBadSha.code).toBe(OWO_ERROR_CODE.ERR_INVALID_ARG);
+
+    const bootOk = sendCommand(64, {
+      cmd: "system.bootloader",
+      mode: "espflash",
+      confirm: "ESPFLASH",
+      firmware_sha256: "0123456789abcdef".repeat(4),
+    });
+    expect(bootOk.ok).toBe(true);
+    expect(bootOk.mode).toBe("espflash");
+    expect(bootOk.bootloader).toBe(true);
+
     clockMs += 500;
     const sub = sendCommand(7, { cmd: "telemetry.subscribe", enabled: true, rate_hz: 25 });
     expect(sub.ok).toBe(true);

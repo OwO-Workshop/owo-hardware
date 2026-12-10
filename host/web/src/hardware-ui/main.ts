@@ -82,7 +82,7 @@ function requireEl<T extends HTMLElement>(id: string): T {
 
 function bootstrapHardwareUi(): void {
   const controlClient = createHardwareControlClient();
-  const padController = new OwOPadController({ matrixPollIntervalMs: 0 });
+  const padController = new OwOPadController();
 
   const transportMode = getOwOUI().transport?.() ?? "offline";
   const transportBadge = requireEl<HTMLSpanElement>("hw-transport-badge");
@@ -362,7 +362,22 @@ function bootstrapHardwareUi(): void {
     const speed = Number.isNaN(parsedSpeed) ? 50 : Math.max(0, Math.min(100, parsedSpeed));
     void controlClient
       .setAmbientRgb({ mode, color, brightness, speed })
-      .then(() => notify(`Applied Ambient RGB (${mode}, brightness ${brightness}%, speed ${speed}%)`, "ok"))
+      .then(async () => {
+        if (padController.getState().connectedMode !== "virtual") {
+          const padSync = await padController.syncRgbFromTerminal({
+            mode,
+            color,
+            brightness,
+            speed,
+            activeAvatar: selectedAvatar,
+          });
+          if (!padSync.ok) {
+            notify(`Applied Terminal RGB, but Pad RGB sync failed: ${padSync.message}`, "warn");
+            return;
+          }
+        }
+        notify(`Applied Ambient RGB (${mode}, brightness ${brightness}%, speed ${speed}%)`, "ok");
+      })
       .catch(notifyError);
   });
 
