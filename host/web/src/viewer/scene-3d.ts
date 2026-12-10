@@ -113,7 +113,62 @@ const ALLOWED_CAMERA_PRESETS: ReadonlySet<string> = new Set<string>([
   "pcb_bottom",
   "display_ramp",
 ]);
-const SELECTION_EMISSIVE = new THREE.Color("#d9a441");
+export interface SceneThemeColors {
+  readonly background: string;
+  readonly ground: string;
+  readonly gridCenter: string;
+  readonly gridLines: string;
+  readonly selectionEmissive: string;
+}
+
+export interface ComputedStyleLike {
+  getPropertyValue(property: string): string;
+}
+
+const DEFAULT_SCENE_THEME_COLORS: SceneThemeColors = Object.freeze({
+  background: "#101113",
+  ground: "#17191d",
+  gridCenter: "#262930",
+  gridLines: "#1f2228",
+  selectionEmissive: "#c8a86b",
+});
+
+function readCssColor(style: ComputedStyleLike | null | undefined, prop: string, fallback: string): string {
+  const raw = style?.getPropertyValue(prop)?.trim();
+  return raw && raw.length > 0 ? raw : fallback;
+}
+
+export function resolveSceneThemeColors(style?: ComputedStyleLike | null): SceneThemeColors {
+  const resolvedStyle =
+    style !== undefined
+      ? style
+      : typeof window !== "undefined" && typeof document !== "undefined" && document.documentElement
+        ? window.getComputedStyle(document.documentElement)
+        : null;
+
+  const background = readCssColor(resolvedStyle, "--owo-bg-window", DEFAULT_SCENE_THEME_COLORS.background);
+  const ground = readCssColor(resolvedStyle, "--owo-bg-panel", DEFAULT_SCENE_THEME_COLORS.ground);
+  const gridCenter = readCssColor(resolvedStyle, "--owo-border-subtle", DEFAULT_SCENE_THEME_COLORS.gridCenter);
+  const gridLines = readCssColor(
+    resolvedStyle,
+    "--owo-bg-surface-active",
+    DEFAULT_SCENE_THEME_COLORS.gridLines,
+  );
+  const selectionEmissive = readCssColor(
+    resolvedStyle,
+    "--owo-accent-primary",
+    DEFAULT_SCENE_THEME_COLORS.selectionEmissive,
+  );
+
+  return {
+    background,
+    ground,
+    gridCenter,
+    gridLines,
+    selectionEmissive,
+  };
+}
+
 const SELECTION_EMISSIVE_INTENSITY = 0.45;
 const USER_XRAY_OPACITY = 0.24;
 
@@ -457,14 +512,23 @@ export class HardwareViewerScene3D {
   private viewerState: ViewerStateV1 = createDefaultViewerState();
   private animationFrameId: number | null = null;
   private disposed = false;
+  private selectionEmissiveColor: THREE.Color = new THREE.Color(DEFAULT_SCENE_THEME_COLORS.selectionEmissive);
+  private groundMaterial: THREE.MeshStandardMaterial | null = null;
+  private plinthGrid: THREE.GridHelper | null = null;
+  private readonly onThemeChange = (): void => {
+    this.syncThemeColors();
+  };
 
   public constructor(options: HardwareViewerScene3DOptions) {
     this.container = options.container;
     this.assetBaseUrl = (options.assetBaseUrl ?? ".").replace(/\/+$/, "");
     this.fetchFn = options.fetchFn ?? globalThis.fetch.bind(globalThis);
 
+    const themeColors = resolveSceneThemeColors();
+    this.selectionEmissiveColor = new THREE.Color(themeColors.selectionEmissive);
+
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color("#0e1014");
+    this.scene.background = new THREE.Color(themeColors.background);
 
     const width = Math.max(320, this.container.clientWidth);
     const height = Math.max(240, this.container.clientHeight);
@@ -495,7 +559,11 @@ export class HardwareViewerScene3D {
     });
 
     this.buildStudioLighting();
-    this.buildGroundPlinthReference();
+    this.buildGroundPlinthReference(themeColors);
+
+    if (typeof document !== "undefined" && document.documentElement) {
+      document.documentElement.addEventListener("owo:theme-change", this.onThemeChange);
+    }
 
     if (typeof ResizeObserver !== "undefined") {
       this.resizeObserver = new ResizeObserver(() => this.handleResize());
@@ -657,6 +725,9 @@ export class HardwareViewerScene3D {
       cancelAnimationFrame(this.animationFrameId);
       this.animationFrameId = null;
     }
+    if (typeof document !== "undefined" && document.documentElement) {
+      document.documentElement.removeEventListener("owo:theme-change", this.onThemeChange);
+    }
     this.resizeObserver?.disconnect();
     this.cameraController.dispose();
     if (this.activeModelRoot) {
@@ -708,14 +779,43 @@ export class HardwareViewerScene3D {
     this.scene.add(rim);
   }
 
-  private buildGroundPlinthReference(): void {
+  public syncThemeColors(style?: ComputedStyleLike | null): void {
+    if (this.disposed) {
+      return;
+    }
+    const colors = resolveSceneThemeColors(style);
+    this.scene.background = new THREE.Color(colors.background);
+    this.selectionEmissiveColor.set(colors.selectionEmissive);
+    if (this.groundMaterial) {
+      this.groundMaterial.color.set(colors.ground);
+      this.groundMaterial.needsUpdate = true;
+    }
+    if (this.plinthGrid) {
+      this.scene.remove(this.plinthGrid);
+      disposeObjectResources(this.plinthGrid);
+      this.plinthGrid = new THREE.GridHelper(
+        0.32,
+        16,
+        new THREE.Color(colors.gridCenter),
+        new THREE.Color(colors.gridLines),
+      );
+      this.plinthGrid.name = "__viewer_plinth_grid__";
+      this.plinthGrid.position.y = -0.0001;
+      this.scene.add(this.plinthGrid);
+    }
+    this.applyComposedVisualState();
+    this.renderDeterministicFrame();
+  }
+
+  private buildGroundPlinthReference(colors: SceneThemeColors): void {
+    this.groundMaterial = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(colors.ground),
+      roughness: 0.92,
+      metalness: 0.05,
+    });
     const plane = new THREE.Mesh(
       new THREE.PlaneGeometry(0.6, 0.6),
-      new THREE.MeshStandardMaterial({
-        color: 0x15181f,
-        roughness: 0.92,
-        metalness: 0.05,
-      }),
+      this.groundMaterial,
     );
     plane.name = "__viewer_ground_plinth__";
     plane.rotation.x = -Math.PI / 2;
@@ -723,10 +823,15 @@ export class HardwareViewerScene3D {
     plane.receiveShadow = true;
     this.scene.add(plane);
 
-    const grid = new THREE.GridHelper(0.32, 16, 0x2f3542, 0x1e222b);
-    grid.name = "__viewer_plinth_grid__";
-    grid.position.y = -0.0001;
-    this.scene.add(grid);
+    this.plinthGrid = new THREE.GridHelper(
+      0.32,
+      16,
+      new THREE.Color(colors.gridCenter),
+      new THREE.Color(colors.gridLines),
+    );
+    this.plinthGrid.name = "__viewer_plinth_grid__";
+    this.plinthGrid.position.y = -0.0001;
+    this.scene.add(this.plinthGrid);
   }
 
   private applyComposedVisualState(): void {
@@ -808,7 +913,7 @@ export class HardwareViewerScene3D {
 
         if (mat instanceof THREE.MeshStandardMaterial) {
           if (selected) {
-            mat.emissive.copy(SELECTION_EMISSIVE);
+            mat.emissive.copy(this.selectionEmissiveColor);
             mat.emissiveIntensity = SELECTION_EMISSIVE_INTENSITY;
           } else if (snapshot.emissiveHex !== null) {
             mat.emissive.setHex(snapshot.emissiveHex);

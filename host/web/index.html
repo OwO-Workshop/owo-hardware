@@ -21,21 +21,13 @@
   </head>
   <body>
     <div class="studio-shell">
-      <header class="topbar">
-        <div class="brand-lockup">
-          <img
-            class="brand-mark"
-            src="../../.owo-spec/assets/product-icons/svg/owo-terminal.svg"
-            alt=""
-            width="24"
-            height="24"
-            aria-hidden="true"
-          />
+      <header class="owo-topbar topbar">
+        <div class="owo-topbar-title brand-lockup">
           <h1 class="brand-title">OwO Hardware</h1>
           <span class="hardware-tag">S1-Audio V3</span>
         </div>
 
-        <div class="topbar-actions">
+        <div class="owo-topbar-actions topbar-actions">
           <select id="theme-select" class="theme-select" aria-label="Theme preset"></select>
           <span id="connection-badge" class="status-pill status-pill--virtual">Offline Preview</span>
           <button id="connect-terminal-btn" type="button" class="btn btn--brass">
@@ -44,6 +36,19 @@
           <button id="disconnect-terminal-btn" type="button" class="btn btn--ghost" hidden>
             Disconnect
           </button>
+          <div class="owo-product-badge">
+            <img
+              class="owo-product-badge-icon"
+              src="../../.owo-spec/assets/product-icons/svg/owo-terminal.svg"
+              alt=""
+              width="24"
+              height="24"
+              decoding="async"
+              aria-hidden="true"
+            />
+            <span class="owo-product-badge-title">OwO Hardware</span>
+            <span class="owo-product-badge-dot" aria-hidden="true"></span>
+          </div>
         </div>
       </header>
 

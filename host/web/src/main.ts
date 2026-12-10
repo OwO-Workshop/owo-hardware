@@ -1,3 +1,4 @@
+import "../../../.owo-spec/tokens/tokens.css";
 import "../../../.owo-spec/themes/themes.css";
 import "./styles.css";
 import { OWO_AVATAR_ACCENT_HEX } from "@owo-workshop/protocol";

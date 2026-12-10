@@ -444,10 +444,12 @@ export class HardwareViewerShell {
       }
     });
 
+    const blowoutField = this.wrapField("Blowout", this.blowoutSelectEl);
+    blowoutField.appendChild(this.factorRangeEl);
+    blowoutField.appendChild(this.factorLabelEl);
+
     controlsGroup.appendChild(this.wrapField("Model", this.modelSelectEl));
-    controlsGroup.appendChild(this.wrapField("Blowout", this.blowoutSelectEl));
-    controlsGroup.appendChild(this.factorRangeEl);
-    controlsGroup.appendChild(this.factorLabelEl);
+    controlsGroup.appendChild(blowoutField);
     controlsGroup.appendChild(cablesWrap);
     controlsGroup.appendChild(this.wrapField("Camera", this.presetSelectEl));
 
