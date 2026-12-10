@@ -180,10 +180,6 @@ function compareSemver(
   return a[2] - b[2];
 }
 
-function formatSemver(v: readonly [number, number, number]): string {
-  return `${v[0]}.${v[1]}.${v[2]}`;
-}
-
 /**
  * Pure fail-closed SemVer 2.0.0 negotiator for `owo-ctl`.
  * Requires same major version and `min(client, server) >= minSemver`,
@@ -210,27 +206,28 @@ export function negotiateOwoCtlSemver(
         : "missing";
     return {
       ok: false,
-      error: `Incompatible or malformed owo-ctl protocol version (${label}); expected ${client[0]}.x (>= ${formatSemver(min)}). Run 'owo update' to align OwO Control and OwO Hardware.`,
+      error: `Incompatible or malformed owo-ctl protocol version (${label}); expected ${client[0]}.x (>= ${minSemver}). Run 'owo update' to align OwO Control and OwO Hardware.`,
     };
   }
+  const serverStr = serverSemver as string;
   if (server[0] !== client[0]) {
     return {
       ok: false,
-      error: `Incompatible owo-ctl protocol version ${formatSemver(server)} (expected major ${client[0]}.x, client ${formatSemver(client)}). Run 'owo update' to align OwO Control and OwO Hardware.`,
+      error: `Incompatible owo-ctl protocol version ${serverStr} (expected major ${client[0]}.x, client ${clientSemver}). Run 'owo update' to align OwO Control and OwO Hardware.`,
     };
   }
   const negotiated = compareSemver(client, server) <= 0 ? client : server;
   if (compareSemver(negotiated, min) < 0) {
     return {
       ok: false,
-      error: `Incompatible owo-ctl protocol version ${formatSemver(server)} is below minimum ${formatSemver(min)}. Run 'owo update' to upgrade OwO Control.`,
+      error: `Incompatible owo-ctl protocol version ${serverStr} is below minimum ${minSemver}. Run 'owo update' to upgrade OwO Control.`,
     };
   }
   return {
     ok: true,
-    negotiated: formatSemver(negotiated),
-    server: formatSemver(server),
-    client: formatSemver(client),
+    negotiated: negotiated === client ? clientSemver : serverStr,
+    server: serverStr,
+    client: clientSemver,
   };
 }
 
@@ -251,7 +248,7 @@ function formatFailClosedGuidance(
   }
 }
 
-function extractFailClosedError(raw: unknown, httpStatus?: number): HardwareControlError | null {
+export function extractFailClosedError(raw: unknown, httpStatus?: number): HardwareControlError | null {
   const obj = asRecord(raw);
   const errObj = asRecord(obj?.error);
   const rawCode = nonEmptyString(errObj?.code) ?? nonEmptyString(obj?.code);
@@ -270,6 +267,12 @@ function extractFailClosedError(raw: unknown, httpStatus?: number): HardwareCont
   }
   if (httpStatus === 403) {
     return new HardwareControlError("POLICY_DENIED", formatFailClosedGuidance("POLICY_DENIED", detail));
+  }
+  if (httpStatus === 426) {
+    return new HardwareControlError(
+      "UNSUPPORTED_VERSION",
+      formatFailClosedGuidance("UNSUPPORTED_VERSION", detail),
+    );
   }
   return null;
 }
@@ -394,9 +397,9 @@ export interface InvokeHardwareToolOptions {
 }
 
 /**
- * Invokes `/api/svc/hardware/<action>` with full `owo-ctl/v1` Pillar 5 Micro-Approval
+ * Invokes `/api/svc/hardware/<action>` with full `owo-ctl` Pillar 5 Micro-Approval
  * handling (single-use `approval_token` retry) and fail-closed guidance on
- * `POLICY_DENIED`, `SECRET_REJECTED`, and `UNAUTHORIZED`.
+ * `POLICY_DENIED`, `SECRET_REJECTED`, `UNAUTHORIZED`, and `UNSUPPORTED_VERSION`.
  */
 export async function invokeHardwareTool(
   options: InvokeHardwareToolOptions,

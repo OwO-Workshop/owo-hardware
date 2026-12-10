@@ -29,7 +29,6 @@ import {
 } from "./control-client.js";
 import { startHardwareThemeSync } from "./theme-sync.js";
 import {
-  applyProtocolErrorBanner,
   startHardwareStateWatch,
   type HardwareLiveStateView,
 } from "./state-watch.js";
@@ -211,19 +210,29 @@ function bootstrapHardwareUi(): void {
   };
   renderAvatarButtons();
 
+  let activeProtocolError: string | null = null;
+  let activeBrokerOfflineError: string | null = null;
+
+  const syncTerminalOfflineBanner = (): void => {
+    const message = activeProtocolError ?? activeBrokerOfflineError;
+    terminalOfflineBanner.hidden = message === null;
+    terminalOfflineBanner.textContent = message ?? "";
+  };
+
   const renderTerminalStatus = (
     status: TerminalBrokerStatus | null,
     errorMessage?: string,
     serialHealth?: string,
   ): void => {
     if (!status) {
-      terminalOfflineBanner.hidden = false;
-      terminalOfflineBanner.textContent =
+      activeBrokerOfflineError =
         errorMessage ?? "owo-hw-broker is unavailable. Open via owo ui hardware to control live USB devices.";
+      syncTerminalOfflineBanner();
       terminalConnPill.textContent = "Offline";
       return;
     }
-    terminalOfflineBanner.hidden = true;
+    activeBrokerOfflineError = null;
+    syncTerminalOfflineBanner();
     terminalConnPill.textContent = status.connected ? "Connected" : "Unplugged";
     const dockText = status.padDocked ? "OwO Pad docked" : "OwO Pad undocked";
     const healthPart = serialHealth ? ` · ${serialHealth}` : "";
@@ -338,10 +347,9 @@ function bootstrapHardwareUi(): void {
       .catch(notifyError);
   });
 
-  let showingProtocolBanner = false;
-
   const renderLiveStateView = (view: HardwareLiveStateView): void => {
     const { aggregate, presence, owodConnected, protocolError } = view;
+    activeProtocolError = protocolError;
     ecosystemAvatarPill.textContent = aggregate.avatar;
     if (!owodConnected) {
       ecosystemSourceDetail.textContent = "owod offline — using manual status refresh";
@@ -376,11 +384,7 @@ function bootstrapHardwareUi(): void {
       padPresenceDetail.textContent = "Awaiting hardware StateTable…";
     }
 
-    showingProtocolBanner = applyProtocolErrorBanner(
-      terminalOfflineBanner,
-      protocolError,
-      showingProtocolBanner,
-    );
+    syncTerminalOfflineBanner();
   };
 
   const stateWatch = startHardwareStateWatch({

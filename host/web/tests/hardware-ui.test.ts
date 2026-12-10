@@ -35,7 +35,6 @@ import {
   type ThemeBroadcastChannelLike,
 } from "../src/hardware-ui/theme-sync.js";
 import {
-  applyProtocolErrorBanner,
   startHardwareStateWatch,
   type HardwareLiveStateView,
 } from "../src/hardware-ui/state-watch.js";
@@ -1530,13 +1529,34 @@ describe("owo-ctl SemVer 2.0.0 negotiation and UNSUPPORTED_VERSION fail-closed h
     });
     expect(thrownCount).toBe(1);
     expect(onApproval).not.toHaveBeenCalled();
+
+    // Bare HTTP 426 without error.code also maps fail-closed to UNSUPPORTED_VERSION.
+    const bare426Caller: OwOControlCaller = async () => {
+      const err = new Error("Upgrade Required") as Error & { status?: number };
+      err.status = 426;
+      throw err;
+    };
+    await expect(
+      invokeHardwareTool({
+        caller: bare426Caller,
+        action: "get_terminal_status",
+        payload: {},
+        onApproval,
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(HardwareControlError);
+      expect((err as HardwareControlError).code).toBe("UNSUPPORTED_VERSION");
+      return true;
+    });
   });
 
-  it("negotiates /api/shell/nav protocol_semver / owo_ctl_version and surfaces mismatches in #terminal-offline-banner", async () => {
-    const runNavCase = async (navPayload: Record<string, unknown>): Promise<HardwareLiveStateView | null> => {
+  it("negotiates /api/shell/nav protocol_semver / owo_ctl_version, fails closed on mismatch/426, and preserves protocolError across live deltas", async () => {
+    const runNavCase = async (
+      navHandler: () => Promise<Record<string, unknown>>,
+    ): Promise<HardwareLiveStateView | null> => {
       const client = createHardwareControlClient(async (endpoint) => {
         if (endpoint === "/api/shell/nav") {
-          return navPayload;
+          return navHandler();
         }
         throw new Error(`unexpected endpoint ${endpoint}`);
       });
@@ -1562,47 +1582,151 @@ describe("owo-ctl SemVer 2.0.0 negotiation and UNSUPPORTED_VERSION fail-closed h
     };
 
     // Compatible 2.0.0 via protocol_semver
-    const okView = await runNavCase({ owod_connected: true, protocol_semver: "2.0.0", products: [] });
+    const okView = await runNavCase(async () => ({
+      owod_connected: true,
+      protocol_semver: "2.0.0",
+      products: [],
+    }));
     expect(okView?.protocolVersion).toBe("2.0.0");
     expect(okView?.protocolError).toBeNull();
 
     // Compatible 2.2.0 via fallback owo_ctl_version negotiates down to 2.0.0
-    const minorAheadView = await runNavCase({ owod_connected: true, owo_ctl_version: "2.2.0", products: [] });
+    const minorAheadView = await runNavCase(async () => ({
+      owod_connected: true,
+      owo_ctl_version: "2.2.0",
+      products: [],
+    }));
     expect(minorAheadView?.protocolVersion).toBe("2.0.0");
     expect(minorAheadView?.protocolError).toBeNull();
 
-    // Incompatible 1.0.0, 3.0.0, missing, malformed, and fuzzed non-string types fail closed
+    // Offline response with Rust Option<String> serialized as null produces no false-positive protocolError
+    const offlineNullView = await runNavCase(async () => ({
+      owod_connected: false,
+      protocol_semver: null,
+      owo_ctl_version: null,
+      products: [],
+    }));
+    expect(offlineNullView?.owodConnected).toBe(false);
+    expect(offlineNullView?.protocolVersion).toBeNull();
+    expect(offlineNullView?.protocolError).toBeNull();
+
+    // Incompatible 1.0.0, 3.0.0, missing, malformed, and fuzzed non-string types fail closed with empty entries
     for (const badNav of [
-      { owod_connected: true, protocol_semver: "1.0.0", products: [] },
+      {
+        owod_connected: true,
+        protocol_semver: "1.0.0",
+        products: [
+          {
+            service_id: "hardware",
+            state_entries: [
+              {
+                key: "presence",
+                updated_at_unix_ms: 1730000095000,
+                payload: {
+                  terminal: { connected: true, pad_docked: false, serial_health: "healthy" },
+                  pad: { connected: true, transport: "vial_hid", hid_health: "healthy" },
+                },
+              },
+            ],
+          },
+        ],
+      },
       { owod_connected: true, protocol_semver: "3.0.0", products: [] },
       { owod_connected: true, owo_ctl_version: "1.0.0-legacy", products: [] },
       { owod_connected: true, products: [] },
       { owod_connected: true, protocol_semver: 200, products: [] },
       { owod_connected: true, protocol_semver: `2.0.${"9".repeat(512)}`, products: [] },
       { owod_connected: true, protocol_semver: { major: 2 }, products: [] },
+      { ok: false, error: { code: "UNSUPPORTED_VERSION", message: "daemon on 1.0.0" } },
     ]) {
-      const badView = await runNavCase(badNav);
+      const badView = await runNavCase(async () => badNav);
       expect(badView?.protocolVersion).toBeNull();
+      expect(badView?.presence).toBeNull();
       expect(typeof badView?.protocolError).toBe("string");
       expect(badView?.protocolError).toMatch(/owo update/i);
     }
 
-    // Banner helper surfaces protocolError and clears cleanly once compatible
-    const banner = { hidden: true, textContent: "" };
-    let showingProtocolBanner = false;
+    // Rejected /api/shell/nav with HTTP 426 surfaces protocolError instead of swallowing into offline
+    const rejected426View = await runNavCase(async () => {
+      const err = new Error("Upgrade Required") as Error & { status?: number; payload?: unknown };
+      err.status = 426;
+      err.payload = { ok: false, error: { code: "UNSUPPORTED_VERSION", message: "legacy 1.0.0" } };
+      throw err;
+    });
+    expect(rejected426View?.protocolVersion).toBeNull();
+    expect(rejected426View?.protocolError).toContain("UNSUPPORTED_VERSION");
 
-    showingProtocolBanner = applyProtocolErrorBanner(
-      banner,
-      "Incompatible owo-ctl version 1.0.0; run 'owo update'.",
-      showingProtocolBanner,
-    );
-    expect(showingProtocolBanner).toBe(true);
-    expect(banner.hidden).toBe(false);
-    expect(banner.textContent).toContain("1.0.0");
+    // Live state.delta arriving mid-hydrate must not drop protocolError, and deltas are ignored while incompatible
+    let resolveNav: ((v: Record<string, unknown>) => void) | null = null;
+    const bcListeners = new Set<(event: { readonly data: unknown }) => void>();
+    const raceViews: HardwareLiveStateView[] = [];
+    const raceWatcher = startHardwareStateWatch({
+      controlClient: {
+        getShellNav: () =>
+          new Promise<Record<string, unknown>>((resolve) => {
+            resolveNav = resolve;
+          }),
+      },
+      onUpdate: (view) => raceViews.push(view),
+      createChannel: () => ({
+        addEventListener: (_type, listener) => bcListeners.add(listener),
+        removeEventListener: (_type, listener) => bcListeners.delete(listener),
+        close: () => undefined,
+      }),
+      win: {
+        location: { origin: "http://127.0.0.1:41234" },
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      },
+      doc: {
+        visibilityState: "visible",
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      },
+      now: () => 1730000100000,
+      pollIntervalMs: 0,
+    });
 
-    showingProtocolBanner = applyProtocolErrorBanner(banner, null, showingProtocolBanner);
-    expect(showingProtocolBanner).toBe(false);
-    expect(banner.hidden).toBe(true);
-    expect(banner.textContent).toBe("");
+    const pendingHydrate = raceWatcher.hydrate();
+    for (const listener of bcListeners) {
+      listener({
+        data: {
+          method: "state.delta",
+          params: {
+            service_id: "future-cnc-mill",
+            key: "job",
+            removed: false,
+            summary_state: "working",
+            payload: { summary: "Mid-hydrate delta" },
+            updated_at_unix_ms: 1730000099000,
+          },
+        },
+      });
+    }
+    resolveNav?.({ owod_connected: true, protocol_semver: "1.0.0", products: [] });
+    const afterRace = await pendingHydrate;
+    expect(afterRace?.protocolVersion).toBeNull();
+    expect(afterRace?.protocolError).toMatch(/1\.0\.0/);
+    expect(afterRace?.aggregate.avatar).toBe("idle");
+
+    // Subsequent live delta is ignored while protocolError is active
+    const countBefore = raceViews.length;
+    for (const listener of bcListeners) {
+      listener({
+        data: {
+          method: "state.delta",
+          params: {
+            service_id: "future-cnc-mill",
+            key: "job",
+            removed: false,
+            summary_state: "alert",
+            payload: { summary: "Should be ignored" },
+            updated_at_unix_ms: 1730000099500,
+          },
+        },
+      });
+    }
+    expect(raceViews.length).toBe(countBefore);
+    raceWatcher.dispose();
   });
 });
