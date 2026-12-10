@@ -2,7 +2,7 @@
   "schema_version": 1,
   "adr": "docs/adr/0017-native-first-debloat-gate.md",
   "ceilings": {
-    "legacy_blender_py_loc": 62328,
+    "legacy_blender_py_loc": 0,
     "mcad_god_files_loc": 7024,
     "ts_as_unknown_as_src": 27,
     "silent_drop_sites": 4
