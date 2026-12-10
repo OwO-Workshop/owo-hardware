@@ -186,7 +186,11 @@ export async function openBrowserWebSerialLink(): Promise<WebSerialByteLink> {
           writer.releaseLock();
         }
       });
-      writeQueue = nextWrite.catch(() => undefined);
+      // Keep writeQueue unblocked for subsequent frames while logging write faults (RULE-025).
+      writeQueue = nextWrite.catch((err: unknown) => {
+        const reason = err instanceof Error ? err.message : String(err);
+        console.warn(`[owo-serial] queued WebSerial write failed: ${reason}`);
+      });
       return nextWrite;
     },
     async close(): Promise<void> {
