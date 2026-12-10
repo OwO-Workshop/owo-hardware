@@ -21,6 +21,7 @@ import {
   type OwOPadState,
 } from "../pad-controller.js";
 import { HardwareControlError } from "../hardware-approval.js";
+import { owoLog } from "../owo-log.js";
 import {
   createHardwareControlClient,
   resolveHardwareUiRoute,
@@ -66,10 +67,13 @@ function notify(message: string, kind: "ok" | "warn" | "error" = "ok"): void {
 function notifyError(err: unknown): void {
   if (err instanceof HardwareControlError) {
     const kind = err.code === "APPROVAL_REQUIRED" || err.code === "APPROVAL_DENIED" ? "warn" : "error";
+    owoLog(kind, "hardware.ui", "ui.control_error", { code: err.code, message: err.message });
     notify(err.message, kind);
     return;
   }
-  notify(err instanceof Error ? err.message : String(err), "error");
+  const message = err instanceof Error ? err.message : String(err);
+  owoLog("error", "hardware.ui", "ui.error", { message });
+  notify(message, "error");
 }
 
 function requireEl<T extends HTMLElement>(id: string): T {
@@ -170,6 +174,7 @@ function bootstrapHardwareUi(): void {
     panels.pad.hidden = route !== "pad";
     panels.viewer.hidden = route !== "viewer";
     hwShell?.classList.toggle("is-viewer-route", route === "viewer");
+    owoLog("debug", "hardware.ui", "ui.route_changed", { route });
     if (syncHash && typeof window !== "undefined") {
       const targetHash = `#${route}`;
       const currentBaseHash = (window.location.hash.split("?")[0] ?? "").toLowerCase();
@@ -297,6 +302,7 @@ function bootstrapHardwareUi(): void {
       renderTerminalStatus(status);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
+      owoLog("warn", "hardware.ui", "broker.status_failed", { message });
       renderTerminalStatus(null, `owo-hw-broker unavailable: ${message}`);
     }
   };

@@ -16,6 +16,10 @@ ESP-IDF v5.3+ firmware for **OwO Terminal `S1-Audio (V3)`** (`ESP32-S3-WROOM-1-N
 - **`components/owo_drivers/`** — Thin ESP-IDF hardware adapters (`rm690b0_qspi_drv`, `max98357_i2s_drv`, `sk6812_rmt_drv`, `pogo_dock_drv`, `usb_cdc_drv`, `storage_esp_drv`).
 - **`main/app_main.c`** — Composition root wiring `owo_core` to `owo_drivers`. Zero on-device HTTP server or captive portal (`ADR-0004`).
 
+## Structured Logging (`ESP_LOG*` → `owo-hw-broker`)
+
+All `ESP_LOG[EWIDV]` calls use lowercase snake_case `static const char *TAG` constants (`owo_main`, `rm690b0_qspi`, `storage_esp`, `usb_cdc`, `sk6812_rmt`, `pogo_dock_drv`, `max98357_i2s`) that map 1:1 onto canonical `.owo-spec/policies/logging.md` levels (`error`/`warn`/`info`/`debug`/`trace`) when bridged by `owo-hw-broker` into `~/Library/Logs/OwO/hardware.jsonl` (`service: "hardware"`, `target: "firmware.esp32"`). See `docs/PROTOCOL.md` §8 for the full contract and `ADR-0002` redaction rules.
+
 ## Running Host Unit & Integration Tests (No ESP-IDF Required)
 
 Compiles and runs the full TDD test suite across **both** `CONFIG_OWO_BOARD_TERMINAL_V3` and `CONFIG_OWO_BOARD_WAVESHARE_241` under `-std=c11 -Wall -Wextra -Werror -Wpedantic -Wshadow -Wconversion -fsanitize=address,undefined`:

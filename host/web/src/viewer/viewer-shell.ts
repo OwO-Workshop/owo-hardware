@@ -26,6 +26,7 @@ import {
   type ViewerAgentBridgeOptions,
 } from "./agent-bridge.js";
 import { SchematicControls } from "./schematic-controls.js";
+import { owoLog } from "../owo-log.js";
 import {
   SchematicViewer,
   type SchematicBoardId,
@@ -706,6 +707,7 @@ export class HardwareViewerShell {
       this.activeModelId = modelId;
       this.modelSelectEl.value = modelId;
       this.scene3D.partInspector.renderInspectorPanel(this.inspectorEl);
+      owoLog("debug", "hardware.viewer", "viewer.model_loaded", { model_id: modelId });
       this.emitStateChange();
     } catch (error) {
       this.reportError(error);
@@ -922,6 +924,7 @@ export class HardwareViewerShell {
 
   private reportError(error: unknown): void {
     const message = error instanceof Error ? error.message : String(error);
+    owoLog("error", "hardware.viewer", "viewer.error", { message });
     this.statusBannerEl.textContent = message;
     this.statusBannerEl.hidden = false;
     this.onError?.(error);

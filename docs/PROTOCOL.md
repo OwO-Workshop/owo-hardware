@@ -528,3 +528,50 @@ For high-rate custom graphics, shaders, or Web Configurator frame previews, the 
 |---|---|
 | **One-CLI (`owo hardware <action>`, `owo ui hardware`, `owo mcp --service hardware` / `--profile hardware`) via `owo-hw-broker` + `owod`** | `hello` / `device.ping` (auto-discovery), `avatar.set` (`set-avatar-state` + optional `foley`), `foley.play` (`play-foley`), `rgb.set` (`set-ambient-rgb`), `card.show` / `card.clear` (`show-status-card` / `clear-card`), `frame.push`, `device.info` (`get-terminal-status`); defaults to `allow` (full agent-user parity including `espflash`, `system.factory_wipe`, and Vial EEPROM writes: `vial_set_keymap`, `vial_set_macro_buffer`, `vial_reset_eeprom`) unless restricted via opt-in `prompt-user` (`owo ui approve`) or `deny` in `~/.config/owo/mcp-policy.toml` (`RULE-036` and physical confirm tokens remain enforced) |
 | **Static Web Fallback (`host/web/` on GitHub Pages)** | Public interactive demo and non-Mac browser recovery fallback: all v1 commands including `asset.upload`/`list`/`delete`, `config.get`/`set` (with optional write-only `wifi_ssid`/`wifi_password`), `foley.play`/`stop`/`mute`, `rgb.set` (coplanar sync), `telemetry.subscribe` + `telemetry.state` (60 FPS Three.js 3D Digital Twin), and 1-click `system.factory_wipe` |
+
+---
+
+## 8. Structured Logging & Firmware-to-Broker Bridge Contract (`policies/logging.md`)
+
+All host WebView diagnostics (`host/web/src/owo-log.ts`) and ESP32-S3 firmware diagnostics bridged by `owo-hw-broker` converge into the canonical `0600` JSONL sink at `~/Library/Logs/OwO/hardware.jsonl` (inside `0700` `~/Library/Logs/OwO/`) under `.owo-spec/policies/logging.md` and `ADR-0002` privacy redaction.
+
+### 8.1 WebView Diagnostic Forwarding (`POST /api/logs/ingest`)
+
+- **Helper:** `owoLog(level, target, event, fields)` in `host/web/src/owo-log.ts`.
+- **Transport:** Forwards `warn` and `error` records (plus `debug` when enabled) via `OwOUI.call("/api/logs/ingest", { service: "hardware", level, target, event, fields }, { method: "POST" })` — zero bare `fetch(` calls.
+- **Standalone fallback:** When `OwOUI.call` is absent (Pillar 1 standalone web configurator) or rejects, degrades cleanly to `console.<level>` without throwing.
+- **Redaction (`ADR-0002`):** Scrubs sensitive keys (`token`, `secret`, `password`, `authorization`, `api_key`, `access_code`, `clipboard`, `transcript`, `raw_text`, `characters`, `private_key`, `cookie`, `raw_payload`, `user_payload`) and secret token prefixes (`Bearer `, `ghp_`, `sk-ant-`, `sk-proj-`, `-----BEGIN `) to `"[REDACTED]"` before both bridge submission and `console` fallback.
+
+### 8.2 ESP-IDF `ESP_LOG*` → `owo-hw-broker` `hardware.jsonl` Mapping
+
+When `owo-hw-broker` ingests ESP32-S3 firmware diagnostics (`log_esp32_diagnostic` in `owo-control/crates/owo-hw-broker/src/serial.rs`), every record is written to `~/Library/Logs/OwO/hardware.jsonl` with:
+
+| JSONL Field | Value / Mapping |
+|---|---|
+| `service` | `"hardware"` (canonical OwO service ID; obeys `[logging.services.hardware]` live hot reload from `owod`) |
+| `target` | `"firmware.esp32"` (`ESP32_FIRMWARE_LOG_TARGET`) |
+| `level` | Canonical level mapped 1:1 from ESP-IDF macro prefix (see table below) |
+| `event` | Stable dot-delimited event slug (e.g. `esp32.<fw_tag>`, `esp32.frame_rx`, `esp32.serial_error`) |
+| `fields` | Structured metadata (`fw_tag`, `fw_ts_ms`, `port`, error code/name); strictly redacted per `ADR-0002` before serialization |
+
+| ESP-IDF Macro | Wire Prefix | Canonical `policies/logging.md` Level |
+|---|---|---|
+| `ESP_LOGE(TAG, ...)` | `E` | `error` |
+| `ESP_LOGW(TAG, ...)` | `W` | `warn` |
+| `ESP_LOGI(TAG, ...)` | `I` | `info` |
+| `ESP_LOGD(TAG, ...)` | `D` | `debug` |
+| `ESP_LOGV(TAG, ...)` | `V` | `trace` |
+
+### 8.3 Verified Firmware `TAG` Inventory
+
+Every `ESP_LOG*` call in `firmware/` MUST use a file-scoped `static const char *TAG` matching `^[a-z][a-z0-9_]{1,31}$` (no spaces, brackets, or control bytes) and MUST NEVER format `ADR-0002`-forbidden secrets (`wifi_password`, tokens, raw user payloads) — verified by `host/web/tests/owo-log.test.ts`:
+
+| Source File | `TAG` | Subsystem |
+|---|---|---|
+| `firmware/main/app_main.c` | `owo_main` | Boot, protocol loop, telemetry & orchestration |
+| `firmware/components/owo_drivers/src/rm690b0_qspi_drv.c` | `rm690b0_qspi` | `RM690B0` QSPI AMOLED driver |
+| `firmware/components/owo_drivers/src/storage_esp_drv.c` | `storage_esp` | NVS & SPIFFS assets partition |
+| `firmware/components/owo_drivers/src/usb_cdc_drv.c` | `usb_cdc` | Native USB CDC-ACM (Port 2) |
+| `firmware/components/owo_drivers/src/sk6812_rmt_drv.c` | `sk6812_rmt` | `SK6812MINI-E` RMT RGB driver |
+| `firmware/components/owo_drivers/src/pogo_dock_drv.c` | `pogo_dock_drv` | `ADR-0012` 5-pin Magnetic Pogo Dock ADC/power |
+| `firmware/components/owo_drivers/src/max98357_i2s_drv.c` | `max98357_i2s` | `MAX98357A` I2S audio & soft-start |
