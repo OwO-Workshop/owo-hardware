@@ -870,6 +870,7 @@ describe("share/owo/components/hardware.json drop-in component manifest", () => 
     expect(manifest.direct_socket).toBe("~/Library/Application Support/owo/hardware/control.sock");
     expect(manifest.config_file).toBe("hardware.toml");
     expect(manifest.config_schema_path).toBe("schemas/v1/hardware.schema.json");
+    expect(manifest.default_policy_tier).toBe("allow");
     expect(existsSync(path.join(repoRoot, ".owo-spec", String(manifest.config_schema_path)))).toBe(true);
 
     // Off-$PATH libexec broker only (zero standalone $PATH CLI or standalone MCP binary on Mac).
@@ -1728,5 +1729,218 @@ describe("owo-ctl SemVer 2.0.0 negotiation and UNSUPPORTED_VERSION fail-closed h
     }
     expect(raceViews.length).toBe(countBefore);
     raceWatcher.dispose();
+  });
+});
+
+describe("Default-open allow policy parity, opt-in prompt-user/deny, and safety fuzzing (#278)", () => {
+  it("executes all 5 privileged actions in 1 RPC call with 0 onApproval invocations under default-open allow while attaching confirm tokens", async () => {
+    const calls: { endpoint: string; body: Record<string, unknown> }[] = [];
+    const onApproval = vi.fn(async () => true);
+    const sha256 = "c".repeat(64);
+
+    const mockCaller: OwOControlCaller = async (endpoint, body) => {
+      const payload = (body ?? {}) as Record<string, unknown>;
+      calls.push({ endpoint, body: payload });
+      if (endpoint === "/api/svc/hardware/vial_get_protocol_version") {
+        return { ok: true, protocol_version: 9, device: { product_name: "OwO Pad" } };
+      }
+      if (endpoint === "/api/svc/hardware/vial_get_layer_count") {
+        return { ok: true, layer_count: 4 };
+      }
+      return { ok: true, executed: true };
+    };
+
+    const client = createHardwareControlClient(mockCaller, { onApproval });
+    const transport = new BrokerTransport({ call: mockCaller, onApproval });
+    expect((await transport.connect()).ok).toBe(true);
+
+    calls.length = 0;
+
+    await client.requestFirmwareFlash({ firmwareSha256: sha256, port: "/dev/cu.usbmodem101" });
+    await client.requestFactoryWipe();
+    await transport.setKeymap({ layer: 0, row: 0, col: 1, keycode: 0x0004 });
+    await transport.setMacroBuffer({ offset: 0, data: [0x79, 0x65, 0x73, 0x00] });
+    await transport.resetEeprom();
+
+    expect(onApproval).toHaveBeenCalledTimes(0);
+    expect(calls.map((c) => c.endpoint)).toEqual([
+      "/api/svc/hardware/espflash",
+      "/api/svc/hardware/system_factory_wipe",
+      "/api/svc/hardware/vial_set_keymap",
+      "/api/svc/hardware/vial_set_macro_buffer",
+      "/api/svc/hardware/vial_reset_eeprom",
+    ]);
+    expect(calls[0]?.body).toEqual({
+      confirm: "ESPFLASH",
+      firmware_sha256: sha256,
+      port: "/dev/cu.usbmodem101",
+    });
+    expect(calls[1]?.body).toEqual({ confirm: "FACTORY_WIPE" });
+    expect(calls[4]?.body).toEqual({ confirm: "RESET_EEPROM" });
+  });
+
+  it("uses Policy Approval Required badge for opt-in prompt-user and points POLICY_DENIED to mcp-policy.toml + owo ui policy", async () => {
+    const badges: (string | undefined)[] = [];
+    const transport = new BrokerTransport({
+      call: async (endpoint, body) => {
+        const payload = (body ?? {}) as Record<string, unknown>;
+        if (endpoint === "/api/svc/hardware/vial_get_protocol_version") {
+          return { ok: true, protocol_version: 9 };
+        }
+        if (endpoint === "/api/svc/hardware/vial_get_layer_count") {
+          return { ok: true, layer_count: 4 };
+        }
+        if (!payload.approval_token) {
+          return {
+            ok: false,
+            error: {
+              code: "APPROVAL_REQUIRED",
+              message: "Keymap write restricted to prompt-user",
+              approval_id: "apr_policy_02",
+              data: { ui_surface: "approve", high_risk: false },
+            },
+          };
+        }
+        return { ok: true };
+      },
+      onApproval: async (prompt) => {
+        badges.push(prompt.badge);
+        return true;
+      },
+    });
+    expect((await transport.connect()).ok).toBe(true);
+    await transport.setKeymap({ layer: 0, row: 0, col: 0, keycode: 0x0004 });
+    expect(badges).toEqual(["Policy Approval Required"]);
+
+    const deniedClient = createHardwareControlClient(async () => ({
+      ok: false,
+      error: { code: "POLICY_DENIED", message: "action denied" },
+    }));
+    await expect(deniedClient.requestFactoryWipe()).rejects.toThrow(/~\/\.config\/owo\/mcp-policy\.toml/);
+    await expect(deniedClient.requestFactoryWipe()).rejects.toThrow(/owo ui policy/);
+  });
+
+  it("reflects default-open allow copy in host/web/hardware-ui.html with no legacy Micro-Approval Gated wording", () => {
+    const htmlPath = path.resolve(import.meta.dirname, "..", "hardware-ui.html");
+    const html = readFileSync(htmlPath, "utf8");
+    expect(html).toContain("Recovery &amp; Firmware Actions");
+    expect(html).toContain(
+      "Executes directly under default-open policy; prompts for 1-click confirmation if restricted to prompt-user in mcp-policy.toml.",
+    );
+    expect(html).toContain("Policy-Configurable");
+    expect(html).toContain("Flash Firmware (espflash)");
+    expect(html).toMatch(/<button[^>]*id="terminal-wipe-btn"[^>]*>\s*Factory Wipe\s*<\/button>/);
+    expect(html).not.toContain("Recovery &amp; Pillar 5");
+    expect(html).not.toContain("Micro-Approval Gated");
+    expect(html).not.toContain("Request espflash");
+    expect(html).not.toContain("Request Factory Wipe");
+  });
+
+  it("fuzzes hardware-approval.ts with missing/spoofed approval_token, malformed envelopes, and invalid firmware_sha256", async () => {
+    // 1. Missing approval_id/token fails closed without retrying
+    let missingTokenCalls = 0;
+    await expect(
+      invokeHardwareTool({
+        caller: async () => {
+          missingTokenCalls += 1;
+          return { ok: false, error: { code: "APPROVAL_REQUIRED", message: "no id" } };
+        },
+        action: "vial_set_keymap",
+        payload: { layer: 0, row: 0, col: 0, keycode: 4 },
+        onApproval: async () => true,
+      }),
+    ).rejects.toMatchObject({ code: "APPROVAL_REQUIRED" });
+    expect(missingTokenCalls).toBe(1);
+
+    // 2. Spoofed/rejected approval_token retries at most once (total 2 calls)
+    let spoofCalls = 0;
+    await expect(
+      invokeHardwareTool({
+        caller: async () => {
+          spoofCalls += 1;
+          return {
+            ok: false,
+            error: {
+              code: "APPROVAL_REQUIRED",
+              message: "invalid token",
+              approval_id: "apr_valid",
+            },
+          };
+        },
+        action: "espflash",
+        payload: { confirm: "ESPFLASH" },
+        onApproval: async () => ({ approved: true, approvalToken: "spoofed_token" }),
+      }),
+    ).rejects.toMatchObject({ code: "APPROVAL_REQUIRED" });
+    expect(spoofCalls).toBe(2);
+
+    // 3. Malformed error envelopes never crash unexpectedly
+    for (const malformed of [null, undefined, 42, "oops", [], { ok: false, error: {} }, { ok: false, error: "raw" }]) {
+      const resultPromise = invokeHardwareTool({
+        caller: async () => malformed,
+        action: "clear_card",
+        payload: {},
+      });
+      if (malformed && typeof malformed === "object" && !Array.isArray(malformed) && (malformed as { ok?: unknown }).ok === false) {
+        await expect(resultPromise).rejects.toMatchObject({ code: "BROKER_ERROR" });
+      } else {
+        await expect(resultPromise).resolves.toEqual({});
+      }
+    }
+
+    // 4. Null/undefined decision from onApproval fails closed as APPROVAL_DENIED without throwing TypeError
+    for (const badDecision of [null, undefined]) {
+      await expect(
+        invokeHardwareTool({
+          caller: async () => ({
+            ok: false,
+            error: { code: "APPROVAL_REQUIRED", message: "confirm", approval_id: "apr_null_guard" },
+          }),
+          action: "vial_set_keymap",
+          payload: { layer: 0, row: 0, col: 0, keycode: 4 },
+          onApproval: async () => badDecision as unknown as boolean,
+        }),
+      ).rejects.toMatchObject({ code: "APPROVAL_DENIED" });
+    }
+
+    // 5. Nested { result: ... } envelopes preserve POLICY_DENIED and APPROVAL_REQUIRED handling
+    await expect(
+      invokeHardwareTool({
+        caller: async () => ({
+          result: { ok: false, error: { code: "POLICY_DENIED", message: "nested deny" } },
+        }),
+        action: "system_factory_wipe",
+        payload: { confirm: "FACTORY_WIPE" },
+      }),
+    ).rejects.toMatchObject({ code: "POLICY_DENIED" });
+
+    let nestedRetry = 0;
+    const nestedResult = await invokeHardwareTool({
+      caller: async (_endpoint, body) => {
+        nestedRetry += 1;
+        if (!(body as Record<string, unknown>).approval_token) {
+          return {
+            result: {
+              ok: false,
+              error: { code: "APPROVAL_REQUIRED", message: "nested prompt", approval_id: "apr_nested" },
+            },
+          };
+        }
+        return { result: { ok: true, nested: true } };
+      },
+      action: "vial_set_keymap",
+      payload: { layer: 0, row: 0, col: 0, keycode: 4 },
+      onApproval: async () => true,
+    });
+    expect(nestedRetry).toBe(2);
+    expect(nestedResult).toEqual({ ok: true, nested: true });
+
+    // 6. Invalid firmware_sha256 inputs are rejected before any RPC dispatch
+    const rpcSpy = vi.fn(async () => ({ ok: true }));
+    const client = createHardwareControlClient(rpcSpy);
+    for (const badSha of ["abc", "z".repeat(64), "a".repeat(63), "a".repeat(65), "../etc/passwd"]) {
+      await expect(client.requestFirmwareFlash({ firmwareSha256: badSha })).rejects.toThrow(/64-character/);
+    }
+    expect(rpcSpy).not.toHaveBeenCalled();
   });
 });

@@ -87,7 +87,7 @@ The Wooting-style, zero-install static browser application (`host/web/`, hosted 
 _Avoid_: captive portal, on-device web server, desktop companion app
 
 **One-CLI Hardware Surface**:
-The unified [`OwO Control`](https://github.com/OwO-Workshop/owo-control) host interface backed by `owo-hw-broker` + `owod` exposing schema-driven CLI commands (`owo hardware <action>` via `abilities.get` -> `command.invoke`), the local WebView configurator (`owo ui hardware`), and zero-network stdio MCP routing (`owo mcp --service hardware` / `owo mcp --profile hardware`), with Pillar 5 `prompt-user` Micro-Approval Cards (`owo ui approve`, `RULE-036`) gating `espflash`, `system_factory_wipe`, and Vial EEPROM writes (`vial_set_keymap`, `vial_set_macro_buffer`, `vial_reset_eeprom`). *(Replaces the retired standalone Node.js Mini MCP package.)*
+The unified [`OwO Control`](https://github.com/OwO-Workshop/owo-control) host interface backed by `owo-hw-broker` + `owod` exposing schema-driven CLI commands (`owo hardware <action>` via `abilities.get` -> `command.invoke`), the local WebView configurator (`owo ui hardware`), and zero-network stdio MCP routing (`owo mcp --service hardware` / `owo mcp --profile hardware`), defaulting to `allow` (full agent-user parity including `espflash`, `system_factory_wipe`, and Vial EEPROM writes: `vial_set_keymap`, `vial_set_macro_buffer`, `vial_reset_eeprom`) unless restricted via opt-in `prompt-user` Micro-Approval Cards (`owo ui approve`) or `deny` in `~/.config/owo/mcp-policy.toml` (`RULE-036` and confirm tokens remain enforced). *(Replaces the retired standalone Node.js Mini MCP package.)*
 _Avoid_: Host Bridge, agent daemon, background service
 
 **Factory Wipe**:
