@@ -10,6 +10,7 @@ import {
   type OwoStateWatchDelta,
 } from "@owo-workshop/protocol";
 import type { HardwareControlClient } from "./control-client.js";
+import { extractFailClosedError, negotiateOwoCtlSemver } from "../hardware-approval.js";
 import {
   asRecord,
   defaultCreateChannel,
@@ -28,6 +29,8 @@ const STATE_KEY_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 
 export interface HardwareLiveStateView {
   readonly owodConnected: boolean;
+  readonly protocolVersion: string | null;
+  readonly protocolError: string | null;
   readonly presence: HardwareStateTableSnapshot | null;
   readonly aggregate: EcosystemAggregateOutput;
 }
@@ -138,12 +141,40 @@ function parseStateWatchSnapshot(raw: unknown): OwoStateTableEntry[] | null {
 
 function extractStateEntriesFromShellNav(nav: Record<string, unknown>): {
   readonly owodConnected: boolean;
+  readonly protocolVersion: string | null;
+  readonly protocolError: string | null;
   readonly entries: OwoStateTableEntry[];
 } {
+  const navFailClosed = extractFailClosedError(nav);
+  if (navFailClosed?.code === "UNSUPPORTED_VERSION") {
+    return {
+      owodConnected: false,
+      protocolVersion: null,
+      protocolError: navFailClosed.message,
+      entries: [],
+    };
+  }
+
   const owodConnected = nav.owod_connected === true;
+  const rawProtocol = nav.protocol_semver ?? nav.owo_ctl_version;
+  let protocolVersion: string | null = null;
+  let protocolError: string | null = null;
+  if (owodConnected || (rawProtocol !== undefined && rawProtocol !== null)) {
+    const negotiated = negotiateOwoCtlSemver(rawProtocol);
+    if (negotiated.ok) {
+      protocolVersion = negotiated.negotiated;
+    } else {
+      protocolError = negotiated.error;
+    }
+  }
+
+  if (protocolError !== null) {
+    return { owodConnected, protocolVersion: null, protocolError, entries: [] };
+  }
+
   const entries: OwoStateTableEntry[] = [];
   if (!Array.isArray(nav.products)) {
-    return { owodConnected, entries };
+    return { owodConnected, protocolVersion, protocolError, entries };
   }
   for (const rawProduct of nav.products) {
     const prod = asRecord(rawProduct);
@@ -156,7 +187,7 @@ function extractStateEntriesFromShellNav(nav: Record<string, unknown>): {
     }
     for (const rawEntry of prod.state_entries) {
       if (entries.length >= MAX_STATE_SNAPSHOT_ENTRIES) {
-        return { owodConnected, entries };
+        return { owodConnected, protocolVersion, protocolError, entries };
       }
       const parsed = parseStateEntry(rawEntry, serviceId);
       if (parsed) {
@@ -164,7 +195,7 @@ function extractStateEntriesFromShellNav(nav: Record<string, unknown>): {
       }
     }
   }
-  return { owodConnected, entries };
+  return { owodConnected, protocolVersion, protocolError, entries };
 }
 
 function extractHardwarePresenceFromEntries(
@@ -206,13 +237,18 @@ export function startHardwareStateWatch(options: HardwareStateWatchOptions): Har
   const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
 
   let disposed = false;
-  let generation = 0;
+  let navGeneration = 0;
+  let entriesGeneration = 0;
   let owodConnected = false;
+  let protocolVersion: string | null = null;
+  let protocolError: string | null = null;
   let entries: readonly OwoStateTableEntry[] = [];
 
   const emit = (): HardwareLiveStateView => {
     const view: HardwareLiveStateView = {
       owodConnected,
+      protocolVersion,
+      protocolError,
       presence: extractHardwarePresenceFromEntries(entries),
       aggregate: aggregateEcosystemState(
         stateEntriesToEcosystemSnapshots(entries, { excludeServiceIds: ["hardware"] }),
@@ -229,34 +265,52 @@ export function startHardwareStateWatch(options: HardwareStateWatchOptions): Har
     if (disposed) {
       return null;
     }
-    const reqGen = ++generation;
+    const reqNavGen = ++navGeneration;
+    const reqEntriesGen = ++entriesGeneration;
     let nextConnected = false;
+    let nextProtocolVersion: string | null = null;
+    let nextProtocolError: string | null = null;
     let nextEntries: readonly OwoStateTableEntry[] = [];
     try {
       const nav = await options.controlClient.getShellNav();
-      if (disposed || reqGen !== generation) {
+      if (disposed || reqNavGen !== navGeneration) {
         return null;
       }
       const extracted = extractStateEntriesFromShellNav(nav);
       nextConnected = extracted.owodConnected;
+      nextProtocolVersion = extracted.protocolVersion;
+      nextProtocolError = extracted.protocolError;
       nextEntries = extracted.entries;
-    } catch {
-      if (disposed || reqGen !== generation) {
+    } catch (err: unknown) {
+      if (disposed || reqNavGen !== navGeneration) {
         return null;
       }
+      const errRec = asRecord(err);
+      const httpStatus = typeof errRec?.status === "number" ? errRec.status : undefined;
+      const failClosed = extractFailClosedError(errRec?.payload ?? err, httpStatus);
+      if (failClosed?.code === "UNSUPPORTED_VERSION") {
+        nextProtocolError = failClosed.message;
+      }
     }
-    owodConnected = nextConnected;
-    entries = nextEntries;
+    protocolVersion = nextProtocolVersion;
+    protocolError = nextProtocolError;
+    if (nextProtocolError !== null) {
+      owodConnected = nextConnected;
+      entries = [];
+    } else if (reqEntriesGen === entriesGeneration) {
+      owodConnected = nextConnected;
+      entries = nextEntries;
+    }
     return emit();
   };
 
   const handlePayload = (data: unknown): void => {
-    if (disposed) {
+    if (disposed || protocolError !== null) {
       return;
     }
     const snapshot = parseStateWatchSnapshot(data);
     if (snapshot !== null) {
-      generation += 1;
+      entriesGeneration += 1;
       owodConnected = true;
       entries = snapshot;
       emit();
@@ -264,7 +318,7 @@ export function startHardwareStateWatch(options: HardwareStateWatchOptions): Har
     }
     const delta = parseStateDelta(data);
     if (delta !== null) {
-      generation += 1;
+      entriesGeneration += 1;
       owodConnected = true;
       entries = applyStateWatchDelta(entries, delta);
       emit();
