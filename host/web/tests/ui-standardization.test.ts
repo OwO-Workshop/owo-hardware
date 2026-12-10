@@ -181,4 +181,14 @@ describe("UI standardization — P0/P1/P2 contracts (#282)", () => {
     expect(viewerCss).toContain("@media (max-width: 1360px)");
     expect(viewerCss).toContain("minmax(320px, 1fr) minmax(200px, 240px)");
   });
+
+  it("hardware-ui/styles.css enforces [data-owo-embedded='true'] 32px sub-nav contract with zero hardcoded hexes (#299)", () => {
+    const hwCss = readWebFile("src/hardware-ui/styles.css");
+    expect(hwCss).toMatch(/html\[data-owo-embedded="true"\]\s+\.owo-topbar\s*\{[^}]*display:\s*none/s);
+    expect(hwCss).toContain("--owo-subnav-height, 32px");
+    expect(hwCss).toContain("border-bottom: 1px solid var(--border-subtle, var(--owo-border-subtle))");
+    expect(hwCss).toContain("padding: 0 12px");
+    // Zero hardcoded hex literals in hardware-ui/styles.css — all colors inherit canonical theme tokens.
+    expect(hwCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
 });

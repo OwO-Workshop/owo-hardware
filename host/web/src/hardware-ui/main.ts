@@ -42,6 +42,7 @@ interface OwOProductBadgeHandle {
 
 interface OwOUIGlobal {
   readonly applyTheme?: (preset: string) => string;
+  readonly syncEmbeddedMode?: (force?: boolean) => boolean;
   readonly transport?: () => string;
   readonly toast?: (message: string, kind?: "ok" | "warn" | "error") => void;
   readonly mountProductBadge?: (config: {
@@ -85,6 +86,7 @@ function requireEl<T extends HTMLElement>(id: string): T {
 }
 
 function bootstrapHardwareUi(): void {
+  getOwOUI().syncEmbeddedMode?.();
   const controlClient = createHardwareControlClient();
   const padController = new OwOPadController();
 
@@ -135,6 +137,7 @@ function bootstrapHardwareUi(): void {
   const panels: Record<HardwareUiRoute, HTMLElement> = {
     terminal: requireEl<HTMLElement>("panel-terminal"),
     pad: requireEl<HTMLElement>("panel-pad"),
+    firmware: requireEl<HTMLElement>("panel-firmware"),
     viewer: requireEl<HTMLElement>("panel-viewer"),
   };
   const viewerMount = requireEl<HTMLDivElement>("hw-viewer-mount");
@@ -172,6 +175,7 @@ function bootstrapHardwareUi(): void {
     }
     panels.terminal.hidden = route !== "terminal";
     panels.pad.hidden = route !== "pad";
+    panels.firmware.hidden = route !== "firmware";
     panels.viewer.hidden = route !== "viewer";
     hwShell?.classList.toggle("is-viewer-route", route === "viewer");
     owoLog("debug", "hardware.ui", "ui.route_changed", { route });
@@ -185,7 +189,7 @@ function bootstrapHardwareUi(): void {
         window.history.replaceState(null, "", targetHash);
       }
     }
-    if (route === "terminal") {
+    if (route === "terminal" || route === "firmware") {
       void refreshTerminalStatus();
     } else if (route === "viewer") {
       ensureViewerMounted(typeof window !== "undefined" ? window.location.hash : "");
@@ -228,8 +232,14 @@ function bootstrapHardwareUi(): void {
   const terminalRgbBrightness = requireEl<HTMLInputElement>("terminal-rgb-brightness");
   const terminalRgbSpeed = requireEl<HTMLInputElement>("terminal-rgb-speed");
   const terminalFoleySelect = requireEl<HTMLSelectElement>("terminal-foley-select");
+  const firmwareConnPill = requireEl<HTMLSpanElement>("firmware-connection-pill");
+  const firmwareTerminalVersion = requireEl<HTMLSpanElement>("firmware-terminal-version");
+  const firmwareTerminalPort = requireEl<HTMLSpanElement>("firmware-terminal-port");
+  const firmwarePadVersion = requireEl<HTMLSpanElement>("firmware-pad-version");
   const terminalFlashSha256 = requireEl<HTMLInputElement>("terminal-flash-sha256");
   const terminalFlashPort = requireEl<HTMLInputElement>("terminal-flash-port");
+  const firmwareWipeConfirm = requireEl<HTMLInputElement>("firmware-wipe-confirm");
+  const firmwareWipeBtn = requireEl<HTMLButtonElement>("firmware-wipe-btn");
 
   for (const mode of OWO_RGB_MODES) {
     const opt = document.createElement("option");
@@ -283,12 +293,24 @@ function bootstrapHardwareUi(): void {
       syncTerminalOfflineBanner();
       terminalConnPill.textContent = "Offline";
       applySemanticPillState(terminalConnPill, "alert");
+      firmwareConnPill.textContent = "Offline";
+      applySemanticPillState(firmwareConnPill, "alert");
+      firmwareTerminalVersion.textContent = "Offline";
+      firmwareTerminalPort.textContent = "owo-hw-broker unavailable";
       return;
     }
     activeBrokerOfflineError = null;
     syncTerminalOfflineBanner();
     terminalConnPill.textContent = status.connected ? "Connected" : "Unplugged";
     applySemanticPillState(terminalConnPill, status.connected ? "happy" : "working");
+    firmwareConnPill.textContent = status.connected ? "Connected" : "Unplugged";
+    applySemanticPillState(firmwareConnPill, status.connected ? "happy" : "working");
+    firmwareTerminalVersion.textContent = status.connected
+      ? `v${status.firmwareVersion ?? "unknown"}`
+      : "Unplugged";
+    firmwareTerminalPort.textContent = status.connected
+      ? `${status.port ?? "USB CDC Port 2"}`
+      : "No OwO Terminal detected on USB CDC Port 2";
     const dockText = status.padDocked ? "OwO Pad docked" : "OwO Pad undocked";
     const healthPart = serialHealth ? ` · ${serialHealth}` : "";
     terminalStatusDetail.textContent = status.connected
@@ -308,6 +330,10 @@ function bootstrapHardwareUi(): void {
   };
 
   requireEl<HTMLButtonElement>("terminal-refresh-btn").addEventListener("click", () => {
+    void refreshTerminalStatus();
+  });
+
+  requireEl<HTMLButtonElement>("firmware-refresh-btn").addEventListener("click", () => {
     void refreshTerminalStatus();
   });
 
@@ -411,10 +437,24 @@ function bootstrapHardwareUi(): void {
       .catch(notifyError);
   });
 
-  requireEl<HTMLButtonElement>("terminal-wipe-btn").addEventListener("click", () => {
+  const syncFirmwareWipeUnlock = (): void => {
+    firmwareWipeBtn.disabled = firmwareWipeConfirm.value.trim() !== "FACTORY_WIPE";
+  };
+  firmwareWipeConfirm.addEventListener("input", syncFirmwareWipeUnlock);
+  syncFirmwareWipeUnlock();
+
+  firmwareWipeBtn.addEventListener("click", () => {
+    if (firmwareWipeConfirm.value.trim() !== "FACTORY_WIPE") {
+      notify('Type "FACTORY_WIPE" to confirm recovery.', "warn");
+      return;
+    }
     void controlClient
       .requestFactoryWipe()
-      .then(() => notify("Factory Wipe executed via owo-hw-broker.", "ok"))
+      .then(() => {
+        firmwareWipeConfirm.value = "";
+        syncFirmwareWipeUnlock();
+        notify("Factory Wipe executed via owo-hw-broker.", "ok");
+      })
       .catch(notifyError);
   });
 
@@ -450,6 +490,9 @@ function bootstrapHardwareUi(): void {
       padPresenceDetail.textContent = presence.pad.connected
         ? `${presence.pad.transport} · Vial v${presence.pad.vial_protocol_version ?? "?"} · ${presence.pad.hid_health}`
         : `No OwO Pad HID detected (${presence.pad.hid_health})`;
+      firmwarePadVersion.textContent = presence.pad.connected
+        ? `Vial v${presence.pad.vial_protocol_version ?? "?"} (${presence.pad.transport})`
+        : "Unplugged";
     } else if (!owodConnected) {
       padPresencePill.textContent = "Offline";
       applySemanticPillState(padPresencePill, "alert");
