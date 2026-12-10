@@ -27,6 +27,7 @@ typedef struct {
     int wipe_nvs_calls;
     int wipe_wifi_calls;
     int wipe_fs_calls;
+    int enter_bootloader_calls;
     int save_wifi_calls;
     char last_wifi_ssid[OWO_WIFI_SSID_MAX + 1u];
     owo_asset_meta_t assets[OWO_ASSET_MAX_LIST];
@@ -181,6 +182,7 @@ static void sim_apply_rgb(void *ctx, const owo_rgb_frame_t *frame) {
 static bool sim_pad_docked(void *ctx) { return ((sim_env_t *)ctx)->pad_docked; }
 static bool sim_is_audio_active(void *ctx) { return ((sim_env_t *)ctx)->audio_active; }
 static uint32_t sim_now_ms(void *ctx) { return ((sim_env_t *)ctx)->now_ms; }
+static void sim_enter_bootloader(void *ctx) { ((sim_env_t *)ctx)->enter_bootloader_calls++; }
 
 static bool init_sim_engine(owo_protocol_engine_t *eng, sim_env_t *env) {
     memset(env, 0, sizeof(*env));
@@ -213,6 +215,7 @@ static bool init_sim_engine(owo_protocol_engine_t *eng, sim_env_t *env) {
         .read_pad_docked = sim_pad_docked,
         .is_audio_active = sim_is_audio_active,
         .now_ms = sim_now_ms,
+        .enter_bootloader = sim_enter_bootloader,
     };
 
     const bool has_soft_start = (OWO_PIN_AUDIO_PWR_EN != OWO_PIN_NC);
@@ -742,6 +745,82 @@ static bool test_asset_delete_disambiguates_kind_when_sharing_asset_id(void) {
     return true;
 }
 
+static bool test_system_bootloader_confirm_bounds_and_fuzz(void) {
+    owo_protocol_engine_t eng;
+    sim_env_t env;
+    OWO_ASSERT(init_sim_engine(&eng, &env));
+
+    char resp[1024];
+    uint16_t rseq = 0;
+
+    /* Missing or bad confirm tokens MUST return ERR_CONFIRMATION_REQUIRED (never ERR_UNKNOWN_COMMAND). */
+    const char *bad_confirms[] = {
+        "{\"cmd\":\"system.bootloader\"}",
+        "{\"cmd\":\"system.bootloader\",\"mode\":\"espflash\"}",
+        "{\"cmd\":\"system.bootloader\",\"mode\":\"espflash\",\"confirm\":\"\"}",
+        "{\"cmd\":\"system.bootloader\",\"mode\":\"espflash\",\"confirm\":\"espflash\"}",
+        "{\"cmd\":\"system.bootloader\",\"mode\":\"espflash\",\"confirm\":\"FACTORY_WIPE\"}",
+        "{\"cmd\":\"system.bootloader\",\"mode\":\"espflash\",\"confirm\":123}",
+        "{\"cmd\":\"system.bootloader\",\"mode\":\"espflash\",\"confirm\":\"ESPFLASH_EXTRA\"}",
+    };
+    for (size_t i = 0u; i < sizeof(bad_confirms) / sizeof(bad_confirms[0]); i++) {
+        OWO_ASSERT(send_json_command(&eng, (uint16_t)(90u + i), bad_confirms[i], resp, sizeof(resp), &rseq));
+        OWO_ASSERT_CONTAINS(resp, "\"ok\":false");
+        OWO_ASSERT_CONTAINS(resp, "\"cmd\":\"system.bootloader\"");
+        OWO_ASSERT_CONTAINS(resp, "\"err\":\"ERR_CONFIRMATION_REQUIRED\"");
+        OWO_ASSERT(!eng.bootloader_pending);
+    }
+
+    /* Invalid mode or malformed firmware_sha256 MUST return ERR_INVALID_ARG. */
+    OWO_ASSERT(send_json_command(
+        &eng, 100u,
+        "{\"cmd\":\"system.bootloader\",\"mode\":\"jtag\",\"confirm\":\"ESPFLASH\"}",
+        resp, sizeof(resp), &rseq));
+    OWO_ASSERT_CONTAINS(resp, "\"err\":\"ERR_INVALID_ARG\"");
+    OWO_ASSERT(!eng.bootloader_pending);
+
+    OWO_ASSERT(send_json_command(
+        &eng, 101u,
+        "{\"cmd\":\"system.bootloader\",\"mode\":\"espflash\",\"confirm\":\"ESPFLASH\",\"firmware_sha256\":\"not-hex\"}",
+        resp, sizeof(resp), &rseq));
+    OWO_ASSERT_CONTAINS(resp, "\"err\":\"ERR_INVALID_ARG\"");
+    OWO_ASSERT(!eng.bootloader_pending);
+
+    /* Calling execute_pending_bootloader when not pending is a no-op. */
+    OWO_ASSERT(!owo_protocol_execute_pending_bootloader(&eng));
+    OWO_ASSERT_EQ_INT(0, env.enter_bootloader_calls);
+
+    /* Valid payload with exact ESPFLASH confirm token + valid 64-char sha256 succeeds and arms hook. */
+    OWO_ASSERT(send_json_command(
+        &eng, 102u,
+        "{\"cmd\":\"system.bootloader\",\"mode\":\"espflash\",\"confirm\":\"ESPFLASH\","
+        "\"firmware_sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}",
+        resp, sizeof(resp), &rseq));
+    OWO_ASSERT_CONTAINS(resp, "\"ok\":true");
+    OWO_ASSERT_CONTAINS(resp, "\"cmd\":\"system.bootloader\"");
+    OWO_ASSERT_CONTAINS(resp, "\"mode\":\"espflash\"");
+    OWO_ASSERT_CONTAINS(resp, "\"bootloader\":true");
+    OWO_ASSERT(eng.bootloader_pending);
+    OWO_ASSERT(!eng.reboot_pending);
+    OWO_ASSERT_EQ_INT(0, env.enter_bootloader_calls);
+
+    /* Post-flush bootloader execution invokes runtime hook exactly once and clears pending flag. */
+    OWO_ASSERT(owo_protocol_execute_pending_bootloader(&eng));
+    OWO_ASSERT(!eng.bootloader_pending);
+    OWO_ASSERT_EQ_INT(1, env.enter_bootloader_calls);
+    OWO_ASSERT(!owo_protocol_execute_pending_bootloader(&eng));
+    OWO_ASSERT_EQ_INT(1, env.enter_bootloader_calls);
+
+    /* Omitting optional mode/sha256 with exact ESPFLASH confirm also succeeds. */
+    OWO_ASSERT(send_json_command(
+        &eng, 103u,
+        "{\"cmd\":\"system.bootloader\",\"confirm\":\"ESPFLASH\"}",
+        resp, sizeof(resp), &rseq));
+    OWO_ASSERT_CONTAINS(resp, "\"ok\":true");
+    OWO_ASSERT(eng.bootloader_pending);
+    return true;
+}
+
 void run_protocol_integration_tests(void) {
     OWO_RUN_TEST(test_hello_info_avatar_foley_rgb_and_card_flow);
     OWO_RUN_TEST(test_binary_frame_push_telemetry_throttle_and_factory_wipe);
@@ -751,4 +830,5 @@ void run_protocol_integration_tests(void) {
     OWO_RUN_TEST(test_display_dirty_and_render_dispatch_for_avatar_card_anim);
     OWO_RUN_TEST(test_asset_upload_contiguous_offset_and_abort_cleanup);
     OWO_RUN_TEST(test_asset_delete_disambiguates_kind_when_sharing_asset_id);
+    OWO_RUN_TEST(test_system_bootloader_confirm_bounds_and_fuzz);
 }

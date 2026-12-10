@@ -160,6 +160,7 @@ export const OWO_WIFI_SSID_MAX_BYTES = 32;
 export const OWO_WIFI_PASSWORD_MAX_BYTES = 64;
 
 export const OWO_FACTORY_WIPE_CONFIRM_TOKEN = "FACTORY_WIPE";
+export const OWO_BOOTLOADER_CONFIRM_TOKEN = "ESPFLASH";
 export const OWO_FIRMWARE_VERSION_DEFAULT = "0.1.0";
 export const OWO_HW_REV_V3 = "S1-Audio V3";
 export const OWO_BOARD_NAME_V3 = "OwO-Terminal-S1-Audio-V3";

@@ -1381,6 +1381,59 @@ static owo_error_t cmd_factory_wipe(const cmd_ctx_t *ctx) {
     return pack_fmt_response(ctx, "{\"ok\":true,\"cmd\":\"system.factory_wipe\",\"code\":0,\"rebooting\":true}");
 }
 
+static bool is_ascii_hex_sha256(const char *s) {
+    if (s == NULL) {
+        return false;
+    }
+    size_t len = strlen(s);
+    if (len != 64u) {
+        return false;
+    }
+    for (size_t i = 0u; i < len; i++) {
+        unsigned char c = (unsigned char)s[i];
+        bool is_hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+        if (!is_hex) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static owo_error_t cmd_bootloader(const cmd_ctx_t *ctx) {
+    owo_protocol_engine_t *e = ctx->engine;
+    char confirm[32] = "";
+    bool has_confirm = false;
+    owo_error_t err = json_get_string(ctx->json, ctx->json_len, "confirm", confirm, sizeof(confirm), &has_confirm);
+    if (err != OWO_OK || !has_confirm || strcmp(confirm, OWO_BOOTLOADER_CONFIRM_TOKEN) != 0) {
+        return ctx_err(ctx, "system.bootloader", OWO_ERR_CONFIRMATION_REQUIRED, "confirm must equal ESPFLASH");
+    }
+
+    char mode[32] = "espflash";
+    bool has_mode = false;
+    err = json_get_string(ctx->json, ctx->json_len, "mode", mode, sizeof(mode), &has_mode);
+    if (err != OWO_OK) {
+        return ctx_err(ctx, "system.bootloader", OWO_ERR_INVALID_ARG, "invalid mode");
+    }
+    if (has_mode && strcmp(mode, "espflash") != 0) {
+        return ctx_err(ctx, "system.bootloader", OWO_ERR_INVALID_ARG, "mode must equal espflash");
+    }
+
+    char sha[80] = "";
+    bool has_sha = false;
+    err = json_get_string(ctx->json, ctx->json_len, "firmware_sha256", sha, sizeof(sha), &has_sha);
+    if (err != OWO_OK || (has_sha && !is_ascii_hex_sha256(sha))) {
+        return ctx_err(ctx, "system.bootloader", OWO_ERR_INVALID_ARG, "firmware_sha256 must be 64 hex chars");
+    }
+
+    (void)engine_stop_foley(e);
+    e->telemetry_enabled = false;
+    e->telemetry_has_emitted = false;
+    e->bootloader_pending = true;
+    return pack_fmt_response(
+        ctx,
+        "{\"ok\":true,\"cmd\":\"system.bootloader\",\"code\":0,\"mode\":\"espflash\",\"bootloader\":true}");
+}
+
 static owo_error_t handle_json_command(const cmd_ctx_t *ctx) {
     if (!json_validate_object(ctx->json, ctx->json_len)) {
         return ctx_err(ctx, "frame", OWO_ERR_FRAMING, "malformed json object");
@@ -1409,6 +1462,7 @@ static owo_error_t handle_json_command(const cmd_ctx_t *ctx) {
     if (strcmp(cmd, "config.set") == 0) return cmd_config(ctx, cmd, true);
     if (strcmp(cmd, "telemetry.subscribe") == 0) return cmd_telemetry_subscribe(ctx);
     if (strcmp(cmd, "system.factory_wipe") == 0) return cmd_factory_wipe(ctx);
+    if (strcmp(cmd, "system.bootloader") == 0) return cmd_bootloader(ctx);
 
     return ctx_err(ctx, cmd, OWO_ERR_UNKNOWN_COMMAND, "unknown command");
 }
@@ -1727,4 +1781,15 @@ void owo_protocol_on_disconnect(owo_protocol_engine_t *engine) {
     engine->telemetry_rate_hz = 0u;
     engine->telemetry_has_emitted = false;
     engine->last_telemetry_ms = 0u;
+}
+
+bool owo_protocol_execute_pending_bootloader(owo_protocol_engine_t *engine) {
+    if (engine == NULL || !engine->bootloader_pending) {
+        return false;
+    }
+    engine->bootloader_pending = false;
+    if (engine->runtime.enter_bootloader != NULL) {
+        engine->runtime.enter_bootloader(engine->runtime.ctx);
+    }
+    return true;
 }

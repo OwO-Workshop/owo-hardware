@@ -9,6 +9,7 @@ import {
   OWO_AUDIO_VOLUME_MAX,
   OWO_AVATAR_SUBTITLE_MAX_BYTES,
   OWO_BOARD_NAME_V3,
+  OWO_BOOTLOADER_CONFIRM_TOKEN,
   OWO_CAPABILITIES_V3,
   OWO_CARD_LINE_MAX_BYTES,
   OWO_CARD_MAX_LINES,
@@ -471,6 +472,9 @@ export class VirtualOwoTerminal {
 
       case "system.factory_wipe":
         return this.handleFactoryWipe(frame.sequenceId, body);
+
+      case "system.bootloader":
+        return this.handleBootloader(frame.sequenceId, body);
 
       default:
         return this.packErrorResponse(
@@ -1140,6 +1144,54 @@ export class VirtualOwoTerminal {
       cmd: "system.factory_wipe",
       code: OWO_ERROR_CODE.OK,
       rebooting: true,
+    });
+  }
+
+  private handleBootloader(seq: number, body: Record<string, unknown>): Uint8Array {
+    if (body.confirm !== OWO_BOOTLOADER_CONFIRM_TOKEN) {
+      return this.packErrorResponse(
+        seq,
+        "system.bootloader",
+        OWO_ERROR_CODE.ERR_CONFIRMATION_REQUIRED,
+        "confirm must equal ESPFLASH",
+      );
+    }
+
+    if (body.mode !== undefined && body.mode !== "espflash") {
+      return this.packErrorResponse(
+        seq,
+        "system.bootloader",
+        OWO_ERROR_CODE.ERR_INVALID_ARG,
+        "mode must equal espflash",
+      );
+    }
+
+    if (body.firmware_sha256 !== undefined) {
+      if (
+        typeof body.firmware_sha256 !== "string" ||
+        !/^[0-9a-fA-F]{64}$/.test(body.firmware_sha256)
+      ) {
+        return this.packErrorResponse(
+          seq,
+          "system.bootloader",
+          OWO_ERROR_CODE.ERR_INVALID_ARG,
+          "firmware_sha256 must be 64 hex chars",
+        );
+      }
+    }
+
+    this.audioActiveUntilMs = 0;
+    this.telemetryEnabled = false;
+    this.telemetryRateHz = 0;
+    this.telemetryHasEmitted = false;
+    this.rebootCount += 1;
+
+    return this.packJsonResponse(seq, {
+      ok: true,
+      cmd: "system.bootloader",
+      code: OWO_ERROR_CODE.OK,
+      mode: "espflash",
+      bootloader: true,
     });
   }
 }

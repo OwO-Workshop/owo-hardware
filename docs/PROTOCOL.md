@@ -476,6 +476,24 @@ Erases all user settings, optional Wi-Fi credentials (`nvs.net80211` and `owo_wi
   3. **Storage purge:** Erase NVS user namespace → erase Wi-Fi credentials → format user asset partition → seed stock defaults. If any step fails, abort reboot and return `ERR_STORAGE` (`10`) naming the failed step in `"message"`.
   4. **Clean ACK & post-flush reboot:** Transmit `{"ok":true,"cmd":"system.factory_wipe","code":0,"rebooting":true}`, flush USB CDC TX buffer, wait `50 ms`, execute `RM690B0` Sec 8.4 power-off, and reboot via `esp_restart()`.
 
+### 5.9 Enter ESP32-S3 ROM Download Bootloader (`system.bootloader`)
+
+Arms the ESP32-S3 ROM USB/UART download bootloader for firmware flashing (`espflash`) strictly *after* flushing the USB CDC ACK frame.
+
+- **Request:**
+```json
+{
+  "cmd": "system.bootloader",
+  "mode": "espflash",
+  "confirm": "ESPFLASH",
+  "firmware_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+}
+```
+- **Execution contract:**
+  1. **Confirmation guard:** If `"confirm"` is missing or not exact ASCII `"ESPFLASH"`, immediately return `ERR_CONFIRMATION_REQUIRED` (`8`).
+  2. **Argument validation:** Optional `"mode"` must be `"espflash"` (default `"espflash"` when omitted); optional `"firmware_sha256"` must be exactly 64 ASCII hex characters; otherwise return `ERR_INVALID_ARG` (`4`).
+  3. **Clean ACK & post-flush download boot:** Stop active Foley and telemetry, transmit `{"ok":true,"cmd":"system.bootloader","code":0,"mode":"espflash","bootloader":true}`, flush USB CDC TX buffer, wait `50 ms`, force Port 4 Pogo 5V OFF and `RM690B0` power-off, set `RTC_CNTL_FORCE_DOWNLOAD_BOOT` in `RTC_CNTL_OPTION1_REG`, and call `esp_restart()`.
+
 ---
 
 ## 6. Binary Pixel Streaming (`frame.push`, `frame_type = 0x02`)

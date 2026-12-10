@@ -17,6 +17,9 @@ extern "C" {
 /** Exact confirmation string required for system.factory_wipe (docs/PROTOCOL.md §5.8). */
 #define OWO_FACTORY_WIPE_CONFIRM_TOKEN "FACTORY_WIPE"
 
+/** Exact confirmation string required for system.bootloader (espflash recovery mode). */
+#define OWO_BOOTLOADER_CONFIRM_TOKEN "ESPFLASH"
+
 /** Default AMOLED brightness (MIPI DCS 0x51, 0..255). */
 #define OWO_DISPLAY_BRIGHTNESS_DEFAULT 200u
 

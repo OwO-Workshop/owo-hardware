@@ -6,6 +6,8 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "soc/rtc_cntl_reg.h"
+#include "soc/soc.h"
 
 #include "max98357_i2s_drv.h"
 #include "owo_pins.h"
@@ -90,6 +92,12 @@ static void rt_apply_rgb(void *ctx, const owo_rgb_frame_t *frame) {
     }
 }
 
+static void rt_enter_bootloader(void *ctx) {
+    (void)ctx;
+    REG_SET_BIT(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);
+    esp_restart();
+}
+
 void app_main(void) {
     ESP_LOGI(TAG, "OwO Terminal %s (%s) booting", OWO_FIRMWARE_VERSION_STR, OWO_BOARD_NAME);
 
@@ -131,6 +139,7 @@ void app_main(void) {
         .is_audio_active = rt_is_audio_active,
         .is_audio_ready = rt_is_audio_ready,
         .now_ms = rt_now_ms,
+        .enter_bootloader = rt_enter_bootloader,
     };
 
     const bool has_soft_start = (OWO_PIN_AUDIO_PWR_EN != OWO_PIN_NC);
@@ -237,6 +246,13 @@ void app_main(void) {
                     pogo_dock_drv_force_power_off(&s_pogo_dock);
                     (void)rm690b0_qspi_power_off();
                     esp_restart();
+                }
+                if (s_engine.bootloader_pending) {
+                    /* Enter ESP32-S3 ROM download boot strictly AFTER ACK flush. */
+                    vTaskDelay(pdMS_TO_TICKS(OWO_WIPE_REBOOT_FLUSH_MS));
+                    pogo_dock_drv_force_power_off(&s_pogo_dock);
+                    (void)rm690b0_qspi_power_off();
+                    (void)owo_protocol_execute_pending_bootloader(&s_engine);
                 }
             }
         }

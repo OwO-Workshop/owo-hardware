@@ -62,6 +62,7 @@ typedef struct {
     bool (*is_audio_active)(void *ctx);
     bool (*is_audio_ready)(void *ctx);
     uint32_t (*now_ms)(void *ctx);
+    void (*enter_bootloader)(void *ctx);
 } owo_runtime_port_t;
 
 /** Pure OwO Terminal runtime + Wire Protocol dispatcher state (zero heap, minimal stack). */
@@ -78,6 +79,7 @@ typedef struct {
     bool telemetry_has_emitted;
     uint32_t last_telemetry_ms;
     bool reboot_pending;
+    bool bootloader_pending;
     owo_storage_port_t storage;
     owo_runtime_port_t runtime;
 
@@ -158,6 +160,13 @@ void owo_protocol_request_immediate_telemetry(owo_protocol_engine_t *engine);
 
 /** Resets streaming RX accumulator and unsubscribes telemetry (e.g. on USB CDC disconnect). */
 void owo_protocol_on_disconnect(owo_protocol_engine_t *engine);
+
+/**
+ * Executes a pending `system.bootloader` request by clearing `bootloader_pending` and invoking
+ * `runtime.enter_bootloader` (if wired). Call strictly after flushing the USB CDC ACK frame.
+ * Returns true if a bootloader entry was pending and consumed.
+ */
+bool owo_protocol_execute_pending_bootloader(owo_protocol_engine_t *engine);
 
 #ifdef __cplusplus
 }

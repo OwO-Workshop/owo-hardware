@@ -335,6 +335,87 @@ describe("Pad HID transport abstraction (WebHidTransport | BrokerTransport)", ()
     expect(pad.getState().connectedMode).toBe("virtual");
   });
 
+  it("unblocks VIA VialRGB (0x07/0x08) and switch matrix (0x02/0x03) over BrokerTransport for Pad RGB sync and live matrix polling", async () => {
+    const calls: Array<{ endpoint: string; body: Record<string, unknown> }> = [];
+    const mockCall: OwOControlCaller = async (endpoint, body) => {
+      const payload = (body ?? {}) as Record<string, unknown>;
+      calls.push({ endpoint, body: payload });
+      if (endpoint === "/api/svc/hardware/vial_get_protocol_version") {
+        return { ok: true, protocol_version: 9, device: { product_name: "OwO Pad (Broker)" } };
+      }
+      if (endpoint === "/api/svc/hardware/vial_get_layer_count") {
+        return { ok: true, layer_count: 4 };
+      }
+      if (endpoint === "/api/svc/hardware/vial_get_macro_buffer") {
+        return { ok: true, buffer_size: 16, offset: 0, data: new Array(16).fill(0) };
+      }
+      if (endpoint === "/api/svc/hardware/vial_set_lighting_value") {
+        return { ok: true, subcmd: payload.subcmd };
+      }
+      if (endpoint === "/api/svc/hardware/vial_get_lighting_value") {
+        return { ok: true, effect_id: 2, speed: 128, hue: 175, sat: 255, val: 60 };
+      }
+      if (endpoint === "/api/svc/hardware/vial_get_switch_matrix") {
+        return { ok: true, mask: 0x05 };
+      }
+      if (endpoint === "/api/svc/hardware/vial_get_keyboard_value") {
+        return { ok: true, data: [0x12, 0x34] };
+      }
+      throw new Error(`Unexpected endpoint ${endpoint}`);
+    };
+
+    const transport = new BrokerTransport({ call: mockCall });
+    const pad = new OwOPadController({ matrixPollIntervalMs: 15, transport });
+    const connected = await pad.connect();
+    expect(connected.ok).toBe(true);
+
+    // Automatic live matrix polling over BrokerTransport (0x02 / 0x03) updates pressedKeys without manual poll
+    await vi.waitFor(() => {
+      expect(pad.getState().pressedKeys).toEqual([true, false, true]);
+    }, { timeout: 500 });
+    expect(calls.some((c) => c.endpoint === "/api/svc/hardware/vial_get_switch_matrix")).toBe(true);
+
+    // 0x07 VIA_CMD_LIGHTING_SET_VALUE via syncRgbFromTerminal
+    const syncRes = await pad.syncRgbFromTerminal({
+      mode: "solid",
+      color: "#7C5CFF",
+      brightness: 100,
+      speed: 50,
+    });
+    expect(syncRes.ok).toBe(true);
+    const lightingSetCall = calls.find((c) => c.endpoint === "/api/svc/hardware/vial_set_lighting_value");
+    expect(lightingSetCall).toBeDefined();
+    expect(lightingSetCall?.body.subcmd).toBe(0x41);
+    expect(Number(lightingSetCall?.body.val)).toBeLessThanOrEqual(85);
+
+    // 0x08 VIA_CMD_LIGHTING_GET_VALUE round-trip
+    const getLightingReq = new Uint8Array(new ArrayBuffer(32));
+    getLightingReq[0] = 0x08;
+    getLightingReq[1] = 0x41;
+    const getLightingResp = await transport.transactReport(
+      getLightingReq,
+      (view) => view.getUint8(0) === 0x08 && view.getUint8(1) === 0x41,
+      500,
+    );
+    expect(getLightingResp.getUint8(2)).toBe(2);
+    expect(getLightingResp.getUint8(4)).toBe(128);
+    expect(getLightingResp.getUint8(7)).toBe(60);
+
+    // 0x02 generic value_id routes to vial_get_keyboard_value
+    const kbValReq = new Uint8Array(new ArrayBuffer(32));
+    kbValReq[0] = 0x02;
+    kbValReq[1] = 0x01;
+    const kbValResp = await transport.transactReport(
+      kbValReq,
+      (view) => view.getUint8(0) === 0x02 && view.getUint8(1) === 0x01,
+      500,
+    );
+    expect(kbValResp.getUint8(2)).toBe(0x12);
+    expect(kbValResp.getUint8(3)).toBe(0x34);
+
+    await pad.disconnect();
+  });
+
   it("fails closed without retrying when Vial EEPROM reset receives POLICY_DENIED or user denies approval", async () => {
     const policyCalls: string[] = [];
     const policyTransport = new BrokerTransport({
@@ -867,7 +948,7 @@ describe("share/owo/components/hardware.json drop-in component manifest", () => 
     expect(manifest.protocol_version).toBe("2.0.0");
     expect(manifest.min_protocol_version).toBe("2.0.0");
     expect(manifest.service_id).toBe("hardware");
-    expect(manifest.direct_socket).toBe("~/Library/Application Support/owo/hardware/control.sock");
+    expect(manifest.direct_socket).toBe("~/Library/Application Support/owo/hardware/broker.sock");
     expect(manifest.config_file).toBe("hardware.toml");
     expect(manifest.config_schema_path).toBe("schemas/v1/hardware.schema.json");
     expect(manifest.default_policy_tier).toBe("allow");
