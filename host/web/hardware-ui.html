@@ -67,7 +67,7 @@
       </header>
 
       <main class="hw-main">
-        <!-- OWO TERMINAL TAB (owo-hw-broker: AMOLED, Status Card, RGB, Foley, Pillar 5 Micro-Approval recovery) -->
+        <!-- OWO TERMINAL TAB (owo-hw-broker: AMOLED, Status Card, RGB, Foley, Recovery & Firmware Actions) -->
         <section id="panel-terminal" class="hw-panel" role="tabpanel" aria-labelledby="tab-terminal">
           <article class="owo-card hw-card">
             <div class="hw-card-head">
@@ -204,12 +204,12 @@
           <article class="owo-card hw-card">
             <div class="hw-card-head">
               <div>
-                <h2>Recovery &amp; Pillar 5 Micro-Approval Actions</h2>
+                <h2>Recovery &amp; Firmware Actions</h2>
                 <p class="hw-muted">
-                  Privileged hardware operations require 1-click Micro-Approval confirmation in OwO Control (owo ui approve).
+                  Executes directly under default-open policy; prompts for 1-click confirmation if restricted to prompt-user in mcp-policy.toml.
                 </p>
               </div>
-              <span class="owo-pill">Micro-Approval Gated</span>
+              <span class="owo-pill">Policy-Configurable</span>
             </div>
             <div class="hw-terminal-row">
               <label class="hw-field">
@@ -233,9 +233,9 @@
                 />
               </label>
               <div class="hw-btn-row">
-                <button id="terminal-flash-btn" type="button" class="owo-btn">Request espflash</button>
+                <button id="terminal-flash-btn" type="button" class="owo-btn">Flash Firmware (espflash)</button>
                 <button id="terminal-wipe-btn" type="button" class="owo-btn owo-btn-danger">
-                  Request Factory Wipe
+                  Factory Wipe
                 </button>
               </div>
             </div>

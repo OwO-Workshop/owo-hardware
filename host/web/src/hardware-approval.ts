@@ -238,7 +238,7 @@ function formatFailClosedGuidance(
   const suffix = detail ? ` (${detail})` : "";
   switch (code) {
     case "POLICY_DENIED":
-      return `Blocked by ~/.config/owo/mcp-policy.toml (POLICY_DENIED)${suffix}. Enable the hardware service in OwO Control (owo ui policy) and try again.`;
+      return `Blocked by ~/.config/owo/mcp-policy.toml (POLICY_DENIED)${suffix}. Update the hardware policy in ~/.config/owo/mcp-policy.toml or OwO Control (owo ui policy) and try again.`;
     case "SECRET_REJECTED":
       return `Payload rejected by RULE-036 secret filter (SECRET_REJECTED)${suffix}. Remove any tokens, keys, or credentials and try again.`;
     case "UNAUTHORIZED":
@@ -375,7 +375,7 @@ function buildApprovalPrompt(challenge: ApprovalChallenge): ApprovalPromptConfig
   }
   return {
     title,
-    badge: challenge.highRisk ? "High-Risk Hardware Action" : "Pillar 5 Approval",
+    badge: challenge.highRisk ? "High-Risk Hardware Action" : "Policy Approval Required",
     summary: `${challenge.message} Approve to retry once with a single-use token, or open 'owo ui ${challenge.uiSurface}'.`,
     scope: scopeParts.join(" · "),
     danger: challenge.highRisk,
@@ -397,9 +397,10 @@ export interface InvokeHardwareToolOptions {
 }
 
 /**
- * Invokes `/api/svc/hardware/<action>` with full `owo-ctl` Pillar 5 Micro-Approval
- * handling (single-use `approval_token` retry) and fail-closed guidance on
- * `POLICY_DENIED`, `SECRET_REJECTED`, `UNAUTHORIZED`, and `UNSUPPORTED_VERSION`.
+ * Invokes `/api/svc/hardware/<action>` under default-open `allow`, with reactive
+ * opt-in `prompt-user` Micro-Approval handling (single-use `approval_token` retry)
+ * and fail-closed guidance on `POLICY_DENIED`, `SECRET_REJECTED`, `UNAUTHORIZED`,
+ * and `UNSUPPORTED_VERSION`.
  */
 export async function invokeHardwareTool(
   options: InvokeHardwareToolOptions,
