@@ -413,6 +413,73 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         self.assertTrue(mag_ver["all_passed"])
         self.assertAlmostEqual(mag_ver["max_brep_clash_mm3"], 0.0, places=4)
 
+    def test_07_real_cad_glb_has_textured_kicad_pcbs_and_switch_plate(self) -> None:
+        """Verify all 3 KiCad 10 PCB/plate nodes embed Top+Bottom PBR BaseColor & MetallicRoughness textures (#272)."""
+        gltf = _parse_glb_json_chunk(GLB_PATH)
+        nodes_by_name = {node.get("name", ""): node for node in gltf.get("nodes", [])}
+        meshes = gltf.get("meshes", [])
+        materials = gltf.get("materials", [])
+        textures = gltf.get("textures", [])
+        images = gltf.get("images", [])
+        accessors = gltf.get("accessors", [])
+
+        self.assertGreaterEqual(len(images), 12, "Expected >= 12 embedded PCB PBR texture images (6 BaseColor + 6 MR)")
+
+        board_specs = (
+            ("OwO_Terminal_V3_Main_PCB_FR4_ENIG", True, 7.30),
+            ("OwO_Pad_Main_PCB_FR4_ENIG", True, 7.30),
+            ("OwO_Pad_FR4_Switch_Plate", False, 12.40),
+        )
+        for node_name, expect_3d_components, expected_z_min_mm in board_specs:
+            self.assertIn(node_name, nodes_by_name, f"Missing node {node_name}")
+            node = nodes_by_name[node_name]
+            self.assertIn("mesh", node, f"Node {node_name} has no mesh")
+            mesh = meshes[node["mesh"]]
+            prims = mesh.get("primitives", [])
+            self.assertGreater(len(prims), 0, f"Node {node_name} has no primitives")
+
+            pbr_textured_mat_indices: set[int] = set()
+            untextured_mat_indices: set[int] = set()
+            z_mins_mm: list[float] = []
+            for prim in prims:
+                pos_idx = prim.get("attributes", {}).get("POSITION")
+                if pos_idx is not None and "min" in accessors[pos_idx]:
+                    # glTF Y-up meters -> CAD Z is glTF Y (index 1).
+                    z_mins_mm.append(float(accessors[pos_idx]["min"][1]) * 1000.0)
+                mat_idx = prim.get("material")
+                if mat_idx is None:
+                    continue
+                pbr = materials[mat_idx].get("pbrMetallicRoughness", {})
+                has_bc = "baseColorTexture" in pbr
+                has_mr = "metallicRoughnessTexture" in pbr
+                if has_bc and has_mr:
+                    self.assertIn(
+                        "TEXCOORD_0",
+                        prim.get("attributes", {}),
+                        f"Textured primitive on {node_name} missing TEXCOORD_0",
+                    )
+                    bc_tex = textures[pbr["baseColorTexture"]["index"]]
+                    mr_tex = textures[pbr["metallicRoughnessTexture"]["index"]]
+                    self.assertLess(bc_tex["source"], len(images))
+                    self.assertLess(mr_tex["source"], len(images))
+                    pbr_textured_mat_indices.add(mat_idx)
+                else:
+                    untextured_mat_indices.add(mat_idx)
+
+            self.assertGreaterEqual(
+                len(pbr_textured_mat_indices),
+                2,
+                f"{node_name} must bind both Top and Bottom PBR BaseColor+MetallicRoughness textures",
+            )
+            if expect_3d_components:
+                self.assertGreaterEqual(
+                    len(untextured_mat_indices),
+                    4,
+                    f"{node_name} must retain KiCad 10 3D component materials alongside textured substrate",
+                )
+            else:
+                self.assertAlmostEqual(min(z_mins_mm), expected_z_min_mm, delta=0.15)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -22,11 +22,14 @@ Run headlessly:
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import os
 import pathlib
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import zlib
@@ -35,13 +38,33 @@ import bpy
 from mathutils import Matrix, Vector
 
 ASSEMBLY_DIR = pathlib.Path(__file__).resolve().parent
+HARDWARE_DIR = ASSEMBLY_DIR.parents[1]
+REPO_ROOT = HARDWARE_DIR.parent
 EXPORTS_DIR = ASSEMBLY_DIR / "exports"
 RENDERS_DIR = ASSEMBLY_DIR / "renders"
 SIGNOFF_PATH = ASSEMBLY_DIR / "assembly-signoff.json"
 GLB_OUT_PATH = ASSEMBLY_DIR / "OwO-Docked-System-Assembly.glb"
+PCB_TEXTURES_DIR = HARDWARE_DIR / "viewer-assets" / "pcb-textures"
+PCB_TEXTURES_MANIFEST_PATH = PCB_TEXTURES_DIR / "pcb-textures-manifest.json"
 
 MM = 0.001
 MAX_GLB_BYTES = 4 * 1024 * 1024
+
+# Locked world placement offsets for KiCad 10 PCB & switch-plate GLB imports (matches build_docked_assembly.py).
+KICAD_PCB_GLB_SPECS: dict[str, dict[str, object]] = {
+    "OwO_Terminal_V3_Main_PCB_FR4_ENIG": {
+        "board_key": "terminal",
+        "world_offset_mm": (-35.00, 4.68, 7.30),
+    },
+    "OwO_Pad_Main_PCB_FR4_ENIG": {
+        "board_key": "pad",
+        "world_offset_mm": (-36.00, -36.50, 7.30),
+    },
+    "OwO_Pad_FR4_Switch_Plate": {
+        "board_key": "pad-switch-plate",
+        "world_offset_mm": (-35.80, -35.40, 12.40),
+    },
+}
 
 
 def _load_component_order() -> tuple[str, ...]:
@@ -297,15 +320,6 @@ def _create_materials(face_png_path: pathlib.Path) -> dict[str, bpy.types.Materi
         "pcb_black": _make_pbr_material(
             "Mat_PCB_Matte_Black_LPI", (0.012, 0.014, 0.018, 1.0), metallic=0.04, roughness=0.38
         ),
-        "pcb_gold": _make_pbr_material(
-            "Mat_PCB_ENIG_2U_Gold", (0.94, 0.72, 0.22, 1.0), metallic=0.98, roughness=0.18
-        ),
-        "pcb_shield": _make_pbr_material(
-            "Mat_PCB_Stainless_Shield", (0.68, 0.72, 0.77, 1.0), metallic=0.94, roughness=0.24
-        ),
-        "pcb_ic": _make_pbr_material(
-            "Mat_PCB_IC_Epoxy", (0.042, 0.046, 0.054, 1.0), metallic=0.0, roughness=0.36
-        ),
         "speaker_abs": _make_pbr_material(
             "Mat_Speaker_ABS_Sealed", (0.038, 0.042, 0.050, 1.0), metallic=0.0, roughness=0.48
         ),
@@ -361,47 +375,214 @@ def _create_materials(face_png_path: pathlib.Path) -> dict[str, bpy.types.Materi
     return mats
 
 
-def _assign_pcb_black_and_gold_slots(obj: bpy.types.Object, mats: dict[str, bpy.types.Material], is_terminal: bool) -> None:
-    """Assign Black & Gold LPI/ENIG/Shield/IC material slots to real KiCad 10 PCB mesh polygons."""
-    mesh = obj.data
-    mesh.materials.clear()
-    mesh.materials.append(mats["pcb_black"])   # 0: FR-4 Matte Black LPI
-    mesh.materials.append(mats["pcb_gold"])    # 1: ENIG 2U" Gold pogo/pins/pads
-    mesh.materials.append(mats["pcb_shield"])  # 2: Stainless USB-C shells & ESP32 RF shield
-    mesh.materials.append(mats["pcb_ic"])      # 3: Dark IC epoxy & connectors
+def _find_kicad_cli() -> pathlib.Path:
+    """Locate kicad-cli in PATH or standard macOS install locations."""
+    found = shutil.which("kicad-cli")
+    if found:
+        return pathlib.Path(found)
+    for candidate in (
+        pathlib.Path("/opt/homebrew/bin/kicad-cli"),
+        pathlib.Path("/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"),
+    ):
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError("kicad-cli not found in PATH or standard macOS locations")
 
+
+def _export_kicad_pcb_glb(kicad_cli: pathlib.Path, pcb_path: pathlib.Path, out_glb: pathlib.Path) -> None:
+    """Export a populated KiCad 10 PCB or switch plate to GLB with 3D STEP models (no tracks/zones)."""
+    if not pcb_path.is_file():
+        raise FileNotFoundError(f"Missing KiCad PCB source: {pcb_path}")
+    cmd = [str(kicad_cli), "pcb", "export", "glb", "--subst-models", "-o", str(out_glb), str(pcb_path)]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0 or not out_glb.is_file():
+        raise RuntimeError(
+            f"kicad-cli GLB export failed for {pcb_path} (rc={proc.returncode}): {proc.stderr.strip()}"
+        )
+
+
+def _make_textured_pcb_material(
+    name: str,
+    basecolor_path: pathlib.Path,
+    mr_path: pathlib.Path,
+) -> bpy.types.Material:
+    """Build a glTF 2.0-compatible PBR material binding baked BaseColor + G=Roughness/B=Metallic PNGs."""
+    for path in (basecolor_path, mr_path):
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing baked PCB PBR texture: {path}")
+
+    mat = bpy.data.materials.new(name=name)
+    if mat.node_tree is None:
+        mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    if bsdf is None:
+        raise RuntimeError(f"Material '{name}' missing Principled BSDF node")
+
+    bc_node = nt.nodes.new("ShaderNodeTexImage")
+    bc_img = bpy.data.images.load(str(basecolor_path), check_existing=True)
+    bc_img.colorspace_settings.name = "sRGB"
+    bc_img.pack()
+    bc_node.image = bc_img
+    bc_node.extension = "EXTEND"
+    nt.links.new(bc_node.outputs["Color"], bsdf.inputs["Base Color"])
+
+    mr_node = nt.nodes.new("ShaderNodeTexImage")
+    mr_img = bpy.data.images.load(str(mr_path), check_existing=True)
+    mr_img.colorspace_settings.name = "Non-Color"
+    mr_img.pack()
+    mr_node.image = mr_img
+    mr_node.extension = "EXTEND"
+
+    sep_node = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(mr_node.outputs["Color"], sep_node.inputs["Color"])
+    nt.links.new(sep_node.outputs["Green"], bsdf.inputs["Roughness"])
+    nt.links.new(sep_node.outputs["Blue"], bsdf.inputs["Metallic"])
+    return mat
+
+
+def _find_pcb_substrate_mesh(
+    meshes: list[bpy.types.Object],
+    expected_w_mm: float,
+    expected_h_mm: float,
+) -> bpy.types.Object:
+    """Locate the PCB FR-4 substrate mesh inside an imported KiCad GLB by its Edge.Cuts XY span."""
+    candidates: list[tuple[float, bpy.types.Object]] = []
+    for obj in meshes:
+        verts = obj.data.vertices
+        if not verts:
+            continue
+        xs = [v.co.x * 1000.0 for v in verts]
+        ys = [v.co.y * 1000.0 for v in verts]
+        zs = [v.co.z * 1000.0 for v in verts]
+        dx = max(xs) - min(xs)
+        dy = max(ys) - min(ys)
+        dz = max(zs) - min(zs)
+        if abs(dx - expected_w_mm) <= 1.0 and abs(dy - expected_h_mm) <= 1.0 and dz <= 2.5:
+            candidates.append((dx * dy, obj))
+    if not candidates:
+        raise RuntimeError(
+            f"Failed to locate PCB substrate mesh matching {expected_w_mm:.1f} x {expected_h_mm:.1f} mm"
+        )
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return candidates[0][1]
+
+
+def _uv_map_and_texture_pcb_substrate(
+    substrate: bpy.types.Object,
+    edge_mat: bpy.types.Material,
+    top_mat: bpy.types.Material,
+    bottom_mat: bpy.types.Material,
+) -> None:
+    """Planar UV-map Top (+Z) & Bottom (-Z) substrate faces per pcb-textures-manifest.json uvConvention."""
+    mesh = substrate.data
     verts = mesh.vertices
+    xs = [v.co.x for v in verts]
+    ys = [v.co.y for v in verts]
+    x_min, x_max = min(xs), max(xs)
+    y_min, y_max = min(ys), max(ys)
+    width = x_max - x_min
+    height = y_max - y_min
+    if width <= 0.0 or height <= 0.0:
+        raise RuntimeError(f"Degenerate PCB substrate bounds on '{substrate.name}'")
+
+    mesh.materials.clear()
+    mesh.materials.append(edge_mat)    # 0: FR-4 matte black edge walls
+    mesh.materials.append(top_mat)     # 1: Top (+Z) baked Black & Gold PBR texture
+    mesh.materials.append(bottom_mat)  # 2: Bottom (-Z) baked Black & Gold PBR texture
+
+    if not mesh.uv_layers:
+        mesh.uv_layers.new(name="UVMap")
+    uv_layer = mesh.uv_layers.active.data
+
+    # Identical planar UV formula for Top (+Z) and Bottom (-Z): B.SilkS is unmirrored in top-down space.
     for poly in mesh.polygons:
-        cx = sum(verts[vi].co.x for vi in poly.vertices) / len(poly.vertices) * 1000.0
-        cy = sum(verts[vi].co.y for vi in poly.vertices) / len(poly.vertices) * 1000.0
-        cz = sum(verts[vi].co.z for vi in poly.vertices) / len(poly.vertices) * 1000.0
-
-        # Bare FR-4 board dielectric slab (Z in [7.28, 8.85 mm]).
-        if 7.28 <= cz <= 8.86:
-            poly.material_index = 0
-            continue
-
-        # 5-pin Mill-Max 829/399 pogo zone -> ENIG gold pins & contacts!
-        if abs(cx) <= 6.5 and -3.2 <= cy <= 6.6 and cz >= 9.0:
-            poly.material_index = 1 if (cy <= 2.3 or cz <= 10.8) else 3
-            continue
-
-        if is_terminal:
-            # Dual rear USB-C stainless shells at X = +/-14.0, Y >= 44.0 and ESP32 RF shield can.
-            if (abs(abs(cx) - 14.0) <= 5.0 and cy >= 44.5) or (-24.5 <= cx <= -6.0 and 18.0 <= cy <= 35.0 and cz >= 9.6):
-                poly.material_index = 2
-            elif cz <= 7.28 or (8.86 < cz <= 9.55):
-                poly.material_index = 1
-            else:
-                poly.material_index = 3
+        nz = poly.normal.z
+        if nz > 0.5:
+            poly.material_index = 1
+        elif nz < -0.5:
+            poly.material_index = 2
         else:
-            # Pad rear USB-C shell at X = -27.5, Y >= -10.0.
-            if -32.5 <= cx <= -22.5 and cy >= -10.0:
-                poly.material_index = 2
-            elif 8.86 < cz <= 9.55:
-                poly.material_index = 1
-            else:
-                poly.material_index = 3
+            poly.material_index = 0
+        for loop_idx in poly.loop_indices:
+            co = verts[mesh.loops[loop_idx].vertex_index].co
+            u = (co.x - x_min) / width
+            v = (co.y - y_min) / height
+            uv_layer[loop_idx].uv = (max(0.0, min(1.0, u)), max(0.0, min(1.0, v)))
+
+
+def _import_textured_kicad_pcb(
+    name: str,
+    board_key: str,
+    world_offset_mm: tuple[float, float, float],
+    board_manifest: dict[str, object],
+    kicad_cli: pathlib.Path,
+    tmp_dir: pathlib.Path,
+    edge_mat: bpy.types.Material,
+    coll: bpy.types.Collection,
+) -> bpy.types.Object:
+    """Export & import a populated KiCad 10 PCB/plate GLB, texture its substrate, and align to world datum."""
+    pcb_path = REPO_ROOT / str(board_manifest["sourcePcb"])
+    glb_tmp = tmp_dir / f"{board_key}.glb"
+    _export_kicad_pcb_glb(kicad_cli, pcb_path, glb_tmp)
+
+    before = set(bpy.data.objects.keys())
+    res = bpy.ops.import_scene.gltf(filepath=str(glb_tmp))
+    if res != {"FINISHED"}:
+        raise RuntimeError(f"glTF import failed for {glb_tmp}: {res}")
+    bpy.context.view_layer.update()
+
+    created_all = [bpy.data.objects[k] for k in bpy.data.objects.keys() if k not in before]
+    created_meshes = [obj for obj in created_all if obj.type == "MESH"]
+    created_empties = [obj for obj in created_all if obj.type != "MESH"]
+    if not created_meshes:
+        raise RuntimeError(f"No mesh objects imported from KiCad GLB {glb_tmp}")
+
+    # Bake glTF hierarchy transforms into local KiCad mm->m vertices and drop wrapper empties.
+    for obj in created_meshes:
+        world_mat = obj.matrix_world.copy()
+        obj.parent = None
+        obj.matrix_world = Matrix.Identity(4)
+        obj.data.transform(world_mat)
+    for empty in created_empties:
+        bpy.data.objects.remove(empty, do_unlink=True)
+
+    size_mm = board_manifest["boardSizeMm"]
+    substrate = _find_pcb_substrate_mesh(created_meshes, float(size_mm["width"]), float(size_mm["height"]))
+    sides = board_manifest["sides"]
+    top_mat = _make_textured_pcb_material(
+        f"Mat_PCB_{board_key}_Top",
+        PCB_TEXTURES_DIR / str(sides["top"]["baseColor"]["file"]),
+        PCB_TEXTURES_DIR / str(sides["top"]["metallicRoughness"]["file"]),
+    )
+    bottom_mat = _make_textured_pcb_material(
+        f"Mat_PCB_{board_key}_Bottom",
+        PCB_TEXTURES_DIR / str(sides["bottom"]["baseColor"]["file"]),
+        PCB_TEXTURES_DIR / str(sides["bottom"]["metallicRoughness"]["file"]),
+    )
+    _uv_map_and_texture_pcb_substrate(substrate, edge_mat, top_mat, bottom_mat)
+
+    if len(created_meshes) > 1:
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in created_meshes:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = substrate
+        bpy.ops.object.join()
+
+    primary = substrate
+    for c in list(primary.users_collection):
+        c.objects.unlink(primary)
+    coll.objects.link(primary)
+    primary.name = name
+    primary.data.name = name
+
+    # Translate from KiCad local origin (board bottom Z=0) to locked ADR-0011/0012 world datum.
+    offset_m = Vector(world_offset_mm) * MM
+    primary.data.transform(Matrix.Translation(offset_m))
+    primary.matrix_world = Matrix.Identity(4)
+    for poly in primary.data.polygons:
+        poly.use_smooth = False
+    return primary
 
 
 def _assign_usbc_cable_slots(
@@ -513,66 +694,85 @@ def _import_all_real_cad_objs(mats: dict[str, bpy.types.Material]) -> dict[str, 
         ),
     }
 
+    if not PCB_TEXTURES_MANIFEST_PATH.is_file():
+        raise FileNotFoundError(f"Missing baked PCB texture manifest: {PCB_TEXTURES_MANIFEST_PATH}")
+    pcb_manifest = json.loads(PCB_TEXTURES_MANIFEST_PATH.read_text(encoding="utf-8"))
+    kicad_cli = _find_kicad_cli()
+
     objects: dict[str, bpy.types.Object] = {}
     import_names = [*_load_component_order(), STANDALONE_PAD_CABLE_NAME]
-    for name in import_names:
-        obj_path = EXPORTS_DIR / f"{name}.obj"
-        if not obj_path.is_file():
-            raise FileNotFoundError(f"Missing real-CAD OBJ export: {obj_path}")
-        before = set(bpy.data.objects.keys())
-        res = bpy.ops.wm.obj_import(
-            filepath=str(obj_path),
-            forward_axis="Y",
-            up_axis="Z",
-            global_scale=MM,
-        )
-        if res != {"FINISHED"}:
-            raise RuntimeError(f"OBJ import failed for {obj_path}: {res}")
-        created = [bpy.data.objects[k] for k in bpy.data.objects.keys() if k not in before and bpy.data.objects[k].type == "MESH"]
-        if not created:
-            raise RuntimeError(f"No mesh imported from {obj_path}")
-        primary = created[0]
-        if len(created) > 1:
-            bpy.ops.object.select_all(action="DESELECT")
-            for m in created:
-                m.select_set(True)
-            bpy.context.view_layer.objects.active = primary
-            bpy.ops.object.join()
+    with tempfile.TemporaryDirectory(prefix="owo_kicad_glb_", dir=_resolve_temp_root()) as kicad_tmp_dir:
+        kicad_tmp = pathlib.Path(kicad_tmp_dir)
+        for name in import_names:
+            if name in KICAD_PCB_GLB_SPECS:
+                spec = KICAD_PCB_GLB_SPECS[name]
+                board_key = str(spec["board_key"])
+                world_offset_mm = tuple(float(v) for v in spec["world_offset_mm"])
+                objects[name] = _import_textured_kicad_pcb(
+                    name=name,
+                    board_key=board_key,
+                    world_offset_mm=world_offset_mm,
+                    board_manifest=pcb_manifest["boards"][board_key],
+                    kicad_cli=kicad_cli,
+                    tmp_dir=kicad_tmp,
+                    edge_mat=mats["pcb_black"],
+                    coll=coll,
+                )
+                continue
 
-        for c in list(primary.users_collection):
-            c.objects.unlink(primary)
-        coll.objects.link(primary)
-        primary.name = name
-        primary.data.name = name
+            obj_path = EXPORTS_DIR / f"{name}.obj"
+            if not obj_path.is_file():
+                raise FileNotFoundError(f"Missing real-CAD OBJ export: {obj_path}")
+            before = set(bpy.data.objects.keys())
+            res = bpy.ops.wm.obj_import(
+                filepath=str(obj_path),
+                forward_axis="Y",
+                up_axis="Z",
+                global_scale=MM,
+            )
+            if res != {"FINISHED"}:
+                raise RuntimeError(f"OBJ import failed for {obj_path}: {res}")
+            created = [bpy.data.objects[k] for k in bpy.data.objects.keys() if k not in before and bpy.data.objects[k].type == "MESH"]
+            if not created:
+                raise RuntimeError(f"No mesh imported from {obj_path}")
+            primary = created[0]
+            if len(created) > 1:
+                bpy.ops.object.select_all(action="DESELECT")
+                for m in created:
+                    m.select_set(True)
+                bpy.context.view_layer.objects.active = primary
+                bpy.ops.object.join()
 
-        # Bake world scale (mm -> m) directly into mesh vertices so coordinates are exact world meters.
-        bpy.context.view_layer.update()
-        if primary.matrix_world != Matrix.Identity(4):
-            primary.data.transform(primary.matrix_world)
-            primary.matrix_world = Matrix.Identity(4)
+            for c in list(primary.users_collection):
+                c.objects.unlink(primary)
+            coll.objects.link(primary)
+            primary.name = name
+            primary.data.name = name
 
-        # Apply material bindings.
-        if name == "OwO_Terminal_V3_Main_PCB_FR4_ENIG":
-            _assign_pcb_black_and_gold_slots(primary, mats, is_terminal=True)
-        elif name == "OwO_Pad_Main_PCB_FR4_ENIG":
-            _assign_pcb_black_and_gold_slots(primary, mats, is_terminal=False)
-        elif name in cable_overmold_datums:
-            y_front_mm, om_len_mm = cable_overmold_datums[name]
-            _assign_usbc_cable_slots(primary, mats, y_overmold_front_mm=y_front_mm, overmold_len_mm=om_len_mm)
-        else:
-            primary.data.materials.clear()
-            primary.data.materials.append(mats[mat_map[name]])
+            # Bake world scale (mm -> m) directly into mesh vertices so coordinates are exact world meters.
+            bpy.context.view_layer.update()
+            if primary.matrix_world != Matrix.Identity(4):
+                primary.data.transform(primary.matrix_world)
+                primary.matrix_world = Matrix.Identity(4)
 
-        if name == "OwO_Terminal_V3_AMOLED_Cover_Glass":
-            _uv_map_amoled_surface(primary, mats, is_cover_glass=True)
-        elif name == "OwO_Terminal_V3_AMOLED_Panel_Module":
-            _uv_map_amoled_surface(primary, mats, is_cover_glass=False)
+            # Apply material bindings.
+            if name in cable_overmold_datums:
+                y_front_mm, om_len_mm = cable_overmold_datums[name]
+                _assign_usbc_cable_slots(primary, mats, y_overmold_front_mm=y_front_mm, overmold_len_mm=om_len_mm)
+            else:
+                primary.data.materials.clear()
+                primary.data.materials.append(mats[mat_map[name]])
 
-        # Clean sharp CAD shading.
-        for poly in primary.data.polygons:
-            poly.use_smooth = False
+            if name == "OwO_Terminal_V3_AMOLED_Cover_Glass":
+                _uv_map_amoled_surface(primary, mats, is_cover_glass=True)
+            elif name == "OwO_Terminal_V3_AMOLED_Panel_Module":
+                _uv_map_amoled_surface(primary, mats, is_cover_glass=False)
 
-        objects[name] = primary
+            # Clean sharp CAD shading.
+            for poly in primary.data.polygons:
+                poly.use_smooth = False
+
+            objects[name] = primary
 
     bpy.context.view_layer.update()
     return objects
@@ -687,6 +887,7 @@ def _export_compact_real_cad_glb(
             use_selection=True,
             export_apply=True,
             export_materials="EXPORT",
+            export_keep_originals=True,
             export_draco_mesh_compression_enable=False,
         )
         if res != {"FINISHED"}:
@@ -697,11 +898,22 @@ def _export_compact_real_cad_glb(
     print(f"[GLB] Initial real-CAD GLB size: {size / (1024 * 1024):.2f} MB")
 
     if size > MAX_GLB_BYTES:
-        # Progressively apply clean planar/collapse decimation on highest-poly parts first.
-        for ratio in (0.45, 0.30, 0.20, 0.14):
-            for obj in export_objs.values():
-                poly_count = len(obj.data.polygons)
-                if poly_count < 1500:
+        # Step 1: Planar dissolve on non-PCB CAD meshes removes coplanar tessellation with 0.000 mm envelope drift.
+        for name, obj in export_objs.items():
+            if name in KICAD_PCB_GLB_SPECS or len(obj.data.polygons) < 1500:
+                continue
+            mod = obj.modifiers.new(name="GLB_Planar", type="DECIMATE")
+            mod.decimate_type = "DISSOLVE"
+            mod.angle_limit = math.radians(3.0)
+        bpy.context.view_layer.update()
+        size = _do_export()
+        print(f"[GLB] Planar-dissolved non-PCB real-CAD GLB size: {size / (1024 * 1024):.2f} MB")
+
+    if size > MAX_GLB_BYTES:
+        # Step 2: Mild collapse decimation on non-PCB meshes (capped at >= 0.35 to keep 78x107x50 mm envelope exact).
+        for ratio in (0.55, 0.45, 0.35):
+            for name, obj in export_objs.items():
+                if name in KICAD_PCB_GLB_SPECS or len(obj.data.polygons) < 1500:
                     continue
                 mod = obj.modifiers.get("GLB_Decimate")
                 if mod is None:
@@ -710,9 +922,49 @@ def _export_compact_real_cad_glb(
                 mod.ratio = ratio
             bpy.context.view_layer.update()
             size = _do_export()
-            print(f"[GLB] Decimated (ratio={ratio:.2f}) real-CAD GLB size: {size / (1024 * 1024):.2f} MB")
+            print(f"[GLB] Decimated non-PCB (ratio={ratio:.2f}) real-CAD GLB size: {size / (1024 * 1024):.2f} MB")
             if size <= MAX_GLB_BYTES:
                 break
+
+    if size > MAX_GLB_BYTES:
+        # Step 3: If embedded PNGs still exceed 4.0 MiB, downscale packed PCB textures cleanly as max-compressed RGB PNGs.
+        pcb_images = [
+            img
+            for img in bpy.data.images
+            if img.name.startswith("owo-") and img.size[0] > 0 and img.size[1] > 0
+        ]
+        with tempfile.TemporaryDirectory(prefix="owo_pcb_tex_scale_", dir=_resolve_temp_root()) as tex_tmp:
+            tex_tmp_dir = pathlib.Path(tex_tmp)
+            scene = bpy.context.scene
+            prev_fmt = scene.render.image_settings.file_format
+            prev_mode = scene.render.image_settings.color_mode
+            prev_comp = scene.render.image_settings.compression
+            scene.render.image_settings.file_format = "PNG"
+            scene.render.image_settings.color_mode = "RGB"
+            scene.render.image_settings.compression = 100
+            try:
+                for max_edge in (1536, 1280, 1024):
+                    for img in pcb_images:
+                        w, h = img.size[0], img.size[1]
+                        long_edge = max(w, h)
+                        if long_edge > max_edge:
+                            scale = max_edge / float(long_edge)
+                            img.scale(max(1, int(round(w * scale))), max(1, int(round(h * scale))))
+                            out_png = tex_tmp_dir / f"{max_edge}_{img.name}"
+                            img.filepath_raw = str(out_png)
+                            img.file_format = "PNG"
+                            img.save()
+                            img.filepath = str(out_png)
+                            img.reload()
+                            img.pack()
+                    size = _do_export()
+                    print(f"[GLB] Scaled PCB textures (max_edge={max_edge}px) real-CAD GLB size: {size / (1024 * 1024):.2f} MB")
+                    if size <= MAX_GLB_BYTES:
+                        break
+            finally:
+                scene.render.image_settings.file_format = prev_fmt
+                scene.render.image_settings.color_mode = prev_mode
+                scene.render.image_settings.compression = prev_comp
 
     if size > MAX_GLB_BYTES:
         raise RuntimeError(f"Real-CAD GLB size {size} bytes still exceeds {MAX_GLB_BYTES} byte limit")
@@ -726,10 +978,23 @@ def _render_to_file(out_path: pathlib.Path) -> None:
         raise RuntimeError(f"Blender render failed for {out_path}: {res}")
 
 
+def _parse_cli_args() -> argparse.Namespace:
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    parser = argparse.ArgumentParser(description="OwO Docked System Blender Renderer & GLB Exporter")
+    parser.add_argument(
+        "--glb-only",
+        action="store_true",
+        help="Skip the 8 Cycles studio PNG renders and export OwO-Docked-System-Assembly.glb only.",
+    )
+    return parser.parse_args(argv)
+
+
 def main() -> int:
+    args = _parse_cli_args()
     RENDERS_DIR.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    _configure_cycles_metal(samples=64, width=1920, height=1080)
+    if not args.glb_only:
+        _configure_cycles_metal(samples=64, width=1920, height=1080)
 
     with tempfile.TemporaryDirectory(prefix="owo_amoled_face_", dir=_resolve_temp_root()) as tmp_dir:
         tmp_face_png = pathlib.Path(tmp_dir) / "owo_face_600x450.png"
@@ -737,102 +1002,107 @@ def main() -> int:
         mats = _create_materials(tmp_face_png)
 
     objects = _import_all_real_cad_objs(mats)
-    cam_obj = _setup_studio_stage_and_lights()
 
-    all_cables = {
-        "USBC_Cable_Terminal_Host_J1",
-        "USBC_Cable_Terminal_Hub1_J2",
-        STANDALONE_PAD_CABLE_NAME,
-    }
-    terminal_parts = {k for k in objects if k.startswith("OwO_Terminal_V3_")}
+    if not args.glb_only:
+        cam_obj = _setup_studio_stage_and_lights()
 
-    # 1. Hero Front 3/4 Docked Monolith (78 x 107 x 50 mm, clean sculptural view).
-    _set_offsets(objects, None)
-    _set_visibility(objects, all_cables)
-    _aim_camera(cam_obj, (-182.0, -196.0, 132.0), (0.0, 12.0, 22.0), lens_mm=62.0)
-    _render_to_file(RENDERS_DIR / "01-docked-hero-front34.png")
-
-    # 2. Rear 3/4 CNC Micro-Dot Speaker Grille + Dual Terminal USB-C + Pad Rear USB-C.
-    _aim_camera(cam_obj, (-176.0, 224.0, 114.0), (0.0, 16.0, 22.0), lens_mm=62.0)
-    _render_to_file(RENDERS_DIR / "02-docked-rear-grille-io.png")
-
-    # 3. X-Ray Cutaway revealing BOTH real KiCad 10 Black & Gold PCBs, 5-pin pogo mate, magnets, speaker, AMOLED.
-    objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_xray"]
-    objects["OwO_Pad_Aluminum_Top_Shell"].data.materials[0] = mats["al_xray"]
-    _aim_camera(cam_obj, (-186.0, -148.0, 118.0), (0.0, 12.0, 22.0), lens_mm=60.0)
-    _render_to_file(RENDERS_DIR / "03-docked-xray-cutaway.png")
-
-    # Restore opaque bead-blasted matte-black shells.
-    objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
-    objects["OwO_Pad_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
-
-    # 4. Exploded Full-System Blowout (all 24 real-CAD hardware sub-assemblies floating cleanly).
-    _set_offsets(objects, BLOWOUT_OFFSETS_MM)
-    _aim_camera(cam_obj, (-365.0, -350.0, 290.0), (0.0, -6.0, 74.0), lens_mm=54.0)
-    _render_to_file(RENDERS_DIR / "04-docked-exploded-blowout.png")
-
-    # 5. Side Orthographic Profile Datum Proof (0.00 mm coplanar Diffuser Rim Z=4.5-6.7 & Brass Z=1.0-4.5).
-    _set_offsets(objects, None)
-    _aim_camera(cam_obj, (-260.0, 13.5, 24.0), (0.0, 13.5, 24.0), ortho_scale_mm=138.0)
-    _render_to_file(RENDERS_DIR / "05-docked-side-profile-datum.png")
-
-    # 6. Close-Up #108 Proof Shot 1: Terminal Rear USB-C J1 & J2 Seated Chunky Braided Cables + Cutaway.
-    # Ghost the aluminum shell & hide the rear speaker above Z=14.95 so both seated GCT USB4105 plugs,
-    # Z=6.55 satin-brass cradles, and 14.60x7.85 mm arches are crystal-clear with zero occlusion.
-    _set_offsets(objects, None)
-    _set_visibility(
-        objects,
-        {
+        all_cables = {
+            "USBC_Cable_Terminal_Host_J1",
+            "USBC_Cable_Terminal_Hub1_J2",
             STANDALONE_PAD_CABLE_NAME,
-            "OwO_Terminal_V3_Speaker_CES693118",
-            "OwO_Terminal_V3_Speaker_Poron_Gasket",
-        },
-    )
-    objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_xray"]
-    _aim_camera(cam_obj, (-74.0, 148.0, 56.0), (0.0, 61.0, 11.0), lens_mm=65.0)
-    _render_to_file(RENDERS_DIR / "06-usbc-cables-rear-clearance.png")
-    objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
+        }
+        terminal_parts = {k for k in objects if k.startswith("OwO_Terminal_V3_")}
 
-    # 7. Close-Up #108 Proof Shot 2: Detached OwO Pad Standalone Rear USB-C Seated Braided Cable + Bezel Clearance.
+        # 1. Hero Front 3/4 Docked Monolith (78 x 107 x 50 mm, clean sculptural view).
+        _set_offsets(objects, None)
+        _set_visibility(objects, all_cables)
+        _aim_camera(cam_obj, (-182.0, -196.0, 132.0), (0.0, 12.0, 22.0), lens_mm=62.0)
+        _render_to_file(RENDERS_DIR / "01-docked-hero-front34.png")
+
+        # 2. Rear 3/4 CNC Micro-Dot Speaker Grille + Dual Terminal USB-C + Pad Rear USB-C.
+        _aim_camera(cam_obj, (-176.0, 224.0, 114.0), (0.0, 16.0, 22.0), lens_mm=62.0)
+        _render_to_file(RENDERS_DIR / "02-docked-rear-grille-io.png")
+
+        # 3. X-Ray Cutaway revealing BOTH real KiCad 10 Black & Gold PCBs, 5-pin pogo mate, magnets, speaker, AMOLED.
+        objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_xray"]
+        objects["OwO_Pad_Aluminum_Top_Shell"].data.materials[0] = mats["al_xray"]
+        _aim_camera(cam_obj, (-186.0, -148.0, 118.0), (0.0, 12.0, 22.0), lens_mm=60.0)
+        _render_to_file(RENDERS_DIR / "03-docked-xray-cutaway.png")
+
+        # Restore opaque bead-blasted matte-black shells.
+        objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
+        objects["OwO_Pad_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
+
+        # 4. Exploded Full-System Blowout (all 24 real-CAD hardware sub-assemblies floating cleanly).
+        _set_offsets(objects, BLOWOUT_OFFSETS_MM)
+        _aim_camera(cam_obj, (-365.0, -350.0, 290.0), (0.0, -6.0, 74.0), lens_mm=54.0)
+        _render_to_file(RENDERS_DIR / "04-docked-exploded-blowout.png")
+
+        # 5. Side Orthographic Profile Datum Proof (0.00 mm coplanar Diffuser Rim Z=4.5-6.7 & Brass Z=1.0-4.5).
+        _set_offsets(objects, None)
+        _aim_camera(cam_obj, (-260.0, 13.5, 24.0), (0.0, 13.5, 24.0), ortho_scale_mm=138.0)
+        _render_to_file(RENDERS_DIR / "05-docked-side-profile-datum.png")
+
+        # 6. Close-Up #108 Proof Shot 1: Terminal Rear USB-C J1 & J2 Seated Chunky Braided Cables + Cutaway.
+        # Ghost the aluminum shell & hide the rear speaker above Z=14.95 so both seated GCT USB4105 plugs,
+        # Z=6.55 satin-brass cradles, and 14.60x7.85 mm arches are crystal-clear with zero occlusion.
+        _set_offsets(objects, None)
+        _set_visibility(
+            objects,
+            {
+                STANDALONE_PAD_CABLE_NAME,
+                "OwO_Terminal_V3_Speaker_CES693118",
+                "OwO_Terminal_V3_Speaker_Poron_Gasket",
+            },
+        )
+        objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_xray"]
+        _aim_camera(cam_obj, (-74.0, 148.0, 56.0), (0.0, 61.0, 11.0), lens_mm=65.0)
+        _render_to_file(RENDERS_DIR / "06-usbc-cables-rear-clearance.png")
+        objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
+
+        # 7. Close-Up #108 Proof Shot 2: Detached OwO Pad Standalone Rear USB-C Seated Braided Cable + Bezel Clearance.
+        _set_offsets(objects, None)
+        _set_visibility(
+            objects,
+            terminal_parts | {"USBC_Cable_Terminal_Host_J1", "USBC_Cable_Terminal_Hub1_J2"},
+        )
+        _aim_camera(cam_obj, (-66.0, 86.0, 44.0), (-16.0, -4.0, 11.5), lens_mm=68.0)
+        _render_to_file(RENDERS_DIR / "07-pad-usbc-cable-clearance.png")
+
+        # 8. Close-Up #108 Proof Shot 3: Dock Seam Cutaway (5-Pin Mill-Max 829<->399 Mid-Stroke + Ø8x3 N52 Magnets Flush
+        #    Against 0.50 mm Al Skin + Swept X-Dogbone Corner Relief + 1018 Steel Keepers).
+        _set_offsets(objects, None)
+        _set_visibility(
+            objects,
+            all_cables
+            | {
+                "OwO_Terminal_V3_AMOLED_Cover_Glass",
+                "OwO_Terminal_V3_AMOLED_Panel_Module",
+                "OwO_Terminal_V3_AMOLED_Poron_Cushion",
+                "OwO_Terminal_V3_Speaker_CES693118",
+                "OwO_Terminal_V3_Speaker_Poron_Gasket",
+                "OwO_Pad_XDA_PBT_Keycaps",
+                "OwO_Pad_Cherry_MX2A_Switches",
+                "OwO_Pad_FR4_Switch_Plate",
+            },
+        )
+        objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_xray"]
+        objects["OwO_Pad_Aluminum_Top_Shell"].data.materials[0] = mats["al_xray"]
+        _aim_camera(cam_obj, (-48.0, -52.0, 54.0), (0.0, 1.0, 11.5), lens_mm=60.0)
+        _render_to_file(RENDERS_DIR / "08-pogo-and-magnet-dock-cutaway.png")
+
+        # Restore opaque state for GLB export.
+        objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
+        objects["OwO_Pad_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
+
     _set_offsets(objects, None)
-    _set_visibility(
-        objects,
-        terminal_parts | {"USBC_Cable_Terminal_Host_J1", "USBC_Cable_Terminal_Hub1_J2"},
-    )
-    _aim_camera(cam_obj, (-66.0, 86.0, 44.0), (-16.0, -4.0, 11.5), lens_mm=68.0)
-    _render_to_file(RENDERS_DIR / "07-pad-usbc-cable-clearance.png")
-
-    # 8. Close-Up #108 Proof Shot 3: Dock Seam Cutaway (5-Pin Mill-Max 829<->399 Mid-Stroke + Ø8x3 N52 Magnets Flush
-    #    Against 0.50 mm Al Skin + Swept X-Dogbone Corner Relief + 1018 Steel Keepers).
-    _set_offsets(objects, None)
-    _set_visibility(
-        objects,
-        all_cables
-        | {
-            "OwO_Terminal_V3_AMOLED_Cover_Glass",
-            "OwO_Terminal_V3_AMOLED_Panel_Module",
-            "OwO_Terminal_V3_AMOLED_Poron_Cushion",
-            "OwO_Terminal_V3_Speaker_CES693118",
-            "OwO_Terminal_V3_Speaker_Poron_Gasket",
-            "OwO_Pad_XDA_PBT_Keycaps",
-            "OwO_Pad_Cherry_MX2A_Switches",
-            "OwO_Pad_FR4_Switch_Plate",
-        },
-    )
-    objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_xray"]
-    objects["OwO_Pad_Aluminum_Top_Shell"].data.materials[0] = mats["al_xray"]
-    _aim_camera(cam_obj, (-48.0, -52.0, 54.0), (0.0, 1.0, 11.5), lens_mm=60.0)
-    _render_to_file(RENDERS_DIR / "08-pogo-and-magnet-dock-cutaway.png")
-
-    # Restore opaque state & visibility for GLB export (all 24 hardware parts + 2 toggleable docked USB-C cables).
-    objects["OwO_Terminal_V3_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
-    objects["OwO_Pad_Aluminum_Top_Shell"].data.materials[0] = mats["al_matte_black"]
     _set_visibility(objects, {STANDALONE_PAD_CABLE_NAME})
 
     glb_bytes = _export_compact_real_cad_glb(
         objects, GLB_OUT_PATH, exclude_names={STANDALONE_PAD_CABLE_NAME}
     )
-    print(f"[OK] Rendered 8 studio/close-up PNGs & exported {GLB_OUT_PATH.name} ({glb_bytes / (1024 * 1024):.2f} MB)")
+    mode_label = "GLB-only" if args.glb_only else "8 studio/close-up PNGs &"
+    print(f"[OK] Exported ({mode_label}) {GLB_OUT_PATH.name} ({glb_bytes / (1024 * 1024):.2f} MB)")
     return 0
 
 
