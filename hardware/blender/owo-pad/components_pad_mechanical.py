@@ -328,19 +328,24 @@ def _build_pad_diffuser_rim(mats):
     return diffuser
 
 
-def _build_pad_switch_plate_and_foam(mats):
-    """Build 1.50 mm rear-cleared matte-black FR-4 switch plate + 3.40 mm Poron plate foam."""
-    plate = make_chamfered_slab(
-        "OwO_Pad_FR4_Switch_Plate",
-        width_mm=71.6,
-        depth_mm=24.4,
-        z0_mm=PAD_PLATE_BOT_Z_MM,
-        z1_mm=PAD_PLATE_TOP_Z_MM,
-        radius_mm=1.2,
-        chamfer_top_mm=0.10,
-        center_y_mm=-23.20,
-        mat=mats["fr4_black"],
+def _build_pad_switch_plate_and_foam(mats, max_texture_width_px=1024):
+    """Import real textured KiCad 10 1.50 mm FR-4 switch plate + build 3.40 mm Poron plate foam."""
+    import sys
+    from pathlib import Path
+
+    common_dir = Path(__file__).resolve().parent.parent / "common"
+    if str(common_dir) not in sys.path:
+        sys.path.insert(0, str(common_dir))
+    from kicad_pcb_import import import_kicad_board_and_components
+
+    imported_plate = import_kicad_board_and_components(
+        board_key="pad-switch-plate",
+        substrate_object_name="OwO_Pad_FR4_Switch_Plate",
+        edge_mat=mats["fr4_black"],
+        max_texture_width_px=max_texture_width_px,
     )
+    plate = imported_plate["substrate"]
+
     # 60.0 x 19.0 mm Poron foam (X in [-30.0, +30.0], Y in [-32.0, -13.0]) clears all perimeter LEDs & ICs
     foam = make_chamfered_slab(
         "OwO_Pad_Poron_Plate_Foam",
@@ -354,22 +359,10 @@ def _build_pad_switch_plate_and_foam(mats):
     )
     for idx, kx in enumerate(PAD_KEY_XS_MM):
         apply_boolean(
-            plate,
-            make_cutter_box(f"Pad_Plate_MX_Cut_{idx}", (14.0, 14.0, 4.0), (kx, PAD_Y_KEYS_MM, 13.15)),
-            "DIFFERENCE",
-        )
-        apply_boolean(
             foam,
             make_cutter_box(f"Pad_Foam_MX_Cut_{idx}", (14.4, 14.4, 5.0), (kx, PAD_Y_KEYS_MM, 10.65)),
             "DIFFERENCE",
         )
-    for tag, sx, sy in PAD_SCREW_XY_MM:
-        apply_boolean(
-            plate,
-            make_cutter_cylinder(f"Pad_Plate_Screw_{tag}", 2.3, 4.0, "Z", (sx, sy, 13.15), segs=16),
-            "DIFFERENCE",
-        )
-    finalize_cad_shading(plate, 26.0)
     finalize_cad_shading(foam, 26.0)
     return plate, foam
 

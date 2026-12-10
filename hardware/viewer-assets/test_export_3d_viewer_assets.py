@@ -263,6 +263,42 @@ class TestCanonicalViewerAssetPack(unittest.TestCase):
     def test_exporter_check_mode_is_deterministic(self) -> None:
         self.assertEqual(exporter.main(["--repo-root", str(REPO_ROOT), "--check"]), 0)
 
+    def test_kicad_bom_parity_145_terminal_and_79_pad_refdes(self) -> None:
+        """Verify 100% KiCad 10 populated RefDes parity (145 Terminal + 79 Pad) across GLBs & manifests (#273)."""
+        schem_manifest = json.loads(
+            (REPO_ROOT / "hardware/viewer-assets/schematics/schematics-manifest.json").read_text(encoding="utf-8")
+        )
+        term_schem_refs = {d["designator"] for d in schem_manifest["boards"]["terminal"]["designators"]}
+        pad_schem_refs = {d["designator"] for d in schem_manifest["boards"]["pad"]["designators"]}
+
+        term_manifest = json.loads(
+            (REPO_ROOT / "hardware/blender/terminal-v3/exports/components_manifest.json").read_text(encoding="utf-8")
+        )
+        pad_manifest = json.loads(
+            (REPO_ROOT / "hardware/blender/owo-pad/exports/components_manifest.json").read_text(encoding="utf-8")
+        )
+        docked_manifest = json.loads(
+            (REPO_ROOT / "hardware/blender/docked/exports/components_manifest.json").read_text(encoding="utf-8")
+        )
+
+        term_pcb_parts = [c for c in term_manifest["components"] if c["object_name"].startswith("OwO_Terminal_V3_PCB_")]
+        pad_pcb_parts = [c for c in pad_manifest["components"] if c["object_name"].startswith("OwO_Pad_PCB_")]
+        docked_term_parts = [c for c in docked_manifest["components"] if c["object_name"].startswith("OwO_Terminal_V3_PCB_")]
+        docked_pad_parts = [c for c in docked_manifest["components"] if c["object_name"].startswith("OwO_Pad_PCB_")]
+
+        self.assertEqual(len(term_pcb_parts), 145)
+        self.assertEqual(len(pad_pcb_parts), 79)
+        self.assertEqual(len(docked_term_parts), 145)
+        self.assertEqual(len(docked_pad_parts), 79)
+
+        term_refs = {c["designator"] for c in term_pcb_parts}
+        pad_refs = {c["designator"] for c in pad_pcb_parts}
+        self.assertEqual(term_refs, {c["designator"] for c in docked_term_parts})
+        self.assertEqual(pad_refs, {c["designator"] for c in docked_pad_parts})
+        self.assertTrue(term_refs.issubset(term_schem_refs), f"Unmapped Terminal RefDes: {term_refs - term_schem_refs}")
+        self.assertTrue(pad_refs.issubset(pad_schem_refs), f"Unmapped Pad RefDes: {pad_refs - pad_schem_refs}")
+        self.assertEqual(pad_manifest["rear_usbc_xz_mm"], [-29.0, 10.63])
+
 
 if __name__ == "__main__":
     unittest.main()

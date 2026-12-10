@@ -19,59 +19,23 @@
   "pogo_z_mm": 11.44,
   "pogo_pin_count": 5,
   "rear_usbc_xz_mm": [
-    -27.5,
-    10.0
+    -29.0,
+    10.63
   ],
-  "total_component_count": 80,
-  "unique_bom_mpn_count": 38,
+  "total_component_count": 101,
+  "unique_bom_mpn_count": 41,
   "collection_counts": {
-    "Pad_LEDs_And_Passives": 45,
     "Fasteners": 6,
     "Keycaps_And_Switches": 6,
     "Dock_Magnet_Assembly": 3,
-    "Pad_Connectors_And_Sockets": 5,
-    "Pad_ICs_And_Silicon": 8,
     "Enclosure_And_Plate": 3,
     "Plinth_And_Light_Bar": 3,
-    "Pad_PCB": 1
+    "Pad_PCB": 1,
+    "Pad_LEDs_And_Passives": 66,
+    "Pad_Connectors_And_Sockets": 5,
+    "Pad_ICs_And_Silicon": 8
   },
   "components": [
-    {
-      "object_name": "Abracon_12MHz_RP2040_Crystal",
-      "designator": "Y1",
-      "verbose_name": "Abracon 12.000 MHz RP2040 Crystal",
-      "mpn": "ABM8-12.000MHZ-B2-T",
-      "bom_mpn": "ABM8-12.000MHZ-B2-T",
-      "value_or_spec": "12.000 MHz +/-20 ppm 18 pF SMD-3225",
-      "subsystem": "OwO Pad Timing & RGB",
-      "category": "crystal",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 144,
-      "material_slots": [
-        "IC_Black_Epoxy",
-        "Metal_RF_Shield_Silver",
-        "Gold_ENIG_Plating"
-      ],
-      "bbox": {
-        "min_mm": [
-          2.6,
-          -9.45,
-          8.9
-        ],
-        "max_mm": [
-          5.8,
-          -6.95,
-          9.735
-        ],
-        "size_mm": [
-          3.2,
-          2.5,
-          0.835
-        ]
-      },
-      "mount_side": "TOP"
-    },
     {
       "object_name": "Base_Torx_Screw_M2_Front_Left",
       "designator": "SCR-PAD-B1",
@@ -205,42 +169,6 @@
       }
     },
     {
-      "object_name": "Bulk_Cap_0805_5V_SYS_22uF",
-      "designator": "C5",
-      "verbose_name": "5V_SYS Switchover Holdup Cap",
-      "mpn": "GRM21BR61A226ME51L",
-      "bom_mpn": "GRM21BR61A226ME51L",
-      "value_or_spec": "22 uF 10V X5R 0805",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 160,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -12.525,
-          -7.345,
-          8.9
-        ],
-        "max_mm": [
-          -10.475,
-          -6.055,
-          10.095
-        ],
-        "size_mm": [
-          2.05,
-          1.29,
-          1.195
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
       "object_name": "Cherry_MX2A_G1NW_Switch_01",
       "designator": "MX1",
       "verbose_name": "Cherry MX2A-G1NW 5-Pin Tactile Switch (Left)",
@@ -349,798 +277,6 @@
       }
     },
     {
-      "object_name": "Crystal_Load_Cap_0603_12MHz_C1_27pF",
-      "designator": "C15",
-      "verbose_name": "12 MHz Crystal Load Cap 1",
-      "mpn": "GRM1885C1H270JA01D",
-      "bom_mpn": "GRM1885C1H270JA01D",
-      "value_or_spec": "27 pF 50V C0G 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 184,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          2.22,
-          -6.22,
-          8.9
-        ],
-        "max_mm": [
-          3.78,
-          -5.38,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Crystal_Load_Cap_0603_12MHz_C2_27pF",
-      "designator": "C16",
-      "verbose_name": "12 MHz Crystal Load Cap 2",
-      "mpn": "GRM1885C1H270JA01D",
-      "bom_mpn": "GRM1885C1H270JA01D",
-      "value_or_spec": "27 pF 50V C0G 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 184,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          5.02,
-          -6.22,
-          8.9
-        ],
-        "max_mm": [
-          6.58,
-          -5.38,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_GD25Q16E_VCC_100nF",
-      "designator": "C13",
-      "verbose_name": "QSPI Flash VCC Bypass Cap",
-      "mpn": "GRM188R71C104KA01D",
-      "bom_mpn": "GRM188R71C104KA01D",
-      "value_or_spec": "100 nF 16V X7R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 176,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          31.38,
-          -9.28,
-          8.9
-        ],
-        "max_mm": [
-          32.22,
-          -7.72,
-          9.625
-        ],
-        "size_mm": [
-          0.84,
-          1.56,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_PerKey_LED_01_100nF",
-      "designator": "C21",
-      "verbose_name": "Per-Key LED1 Bypass Cap",
-      "mpn": "GRM188R71C104KA01D",
-      "bom_mpn": "GRM188R71C104KA01D",
-      "value_or_spec": "100 nF 16V X7R 0603 (Bottom Mount)",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor_bottom",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 184,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -19.83,
-          -31.12,
-          6.575
-        ],
-        "max_mm": [
-          -18.27,
-          -30.28,
-          7.3
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "BOTTOM"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_PerKey_LED_02_100nF",
-      "designator": "C22",
-      "verbose_name": "Per-Key LED2 Bypass Cap",
-      "mpn": "GRM188R71C104KA01D",
-      "bom_mpn": "GRM188R71C104KA01D",
-      "value_or_spec": "100 nF 16V X7R 0603 (Bottom Mount)",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor_bottom",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 200,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -0.78,
-          -31.12,
-          6.575
-        ],
-        "max_mm": [
-          0.78,
-          -30.28,
-          7.3
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "BOTTOM"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_PerKey_LED_03_100nF",
-      "designator": "C23",
-      "verbose_name": "Per-Key LED3 Bypass Cap",
-      "mpn": "GRM188R71C104KA01D",
-      "bom_mpn": "GRM188R71C104KA01D",
-      "value_or_spec": "100 nF 16V X7R 0603 (Bottom Mount)",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor_bottom",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 192,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          18.27,
-          -31.12,
-          6.575
-        ],
-        "max_mm": [
-          19.83,
-          -30.28,
-          7.3
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "BOTTOM"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_RP2040_DVDD_1uF",
-      "designator": "C12",
-      "verbose_name": "RP2040 1V1 DVDD Cap",
-      "mpn": "GRM188R61A105KA61D",
-      "bom_mpn": "GRM188R61A105KA61D",
-      "value_or_spec": "1.0 uF 10V X5R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 184,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          14.02,
-          -12.57,
-          8.9
-        ],
-        "max_mm": [
-          15.58,
-          -11.73,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_RP2040_IOVDD_01_100nF",
-      "designator": "C9",
-      "verbose_name": "RP2040 IOVDD Bypass Cap 1",
-      "mpn": "GRM188R71C104KA01D",
-      "bom_mpn": "GRM188R71C104KA01D",
-      "value_or_spec": "100 nF 16V X7R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 160,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          9.42,
-          -3.62,
-          8.9
-        ],
-        "max_mm": [
-          10.98,
-          -2.78,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_RP2040_IOVDD_02_100nF",
-      "designator": "C10",
-      "verbose_name": "RP2040 IOVDD Bypass Cap 2",
-      "mpn": "GRM188R71C104KA01D",
-      "bom_mpn": "GRM188R71C104KA01D",
-      "value_or_spec": "100 nF 16V X7R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 176,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          14.02,
-          -3.62,
-          8.9
-        ],
-        "max_mm": [
-          15.58,
-          -2.78,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_RP2040_VREG_IN_1uF",
-      "designator": "C11",
-      "verbose_name": "RP2040 VREG_VIN Cap",
-      "mpn": "GRM188R61A105KA61D",
-      "bom_mpn": "GRM188R61A105KA61D",
-      "value_or_spec": "1.0 uF 10V X5R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 168,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          9.42,
-          -12.57,
-          8.9
-        ],
-        "max_mm": [
-          10.98,
-          -11.73,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_SN74LV1T34_VCC_100nF",
-      "designator": "C14",
-      "verbose_name": "RGB Shifter VCC Bypass Cap",
-      "mpn": "GRM188R71C104KA01D",
-      "bom_mpn": "GRM188R71C104KA01D",
-      "value_or_spec": "100 nF 16V X7R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 168,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          31.62,
-          -32.62,
-          8.9
-        ],
-        "max_mm": [
-          33.18,
-          -31.78,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_TPS2116_VIN1_10uF",
-      "designator": "C1",
-      "verbose_name": "TPS2116 VIN1 Bulk Cap",
-      "mpn": "GRM188R61A106ME69D",
-      "bom_mpn": "GRM188R61A106ME69D",
-      "value_or_spec": "10 uF 10V X5R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 144,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -15.28,
-          -7.12,
-          8.9
-        ],
-        "max_mm": [
-          -13.72,
-          -6.28,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_TPS2116_VIN2_10uF",
-      "designator": "C3",
-      "verbose_name": "TPS2116 VIN2 Bulk Cap",
-      "mpn": "GRM188R61A106ME69D",
-      "bom_mpn": "GRM188R61A106ME69D",
-      "value_or_spec": "10 uF 10V X5R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 152,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -9.28,
-          -7.12,
-          8.9
-        ],
-        "max_mm": [
-          -7.72,
-          -6.28,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_TPS7A2033_IN_1uF",
-      "designator": "C8",
-      "verbose_name": "TPS7A2033 5V Input Cap",
-      "mpn": "GRM188R61A105KA61D",
-      "bom_mpn": "GRM188R61A105KA61D",
-      "value_or_spec": "1.0 uF 10V X5R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 160,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          31.62,
-          -14.02,
-          8.9
-        ],
-        "max_mm": [
-          33.18,
-          -13.18,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_TPS7A2033_OUT_2u2F",
-      "designator": "C7",
-      "verbose_name": "TPS7A2033 3V3 Output Cap",
-      "mpn": "GRM188R61A225KE34D",
-      "bom_mpn": "GRM188R61A225KE34D",
-      "value_or_spec": "2.2 uF 10V X5R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 136,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          31.62,
-          -19.62,
-          8.9
-        ],
-        "max_mm": [
-          33.18,
-          -18.78,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_TS3USB221A_VCC_100nF",
-      "designator": "C6",
-      "verbose_name": "TS3USB221A VCC Bypass Cap",
-      "mpn": "GRM188R71C104KA01D",
-      "bom_mpn": "GRM188R71C104KA01D",
-      "value_or_spec": "100 nF 16V X7R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 160,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -20.98,
-          -11.62,
-          8.9
-        ],
-        "max_mm": [
-          -19.42,
-          -10.78,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_USBLC6_Pogo_100nF",
-      "designator": "C4",
-      "verbose_name": "Pogo ESD Bypass Cap",
-      "mpn": "GRM188R71C104KA01D",
-      "bom_mpn": "GRM188R71C104KA01D",
-      "value_or_spec": "100 nF 16V X7R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 144,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -6.28,
-          -7.12,
-          8.9
-        ],
-        "max_mm": [
-          -4.72,
-          -6.28,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_USBLC6_USBC_100nF",
-      "designator": "C2",
-      "verbose_name": "USB-C ESD Bypass Cap",
-      "mpn": "GRM188R71C104KA01D",
-      "bom_mpn": "GRM188R71C104KA01D",
-      "value_or_spec": "100 nF 16V X7R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 160,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -24.38,
-          -11.62,
-          8.9
-        ],
-        "max_mm": [
-          -22.82,
-          -10.78,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_Underglow_LED_01_100nF",
-      "designator": "C17",
-      "verbose_name": "Underglow LED4 Bypass Cap",
-      "mpn": "GRM188R71C104KA01D",
-      "bom_mpn": "GRM188R71C104KA01D",
-      "value_or_spec": "100 nF 16V X7R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 160,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          15.02,
-          -34.62,
-          8.9
-        ],
-        "max_mm": [
-          16.58,
-          -33.78,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_Underglow_LED_02_100nF",
-      "designator": "C18",
-      "verbose_name": "Underglow LED5 Bypass Cap",
-      "mpn": "GRM188R71C104KA01D",
-      "bom_mpn": "GRM188R71C104KA01D",
-      "value_or_spec": "100 nF 16V X7R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 184,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -16.58,
-          -34.62,
-          8.9
-        ],
-        "max_mm": [
-          -15.02,
-          -33.78,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_Underglow_LED_03_100nF",
-      "designator": "C19",
-      "verbose_name": "Underglow LED6 Bypass Cap",
-      "mpn": "GRM188R71C104KA01D",
-      "bom_mpn": "GRM188R71C104KA01D",
-      "value_or_spec": "100 nF 16V X7R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 184,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -33.58,
-          -18.92,
-          8.9
-        ],
-        "max_mm": [
-          -32.02,
-          -18.08,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Decoupling_Cap_0603_Underglow_LED_04_100nF",
-      "designator": "C20",
-      "verbose_name": "Underglow LED7 Bypass Cap",
-      "mpn": "GRM188R71C104KA01D",
-      "bom_mpn": "GRM188R71C104KA01D",
-      "value_or_spec": "100 nF 16V X7R 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_capacitor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 192,
-      "material_slots": [
-        "MLCC_Ceramic_Tan",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          31.62,
-          -26.62,
-          8.9
-        ],
-        "max_mm": [
-          33.18,
-          -25.78,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
       "object_name": "Dock_Alignment_Magnet_Left_N52",
       "designator": "MAG-PAD-L",
       "verbose_name": "OwO Pad Captive N52 Dock Magnet (Left)",
@@ -1238,186 +374,6 @@
           8.2
         ]
       }
-    },
-    {
-      "object_name": "GCT_USB4105_Standalone_USBC_Receptacle",
-      "designator": "J1",
-      "verbose_name": "GCT Standalone Rear USB-C Receptacle",
-      "mpn": "USB4105-GF-A",
-      "bom_mpn": "USB4105-GF-A",
-      "value_or_spec": "16-Pin USB 2.0 Type-C (X = -27.5 mm, Z = 10.0 mm)",
-      "subsystem": "OwO Pad Connectors",
-      "category": "rear_connector",
-      "collection": "Pad_Connectors_And_Sockets",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 296,
-      "material_slots": [
-        "Stainless_Steel_Brushed",
-        "PEEK_Black_Insulator",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -31.97,
-          -9.475,
-          8.325
-        ],
-        "max_mm": [
-          -23.03,
-          -2.125,
-          11.615
-        ],
-        "size_mm": [
-          8.94,
-          7.35,
-          3.29
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "GigaDevice_GD25Q16ESIGR_QSPI_Flash",
-      "designator": "U2",
-      "verbose_name": "GigaDevice 2 MB QSPI NOR Flash",
-      "mpn": "GD25Q16ESIGR",
-      "bom_mpn": "GD25Q16ESIGR",
-      "value_or_spec": "16 Mbit 208-mil SOP-8 (W25Q128 alt)",
-      "subsystem": "OwO Pad Silicon",
-      "category": "active_ic",
-      "collection": "Pad_ICs_And_Silicon",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 180,
-      "material_slots": [
-        "IC_Black_Epoxy",
-        "PCB_White_Silkscreen",
-        "Stainless_Steel_Brushed"
-      ],
-      "bbox": {
-        "min_mm": [
-          23.86,
-          -12.45,
-          8.9
-        ],
-        "max_mm": [
-          29.14,
-          -4.55,
-          10.99
-        ],
-        "size_mm": [
-          5.28,
-          7.9,
-          2.09
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Kailh_CPG151101S11_HotSwap_Socket_01",
-      "designator": "SW1",
-      "verbose_name": "Kailh 5-Pin MX Hot-Swap Socket 1 (Left)",
-      "mpn": "CPG151101S11",
-      "bom_mpn": "CPG151101S11",
-      "value_or_spec": "5-Pin MX SMD Socket (Bottom Mount, 1.85 mm height)",
-      "subsystem": "OwO Pad Connectors",
-      "category": "hotswap_socket",
-      "collection": "Pad_Connectors_And_Sockets",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 144,
-      "material_slots": [
-        "Kailh_Socket_Housing",
-        "Gold_ENIG_Plating",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -26.05,
-          -22.31,
-          5.415
-        ],
-        "max_mm": [
-          -13.25,
-          -15.09,
-          7.3
-        ],
-        "size_mm": [
-          12.8,
-          7.22,
-          1.885
-        ]
-      },
-      "mount_side": "BOTTOM"
-    },
-    {
-      "object_name": "Kailh_CPG151101S11_HotSwap_Socket_02",
-      "designator": "SW2",
-      "verbose_name": "Kailh 5-Pin MX Hot-Swap Socket 2 (Center)",
-      "mpn": "CPG151101S11",
-      "bom_mpn": "CPG151101S11",
-      "value_or_spec": "5-Pin MX SMD Socket (Bottom Mount, 1.85 mm height)",
-      "subsystem": "OwO Pad Connectors",
-      "category": "hotswap_socket",
-      "collection": "Pad_Connectors_And_Sockets",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 160,
-      "material_slots": [
-        "Kailh_Socket_Housing",
-        "Gold_ENIG_Plating",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -7.0,
-          -22.31,
-          5.415
-        ],
-        "max_mm": [
-          5.8,
-          -15.09,
-          7.3
-        ],
-        "size_mm": [
-          12.8,
-          7.22,
-          1.885
-        ]
-      },
-      "mount_side": "BOTTOM"
-    },
-    {
-      "object_name": "Kailh_CPG151101S11_HotSwap_Socket_03",
-      "designator": "SW3",
-      "verbose_name": "Kailh 5-Pin MX Hot-Swap Socket 3 (Right)",
-      "mpn": "CPG151101S11",
-      "bom_mpn": "CPG151101S11",
-      "value_or_spec": "5-Pin MX SMD Socket (Bottom Mount, 1.85 mm height)",
-      "subsystem": "OwO Pad Connectors",
-      "category": "hotswap_socket",
-      "collection": "Pad_Connectors_And_Sockets",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 152,
-      "material_slots": [
-        "Kailh_Socket_Housing",
-        "Gold_ENIG_Plating",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          12.05,
-          -22.31,
-          5.415
-        ],
-        "max_mm": [
-          24.85,
-          -15.09,
-          7.3
-        ],
-        "size_mm": [
-          12.8,
-          7.22,
-          1.885
-        ]
-      },
-      "mount_side": "BOTTOM"
     },
     {
       "object_name": "Keeper_Torx_Screw_M2_Left",
@@ -1585,42 +541,6 @@
       }
     },
     {
-      "object_name": "Mill_Max_399_Flat_Pogo_Target_Header",
-      "designator": "J2",
-      "verbose_name": "Mill-Max 399 5-Pin Flat Gold Pogo Target Header",
-      "mpn": "399-10-105-10-008000",
-      "bom_mpn": "399-10-105-10-008000",
-      "value_or_spec": "5-Pin 2.54 mm Pitch MM #1940 Targets (5V/D-/D+/GND/POGO_DOCK_ID, Z = 11.44 mm)",
-      "subsystem": "OwO Pad Connectors",
-      "category": "rear_connector",
-      "collection": "Pad_Connectors_And_Sockets",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 864,
-      "material_slots": [
-        "PEEK_Black_Insulator",
-        "PCB_White_Silkscreen",
-        "Gold_ENIG_Plating"
-      ],
-      "bbox": {
-        "min_mm": [
-          -6.35,
-          -3.47,
-          5.7
-        ],
-        "max_mm": [
-          6.35,
-          -0.15,
-          12.872
-        ],
-        "size_mm": [
-          12.7,
-          3.32,
-          7.172
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
       "object_name": "OwO_Pad_Aluminum_Top_Shell",
       "designator": "MECH-PAD-SHL",
       "verbose_name": "OwO Pad CNC 6061-T6 Matte-Black Top Shell",
@@ -1697,9 +617,11 @@
       "category": "switch_plate",
       "collection": "Enclosure_And_Plate",
       "geometry_source": "procedural_adr0012",
-      "vertex_count": 270,
+      "vertex_count": 880,
       "material_slots": [
-        "FR4_Switch_Plate_MatteBlack"
+        "FR4_Switch_Plate_MatteBlack",
+        "Mat_PCB_pad-switch-plate_Top",
+        "Mat_PCB_pad-switch-plate_Bottom"
       ],
       "bbox": {
         "min_mm": [
@@ -1722,35 +644,2814 @@
     {
       "object_name": "OwO_Pad_Main_PCB_FR4_ENIG",
       "designator": "PCB1",
-      "verbose_name": "OwO Pad 4-Layer Matte Black ENIG PCB",
+      "verbose_name": "OwO Pad 4-Layer Matte Black ENIG Main PCB",
       "mpn": "OWO-PAD-PCB-001",
       "bom_mpn": "OWO-PAD-PCB-001",
-      "value_or_spec": "72.0 x 34.5 x 1.60 mm FR-4 TG150 Matte Black LPI + ENIG 2U\" + White Silk",
+      "value_or_spec": "72.0 x 34.5 x 1.60 mm FR-4 Matte Black LPI + ENIG 2U\" + White Silk (Z = 7.30-8.90 mm)",
       "subsystem": "OwO Pad PCB",
       "category": "pcb_bare",
       "collection": "Pad_PCB",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 635,
+      "geometry_source": "kicad_glb",
+      "vertex_count": 4140,
       "material_slots": [
-        "PCB_MatteBlack_ENIG"
+        "PCB_MatteBlack_ENIG",
+        "Mat_PCB_pad_Top",
+        "Mat_PCB_pad_Bottom"
       ],
       "bbox": {
         "min_mm": [
           -36.0,
-          -36.75,
+          -36.5,
           7.3
         ],
         "max_mm": [
           36.0,
-          -2.25,
-          8.9
+          -2.0,
+          8.821
         ],
         "size_mm": [
           72.0,
           34.5,
-          1.6
+          1.521
         ]
-      }
+      },
+      "mount_side": "BOTH"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C1",
+      "designator": "C1",
+      "verbose_name": "C1 Murata 10uF",
+      "mpn": "GRM188R61A106ME69D",
+      "bom_mpn": "GRM188R61A106ME69D",
+      "value_or_spec": "10uF",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -20.55,
+          -4.65,
+          6.415
+        ],
+        "max_mm": [
+          -18.95,
+          -3.85,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C10",
+      "designator": "C10",
+      "verbose_name": "C10 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -14.3,
+          -12.15,
+          6.415
+        ],
+        "max_mm": [
+          -12.7,
+          -11.35,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C11",
+      "designator": "C11",
+      "verbose_name": "C11 Murata 1uF",
+      "mpn": "GRM188R71E105KA12D",
+      "bom_mpn": "GRM188R71E105KA12D",
+      "value_or_spec": "1uF",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -10.3,
+          -4.65,
+          6.415
+        ],
+        "max_mm": [
+          -8.7,
+          -3.85,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C12",
+      "designator": "C12",
+      "verbose_name": "C12 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          20.45,
+          -3.85,
+          6.415
+        ],
+        "max_mm": [
+          22.05,
+          -3.05,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C13",
+      "designator": "C13",
+      "verbose_name": "C13 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          12.7,
+          -4.8,
+          6.415
+        ],
+        "max_mm": [
+          14.3,
+          -4.0,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C14",
+      "designator": "C14",
+      "verbose_name": "C14 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          23.65,
+          -3.85,
+          6.415
+        ],
+        "max_mm": [
+          25.25,
+          -3.05,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C15",
+      "designator": "C15",
+      "verbose_name": "C15 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          10.95,
+          -6.7,
+          6.415
+        ],
+        "max_mm": [
+          12.55,
+          -5.9,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C16",
+      "designator": "C16",
+      "verbose_name": "C16 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          15.7,
+          -11.65,
+          6.415
+        ],
+        "max_mm": [
+          17.3,
+          -10.85,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C17",
+      "designator": "C17",
+      "verbose_name": "C17 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          19.95,
+          -14.15,
+          6.415
+        ],
+        "max_mm": [
+          21.55,
+          -13.35,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C18",
+      "designator": "C18",
+      "verbose_name": "C18 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          20.7,
+          -7.05,
+          6.415
+        ],
+        "max_mm": [
+          22.3,
+          -6.25,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C19",
+      "designator": "C19",
+      "verbose_name": "C19 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          13.5,
+          -9.15,
+          6.415
+        ],
+        "max_mm": [
+          15.1,
+          -8.35,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C2",
+      "designator": "C2",
+      "verbose_name": "C2 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -20.3,
+          -11.4,
+          6.415
+        ],
+        "max_mm": [
+          -18.7,
+          -10.6,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C20",
+      "designator": "C20",
+      "verbose_name": "C20 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          15.7,
+          -14.4,
+          6.415
+        ],
+        "max_mm": [
+          17.3,
+          -13.6,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C21",
+      "designator": "C21",
+      "verbose_name": "C21 Murata 1uF",
+      "mpn": "GRM188R71E105KA12D",
+      "bom_mpn": "GRM188R71E105KA12D",
+      "value_or_spec": "1uF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          19.95,
+          -11.9,
+          6.415
+        ],
+        "max_mm": [
+          21.55,
+          -11.1,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C22",
+      "designator": "C22",
+      "verbose_name": "C22 Murata 1uF",
+      "mpn": "GRM188R71E105KA12D",
+      "bom_mpn": "GRM188R71E105KA12D",
+      "value_or_spec": "1uF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          20.7,
+          -9.3,
+          6.415
+        ],
+        "max_mm": [
+          22.3,
+          -8.5,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C23",
+      "designator": "C23",
+      "verbose_name": "C23 Murata 15pF",
+      "mpn": "GRM1885C1H150JA01D",
+      "bom_mpn": "GRM1885C1H150JA01D",
+      "value_or_spec": "15pF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          11.95,
+          -5.55,
+          8.906
+        ],
+        "max_mm": [
+          12.75,
+          -3.95,
+          9.706
+        ],
+        "size_mm": [
+          0.8,
+          1.6,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C24",
+      "designator": "C24",
+      "verbose_name": "C24 Murata 15pF",
+      "mpn": "GRM1885C1H150JA01D",
+      "bom_mpn": "GRM1885C1H150JA01D",
+      "value_or_spec": "15pF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          7.6,
+          -8.95,
+          8.906
+        ],
+        "max_mm": [
+          8.4,
+          -7.35,
+          9.706
+        ],
+        "size_mm": [
+          0.8,
+          1.6,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C25",
+      "designator": "C25",
+      "verbose_name": "C25 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          9.45,
+          -11.4,
+          6.415
+        ],
+        "max_mm": [
+          11.05,
+          -10.6,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C26",
+      "designator": "C26",
+      "verbose_name": "C26 Murata 10uF",
+      "mpn": "GRM188R61A106ME69D",
+      "bom_mpn": "GRM188R61A106ME69D",
+      "value_or_spec": "10uF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          6.7,
+          -4.65,
+          6.415
+        ],
+        "max_mm": [
+          8.3,
+          -3.85,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C27",
+      "designator": "C27",
+      "verbose_name": "C27 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          24.95,
+          -8.55,
+          6.415
+        ],
+        "max_mm": [
+          26.55,
+          -7.75,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C28",
+      "designator": "C28",
+      "verbose_name": "C28 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          0.7,
+          -12.65,
+          6.415
+        ],
+        "max_mm": [
+          2.3,
+          -11.85,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C29",
+      "designator": "C29",
+      "verbose_name": "C29 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -25.45,
+          -27.2,
+          6.415
+        ],
+        "max_mm": [
+          -23.85,
+          -26.4,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C3",
+      "designator": "C3",
+      "verbose_name": "C3 Murata 10uF",
+      "mpn": "GRM188R61A106ME69D",
+      "bom_mpn": "GRM188R61A106ME69D",
+      "value_or_spec": "10uF",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -13.3,
+          -4.65,
+          6.415
+        ],
+        "max_mm": [
+          -11.7,
+          -3.85,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C30",
+      "designator": "C30",
+      "verbose_name": "C30 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -6.4,
+          -27.2,
+          6.415
+        ],
+        "max_mm": [
+          -4.8,
+          -26.4,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C31",
+      "designator": "C31",
+      "verbose_name": "C31 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          12.65,
+          -27.2,
+          6.415
+        ],
+        "max_mm": [
+          14.25,
+          -26.4,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C32",
+      "designator": "C32",
+      "verbose_name": "C32 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          24.7,
+          -33.35,
+          8.906
+        ],
+        "max_mm": [
+          26.3,
+          -32.55,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C33",
+      "designator": "C33",
+      "verbose_name": "C33 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -14.8,
+          -33.35,
+          8.906
+        ],
+        "max_mm": [
+          -13.2,
+          -32.55,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C34",
+      "designator": "C34",
+      "verbose_name": "C34 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -34.0,
+          -17.65,
+          8.906
+        ],
+        "max_mm": [
+          -32.4,
+          -16.85,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C35",
+      "designator": "C35",
+      "verbose_name": "C35 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          32.4,
+          -28.65,
+          8.906
+        ],
+        "max_mm": [
+          34.0,
+          -27.85,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C36",
+      "designator": "C36",
+      "verbose_name": "C36 Murata 1uF",
+      "mpn": "GRM188R71E105KA12D",
+      "bom_mpn": "GRM188R71E105KA12D",
+      "value_or_spec": "1uF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          24.95,
+          -6.15,
+          6.415
+        ],
+        "max_mm": [
+          26.55,
+          -5.35,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C37",
+      "designator": "C37",
+      "verbose_name": "C37 Murata 1uF",
+      "mpn": "GRM188R71E105KA12D",
+      "bom_mpn": "GRM188R71E105KA12D",
+      "value_or_spec": "1uF",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -14.3,
+          -14.4,
+          6.415
+        ],
+        "max_mm": [
+          -12.7,
+          -13.6,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C38",
+      "designator": "C38",
+      "verbose_name": "C38 Murata 1uF",
+      "mpn": "GRM188R71E105KA12D",
+      "bom_mpn": "GRM188R71E105KA12D",
+      "value_or_spec": "1uF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          0.7,
+          -10.4,
+          6.415
+        ],
+        "max_mm": [
+          2.3,
+          -9.6,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C39",
+      "designator": "C39",
+      "verbose_name": "C39 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          12.45,
+          -13.4,
+          6.415
+        ],
+        "max_mm": [
+          14.05,
+          -12.6,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C4",
+      "designator": "C4",
+      "verbose_name": "C4 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -13.3,
+          -7.15,
+          6.415
+        ],
+        "max_mm": [
+          -11.7,
+          -6.35,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C5",
+      "designator": "C5",
+      "verbose_name": "C5 Murata 22uF",
+      "mpn": "GRM21BR61A226ME51L",
+      "bom_mpn": "GRM21BR61A226ME51L",
+      "value_or_spec": "22uF",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_2",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          -16.75,
+          -5.125,
+          5.965
+        ],
+        "max_mm": [
+          -14.75,
+          -3.875,
+          7.215
+        ],
+        "size_mm": [
+          2.0,
+          1.25,
+          1.25
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C6",
+      "designator": "C6",
+      "verbose_name": "C6 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -16.55,
+          -7.65,
+          6.415
+        ],
+        "max_mm": [
+          -14.95,
+          -6.85,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C7",
+      "designator": "C7",
+      "verbose_name": "C7 Murata 2.2uF",
+      "mpn": "GRM188Z71C225KE43D",
+      "bom_mpn": "GRM188Z71C225KE43D",
+      "value_or_spec": "2.2uF",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -10.3,
+          -7.15,
+          6.415
+        ],
+        "max_mm": [
+          -8.7,
+          -6.35,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_C8",
+      "designator": "C8",
+      "verbose_name": "C8 Murata 100nF",
+      "mpn": "GRM188R71E104KA01D",
+      "bom_mpn": "GRM188R71E104KA01D",
+      "value_or_spec": "100nF",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_capacitor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -10.3,
+          -9.65,
+          6.415
+        ],
+        "max_mm": [
+          -8.7,
+          -8.85,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_D1",
+      "designator": "D1",
+      "verbose_name": "D1 Opsco Optoelectronics SK6812MINI-E",
+      "mpn": "SK6812MINI-E",
+      "bom_mpn": "SK6812MINI-E",
+      "value_or_spec": "SK6812MINI-E",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "rgb_led_perkey",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_3",
+        "mat_4",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          -21.85,
+          -28.95,
+          6.375
+        ],
+        "max_mm": [
+          -16.25,
+          -26.15,
+          8.155
+        ],
+        "size_mm": [
+          5.6,
+          2.8,
+          1.78
+        ]
+      },
+      "mount_side": "BOTTOM",
+      "emit_direction": "+Z"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_D10",
+      "designator": "D10",
+      "verbose_name": "D10 Nexperia PESD5V0S1BA",
+      "mpn": "PESD5V0S1BA",
+      "bom_mpn": "PESD5V0S1BA",
+      "value_or_spec": "PESD5V0S1BA",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "esd_diode_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_5",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          4.925,
+          -11.9,
+          6.265
+        ],
+        "max_mm": [
+          6.175,
+          -9.4,
+          7.215
+        ],
+        "size_mm": [
+          1.25,
+          2.5,
+          0.95
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_D2",
+      "designator": "D2",
+      "verbose_name": "D2 Opsco Optoelectronics SK6812MINI-E",
+      "mpn": "SK6812MINI-E",
+      "bom_mpn": "SK6812MINI-E",
+      "value_or_spec": "SK6812MINI-E",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "rgb_led_perkey",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_3",
+        "mat_4",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          -2.8,
+          -28.95,
+          6.375
+        ],
+        "max_mm": [
+          2.8,
+          -26.15,
+          8.155
+        ],
+        "size_mm": [
+          5.6,
+          2.8,
+          1.78
+        ]
+      },
+      "mount_side": "BOTTOM",
+      "emit_direction": "+Z"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_D3",
+      "designator": "D3",
+      "verbose_name": "D3 Opsco Optoelectronics SK6812MINI-E",
+      "mpn": "SK6812MINI-E",
+      "bom_mpn": "SK6812MINI-E",
+      "value_or_spec": "SK6812MINI-E",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "rgb_led_perkey",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_3",
+        "mat_4",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          16.25,
+          -28.95,
+          6.375
+        ],
+        "max_mm": [
+          21.85,
+          -26.15,
+          8.155
+        ],
+        "size_mm": [
+          5.6,
+          2.8,
+          1.78
+        ]
+      },
+      "mount_side": "BOTTOM",
+      "emit_direction": "+Z"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_D4",
+      "designator": "D4",
+      "verbose_name": "D4 Opsco Optoelectronics SK6812MINI-E",
+      "mpn": "SK6812MINI-E",
+      "bom_mpn": "SK6812MINI-E",
+      "value_or_spec": "SK6812MINI-E",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "rgb_led_underglow",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_3",
+        "mat_4",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          17.2,
+          -35.1,
+          7.966
+        ],
+        "max_mm": [
+          22.8,
+          -32.3,
+          9.746
+        ],
+        "size_mm": [
+          5.6,
+          2.8,
+          1.78
+        ]
+      },
+      "mount_side": "TOP",
+      "emit_direction": "-Z"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_D5",
+      "designator": "D5",
+      "verbose_name": "D5 Opsco Optoelectronics SK6812MINI-E",
+      "mpn": "SK6812MINI-E",
+      "bom_mpn": "SK6812MINI-E",
+      "value_or_spec": "SK6812MINI-E",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "rgb_led_underglow",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_3",
+        "mat_4",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          -22.8,
+          -35.1,
+          7.966
+        ],
+        "max_mm": [
+          -17.2,
+          -32.3,
+          9.746
+        ],
+        "size_mm": [
+          5.6,
+          2.8,
+          1.78
+        ]
+      },
+      "mount_side": "TOP",
+      "emit_direction": "-Z"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_D6",
+      "designator": "D6",
+      "verbose_name": "D6 Opsco Optoelectronics SK6812MINI-E",
+      "mpn": "SK6812MINI-E",
+      "bom_mpn": "SK6812MINI-E",
+      "value_or_spec": "SK6812MINI-E",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "rgb_led_underglow",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_3",
+        "mat_4",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          -34.6,
+          -25.8,
+          7.966
+        ],
+        "max_mm": [
+          -31.8,
+          -20.2,
+          9.746
+        ],
+        "size_mm": [
+          2.8,
+          5.6,
+          1.78
+        ]
+      },
+      "mount_side": "TOP",
+      "emit_direction": "-Z"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_D7",
+      "designator": "D7",
+      "verbose_name": "D7 Opsco Optoelectronics SK6812MINI-E",
+      "mpn": "SK6812MINI-E",
+      "bom_mpn": "SK6812MINI-E",
+      "value_or_spec": "SK6812MINI-E",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "rgb_led_underglow",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_3",
+        "mat_4",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          31.8,
+          -25.8,
+          7.966
+        ],
+        "max_mm": [
+          34.6,
+          -20.2,
+          9.746
+        ],
+        "size_mm": [
+          2.8,
+          5.6,
+          1.78
+        ]
+      },
+      "mount_side": "TOP",
+      "emit_direction": "-Z"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_D8",
+      "designator": "D8",
+      "verbose_name": "D8 Littelfuse Inc. SMF5.0A",
+      "mpn": "SMF5.0A",
+      "bom_mpn": "SMF5.0A",
+      "value_or_spec": "SMF5.0A",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "esd_diode_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_5",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          -30.8,
+          -6.3,
+          6.135
+        ],
+        "max_mm": [
+          -27.2,
+          -4.7,
+          7.215
+        ],
+        "size_mm": [
+          3.6,
+          1.6,
+          1.08
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_D9",
+      "designator": "D9",
+      "verbose_name": "D9 Littelfuse Inc. SMF5.0A",
+      "mpn": "SMF5.0A",
+      "bom_mpn": "SMF5.0A",
+      "value_or_spec": "SMF5.0A",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "esd_diode_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_5",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          -6.0,
+          -11.3,
+          6.135
+        ],
+        "max_mm": [
+          -2.4,
+          -9.7,
+          7.215
+        ],
+        "size_mm": [
+          3.6,
+          1.6,
+          1.08
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_J1",
+      "designator": "J1",
+      "verbose_name": "J1 GCT (Global Connector Technology) USB4105-GF-A",
+      "mpn": "USB4105-GF-A",
+      "bom_mpn": "USB4105-GF-A",
+      "value_or_spec": "USB4105-GF-A",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "rear_connector",
+      "collection": "Pad_Connectors_And_Sockets",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 48,
+      "material_slots": [
+        "mat_0.001",
+        "mat_1"
+      ],
+      "bbox": {
+        "min_mm": [
+          -33.47,
+          -9.35,
+          8.906
+        ],
+        "max_mm": [
+          -24.53,
+          -1.95,
+          12.066
+        ],
+        "size_mm": [
+          8.94,
+          7.4,
+          3.16
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_J2",
+      "designator": "J2",
+      "verbose_name": "J2 Mill-Max Manufacturing Corp. Mill-Max 399 (5-pin)",
+      "mpn": "399-10-105-10-008000",
+      "bom_mpn": "399-10-105-10-008000",
+      "value_or_spec": "Mill-Max 399 (5-pin)",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "rear_connector",
+      "collection": "Pad_Connectors_And_Sockets",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 1494,
+      "material_slots": [
+        "mat_1",
+        "mat_6"
+      ],
+      "bbox": {
+        "min_mm": [
+          -6.35,
+          -6.08,
+          5.676
+        ],
+        "max_mm": [
+          6.35,
+          0.288,
+          11.446
+        ],
+        "size_mm": [
+          12.7,
+          6.368,
+          5.77
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R1",
+      "designator": "R1",
+      "verbose_name": "R1 Yageo 5.1k",
+      "mpn": "RC0603FR-075K1L",
+      "bom_mpn": "RC0603FR-075K1L",
+      "value_or_spec": "5.1k",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_resistor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -26.05,
+          -12.4,
+          8.906
+        ],
+        "max_mm": [
+          -24.45,
+          -11.6,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R10",
+      "designator": "R10",
+      "verbose_name": "R10 Yageo 10k",
+      "mpn": "RC0603FR-0710KL",
+      "bom_mpn": "RC0603FR-0710KL",
+      "value_or_spec": "10k",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_resistor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          28.2,
+          -10.9,
+          8.906
+        ],
+        "max_mm": [
+          29.8,
+          -10.1,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R11",
+      "designator": "R11",
+      "verbose_name": "R11 Yageo 1k",
+      "mpn": "RC0603FR-071KL",
+      "bom_mpn": "RC0603FR-071KL",
+      "value_or_spec": "1k",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_resistor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          25.1,
+          -10.9,
+          8.906
+        ],
+        "max_mm": [
+          26.7,
+          -10.1,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R12",
+      "designator": "R12",
+      "verbose_name": "R12 Yageo 10k",
+      "mpn": "RC0603FR-0710KL",
+      "bom_mpn": "RC0603FR-0710KL",
+      "value_or_spec": "10k",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_resistor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          10.45,
+          -11.15,
+          8.906
+        ],
+        "max_mm": [
+          12.05,
+          -10.35,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R13",
+      "designator": "R13",
+      "verbose_name": "R13 Yageo 10k",
+      "mpn": "RC0603FR-0710KL",
+      "bom_mpn": "RC0603FR-0710KL",
+      "value_or_spec": "10k",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_resistor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          4.85,
+          -9.55,
+          8.906
+        ],
+        "max_mm": [
+          5.65,
+          -7.95,
+          9.706
+        ],
+        "size_mm": [
+          0.8,
+          1.6,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R14",
+      "designator": "R14",
+      "verbose_name": "R14 Yageo 10k",
+      "mpn": "RC0603FR-0710KL",
+      "bom_mpn": "RC0603FR-0710KL",
+      "value_or_spec": "10k",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_resistor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -2.05,
+          -12.9,
+          8.906
+        ],
+        "max_mm": [
+          -0.45,
+          -12.1,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R15",
+      "designator": "R15",
+      "verbose_name": "R15 Yageo 220R",
+      "mpn": "RC0603FR-07220RL",
+      "bom_mpn": "RC0603FR-07220RL",
+      "value_or_spec": "220R",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_resistor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          4.45,
+          -12.9,
+          8.906
+        ],
+        "max_mm": [
+          6.05,
+          -12.1,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R16",
+      "designator": "R16",
+      "verbose_name": "R16 Yageo 0R",
+      "mpn": "RC0603JR-070RL",
+      "bom_mpn": "RC0603JR-070RL",
+      "value_or_spec": "0R",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_resistor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -9.3,
+          -11.4,
+          6.415
+        ],
+        "max_mm": [
+          -7.7,
+          -10.6,
+          7.215
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R17",
+      "designator": "R17",
+      "verbose_name": "R17 Yageo 0R",
+      "mpn": "RC0603JR-070RL",
+      "bom_mpn": "RC0603JR-070RL",
+      "value_or_spec": "0R",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_resistor_bottom",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -19.4,
+          -9.3,
+          6.415
+        ],
+        "max_mm": [
+          -18.6,
+          -7.7,
+          7.215
+        ],
+        "size_mm": [
+          0.8,
+          1.6,
+          0.8
+        ]
+      },
+      "mount_side": "BOTTOM"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R2",
+      "designator": "R2",
+      "verbose_name": "R2 Yageo 5.1k",
+      "mpn": "RC0603FR-075K1L",
+      "bom_mpn": "RC0603FR-075K1L",
+      "value_or_spec": "5.1k",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_resistor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -29.55,
+          -12.4,
+          8.906
+        ],
+        "max_mm": [
+          -27.95,
+          -11.6,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R3",
+      "designator": "R3",
+      "verbose_name": "R3 Yageo 300k",
+      "mpn": "RC0603FR-07300KL",
+      "bom_mpn": "RC0603FR-07300KL",
+      "value_or_spec": "300k",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_resistor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -20.55,
+          -6.15,
+          8.906
+        ],
+        "max_mm": [
+          -18.95,
+          -5.35,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R4",
+      "designator": "R4",
+      "verbose_name": "R4 Yageo 100k",
+      "mpn": "RC0603FR-07100KL",
+      "bom_mpn": "RC0603FR-07100KL",
+      "value_or_spec": "100k",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_resistor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -20.55,
+          -3.9,
+          8.906
+        ],
+        "max_mm": [
+          -18.95,
+          -3.1,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R5",
+      "designator": "R5",
+      "verbose_name": "R5 Yageo 10k",
+      "mpn": "RC0603FR-0710KL",
+      "bom_mpn": "RC0603FR-0710KL",
+      "value_or_spec": "10k",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_resistor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -10.3,
+          -7.9,
+          8.906
+        ],
+        "max_mm": [
+          -8.7,
+          -7.1,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R6",
+      "designator": "R6",
+      "verbose_name": "R6 Yageo 1k",
+      "mpn": "RC0603FR-071KL",
+      "bom_mpn": "RC0603FR-071KL",
+      "value_or_spec": "1k",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "passive_resistor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          -10.3,
+          -12.75,
+          8.906
+        ],
+        "max_mm": [
+          -8.7,
+          -11.95,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R7",
+      "designator": "R7",
+      "verbose_name": "R7 Yageo 27.4R",
+      "mpn": "RC0603FR-0727R4L",
+      "bom_mpn": "RC0603FR-0727R4L",
+      "value_or_spec": "27.4R",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_resistor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          16.0,
+          -12.75,
+          8.906
+        ],
+        "max_mm": [
+          17.6,
+          -11.95,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R8",
+      "designator": "R8",
+      "verbose_name": "R8 Yageo 27.4R",
+      "mpn": "RC0603FR-0727R4L",
+      "bom_mpn": "RC0603FR-0727R4L",
+      "value_or_spec": "27.4R",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_resistor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          19.2,
+          -12.75,
+          8.906
+        ],
+        "max_mm": [
+          20.8,
+          -11.95,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_R9",
+      "designator": "R9",
+      "verbose_name": "R9 Yageo 1k",
+      "mpn": "RC0603FR-071KL",
+      "bom_mpn": "RC0603FR-071KL",
+      "value_or_spec": "1k",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "passive_resistor",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_0.001",
+        "mat_2"
+      ],
+      "bbox": {
+        "min_mm": [
+          10.7,
+          -7.65,
+          8.906
+        ],
+        "max_mm": [
+          12.3,
+          -6.85,
+          9.706
+        ],
+        "size_mm": [
+          1.6,
+          0.8,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_SW1",
+      "designator": "SW1",
+      "verbose_name": "SW1 Kailh (Kaihua Electronics) Key 1 Left (GP2)",
+      "mpn": "CPG151101S11",
+      "bom_mpn": "CPG151101S11",
+      "value_or_spec": "Key 1 Left (GP2)",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "hotswap_socket",
+      "collection": "Pad_Connectors_And_Sockets",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_1",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          -27.685,
+          -21.21,
+          5.456
+        ],
+        "max_mm": [
+          -11.685,
+          -16.17,
+          7.306
+        ],
+        "size_mm": [
+          16.0,
+          5.04,
+          1.85
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_SW2",
+      "designator": "SW2",
+      "verbose_name": "SW2 Kailh (Kaihua Electronics) Key 2 Mid (GP3)",
+      "mpn": "CPG151101S11",
+      "bom_mpn": "CPG151101S11",
+      "value_or_spec": "Key 2 Mid (GP3)",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "hotswap_socket",
+      "collection": "Pad_Connectors_And_Sockets",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_1",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          -8.635,
+          -21.21,
+          5.456
+        ],
+        "max_mm": [
+          7.365,
+          -16.17,
+          7.306
+        ],
+        "size_mm": [
+          16.0,
+          5.04,
+          1.85
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_SW3",
+      "designator": "SW3",
+      "verbose_name": "SW3 Kailh (Kaihua Electronics) Key 3 Right (GP4)",
+      "mpn": "CPG151101S11",
+      "bom_mpn": "CPG151101S11",
+      "value_or_spec": "Key 3 Right (GP4)",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "hotswap_socket",
+      "collection": "Pad_Connectors_And_Sockets",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 72,
+      "material_slots": [
+        "mat_1",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          10.415,
+          -21.21,
+          5.456
+        ],
+        "max_mm": [
+          26.415,
+          -16.17,
+          7.306
+        ],
+        "size_mm": [
+          16.0,
+          5.04,
+          1.85
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_U1",
+      "designator": "U1",
+      "verbose_name": "U1 Raspberry Pi RP2040",
+      "mpn": "SC0914(7)",
+      "bom_mpn": "SC0914(7)",
+      "value_or_spec": "RP2040",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "active_ic",
+      "collection": "Pad_ICs_And_Silicon",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 24,
+      "material_slots": [
+        "mat_5"
+      ],
+      "bbox": {
+        "min_mm": [
+          14.0,
+          -10.5,
+          8.906
+        ],
+        "max_mm": [
+          21.0,
+          -3.5,
+          9.806
+        ],
+        "size_mm": [
+          7.0,
+          7.0,
+          0.9
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_U2",
+      "designator": "U2",
+      "verbose_name": "U2 Winbond W25Q16JVSSIQ",
+      "mpn": "W25Q16JVSSIQ",
+      "bom_mpn": "W25Q16JVSSIQ",
+      "value_or_spec": "W25Q16JVSSIQ",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "active_ic",
+      "collection": "Pad_ICs_And_Silicon",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 48,
+      "material_slots": [
+        "mat_5",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          25.1,
+          -8.89,
+          8.906
+        ],
+        "max_mm": [
+          33.2,
+          -3.61,
+          11.066
+        ],
+        "size_mm": [
+          8.1,
+          5.28,
+          2.16
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_U3",
+      "designator": "U3",
+      "verbose_name": "U3 Texas Instruments TPS2116DRLR",
+      "mpn": "TPS2116DRLR",
+      "bom_mpn": "TPS2116DRLR",
+      "value_or_spec": "TPS2116DRLR",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "active_ic",
+      "collection": "Pad_ICs_And_Silicon",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 24,
+      "material_slots": [
+        "mat_5"
+      ],
+      "bbox": {
+        "min_mm": [
+          -16.55,
+          -5.8,
+          8.906
+        ],
+        "max_mm": [
+          -14.95,
+          -3.7,
+          9.506
+        ],
+        "size_mm": [
+          1.6,
+          2.1,
+          0.6
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_U4",
+      "designator": "U4",
+      "verbose_name": "U4 Texas Instruments TS3USB221ARSER",
+      "mpn": "TS3USB221ARSER",
+      "bom_mpn": "TS3USB221ARSER",
+      "value_or_spec": "TS3USB221ARSER",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "active_ic",
+      "collection": "Pad_ICs_And_Silicon",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 24,
+      "material_slots": [
+        "mat_5"
+      ],
+      "bbox": {
+        "min_mm": [
+          -14.5,
+          -12.5,
+          8.906
+        ],
+        "max_mm": [
+          -12.5,
+          -11.0,
+          9.456
+        ],
+        "size_mm": [
+          2.0,
+          1.5,
+          0.55
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_U5",
+      "designator": "U5",
+      "verbose_name": "U5 STMicroelectronics USBLC6-2SC6",
+      "mpn": "USBLC6-2SC6",
+      "bom_mpn": "USBLC6-2SC6",
+      "value_or_spec": "USBLC6-2SC6",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "active_ic",
+      "collection": "Pad_ICs_And_Silicon",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 48,
+      "material_slots": [
+        "mat_5",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          -21.65,
+          -12.7,
+          8.906
+        ],
+        "max_mm": [
+          -18.85,
+          -9.8,
+          10.356
+        ],
+        "size_mm": [
+          2.8,
+          2.9,
+          1.45
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_U6",
+      "designator": "U6",
+      "verbose_name": "U6 STMicroelectronics USBLC6-2SC6",
+      "mpn": "USBLC6-2SC6",
+      "bom_mpn": "USBLC6-2SC6",
+      "value_or_spec": "USBLC6-2SC6",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "active_ic",
+      "collection": "Pad_ICs_And_Silicon",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 48,
+      "material_slots": [
+        "mat_5",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          -6.2,
+          -10.8,
+          8.906
+        ],
+        "max_mm": [
+          -3.3,
+          -8.0,
+          10.356
+        ],
+        "size_mm": [
+          2.9,
+          2.8,
+          1.45
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_U7",
+      "designator": "U7",
+      "verbose_name": "U7 Texas Instruments TPS7A2033PDBVR",
+      "mpn": "TPS7A2033PDBVR",
+      "bom_mpn": "TPS7A2033PDBVR",
+      "value_or_spec": "TPS7A2033PDBVR",
+      "subsystem": "OwO Pad Power, USB & Pogo",
+      "category": "active_ic",
+      "collection": "Pad_ICs_And_Silicon",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 48,
+      "material_slots": [
+        "mat_5",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          -11.4,
+          -6.2,
+          8.906
+        ],
+        "max_mm": [
+          -8.6,
+          -3.3,
+          10.056
+        ],
+        "size_mm": [
+          2.8,
+          2.9,
+          1.15
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_U8",
+      "designator": "U8",
+      "verbose_name": "U8 Texas Instruments SN74LV1T34DBVR",
+      "mpn": "SN74LV1T34DBVR",
+      "bom_mpn": "SN74LV1T34DBVR",
+      "value_or_spec": "SN74LV1T34DBVR",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "active_ic",
+      "collection": "Pad_ICs_And_Silicon",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 48,
+      "material_slots": [
+        "mat_5",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          0.1,
+          -11.2,
+          8.906
+        ],
+        "max_mm": [
+          2.9,
+          -8.3,
+          10.056
+        ],
+        "size_mm": [
+          2.8,
+          2.9,
+          1.15
+        ]
+      },
+      "mount_side": "TOP"
+    },
+    {
+      "object_name": "OwO_Pad_PCB_Y1",
+      "designator": "Y1",
+      "verbose_name": "Y1 Abracon LLC 12 MHz (ABM8-272-T3)",
+      "mpn": "ABM8-272-T3",
+      "bom_mpn": "ABM8-272-T3",
+      "value_or_spec": "12 MHz (ABM8-272-T3)",
+      "subsystem": "OwO Pad MCU, Keys & RGB",
+      "category": "crystal",
+      "collection": "Pad_LEDs_And_Passives",
+      "geometry_source": "kicad_glb",
+      "vertex_count": 48,
+      "material_slots": [
+        "mat_2",
+        "mat_0.001"
+      ],
+      "bbox": {
+        "min_mm": [
+          7.5,
+          -6.0,
+          8.906
+        ],
+        "max_mm": [
+          10.7,
+          -3.5,
+          9.706
+        ],
+        "size_mm": [
+          3.2,
+          2.5,
+          0.8
+        ]
+      },
+      "mount_side": "TOP"
     },
     {
       "object_name": "OwO_Pad_Poron_Plate_Foam",
@@ -1850,1028 +3551,6 @@
           6.3
         ]
       }
-    },
-    {
-      "object_name": "RP2040_Microcontroller",
-      "designator": "U1",
-      "verbose_name": "Raspberry Pi RP2040 Microcontroller",
-      "mpn": "SC0914(7)",
-      "bom_mpn": "SC0914(7)",
-      "value_or_spec": "Dual Cortex-M0+ 133 MHz QFN-56",
-      "subsystem": "OwO Pad Silicon",
-      "category": "active_ic",
-      "collection": "Pad_ICs_And_Silicon",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 140,
-      "material_slots": [
-        "IC_Black_Epoxy",
-        "PCB_White_Silkscreen",
-        "Gold_ENIG_Plating"
-      ],
-      "bbox": {
-        "min_mm": [
-          8.82,
-          -11.48,
-          8.9
-        ],
-        "max_mm": [
-          16.18,
-          -4.12,
-          9.84
-        ],
-        "size_mm": [
-          7.36,
-          7.36,
-          0.94
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Resistor_0603_BOOTSEL_Tap_1K",
-      "designator": "R11",
-      "verbose_name": "BOOTSEL Test-Pad Series Resistor",
-      "mpn": "RC0603FR-071KL",
-      "bom_mpn": "RC0603FR-071KL",
-      "value_or_spec": "1.0 kOhm 1% 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_resistor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 184,
-      "material_slots": [
-        "Resistor_0603_Body",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          20.72,
-          -8.92,
-          8.9
-        ],
-        "max_mm": [
-          22.28,
-          -8.08,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Resistor_0603_QSPI_CS_PullUp_10K",
-      "designator": "R10",
-      "verbose_name": "QSPI Flash CS# Pull-Up Resistor",
-      "mpn": "RC0603FR-0710KL",
-      "bom_mpn": "RC0603FR-0710KL",
-      "value_or_spec": "10 kOhm 1% 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_resistor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 192,
-      "material_slots": [
-        "Resistor_0603_Body",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          20.72,
-          -11.92,
-          8.9
-        ],
-        "max_mm": [
-          22.28,
-          -11.08,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Resistor_0603_RGB_Data_PullDown_10K",
-      "designator": "R14",
-      "verbose_name": "RGB Shifter Input Pull-Down Resistor",
-      "mpn": "RC0603FR-0710KL",
-      "bom_mpn": "RC0603FR-0710KL",
-      "value_or_spec": "10 kOhm 1% 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_resistor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 184,
-      "material_slots": [
-        "Resistor_0603_Body",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          28.72,
-          -34.62,
-          8.9
-        ],
-        "max_mm": [
-          30.28,
-          -33.78,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Resistor_0603_RGB_Data_Series_220R",
-      "designator": "R13",
-      "verbose_name": "5V RGB Data Series Damping Resistor",
-      "mpn": "RC0603FR-07220RL",
-      "bom_mpn": "RC0603FR-07220RL",
-      "value_or_spec": "220 Ohm 1% 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_resistor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 192,
-      "material_slots": [
-        "Resistor_0603_Body",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          34.08,
-          -29.98,
-          8.9
-        ],
-        "max_mm": [
-          34.92,
-          -28.42,
-          9.625
-        ],
-        "size_mm": [
-          0.84,
-          1.56,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Resistor_0603_RP2040_RUN_PullUp_10K",
-      "designator": "R12",
-      "verbose_name": "RP2040 RUN Reset Pull-Up Resistor",
-      "mpn": "RC0603FR-0710KL",
-      "bom_mpn": "RC0603FR-0710KL",
-      "value_or_spec": "10 kOhm 1% 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_resistor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 200,
-      "material_slots": [
-        "Resistor_0603_Body",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          17.42,
-          -11.92,
-          8.9
-        ],
-        "max_mm": [
-          18.98,
-          -11.08,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Resistor_0603_RP2040_USB_DM_27R4",
-      "designator": "R8",
-      "verbose_name": "RP2040 USB D- Series Resistor",
-      "mpn": "RC0603FR-0727R4L",
-      "bom_mpn": "RC0603FR-0727R4L",
-      "value_or_spec": "27.4 Ohm 1% 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_resistor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 176,
-      "material_slots": [
-        "Resistor_0603_Body",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          2.72,
-          -11.92,
-          8.9
-        ],
-        "max_mm": [
-          4.28,
-          -11.08,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Resistor_0603_RP2040_USB_DP_27R4",
-      "designator": "R7",
-      "verbose_name": "RP2040 USB D+ Series Resistor",
-      "mpn": "RC0603FR-0727R4L",
-      "bom_mpn": "RC0603FR-0727R4L",
-      "value_or_spec": "27.4 Ohm 1% 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_resistor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 152,
-      "material_slots": [
-        "Resistor_0603_Body",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          5.72,
-          -11.92,
-          8.9
-        ],
-        "max_mm": [
-          7.28,
-          -11.08,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Resistor_0603_TPS2116_PR1_100K",
-      "designator": "R4",
-      "verbose_name": "TPS2116 PR1 Bottom Divider Resistor",
-      "mpn": "RC0603FR-07100KL",
-      "bom_mpn": "RC0603FR-07100KL",
-      "value_or_spec": "100 kOhm 1% 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_resistor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 160,
-      "material_slots": [
-        "Resistor_0603_Body",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -10.78,
-          -11.92,
-          8.9
-        ],
-        "max_mm": [
-          -9.22,
-          -11.08,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Resistor_0603_TPS2116_PR1_330K",
-      "designator": "R3",
-      "verbose_name": "TPS2116 PR1 Top Divider Resistor",
-      "mpn": "RC0603FR-07330KL",
-      "bom_mpn": "RC0603FR-07330KL",
-      "value_or_spec": "330 kOhm 1% 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_resistor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 168,
-      "material_slots": [
-        "Resistor_0603_Body",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -13.78,
-          -11.92,
-          8.9
-        ],
-        "max_mm": [
-          -12.22,
-          -11.08,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Resistor_0603_TPS2116_ST_PullUp_10K",
-      "designator": "R5",
-      "verbose_name": "TPS2116 ST Pull-Up to 3V3_SYS",
-      "mpn": "RC0603FR-0710KL",
-      "bom_mpn": "RC0603FR-0710KL",
-      "value_or_spec": "10 kOhm 1% 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_resistor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 176,
-      "material_slots": [
-        "Resistor_0603_Body",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -17.28,
-          -11.92,
-          8.9
-        ],
-        "max_mm": [
-          -15.72,
-          -11.08,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Resistor_0603_USBC_CC1_5K1",
-      "designator": "R1",
-      "verbose_name": "USB-C CC1 Pull-Down Resistor",
-      "mpn": "RC0603FR-075K1L",
-      "bom_mpn": "RC0603FR-075K1L",
-      "value_or_spec": "5.1 kOhm 1% 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_resistor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 160,
-      "material_slots": [
-        "Resistor_0603_Body",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -33.62,
-          -6.28,
-          8.9
-        ],
-        "max_mm": [
-          -32.78,
-          -4.72,
-          9.625
-        ],
-        "size_mm": [
-          0.84,
-          1.56,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Resistor_0603_USBC_CC2_5K1",
-      "designator": "R2",
-      "verbose_name": "USB-C CC2 Pull-Down Resistor",
-      "mpn": "RC0603FR-075K1L",
-      "bom_mpn": "RC0603FR-075K1L",
-      "value_or_spec": "5.1 kOhm 1% 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_resistor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 176,
-      "material_slots": [
-        "Resistor_0603_Body",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -33.62,
-          -9.28,
-          8.9
-        ],
-        "max_mm": [
-          -32.78,
-          -7.72,
-          9.625
-        ],
-        "size_mm": [
-          0.84,
-          1.56,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Resistor_0603_USB_SrcDet_Series_1K",
-      "designator": "R6",
-      "verbose_name": "USB Source Detect Series Resistor",
-      "mpn": "RC0603FR-071KL",
-      "bom_mpn": "RC0603FR-071KL",
-      "value_or_spec": "1.0 kOhm 1% 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_resistor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 176,
-      "material_slots": [
-        "Resistor_0603_Body",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -2.98,
-          -11.92,
-          8.9
-        ],
-        "max_mm": [
-          -1.42,
-          -11.08,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "Resistor_0603_XTAL_XOUT_Damp_1K",
-      "designator": "R9",
-      "verbose_name": "12 MHz Crystal XOUT Damping Resistor",
-      "mpn": "RC0603FR-071KL",
-      "bom_mpn": "RC0603FR-071KL",
-      "value_or_spec": "1.0 kOhm 1% 0603",
-      "subsystem": "OwO Pad Passives",
-      "category": "passive_resistor",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 176,
-      "material_slots": [
-        "Resistor_0603_Body",
-        "Stainless_Steel_Brushed",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          0.02,
-          -8.62,
-          8.9
-        ],
-        "max_mm": [
-          1.58,
-          -7.78,
-          9.625
-        ],
-        "size_mm": [
-          1.56,
-          0.84,
-          0.725
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "SK6812MINI_E_PerKey_LED_01",
-      "designator": "LED1",
-      "verbose_name": "Per-Key RGB LED 1 (Left Key)",
-      "mpn": "SK6812MINI-E",
-      "bom_mpn": "SK6812MINI-E",
-      "value_or_spec": "Reverse-Mount 3228 RGB LED (BOTTOM -> +Z)",
-      "subsystem": "OwO Pad Timing & RGB",
-      "category": "rgb_led_perkey",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 216,
-      "material_slots": [
-        "Gold_ENIG_Plating",
-        "SK6812_Ceramic_Body",
-        "LED_Emit_Cyan",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -21.85,
-          -28.95,
-          6.845
-        ],
-        "max_mm": [
-          -16.25,
-          -26.15,
-          8.57
-        ],
-        "size_mm": [
-          5.6,
-          2.8,
-          1.725
-        ]
-      },
-      "mount_side": "BOTTOM",
-      "emit_direction": "+Z"
-    },
-    {
-      "object_name": "SK6812MINI_E_PerKey_LED_02",
-      "designator": "LED2",
-      "verbose_name": "Per-Key RGB LED 2 (Center Key)",
-      "mpn": "SK6812MINI-E",
-      "bom_mpn": "SK6812MINI-E",
-      "value_or_spec": "Reverse-Mount 3228 RGB LED (BOTTOM -> +Z)",
-      "subsystem": "OwO Pad Timing & RGB",
-      "category": "rgb_led_perkey",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 232,
-      "material_slots": [
-        "Gold_ENIG_Plating",
-        "SK6812_Ceramic_Body",
-        "LED_Emit_Cyan",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -2.8,
-          -28.95,
-          6.845
-        ],
-        "max_mm": [
-          2.8,
-          -26.15,
-          8.57
-        ],
-        "size_mm": [
-          5.6,
-          2.8,
-          1.725
-        ]
-      },
-      "mount_side": "BOTTOM",
-      "emit_direction": "+Z"
-    },
-    {
-      "object_name": "SK6812MINI_E_PerKey_LED_03",
-      "designator": "LED3",
-      "verbose_name": "Per-Key RGB LED 3 (Right Key)",
-      "mpn": "SK6812MINI-E",
-      "bom_mpn": "SK6812MINI-E",
-      "value_or_spec": "Reverse-Mount 3228 RGB LED (BOTTOM -> +Z)",
-      "subsystem": "OwO Pad Timing & RGB",
-      "category": "rgb_led_perkey",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 224,
-      "material_slots": [
-        "Gold_ENIG_Plating",
-        "SK6812_Ceramic_Body",
-        "LED_Emit_Amber",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          16.25,
-          -28.95,
-          6.845
-        ],
-        "max_mm": [
-          21.85,
-          -26.15,
-          8.57
-        ],
-        "size_mm": [
-          5.6,
-          2.8,
-          1.725
-        ]
-      },
-      "mount_side": "BOTTOM",
-      "emit_direction": "+Z"
-    },
-    {
-      "object_name": "SK6812MINI_E_Underglow_LED_01",
-      "designator": "LED4",
-      "verbose_name": "Coplanar Underglow LED 4 (Front-Right)",
-      "mpn": "SK6812MINI-E",
-      "bom_mpn": "SK6812MINI-E",
-      "value_or_spec": "Reverse-Mount 3228 RGB LED (TOP -> -Z)",
-      "subsystem": "OwO Pad Timing & RGB",
-      "category": "rgb_led_underglow",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 216,
-      "material_slots": [
-        "Gold_ENIG_Plating",
-        "SK6812_Ceramic_Body",
-        "LED_Emit_Amber",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          17.2,
-          -35.6,
-          7.63
-        ],
-        "max_mm": [
-          22.8,
-          -32.8,
-          9.355
-        ],
-        "size_mm": [
-          5.6,
-          2.8,
-          1.725
-        ]
-      },
-      "mount_side": "TOP",
-      "emit_direction": "-Z"
-    },
-    {
-      "object_name": "SK6812MINI_E_Underglow_LED_02",
-      "designator": "LED5",
-      "verbose_name": "Coplanar Underglow LED 5 (Front-Left)",
-      "mpn": "SK6812MINI-E",
-      "bom_mpn": "SK6812MINI-E",
-      "value_or_spec": "Reverse-Mount 3228 RGB LED (TOP -> -Z)",
-      "subsystem": "OwO Pad Timing & RGB",
-      "category": "rgb_led_underglow",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 232,
-      "material_slots": [
-        "Gold_ENIG_Plating",
-        "SK6812_Ceramic_Body",
-        "LED_Emit_Cyan",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -22.8,
-          -35.6,
-          7.63
-        ],
-        "max_mm": [
-          -17.2,
-          -32.8,
-          9.355
-        ],
-        "size_mm": [
-          5.6,
-          2.8,
-          1.725
-        ]
-      },
-      "mount_side": "TOP",
-      "emit_direction": "-Z"
-    },
-    {
-      "object_name": "SK6812MINI_E_Underglow_LED_03",
-      "designator": "LED6",
-      "verbose_name": "Coplanar Underglow LED 6 (Left Flank)",
-      "mpn": "SK6812MINI-E",
-      "bom_mpn": "SK6812MINI-E",
-      "value_or_spec": "Reverse-Mount 3228 RGB LED (TOP -> -Z)",
-      "subsystem": "OwO Pad Timing & RGB",
-      "category": "rgb_led_underglow",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 232,
-      "material_slots": [
-        "Gold_ENIG_Plating",
-        "SK6812_Ceramic_Body",
-        "LED_Emit_Cyan",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          -34.2,
-          -25.8,
-          7.63
-        ],
-        "max_mm": [
-          -31.4,
-          -20.2,
-          9.355
-        ],
-        "size_mm": [
-          2.8,
-          5.6,
-          1.725
-        ]
-      },
-      "mount_side": "TOP",
-      "emit_direction": "-Z"
-    },
-    {
-      "object_name": "SK6812MINI_E_Underglow_LED_04",
-      "designator": "LED7",
-      "verbose_name": "Coplanar Underglow LED 7 (Right Flank)",
-      "mpn": "SK6812MINI-E",
-      "bom_mpn": "SK6812MINI-E",
-      "value_or_spec": "Reverse-Mount 3228 RGB LED (TOP -> -Z)",
-      "subsystem": "OwO Pad Timing & RGB",
-      "category": "rgb_led_underglow",
-      "collection": "Pad_LEDs_And_Passives",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 208,
-      "material_slots": [
-        "Gold_ENIG_Plating",
-        "SK6812_Ceramic_Body",
-        "LED_Emit_Amber",
-        "PCB_White_Silkscreen"
-      ],
-      "bbox": {
-        "min_mm": [
-          31.4,
-          -25.8,
-          7.63
-        ],
-        "max_mm": [
-          34.2,
-          -20.2,
-          9.355
-        ],
-        "size_mm": [
-          2.8,
-          5.6,
-          1.725
-        ]
-      },
-      "mount_side": "TOP",
-      "emit_direction": "-Z"
-    },
-    {
-      "object_name": "SN74LV1T34DBVR_RGB_Level_Shifter",
-      "designator": "U8",
-      "verbose_name": "TI SN74LV1T34 3.3V-to-5V RGB Shifter",
-      "mpn": "SN74LV1T34DBVR",
-      "bom_mpn": "SN74LV1T34DBVR",
-      "value_or_spec": "Single-Gate Level Shifter SOT-23-5",
-      "subsystem": "OwO Pad Silicon",
-      "category": "active_ic",
-      "collection": "Pad_ICs_And_Silicon",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 156,
-      "material_slots": [
-        "IC_TI_Charcoal",
-        "PCB_White_Silkscreen",
-        "Stainless_Steel_Brushed"
-      ],
-      "bbox": {
-        "min_mm": [
-          30.95,
-          -30.6,
-          8.9
-        ],
-        "max_mm": [
-          33.85,
-          -27.8,
-          10.14
-        ],
-        "size_mm": [
-          2.9,
-          2.8,
-          1.24
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "TPS2116DRLR_Dual_Power_Mux",
-      "designator": "U3",
-      "verbose_name": "TI TPS2116 Priority Power Mux",
-      "mpn": "TPS2116DRLR",
-      "bom_mpn": "TPS2116DRLR",
-      "value_or_spec": "2.5 A Dual-Input Power Mux SOT-583 (no EPAD)",
-      "subsystem": "OwO Pad Silicon",
-      "category": "active_ic",
-      "collection": "Pad_ICs_And_Silicon",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 172,
-      "material_slots": [
-        "IC_TI_Charcoal",
-        "PCB_White_Silkscreen",
-        "Stainless_Steel_Brushed"
-      ],
-      "bbox": {
-        "min_mm": [
-          -12.55,
-          -9.85,
-          8.9
-        ],
-        "max_mm": [
-          -10.45,
-          -7.75,
-          9.59
-        ],
-        "size_mm": [
-          2.1,
-          2.1,
-          0.69
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "TPS7A2033PDBVR_System_3V3_LDO",
-      "designator": "U5",
-      "verbose_name": "TI TPS7A2033 Ultra-Low-Noise 3.3V LDO",
-      "mpn": "TPS7A2033PDBVR",
-      "bom_mpn": "TPS7A2033PDBVR",
-      "value_or_spec": "3.3 V 300 mA LDO SOT-23-5",
-      "subsystem": "OwO Pad Silicon",
-      "category": "active_ic",
-      "collection": "Pad_ICs_And_Silicon",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 156,
-      "material_slots": [
-        "IC_TI_Charcoal",
-        "PCB_White_Silkscreen",
-        "Stainless_Steel_Brushed"
-      ],
-      "bbox": {
-        "min_mm": [
-          30.95,
-          -17.9,
-          8.9
-        ],
-        "max_mm": [
-          33.85,
-          -15.1,
-          10.14
-        ],
-        "size_mm": [
-          2.9,
-          2.8,
-          1.24
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "TS3USB221ARSER_USB_Data_Mux",
-      "designator": "U4",
-      "verbose_name": "TI TS3USB221A USB 2.0 Data Mux",
-      "mpn": "TS3USB221ARSER",
-      "bom_mpn": "TS3USB221ARSER",
-      "value_or_spec": "1.1 GHz 1:2 USB Data Switch UQFN-10",
-      "subsystem": "OwO Pad Silicon",
-      "category": "active_ic",
-      "collection": "Pad_ICs_And_Silicon",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 132,
-      "material_slots": [
-        "IC_TI_Charcoal",
-        "PCB_White_Silkscreen",
-        "Gold_ENIG_Plating"
-      ],
-      "bbox": {
-        "min_mm": [
-          -18.68,
-          -9.73,
-          8.9
-        ],
-        "max_mm": [
-          -16.32,
-          -7.87,
-          9.54
-        ],
-        "size_mm": [
-          2.36,
-          1.86,
-          0.64
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "USBLC6_2SC6_Pogo_ESD_Protection",
-      "designator": "U7",
-      "verbose_name": "ST USBLC6-2SC6 Pogo ESD Protection",
-      "mpn": "USBLC6-2SC6",
-      "bom_mpn": "USBLC6-2SC6",
-      "value_or_spec": "Dual-Line USB 2.0 ESD Array SOT-23-6",
-      "subsystem": "OwO Pad Silicon",
-      "category": "active_ic",
-      "collection": "Pad_ICs_And_Silicon",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 140,
-      "material_slots": [
-        "IC_Black_Epoxy",
-        "PCB_White_Silkscreen",
-        "Stainless_Steel_Brushed"
-      ],
-      "bbox": {
-        "min_mm": [
-          -6.95,
-          -10.2,
-          8.9
-        ],
-        "max_mm": [
-          -4.05,
-          -7.4,
-          10.09
-        ],
-        "size_mm": [
-          2.9,
-          2.8,
-          1.19
-        ]
-      },
-      "mount_side": "TOP"
-    },
-    {
-      "object_name": "USBLC6_2SC6_USBC_ESD_Protection",
-      "designator": "U6",
-      "verbose_name": "ST USBLC6-2SC6 USB-C ESD Protection",
-      "mpn": "USBLC6-2SC6",
-      "bom_mpn": "USBLC6-2SC6",
-      "value_or_spec": "Dual-Line USB 2.0 ESD Array SOT-23-6",
-      "subsystem": "OwO Pad Silicon",
-      "category": "active_ic",
-      "collection": "Pad_ICs_And_Silicon",
-      "geometry_source": "procedural_adr0012",
-      "vertex_count": 164,
-      "material_slots": [
-        "IC_Black_Epoxy",
-        "PCB_White_Silkscreen",
-        "Stainless_Steel_Brushed"
-      ],
-      "bbox": {
-        "min_mm": [
-          -28.95,
-          -12.6,
-          8.9
-        ],
-        "max_mm": [
-          -26.05,
-          -9.8,
-          10.09
-        ],
-        "size_mm": [
-          2.9,
-          2.8,
-          1.19
-        ]
-      },
-      "mount_side": "TOP"
     }
   ]
 }

@@ -1,12 +1,12 @@
 {
   "blowoutOffsets": {
-    "bytes": 354388,
+    "bytes": 675772,
     "path": "hardware/viewer-assets/models/blowout-offsets.json",
-    "sha256": "dc20aa98052fad300eaf362ffe87ce4e40fdcc43a299e6262d51d9c365885626",
+    "sha256": "d5ab19ae9b2ee9464877b49b0794fc5b00df8c3bf37b52ed4a64b8f307b46ec1",
     "stagedName": "models/blowout-offsets.json"
   },
   "bundleBudget": {
-    "headroomBytes": 8009249,
+    "headroomBytes": 5778224,
     "largestFileBytes": 3774472,
     "largestFilePath": "hardware/mcad/assembly/OwO-Docked-System-Assembly.glb",
     "maxFileBytes": 4194304,
@@ -14,7 +14,7 @@
     "maxTotalBytes": 16777216,
     "minHeadroomBytes": 3145728,
     "stagedFileCount": 8,
-    "totalBytes": 8767967
+    "totalBytes": 10998992
   },
   "cameraPresets": {
     "amoled": {
@@ -303,10 +303,10 @@
     },
     "docked_components": {
       "componentsManifest": {
-        "bytes": 82964,
-        "componentCount": 93,
+        "bytes": 205645,
+        "componentCount": 255,
         "path": "hardware/blender/docked/exports/components_manifest.json",
-        "sha256": "678e701ca7dd7d7f73a69b1d84936c8c3631e53e67ea3e4a054334bf9530fa08",
+        "sha256": "35035f7f913a9307162e810e73fe4be74a1b6de68ffbd6b6aee27d66033d3813",
         "stagedName": "models/docked_components_manifest.json"
       },
       "defaultCameraPreset": "hero",
@@ -316,10 +316,10 @@
         50.0
       ],
       "glb": {
-        "bytes": 1591256,
-        "nodeCount": 93,
+        "bytes": 2667644,
+        "nodeCount": 255,
         "path": "hardware/blender/docked/exports/owo_docked_system_components.glb",
-        "sha256": "248008e0890c05e14dec73adf2317fdaa6a4c72f1d82041830ecf7a31b092c71",
+        "sha256": "5abe2caec9817540f6fde4a5161a3f065395832c00de5843cddee9cba29f8534",
         "stagedName": "models/owo_docked_system_components.glb"
       },
       "granularity": "components",
@@ -335,10 +335,10 @@
     },
     "pad_components": {
       "componentsManifest": {
-        "bytes": 71392,
-        "componentCount": 80,
+        "bytes": 81832,
+        "componentCount": 101,
         "path": "hardware/blender/owo-pad/exports/components_manifest.json",
-        "sha256": "cda4c0466e69ee7f36018b4c6306cf616951f2a1f395d94ded6d5dbf9754c999",
+        "sha256": "8460562f25c3513c9450b82a8361e8abc1dcadf0b00f2e74b50781d6caacec78",
         "stagedName": "models/pad_components_manifest.json"
       },
       "defaultCameraPreset": "hero",
@@ -348,10 +348,10 @@
         20.0
       ],
       "glb": {
-        "bytes": 1333252,
-        "nodeCount": 80,
+        "bytes": 1277848,
+        "nodeCount": 101,
         "path": "hardware/blender/owo-pad/exports/owo_pad_components.glb",
-        "sha256": "5015a94e323f94eaf90434afdf0f0f22c3fa6d03da2a732d50c3ccf6e1fd3eb7",
+        "sha256": "1ffa586f6258f828df27edf13224094111aad7226fedd0597fd96c2d927ac520",
         "stagedName": "models/owo_pad_components.glb"
       },
       "granularity": "components",
@@ -367,10 +367,10 @@
     },
     "terminal_components": {
       "componentsManifest": {
-        "bytes": 52607,
-        "componentCount": 78,
+        "bytes": 157603,
+        "componentCount": 167,
         "path": "hardware/blender/terminal-v3/exports/components_manifest.json",
-        "sha256": "6d4e61d0048383171e30fdf7879ee476929c1518afa92f604eb0fb001a1725a3",
+        "sha256": "b6b2f4ccd24afba806be8b67a7ffa177f9d06e8bbdcfe8b52afc23983799127d",
         "stagedName": "models/terminal_components_manifest.json"
       },
       "defaultCameraPreset": "hero",
@@ -380,10 +380,10 @@
         50.0
       ],
       "glb": {
-        "bytes": 1507636,
-        "nodeCount": 78,
+        "bytes": 2158176,
+        "nodeCount": 167,
         "path": "hardware/blender/terminal-v3/exports/owo_terminal_v3_components.glb",
-        "sha256": "5c50f93b7577f00f0afb96367c32edbcad5048e9a65b72697655fa461e294b02",
+        "sha256": "9288f73d0fb41e40a920b31f93153a30ff74011576c4767a6253973ed9bedb69",
         "stagedName": "models/owo_terminal_v3_components.glb"
       },
       "granularity": "components",

@@ -69,22 +69,29 @@ def _board_component_blowout_delta_mm(name, coll_name, pcb_z_offset_mm, full_mod
     if coll_name == "Motherboard_PCB":
         return (0.0, 0.0, pcb_z_offset_mm)
 
-    if name.startswith("SK6812MINI_E_"):
+    if name.startswith("SK6812MINI_E_") or name in (
+        "OwO_Terminal_V3_PCB_D1",
+        "OwO_Terminal_V3_PCB_D2",
+        "OwO_Terminal_V3_PCB_D3",
+        "OwO_Terminal_V3_PCB_D4",
+        "OwO_Terminal_V3_PCB_D5",
+        "OwO_Terminal_V3_PCB_D6",
+    ):
         return (0.0, 0.0, pcb_z_offset_mm - (10.0 if full_mode else 12.0))
 
     if coll_name == "Motherboard_LEDs_And_Passives":
         return (0.0, 0.0, pcb_z_offset_mm + (9.0 if full_mode else 10.0))
 
     if coll_name == "Motherboard_Connectors":
-        if name == "Mill_Max_829_Spring_Pogo_Header":
+        if name in ("Mill_Max_829_Spring_Pogo_Header", "OwO_Terminal_V3_PCB_J3"):
             return (0.0, -5.0, pcb_z_offset_mm + CONNECTOR_EXPLODE_DZ_MM)
-        if name.startswith("GCT_USB4105_"):
+        if name.startswith("GCT_USB4105_") or name in ("OwO_Terminal_V3_PCB_J1", "OwO_Terminal_V3_PCB_J2"):
             return (0.0, +4.0, pcb_z_offset_mm + CONNECTOR_EXPLODE_DZ_MM)
-        if name == "JST_SM02B_GHS_Speaker_Header":
+        if name in ("JST_SM02B_GHS_Speaker_Header", "OwO_Terminal_V3_PCB_J5"):
             return (+2.0, 0.0, pcb_z_offset_mm + CONNECTOR_EXPLODE_DZ_MM)
         return (0.0, 0.0, pcb_z_offset_mm + CONNECTOR_EXPLODE_DZ_MM)
 
-    if name == "ESP32_S3_WROOM_1_N16R8_Module":
+    if name in ("ESP32_S3_WROOM_1_N16R8_Module", "OwO_Terminal_V3_PCB_U1"):
         return (0.0, 0.0, pcb_z_offset_mm + (29.0 if full_mode else 28.0))
     return (0.0, 0.0, pcb_z_offset_mm + (28.0 if full_mode else 26.0))
 
