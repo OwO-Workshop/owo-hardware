@@ -53,23 +53,13 @@
 	(duplicate_pad_numbers_are_jumpers no)
 	(fp_line
 		(start -5.85 -7.15)
-		(end -5.85 -0.45)
+		(end -5.85 -1.5)
 		(stroke
 			(width 0.15)
 			(type solid)
 		)
 		(layer "B.SilkS")
 		(uuid "fd32400d-54c2-497f-b7c4-fb7345a1d1b5")
-	)
-	(fp_line
-		(start -5.85 -0.45)
-		(end 4.55 -0.45)
-		(stroke
-			(width 0.15)
-			(type solid)
-		)
-		(layer "B.SilkS")
-		(uuid "55483936-f249-41f6-850c-f9eb072da466")
 	)
 	(fp_line
 		(start 4.55 -7.15)
@@ -82,7 +72,7 @@
 		(uuid "71cdaa6b-8823-4bf0-889a-82112bb23b43")
 	)
 	(fp_line
-		(start 4.55 -0.45)
+		(start 4.55 -1.5)
 		(end 4.55 -7.15)
 		(stroke
 			(width 0.15)

@@ -877,7 +877,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "Description" "Mill-Max 399-10-105-10-008000 5-Pin 2.54 mm R/A Flat Gold Target Strip (ADR-0012: MM #1940, NOT -009000!; Z_pogo=10.17 mm target centerline / 11.44 mm insulator top; Ø0.68 mm PTH; +Y target face opposite 829 -Y plungers)."
+			(property "Description" "Mill-Max 399-10-105-10-008000 5-Pin 2.54 mm R/A Flat Gold Target Strip (ADR-0012/#192: 1=5V, 2=GND, 3=D-, 4=D+, 5=POGO_DOCK_ID; MM #1940, NOT -009000!; Z_pogo=10.17 mm target centerline / 11.44 mm insulator top; Ø0.68 mm PTH; +Y target face opposite 829 -Y plungers)."
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -5040,11 +5040,16 @@
 		(stroke (width 0) (type default))
 		(uuid "288fbe00-7337-5f4c-b338-84cc81724598")
 	)
-	(label "POGO_DOCK_ID"
+	(global_label "POGO_DOCK_ID"
+		(shape bidirectional)
 		(at 552.45 355.60 180)
 		(fields_autoplaced yes)
-		(effects (font (size 1.27 1.27)) (justify right bottom))
+		(effects (font (size 1.27 1.27)) (justify right))
 		(uuid "9177ded4-6988-5a77-824b-47bdaf44145d")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 552.45 355.60 0)
+			(effects (font (size 1.016 1.016)) (hide yes))
+		)
 	)
 	(wire
 		(pts (xy 562.61 355.60) (xy 565.15 355.60))

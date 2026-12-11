@@ -34,6 +34,8 @@ PDF_MATERIAL_FINISH_RE = re.compile(
 )
 PDF_DIM_NUM_RE = re.compile(r"(?<![A-Za-z0-9])\d+\.\d+(?![A-Za-z0-9])")
 KAILH_HOTSWAP_FP_SUFFIX = "KAILH_CPG151101S11_MX_5PIN_HOTSWAP"
+KAILH_HOTSWAP_CENTROID_LOCAL_X_MM = -0.635
+KAILH_HOTSWAP_CENTROID_LOCAL_Y_MM = -3.81
 CANONICAL_BOM_HEADERS = (
     "Line #",
     "Designator",
@@ -814,7 +816,13 @@ def _check_bom_cpl_against_pcb(
         play = str(fp["layer"])
         body = str(fp["body"])
 
-        if clay != play and not (fp_name.endswith(KAILH_HOTSWAP_FP_SUFFIX) and play == "Top" and clay == "Bottom"):
+        if fp_name.endswith(KAILH_HOTSWAP_FP_SUFFIX):
+            if clay != "Bottom":
+                errors.append(
+                    f"{pcb_name}: CPL layer mismatch for {ref} ({KAILH_HOTSWAP_FP_SUFFIX}): "
+                    f"must be Bottom for B.Cu hot-swap socket, got {clay}"
+                )
+        elif clay != play:
             errors.append(f"{pcb_name}: CPL layer mismatch for {ref}: got {clay}, PCB has {play}")
 
         if fp_name.endswith("GCT_USB4105_GF_A_USBC_16PIN"):
@@ -831,10 +839,14 @@ def _check_bom_cpl_against_pcb(
                     f"CPL centroid mismatch for {ref} (GCT_USB4105_GF_A_USBC_16PIN): "
                     f"got ({cx:.3f}, {cy:.3f}) mm, expected body centroid ({exp_x:.3f}, {exp_y:.3f}) mm"
                 )
-        elif fp_name.endswith(KAILH_HOTSWAP_FP_SUFFIX) and fp["smd_pads"]:
+        elif fp_name.endswith(KAILH_HOTSWAP_FP_SUFFIX):
             smd_pads = fp["smd_pads"]
-            mx = sum(p[0] for p in smd_pads) / len(smd_pads)
-            my = sum(p[1] for p in smd_pads) / len(smd_pads)
+            if smd_pads:
+                mx = sum(p[0] for p in smd_pads) / len(smd_pads)
+                my = sum(p[1] for p in smd_pads) / len(smd_pads)
+            else:
+                mx = KAILH_HOTSWAP_CENTROID_LOCAL_X_MM
+                my = KAILH_HOTSWAP_CENTROID_LOCAL_Y_MM
             rad = math.radians(prot)
             rx = mx * math.cos(rad) + my * math.sin(rad)
             ry = -mx * math.sin(rad) + my * math.cos(rad)
@@ -878,7 +890,7 @@ def _check_bom_cpl_against_pcb(
                         f"Footprint {ref} (SOT23_3_0P95MM_PITCH) pads do not match IPC-7351B zero orientation: {pads}"
                     )
 
-        exp_rot = (prot + 180.0) % 360.0 if play == "Bottom" else prot % 360.0
+        exp_rot = (180.0 - prot) % 360.0 if play == "Bottom" else prot % 360.0
         rot_diff = abs(((crot - exp_rot) + 180.0) % 360.0 - 180.0)
         if rot_diff > 1.0:
             errors.append(

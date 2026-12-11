@@ -900,7 +900,10 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
         self.assertIn("0.10 mm", fab_text)
         self.assertIn("gang", fab_text.lower())
         self.assertIn("MSL-5a", fab_text)
-        self.assertIn("0.20-0.27 mm", fab_text)
+        self.assertIn("0.24 mm W / 0.15 mm S", fab_text)
+        self.assertIn("0.12-0.13 mm", fab_text)
+        self.assertIn("NOT REQUIRED", fab_text)
+        self.assertIn("stepped reflow pallet", fab_text)
         self.assertIn("tab-rout", fab_text.lower())
         self.assertIn("non-v-score", fab_text.lower())
         self.assertIn("1.20 mm", fab_text)
@@ -1155,10 +1158,13 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
         self.assertIn("C151296", bom_txt, "Missing verified LCSC C151296 for SMF5.0A in Pad BOM")
         self.assertIn("C19224", bom_txt, "Missing verified LCSC C19224 for PESD5V0S1BA,115 in Pad BOM")
 
-        # kicad-signoff.json summary counters synced to actual PCB
+        # kicad-signoff.json summary counters synced to actual PCB (103 = 101 + FID9/FID10 local fiducials #306)
         signoff = json.loads(SIGNOFF_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(signoff["footprints"], 101)
+        self.assertEqual(signoff["footprints"], 103)
         self.assertEqual(signoff["nets"], 51)
+        self.assertEqual(signoff["erc_warnings"], 0)
+        self.assertEqual(signoff["drc_warnings"], 0)
+        self.assertEqual(signoff["drc_schematic_parity_issues"], 0)
 
 
 if __name__ == "__main__":
