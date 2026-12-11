@@ -4,7 +4,7 @@
   "min_protocol_version": "2.0.0",
   "service_id": "hardware",
   "display_name": "OwO Hardware",
-  "binary_path": "/opt/homebrew/opt/owo/libexec/owo-hw-broker",
+  "binary_path": "libexec/owo-hw-broker",
   "direct_socket": "~/Library/Application Support/owo/hardware/broker.sock",
   "config_file": "hardware.toml",
   "config_schema_path": "schemas/v1/hardware.schema.json",
@@ -12,7 +12,7 @@
     "surface": "hardware",
     "title": "OwO Hardware",
     "description": "OwO Terminal & OwO Pad USB broker and Vial keypad controls",
-    "bundle_dir": "/opt/homebrew/share/owo/ui/hardware",
+    "bundle_dir": "share/owo/ui/hardware",
     "icon": "assets/product-icons/svg/owo-terminal.svg"
   },
   "default_policy_tier": "allow",
