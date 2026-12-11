@@ -3,7 +3,7 @@
 	(generator "pcbnew")
 	(generator_version "10.0")
 	(layer "F.Cu")
-	(descr "Custom verified IPC-7351B EIA-3528-21 (B-case, 3.5x2.8x1.9 mm) polarized polymer tantalum capacitor land pattern for KEMET T520B157M010ATE070 (Pad 1 = Anode +; courtyard +/-2.30x+/-1.65 mm; 1.60 mm inner mask dam).")
+	(descr "Custom verified IPC-7351B EIA-3528-21 (B-case, 3.5x2.8x1.9 mm) polarized polymer tantalum capacitor land pattern for KEMET T520B157M006ATE070 (Pad 1 = Anode +; courtyard +/-2.30x+/-1.65 mm; 1.60 mm inner mask dam).")
 	(property "Reference" "REF**"
 		(at 0 -2.15 0)
 		(layer "F.SilkS")

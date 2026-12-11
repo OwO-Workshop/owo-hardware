@@ -146,7 +146,7 @@ max_count = 1
 [[rules]]
 id = "terminal_port1_vbus_bulk_150uf_polymer"
 kind = "two_terminal"
-description = "USB 2.0 §7.2.4.1 Port 1 downstream VBUS requires >= 120 uF effective bulk capacitance via 150 uF 10 V polymer tantalum C21 (#193)"
+description = "USB 2.0 §7.2.4.1 Port 1 downstream VBUS requires >= 120 uF effective bulk capacitance via 150 uF 6.3 V polymer tantalum C21 (#193 / #303)"
 net_a = "USB_PORT1_5V_VBUS"
 net_b = "GND"
 refdes = "C21"
@@ -421,21 +421,21 @@ OWO_PIN_UART0_TX = "ESP32_UART0_TX_MCU"
 OWO_PIN_UART0_RX = "ESP32_UART0_RX_MCU"
 
 # ---------------------------------------------------------------------------
-# 5. CP2102N UART0 Bridge, 49.9k/100k VBUS Divider & 2x MMBT3904 Auto-Reset
+# 5. CP2102N UART0 Bridge, 33.0k/100k VBUS Divider & 2x MMBT3904 Auto-Reset
 # ---------------------------------------------------------------------------
 
 [[rules]]
-id = "terminal_cp2102n_vbus_divider_49k9_100k"
+id = "terminal_cp2102n_vbus_divider_33k_100k"
 kind = "voltage_divider"
-description = "CP2102N VBUS sense divider (R30 49.9 kOhm / R31 100 kOhm) exceeds VIH(min)=2.82 V down to 4.40 V VBUS (3.34 V nominal, <= 3.53 V at 5.25 V)"
+description = "CP2102N VBUS sense divider (R30 33.0 kOhm / R31 100 kOhm, #303) exceeds VIH(min)=2.82 V down to 4.40 V VBUS (3.76 V nominal, <= 3.95 V at 5.25 V < 5.8 V abs max)"
 top_net = "USB_HOST_5V_VBUS"
 tap_net = "CP2102N_VBUS_SENSE_DIVIDER_NODE"
 bottom_net = "GND"
 input_voltage_v = 5.0
 input_tolerance_pct = 5.0
 resistor_tolerance_pct = 1.0
-min_v = 2.85
-max_v = 3.60
+min_v = 3.20
+max_v = 4.10
 top_refdes = "R30"
 bottom_refdes = "R31"
 
@@ -588,13 +588,13 @@ min_count = 1
 max_count = 1
 
 [[rules]]
-id = "terminal_pogo_tps2553_rilim_49k9"
+id = "terminal_pogo_tps2553_rilim_56k"
 kind = "two_terminal"
-description = "Port 4 TPS2553DBVR (U6) current limit resistor R23 = 49.9 kOhm (~500 mA limit)"
+description = "Port 4 TPS2553DBVR (U6) current limit resistor R23 = 56.0 kOhm (~463 mA typ limit, #303)"
 net_a = "POGO_DOCK_PORT4_SWITCH_ILIM_NODE"
 net_b = "GND"
 refdes = "R23"
-expected_ohms = 49900.0
+expected_ohms = 56000.0
 min_count = 1
 max_count = 1
 
@@ -641,7 +641,7 @@ required_connected_pins = [
 [[rules]]
 id = "terminal_audio_150uf_polymer_bulk"
 kind = "two_terminal"
-description = "Issue #193 requires 150 uF 10 V polymer tantalum (C46, zero DC-bias derating) on switched AUDIO_AMPLIFIER_5V"
+description = "Issue #193 / #303 requires 150 uF 6.3 V polymer tantalum (C46, zero DC-bias derating) on switched AUDIO_AMPLIFIER_5V"
 net_a = "AUDIO_AMPLIFIER_5V"
 net_b = "GND"
 refdes = "C46"
@@ -709,52 +709,52 @@ max_count = 1
 # ---------------------------------------------------------------------------
 
 [[rules]]
-id = "terminal_display_qspi_clk_33r_chain"
+id = "terminal_display_qspi_clk_27r4_chain"
 kind = "series_chain"
-description = "ESP32-S3 QSPI CLK passes through 33 Ohm damping resistor (R34) to Hirose FH35C (J4.26, mirrored panel pin 20)"
+description = "ESP32-S3 QSPI CLK passes through 27.4 Ohm damping resistor (R34, #303) to Hirose FH35C (J4.26, mirrored panel pin 20)"
 start_net = "DISPLAY_QSPI_CLOCK"
 end_net = "DISPLAY_QSPI_CLOCK_FPC"
-steps = [{ refdes = "R34", deviceset = "RESISTOR_0603_33R" }]
+steps = [{ refdes = "R34", deviceset = "RESISTOR_0603_27R4" }]
 
 [[rules]]
-id = "terminal_display_qspi_cs_33r_chain"
+id = "terminal_display_qspi_cs_27r4_chain"
 kind = "series_chain"
-description = "ESP32-S3 QSPI CS# passes through 33 Ohm damping resistor (R33) to Hirose FH35C (J4.25, mirrored panel pin 21)"
+description = "ESP32-S3 QSPI CS# passes through 27.4 Ohm damping resistor (R33, #303) to Hirose FH35C (J4.25, mirrored panel pin 21)"
 start_net = "DISPLAY_QSPI_CHIP_SELECT_N"
 end_net = "DISPLAY_QSPI_CHIP_SELECT_FPC_N"
-steps = [{ refdes = "R33", deviceset = "RESISTOR_0603_33R" }]
+steps = [{ refdes = "R33", deviceset = "RESISTOR_0603_27R4" }]
 
 [[rules]]
-id = "terminal_display_qspi_d0_33r_chain"
+id = "terminal_display_qspi_d0_27r4_chain"
 kind = "series_chain"
-description = "ESP32-S3 QSPI D0 passes through 33 Ohm damping resistor (R35) to Hirose FH35C (J4.28, mirrored panel pin 18)"
+description = "ESP32-S3 QSPI D0 passes through 27.4 Ohm damping resistor (R35, #303) to Hirose FH35C (J4.28, mirrored panel pin 18)"
 start_net = "DISPLAY_QSPI_DATA0"
 end_net = "DISPLAY_QSPI_DATA0_FPC"
-steps = [{ refdes = "R35", deviceset = "RESISTOR_0603_33R" }]
+steps = [{ refdes = "R35", deviceset = "RESISTOR_0603_27R4" }]
 
 [[rules]]
-id = "terminal_display_qspi_d1_33r_chain"
+id = "terminal_display_qspi_d1_27r4_chain"
 kind = "series_chain"
-description = "ESP32-S3 QSPI D1 passes through 33 Ohm damping resistor (R36) to Hirose FH35C (J4.27, mirrored panel pin 19)"
+description = "ESP32-S3 QSPI D1 passes through 27.4 Ohm damping resistor (R36, #303) to Hirose FH35C (J4.27, mirrored panel pin 19)"
 start_net = "DISPLAY_QSPI_DATA1"
 end_net = "DISPLAY_QSPI_DATA1_FPC"
-steps = [{ refdes = "R36", deviceset = "RESISTOR_0603_33R" }]
+steps = [{ refdes = "R36", deviceset = "RESISTOR_0603_27R4" }]
 
 [[rules]]
-id = "terminal_display_qspi_d2_33r_chain"
+id = "terminal_display_qspi_d2_27r4_chain"
 kind = "series_chain"
-description = "ESP32-S3 QSPI D2 passes through 33 Ohm damping resistor (R37) to Hirose FH35C (J4.24, mirrored panel pin 22)"
+description = "ESP32-S3 QSPI D2 passes through 27.4 Ohm damping resistor (R37, #303) to Hirose FH35C (J4.24, mirrored panel pin 22)"
 start_net = "DISPLAY_QSPI_DATA2"
 end_net = "DISPLAY_QSPI_DATA2_FPC"
-steps = [{ refdes = "R37", deviceset = "RESISTOR_0603_33R" }]
+steps = [{ refdes = "R37", deviceset = "RESISTOR_0603_27R4" }]
 
 [[rules]]
-id = "terminal_display_qspi_d3_33r_chain"
+id = "terminal_display_qspi_d3_27r4_chain"
 kind = "series_chain"
-description = "ESP32-S3 QSPI D3 passes through 33 Ohm damping resistor (R38) to Hirose FH35C (J4.23, mirrored panel pin 23)"
+description = "ESP32-S3 QSPI D3 passes through 27.4 Ohm damping resistor (R38, #303) to Hirose FH35C (J4.23, mirrored panel pin 23)"
 start_net = "DISPLAY_QSPI_DATA3"
 end_net = "DISPLAY_QSPI_DATA3_FPC"
-steps = [{ refdes = "R38", deviceset = "RESISTOR_0603_33R" }]
+steps = [{ refdes = "R38", deviceset = "RESISTOR_0603_27R4" }]
 
 [[rules]]
 id = "terminal_display_lm27762_el_pos_feedback"
@@ -771,14 +771,14 @@ top_refdes = "R41"
 bottom_refdes = "R42"
 
 [[rules]]
-id = "terminal_display_lm27762_cp_reservoir_4u7"
+id = "terminal_display_lm27762_cp_reservoir_10u"
 kind = "two_terminal"
-description = "LM27762DSSR (U7) negative charge-pump reservoir cap C37 = 4.7 uF (CAPACITOR_0603_4UF7, meets >= 2.0 uF effective under -5 V DC bias)"
+description = "LM27762DSSR (U7) negative charge-pump reservoir cap C37 = 10 uF (CAPACITOR_0603_10UF, >= 3.8 uF effective under -5 V DC bias, #303)"
 net_a = "DISPLAY_PMIC_CHARGE_PUMP_CP"
 net_b = "GND"
 refdes = "C37"
-expected_deviceset = "CAPACITOR_0603_4UF7"
-expected_capacitance_uf = 4.7
+expected_deviceset = "CAPACITOR_0603_10UF"
+expected_capacitance_uf = 10.0
 min_count = 1
 max_count = 1
 
@@ -960,9 +960,9 @@ forbid_dangling = true
 [[rules]]
 id = "terminal_bom_consolidation_and_library_purity"
 kind = "bom_consolidation"
-description = "100% OwO-Custom-Parts library purity and consolidated passive R/C/L BOM SKUs (<= 23 family cap)"
+description = "100% OwO-Custom-Parts library purity and consolidated passive R/C/L BOM SKUs (<= 20 family cap, 11R/7C/1L=19 Terminal, #303)"
 required_library = "OwO-Custom-Parts"
-max_resistor_skus = 12
-max_capacitor_skus = 8
+max_resistor_skus = 11
+max_capacitor_skus = 7
 max_inductor_skus = 1
-max_total_passive_skus = 21
+max_total_passive_skus = 19

@@ -404,21 +404,25 @@ class TestOwOPadICAuditFixes(unittest.TestCase):
             self.assertIn(net, sch_text, f"Missing split ESD net {net} in schematic")
             self.assertTrue(any(s["net"] == net for s in self.pcb_geometry["segments"]), f"Unrouted {net} on PCB")
 
-        self.assertIn("RESISTOR_0603_300K", sch_text)
-        self.assertIn("RC0603FR-07300KL", sch_text)
+        self.assertIn("RESISTOR_0603_100K", sch_text)
+        self.assertIn("RESISTOR_0603_33K", sch_text)
 
         with BOM_PATH.open(encoding="utf-8") as f:
             bom_rows = list(csv.DictReader(f))
         r3_bom = [r for r in bom_rows if "R3" in [x.strip() for x in r["Designator"].split(",")]]
         self.assertEqual(len(r3_bom), 1)
-        self.assertEqual(r3_bom[0]["MPN"], "RC0603FR-07300KL")
-        self.assertEqual(r3_bom[0]["Supplier PN"], "311-300KHRCT-ND / C114667")
+        self.assertEqual(r3_bom[0]["MPN"], "RC0603FR-07100KL")
+        self.assertEqual(r3_bom[0]["Supplier PN"], "C14675")
+        r4_bom = [r for r in bom_rows if "R4" in [x.strip() for x in r["Designator"].split(",")]]
+        self.assertEqual(len(r4_bom), 1)
+        self.assertEqual(r4_bom[0]["MPN"], "RC0603FR-0733KL")
+        self.assertEqual(r4_bom[0]["Supplier PN"], "C126359")
 
         with CPL_PATH.open(encoding="utf-8") as f:
             cpl_rows = list(csv.DictReader(f))
         r3_cpl = [r for r in cpl_rows if r["Designator"] == "R3"]
         self.assertEqual(len(r3_cpl), 1)
-        self.assertEqual(r3_cpl[0]["MPN"], "RC0603FR-07300KL")
+        self.assertEqual(r3_cpl[0]["MPN"], "RC0603FR-07100KL")
 
     def test_high_speed_usb_qspi_crystal_and_dvdd_metrics(self) -> None:
         """Verify USB skew <= 1.0 mm, 0-via F.Cu QSPI (< 5 mm data/clk skew), DVDD <= 15 mm, crystal <= 18 mm."""

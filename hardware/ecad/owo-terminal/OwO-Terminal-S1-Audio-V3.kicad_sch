@@ -215,7 +215,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "Description" "150 µF 10V ±20% 70 mΩ Low-ESR Solid Polymer Tantalum EIA-3528-21 (B-case, 3.5x2.8x1.9 mm, 0% DC-bias loss at 5V) — Terminal Port 1 VBUS_P1 bulk (>=120 uF USB 2.0 §7.2.4.1) & MAX98357A AUDIO_AMPLIFIER_5V bulk (>=44 uF eff at 5V)."
+			(property "Description" "150 µF 6.3V ±20% 70 mΩ Low-ESR Solid Polymer Tantalum EIA-3528-21 (B-case, 3.5x2.8x1.9 mm, 0% DC-bias loss at 5V) — Terminal Port 1 VBUS_P1 bulk (>=120 uF USB 2.0 §7.2.4.1) & MAX98357A AUDIO_AMPLIFIER_5V bulk (>=44 uF eff at 5V)."
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -229,28 +229,28 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "MPN" "T520B157M010ATE070"
+			(property "MPN" "T520B157M006ATE070"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER" "DigiKey / Mouser / LCSC"
+			(property "SUPPLIER" "DigiKey / Mouser"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER_PN" "399-T520B157M010ATE070CT-ND / 80-T520B157M010ATE070 / C2831185"
+			(property "SUPPLIER_PN" "399-4732-1-ND / 80-T520B157M006ATE070"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "ALTERNATE_MPN" "Panasonic 10TPE150M"
+			(property "ALTERNATE_MPN" "KEMET T520B157M006ATE035 (LCSC C212682, 35 mOhm) / Panasonic 6TPE150M"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -3281,7 +3281,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER_PN" "SMF5.0ACT-ND / 576-SMF5.0A / C76546"
+			(property "SUPPLIER_PN" "SMF5.0ACT-ND / 576-SMF5.0A / C151296"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -3364,7 +3364,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "Description" "Nexperia PESD5V0S1BA 5.0 V V_RWM unidirectional SOD-323 ESD diode (+/-30 kV IEC 61000-4-2, I_RM <= 1 uA @ 5V so zero shift on 10 kOhm POGO_DOCK_ID ADC divider; #192; 1=K, 2=A)."
+			(property "Description" "Nexperia PESD5V0S1BA,115 5.0 V V_RWM bidirectional SOD-323 ESD diode (+/-30 kV IEC 61000-4-2, I_RM <= 1 uA @ 5V so zero shift on 10 kOhm POGO_DOCK_ID ADC divider; #192; 1=K, 2=A)."
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -3378,7 +3378,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "MPN" "PESD5V0S1BA"
+			(property "MPN" "PESD5V0S1BA,115"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -3392,7 +3392,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER_PN" "1727-3707-1-ND / 771-PESD5V0S1BA / C383207"
+			(property "SUPPLIER_PN" "1727-3707-1-ND / 771-PESD5V0S1BA / C19224"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -7082,9 +7082,9 @@
 		(property "Footprint" "OwO-Custom-Parts:SMD_3528_21_TANTALUM_B" (at 538.48 48.26 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "Datasheet" "KEMET T520B" (at 538.48 48.26 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MANUFACTURER" "KEMET" (at 538.48 48.26 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "MPN" "T520B157M010ATE070" (at 538.48 48.26 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "T520B157M006ATE070" (at 538.48 48.26 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey / Mouser" (at 538.48 48.26 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "399-T520B157M010ATE070CT-ND / 80-T520B157M010ATE070" (at 538.48 48.26 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "399-4732-1-ND / 80-T520B157M006ATE070" (at 538.48 48.26 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "0ee64459-a305-56e3-8a14-f21be76a7a41"))
 		(pin "2" (uuid "1d166ad2-32b1-504b-b58b-369cf91ffb6e"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee" (reference "C21") (unit 1))))
@@ -7683,7 +7683,7 @@
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee" (reference "R22") (unit 1))))
 	)
 	(symbol
-		(lib_id "OwO-Custom-Parts:RESISTOR_0603_49K9")
+		(lib_id "OwO-Custom-Parts:RESISTOR_0603_56K")
 		(at 553.72 238.76 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -7692,13 +7692,13 @@
 		(dnp no)
 		(uuid "36318b1c-0f48-5fc1-b4fc-10ed17511246")
 		(property "Reference" "R23" (at 553.72 236.347 0) (effects (font (size 1.27 1.27))))
-		(property "Value" "49.9k" (at 553.72 241.173 0) (effects (font (size 1.143 1.143))))
+		(property "Value" "56k" (at 553.72 241.173 0) (effects (font (size 1.143 1.143))))
 		(property "Footprint" "OwO-Custom-Parts:SMD_0603_METRIC_1608" (at 553.72 238.76 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "Datasheet" "" (at 553.72 238.76 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "MANUFACTURER" "Yageo" (at 553.72 238.76 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "MPN" "RC0603FR-0749K9L" (at 553.72 238.76 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "RC0603FR-0756KL" (at 553.72 238.76 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "SUPPLIER" "DigiKey / LCSC" (at 553.72 238.76 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "SUPPLIER_PN" "311-49.9KHRCT-ND / C114624" (at 553.72 238.76 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "311-56.0KHRCT-ND / C114630" (at 553.72 238.76 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(pin "1" (uuid "9e57ee89-0b52-5bb3-a36b-e0539a800d51"))
 		(pin "2" (uuid "f24fb2bd-6ad4-521e-866d-e38765ca19e5"))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee" (reference "R23") (unit 1))))
@@ -8370,7 +8370,7 @@
 			(at 162.56 355.60 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "SUPPLIER_PN" "SMF5.0ACT-ND / 576-SMF5.0A / C76546"
+		(property "SUPPLIER_PN" "SMF5.0ACT-ND / 576-SMF5.0A / C151296"
 			(at 162.56 355.60 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -8497,7 +8497,7 @@
 			(at 187.96 355.60 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "PESD5V0S1BA"
+		(property "MPN" "PESD5V0S1BA,115"
 			(at 187.96 355.60 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -8505,7 +8505,7 @@
 			(at 187.96 355.60 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "SUPPLIER_PN" "1727-3707-1-ND / 771-PESD5V0S1BA / C383207"
+		(property "SUPPLIER_PN" "1727-3707-1-ND / 771-PESD5V0S1BA / C19224"
 			(at 187.96 355.60 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)

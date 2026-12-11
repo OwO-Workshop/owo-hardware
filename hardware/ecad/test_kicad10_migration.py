@@ -818,7 +818,7 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                 txt = p.read_text(encoding="utf-8", errors="ignore")
                 self.assertNotIn("502598-4591", txt, f"{p}: obsolete Molex 502598-4591 remains")
 
-        # 3. Pad R3 is RC0603FR-07300KL with no C22980 collision
+        # 3. Pad R3 is RC0603FR-07100KL (#303: 100k/33k PR1 divider) with no C22980 collision
         for bom_path in (
             PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-BOM.csv",
         ):
@@ -826,7 +826,7 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
                 rows = list(csv.DictReader(fh))
             r3_rows = [r for r in rows if "R3" in [d.strip() for d in r.get("Designator", "").split(",")]]
             self.assertEqual(len(r3_rows), 1, f"{bom_path.name}: expected 1 R3 row")
-            self.assertEqual(r3_rows[0]["MPN"], "RC0603FR-07300KL", f"{bom_path.name}: R3 MPN mismatch")
+            self.assertEqual(r3_rows[0]["MPN"], "RC0603FR-07100KL", f"{bom_path.name}: R3 MPN mismatch")
             self.assertNotIn("C22980", r3_rows[0]["Supplier PN"], f"{bom_path.name}: R3 has C22980 collision")
 
         # 4. Verified 1:1 LCSC C-numbers in symbol library and EVT BOM CSVs
@@ -835,7 +835,10 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
             "CP2102N-A02-GQFN24R": "C969151",
             "MAX98357AETE+T": "C910544",
             "USB4105-GF-A": "C3020560",
-            "SM02B-GHS-TB": "C189893",
+            "SM02B-GHS-TB(LF)(SN)": "C189893",
+            "FH35C-45S-0.3SHW(50)": "C424664",
+            "SMF5.0A": "C151296",
+            "PESD5V0S1BA,115": "C19224",
             "ABM8-272-T3": "C20625731",
         }
         sym_txt = SYM_PATH.read_text(encoding="utf-8")
@@ -845,8 +848,8 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
         term_bom_path = TERMINAL_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-terminal-v3-kicad10-BOM.csv"
         pad_bom_path = PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-BOM.csv"
         for bom_path, mpns in (
-            (term_bom_path, ("USB2514B-AEZC-TR", "CP2102N-A02-GQFN24R", "MAX98357AETE+T", "USB4105-GF-A", "SM02B-GHS-TB")),
-            (pad_bom_path, ("USB4105-GF-A", "ABM8-272-T3")),
+            (term_bom_path, ("USB2514B-AEZC-TR", "CP2102N-A02-GQFN24R", "MAX98357AETE+T", "USB4105-GF-A", "SM02B-GHS-TB(LF)(SN)", "FH35C-45S-0.3SHW(50)", "SMF5.0A", "PESD5V0S1BA,115")),
+            (pad_bom_path, ("USB4105-GF-A", "ABM8-272-T3", "SMF5.0A", "PESD5V0S1BA,115")),
         ):
             with bom_path.open(encoding="utf-8", newline="") as fh:
                 bom_rows = {r["MPN"]: r for r in csv.DictReader(fh)}
@@ -918,8 +921,9 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
         for mpn, lcsc in (
             ("GRM188R71E104KA01D", "C77050"),
             ("GRM1885C1H270JA01D", "C85976"),
-            ("GRM188Z71C225KE43D", "C576485"),
+            ("GRM188R71E105KA12D", "C86020"),
             ("GRM188R61A475KE15D", "C71633"),
+            ("RC0603FR-0727R4L", "C22926"),
             ("RC0603FR-07200KL", "C105574"),
             ("RC0603FR-0756KL", "C114630"),
             ("ABM8-24.000MHZ-B2-T", "C596897"),
@@ -931,34 +935,35 @@ class TestKiCad10ProjectsAndSignoff(unittest.TestCase):
 
         for mpn, lcsc in (
             ("GRM188R71E104KA01D", "C77050"),
-            ("GRM188Z71C225KE43D", "C576485"),
-            ("RC0603FR-07300KL", "C114667"),
+            ("GRM188R71E105KA12D", "C86020"),
+            ("RC0603FR-0733KL", "C126359"),
             ("RC0603FR-0727R4L", "C22926"),
-            ("W25Q16JVSSIQ", "C131025"),
+            ("W25Q16JVSSIQ TR", "C131025"),
         ):
             self.assertIn(mpn, pad_rows, f"Pad BOM missing {mpn}")
             self.assertIn(lcsc, pad_rows[mpn]["Supplier PN"], f"Pad BOM {mpn} missing {lcsc}")
 
-        # 2. GRM188R61A106ME69D labeled ±20% (never ±10%)
+        # 2. GRM188R61A106ME69D labeled ±20% (never ±10%); eliminated off Pad in #303
         self.assertIn("±20%", term_rows["GRM188R61A106ME69D"]["Description"])
         self.assertNotIn("±10%", term_rows["GRM188R61A106ME69D"]["Description"])
-        self.assertIn("±20%", pad_rows["GRM188R61A106ME69D"]["Description"])
-        self.assertNotIn("±10%", pad_rows["GRM188R61A106ME69D"]["Description"])
+        self.assertNotIn("GRM188R61A106ME69D", pad_rows)
         self.assertNotIn("10 µF 10V X5R ±10% 0603", sym_txt)
         self.assertIn("10 µF 10V X5R ±20% 0603", sym_txt)
 
-        # 3. Pad U2 standardized on W25Q16JVSSIQ (2 MB) with capacity-matched GD25Q16ESIGR (2 MB) 2nd source
-        self.assertEqual(pad_rows["W25Q16JVSSIQ"]["Designator"], "U2")
+        # 3. Pad U2 standardized on W25Q16JVSSIQ TR (2 MB) with capacity-matched GD25Q16ESIGR (2 MB) 2nd source
+        self.assertEqual(pad_rows["W25Q16JVSSIQ TR"]["Designator"], "U2")
         self.assertNotIn("GD25Q16ESIGR", pad_rows)
-        self.assertNotIn("W25Q128JVSIQ", pad_rows["W25Q16JVSSIQ"]["Description"])
-        self.assertIn("GD25Q16ESIGR", pad_rows["W25Q16JVSSIQ"]["Description"])
+        self.assertNotIn("W25Q128JVSIQ", pad_rows["W25Q16JVSSIQ TR"]["Description"])
+        self.assertIn("GD25Q16ESIGR", pad_rows["W25Q16JVSSIQ TR"]["Remarks"])
+        self.assertIn("0603WAF2749T5E", pad_rows["RC0603FR-0727R4L"]["Remarks"])
+        self.assertNotIn("0603WAF274JT5E", pad_rows["RC0603FR-0727R4L"]["Remarks"])
 
         # 3b. Pad CPL MPN column matches Pad BOM for C7 and U2
         pad_cpl_path = PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-CPL.csv"
         with pad_cpl_path.open(encoding="utf-8", newline="") as fh:
             pad_cpl_rows = {r["Designator"]: r for r in csv.DictReader(fh)}
-        self.assertEqual(pad_cpl_rows["C7"]["MPN"], "GRM188Z71C225KE43D")
-        self.assertEqual(pad_cpl_rows["U2"]["MPN"], "W25Q16JVSSIQ")
+        self.assertEqual(pad_cpl_rows["C7"]["MPN"], "GRM188R71E105KA12D")
+        self.assertEqual(pad_cpl_rows["U2"]["MPN"], "W25Q16JVSSIQ TR")
 
         # 4. Terminal U2 uses active Tape & Reel USB2514B-AEZC-TR (never tray USB2514B-AEZC)
         self.assertEqual(term_rows["USB2514B-AEZC-TR"]["Designator"], "U2")

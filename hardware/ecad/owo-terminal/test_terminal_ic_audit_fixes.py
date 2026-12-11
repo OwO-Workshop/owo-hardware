@@ -171,22 +171,22 @@ class TerminalICAuditFixesTest(unittest.TestCase):
         cls.fp_pos, cls.pads, cls.segs, cls.vias, cls.cutouts = _parse_pcb_geometry(cls.pcb_text)
 
     def test_01_electrical_bom_schematic_and_fab_notes_updates(self) -> None:
-        """Verify R49=33k, R30=49.9k, R31=100k, C37=4.7uF, JST crimps, MSL-5a, and 240C reflow."""
+        """Verify R49=33k, R30=33k (#303), R31=100k, C37=10uF (#303), JST leads, MSL-5a, and 240C reflow."""
         self.assertEqual(self.fp_pos["R49"][5], "33k")
-        self.assertEqual(self.fp_pos["R30"][5], "49.9k")
+        self.assertEqual(self.fp_pos["R30"][5], "33k")
         self.assertEqual(self.fp_pos["R31"][5], "100k")
-        self.assertEqual(self.fp_pos["C37"][5], "4.7uF")
+        self.assertEqual(self.fp_pos["C37"][5], "10uF")
 
         conn_txt = CONNECTIVITY_TOML.read_text(encoding="utf-8")
         self.assertIn("terminal_audio_tps2553_rilim_33k", conn_txt)
-        self.assertIn("terminal_cp2102n_vbus_divider_49k9_100k", conn_txt)
-        self.assertIn("terminal_display_lm27762_cp_reservoir_4u7", conn_txt)
+        self.assertIn("terminal_cp2102n_vbus_divider_33k_100k", conn_txt)
+        self.assertIn("terminal_display_lm27762_cp_reservoir_10u", conn_txt)
 
         bom_md = BOM_MD.read_text(encoding="utf-8")
-        self.assertIn("SSHL-002T-P0.2", bom_md)
+        self.assertIn("AGHGH28K51", bom_md)
         self.assertIn("33.0 k", bom_md)
-        self.assertIn("49.9k/100k", bom_md)
-        self.assertIn("RC0603FR-07300KL", bom_md)
+        self.assertIn("33.0k/100k", bom_md)
+        self.assertIn("T520B157M006ATE070", bom_md)
 
         with BOM_CSV.open(encoding="utf-8") as fh:
             rows = list(csv.DictReader(fh))
@@ -196,9 +196,9 @@ class TerminalICAuditFixesTest(unittest.TestCase):
                 if ref:
                     by_ref[ref] = row
         self.assertIn("33K", by_ref["R49"]["MPN"].upper())
-        self.assertIn("49K9", by_ref["R30"]["MPN"].upper())
+        self.assertIn("33K", by_ref["R30"]["MPN"].upper())
         self.assertIn("100K", by_ref["R31"]["MPN"].upper())
-        self.assertIn("475", by_ref["C37"]["MPN"].upper())
+        self.assertIn("106", by_ref["C37"]["MPN"].upper())
 
         fab_txt = FAB_NOTES.read_text(encoding="utf-8")
         for token in ("MSL-5a", "24 h", "240", "9.20", "0.30 mm", "VIPPO"):

@@ -471,7 +471,7 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
         self.assertEqual(self._net_of(cp_ref, "VDD"), "SYSTEM_3V3")
         self.assertEqual(self._net_of(cp_ref, "VIO"), "SYSTEM_3V3")
         vbus_node = self._net_of(cp_ref, "VBUS")
-        self.assertTrue(self._has_resistor_between(vbus_node, "USB_HOST_5V_VBUS", "RESISTOR_0603_49K9"))
+        self.assertTrue(self._has_resistor_between(vbus_node, "USB_HOST_5V_VBUS", "RESISTOR_0603_33K"))
         self.assertTrue(self._has_resistor_between(vbus_node, "GND", "RESISTOR_0603_100K"))
         self.assertTrue(self._has_resistor_between(self._net_of(cp_ref, "RSTb"), "SYSTEM_3V3", "RESISTOR_0603_1K0"))
         self.assertEqual(self.parts["C32"]["symbol"], "CAPACITOR_0603_4UF7")

@@ -7,7 +7,7 @@
 
 schema_version = 1
 family = "OwO v1 (OwO Terminal S1-Audio V3 + 2x1 OwO Pad)"
-passive_bom_max_family_skus = 23
+passive_bom_max_family_skus = 20
 custom_library_name = "OwO-Custom-Parts"
 custom_symbol_library = "hardware/ecad/libraries/OwO-Custom-Parts.kicad_sym"
 custom_footprint_library = "hardware/ecad/libraries/OwO-Custom-Parts.pretty"

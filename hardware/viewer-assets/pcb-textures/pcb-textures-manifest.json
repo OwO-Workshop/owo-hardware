@@ -115,13 +115,13 @@
         "bottom": {
           "baseColor": {
             "file": "owo-pad-2x1-bottom-basecolor.png",
-            "sizeBytes": 201115,
-            "sha256": "34ba3f9980a98df8aea50342fab7ffd0c27c8a51fc2d7755185ee9d9a3a6557d"
+            "sizeBytes": 201436,
+            "sha256": "50014caa45439fd0714c5c09abb4a6739430cdd3403177dfd79b4ffa766a5d06"
           },
           "metallicRoughness": {
             "file": "owo-pad-2x1-bottom-metallic-roughness.png",
-            "sizeBytes": 150864,
-            "sha256": "becc0b51a6b410343b08d8c43ba182a3fa95c8938aa5f3237ce6538d8859977b"
+            "sizeBytes": 151082,
+            "sha256": "c7d48f611ae8ac7580b9e2e2f4dea9fbfa07a6ba44842a45ced4fced4cb9bf83"
           }
         }
       }
