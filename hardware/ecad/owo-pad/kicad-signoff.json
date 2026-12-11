@@ -9,7 +9,7 @@
     34.5,
     1.6
   ],
-  "footprints": 101,
+  "footprints": 103,
   "nets": 51,
   "schematic_sheets": 2,
   "erc_errors": 0,
@@ -26,14 +26,14 @@
   "gate1_issue_22_hold": true,
   "sha256": {
     "OwO-Custom-Parts.kicad_sym": "11f3474ed94ba68c2e6a333d398b8e17813b9732fa001612edf33271b9c462f4",
-    "OwO-Pad-2x1.kicad_sch": "470d4362ad208b09330431880659624d42ad76e2c21e2a9e21e4033dd030edcd",
-    "OwO-Pad-2x1-Sheet2-MCU-Keys-RGB.kicad_sch": "bd091ee6e5d8c8ff6de3295421712d05322db5128d47b4511d97e0b0cca1a6a0",
-    "OwO-Pad-2x1.kicad_pcb": "c03c132c4d6be9b757e7464fe8196a4c6a7d941e403a623552ff3e659265aaba",
+    "OwO-Pad-2x1.kicad_sch": "ed37a6e56f70839838abf873ee9af811df5997166e831a5803e72704793aeb8d",
+    "OwO-Pad-2x1-Sheet2-MCU-Keys-RGB.kicad_sch": "b4f07429ef7afa15ca282741cf0701fa4d199b7c0700d5663d3aea9ae9e8561b",
+    "OwO-Pad-2x1.kicad_pcb": "d8cd7f254dbf0cc224e3de3b5a42fa7af5a2ee9abfa3d5b99cd46727196c1e7b",
     "OwO-Pad-2x1.kicad_pro": "1a9ef7e230d2c04b4daabc047af05bedcd6b940a48f10c07222c36b0b8f78f7c",
     "OwO-Pad-2x1.kicad_dru": "76f6f4d47c6266a89cb366b9cd93006310efac98659dcc35ee97387c3b6dc361",
     "OwO-Pad-2x1.kicad_jobset": "be686d9009d58fe091fb26575b76dca81aa91ec6ae67846a4d643cc1be3f95d1",
-    "OwO-Pad-2x1-PCB.step": "6c4859cbca4f736e24381ae8925dc021dd39e0275207c226ffebd29676ff0456",
-    "owo-pad-2x1-kicad10-gerbers.zip": "1db4bf97c12959035a369e1af55b06cdae899173dab37e8998c6c53279d5b1b2",
+    "OwO-Pad-2x1-PCB.step": "d8ae0957ba5a6055841fe6afa7dae01b93effc2c4189636585f2d45ed533cd6c",
+    "owo-pad-2x1-kicad10-gerbers.zip": "466919b5ea3aa38eb91ccf8edd55877ba1ba179a539067e43efac5f9071b66d1",
     "OwO-Pad-Switch-Plate-1p5mm.kicad_pcb": "f23bbcc3d54e74ee959b6bac6b4e9c115051e9bfdcab6c00ec8535db64e8f8a7",
     "OwO-Pad-Switch-Plate-1p5mm.kicad_pro": "1f1d904357d09243cce4258d91166d8877d43d33222dee1245b8560c810e09b5",
     "OwO-Pad-Switch-Plate-1p5mm.kicad_dru": "5aaa9b659a51224ee2987a2bff0acd2dbd8c7cb373422877a4c06fa777c43c62",
@@ -41,6 +41,9 @@
     "OwO-Pad-Switch-Plate-1p5mm.step": "a8680ab1fb78c226d5388e3c16aec10448bc534722f74523d175dd12eb13ae1a",
     "OwO-Pad-Switch-Plate-1p5mm-gerbers.zip": "d564a6a4d9600afcde4097ba6235e56761e8a31eb48180976a397398b869126b"
   },
-  "timestamp_utc": "2026-12-08T00:39:49Z",
-  "unconnected_items": 0
+  "timestamp_utc": "2026-12-11T17:22:12Z",
+  "unconnected_items": 0,
+  "erc_warnings": 0,
+  "drc_warnings": 0,
+  "drc_schematic_parity_issues": 0
 }

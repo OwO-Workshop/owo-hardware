@@ -10,8 +10,8 @@ OwO Pad 2x1 Rev A — PCBWay 4-Layer PCB & PCBA Fabrication Notes
 Board Dimensions     : 72.00 x 34.50 mm (R1.20 mm corners), seated at Z = 7.30-8.90 mm
 Layer Count / Stack  : 4-Layer FR-4 TG150+, 1.60 ± 0.10 mm (controlled FR-4 thickness per #175 pogo/enclosure Z-stackup), PCBWay Standard 1x7628
                        L1 Top (1 oz) | L2 Solid GND (0.5 oz) | L3 Power+GND (0.5 oz) | L4 Bot (1 oz)
-Impedance Control    : 90 Ohm +/- 10% USB 2.0 Differential Pairs on L1 (0.24 mm W / 0.15 mm S)
-                       CAM authorized to tune L1 differential pair trace width within 0.20-0.27 mm.
+Impedance Control    : NOT REQUIRED (no paid 90 Ohm impedance-control coupon testing — 12 Mbps USB Full-Speed only).
+                       Retain nominal 0.24 mm W / 0.15 mm S L1 differential pair geometry on PCBWay Standard 1x7628 stackup.
 Aesthetic Finish     : BLACK & GOLD
   - Solder Mask      : Matte Black LPI (both sides)
   - Surface Finish   : ENIG 2U" Immersion Gold (2 micro-inch Au over Ni)
@@ -21,15 +21,16 @@ Fine-Pitch & Mask    : Gang-opened F.Mask windows ONLY on 0.40 mm pitch RP2040 (
                        pad mask openings with 0.150 mm Matte Black LPI dam (NOT gang-masked).
                        TPS2116DRLR (U3) and GCT USB4105-GF-A (J1) verified at 0.130 mm Matte Black
                        LPI solder mask dam (0.035 mm NSMD expansion; >= 0.127 mm / 5 mil PCBWay min).
-SMT Stencil & MSL    : 0.10 mm electropolished laser-cut stainless steel stencil;
+SMT Stencil & MSL    : Separate electropolished laser-cut stainless steel stencils: 0.10 mm Top (fine-pitch 0.40 mm U1 RP2040)
+                       and 0.12-0.13 mm Bottom (robust paste volume for SW1-SW3 Kailh sockets, D1-D3, 0805/0603 passives);
                        55-60% 2x2 windowpane paste on RP2040 QFN-56 EPAD over 9x paste-clear
                        tented 0.40/0.20 mm thermal vias. ZERO unfilled via-in-pad on SMD pads.
                        SK6812MINI-E LEDs are MSL-5a (24 h floor life @ <=30 C / 60% RH):
                        mandatory bake at 70 C +/- 5 C for >= 12 h prior to lead-free reflow;
                        240 C max peak reflow temperature (<= 10 s at peak); mandatory secondary-
                        reflow bake between bottom-side (D1-D3) and top-side (D4-D7) reflow passes.
-Dual-Side SMT Notes  : TOP = U1-U8, Y1, J1 (Hybrid paste-in-hole GCT USB4105-GF-A), J2 (THT Mill-Max 399-10-105-10-008000 — DNP, bench hand-solder for EVT from Gate 1 #22 kit; pinout 1=5V, 2=GND, 3=D-, 4=D+, 5=POGO_DOCK_ID per #192; keep footprints/drills unchanged), D4-D7 (underglow -Z), R1-R15, C23-C24, C32-C35, FID1-FID5
-                       BOTTOM = SW1-SW3 (Kailh CPG151101S11), D1-D3 (per-key +Z), D8-D9 (SMF5.0A 5V VBUS TVS), D10 (PESD5V0S1BA Pin-5 ESD), R16-R17 (0R EVT rail-isolation jumpers), C1-C8/C10-C22/C25-C31/C36-C39, TP1-TP10 (DNP: TP1-TP5 SWD/recovery, TP6-TP10 EVT power/POGO_ID), FID6-FID8
+Dual-Side SMT Notes  : TOP = U1-U8, Y1, J1 (Hybrid paste-in-hole GCT USB4105-GF-A — mandatory PIH shield-slot THT selective-solder / hand touch-up; D8 relocated >= 3.0 mm clear of J1 shield slots), J2 (THT Mill-Max 399-10-105-10-008000 — DNP, bench hand-solder for EVT from Gate 1 #22 kit; pinout 1=5V, 2=GND, 3=D-, 4=D+, 5=POGO_DOCK_ID per #192; keep footprints/drills unchanged), D4-D7 (underglow -Z), R1-R15, C23-C24, C32-C35, FID1-FID5, FID9-FID10 (incl. 2x local fiducials for 0.40 mm U1)
+                       BOTTOM = SW1-SW3 (Kailh CPG151101S11 — mandatory stepped reflow pallet or high-temp adhesive dot during Pass-2 top-side reflow to prevent socket drop-off), D1-D3 (per-key +Z), D8-D9 (SMF5.0A 5V VBUS TVS; D8 >= 3.0 mm clear of J1 PTH shield slots), D10 (PESD5V0S1BA Pin-5 ESD), R16-R17 (0R EVT rail-isolation jumpers), C1-C8/C10-C22/C25-C31/C36-C39, TP1-TP10 (DNP: TP1-TP5 SWD/recovery, TP6-TP10 EVT power/POGO_ID), FID6-FID8
                        Chassis ESD Grounding (#192): H3 (3.00, -23.50) = M2.0 PTH GND single-point CNC aluminum shell ESD boss (Ø4.00 mm exposed ENIG ring); H1, H2, H4 remain Ø2.20 mm NPTH isolated.
                        Assembly drawings supplied for BOTH sides: Assembly-Top.pdf & Assembly-Bottom.pdf (with F.Fab/B.Fab Pin-1/polarity callouts on SK6812MINI-E D1-D7 and J1 USB4105-GF-A A1/B12 + MATING arrow; J1 CPL Mid Y = 30.8250 mm applies 1.075 mm body-centroid pick offset from front shield slot origin).
 Milling Cutouts      : 7x 3.60 x 3.20 mm (R0.40) NPTH SK6812MINI-E cutouts + 4x plated J1 USB4105 slots
@@ -37,6 +38,6 @@ Panelization/Depanel : Tab-routed panelization ONLY (non-V-score) with mouse-bit
                        of D4-D7 perimeter SK6812MINI-E milled cutouts to protect their 1.20 mm FR-4
                        edge webs during depaneling. Do NOT apply V-score or shear stress near D4-D7.
 Companion Plate      : Order switch-plate/gerbers-kicad10/ (OwO-Pad-Switch-Plate-1p5mm-gerbers.zip + companion 1:1 mm .dxf profile) as 2-layer 1.50 mm FR-4 Matte Black + ENIG 2U" (non-copper mechanical switch plate)
-KiCad 10 Signoff     : Headless kicad-cli 10.0.8 ERC = 0 errors, DRC = 0 errors, 0 unconnected items (ADR-0014).
+KiCad 10 Signoff     : Headless kicad-cli 10.0.8 ERC = 0 errors / 0 warnings, DRC = 0 errors / 0 warnings, 0 unconnected items, 0 schematic parity issues (ADR-0014).
 Legacy Fusion Ref    : ERC = 0 errors (54 benign code-104 supply warnings); DRC = 0 real board errors, 0 airwires (4 footprint-internal J1 GCT boss-hole notes).
 Manufacturing Freeze : Final Gerber/CPL production release gated on physical caliper checks in #22.

@@ -533,7 +533,7 @@ class TestOwOPadICAuditFixes(unittest.TestCase):
         self.assertEqual(sharp, [], f"Rule 3 sharp (< 130 deg) corners found: {sharp[:5]}")
 
     def test_bottom_smd_cpl_rotations_match_kicad_mirror_convention(self) -> None:
-        """Every B.Cu SMD footprint (including C* and D1-D3) maps to (kicad_rot + 180) % 360 in CPL (#126)."""
+        """Every B.Cu SMD footprint maps to (180 - kicad_rot) % 360 in CPL (#306)."""
         with CPL_PATH.open(encoding="utf-8") as f:
             cpl_by_ref = {r["Designator"]: r for r in csv.DictReader(f)}
 
@@ -547,7 +547,7 @@ class TestOwOPadICAuditFixes(unittest.TestCase):
                 continue
             self.assertIn(ref, cpl_by_ref, f"B.Cu SMD footprint {ref} missing from {CPL_PATH.name}")
             row = cpl_by_ref[ref]
-            expected_rot = int(round((fp["rot"] + 180.0) % 360.0)) % 360
+            expected_rot = int(round((180.0 - fp["rot"]) % 360.0)) % 360
             actual_rot = int(round(float(row["Rotation"]))) % 360
             if row["Layer"] != "Bottom" or actual_rot != expected_rot:
                 mismatches.append((ref, fp["rot"], expected_rot, row["Layer"], row["Rotation"]))
@@ -591,9 +591,21 @@ class TestOwOPadICAuditFixes(unittest.TestCase):
         self.assertEqual({p["num"]: p["net"] for p in fps["D9"]["pads"]}, {"1": "PAD_POGO_5V_VBUS", "2": "GND"})
         self.assertLessEqual(
             math.hypot(fps["D8"]["x"] - fps["J1"]["x"], fps["D8"]["y"] - fps["J1"]["y"]),
-            5.0,
-            "D8 SMF5.0A must sit adjacent to J1",
+            10.0,
+            "D8 SMF5.0A must sit near J1 while clearing PTH shield slots (#306)",
         )
+        # #306: D8 pads must clear all J1 PTH shield slots by >= 3.0 mm for selective soldering
+        j1_shields = [p for p in fps["J1"]["pads"] if p["num"].startswith("SHIELD")]
+        self.assertEqual(len(j1_shields), 4, "Expected 4 J1 PTH shield slots")
+        for d8_pad in fps["D8"]["pads"]:
+            for sh in j1_shields:
+                dx = max(0.0, sh["x0"] - d8_pad["x1"], d8_pad["x0"] - sh["x1"])
+                dy = max(0.0, sh["y0"] - d8_pad["y1"], d8_pad["y0"] - sh["y1"])
+                self.assertGreaterEqual(
+                    math.hypot(dx, dy),
+                    3.0,
+                    f"D8 pad {d8_pad['num']} too close to J1 {sh['num']} for selective solder (#306)",
+                )
         self.assertLessEqual(
             math.hypot(fps["D9"]["x"] - (fps["J2"]["x"] - 5.08), fps["D9"]["y"] - fps["J2"]["y"]),
             5.0,

@@ -967,7 +967,10 @@ class TestHardenedPcbwayGatesIssue180(unittest.TestCase):
                     "%MOMM*%\n%FSLAX46Y46*%\nX0Y0D02*\nX71600000Y24400000D01*\nM02*\n",
                 )
                 zf.writestr("FAB-NOTES.txt", FULL_TEMPLATE_FAB_NOTES)
-            (plate_dir / "README-FAB-NOTES.txt").write_text(FULL_TEMPLATE_FAB_NOTES, encoding="utf-8")
+            (plate_dir / "README-FAB-NOTES.txt").write_text(
+                "Matte Black LPI solder mask, Lead-Free HASL surface finish\n",
+                encoding="utf-8",
+            )
 
             errors: list[str] = []
             validate_pcbway_package.check_switch_plate(board, "Ref: switch-plate/gerbers/old.zip", errors)
@@ -1196,6 +1199,69 @@ class TestTmpRootHelper(unittest.TestCase):
                 os.environ["OWO_TMP_DIR"] = f" {nested_owo} "
                 self.assertEqual(_test_tmp_root(), str(nested_owo))
                 self.assertTrue(nested_owo.is_dir())
+
+
+class TestBottomCplRotationAndKailhOffsetIssue306(unittest.TestCase):
+    """Regression guard (#306): B.Cu CPL rotation (180 - rot) % 360 and SW1-SW3 Bottom offset."""
+
+    def test_bottom_rotation_formula_and_kailh_bottom_offset(self) -> None:
+        pcb = (
+            '(kicad_pcb (version 20260206)\n'
+            '\t(footprint "OwO-Custom-Parts:DIODE_SOD323_SC76"\n\t\t(layer "B.Cu")\n\t\t(at 41.55 -25.85 -90)\n'
+            '\t\t(property "Reference" "D10" (at 0 0 0) (layer "B.SilkS"))\n\t)\n'
+            '\t(footprint "OwO-Custom-Parts:SMD_0805_METRIC_2012"\n\t\t(layer "B.Cu")\n\t\t(at 46.0 -9.0 90)\n'
+            '\t\t(property "Reference" "C26" (at 0 0 0) (layer "B.SilkS"))\n\t)\n'
+            '\t(footprint "OwO-Custom-Parts:KAILH_CPG151101S11_MX_5PIN_HOTSWAP"\n\t\t(layer "F.Cu")\n\t\t(at 16.95 -14.0 0)\n'
+            '\t\t(property "Reference" "SW1" (at 0 0 0) (layer "B.SilkS"))\n'
+            '\t\t(pad "1" smd rect (at -7.36 -2.54) (size 2.55 2.5) (layers "B.Cu"))\n'
+            '\t\t(pad "2" smd rect (at 6.09 -5.08) (size 2.55 2.5) (layers "B.Cu"))\n\t)\n'
+            '\t(footprint "OwO:FID"\n\t\t(layer "B.Cu")\n\t\t(at 5 -5 0)\n'
+            '\t\t(property "Reference" "FID6" (at 0 0 0) (layer "B.SilkS"))\n\t)\n'
+            '\t(footprint "OwO:FID"\n\t\t(layer "B.Cu")\n\t\t(at 65 -5 0)\n'
+            '\t\t(property "Reference" "FID7" (at 0 0 0) (layer "B.SilkS"))\n\t)\n'
+            '\t(footprint "OwO:FID"\n\t\t(layer "B.Cu")\n\t\t(at 62 -24 0)\n'
+            '\t\t(property "Reference" "FID8" (at 0 0 0) (layer "B.SilkS"))\n\t)\n'
+            ')\n'
+        )
+        bom = (
+            "Line #,Designator,Qty,Manufacturer,MPN,Description,Package,Type,Supplier,Supplier PN,Remarks\n"
+            "1,D10,1,Nexperia,PESD5V0S1BA,ESD,SOD323,SMT,LCSC,C383207,\n"
+            "2,C26,1,Murata,GRM21BR61A226ME51L,22uF,0805,SMT,LCSC,C45783,\n"
+            "3,SW1,1,Kailh,CPG151101S11,Hot-swap socket,KAILH,SMT,LCSC,C2803347,\n"
+        )
+        bad_cpl = (
+            "Designator,Mid X,Mid Y,Layer,Rotation,Package,MPN,Notes\n"
+            "D10,41.5500,25.8500,Bottom,90,DIODE_SOD323_SC76,PESD5V0S1BA,\n"
+            "C26,46.0000,9.0000,Bottom,270,SMD_0805_METRIC_2012,GRM21BR61A226ME51L,\n"
+            "SW1,16.9500,14.0000,Top,0,KAILH_CPG151101S11_MX_5PIN_HOTSWAP,CPG151101S11,\n"
+        )
+        good_cpl = (
+            "Designator,Mid X,Mid Y,Layer,Rotation,Package,MPN,Notes\n"
+            "D10,41.5500,25.8500,Bottom,270,DIODE_SOD323_SC76,PESD5V0S1BA,\n"
+            "C26,46.0000,9.0000,Bottom,90,SMD_0805_METRIC_2012,GRM21BR61A226ME51L,\n"
+            "SW1,16.3150,17.8100,Bottom,0,KAILH_CPG151101S11_MX_5PIN_HOTSWAP,CPG151101S11,\n"
+        )
+        with tempfile.TemporaryDirectory(dir=_test_tmp_root(), prefix="test-306-cpl-") as tmp:
+            board = Path(tmp) / "owo-pad"
+            board.mkdir()
+            (board / "OwO-Pad-2x1.kicad_pcb").write_text(pcb, encoding="utf-8")
+
+            pkg_bad = _write_minimal_pcb_package(board / "pcbway-kicad10", bom_content=bom, cpl_content=bad_cpl)
+            with zipfile.ZipFile(pkg_bad / "01-pcb-pcba" / "owo-mobo-v1-gerbers.zip", "a") as zf:
+                zf.writestr("owo-mobo.GBP", "%MOMM*%\n%FSLAX46Y46*%\nX41550000Y25850000D03*\nM02*\n")
+            errors_bad: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(pkg_bad / "01-pcb-pcba", errors_bad, [])
+            self.assertTrue(any("D10" in e and "270.0" in e for e in errors_bad), errors_bad)
+            self.assertTrue(any("C26" in e and "90.0" in e for e in errors_bad), errors_bad)
+            self.assertTrue(any("SW1" in e and "Bottom" in e for e in errors_bad), errors_bad)
+            self.assertTrue(any("SW1" in e and "position" in e.lower() for e in errors_bad), errors_bad)
+
+            pkg_good = _write_minimal_pcb_package(board / "pcbway-kicad10", bom_content=bom, cpl_content=good_cpl)
+            with zipfile.ZipFile(pkg_good / "01-pcb-pcba" / "owo-mobo-v1-gerbers.zip", "a") as zf:
+                zf.writestr("owo-mobo.GBP", "%MOMM*%\n%FSLAX46Y46*%\nX41550000Y25850000D03*\nM02*\n")
+            errors_good: list[str] = []
+            validate_pcbway_package.check_pcb_pcba(pkg_good / "01-pcb-pcba", errors_good, [])
+            self.assertEqual(errors_good, [], errors_good)
 
 
 if __name__ == "__main__":
