@@ -9,7 +9,7 @@
     48.0,
     1.6
   ],
-  "footprints": 168,
+  "footprints": 170,
   "nets": 158,
   "schematic_sheets": 4,
   "erc_errors": 0,
@@ -19,17 +19,19 @@
   "gate1_issue_22_hold": true,
   "sha256": {
     "OwO-Custom-Parts.kicad_sym": "11f3474ed94ba68c2e6a333d398b8e17813b9732fa001612edf33271b9c462f4",
-    "OwO-Terminal-S1-Audio-V3.kicad_sch": "e0c062a0e5576c70c844ec1bbbb75fc4d506a9b46231fc947cb2fa9fd45daaea",
-    "OwO-Terminal-S1-Audio-V3-Sheet2-MCU.kicad_sch": "7c3b6b93b025c22dc562a6ea8edb67979136d8b9353af758e8b98dd27917016a",
-    "OwO-Terminal-S1-Audio-V3-Sheet3-Display.kicad_sch": "b98d6b180a0c97c54a95711812e8afbb63737750fd2bb1f2ae636808caeebd2b",
+    "OwO-Terminal-S1-Audio-V3.kicad_sch": "302f255e07783a39b4290304edab5b00e10fbb4446aac36273c7046e542ba31b",
+    "OwO-Terminal-S1-Audio-V3-Sheet2-MCU.kicad_sch": "56bbb9d07ebbd9bd5ab3e72f804b9db09e07b7773c04abe92f3215e06afb4b05",
+    "OwO-Terminal-S1-Audio-V3-Sheet3-Display.kicad_sch": "2c28ea4304f0b31c3e0c93b03a9780388b4998bcaa503ba2a6092316b4d890b8",
     "OwO-Terminal-S1-Audio-V3-Sheet4-Audio-RGB.kicad_sch": "72fb5a0a1eadbf67a03af30a4dfb638682208a889017974ee930e75a9a18d209",
-    "OwO-Terminal-S1-Audio-V3.kicad_pcb": "c3b426f97f4e08d220e0b3ca159e18edcf1b20fef51a838f44d342ddb832e94b",
+    "OwO-Terminal-S1-Audio-V3.kicad_pcb": "335c5f7fc4e06ae79dddc32d7057e2fe12420b4ef40ee8e15d3f2df92d68d3bc",
     "OwO-Terminal-S1-Audio-V3.kicad_pro": "b2b0fc24e9f49e82c451da824ed4f643bfa88bf4bf33ba703ccf123e5fb15f8a",
     "OwO-Terminal-S1-Audio-V3.kicad_dru": "3e79c4942cbfe7ef9eaf43ec5ebf0771f7b5eff408178006d83ea4f3e57b62ea",
-    "OwO-Terminal-S1-Audio-V3.kicad_jobset": "9a4a2cb99daf242d4e06166eb2946b405029ad08be94c22b6ceb56165665e3c4",
-    "OwO-Terminal-S1-Audio-V3-PCB.step": "e88b9144dd304ac0869f801560a6be901e51489c4119fc45dacdd328aa14c2ce",
-    "owo-terminal-v3-kicad10-gerbers.zip": "e8d9c5f8f0307c9c3f7417e9b62e017a4cd19c012eec38bbb601739dfa51b6c4"
+    "OwO-Terminal-S1-Audio-V3.kicad_jobset": "dd6fe4abd2113bc2c6d3c1620781e1133dee5d7878d0b7830e8ba440735047db",
+    "OwO-Terminal-S1-Audio-V3-PCB.step": "7092803b99b26345c6448c561676cd8f909cff6a0d9bce3f5442d16cd13e8321",
+    "owo-terminal-v3-kicad10-gerbers.zip": "6d5bb60930894b98d2aed59354c022fdb674877e3d099d621af3d0de7a254e2b"
   },
-  "timestamp_utc": "2026-12-08T00:56:01Z",
-  "unconnected_items": 0
+  "timestamp_utc": "2026-12-11T23:07:18Z",
+  "unconnected_items": 0,
+  "erc_warnings": 0,
+  "drc_warnings": 0
 }

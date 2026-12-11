@@ -286,7 +286,7 @@ class TestTerminalV3PCB(unittest.TestCase):
         self.assertFalse((TERM_DIR / "OwO-Terminal-S1-Audio-V3.brd").exists(), "Legacy EAGLE .brd must be removed")
 
     def test_02_exact_1to1_schematic_pcb_component_parity(self) -> None:
-        self.assertEqual(len(self.fps), 168, f"Expected 168 board footprints, got {len(self.fps)}")
+        self.assertEqual(len(self.fps), 170, f"Expected 170 board footprints, got {len(self.fps)}")
         self.assertEqual(set(self.fps.keys()), set(self.sch_parts.keys()))
         for ref, expected_fp in self.sch_parts.items():
             self.assertEqual(self.fps[ref]["library"], "OwO-Custom-Parts")
@@ -404,14 +404,14 @@ class TestTerminalV3PCB(unittest.TestCase):
             )
 
         usb_pairs = [
-            ("USB_UPSTREAM_HOST_CONNECTOR_D_POSITIVE", "USB_UPSTREAM_HOST_CONNECTOR_D_NEGATIVE"),
-            ("USB_UPSTREAM_HUB_D_POSITIVE", "USB_UPSTREAM_HUB_D_NEGATIVE"),
-            ("USB_DOWNSTREAM_PORT1_HUB_D_POSITIVE", "USB_DOWNSTREAM_PORT1_HUB_D_NEGATIVE"),
-            ("USB_DOWNSTREAM_PORT1_CONNECTOR_D_POSITIVE", "USB_DOWNSTREAM_PORT1_CONNECTOR_D_NEGATIVE"),
-            ("USB_PORT2_ESP32_NATIVE_D_POSITIVE", "USB_PORT2_ESP32_NATIVE_D_NEGATIVE"),
-            ("USB_PORT3_CP2102N_BRIDGE_D_POSITIVE", "USB_PORT3_CP2102N_BRIDGE_D_NEGATIVE"),
-            ("USB_PORT4_POGO_HUB_D_POSITIVE", "USB_PORT4_POGO_HUB_D_NEGATIVE"),
-            ("POGO_DOCK_CONNECTOR_D_POSITIVE", "POGO_DOCK_CONNECTOR_D_NEGATIVE"),
+            ("USB_UPSTREAM_HOST_CONNECTOR_D_P", "USB_UPSTREAM_HOST_CONNECTOR_D_N"),
+            ("USB_UPSTREAM_HUB_D_P", "USB_UPSTREAM_HUB_D_N"),
+            ("USB_DOWNSTREAM_PORT1_HUB_D_P", "USB_DOWNSTREAM_PORT1_HUB_D_N"),
+            ("USB_DOWNSTREAM_PORT1_CONNECTOR_D_P", "USB_DOWNSTREAM_PORT1_CONNECTOR_D_N"),
+            ("USB_PORT2_ESP32_NATIVE_D_P", "USB_PORT2_ESP32_NATIVE_D_N"),
+            ("USB_PORT3_CP2102N_BRIDGE_D_P", "USB_PORT3_CP2102N_BRIDGE_D_N"),
+            ("USB_PORT4_POGO_HUB_D_P", "USB_PORT4_POGO_HUB_D_N"),
+            ("POGO_DOCK_CONNECTOR_D_P", "POGO_DOCK_CONNECTOR_D_N"),
         ]
         for dp, dn in usb_pairs:
             lp, ln = net_length(dp), net_length(dn)
@@ -591,14 +591,14 @@ class TestTerminalV3PCB(unittest.TestCase):
         # 5. All USB 2.0 diff pairs have symmetric via counts, matching layer sets, nearby GND stitching vias, and 0.24 mm coupled routing
         gnd_vias = self.pcb["vias"].get("GND", [])
         usb_pairs = [
-            ("USB_UPSTREAM_HOST_CONNECTOR_D_POSITIVE", "USB_UPSTREAM_HOST_CONNECTOR_D_NEGATIVE"),
-            ("USB_UPSTREAM_HUB_D_POSITIVE", "USB_UPSTREAM_HUB_D_NEGATIVE"),
-            ("USB_DOWNSTREAM_PORT1_HUB_D_POSITIVE", "USB_DOWNSTREAM_PORT1_HUB_D_NEGATIVE"),
-            ("USB_DOWNSTREAM_PORT1_CONNECTOR_D_POSITIVE", "USB_DOWNSTREAM_PORT1_CONNECTOR_D_NEGATIVE"),
-            ("USB_PORT2_ESP32_NATIVE_D_POSITIVE", "USB_PORT2_ESP32_NATIVE_D_NEGATIVE"),
-            ("USB_PORT3_CP2102N_BRIDGE_D_POSITIVE", "USB_PORT3_CP2102N_BRIDGE_D_NEGATIVE"),
-            ("USB_PORT4_POGO_HUB_D_POSITIVE", "USB_PORT4_POGO_HUB_D_NEGATIVE"),
-            ("POGO_DOCK_CONNECTOR_D_POSITIVE", "POGO_DOCK_CONNECTOR_D_NEGATIVE"),
+            ("USB_UPSTREAM_HOST_CONNECTOR_D_P", "USB_UPSTREAM_HOST_CONNECTOR_D_N"),
+            ("USB_UPSTREAM_HUB_D_P", "USB_UPSTREAM_HUB_D_N"),
+            ("USB_DOWNSTREAM_PORT1_HUB_D_P", "USB_DOWNSTREAM_PORT1_HUB_D_N"),
+            ("USB_DOWNSTREAM_PORT1_CONNECTOR_D_P", "USB_DOWNSTREAM_PORT1_CONNECTOR_D_N"),
+            ("USB_PORT2_ESP32_NATIVE_D_P", "USB_PORT2_ESP32_NATIVE_D_N"),
+            ("USB_PORT3_CP2102N_BRIDGE_D_P", "USB_PORT3_CP2102N_BRIDGE_D_N"),
+            ("USB_PORT4_POGO_HUB_D_P", "USB_PORT4_POGO_HUB_D_N"),
+            ("POGO_DOCK_CONNECTOR_D_P", "POGO_DOCK_CONNECTOR_D_N"),
         ]
         for dp, dn in usb_pairs:
             vp = self.pcb["vias"].get(dp, [])
