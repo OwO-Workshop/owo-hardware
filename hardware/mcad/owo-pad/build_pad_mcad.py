@@ -99,10 +99,12 @@ PAD_399_SOLDER_FLOAT_FREEHAND_MM = 0.102
 PAD_399_SOLDER_FLOAT_JIG_MM = 0.040
 #: Unfixtured Pad J2 bench hand-solder pitch tilt (> 0.5 deg, #175).
 PAD_399_PITCH_TILT_FREEHAND_DEG = 1.00
-#: Fixtured Pad J2 pitch tilt using OWO-JIG-POGO-EVT alignment jig (< 0.5 deg, #175).
-PAD_399_PITCH_TILT_JIG_DEG = 0.25
-#: Pegged Terminal J3 (2x Ø1.45 mm NPTH) + EVT jig pitch tilt (deg, #175).
-TERM_829_PITCH_TILT_DEG = 0.15
+#: Fixtured Pad J2 pitch tilt using OWO-JIG-POGO-EVT alignment jig (atan2(0.080, 13.30) = 0.345 deg, #175/#304).
+PAD_399_PITCH_TILT_JIG_DEG = 0.345
+#: Pegged Terminal J3 (2x Ø1.45 mm NPTH) + EVT jig pitch tilt (atan2(0.080, 9.50) = 0.482 deg, #175/#304).
+TERM_829_PITCH_TILT_DEG = 0.482
+#: Mill-Max +/-0.002" (+/-0.051 mm) pin-to-housing positional tolerance (#304).
+MILL_MAX_PIN_POS_TOL_MM = 0.051
 #: Terminal J3 NPTH alignment peg axial / lateral play (mm, #175).
 TERM_829_NPTH_PLAY_Y_MM = 0.035
 TERM_829_NPTH_PLAY_X_MM = 0.050
@@ -119,12 +121,13 @@ MIN_M2_BLIND_TIP_CLEARANCE_MM = 1.00
 MIN_KAILH_FLOOR_CLEARANCE_MM = 1.75
 #: Minimum clearance from Mill-Max 399 solder tail tips to brass base pocket floor (mm).
 MIN_POGO_TAIL_FLOOR_CLEARANCE_MM = 1.95
-#: Realistic COTS plinth tolerance contributors (mm, #188).
-PLINTH_SILICONE_SHEET_TOL_MM = 0.120  # COTS 1/16" (1.59 mm) 50A silicone sheet (+/-0.10-0.15 mm commercial)
+#: Realistic COTS plinth tolerance contributors (mm, #188/#304).
+PLINTH_SILICONE_SHEET_TOL_MM = 0.120  # COTS 1/16" (1.59 mm) 50A silicone sheet (+/-0.10-0.15 mm commercial, unpaired lots)
+PLINTH_SILICONE_SAME_LOT_TOL_MM = 0.025  # Within-sheet variation when Terminal+Pad feet are cut from same sheet lot
 PLINTH_SILICONE_PSA_TOL_MM = 0.030    # Factory silicone PSA adhesive
 PLINTH_FOOT_POCKET_TOL_MM = 0.030     # CNC brass silicone foot pocket depth
 PLINTH_BRASS_SKIRT_TOL_MM = 0.030     # CNC brass exterior skirt height
-PLINTH_DIFFUSER_PC_TOL_MM = 0.080     # ISO 2768-c CNC polycarbonate diffuser rim height
+PLINTH_DIFFUSER_PC_TOL_MM = 0.050     # Precision CNC polycarbonate diffuser rim Z-height (2.12 +/- 0.05 -> max 2.17 == min brass Z-stop)
 #: Maximum allowable relative RSS Z-step between Terminal and Pad coplanar plinth seams (mm, realistic COTS band).
 MAX_PLINTH_RELATIVE_RSS_MM = 0.28
 #: Mill-Max 829-22-005-20-001101 maximum rated plunger stroke (0.055 in = 1.397 mm).
@@ -224,7 +227,7 @@ class PadMcadSpec:
     z_brass_top_mm: float = 4.50
     z_diffuser_bottom_mm: float = 4.50
     z_diffuser_top_mm: float = 6.70
-    diffuser_axial_float_clearance_mm: float = 0.05
+    diffuser_axial_float_clearance_mm: float = 0.08
     diffuser_inset_mm: float = 0.60
     diffuser_outer_corner_radius_mm: float = 1.30
     diffuser_lip_width_mm: float = 74.50
@@ -523,6 +526,25 @@ def compute_tolerance_stackups(spec: PadMcadSpec) -> dict[str, float]:
     )
     relative_z4p5_rss = math.sqrt(2.0) * unit_z4p5_rss
     relative_z6p7_rss = math.sqrt(2.0) * unit_z6p7_rss
+    paired_unit_z4p5_rss = _rss(
+        (
+            PLINTH_SILICONE_SAME_LOT_TOL_MM,
+            PLINTH_SILICONE_PSA_TOL_MM,
+            PLINTH_FOOT_POCKET_TOL_MM,
+            PLINTH_BRASS_SKIRT_TOL_MM,
+        )
+    )
+    paired_unit_z6p7_rss = _rss(
+        (
+            PLINTH_SILICONE_SAME_LOT_TOL_MM,
+            PLINTH_SILICONE_PSA_TOL_MM,
+            PLINTH_FOOT_POCKET_TOL_MM,
+            PLINTH_BRASS_SKIRT_TOL_MM,
+            PLINTH_DIFFUSER_PC_TOL_MM,
+        )
+    )
+    paired_relative_z4p5_rss = math.sqrt(2.0) * paired_unit_z4p5_rss
+    paired_relative_z6p7_rss = math.sqrt(2.0) * paired_unit_z6p7_rss
 
     terminal_uncompressed_tip_y = spec.terminal_pogo_pth_y_mm - MILL_MAX_829_UNCOMPRESSED_FROM_PTH_MM
     axial_nominal_compression = spec.pogo_target_face_y_mm - terminal_uncompressed_tip_y
@@ -563,6 +585,7 @@ def compute_tolerance_stackups(spec: PadMcadSpec) -> dict[str, float]:
         POGO_CNC_PCB_X_DATUM_TOL_MM,
         TERM_829_NPTH_PLAY_X_MM,
         PAD_399_SOLDER_FLOAT_JIG_MM,
+        MILL_MAX_PIN_POS_TOL_MM,
     )
     radial_z_contributors = (
         tongue_slip_z,
@@ -632,6 +655,8 @@ def compute_tolerance_stackups(spec: PadMcadSpec) -> dict[str, float]:
         "plinth_z6p7_nominal_step_mm": round(spec.z_diffuser_top_mm - 6.70, 4),
         "plinth_z4p5_relative_rss_mm": round(relative_z4p5_rss, 4),
         "plinth_z6p7_relative_rss_mm": round(relative_z6p7_rss, 4),
+        "plinth_z4p5_paired_same_lot_relative_rss_mm": round(paired_relative_z4p5_rss, 4),
+        "plinth_z6p7_paired_same_lot_relative_rss_mm": round(paired_relative_z6p7_rss, 4),
         "pogo_axial_nominal_compression_mm": round(axial_nominal_compression, 4),
         "pogo_axial_rss_mm": round(axial_rss, 4),
         "pogo_axial_wc_min_mm": round(axial_nominal_compression - axial_worst_case, 4),
@@ -1805,7 +1830,7 @@ def generate_manufacturing_pack(
         "   - ESC / Coolant   : BAN anaerobic threadlockers (Loctite, cyanoacrylates) and oil/ester-based CNC coolants; machine with PC-compatible water-soluble coolant or air-mist only.",
         "   - Stress Anneal   : MANDATORY 120 C x 2 hr post-machining stress-relief anneal (slow oven cool <=20 C/hr) before bead frost.",
         f"   - Finish & Mask   : MASK top (Z={spec.diffuser_body_top_z_mm:.2f} mm) and bottom (Z={spec.z_diffuser_bottom_mm:.2f} mm) Z-mating faces before #220 Matte Bead Frost on exterior vertical walls only. DO NOT gloss vapor-polish!",
-        f"   - Critical Dims   : Machined body height {spec.diffuser_body_height_mm:.2f} +/-{PLINTH_DIFFUSER_PC_TOL_MM:.2f} mm (ISO 2768-c, Z={spec.z_diffuser_bottom_mm:.2f}..{spec.diffuser_body_top_z_mm:.2f} mm inside Z={spec.z_diffuser_bottom_mm:.2f}..{spec.z_diffuser_top_mm:.2f} mm coplanar aperture; realistic COTS step +/-{stackups['plinth_z4p5_relative_rss_mm']:.3f} mm @ Z=4.50 / +/-{stackups['plinth_z6p7_relative_rss_mm']:.3f} mm @ Z=6.70 RSS from +/-{PLINTH_SILICONE_SHEET_TOL_MM:.3f} silicone, +/-{PLINTH_SILICONE_PSA_TOL_MM:.3f} PSA, +/-{PLINTH_FOOT_POCKET_TOL_MM:.3f} pocket, +/-{PLINTH_BRASS_SKIRT_TOL_MM:.3f} brass skirt, +/-{PLINTH_DIFFUSER_PC_TOL_MM:.3f} CNC PC).",
+        f"   - Critical Dims   : Machined body height {spec.diffuser_body_height_mm:.2f} +/-{PLINTH_DIFFUSER_PC_TOL_MM:.2f} mm (max 2.17 == min brass Z-stop 2.17 mm, zero clamp bind; Z={spec.z_diffuser_bottom_mm:.2f}..{spec.diffuser_body_top_z_mm:.2f} mm inside Z={spec.z_diffuser_bottom_mm:.2f}..{spec.z_diffuser_top_mm:.2f} mm coplanar aperture; honest COTS step: unpaired +/-{stackups['plinth_z4p5_relative_rss_mm']:.3f} / +/-{stackups['plinth_z6p7_relative_rss_mm']:.3f} mm RSS, paired same-lot +/-{stackups['plinth_z4p5_paired_same_lot_relative_rss_mm']:.3f} / +/-{stackups['plinth_z6p7_paired_same_lot_relative_rss_mm']:.3f} mm RSS).",
         f"                       Outer perimeter {spec.diffuser_outer_width_mm:.2f} x {spec.diffuser_outer_depth_mm:.2f} mm ({spec.diffuser_inset_mm:.2f} mm inset); locating lips {spec.diffuser_lip_width_mm:.2f} x {spec.diffuser_lip_depth_mm:.2f} mm",
         f"                       ({dfm['metrics']['diffuser_radial_thermal_slip_x_mm']:.2f} mm/side X & {dfm['metrics']['diffuser_radial_thermal_slip_y_mm']:.2f} mm/side Y radial thermal slip); inner window {spec.diffuser_inner_width_mm:.2f} x {spec.diffuser_inner_depth_mm:.2f} mm w/ 4x inner brass Z-stop relief notches (>=1.05 mm outer PC wall).",
         f"                       2x integral vertical magnet-stop risers at X=+/-{spec.magnet_center_x_mm:.2f} ({spec.diffuser_magnet_stop_width_mm:.2f} mm W, Y=[{spec.diffuser_magnet_stop_y_min_mm:.2f},{spec.diffuser_magnet_stop_y_max_mm:.2f}], Z={spec.diffuser_body_top_z_mm:.2f}..{spec.diffuser_magnet_stop_z_max_mm:.2f} mm)",
@@ -1818,7 +1843,11 @@ def generate_manufacturing_pack(
         f"   - Geometry        : {spec.keeper_width_mm:.2f} x {keeper_height_mm:.2f} mm vertical OML plate, true R{spec.keeper_inner_bend_radius_mm:.2f} inner bend,",
         f"                       {spec.keeper_flange_depth_y_mm:.2f} mm horizontal OML L-flange, widened {spec.keeper_pogo_notch_width_mm:.2f} mm central pogo U-notch,",
         f"                       2x Ø{spec.keeper_bolt_hole_diam_mm:.2f} mm holes at X=+/-{bolt_x_abs:.2f} mm, {spec.keeper_y_max_mm - bolt_y_val:.2f} mm from OML bend face for 2x M2.0 x 4 mm low-profile Torx screws",
-        f"                       (head <= {spec.keeper_screw_head_height_mm:.2f} mm, clears RP2040 Z=9.80 mm by +{(spec.keeper_z_min_mm - spec.keeper_screw_head_height_mm - 9.80):.2f} mm). Bond Ø8x3 N52 (S-Left / N-Right) w/ 3M DP420 Black.",
+        f"                       (head <= {spec.keeper_screw_head_height_mm:.2f} mm, clears RP2040 Z=9.80 mm by +{(spec.keeper_z_min_mm - spec.keeper_screw_head_height_mm - 9.80):.2f} mm).",
+        "   - Magnet Polarity : MANDATORY N/S POLARITY KEYING (closed flux loop through OWO-MAG-001 + anti-reversal docking):",
+        "                       Pad (OWO-PAD-SHL-001, rear dock face Y=0): Left (X=-16.50 mm) = SOUTH (S) facing +Y (outward toward Terminal); Right (X=+16.50 mm) = NORTH (N) facing +Y (outward toward Terminal).",
+        "                       Terminal (OWO-V3-SHL-001, mating front dock Y=0): Left (X=-16.50 mm) = NORTH (N) facing -Y; Right (X=+16.50 mm) = SOUTH (S) facing -Y.",
+        "                       Verify pole orientation with Gaussmeter / master reference magnet BEFORE bonding Ø8.0x3.0 mm N52 discs w/ 3M DP420 Black.",
         "",
         f"5. OWO-PAD-COUPON-001 — Gate 1 #22 Bench Dock Test Coupon ({spec.coupon_width_mm:.1f} x {spec.coupon_depth_mm:.1f} x {spec.coupon_height_mm:.1f} mm, Z={spec.coupon_z_min_mm:.2f}..{spec.coupon_z_max_mm:.2f} mm)",
         "   - Purpose         : Order 1x MJF PA12 (or CNC sample, ~$10) sharing Datum A Z_min=6.70 mm with OWO-V3-COUPON-001",

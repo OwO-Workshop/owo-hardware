@@ -245,4 +245,8 @@ def render_keeper_drawing_notes(
         f"              2x Ø{m['hole_diameter_mm']:.2f} +/- 0.05 mm bolt holes at X = +/-{m['hole_x_offset_mm']:.2f} mm, "
         f"{m['hole_oml_offset_mm']:.2f} mm from OML bend face ({m['hole_to_bend_tangent_mm']:.2f} mm to R{m['inner_bend_radius_mm']:.2f} bend tangent, "
         f"{m['hole_to_flange_edge_mm']:.2f} mm to flange edge; mates to 2x M2.0x4 mm low-head SS Torx).\n"
+        f"MAGNET KEY  : MANDATORY N/S POLARITY KEYING (closed flux loop through OWO-MAG-001 + anti-reversal docking):\n"
+        f"              Terminal (OWO-V3-SHL-001, viewing front dock Y=0): Left (X=-16.50 mm) = NORTH (N) facing -Y; Right (X=+16.50 mm) = SOUTH (S) facing -Y.\n"
+        f"              Pad (OWO-PAD-SHL-001, mating rear dock Y=0): Left (X=-16.50 mm) = SOUTH (S) facing +Y; Right (X=+16.50 mm) = NORTH (N) facing +Y.\n"
+        f"              Verify pole orientation with Gaussmeter / master reference magnet BEFORE bonding Ø8.0x3.0 mm N52 discs w/ 3M DP420 Black.\n"
     )

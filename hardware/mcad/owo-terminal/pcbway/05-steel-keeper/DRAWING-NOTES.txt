@@ -9,3 +9,7 @@ FLAT BLANK  : 45.00 x 13.63 mm (K=0.42, BA=2.23 mm, BD=1.77 mm; bend CL 6.62 mm 
 CRITICAL    : 45.00 x 7.90 mm vertical OML plate; 7.50 mm horizontal OML L-flange;
               16.60 x 3.90 mm central 5-pin pogo U-notch (symmetric X = +/-8.30 mm, R0.50 inner corners, 4.00 mm top bridge);
               2x Ø2.20 +/- 0.05 mm bolt holes at X = +/-16.50 mm, 4.75 mm from OML bend face (1.65 mm to R1.00 bend tangent, 1.65 mm to flange edge; mates to 2x M2.0x4 mm low-head SS Torx).
+MAGNET KEY  : MANDATORY N/S POLARITY KEYING (closed flux loop through OWO-MAG-001 + anti-reversal docking):
+              Terminal (OWO-V3-SHL-001, viewing front dock Y=0): Left (X=-16.50 mm) = NORTH (N) facing -Y; Right (X=+16.50 mm) = SOUTH (S) facing -Y.
+              Pad (OWO-PAD-SHL-001, mating rear dock Y=0): Left (X=-16.50 mm) = SOUTH (S) facing +Y; Right (X=+16.50 mm) = NORTH (N) facing +Y.
+              Verify pole orientation with Gaussmeter / master reference magnet BEFORE bonding Ø8.0x3.0 mm N52 discs w/ 3M DP420 Black.

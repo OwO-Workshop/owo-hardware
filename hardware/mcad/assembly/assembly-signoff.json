@@ -15,9 +15,9 @@
     "pad_brass_skirt_z_min_mm": 1.0,
     "pad_brass_skirt_z_max_mm": 4.5,
     "diffuser_rim_z_min_mm": 4.5,
-    "diffuser_rim_z_max_mm": 6.65,
+    "diffuser_rim_z_max_mm": 6.62,
     "pad_diffuser_rim_z_min_mm": 4.5,
-    "pad_diffuser_rim_z_max_mm": 6.65,
+    "pad_diffuser_rim_z_max_mm": 6.62,
     "coplanar_diffuser_step_mm": 0.0,
     "coplanar_brass_step_mm": 0.0,
     "shell_bottom_datum_a_z_mm": 6.7,
@@ -43,9 +43,9 @@
     "pad_switch_plate_z_max_mm": 13.9,
     "pad_keycap_top_z_mm": 28.8
   },
-  "total_assembly_mass_g": 439.38,
+  "total_assembly_mass_g": 439.47,
   "component_count": 26,
-  "total_solid_count": 687,
+  "total_solid_count": 689,
   "pairs_checked": 325,
   "unintended_interference_count": 0,
   "unintended_interference_pairs": [],
@@ -338,22 +338,23 @@
     },
     "radial_alignment_mm": {
       "allowable_mm": 0.381,
-      "rss_mm": 0.2961,
-      "wc_mm": 0.712,
-      "x_rss_mm": 0.1382,
-      "x_wc_mm": 0.29,
-      "z_rss_mm": 0.2618,
-      "z_wc_mm": 0.712,
-      "z_unmitigated_rss_mm": 0.3428,
-      "z_unmitigated_wc_mm": 0.9671,
-      "z_top_referenced_rss_mm": 0.2204,
-      "z_top_referenced_wc_mm": 0.512,
+      "rss_mm": 0.3129,
+      "wc_mm": 0.7823,
+      "x_rss_mm": 0.1473,
+      "x_wc_mm": 0.341,
+      "z_rss_mm": 0.276,
+      "z_wc_mm": 0.7823,
+      "z_unmitigated_rss_mm": 0.353,
+      "z_unmitigated_wc_mm": 1.0282,
+      "z_top_referenced_rss_mm": 0.2371,
+      "z_top_referenced_wc_mm": 0.5823,
       "x_contributors_mm": {
         "tongue_recess_x_slip_mm": 0.1,
         "term_cnc_pcb_x_datum_mm": 0.05,
         "pad_cnc_pcb_x_datum_mm": 0.05,
         "term_829_npth_x_play_mm": 0.05,
-        "pad_399_pth_solder_float_x_mm": 0.04
+        "pad_399_pth_solder_float_x_mm": 0.04,
+        "mill_max_pin_pos_x_mm": 0.051
       },
       "z_contributors_mm": {
         "tongue_recess_z_slip_mm": 0.1,
@@ -364,8 +365,8 @@
         "mill_max_829_insulator_height_mm": 0.13,
         "mill_max_399_insulator_height_mm": 0.13,
         "pad_399_pth_solder_float_z_mm": 0.04,
-        "pad_399_pitch_tilt_z_mm": 0.0244,
-        "term_829_pitch_tilt_z_mm": 0.0276
+        "pad_399_pitch_tilt_z_mm": 0.0336,
+        "term_829_pitch_tilt_z_mm": 0.0887
       }
     },
     "shell_aperture_clearance_mm": {
@@ -375,10 +376,10 @@
       ],
       "cutout_size_mm": [
         13.8,
-        3.25
+        5.25
       ],
       "x_per_side_mm": 0.55,
-      "z_bottom_mm": 0.2,
+      "z_bottom_mm": 2.2,
       "z_top_mm": 0.51
     },
     "tail_clearances_over_brass_mm": {
@@ -480,8 +481,8 @@
         67.0,
         43.3
       ],
-      "volume_cm3": 31.104,
-      "mass_g": 83.98
+      "volume_cm3": 31.31,
+      "mass_g": 84.54
     },
     {
       "name": "OwO_Terminal_V3_Weighted_Base_Brass",
@@ -525,15 +526,15 @@
       "bbox_max_mm": [
         38.4,
         66.4,
-        6.65
+        6.62
       ],
       "size_mm": [
         76.8,
         65.8,
-        2.15
+        2.12
       ],
-      "volume_cm3": 1.972,
-      "mass_g": 2.37
+      "volume_cm3": 1.944,
+      "mass_g": 2.33
     },
     {
       "name": "OwO_Terminal_V3_Steel_Magnet_Keeper",
@@ -654,16 +655,16 @@
       ],
       "bbox_max_mm": [
         33.0,
-        65.48,
+        65.45,
         45.95
       ],
       "size_mm": [
         66.0,
-        0.96,
+        0.93,
         31.0
       ],
-      "volume_cm3": 0.787,
-      "mass_g": 0.25
+      "volume_cm3": 0.762,
+      "mass_g": 0.24
     },
     {
       "name": "OwO_Terminal_V3_AMOLED_Cover_Glass",
@@ -697,25 +698,25 @@
       "subsystem": "OwO Terminal V3 Display",
       "source_kind": "cots_parametric",
       "source_relpath": null,
-      "material": "2.41-Inch 600x450 RM690B0 QSPI AMOLED Panel (51.56 x 38.72 x 0.90 mm)",
-      "solid_count": 1,
+      "material": "2.41-Inch 600x450 RM690B0 QSPI AMOLED Panel (51.56 x 38.72 x 0.78 mm peeled + 45-pin COF FPC)",
+      "solid_count": 3,
       "bbox_min_mm": [
         -25.78,
         5.902,
-        22.675
+        9.575
       ],
       "bbox_max_mm": [
-        25.78,
-        38.136,
-        45.621
+        26.16,
+        38.067,
+        45.92
       ],
       "size_mm": [
-        51.56,
-        32.234,
-        22.946
+        51.94,
+        32.165,
+        36.345
       ],
-      "volume_cm3": 1.797,
-      "mass_g": 3.95
+      "volume_cm3": 1.616,
+      "mass_g": 3.55
     },
     {
       "name": "OwO_Terminal_V3_AMOLED_Poron_Cushion",
@@ -723,25 +724,25 @@
       "subsystem": "OwO Terminal V3 Display",
       "source_kind": "cots_parametric",
       "source_relpath": null,
-      "material": "1.00 mm (0.039\") Rogers PORON 4701-30 AMOLED Backing Cushion (33% nom compression)",
+      "material": "1.00 mm (0.039\") Rogers PORON 4701-30 AMOLED Backing Cushion (36% nom compression)",
       "solid_count": 1,
       "bbox_min_mm": [
         -25.0,
-        7.128,
-        22.636
+        7.059,
+        22.759
       ],
       "bbox_max_mm": [
         18.0,
-        37.804,
-        44.382
+        37.718,
+        44.481
       ],
       "size_mm": [
         43.0,
-        30.676,
-        21.747
+        30.659,
+        21.722
       ],
-      "volume_cm3": 1.018,
-      "mass_g": 0.33
+      "volume_cm3": 0.97,
+      "mass_g": 0.31
     },
     {
       "name": "OwO_Terminal_V3_Dock_Magnet_Left_N52",
@@ -870,8 +871,8 @@
         38.8,
         6.65
       ],
-      "volume_cm3": 1.387,
-      "mass_g": 1.66
+      "volume_cm3": 1.373,
+      "mass_g": 1.65
     },
     {
       "name": "OwO_Pad_Steel_Magnet_Keeper",
@@ -1135,23 +1136,23 @@
     }
   ],
   "exported_sha256": {
-    "OwO-Docked-System-Assembly.step": "9cab6f24653215c6c5940414ded02ffbcdd7801fe2f36c93031c93911b2c03f2",
-    "exports/OwO_Terminal_V3_Aluminum_Top_Shell.obj": "658d75bd809f1cad78aafa671b64d2dd7e34b8f32b6f393cf199757abbe67901",
+    "OwO-Docked-System-Assembly.step": "66a0d82dd241016910516167b77285dfa8c71cf6ac2b6dc67c415c9437f4d38e",
+    "exports/OwO_Terminal_V3_Aluminum_Top_Shell.obj": "eca752b5689c678b055615150b9dd41ec6b3a6977201611e43506a38670aa3f8",
     "exports/OwO_Terminal_V3_Weighted_Base_Brass.obj": "77e49a02a7008ccad2d9cc51ae537990d331aaa0045c7ce6efcfecb3ba57f00b",
-    "exports/OwO_Terminal_V3_Diffuser_Rim_Polycarbonate.obj": "cc42278beb2b78a3b392f4df903be0a4ce8f1795c704f9fc63dd20024c2020f0",
+    "exports/OwO_Terminal_V3_Diffuser_Rim_Polycarbonate.obj": "b93fedc78018e1c7d2b31ee38bb9b38deec146fa11117cbdea80e54833d95ac1",
     "exports/OwO_Terminal_V3_Steel_Magnet_Keeper.obj": "0aaaeafd9593cc16c7bf06c9e947072a3c089e6b08de393f682b3ac05873eb82",
     "exports/OwO_Terminal_V3_Silicone_Desk_Foot.obj": "3448028c361fb5fc35047d1e7cfdc202c71d59a86ec3f2189a5c3e6970bf5826",
     "exports/OwO_Terminal_V3_Main_PCB_FR4_ENIG.obj": "ad86df88a71d4ea7569742138ae996ad54131cabbe5e674dfa078817ab1afef4",
     "exports/OwO_Terminal_V3_Speaker_CES693118.obj": "902fecbd9338dc80f8eb9e4400d00411a8e5f184c9b3e8ae06ade9319c8e5553",
-    "exports/OwO_Terminal_V3_Speaker_Poron_Gasket.obj": "ebb95bdc937b3fe8947f2a788610dd402a0cadfc50a3aaf08b049ad26fecb982",
+    "exports/OwO_Terminal_V3_Speaker_Poron_Gasket.obj": "7b3cf6530a2e25fb822354752ba7b405b7cb17da7603f7b58efcc666506b7f2a",
     "exports/OwO_Terminal_V3_AMOLED_Cover_Glass.obj": "1e6ff021b13b0633169e6a8b3127e32087c985641e974c0520382b0388edd0f5",
-    "exports/OwO_Terminal_V3_AMOLED_Panel_Module.obj": "3e1ad933ee2991ce0bfd36b1dd9b0374a8282b1acdcc9d894c50414af7616bb7",
-    "exports/OwO_Terminal_V3_AMOLED_Poron_Cushion.obj": "4c971e4c300edb30a75acc98c01e519e5415c9084c4dc8a1f249aad3a6c277be",
+    "exports/OwO_Terminal_V3_AMOLED_Panel_Module.obj": "6c6a7390b8dbd920c045c0dfd30458959798968e8ade2bb899f638640ea5ba93",
+    "exports/OwO_Terminal_V3_AMOLED_Poron_Cushion.obj": "7667f8584e07d57e3d66dd632c429208c7e9b04351175f5806afd02e33d618f5",
     "exports/OwO_Terminal_V3_Dock_Magnet_Left_N52.obj": "8e28b08fec4d93e234298cef1c663d489811546cf63c0d6fdb576efc4992ccbd",
     "exports/OwO_Terminal_V3_Dock_Magnet_Right_N52.obj": "f39684bd99612723233dbbc927596f0ba4ec40cdfca6606c4d83f13d77f5d99a",
     "exports/OwO_Pad_Aluminum_Top_Shell.obj": "f938c16b695ff6ac553cf8f1e786b81312c62c1c4880fecea0fc65e40ce3e8e7",
     "exports/OwO_Pad_Weighted_Base_Brass.obj": "bdb6781f41d456d508a58beff6e063be30687d27f7a5684856669d1ec1bc229b",
-    "exports/OwO_Pad_Diffuser_Rim_Polycarbonate.obj": "1f99fbeace6000192782d394f097484502329a36866bb44cdafd788066861a85",
+    "exports/OwO_Pad_Diffuser_Rim_Polycarbonate.obj": "44256157887c887306ed2f2da91d9e708302a08c210673274c8b89839c456bf0",
     "exports/OwO_Pad_Steel_Magnet_Keeper.obj": "3a045338fe726262eac59206bf1b355095860ca907a4fa268e4bcc7bc056260f",
     "exports/OwO_Pad_Silicone_Desk_Foot.obj": "86125cc06d1ff36592306a97944b988fdb9861aa467e207ddfdc68366d1d2505",
     "exports/OwO_Pad_Main_PCB_FR4_ENIG.obj": "0f3e640090dca33351de39f4fa2f605f90daf4d4e9bd81d4a1acee0a20839f20",
@@ -1163,6 +1164,6 @@
     "exports/USBC_Cable_Terminal_Host_J1.obj": "c3f06ec4e5b33bcc8117a3f26c9633c77fc4c2227ba7fe56bf7cf55c09848768",
     "exports/USBC_Cable_Terminal_Hub1_J2.obj": "82142038be9938abc275b1ceb3fd047067114f9d4f86205175b8a228f89517d7",
     "exports/USBC_Cable_Pad_Standalone_J1.obj": "ce473409af3e9e9293f3304f4b51d669f5eb3ae1ede2ced00d8e01796bc3c268",
-    "OwO-USBC-Cable-Clearance-Models.step": "8a900b4fc9478f039c7a4aed91d81c53c33039750f3cd475d64af4bc55020dfd"
+    "OwO-USBC-Cable-Clearance-Models.step": "980aa9953d938a587eece012f2a2f08012557cf298ca06becbbdaf3f4dae32fc"
   }
 }
