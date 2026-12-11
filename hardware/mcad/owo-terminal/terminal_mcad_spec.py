@@ -55,8 +55,8 @@ EXTERIOR_CORNER_RADIUS_MM: float = 1.80
 SHELL_SIDE_WALL_THICKNESS_MM: float = 2.50
 SHELL_CEILING_THICKNESS_MM: float = 2.50
 SHELL_INNER_CEILING_Z_MM: float = TERMINAL_HEIGHT_MM - SHELL_CEILING_THICKNESS_MM
-RAMP_NORMAL_WALL_THICKNESS_MM: float = 3.40  # Leaves 1.25 mm solid floor behind 2.15 mm Tier-2 AMOLED cradle
-BOSS_RAMP_TRIM_NORMAL_DEPTH_MM: float = 2.60  # Buries boss tops 0.80 mm into 3.40 mm ramp wall while staying 0.45 mm below 2.15 mm Tier-2 AMOLED floor
+RAMP_NORMAL_WALL_THICKNESS_MM: float = 3.40  # Leaves 1.40 mm solid floor behind 2.00 mm Tier-2 AMOLED cradle
+BOSS_RAMP_TRIM_NORMAL_DEPTH_MM: float = 2.60  # Buries boss tops 0.80 mm into 3.40 mm ramp wall while staying 0.60 mm below 2.00 mm Tier-2 AMOLED floor
 FRONT_KEEPER_BAY_CEILING_Z_MM: float = 20.15  # Intersects 3.40 mm inner ramp at Y = 6.14 mm so front bay has zero 3-axis undercut
 REAR_LOCAL_WEB_THICKNESS_MM: float = 1.50  # Constant down to Z = 6.70 mm to avoid a rear-wall undercut
 REAR_INNER_WEB_Y_MM: float = TERMINAL_DEPTH_MM - REAR_LOCAL_WEB_THICKNESS_MM
@@ -87,9 +87,9 @@ BRASS_SKIRT_HEIGHT_MM: float = BRASS_SKIRT_TOP_Z_MM - BRASS_SKIRT_BOTTOM_Z_MM  #
 DIFFUSER_BOTTOM_Z_MM: float = 4.50
 DIFFUSER_TOP_Z_MM: float = 6.70  # Datum A (Shell-to-Base metal Z-stop plane & visible light-bar aperture top)
 DIFFUSER_HEIGHT_MM: float = DIFFUSER_TOP_Z_MM - DIFFUSER_BOTTOM_Z_MM  # 2.20 mm visible light-bar aperture
-DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM: float = 0.05  # Controlled Z float below metal Z-stops (zero clamp load on bare PC)
-DIFFUSER_BODY_TOP_Z_MM: float = round(DIFFUSER_TOP_Z_MM - DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM, 4)  # 6.65 mm
-DIFFUSER_BODY_HEIGHT_MM: float = round(DIFFUSER_BODY_TOP_Z_MM - DIFFUSER_BOTTOM_Z_MM, 4)  # 2.15 mm
+DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM: float = 0.08  # Controlled Z float below metal Z-stops (2.12 +/- 0.05 max 2.17 == min 2.17 brass Z-stop, zero clamp bind)
+DIFFUSER_BODY_TOP_Z_MM: float = round(DIFFUSER_TOP_Z_MM - DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM, 4)  # 6.62 mm
+DIFFUSER_BODY_HEIGHT_MM: float = round(DIFFUSER_BODY_TOP_Z_MM - DIFFUSER_BOTTOM_Z_MM, 4)  # 2.12 mm
 DIFFUSER_INSET_MM: float = 0.60
 DIFFUSER_OUTER_WIDTH_MM: float = TERMINAL_WIDTH_MM - 2.0 * DIFFUSER_INSET_MM  # 76.80 mm
 DIFFUSER_OUTER_DEPTH_MM: float = TERMINAL_DEPTH_MM - 2.0 * DIFFUSER_INSET_MM  # 65.80 mm
@@ -117,13 +117,14 @@ BRASS_Z_STOP_CORNER_RADIUS_MM: float = 0.35
 DIFFUSER_Z_STOP_RELIEF_CLEARANCE_MM: float = 0.15  # CTE slip; leaves >= 1.05 mm flank / 2.15 mm front PC wall
 DIFFUSER_Z_STOP_POCKET_CORNER_RADIUS_MM: float = 0.50
 
-# Realistic COTS plinth tolerance contributors (mm, +/-1-sigma / spec band, #188)
-PLINTH_SILICONE_SHEET_TOL_MM: float = 0.120  # COTS 1/16" (1.59 mm) 50A silicone sheet (+/-0.10-0.15 mm commercial)
+# Realistic COTS plinth tolerance contributors (mm, +/-1-sigma / spec band, #188 / #304)
+PLINTH_SILICONE_SHEET_TOL_MM: float = 0.120  # COTS 1/16" (1.59 mm) 50A silicone sheet (+/-0.10-0.15 mm commercial, unpaired lots)
+PLINTH_SILICONE_SAME_LOT_TOL_MM: float = 0.025  # Within-sheet thickness variation when Terminal+Pad feet are cut from same sheet lot
 PLINTH_SILICONE_PSA_TOL_MM: float = 0.030    # Factory silicone PSA adhesive
 PLINTH_FOOT_POCKET_TOL_MM: float = 0.030     # CNC brass silicone foot pocket depth
 PLINTH_BRASS_SKIRT_TOL_MM: float = 0.030     # CNC brass exterior skirt height
-PLINTH_DIFFUSER_PC_TOL_MM: float = 0.080     # ISO 2768-c CNC polycarbonate diffuser rim height
-PLINTH_MAX_RELATIVE_RSS_MM: float = 0.280    # Honest COTS docked coplanar step limit (+/-0.20-0.28 mm band)
+PLINTH_DIFFUSER_PC_TOL_MM: float = 0.050     # Precision CNC polycarbonate diffuser rim Z-height (2.12 +/- 0.05 -> max 2.17 == min brass Z-stop)
+PLINTH_MAX_RELATIVE_RSS_MM: float = 0.280    # Honest COTS unpaired docked coplanar step limit (+/-0.20-0.28 mm band)
 
 # ---------------------------------------------------------------------------
 # 4. #7 PCB Mounting & #11 Dock Parity (70.0 x 48.0 x 1.60 mm, Z = 7.30-8.90 mm)
@@ -167,6 +168,7 @@ REAR_CORNER_SCREW_XY_MM: tuple[tuple[float, float], ...] = (
     (+36.60, 64.60),
 )
 REAR_CORNER_THREAD_NOMINAL_MM: float = 1.40
+REAR_CORNER_SCREW_LENGTH_MM: float = 7.00  # M1.4x7 mm: tip Z=9.45 mm -> 2.75 mm (1.96xD) engagement, +0.75 mm clear of 10.20 mm thread bottom (0 bottoming vs M1.4x8)
 REAR_CORNER_TAP_DRILL_MM: float = 1.10  # M1.4x0.30-6H minor tap drill straight up into beveled rear corner gusset
 REAR_CORNER_THREAD_DEPTH_MM: float = 3.50  # 2.50xD <= 2.5xD (eliminates M1.6 3.44xD tap breakage risk)
 REAR_CORNER_DRILL_DEPTH_MM: float = 4.50
@@ -321,8 +323,9 @@ POGO_MILL_MAX_399_TARGET_LENGTH_TOL_MM: float = 0.127   # Mill-Max 399 +/- 0.005
 POGO_PAD_399_SOLDER_FLOAT_FREEHAND_MM: float = 0.102    # Unfixtured Pad J2 PTH hand-solder float (0 pegs)
 POGO_PAD_399_SOLDER_FLOAT_JIG_MM: float = 0.040         # Fixtured Pad J2 PTH float w/ OWO-JIG-POGO-EVT
 POGO_PAD_399_PITCH_TILT_FREEHAND_DEG: float = 1.00      # Unfixtured Pad J2 hand-solder pitch tilt (> 0.5 deg)
-POGO_PAD_399_PITCH_TILT_JIG_DEG: float = 0.25           # Fixtured Pad J2 pitch tilt (< 0.5 deg) w/ EVT jig
-POGO_TERM_829_PITCH_TILT_DEG: float = 0.15              # Pegged Terminal J3 (2x Ø1.45 mm NPTH) + EVT jig
+POGO_PAD_399_PITCH_TILT_JIG_DEG: float = 0.345          # Fixtured Pad J2 pitch tilt from OWO-JIG-POGO-EVT (atan2(0.080, 13.30) = 0.345 deg)
+POGO_TERM_829_PITCH_TILT_DEG: float = 0.482             # Fixtured Terminal J3 pitch tilt from OWO-JIG-POGO-EVT (atan2(0.080, 9.50) = 0.482 deg)
+POGO_MILL_MAX_PIN_POS_TOL_MM: float = 0.051             # Mill-Max +/-0.002" (+/-0.051 mm) pin-to-housing positional tolerance
 POGO_TERM_829_NPTH_PLAY_Y_MM: float = 0.035             # Terminal J3 NPTH alignment peg axial play
 POGO_TERM_829_NPTH_PLAY_X_MM: float = 0.050             # Terminal J3 NPTH alignment peg lateral play
 POGO_CNC_PCB_Y_DATUM_TOL_MM: float = 0.030              # ISO 2768-f CNC PCB Y datum stop / boss
@@ -332,9 +335,9 @@ POGO_DOCK_SEAM_AXIAL_SEATING_TOL_MM: float = 0.025      # Flush anodized dock wa
 PAD_399_TARGET_FROM_PTH_MM: float = 5.588               # Mill-Max 399 0.220" PTH-to-target lever arm
 
 POGO_CUTOUT_WIDTH_MM: float = 13.80  # X in [-6.90, +6.90]
-POGO_CUTOUT_Z_MIN_MM: float = 8.70
+POGO_CUTOUT_Z_MIN_MM: float = DIFFUSER_TOP_Z_MM  # 6.70 mm bottom-open arch (eliminates -Z assembly deadlock over J3 & dowels; closed by Diffuser/Base)
 POGO_CUTOUT_Z_MAX_MM: float = 11.95  # +0.51 mm over 11.44 mm nom Mill-Max 829 top (+0.17 mm over +0.34 mm WC stackup)
-POGO_CUTOUT_CORNER_RADIUS_MM: float = 0.60  # Ø1.20 mm endmill through 4.62 mm front wall (L/D = 3.85:1)
+POGO_CUTOUT_CORNER_RADIUS_MM: float = 0.60  # Ø1.20 mm endmill top arch corners through 4.62 mm front wall (L/D = 3.85:1)
 
 # Front Alignment Recess (01-magnet-retention-and-dock.md — matches #11 OwO Pad tongue)
 DOCK_RECESS_WIDTH_MM: float = 48.00  # X in [-24.00, +24.00]
@@ -406,8 +409,13 @@ DISPLAY_OUTER_POCKET_DEPTH_TOL_MM: float = 0.030
 DISPLAY_OUTER_POCKET_CORNER_RADIUS_MM: float = 0.80  # Ø1.6 mm endmill relief
 DISPLAY_INNER_CRADLE_WIDTH_MM: float = 51.96
 DISPLAY_INNER_CRADLE_HEIGHT_MM: float = 39.12
-DISPLAY_INNER_CRADLE_DEPTH_MM: float = 2.15  # +/-0.05 mm inner cradle (#176: 1.25 mm floor, 0.45 mm boss clr)
+DISPLAY_INNER_CRADLE_DEPTH_MM: float = 2.00  # +/-0.05 mm inner cradle (#304: 1.40 mm floor, 0.60 mm boss clr, 36.0% nom / 10.5% WC Poron)
 DISPLAY_INNER_CRADLE_DEPTH_TOL_MM: float = 0.050
+# +X 45-pin COF 180-deg bend relief pocket in Tier-2 cradle (clears 1.00 mm max COF fold at X=+25.78..+26.78 mm, AB-J240-A800R p. 5)
+DISPLAY_COF_RELIEF_X_MIN_MM: float = 24.50
+DISPLAY_COF_RELIEF_X_MAX_MM: float = 27.10  # >= +27.10 mm (+0.32 mm beyond +26.78 mm 1.00 mm max COF bend outer radius)
+DISPLAY_COF_RELIEF_HEIGHT_MM: float = 24.00  # Matches 24.00 mm FPC span along ramp slope S
+DISPLAY_COF_RELIEF_CORNER_RADIUS_MM: float = 0.80  # Shared Ø1.60 mm Tier-2 endmill
 DISPLAY_COVER_GLASS_WIDTH_MM: float = 53.56
 DISPLAY_COVER_GLASS_HEIGHT_MM: float = 40.72
 DISPLAY_COVER_GLASS_CORNER_RADIUS_MM: float = 0.75
@@ -421,12 +429,12 @@ DISPLAY_ANODIZE_DIFF_TOL_MM: float = 0.015
 DISPLAY_PANEL_WIDTH_MM: float = 51.56
 DISPLAY_PANEL_HEIGHT_MM: float = 38.72
 DISPLAY_PANEL_CORNER_RADIUS_MM: float = 0.50
-DISPLAY_PANEL_THICKNESS_MM: float = 0.90  # +/-0.10 mm bare B024JMV-N50-6DP0 / AB-J240-A800R body
-DISPLAY_PANEL_THICKNESS_TOL_MM: float = 0.100
-DISPLAY_PANEL_FOLDED_FPC_MAX_MM: float = 1.10  # Max local thickness over folded FPC/IC region (clear of Poron at X>+18)
+DISPLAY_PANEL_THICKNESS_MM: float = 0.78  # +/-0.15 mm peeled bare B024JMV-N50-6DP0 / AB-J240-A800R body (#304)
+DISPLAY_PANEL_THICKNESS_TOL_MM: float = 0.150
+DISPLAY_PANEL_FOLDED_FPC_MAX_MM: float = 1.00  # Max local thickness over 180-deg COF fold (AB-J240-A800R p. 5, clear of Poron at X>+18)
 DISPLAY_NOTE7_MIN_BACK_GAP_MM: float = 0.30  # AB-J240-A800R p. 5 Note 7 minimum back gap
 DISPLAY_PORON_MIN_COMPRESSION_PCT: float = 5.0  # Strict > 0% min compression (eliminates air-gap rattle, #176)
-DISPLAY_PORON_MAX_COMPRESSION_PCT: float = 50.0  # Rogers PORON 4701-30 ASTM D3574 compression-set ceiling (%)
+DISPLAY_PORON_MAX_COMPRESSION_PCT: float = 55.0  # Rogers PORON 4701-30 RSS compression ceiling (< 50% nom, <= 55% RSS)
 DISPLAY_FPC_RIGID_BLOCK_WIDTH_MM: float = 19.23  # AB-J240-A800R p. 5 potted rigid component block along ramp slope S
 DISPLAY_FPC_SLOT_WIDTH_MM: float = 6.00  # Along X, inside +X 38.72 mm short edge (X in [+19.00, +25.00], #198)
 DISPLAY_FPC_SLOT_HEIGHT_MM: float = 24.00  # Along ramp slope S (R1.50 -> 21.00 mm flat S-span, +1.77 mm over 19.23 mm block)
@@ -481,7 +489,7 @@ SPEAKER_FRONT_Y_WC_MAX_MM: float = REAR_INNER_WEB_Y_MM - (SPEAKER_DEPTH_MM - SPE
 REAR_GRILLE_X_SPAN_MM: tuple[float, float] = (-24.00, +24.00)
 REAR_GRILLE_Z_SPAN_MM: tuple[float, float] = (18.50, 38.50)
 REAR_GRILLE_HOLE_DIAMETER_MM: float = 1.50
-REAR_GRILLE_HEX_PITCH_MM: float = 2.20
+REAR_GRILLE_HEX_PITCH_MM: float = 2.35  # 0.85 mm ligament >= 0.80 mm PCBWay CNC & MJF floor (#304)
 
 # ---------------------------------------------------------------------------
 # 9. Bonus Gate 1 #22 Dock Test Coupon (54.0 x 22.0 x 22.0 mm Front Dock Slice)
@@ -798,7 +806,7 @@ def compute_thermal_tim_pad_clearances() -> dict[str, float]:
 
 def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
     """Compute all critical 1D/2D RSS and worst-case tolerance stackups from exact world datums."""
-    # 1. Coplanar RGB Light Bar (Z = 4.50 and Z = 6.70 mm across docked Terminal/Pad seam, realistic COTS #188)
+    # 1. Coplanar RGB Light Bar (Z = 4.50 and Z = 6.70 mm across docked Terminal/Pad seam, honest unpaired & paired RSS #188/#304)
     z450_unit_tols = (
         PLINTH_SILICONE_SHEET_TOL_MM,
         PLINTH_SILICONE_PSA_TOL_MM,
@@ -808,6 +816,15 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
     z670_unit_tols = z450_unit_tols + (PLINTH_DIFFUSER_PC_TOL_MM,)
     z450_unit_rss = _rss(z450_unit_tols)
     z670_unit_rss = _rss(z670_unit_tols)
+    z450_paired_tols = (
+        PLINTH_SILICONE_SAME_LOT_TOL_MM,
+        PLINTH_SILICONE_PSA_TOL_MM,
+        PLINTH_FOOT_POCKET_TOL_MM,
+        PLINTH_BRASS_SKIRT_TOL_MM,
+    )
+    z670_paired_tols = z450_paired_tols + (PLINTH_DIFFUSER_PC_TOL_MM,)
+    z450_paired_unit_rss = _rss(z450_paired_tols)
+    z670_paired_unit_rss = _rss(z670_paired_tols)
 
     # 2. Path B Two-Tier Stepped AMOLED Flushness (decoupled from +/-0.10 mm bare panel)
     amoled_nominal_step = (
@@ -857,6 +874,14 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
     poron_wc_max_compression_pct = (DISPLAY_PORON_THICKNESS_MM - rear_gap_wc_min) / DISPLAY_PORON_THICKNESS_MM * 100.0
     # Optional 0.10-0.15 mm OCA (3M 8146-5) sensitivity check
     oca_rear_gap_nom = rear_gap_nom - DISPLAY_OCA_OPTIONAL_THICKNESS_MM
+    oca_rear_gap_rss = _rss((
+        DISPLAY_INNER_CRADLE_DEPTH_TOL_MM,
+        DISPLAY_OUTER_POCKET_DEPTH_TOL_MM,
+        DISPLAY_VHB_THICKNESS_TOL_MM,
+        DISPLAY_PANEL_THICKNESS_TOL_MM,
+        DISPLAY_OCA_OPTIONAL_THICKNESS_TOL_MM,
+    ))
+    oca_rear_gap_rss_min = oca_rear_gap_nom - oca_rear_gap_rss
     oca_rear_gap_wc_min = rear_gap_wc_min - (DISPLAY_OCA_OPTIONAL_THICKNESS_MM + DISPLAY_OCA_OPTIONAL_THICKNESS_TOL_MM)
     oca_poron_nom_compression_pct = (
         (DISPLAY_PORON_THICKNESS_MM - oca_rear_gap_nom) / DISPLAY_PORON_THICKNESS_MM * 100.0
@@ -906,6 +931,7 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
         "pad_cnc_pcb_x_datum_mm": POGO_CNC_PCB_X_DATUM_TOL_MM,
         "term_829_npth_x_play_mm": POGO_TERM_829_NPTH_PLAY_X_MM,
         "pad_399_pth_solder_float_x_mm": POGO_PAD_399_SOLDER_FLOAT_JIG_MM,
+        "mill_max_pin_pos_x_mm": POGO_MILL_MAX_PIN_POS_TOL_MM,
     }
     pad_399_tilt_jig_mm = round(PAD_399_TARGET_FROM_PTH_MM * math.tan(math.radians(POGO_PAD_399_PITCH_TILT_JIG_DEG)), 4)
     pad_399_tilt_freehand_mm = round(
@@ -974,11 +1000,15 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
         "light_bar_z450_step": {
             "unit_rss_mm": round(z450_unit_rss, 4),
             "relative_rss_mm": round(z450_unit_rss * math.sqrt(2.0), 4),
+            "unpaired_relative_rss_mm": round(z450_unit_rss * math.sqrt(2.0), 4),
+            "paired_same_lot_relative_rss_mm": round(z450_paired_unit_rss * math.sqrt(2.0), 4),
             "relative_wc_mm": round(sum(z450_unit_tols) * 2.0, 4),
         },
         "light_bar_z670_step": {
             "unit_rss_mm": round(z670_unit_rss, 4),
             "relative_rss_mm": round(z670_unit_rss * math.sqrt(2.0), 4),
+            "unpaired_relative_rss_mm": round(z670_unit_rss * math.sqrt(2.0), 4),
+            "paired_same_lot_relative_rss_mm": round(z670_paired_unit_rss * math.sqrt(2.0), 4),
             "relative_wc_mm": round(sum(z670_unit_tols) * 2.0, 4),
         },
         "amoled_path_b_flushness": {
@@ -1003,6 +1033,7 @@ def compute_tolerance_stackups() -> dict[str, dict[str, float]]:
             "wc_max_poron_compression_pct": round(poron_wc_max_compression_pct, 2),
             "folded_fpc_wc_min_gap_mm": round(folded_fpc_wc_min, 4),
             "oca_optional_nominal_gap_mm": round(oca_rear_gap_nom, 4),
+            "oca_optional_rss_min_gap_mm": round(oca_rear_gap_rss_min, 4),
             "oca_optional_wc_min_gap_mm": round(oca_rear_gap_wc_min, 4),
             "oca_optional_nom_poron_compression_pct": round(oca_poron_nom_compression_pct, 2),
             "note7_min_gap_mm": DISPLAY_NOTE7_MIN_BACK_GAP_MM,
@@ -1113,14 +1144,26 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
         "amoled_poron_compression",
         rear_gap["wc_min_poron_compression_pct"] > 0.0
         and rear_gap["rss_min_poron_compression_pct"] >= DISPLAY_PORON_MIN_COMPRESSION_PCT
-        and rear_gap["rss_max_poron_compression_pct"] < DISPLAY_PORON_MAX_COMPRESSION_PCT
-        and rear_gap["oca_optional_wc_min_gap_mm"] > DISPLAY_NOTE7_MIN_BACK_GAP_MM,
+        and rear_gap["nom_poron_compression_pct"] < 50.0
+        and rear_gap["rss_max_poron_compression_pct"] <= DISPLAY_PORON_MAX_COMPRESSION_PCT
+        and rear_gap["oca_optional_rss_min_gap_mm"] > DISPLAY_NOTE7_MIN_BACK_GAP_MM,
         (
             f"{DISPLAY_PORON_THICKNESS_MM:.2f} mm Poron compression = {rear_gap['nom_poron_compression_pct']:.1f}% nom, "
             f"[{rear_gap['rss_min_poron_compression_pct']:.1f}%, {rear_gap['rss_max_poron_compression_pct']:.1f}%] RSS "
             f"(WC min {rear_gap['wc_min_poron_compression_pct']:.1f}% > 0% zero rattle; "
-            f"opt 0.125 mm OCA Note 7 WC {rear_gap['oca_optional_wc_min_gap_mm']:.3f} mm > 0.30 mm; "
+            f"opt 0.125 mm OCA Note 7 RSS min {rear_gap['oca_optional_rss_min_gap_mm']:.3f} mm > 0.30 mm; "
             f"Poron stops at X=+18.0 mm clear of +X FPC)"
+        ),
+        False,
+    ))
+    checks.append((
+        "display_cof_bend_relief",
+        DISPLAY_COF_RELIEF_X_MAX_MM >= 27.10 - 1e-6
+        and DISPLAY_COF_RELIEF_HEIGHT_MM >= 24.00 - 1e-6
+        and DISPLAY_COF_RELIEF_X_MAX_MM - (DISPLAY_PANEL_WIDTH_MM * 0.5 + 1.00) >= 0.30 - 1e-6,
+        (
+            f"+X COF 180-deg bend relief pocket extends to X=+{DISPLAY_COF_RELIEF_X_MAX_MM:.2f} mm "
+            f"across {DISPLAY_COF_RELIEF_HEIGHT_MM:.1f} mm FPC span (+{DISPLAY_COF_RELIEF_X_MAX_MM - (DISPLAY_PANEL_WIDTH_MM * 0.5 + 1.00):.2f} mm beyond 1.00 mm max COF fold)"
         ),
         False,
     ))
@@ -1274,6 +1317,10 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
     cbore_foot_wall = math.hypot(rear_corner_x - foot_corner_cx, rear_corner_y - foot_corner_cy) - 1.20 - cbore_r
     cbore_underhead_web = BRASS_SKIRT_HEIGHT_MM - REAR_CORNER_CBORE_DEPTH_MM
     tap_depth_ratio = REAR_CORNER_THREAD_DEPTH_MM / REAR_CORNER_THREAD_NOMINAL_MM
+    m14_screw_tip_z = BRASS_SKIRT_BOTTOM_Z_MM + REAR_CORNER_CBORE_DEPTH_MM + REAR_CORNER_SCREW_LENGTH_MM
+    m14_thread_bottom_z = DIFFUSER_TOP_Z_MM + REAR_CORNER_THREAD_DEPTH_MM
+    m14_thread_engagement = m14_screw_tip_z - DIFFUSER_TOP_Z_MM
+    m14_bottoming_margin = m14_thread_bottom_z - m14_screw_tip_z
     checks.append((
         "rear_corner_m14_wall_and_tap_depth",
         rear_corner_tap_radial_wall >= 1.00 - 1e-6
@@ -1283,9 +1330,12 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
         and cbore_foot_wall >= 1.00 - 1e-6
         and cbore_underhead_web >= 2.00 - 1e-6
         and tap_depth_ratio <= 2.50 + 1e-6
+        and m14_bottoming_margin >= 0.50 - 1e-6
+        and m14_thread_engagement >= 2.50 - 1e-6
         and rear_corner_speaker_wc_gap >= 0.50 - 1e-6,
         (
-            f"M1.4x0.30 rear corner: Shell tap {REAR_CORNER_THREAD_DEPTH_MM:.2f} mm ({tap_depth_ratio:.2f}xD <= 2.5xD, "
+            f"M1.4x{REAR_CORNER_SCREW_LENGTH_MM:.0f} rear corner: Shell tap {REAR_CORNER_THREAD_DEPTH_MM:.2f} mm ({tap_depth_ratio:.2f}xD <= 2.5xD, "
+            f"engagement {m14_thread_engagement:.2f} mm / +{m14_bottoming_margin:.2f} mm anti-bottoming margin, "
             f"minor wall {rear_corner_tap_radial_wall:.3f} mm >= 1.00 / major crest {rear_corner_tap_major_wall:.3f} mm), "
             f"Brass CBORE Ø{REAR_CORNER_CBORE_DIAMETER_MM:.2f}x{REAR_CORNER_CBORE_DEPTH_MM:.2f} "
             f"(straight {cbore_outer_straight_wall:.2f} / R{EXTERIOR_CORNER_RADIUS_MM:.2f} corner {cbore_ext_corner_wall:.3f} / "
@@ -1344,16 +1394,19 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
     z_stop_flank_pc_wall = diffuser_outer_half_x - (
         max(abs(b[0]) for b in BRASS_Z_STOP_PADS_XY_BOUNDS_MM[2:]) + DIFFUSER_Z_STOP_RELIEF_CLEARANCE_MM
     )
+    diffuser_max_h = DIFFUSER_BODY_HEIGHT_MM + PLINTH_DIFFUSER_PC_TOL_MM
+    brass_z_stop_min_h = DIFFUSER_HEIGHT_MM - PLINTH_BRASS_SKIRT_TOL_MM
     checks.append((
         "diffuser_pc_min_wall_and_z_stops",
         dowel_pc_wall >= 1.00 - 1e-6
         and rear_pc_wall >= 1.00 - 1e-6
         and z_stop_flank_pc_wall >= 1.00 - 1e-6
-        and DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM >= 0.05 - 1e-6,
+        and DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM >= 0.08 - 1e-6
+        and diffuser_max_h <= brass_z_stop_min_h + 1e-6,
         (
             f"OWO-V3-DIF-001 min PC walls >= 1.00 mm (dowel outer {dowel_pc_wall:.3f} mm w/ inner U-relief, "
             f"rear M1.4 {rear_pc_wall:.3f} mm, Z-stop flank {z_stop_flank_pc_wall:.3f} mm) + "
-            f"{DIFFUSER_AXIAL_FLOAT_CLEARANCE_MM:.2f} mm axial float below 4x brass Z-stops"
+            f"{DIFFUSER_BODY_HEIGHT_MM:.2f} +/-{PLINTH_DIFFUSER_PC_TOL_MM:.2f} mm (max {diffuser_max_h:.2f} <= min brass Z-stop {brass_z_stop_min_h:.2f} mm, zero clamp bind)"
         ),
         False,
     ))
@@ -1420,10 +1473,22 @@ def run_3axis_dfm_audit() -> dict[str, Any]:
     pogo_z_wc_margin = POGO_CUTOUT_Z_MAX_MM - (POGO_INSULATOR_TOP_Z_MM + 0.34)
     checks.append((
         "pogo_cutout_z_stackup_clearance",
-        POGO_CUTOUT_Z_MAX_MM >= 11.90 and pogo_z_wc_margin >= 0.10,
+        POGO_CUTOUT_Z_MAX_MM >= 11.90
+        and pogo_z_wc_margin >= 0.10
+        and abs(POGO_CUTOUT_Z_MIN_MM - DIFFUSER_TOP_Z_MM) < 1e-6,
         (
-            f"Front 5-pin pogo cutout Z_max={POGO_CUTOUT_Z_MAX_MM:.2f} mm (+{pogo_z_nom_margin:.2f} mm over 11.44 mm nom / "
-            f"+{pogo_z_wc_margin:.2f} mm over +0.34 mm FR-4 + Mill-Max WC stackup)"
+            f"Front 5-pin pogo bottom-open arch Z={POGO_CUTOUT_Z_MIN_MM:.2f}..{POGO_CUTOUT_Z_MAX_MM:.2f} mm "
+            f"(+{pogo_z_nom_margin:.2f} mm over 11.44 mm nom / +{pogo_z_wc_margin:.2f} mm WC; unobstructed -Z shell assembly)"
+        ),
+        False,
+    ))
+    rear_grille_ligament = REAR_GRILLE_HEX_PITCH_MM - REAR_GRILLE_HOLE_DIAMETER_MM
+    checks.append((
+        "rear_grille_ligament_floor",
+        rear_grille_ligament >= 0.80 - 1e-6,
+        (
+            f"CNC rear micro-dot grille Ø{REAR_GRILLE_HOLE_DIAMETER_MM:.2f} mm @ {REAR_GRILLE_HEX_PITCH_MM:.2f} mm hex pitch "
+            f"-> {rear_grille_ligament:.2f} mm ligament (>= 0.80 mm PCBWay CNC/MJF floor)"
         ),
         False,
     ))
@@ -1588,9 +1653,9 @@ MJF_SHELL_SPEC: dict[str, float] = {
         DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM + MJF_CLEARANCE_PER_SIDE_MM, 4
     ),
     "dock_recess_pogo_notch_z_min_mm": round(DOCK_RECESS_POGO_NOTCH_Z_MIN_MM - MJF_CLEARANCE_PER_SIDE_MM, 4),
-    # 5-pin pogo cutout (+0.18 mm/side).
+    # 5-pin pogo cutout (+0.18 mm/side, bottom-open arch down to Z=6.70 mm for unobstructed -Z assembly).
     "pogo_cutout_width_mm": round(POGO_CUTOUT_WIDTH_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
-    "pogo_cutout_z_min_mm": round(POGO_CUTOUT_Z_MIN_MM - MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "pogo_cutout_z_min_mm": DIFFUSER_TOP_Z_MM,
     "pogo_cutout_z_max_mm": round(POGO_CUTOUT_Z_MAX_MM + MJF_CLEARANCE_PER_SIDE_MM, 4),
     # Captive magnet U-channels (+0.18 mm/side width & depth, 0.85 mm front skin).
     "magnet_channel_width_mm": round(MAGNET_CHANNEL_WIDTH_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
@@ -1627,11 +1692,14 @@ MJF_SHELL_SPEC: dict[str, float] = {
     "keeper_boss_bottom_z_mm": round(KEEPER_BOTTOM_Z_MM + KEEPER_THICKNESS_MM + 0.05, 4),
     "rear_corner_pilot_mm": 1.20,
     "dowel_bore_diameter_mm": round(SHELL_TO_BASE_DOWEL_DIAMETER_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
-    # Path B AMOLED two-tier pocket & FPC slot (+0.18 mm/side).
+    # Path B AMOLED two-tier pocket, +X COF bend relief & FPC slot (+0.18 mm/side).
     "display_outer_pocket_width_mm": round(DISPLAY_OUTER_POCKET_WIDTH_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
     "display_outer_pocket_height_mm": round(DISPLAY_OUTER_POCKET_HEIGHT_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
     "display_inner_cradle_width_mm": round(DISPLAY_INNER_CRADLE_WIDTH_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
     "display_inner_cradle_height_mm": round(DISPLAY_INNER_CRADLE_HEIGHT_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "display_cof_relief_x_min_mm": DISPLAY_COF_RELIEF_X_MIN_MM,
+    "display_cof_relief_x_max_mm": round(DISPLAY_COF_RELIEF_X_MAX_MM + MJF_CLEARANCE_PER_SIDE_MM, 4),
+    "display_cof_relief_height_mm": round(DISPLAY_COF_RELIEF_HEIGHT_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
     "display_fpc_slot_width_mm": round(DISPLAY_FPC_SLOT_WIDTH_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
     "display_fpc_slot_height_mm": round(DISPLAY_FPC_SLOT_HEIGHT_MM + 2.0 * MJF_CLEARANCE_PER_SIDE_MM, 4),
     # Rear USB-C portals, speaker retention ribs, and depowder-safe rear grille (>= 0.85 mm ligament).

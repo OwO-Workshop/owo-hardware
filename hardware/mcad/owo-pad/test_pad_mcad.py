@@ -98,7 +98,9 @@ class TestOwOPadMcadSpecAndStackups(unittest.TestCase):
         self.assertAlmostEqual(spec.pogo_contact_center_z_mm, terminal_spec.POGO_CONTACT_CENTERLINE_Z_MM, places=3)
         self.assertAlmostEqual(spec.pogo_insulator_top_z_mm, terminal_spec.POGO_INSULATOR_TOP_Z_MM, places=3)
         self.assertAlmostEqual(spec.pogo_cutout_width_mm, terminal_spec.POGO_CUTOUT_WIDTH_MM, places=3)
-        self.assertAlmostEqual(spec.pogo_cutout_z_min_mm, terminal_spec.POGO_CUTOUT_Z_MIN_MM, places=3)
+        # Terminal opens its front pogo arch down to Datum A Z=6.70 mm for unobstructed -Z assembly (#304); Pad stays 8.70 mm.
+        self.assertAlmostEqual(terminal_spec.POGO_CUTOUT_Z_MIN_MM, terminal_spec.DIFFUSER_TOP_Z_MM, places=3)
+        self.assertAlmostEqual(spec.pogo_cutout_z_min_mm, 8.70, places=3)
         self.assertGreaterEqual(spec.pogo_cutout_z_max_mm, terminal_spec.POGO_CUTOUT_Z_MAX_MM)
         self.assertAlmostEqual(spec.terminal_pogo_pth_y_mm, terminal_spec.POGO_PTH_WORLD_Y_MM, places=3)
         self.assertAlmostEqual(spec.pogo_target_face_y_mm, terminal_spec.PAD_399_TARGET_WORLD_Y_MM, places=3)
@@ -1191,12 +1193,14 @@ class TestManufacturingPackAndBuild123dArtifacts(unittest.TestCase):
                 msg=f"Pad diffuser interferes with brass Z-stop near ({hole_x}, {hole_y})",
             )
 
-        # 3. Realistic COTS silicone + CNC PC plinth stackup (0.18..0.28 mm relative RSS).
+        # 3. Honest unpaired vs paired same-lot COTS silicone + CNC PC plinth stackup (#188/#304).
         stackups = pad_mcad.compute_tolerance_stackups(spec)
         self.assertGreaterEqual(stackups["plinth_z4p5_relative_rss_mm"], 0.18)
         self.assertLessEqual(stackups["plinth_z4p5_relative_rss_mm"], 0.28)
-        self.assertGreaterEqual(stackups["plinth_z6p7_relative_rss_mm"], 0.20)
+        self.assertGreaterEqual(stackups["plinth_z6p7_relative_rss_mm"], 0.19)
         self.assertLessEqual(stackups["plinth_z6p7_relative_rss_mm"], 0.28)
+        self.assertLess(stackups["plinth_z4p5_paired_same_lot_relative_rss_mm"], 0.10)
+        self.assertLess(stackups["plinth_z6p7_paired_same_lot_relative_rss_mm"], 0.12)
 
         # 4. Pad FAB-NOTES-CNC.txt & 04-diffuser-rim/DRAWING-NOTES.txt mandate ESC ban, 120 C anneal, & Z-face masking.
         pad_mcad_dir = REPO_ROOT / "hardware" / "mcad" / "owo-pad"

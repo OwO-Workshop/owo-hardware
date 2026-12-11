@@ -4,8 +4,8 @@
 
 - **Toolchain:** `100% FOSS` (`build123d 0.13.0` / OpenCASCADE `OCP` + `KiCad 10.0.8` + `Blender 5.2.1 LTS` — **zero** Autodesk Fusion 360 / EAGLE files or cloud URNs)
 - **Assembled Monolith Envelope:** **`78.00 × 107.00 × 50.00 mm`** (`X ∈ [-39.00, +39.00]`, `Y ∈ [-40.00, +67.00]`, `Z ∈ [0.00, 50.00]`)
-- **Total B-Rep Components / Solids:** `26` components / `687` solids (`325` component pairs verified)
-- **Total Hardware Mass (excl. test cables):** **`439.38 g`**
+- **Total B-Rep Components / Solids:** `26` components / `689` solids (`325` component pairs verified)
+- **Total Hardware Mass (excl. test cables):** **`439.47 g`**
 - **Unintended B-Rep Interferences:** **`0`** (`PASS`) | **Gate 1 Magnet DFM Findings:** **`0`** (`0.0000 mm³` clash!)
 
 ## 1. Shared World Datum Verification (`ADR-0011` + `ADR-0012`)
@@ -16,7 +16,7 @@
 | Desk Plane (`Z_desk`) | `0.00 mm` | `0.00 mm` | **PASS** |
 | Recessed Silicone Desk Gap | `0.00–1.00 mm` | `0.00–1.00 mm` | **PASS** |
 | Coplanar Satin-Brass Skirt (`C36000`) | `1.00–4.50 mm` (`0.00 mm` step) | `1.00–4.50 mm` (`0.00 mm` step) | **PASS** |
-| **Coplanar Smoky PC Diffuser Rim** | **`4.50–6.70 mm` (`0.00 mm` step)** | **`4.50–6.65 mm` (`0.00 mm` step)** | **PASS** |
+| **Coplanar Smoky PC Diffuser Rim** | **`4.50–6.70 mm` (`0.00 mm` step)** | **`4.50–6.62 mm` (`0.00 mm` step)** | **PASS** |
 | Datum A (Shell-to-Diffuser Plane) | `6.70 mm` on both halves | `6.70 mm` / `6.70 mm` | **PASS** |
 | Co-Leveled 4-Layer Black & Gold PCBs | `Z = 7.30–8.90 mm` | `7.30–8.91 mm` (core `8.82 mm`, both halves) | **PASS** |
 | 5-Pin Pogo Centerline (`Mill-Max 829↔399`) | `10.17 mm` (`11.44 mm` insulator top) | `10.176 mm` (`11.446 mm` top) | **PASS** |
@@ -44,11 +44,11 @@
 
 - **3-State Pogo Stroke (`0.000..1.397 mm` max, real IPC/Mill-Max `#175`):** Unmated `0.000 mm` | Nominal Docked **`0.698 mm`** | `3σ` RSS `[0.488, 0.910] mm` | Linear WC (w/ `OWO-JIG-POGO-EVT` jig) **`[0.260, 1.138] mm`** (`+0.259 mm` anti-bottoming margin; unfixtured freehand WC min drops to `0.198 mm < 0.250 mm`).
 - **Real-World Radial Alignment (`≤ ±0.381 mm` allowable, `#175`):**
-  - Controlled `1.60 ± 0.10 mm` FR-4 + `OWO-JIG-POGO-EVT` (`< 0.5°` tilt): **2D `3σ` RSS `±0.296 mm`** (`X ±0.138` / `Z ±0.262 mm` RSS; `X` WC `±0.290 mm`, `Z` 10-term linear WC `±0.712 mm`) → **PASS**.
-  - Unmitigated IPC-4101 `±0.16 mm` + freehand `399` (`±0.102 mm` float, `1.0°` tilt): `Z` RSS `±0.343 mm` / `Z` linear WC `±0.967 mm`.
-  - Top-referenced Z-datum reference (`0.000 mm` FR-4 Z shift + jig): `Z` RSS `±0.220 mm` / `Z` linear WC `±0.512 mm`.
+  - Controlled `1.60 ± 0.10 mm` FR-4 + `OWO-JIG-POGO-EVT` (`< 0.5°` tilt): **2D `3σ` RSS `±0.313 mm`** (`X ±0.147` / `Z ±0.276 mm` RSS; `X` WC `±0.341 mm`, `Z` 10-term linear WC `±0.782 mm`) → **PASS**.
+  - Unmitigated IPC-4101 `±0.16 mm` + freehand `399` (`±0.102 mm` float, `1.0°` tilt): `Z` RSS `±0.353 mm` / `Z` linear WC `±1.028 mm`.
+  - Top-referenced Z-datum reference (`0.000 mm` FR-4 Z shift + jig): `Z` RSS `±0.237 mm` / `Z` linear WC `±0.582 mm`.
   - **EVT Hand-Solder Alignment Jig:** [`jigs/OWO-JIG-POGO-EVT.step`](./jigs/OWO-JIG-POGO-EVT.step) / [`jigs/OWO-JIG-POGO-EVT.stl`](./jigs/OWO-JIG-POGO-EVT.stl) (dual-station face-down fixture for Pad `J2` `399` and Terminal `J3` `829`).
-- **Shell Pogo Aperture Clearances (`13.80 × 3.00 mm` around `12.70 × 2.54 mm` insulator):** `±0.55 mm` X, `+0.20 mm` bottom, `+0.51 mm` top; `2× Ø1.45 mm` min NPTH alignment holes at `X = ±5.08 mm`, `3.76 mm` forward of PTH row.
+- **Shell Pogo Aperture Clearances (`13.80 × 3.00 mm` around `12.70 × 2.54 mm` insulator):** `±0.55 mm` X, `+2.20 mm` bottom, `+0.51 mm` top; `2× Ø1.45 mm` min NPTH alignment holes at `X = ±5.08 mm`, `3.76 mm` forward of PTH row.
 - **Magnetostatic Pull Force (`2× Ø8.0×3.0 mm` N52 pairs + `1.00 mm` `1018` steel keepers vs `2.94 N` 5-pin pogo pushback):**
   - `1.10 mm` gap (dual `0.50 mm` Al skin + `0.10 mm` relief): **`18.27 N`** gross / **`15.33 N`** (`1.56 kgf`) net -> **SF `6.21×`**
   - `1.20 mm` nominal gap (incl. DP420 bondlines): **`16.58 N`** gross / **`13.64 N`** (`1.39 kgf`) net -> **SF `5.64×`**
@@ -77,22 +77,22 @@
 
 | Component Name | Part Number | Source | Solids | BBox Size (mm) | Est. Mass |
 |---|---|---|---:|---|---:|
-| `OwO_Terminal_V3_Aluminum_Top_Shell` | `OWO-V3-SHL-001` | `build123d_step` | `1` | `78.00 × 67.00 × 43.30` | `83.98 g` |
+| `OwO_Terminal_V3_Aluminum_Top_Shell` | `OWO-V3-SHL-001` | `build123d_step` | `1` | `78.00 × 67.00 × 43.30` | `84.54 g` |
 | `OwO_Terminal_V3_Weighted_Base_Brass` | `OWO-V3-BAS-001` | `build123d_step` | `1` | `78.00 × 67.00 × 13.95` | `160.03 g` |
-| `OwO_Terminal_V3_Diffuser_Rim_Polycarbonate` | `OWO-V3-DIF-001` | `build123d_step` | `1` | `76.80 × 65.80 × 2.15` | `2.37 g` |
+| `OwO_Terminal_V3_Diffuser_Rim_Polycarbonate` | `OWO-V3-DIF-001` | `build123d_step` | `1` | `76.80 × 65.80 × 2.12` | `2.33 g` |
 | `OwO_Terminal_V3_Steel_Magnet_Keeper` | `OWO-MAG-001` | `build123d_step` | `1` | `45.00 × 7.50 × 7.90` | `3.54 g` |
 | `OwO_Terminal_V3_Silicone_Desk_Foot` | `OWO-V3-FOOT-001` | `cots_parametric` | `1` | `70.00 × 59.00 × 1.59` | `4.53 g` |
 | `OwO_Terminal_V3_Main_PCB_FR4_ENIG` | `OWO-V3-PCB-001` | `kicad10_step` | `421` | `70.00 × 53.54 × 7.48` | `15.51 g` |
 | `OwO_Terminal_V3_Speaker_CES693118` | `CES-693118-34L200` | `cots_parametric` | `1` | `69.60 × 16.90 × 31.00` | `33.45 g` |
-| `OwO_Terminal_V3_Speaker_Poron_Gasket` | `CES-693118-EVA-GASKET` | `cots_parametric` | `1` | `66.00 × 0.96 × 31.00` | `0.25 g` |
+| `OwO_Terminal_V3_Speaker_Poron_Gasket` | `CES-693118-EVA-GASKET` | `cots_parametric` | `1` | `66.00 × 0.93 × 31.00` | `0.24 g` |
 | `OwO_Terminal_V3_AMOLED_Cover_Glass` | `BOE-B024JMV-GLASS` | `cots_parametric` | `1` | `53.56 × 33.67 × 23.81` | `3.00 g` |
-| `OwO_Terminal_V3_AMOLED_Panel_Module` | `BOE-B024JMV-N50-6DP0` | `cots_parametric` | `1` | `51.56 × 32.23 × 22.95` | `3.95 g` |
-| `OwO_Terminal_V3_AMOLED_Poron_Cushion` | `OWO-V3-PORON-DISP` | `cots_parametric` | `1` | `43.00 × 30.68 × 21.75` | `0.33 g` |
+| `OwO_Terminal_V3_AMOLED_Panel_Module` | `BOE-B024JMV-N50-6DP0` | `cots_parametric` | `3` | `51.94 × 32.16 × 36.34` | `3.55 g` |
+| `OwO_Terminal_V3_AMOLED_Poron_Cushion` | `OWO-V3-PORON-DISP` | `cots_parametric` | `1` | `43.00 × 30.66 × 21.72` | `0.31 g` |
 | `OwO_Terminal_V3_Dock_Magnet_Left_N52` | `METRIC-N52-D8X3` | `cots_parametric` | `1` | `8.00 × 3.00 × 8.00` | `1.13 g` |
 | `OwO_Terminal_V3_Dock_Magnet_Right_N52` | `METRIC-N52-D8X3` | `cots_parametric` | `1` | `8.00 × 3.00 × 8.00` | `1.13 g` |
 | `OwO_Pad_Aluminum_Top_Shell` | `OWO-PAD-SHL-001` | `build123d_step` | `1` | `78.00 × 40.95 × 13.30` | `27.03 g` |
 | `OwO_Pad_Weighted_Base_Brass` | `OWO-PAD-BAS-001` | `build123d_step` | `1` | `78.00 × 40.00 × 6.30` | `64.58 g` |
-| `OwO_Pad_Diffuser_Rim_Polycarbonate` | `OWO-PAD-DIF-001` | `build123d_step` | `1` | `76.80 × 38.80 × 6.65` | `1.66 g` |
+| `OwO_Pad_Diffuser_Rim_Polycarbonate` | `OWO-PAD-DIF-001` | `build123d_step` | `1` | `76.80 × 38.80 × 6.65` | `1.65 g` |
 | `OwO_Pad_Steel_Magnet_Keeper` | `OWO-MAG-001` | `build123d_step` | `1` | `45.00 × 7.50 × 7.90` | `3.54 g` |
 | `OwO_Pad_Silicone_Desk_Foot` | `OWO-PAD-FOOT-001` | `cots_parametric` | `1` | `71.20 × 32.00 × 1.59` | `2.78 g` |
 | `OwO_Pad_Main_PCB_FR4_ENIG` | `OWO-PAD-PCB-001` | `kicad10_step` | `238` | `72.00 × 36.79 × 6.61` | `9.54 g` |

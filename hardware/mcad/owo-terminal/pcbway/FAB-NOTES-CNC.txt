@@ -22,7 +22,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
                  ZERO rack marks on flanks, 35.0 deg ramp, flat crown, or front/rear walls.
       Process  : 5-Axis CNC (3+2 indexed) + soft-jaw flip covering all 6 tool orientations (-Z, +Z, 35.0 deg ramp, -Y, +Y, +/-X; 0 undercuts).
       Threads  : 2x Front H1/H2 M2.5x0.45-6H (depth 6.5 / Ø2.05 x 8.5 drill) at (+/-30.50, 8.68) [corner-webbed to Y=4.62, Z-stop 9.10 mm]
-                 2x Rear Corner M1.4x0.30-6H (depth 3.5 [2.50xD] / Ø1.10 x 4.5 drill) at (+/-36.60, 64.60) [beveled + R3.00 rear cavity corners, >=1.00 mm wall]
+                 2x Rear Corner M1.4x0.30-6H (depth 3.5 [2.50xD] / Ø1.10 x 4.5 drill; fastener: M1.4x7 mm) at (+/-36.60, 64.60) [beveled + R3.00 rear cavity corners, >=1.00 mm wall]
                  2x Keeper M2.0x0.4-6H (depth 4.5 / Ø1.60 x 6.0 drill) at (+/-16.50, 9.37) [full-height to ramp]
                  Mask/plug all tapped holes prior to anodizing OR chase post-anodize w/ 6H gauge.
       Dowels   : 2x Ø2.00 H7 (+0.010/-0.000) locating bores (depth 3.0) at (+/-36.25, 2.75) in solid front dock cheeks.
@@ -49,15 +49,15 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
                  Split left/right open-top rear USB-C U-cradles (Y=53.00..62.50, top Z=14.95 speaker Z-datum, open X=[-5,+5] for D5 LED).
 
   [3] 04-diffuser-rim/OWO-V3-DIF-001.step + OWO-V3-DIF-001.pdf
-      Material : Smoky-Grey Translucent Polycarbonate (~35-45% T), 76.8 x 65.8 x 2.15 mm
+      Material : Smoky-Grey Translucent Polycarbonate (~35-45% T), 76.8 x 65.8 x 2.12 mm
       Z-Stops  : Fastener preload carried metal-to-metal by 4x integral CNC brass Z-stop pads (Z=4.50..6.70 mm) on OWO-V3-BAS-001;
-                 PC diffuser floats with +0.05 mm nominal axial clearance (Z=4.50..6.65 mm; ZERO clamp load through bare PC).
+                 PC diffuser floats with +0.08 mm nominal axial clearance (Z=4.50..6.62 mm; ZERO clamp load through bare PC).
       ESC/Anneal: BAN anaerobic threadlockers (Loctite, cyanoacrylates) and oil/ester-based CNC coolants; use PC-compatible water-soluble coolant or air-mist only.
                   MANDATORY 120 C x 2 hr post-machining stress-relief anneal (slow oven cool <=20 C/hr).
-      Finish   : MASK top (Z=6.65 mm) and bottom (Z=4.50 mm) Z-mating faces before #220 Matte Bead Frost on exterior vertical walls only.
+      Finish   : MASK top (Z=6.62 mm) and bottom (Z=4.50 mm) Z-mating faces before #220 Matte Bead Frost on exterior vertical walls only.
                  DO NOT GLOSS VAPOR-POLISH EXTERIOR FACES (prevents 6x SK6812MINI-E hotspots!).
-      Critical : Machined Z height 2.15 +/- 0.08 mm (ISO 2768-c); coplanar Z=4.50-6.70 mm
-                 realistic COTS light bar step +/-0.185 mm @ Z=4.50 / +/-0.217 mm @ Z=6.70 RSS (COTS 1/16" silicone +/-0.120, PSA +/-0.030, foot pocket +/-0.030, brass skirt +/-0.030, CNC PC +/-0.080 mm).
+      Critical : Machined Z height 2.12 +/- 0.05 mm (max 2.17 == min brass Z-stop 2.17 mm, zero clamp bind); coplanar Z=4.50-6.70 mm
+                 honest COTS light bar step: unpaired +/-0.185 mm @ Z=4.50 / +/-0.198 mm @ Z=6.70 RSS (paired same-lot +/-0.082 / +/-0.108 mm RSS; silicone +/-0.120 unpaired / +/-0.025 paired, PSA +/-0.030, foot pocket +/-0.030, brass skirt +/-0.030, CNC PC +/-0.050 mm).
 
   [4] 05-steel-keeper/OWO-MAG-001.step + OWO-MAG-001-flat.dxf + OWO-MAG-001.pdf
       Material : 1.00 mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS; NEVER 304/316 SS!)
@@ -86,22 +86,26 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
   - Path B Stepped AMOLED Pocket (35.0 +/- 0.1 deg ramp):
       Tier-1 cover-glass ledge: 54.16 +/- 0.05 x 41.32 +/- 0.05 x 0.83 +/- 0.03 mm (R0.80 corners)
       Cover glass + VHB stack : 53.56 x 40.72 x 0.55 +/- 0.03 mm glass (R0.75) + 0.25 +/- 0.025 mm 3M VHB 4914
-      Tier-2 AMOLED cradle    : 51.96 +/- 0.05 x 39.12 +/- 0.05 x 2.15 +/- 0.05 mm (1.00 mm Poron; Note 7 rear gap 0.465 mm WC > 0.30 mm; 33.0% nom / [21.2%, 44.8%] RSS / 12.5% WC-min > 0% zero rattle)
+      Tier-2 AMOLED cradle    : 51.96 +/- 0.05 x 39.12 +/- 0.05 x 2.00 +/- 0.05 mm (+X COF bend relief to X=+27.10 mm across 24.0 mm span; 1.00 mm Poron; Note 7 rear gap 0.385 mm WC > 0.30 mm; 36.0% nom / [19.7%, 52.3%] RSS / 10.5% WC-min > 0% zero rattle)
       Flushness RSS           : +/-0.051 mm (-0.030 mm nominal micro-recess)
   - Front 5-Pin Magnetic Pogo Dock (ADR-0012, Locked 1:1 w/ #11 OwO Pad):
       Alignment recess        : 48.00 +0.05/-0.00 x 9.60 +0.05/-0.00 x 1.00 +0.05/-0.00 mm (Z=9.70..19.30, R2.00 top/R2.00 bottom/R0.50 notch)
                                 Explicitly notched across X in [-7.20, +7.20] down to Z=8.70 mm!
-      5-Pin Pogo Cutout       : 13.80 +/- 0.05 mm W (X in [-6.90, +6.90]) x Z in [8.70, 11.95] (R0.60 corners)
+      5-Pin Pogo Cutout       : 13.80 +/- 0.05 mm W (X in [-6.90, +6.90]) x Z in [6.70, 11.95] (R0.60 corners)
                                 Centered on Mill-Max 829-22-005 contact CL Z_pogo = 10.17 mm (insulator top 11.44 mm).
       Axial Mated Stroke      : Terminal PTH Y=9.730 <-> Pad 399 target Y=-0.112 -> 0.699 mm nom (RSS [0.488, 0.910] mm).
       Captive Magnet Channels : 2x at X = +/-16.50 +/- 0.05 mm, Z_center = 14.80 mm (milled from -Z, R0.80 corners + swept R0.80 front X-dogbones, 7.61:1 L/D Ø1.60 mm long-reach carbide finish endmill)
                                 Width 8.16 +0.05/-0.00 mm, Depth 3.12 +/- 0.05 mm, Ceiling Z = 18.88 +/- 0.05 mm
                                 Front solid 6061-T6 skin: 0.50 +/- 0.05 mm (HIGH CHATTER RISK at 7.61:1 L/D: use light radial climb-mill finish pass; inspect skin thickness from Datum B Y=1.00 mm recess floor via ultrasonic / pin-gauge; 0.0000 mm^3 flush N52 seating!).
-      Radial Pogo Alignment   : 2D RSS +/-0.296 mm (X +/-0.138 / Z +/-0.262 mm RSS; X WC +/-0.290 mm, Z 10-term WC +/-0.712 mm; allowable +/-0.381 mm RSS w/ controlled 1.60 +/- 0.10 mm FR-4 + OWO-JIG-POGO-EVT jig).
+      Magnet Polarity Keying  : MANDATORY N/S POLARITY KEYING (anti-reversal closed flux loop w/ OWO-MAG-001 steel keeper):
+                                Terminal (OWO-V3-SHL-001, viewing front dock face Y=0): Left (X=-16.50 mm) = NORTH (N) facing -Y (outward toward Pad); Right (X=+16.50 mm) = SOUTH (S) facing -Y (outward toward Pad).
+                                Pad (OWO-PAD-SHL-001, mating rear dock face Y=0): Left (X=-16.50 mm) = SOUTH (S) facing +Y (attracts Terminal Left N); Right (X=+16.50 mm) = NORTH (N) facing +Y (attracts Terminal Right S).
+                                Verify polarity with Gaussmeter / master reference magnet BEFORE bonding w/ 3M DP420 Black.
+      Radial Pogo Alignment   : 2D RSS +/-0.313 mm (X +/-0.147 / Z +/-0.276 mm RSS; X WC +/-0.341 mm, Z 10-term WC +/-0.782 mm; allowable +/-0.381 mm RSS w/ controlled 1.60 +/- 0.10 mm FR-4 + OWO-JIG-POGO-EVT jig).
   - Rear Micro-Dot Speaker Grille & Same Sky CES-693118-34L200:
-      Grille zone             : X in [-24.0, +24.0], Z in [18.5, 38.5], 215x Ø1.50 +/- 0.05 mm
-                                staggered hex pitch 2.20 mm (min ligament 0.70 mm).
-                                DEBURR NOTE: Use sacrificial internal backing plug when drilling 215x Ø1.50 mm holes through 1.50 mm rear web AND perform internal exit-burr removal so factory T1.0 mm speaker EVA gasket seals flat with zero puncture.
+      Grille zone             : X in [-24.0, +24.0], Z in [18.5, 38.5], 200x Ø1.50 +/- 0.05 mm
+                                staggered hex pitch 2.35 mm (min ligament 0.85 mm >= 0.80 mm PCBWay floor).
+                                DEBURR NOTE: Use sacrificial internal backing plug when drilling 200x Ø1.50 mm holes through 1.50 mm rear web AND perform internal exit-burr removal so factory T1.0 mm speaker EVA gasket seals flat with zero puncture.
       Local rear web          : 1.50 +/- 0.10 mm (Y_inner = 65.50 mm open to Z=6.70 mm -> 0 undercuts).
       Speaker clearances      : +2.65 mm normal to 35 deg ramp, +1.55 mm ceiling,
                                 +1.70 mm/side X, +0.40 mm above USB-C arches,

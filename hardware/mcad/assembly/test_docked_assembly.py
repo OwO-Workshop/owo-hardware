@@ -125,7 +125,7 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         self.assertAlmostEqual(datums["brass_skirt_z_min_mm"], 1.0, places=3)
         self.assertAlmostEqual(datums["brass_skirt_z_max_mm"], 4.5, places=3)
         self.assertAlmostEqual(datums["diffuser_rim_z_min_mm"], 4.5, places=3)
-        self.assertAlmostEqual(datums["diffuser_rim_z_max_mm"], 6.65, places=3)
+        self.assertAlmostEqual(datums["diffuser_rim_z_max_mm"], 6.62, places=3)
         self.assertAlmostEqual(datums["coplanar_diffuser_step_mm"], 0.0, places=3)
         self.assertAlmostEqual(datums["coplanar_brass_step_mm"], 0.0, places=3)
         self.assertAlmostEqual(datums["pcb_z_bottom_mm"], 7.3, places=2)
@@ -370,7 +370,7 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
         self.assertAlmostEqual(datums["brass_skirt_z_min_mm"], 1.0, places=3)
         self.assertAlmostEqual(datums["brass_skirt_z_max_mm"], 4.5, places=3)
         self.assertAlmostEqual(datums["diffuser_rim_z_min_mm"], 4.5, places=3)
-        self.assertAlmostEqual(datums["diffuser_rim_z_max_mm"], 6.65, places=3)
+        self.assertAlmostEqual(datums["diffuser_rim_z_max_mm"], 6.62, places=3)
         self.assertAlmostEqual(datums["coplanar_diffuser_step_mm"], 0.0, places=3)
         self.assertAlmostEqual(datums["coplanar_brass_step_mm"], 0.0, places=3)
         self.assertAlmostEqual(datums["shell_bottom_datum_a_z_mm"], 6.7, places=3)
@@ -514,6 +514,102 @@ class TestUnifiedDockedAssemblySignoff(unittest.TestCase):
                     4,
                     f"{node_name} must retain KiCad 10 3D component materials alongside textured substrate",
                 )
+
+
+    def test_07_kinematic_terminal_shell_vertical_assembly_sweep_and_fpc_ribbon(self) -> None:
+        """Regression (#304): Terminal Top Shell lowers straight -Z onto bolted PCB+Base+Diffuser+Speaker with 0 clash."""
+        try:
+            from build123d import Pos
+        except ImportError:
+            self.skipTest("build123d not installed in stdlib runner")
+
+        import sys
+
+        if str(ASSEMBLY_DIR) not in sys.path:
+            sys.path.insert(0, str(ASSEMBLY_DIR))
+        import build_docked_assembly as asm
+
+        components = asm.assemble_docked_system()
+        by_name = {c.name: c for c in components}
+
+        # 1. Verify 3D 45-pin AMOLED COF FPC ribbon geometry is present and routes down to J4 mouth (~Z=9.65 mm).
+        panel_comp = by_name["OwO_Terminal_V3_AMOLED_Panel_Module"]
+        self.assertGreaterEqual(
+            len(panel_comp.shape.solids()),
+            3,
+            "AMOLED panel module must include bare panel + 180-deg COF bend + cavity FPC tail to J4",
+        )
+        pbb = panel_comp.shape.bounding_box()
+        self.assertLessEqual(pbb.min.Z, 10.2, f"FPC ribbon must route down to J4 (~Z=9.65 mm), got min Z={pbb.min.Z:.2f}")
+        self.assertGreaterEqual(pbb.max.X, 26.0, f"180-deg COF bend must occupy +X relief pocket, got max X={pbb.max.X:.2f}")
+
+        # 2. Kinematic -Z vertical lowering sweep of OWO-V3-SHL-001 onto bolted Base+Diffuser+PCB+Speaker.
+        #    Bottom-open front pogo arch (Z=6.70..11.95 mm) eliminates assembly deadlock over Mill-Max 829 J3 & dowels.
+        #    Filter PCB STEP solids to the real soldered board envelope (Z < 20 mm; excludes a stray floating 0.83 mm^3
+        #    KiCad ECAD artifact at X=-37.8..-36.5, Z=32.4..33.2 outside the board).
+        from build123d import Compound
+
+        shell = by_name["OwO_Terminal_V3_Aluminum_Top_Shell"].shape
+        # Check every real PCB solid in the front dock/pogo zone, rear USB-C zone, perimeter, or tall > 10 mm
+        # (excludes a stray floating 0.83 mm^3 KiCad ECAD artifact at X=-37.8..-36.5, Z=32.4..33.2 outside the board).
+        pcb_sweep_solids = [
+            s
+            for s in by_name["OwO_Terminal_V3_Main_PCB_FR4_ENIG"].shape.solids()
+            if s.bounding_box().max.Z < 20.0
+            and (
+                s.bounding_box().min.Y < 11.0
+                or s.bounding_box().max.Y > 47.0
+                or s.bounding_box().min.X < -32.0
+                or s.bounding_box().max.X > 32.0
+                or s.bounding_box().max.Z > 10.5
+            )
+        ]
+        self.assertGreater(len(pcb_sweep_solids), 20)
+        base_subassembly = [
+            ("OwO_Terminal_V3_Weighted_Base_Brass", by_name["OwO_Terminal_V3_Weighted_Base_Brass"].shape),
+            ("OwO_Terminal_V3_Diffuser_Rim_Polycarbonate", by_name["OwO_Terminal_V3_Diffuser_Rim_Polycarbonate"].shape),
+            ("OwO_Terminal_V3_Speaker_CES693118", by_name["OwO_Terminal_V3_Speaker_CES693118"].shape),
+        ]
+        for dz_mm in (20.0, 10.0, 5.0, 3.0, 1.5, 0.5, 0.0):
+            shifted_shell = Pos(0.0, 0.0, dz_mm) * shell
+            sbb = shifted_shell.bounding_box()
+            for target_name, target_shape in base_subassembly:
+                tbb = target_shape.bounding_box()
+                if (
+                    sbb.max.X <= tbb.min.X + 1e-4
+                    or tbb.max.X <= sbb.min.X + 1e-4
+                    or sbb.max.Y <= tbb.min.Y + 1e-4
+                    or tbb.max.Y <= sbb.min.Y + 1e-4
+                    or sbb.max.Z <= tbb.min.Z + 1e-4
+                    or tbb.max.Z <= sbb.min.Z + 1e-4
+                ):
+                    continue
+                inter = shifted_shell.intersect(target_shape)
+                vol = sum(s.volume for s in inter.solids()) if inter else 0.0
+                self.assertLessEqual(
+                    vol,
+                    1e-3,
+                    f"Kinematic -Z assembly clash at dz=+{dz_mm:.1f} mm between Top Shell and {target_name}: {vol:.4f} mm^3",
+                )
+            pcb_clash_mm3 = 0.0
+            for sol in pcb_sweep_solids:
+                tbb = sol.bounding_box()
+                if (
+                    sbb.max.X <= tbb.min.X + 1e-4
+                    or tbb.max.X <= sbb.min.X + 1e-4
+                    or sbb.max.Y <= tbb.min.Y + 1e-4
+                    or tbb.max.Y <= sbb.min.Y + 1e-4
+                    or sbb.max.Z <= tbb.min.Z + 1e-4
+                    or tbb.max.Z <= sbb.min.Z + 1e-4
+                ):
+                    continue
+                inter = shifted_shell.intersect(sol)
+                pcb_clash_mm3 += sum(s.volume for s in inter.solids()) if inter else 0.0
+            self.assertLessEqual(
+                pcb_clash_mm3,
+                1e-3,
+                f"Kinematic -Z assembly clash at dz=+{dz_mm:.1f} mm between Top Shell and PCB: {pcb_clash_mm3:.4f} mm^3",
+            )
 
 
 if __name__ == "__main__":

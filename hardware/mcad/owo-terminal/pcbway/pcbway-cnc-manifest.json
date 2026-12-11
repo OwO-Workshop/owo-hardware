@@ -23,9 +23,9 @@
         67.0,
         43.3
       ],
-      "mass_g": 83.98,
+      "mass_g": 84.54,
       "mass_source": "build123d_brep",
-      "grille_hole_count": 215,
+      "grille_hole_count": 200,
       "drawing_pdf": "02-cnc-aluminum-shell/OWO-V3-SHL-001.pdf",
       "est_unit_usd_qty_10_25": 25.6,
       "est_unit_usd_qty_100": 20.4
@@ -58,7 +58,7 @@
         65.8,
         2.2
       ],
-      "mass_g": 2.37,
+      "mass_g": 2.33,
       "mass_source": "build123d_brep",
       "drawing_pdf": "04-diffuser-rim/OWO-V3-DIF-001.pdf",
       "est_unit_usd_qty_10_25": 1.5,
@@ -94,7 +94,7 @@
         22.0,
         22.0
       ],
-      "mass_g": 13.69,
+      "mass_g": 13.56,
       "mass_source": "build123d_brep",
       "drawing_pdf": "06-dock-test-coupon/OWO-V3-COUPON-001.pdf",
       "est_unit_usd_qty_10_25": 0.0,

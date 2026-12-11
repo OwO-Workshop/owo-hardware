@@ -18,9 +18,9 @@
 | Stackup Metric | Computed Value | Spec Limit | Status |
 |---|---:|---:|---|
 | Coplanar Plinth Step @ `Z = 4.50 mm` (Rel RSS) | `±0.185 mm` | `≤ ±0.280 mm` | **PASS** |
-| Coplanar Plinth Step @ `Z = 6.70 mm` (Rel RSS) | `±0.217 mm` | `≤ ±0.280 mm` | **PASS** |
+| Coplanar Plinth Step @ `Z = 6.70 mm` (Rel RSS) | `±0.198 mm` | `≤ ±0.280 mm` | **PASS** |
 | 5-Pin Pogo Axial Compression (Nom / WC Range) | `0.699 mm` (`[0.26, 1.14]`) | `[0.25, 1.25 mm]` | **PASS** |
-| 5-Pin Pogo Radial Misalignment (2D `3σ` RSS / `X` WC / `Z` 10-term WC, controlled `1.60 ± 0.10 mm` FR-4 + `OWO-JIG-POGO-EVT`) | `±0.296` / `±0.290` / `±0.712 mm` | `≤ ±0.381 mm` RSS | **PASS** |
+| 5-Pin Pogo Radial Misalignment (2D `3σ` RSS / `X` WC / `Z` 10-term WC, controlled `1.60 ± 0.10 mm` FR-4 + `OWO-JIG-POGO-EVT`) | `±0.313` / `±0.341` / `±0.782 mm` | `≤ ±0.381 mm` RSS | **PASS** |
 | Captive N52 Net Pull After `2.94 N` Pogo (Nom / WC) | `1.39 / 1.03 kgf` | `≥ 1.00 kgf` WC | **PASS** |
 | Keycap Bottom-Out Clearance to FR-4 Plate | `+2.10 mm` | `≥ +1.50 mm` | **PASS** |
 
@@ -53,6 +53,6 @@
 |---|---|---:|---:|---|---|
 | `OWO-PAD-SHL-001` | `OwO_Pad_Shell_6061T6` | `10.010` | `27.0` | `pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.step` | `pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.pdf` |
 | `OWO-PAD-BAS-001` | `OwO_Pad_Weighted_Base_C36000` | `7.606` | `64.6` | `pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.step` | `pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.pdf` |
-| `OWO-PAD-DIF-001` | `OwO_Pad_Diffuser_Rim_SmokyPC` | `1.387` | `1.7` | `pcbway/04-diffuser-rim/OWO-PAD-DIF-001.step` | `pcbway/04-diffuser-rim/OWO-PAD-DIF-001.pdf` |
+| `OWO-PAD-DIF-001` | `OwO_Pad_Diffuser_Rim_SmokyPC` | `1.373` | `1.6` | `pcbway/04-diffuser-rim/OWO-PAD-DIF-001.step` | `pcbway/04-diffuser-rim/OWO-PAD-DIF-001.pdf` |
 | `OWO-MAG-001` | `OwO_Pad_Magnet_Keeper_1018Steel` | `0.450` | `3.5` | `pcbway/05-steel-keeper/OWO-MAG-001.step` | `pcbway/05-steel-keeper/OWO-MAG-001.pdf` |
 | `OWO-PAD-COUPON-001` | `OwO_Pad_Dock_Test_Coupon` | `15.926` | `16.1` | `pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.step` | `pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.pdf` |

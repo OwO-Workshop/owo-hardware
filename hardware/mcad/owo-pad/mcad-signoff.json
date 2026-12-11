@@ -3,7 +3,7 @@
   "interference_count": 0,
   "interference_details": [],
   "assembly_step_relpath": "OwO-Pad-2x1-Enclosure-ASM.step",
-  "assembly_step_sha256": "a367ec07046623156bad4fa04c4e2414f8b5c9a4901b6f130d3d3c763f5bddc2",
+  "assembly_step_sha256": "6b8ed546207647441c41a4066ca0e699f82091c5e2f5970c060c4483e168885f",
   "render_relpaths": [
     "renders/owo-pad-iso-front.png",
     "renders/owo-pad-rear-dock.png",
@@ -33,7 +33,7 @@
       "stl_relpath": "pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.stl",
       "pdf_relpath": "pcbway/02-cnc-aluminum-shell/OWO-PAD-SHL-001.pdf",
       "step_sha256": "957412a00f3acabc2be4d13c6dd4321be0171843f6dd87d607b78a66e9eab868",
-      "pdf_sha256": "c0b09c2038cf42e9e5cdd9ee35c68945aae2ba60f63199fb3f9af936901b2ae7"
+      "pdf_sha256": "bfe3aa1c138b1011ab5aeb850487274272b0e23c41aa1f1fa47eb1bed4cb91ec"
     },
     {
       "part_number": "OWO-PAD-BAS-001",
@@ -58,13 +58,13 @@
       "stl_relpath": "pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.stl",
       "pdf_relpath": "pcbway/03-cnc-weighted-base/OWO-PAD-BAS-001.pdf",
       "step_sha256": "4190bd6358bd889573ce7dab7eae8956e835694c43e9ed0c194c506d27562f9d",
-      "pdf_sha256": "75a9f3a40f4b87397569d2ff3f642933e775d54e34c21508e7ac02e5a979b022"
+      "pdf_sha256": "79ecc8feec327246a3eccd1955c13b780b3ba1f0999cf0977a87f3a290173afb"
     },
     {
       "part_number": "OWO-PAD-DIF-001",
       "name": "OwO_Pad_Diffuser_Rim_SmokyPC",
-      "volume_cm3": 1.3871,
-      "mass_g": 1.66,
+      "volume_cm3": 1.3725,
+      "mass_g": 1.65,
       "bbox_mm": {
         "x": [
           -38.4,
@@ -82,8 +82,8 @@
       "step_relpath": "pcbway/04-diffuser-rim/OWO-PAD-DIF-001.step",
       "stl_relpath": "pcbway/04-diffuser-rim/OWO-PAD-DIF-001.stl",
       "pdf_relpath": "pcbway/04-diffuser-rim/OWO-PAD-DIF-001.pdf",
-      "step_sha256": "cc40bfba3544cb6c7e88c5197bd8eed129df62ae54d388a4629ac66417ed7215",
-      "pdf_sha256": "4d0f957666bb1552b4690901cc7bc65a4fc18251500173748fcfb368756d0555"
+      "step_sha256": "d365ca2abfb279b640967644a5b285637ef5be67bcff538002890b7ed2e16cd2",
+      "pdf_sha256": "7046a47de8a425c8d396b003987330593fba84a8bf319a16477ba7a8dda535fe"
     },
     {
       "part_number": "OWO-MAG-001",
@@ -108,9 +108,9 @@
       "stl_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.stl",
       "pdf_relpath": "pcbway/05-steel-keeper/OWO-MAG-001.pdf",
       "step_sha256": "4a8ddba70e41cbe1156b21dce28763a72673ba0383bbdc7164731642fcd668ac",
-      "pdf_sha256": "20245362dba5d1da48b6603d7065f7808a80655dd01146961aaf35fe2e251730",
+      "pdf_sha256": "ae1749c86bd20bb12b3c0e60eb984b4b41d7fae7bdd84d66d8a832d49a392d45",
       "dxf_relpath": "pcbway/05-steel-keeper/OWO-MAG-001-flat.dxf",
-      "dxf_sha256": "449ebf6f30a3f3632a431abbc3728720fc8fe4fac35653e8a6dab6221875bb19"
+      "dxf_sha256": "4437295e62a034b6cae4678b9943a9619fe9fabd6e4f3ec78b919a28118445d2"
     },
     {
       "part_number": "OWO-PAD-COUPON-001",
@@ -135,7 +135,7 @@
       "stl_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.stl",
       "pdf_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001.pdf",
       "step_sha256": "ff9089ec390569d659e98844286e2b904cd23b58a7aada2b52b609838a08f4cc",
-      "pdf_sha256": "9c768ef6e9c1ce417a813337a8fcdbeaeb82efd56a8f721ce1fdefa5ff243c5f"
+      "pdf_sha256": "da10f5aaa95c47a93ccc886bcb268b2988d48486e7e15a55452e9932afde832e"
     }
   ],
   "mjf_prototype": {
@@ -150,7 +150,7 @@
     "threemf_relpath": "pcbway/05-mjf-prototype/OWO-PAD-SHL-001-MJF.3mf",
     "step_sha256": "6b48b05dad710260c07465c1f76c755f653d3bc4e67571e4240e4cfd78917ffa",
     "stl_sha256": "7c39b757da74295619d71fdfe15ce27c0e6c7369b2a1edaa4496aae85cdc5d39",
-    "threemf_sha256": "64db7f6aa6a29a71a8317ffb7e4848342f51cc79b7e7cbd7ffede43c49417e23",
+    "threemf_sha256": "bdc75a0dacc0a6f5637de30343b65e6d920f9d5b50edb16053fce6b9f31993b1",
     "dfm_audit": {
       "passed": true,
       "failures": [],
@@ -181,6 +181,6 @@
     "threemf_relpath": "pcbway/06-dock-test-coupon/OWO-PAD-COUPON-001-MJF.3mf",
     "step_sha256": "50a43227873babccf8bf294ba492ab348f051f866aa4833f023fc48b509bb611",
     "stl_sha256": "6117931c412b0be282956093c3c1f5221a3829b4e780063399604204ef342426",
-    "threemf_sha256": "45deb0b67ab90efe266ee451f3a367dd96f5097b83076cd1e9b269a25f6d6830"
+    "threemf_sha256": "6da7c40ee2f6ddf3a6c60252052426ce6ac7a43209d01fe84988f03d84dd7497"
   }
 }

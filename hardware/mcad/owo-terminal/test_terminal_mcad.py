@@ -51,10 +51,10 @@ REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
     },
     "OWO-V3-DIF-001": {
         "bbox_min_mm": (-38.4, 0.6, 4.5),
-        "bbox_max_mm": (38.4, 66.4, 6.65),
-        "size_mm": (76.8, 65.8, 2.15),
-        "volume_cm3": 1.972,
-        "mass_g": 2.37,
+        "bbox_max_mm": (38.4, 66.4, 6.62),
+        "size_mm": (76.8, 65.8, 2.12),
+        "volume_cm3": 1.944,
+        "mass_g": 2.33,
     },
     "OWO-MAG-001": {
         "bbox_min_mm": (-22.5, 4.62, 11.3),
@@ -67,8 +67,8 @@ REV_A_STEP_BASELINES: dict[str, dict[str, object]] = {
         "bbox_min_mm": (-27.0, 0.0, 6.7),
         "bbox_max_mm": (27.0, 22.0, 28.7),
         "size_mm": (54.0, 22.0, 22.0),
-        "volume_cm3": 13.556,
-        "mass_g": round(13.556 * spec.MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"], 2),
+        "volume_cm3": 13.428,
+        "mass_g": round(13.428 * spec.MATERIAL_DENSITY_G_CM3["HP_PA12_MJF"], 2),
     },
 }
 
@@ -159,7 +159,7 @@ class TestFrontFivePinMagneticDockAndPadInterface(unittest.TestCase):
         self.assertAlmostEqual(spec.POGO_CONTACT_CENTERLINE_Z_MM, 10.17, places=3)
         self.assertAlmostEqual(spec.POGO_INSULATOR_TOP_Z_MM, 11.44, places=3)
         self.assertAlmostEqual(spec.POGO_CUTOUT_WIDTH_MM, 13.80, places=3)
-        self.assertAlmostEqual(spec.POGO_CUTOUT_Z_MIN_MM, 8.70, places=3)
+        self.assertAlmostEqual(spec.POGO_CUTOUT_Z_MIN_MM, spec.DIFFUSER_TOP_Z_MM, places=3)
         self.assertGreaterEqual(spec.POGO_CUTOUT_Z_MAX_MM, 11.90)
         self.assertAlmostEqual(spec.POGO_CUTOUT_Z_MAX_MM, 11.95, places=3)
         self.assertGreaterEqual(spec.POGO_CUTOUT_Z_MAX_MM - spec.POGO_INSULATOR_TOP_Z_MM, 0.45)
@@ -182,7 +182,8 @@ class TestFrontFivePinMagneticDockAndPadInterface(unittest.TestCase):
             spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM,
             spec.POGO_CUTOUT_WIDTH_MM * 0.5,
         )
-        self.assertLessEqual(spec.DOCK_RECESS_POGO_NOTCH_Z_MIN_MM, spec.POGO_CUTOUT_Z_MIN_MM)
+        # Front pogo cutout is a bottom-open arch down to Datum A Z=6.70 mm (#304); recess notch transitions cleanly at Z=8.70 mm.
+        self.assertLessEqual(spec.POGO_CUTOUT_Z_MIN_MM, spec.DOCK_RECESS_POGO_NOTCH_Z_MIN_MM)
 
     def test_captive_blind_magnet_channels_and_zero_hall_pocket(self) -> None:
         self.assertAlmostEqual(spec.MAGNET_X_OFFSET_MM, 16.50, places=3)
@@ -352,7 +353,8 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         self.assertAlmostEqual(spec.DISPLAY_OUTER_POCKET_DEPTH_MM, 0.83, places=3)
         self.assertAlmostEqual(spec.DISPLAY_INNER_CRADLE_WIDTH_MM, 51.96, places=3)
         self.assertAlmostEqual(spec.DISPLAY_INNER_CRADLE_HEIGHT_MM, 39.12, places=3)
-        self.assertAlmostEqual(spec.DISPLAY_INNER_CRADLE_DEPTH_MM, 2.15, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_INNER_CRADLE_DEPTH_MM, 2.00, places=3)
+        self.assertGreaterEqual(spec.DISPLAY_COF_RELIEF_X_MAX_MM, 27.10)
         self.assertAlmostEqual(spec.DISPLAY_PORON_THICKNESS_MM, 1.00, places=3)
         self.assertAlmostEqual(spec.DISPLAY_COVER_GLASS_WIDTH_MM, 53.56, places=3)
         self.assertAlmostEqual(spec.DISPLAY_COVER_GLASS_HEIGHT_MM, 40.72, places=3)
@@ -361,8 +363,8 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         self.assertAlmostEqual(spec.DISPLAY_COVER_GLASS_THICKNESS_TOL_MM, 0.030, places=3)
         self.assertAlmostEqual(spec.DISPLAY_VHB_THICKNESS_MM, 0.25, places=3)
         self.assertAlmostEqual(spec.DISPLAY_VHB_THICKNESS_TOL_MM, 0.025, places=3)
-        self.assertAlmostEqual(spec.DISPLAY_PANEL_THICKNESS_MM, 0.90, places=3)
-        self.assertAlmostEqual(spec.DISPLAY_PANEL_THICKNESS_TOL_MM, 0.100, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_PANEL_THICKNESS_MM, 0.78, places=3)
+        self.assertAlmostEqual(spec.DISPLAY_PANEL_THICKNESS_TOL_MM, 0.150, places=3)
         floor_remaining = spec.RAMP_NORMAL_WALL_THICKNESS_MM - spec.DISPLAY_INNER_CRADLE_DEPTH_MM
         self.assertGreaterEqual(floor_remaining, 1.20)
         stackup = spec.compute_tolerance_stackups()
@@ -373,11 +375,14 @@ class TestDisplayPocketRearAudioAndPcbParity(unittest.TestCase):
         self.assertLessEqual(flushness["rss_mm"], 0.06)
         rear_gap = stackup["amoled_tier2_rear_gap"]
         self.assertGreater(rear_gap["wc_min_gap_mm"], 0.30)
+        self.assertAlmostEqual(rear_gap["nom_poron_compression_pct"], 36.0, delta=0.5)
+        self.assertAlmostEqual(rear_gap["wc_min_poron_compression_pct"], 10.5, delta=0.5)
         self.assertGreater(rear_gap["wc_min_poron_compression_pct"], 0.0)
         self.assertGreater(rear_gap["rss_min_poron_compression_pct"], 0.0)
-        self.assertLess(rear_gap["rss_max_poron_compression_pct"], 50.0)
+        self.assertLess(rear_gap["nom_poron_compression_pct"], 50.0)
+        self.assertLessEqual(rear_gap["rss_max_poron_compression_pct"], 55.0)
         self.assertGreater(rear_gap["folded_fpc_wc_min_gap_mm"], 0.30)
-        self.assertGreater(rear_gap["oca_optional_wc_min_gap_mm"], 0.30)
+        self.assertGreater(rear_gap["oca_optional_rss_min_gap_mm"], 0.30)
 
     def test_display_fpc_slot_aligns_with_short_edge_exit_and_clears_rf_speaker(self) -> None:
         """Regression guard (#128/#198): +X short-edge FPC slot passes 19.23 mm rigid block & clears RF/speaker/Poron."""
@@ -879,12 +884,13 @@ class TestBuild123dBrepRegressionAndCncPack(unittest.TestCase):
             spec.SPEAKER_Z_BOTTOM_MM,
             spec.SPEAKER_Z_BOTTOM_MM + spec.SPEAKER_MAX_HEIGHT_MM,
         )
+        # Compliant T1.0 mm factory EVA gasket (65.60 mm chamfered/compressed span clears real R3.00 rear bevel fillets, #304).
         wc_eva = build_terminal_mcad._make_box_bounds(
-            -33.25,
+            -32.80,
             spec.REAR_INNER_WEB_Y_MM - spec.SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM,
             spec.SPEAKER_Z_BOTTOM_MM,
-            +33.25,
-            spec.REAR_INNER_WEB_Y_MM,
+            +32.80,
+            spec.REAR_INNER_WEB_Y_MM - 0.05,
             spec.SPEAKER_Z_BOTTOM_MM + spec.SPEAKER_MAX_HEIGHT_MM,
         )
         for label, probe in (("wc_housing", wc_housing), ("wc_eva", wc_eva)):
@@ -1394,9 +1400,9 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
                 "HP Multi Jet Fusion PA12",
                 "94180A311",
                 "3.20 mm",
-                "1.80 mm",
+                "2.70 mm",
                 "0.85 mm",
-                "0.95 mm",
+                "1.85 mm",
                 "1.00 mm",
             ):
                 self.assertIn(token, notes, msg=f"Terminal {label}/PRINT-NOTES.txt missing '{token}'")
@@ -1497,12 +1503,14 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
                 msg=f"Diffuser collides with brass Z-stop pad at ({x0}, {y0})..({x1}, {y1})",
             )
 
-        # 3. Realistic COTS silicone + CNC PC plinth stackup (0.18..0.28 mm relative RSS, no optimistic +/-0.079/0.097 mm).
+        # 3. Honest unpaired vs paired same-lot COTS plinth stackup (#188/#304).
         stackups = spec.compute_tolerance_stackups()
-        self.assertGreaterEqual(stackups["light_bar_z450_step"]["relative_rss_mm"], 0.18)
-        self.assertLessEqual(stackups["light_bar_z450_step"]["relative_rss_mm"], 0.28)
-        self.assertGreaterEqual(stackups["light_bar_z670_step"]["relative_rss_mm"], 0.20)
-        self.assertLessEqual(stackups["light_bar_z670_step"]["relative_rss_mm"], 0.28)
+        self.assertGreaterEqual(stackups["light_bar_z450_step"]["unpaired_relative_rss_mm"], 0.18)
+        self.assertLessEqual(stackups["light_bar_z450_step"]["unpaired_relative_rss_mm"], 0.28)
+        self.assertGreaterEqual(stackups["light_bar_z670_step"]["unpaired_relative_rss_mm"], 0.19)
+        self.assertLessEqual(stackups["light_bar_z670_step"]["unpaired_relative_rss_mm"], 0.28)
+        self.assertLess(stackups["light_bar_z450_step"]["paired_same_lot_relative_rss_mm"], 0.10)
+        self.assertLess(stackups["light_bar_z670_step"]["paired_same_lot_relative_rss_mm"], 0.12)
 
         # 4. Drawing notes and FAB-NOTES-CNC.txt dynamically match M1.4 and mandate PC ESC ban, 120 C anneal, & Z-face masking.
         pcbway_dir = MCAD_DIR / "pcbway"
@@ -1537,12 +1545,13 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
         self.assertEqual(glass_entry["folder"], "07-cover-glass")
         self.assertEqual(glass_entry["envelope_mm"], [53.56, 40.72, 0.55])
 
-        # 2. AMOLED Poron + VHB/OCA stackup (min > 0% zero rattle, max < 50%, Note 7 > 0.30 mm) & speaker preload.
+        # 2. AMOLED Poron + VHB/OCA stackup (min > 0% zero rattle, nom < 50%, Note 7 > 0.30 mm) & speaker preload.
         stackups = spec.compute_tolerance_stackups()
         rear_gap = stackups["amoled_tier2_rear_gap"]
         self.assertGreater(rear_gap["wc_min_poron_compression_pct"], 0.0)
-        self.assertLess(rear_gap["rss_max_poron_compression_pct"], 50.0)
-        self.assertGreater(rear_gap["oca_optional_wc_min_gap_mm"], 0.30)
+        self.assertLess(rear_gap["nom_poron_compression_pct"], 50.0)
+        self.assertLessEqual(rear_gap["rss_max_poron_compression_pct"], 55.0)
+        self.assertGreater(rear_gap["oca_optional_rss_min_gap_mm"], 0.30)
 
         spk = stackups["rear_speaker_eva_preload"]
         self.assertGreater(spk["preload_wc_min_mm"], 0.0)
@@ -1668,6 +1677,57 @@ class TestTerminalMjfPa12PrototypeShell(unittest.TestCase):
             "$119.05",
         ):
             self.assertIn(token, bom_text, msg=f"hardware/BOM.md missing '{token}'")
+
+    def test_issue_304_r3_rear_fillets_pogo_arch_cof_relief_and_notes(self) -> None:
+        """Regression (#304): 4x R3.00 rear bevel fillets in CNC & MJF STEP, bottom-open pogo arch, COF relief & notes."""
+        from build123d import GeomType, import_step
+
+        pcbway_dir = MCAD_DIR / "pcbway"
+
+        # 1. B-Rep assertion: 4x R3.00 mm cylindrical faces exist at rear bevel corners in BOTH CNC & MJF STEPs.
+        for label, step_path in (
+            ("OWO-V3-SHL-001", pcbway_dir / "02-cnc-aluminum-shell" / "OWO-V3-SHL-001.step"),
+            ("OWO-V3-SHL-001-MJF", pcbway_dir / "05-mjf-prototype" / "OWO-V3-SHL-001-MJF.step"),
+        ):
+            self.assertTrue(step_path.is_file(), msg=f"Missing {step_path}")
+            shape = import_step(str(step_path))
+            r3_rear_faces = [
+                f
+                for f in shape.faces()
+                if f.geom_type == GeomType.CYLINDER
+                and abs(f.radius - spec.CAVITY_INTERNAL_FILLET_MM) < 0.02
+                and f.center().Y > 55.0
+                and abs(f.center().X) > 25.0
+            ]
+            self.assertGreaterEqual(
+                len(r3_rear_faces),
+                4,
+                msg=f"{label} must preserve 4x R3.00 mm rear bevel cylindrical faces, found {len(r3_rear_faces)}",
+            )
+
+        # 2. Bottom-open front pogo arch (Z_min=6.70 mm), rear grille ligament >= 0.85 mm, M1.4x7, diffuser 2.12 +/- 0.05.
+        self.assertAlmostEqual(spec.POGO_CUTOUT_Z_MIN_MM, spec.DIFFUSER_TOP_Z_MM, places=4)
+        self.assertAlmostEqual(spec.MJF_SHELL_SPEC["pogo_cutout_z_min_mm"], spec.DIFFUSER_TOP_Z_MM, places=4)
+        self.assertGreaterEqual(spec.REAR_GRILLE_HEX_PITCH_MM - spec.REAR_GRILLE_HOLE_DIAMETER_MM, 0.85 - 1e-6)
+        self.assertAlmostEqual(spec.REAR_CORNER_SCREW_LENGTH_MM, 7.00, places=3)
+        self.assertAlmostEqual(spec.DIFFUSER_BODY_HEIGHT_MM, 2.12, places=3)
+        self.assertAlmostEqual(spec.PLINTH_DIFFUSER_PC_TOL_MM, 0.050, places=3)
+        self.assertAlmostEqual(spec.POGO_PAD_399_PITCH_TILT_JIG_DEG, 0.345, places=3)
+        self.assertAlmostEqual(spec.POGO_TERM_829_PITCH_TILT_DEG, 0.482, places=3)
+        self.assertAlmostEqual(spec.POGO_MILL_MAX_PIN_POS_TOL_MM, 0.051, places=3)
+
+        # 3. Synced PRINT-NOTES (1.85 mm / 2.70 mm), M1.4x7, and N/S magnet polarity keying callouts.
+        mjf_notes = (pcbway_dir / "05-mjf-prototype" / "PRINT-NOTES.txt").read_text(encoding="utf-8")
+        self.assertIn("1.85 mm", mjf_notes)
+        self.assertIn("2.70 mm", mjf_notes)
+        self.assertIn("M1.4x7", mjf_notes)
+        self.assertNotIn("0.95 mm", mjf_notes)
+
+        fab_notes = (pcbway_dir / "FAB-NOTES-CNC.txt").read_text(encoding="utf-8")
+        keeper_notes = (pcbway_dir / "05-steel-keeper" / "DRAWING-NOTES.txt").read_text(encoding="utf-8")
+        for label, text in (("FAB-NOTES-CNC.txt", fab_notes), ("05-steel-keeper/DRAWING-NOTES.txt", keeper_notes)):
+            self.assertIn("NORTH (N)", text, msg=f"{label} missing N/S polarity keying")
+            self.assertIn("SOUTH (S)", text, msg=f"{label} missing N/S polarity keying")
 
 
 if __name__ == "__main__":

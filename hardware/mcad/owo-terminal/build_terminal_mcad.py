@@ -362,14 +362,28 @@ def _make_rounded_pogo_cutout_cutter(
     corner_radius_mm: float = spec.POGO_CUTOUT_CORNER_RADIUS_MM,
     y_end_mm: float = spec.MAGNET_CHANNEL_Y_MAX_MM + 0.50,
 ) -> Shape:
-    """Create a front 5-pin pogo through-slot cutter with machinable XZ corner radii."""
+    """Create a front 5-pin pogo through-slot cutter (bottom-open arch down to Datum A Z=6.70 mm for -Z assembly)."""
     height_mm = z_max_mm - z_min_mm
     if corner_radius_mm <= 0.0:
         raise ValueError(f"corner_radius_mm must be positive, got {corner_radius_mm}")
-    if width_mm <= 2.0 * corner_radius_mm or height_mm <= 2.0 * corner_radius_mm:
+    if width_mm <= 2.0 * corner_radius_mm or height_mm <= corner_radius_mm:
         raise ValueError(f"Invalid pogo cutout {width_mm:.2f}x{height_mm:.2f} mm for R{corner_radius_mm:.2f}")
     if y_end_mm <= 0.0:
         raise ValueError(f"y_end_mm must be positive, got {y_end_mm}")
+    if z_min_mm <= spec.DIFFUSER_TOP_Z_MM + 1e-6:
+        # Bottom-open arch down to Z=6.70 mm (matching rear USB-C arch strategy, closed by Diffuser/Base)
+        # so the Top Shell lowers straight -Z onto press-fit Ø2.00x6.0 mm dowels and bolted PCB+Brass Base.
+        return _make_bottom_open_arch_cutter(
+            center_x_mm=0.0,
+            width_mm=width_mm,
+            z_bottom_mm=z_min_mm - 0.10,
+            z_top_mm=z_max_mm,
+            top_radius_mm=corner_radius_mm,
+            y_start_mm=y_end_mm,
+            cut_depth_neg_y_mm=y_end_mm + 0.10,
+        )
+    if height_mm <= 2.0 * corner_radius_mm:
+        raise ValueError(f"Invalid closed pogo cutout {width_mm:.2f}x{height_mm:.2f} mm for R{corner_radius_mm:.2f}")
     z_center_mm = 0.5 * (z_min_mm + z_max_mm)
     with BuildSketch(_plane_xz(-0.10)) as sketch:
         with Locations((0.0, z_center_mm)):
@@ -529,12 +543,6 @@ def _bevel_and_fillet_cavity_corners(
         bevel_cutters.append(extrude(sk_bevel.sketch, amount=bevel_height))
     cavity = cavity - Compound(children=bevel_cutters)
 
-    front_edges = [
-        edge
-        for edge in cavity.edges().filter_by(Axis.Z)
-        if abs(abs(edge.center().X) - inner_half_width) < 0.25
-        and abs(edge.center().Y - cavity_y_front) < 0.25
-    ]
     rear_bevel_edges = [
         edge
         for edge in cavity.edges().filter_by(Axis.Z)
@@ -547,12 +555,23 @@ def _bevel_and_fillet_cavity_corners(
             and abs(edge.center().Y - spec.REAR_INNER_WEB_Y_MM) < 0.25
         )
     ]
-    if len(front_edges) != 2 or len(rear_bevel_edges) != 4:
+    if len(rear_bevel_edges) != 4:
         raise RuntimeError(
-            f"Expected 2 front + 4 rear bevel vertical {label} edges, "
-            f"found {len(front_edges)} + {len(rear_bevel_edges)}"
+            f"Expected 4 rear bevel vertical {label} edges, found {len(rear_bevel_edges)}"
         )
     cavity = fillet(rear_bevel_edges, radius=spec.CAVITY_INTERNAL_FILLET_MM)
+
+    # Re-query front_edges from the post-fillet cavity so the 4x R3.00 rear bevel fillets are preserved (#304).
+    front_edges = [
+        edge
+        for edge in cavity.edges().filter_by(Axis.Z)
+        if abs(abs(edge.center().X) - inner_half_width) < 0.25
+        and abs(edge.center().Y - cavity_y_front) < 0.25
+    ]
+    if len(front_edges) != 2:
+        raise RuntimeError(
+            f"Expected 2 front vertical {label} edges after rear fillet, found {len(front_edges)}"
+        )
     return fillet(front_edges, radius=spec.CAVITY_FRONT_CORNER_FILLET_MM)
 
 
@@ -717,6 +736,14 @@ def build_top_shell() -> Shape:
             spec.DISPLAY_OUTER_POCKET_CORNER_RADIUS_MM,
             0.0,
             0.0,
+            spec.DISPLAY_INNER_CRADLE_DEPTH_MM,
+        ),
+        (
+            spec.DISPLAY_COF_RELIEF_X_MAX_MM - spec.DISPLAY_COF_RELIEF_X_MIN_MM,
+            spec.DISPLAY_COF_RELIEF_HEIGHT_MM,
+            spec.DISPLAY_COF_RELIEF_CORNER_RADIUS_MM,
+            0.5 * (spec.DISPLAY_COF_RELIEF_X_MIN_MM + spec.DISPLAY_COF_RELIEF_X_MAX_MM),
+            spec.DISPLAY_FPC_SLOT_SLOPE_OFFSET_MM,
             spec.DISPLAY_INNER_CRADLE_DEPTH_MM,
         ),
         (
@@ -993,6 +1020,14 @@ def build_top_shell_mjf() -> Shape:
             spec.DISPLAY_INNER_CRADLE_DEPTH_MM,
         ),
         (
+            m["display_cof_relief_x_max_mm"] - m["display_cof_relief_x_min_mm"],
+            m["display_cof_relief_height_mm"],
+            spec.DISPLAY_COF_RELIEF_CORNER_RADIUS_MM,
+            0.5 * (m["display_cof_relief_x_min_mm"] + m["display_cof_relief_x_max_mm"]),
+            spec.DISPLAY_FPC_SLOT_SLOPE_OFFSET_MM,
+            spec.DISPLAY_INNER_CRADLE_DEPTH_MM,
+        ),
+        (
             m["display_fpc_slot_width_mm"],
             m["display_fpc_slot_height_mm"],
             spec.DISPLAY_FPC_SLOT_CORNER_RADIUS_MM,
@@ -1219,7 +1254,7 @@ def build_brass_base() -> Shape:
 
 
 def build_diffuser_rim() -> Shape:
-    """Build OWO-V3-DIF-001 (Coplanar Smoky PC Diffuser Rim, Z = 4.50..6.65 mm w/ +0.05 mm axial float)."""
+    """Build OWO-V3-DIF-001 (Coplanar Smoky PC Diffuser Rim, Z = 4.50..6.62 mm w/ +0.08 mm axial float)."""
     outer_half_width = spec.DIFFUSER_OUTER_WIDTH_MM * 0.5
     inner_half_width = spec.DIFFUSER_INNER_WIDTH_MM * 0.5
     z_cut_min = spec.DIFFUSER_BOTTOM_Z_MM - 0.20
@@ -2350,7 +2385,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
                  ZERO rack marks on flanks, 35.0 deg ramp, flat crown, or front/rear walls.
       Process  : 5-Axis CNC (3+2 indexed) + soft-jaw flip covering all 6 tool orientations (-Z, +Z, 35.0 deg ramp, -Y, +Y, +/-X; 0 undercuts).
       Threads  : 2x Front H1/H2 M2.5x0.45-6H (depth {spec.SHELL_M25_THREAD_DEPTH_MM:.1f} / Ø{spec.SHELL_M25_TAP_DRILL_MM:.2f} x {spec.SHELL_M25_DRILL_DEPTH_MM:.1f} drill) at (+/-{abs(h1_x):.2f}, {h1_y:.2f}) [corner-webbed to Y={spec.MAGNET_CHANNEL_Y_MAX_MM:.2f}, Z-stop {spec.SHELL_M25_BOSS_Z_MIN_MM:.2f} mm]
-                 2x Rear Corner M1.4x0.30-6H (depth {spec.REAR_CORNER_THREAD_DEPTH_MM:.1f} [2.50xD] / Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x {spec.REAR_CORNER_DRILL_DEPTH_MM:.1f} drill) at (+/-{abs(rc_x):.2f}, {rc_y:.2f}) [beveled + R{spec.CAVITY_INTERNAL_FILLET_MM:.2f} rear cavity corners, >=1.00 mm wall]
+                 2x Rear Corner M1.4x0.30-6H (depth {spec.REAR_CORNER_THREAD_DEPTH_MM:.1f} [2.50xD] / Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x {spec.REAR_CORNER_DRILL_DEPTH_MM:.1f} drill; fastener: M1.4x{spec.REAR_CORNER_SCREW_LENGTH_MM:.0f} mm) at (+/-{abs(rc_x):.2f}, {rc_y:.2f}) [beveled + R{spec.CAVITY_INTERNAL_FILLET_MM:.2f} rear cavity corners, >=1.00 mm wall]
                  2x Keeper M2.0x0.4-6H (depth 4.5 / Ø{spec.KEEPER_BOSS_TAP_DRILL_MM:.2f} x 6.0 drill) at (+/-{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f}, {spec.KEEPER_SCREW_Y_MM:.2f}) [full-height to ramp]
                  Mask/plug all tapped holes prior to anodizing OR chase post-anodize w/ 6H gauge.
       Dowels   : 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 (+0.010/-0.000) locating bores (depth {spec.SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM:.1f}) at (+/-{abs(dw_x):.2f}, {dw_y:.2f}) in solid front dock cheeks.
@@ -2384,8 +2419,8 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
                   MANDATORY 120 C x 2 hr post-machining stress-relief anneal (slow oven cool <=20 C/hr).
       Finish   : MASK top (Z={spec.DIFFUSER_BODY_TOP_Z_MM:.2f} mm) and bottom (Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f} mm) Z-mating faces before #220 Matte Bead Frost on exterior vertical walls only.
                  DO NOT GLOSS VAPOR-POLISH EXTERIOR FACES (prevents 6x SK6812MINI-E hotspots!).
-      Critical : Machined Z height {spec.DIFFUSER_BODY_HEIGHT_MM:.2f} +/- {spec.PLINTH_DIFFUSER_PC_TOL_MM:.2f} mm (ISO 2768-c); coplanar Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}-{spec.DIFFUSER_TOP_Z_MM:.2f} mm
-                 realistic COTS light bar step +/-{stackups['light_bar_z450_step']['relative_rss_mm']:.3f} mm @ Z=4.50 / +/-{stackups['light_bar_z670_step']['relative_rss_mm']:.3f} mm @ Z=6.70 RSS (COTS 1/16" silicone +/-{spec.PLINTH_SILICONE_SHEET_TOL_MM:.3f}, PSA +/-{spec.PLINTH_SILICONE_PSA_TOL_MM:.3f}, foot pocket +/-{spec.PLINTH_FOOT_POCKET_TOL_MM:.3f}, brass skirt +/-{spec.PLINTH_BRASS_SKIRT_TOL_MM:.3f}, CNC PC +/-{spec.PLINTH_DIFFUSER_PC_TOL_MM:.3f} mm).
+      Critical : Machined Z height {spec.DIFFUSER_BODY_HEIGHT_MM:.2f} +/- {spec.PLINTH_DIFFUSER_PC_TOL_MM:.2f} mm (max 2.17 == min brass Z-stop 2.17 mm, zero clamp bind); coplanar Z={spec.DIFFUSER_BOTTOM_Z_MM:.2f}-{spec.DIFFUSER_TOP_Z_MM:.2f} mm
+                 honest COTS light bar step: unpaired +/-{stackups['light_bar_z450_step']['unpaired_relative_rss_mm']:.3f} mm @ Z=4.50 / +/-{stackups['light_bar_z670_step']['unpaired_relative_rss_mm']:.3f} mm @ Z=6.70 RSS (paired same-lot +/-{stackups['light_bar_z450_step']['paired_same_lot_relative_rss_mm']:.3f} / +/-{stackups['light_bar_z670_step']['paired_same_lot_relative_rss_mm']:.3f} mm RSS; silicone +/-{spec.PLINTH_SILICONE_SHEET_TOL_MM:.3f} unpaired / +/-{spec.PLINTH_SILICONE_SAME_LOT_TOL_MM:.3f} paired, PSA +/-{spec.PLINTH_SILICONE_PSA_TOL_MM:.3f}, foot pocket +/-{spec.PLINTH_FOOT_POCKET_TOL_MM:.3f}, brass skirt +/-{spec.PLINTH_BRASS_SKIRT_TOL_MM:.3f}, CNC PC +/-{spec.PLINTH_DIFFUSER_PC_TOL_MM:.3f} mm).
 
   [4] 05-steel-keeper/OWO-MAG-001.step + OWO-MAG-001-flat.dxf + OWO-MAG-001.pdf
       Material : {spec.KEEPER_THICKNESS_MM:.2f} mm AISI 1018 Cold-Rolled Steel (Alt: 430 Ferritic SS; NEVER 304/316 SS!)
@@ -2414,7 +2449,7 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
   - Path B Stepped AMOLED Pocket ({spec.DISPLAY_RAMP_ANGLE_DEG:.1f} +/- 0.1 deg ramp):
       Tier-1 cover-glass ledge: {spec.DISPLAY_OUTER_POCKET_WIDTH_MM:.2f} +/- 0.05 x {spec.DISPLAY_OUTER_POCKET_HEIGHT_MM:.2f} +/- 0.05 x {spec.DISPLAY_OUTER_POCKET_DEPTH_MM:.2f} +/- 0.03 mm (R{spec.DISPLAY_OUTER_POCKET_CORNER_RADIUS_MM:.2f} corners)
       Cover glass + VHB stack : {spec.DISPLAY_COVER_GLASS_WIDTH_MM:.2f} x {spec.DISPLAY_COVER_GLASS_HEIGHT_MM:.2f} x {spec.DISPLAY_COVER_GLASS_THICKNESS_MM:.2f} +/- {spec.DISPLAY_COVER_GLASS_THICKNESS_TOL_MM:.2f} mm glass (R{spec.DISPLAY_COVER_GLASS_CORNER_RADIUS_MM:.2f}) + {spec.DISPLAY_VHB_THICKNESS_MM:.2f} +/- {spec.DISPLAY_VHB_THICKNESS_TOL_MM:.3f} mm 3M VHB 4914
-      Tier-2 AMOLED cradle    : {spec.DISPLAY_INNER_CRADLE_WIDTH_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_HEIGHT_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_DEPTH_MM:.2f} +/- 0.05 mm ({spec.DISPLAY_PORON_THICKNESS_MM:.2f} mm Poron; Note 7 rear gap {stackups['amoled_tier2_rear_gap']['wc_min_gap_mm']:.3f} mm WC > 0.30 mm; {stackups['amoled_tier2_rear_gap']['nom_poron_compression_pct']:.1f}% nom / [{stackups['amoled_tier2_rear_gap']['rss_min_poron_compression_pct']:.1f}%, {stackups['amoled_tier2_rear_gap']['rss_max_poron_compression_pct']:.1f}%] RSS / {stackups['amoled_tier2_rear_gap']['wc_min_poron_compression_pct']:.1f}% WC-min > 0% zero rattle)
+      Tier-2 AMOLED cradle    : {spec.DISPLAY_INNER_CRADLE_WIDTH_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_HEIGHT_MM:.2f} +/- 0.05 x {spec.DISPLAY_INNER_CRADLE_DEPTH_MM:.2f} +/- 0.05 mm (+X COF bend relief to X=+{spec.DISPLAY_COF_RELIEF_X_MAX_MM:.2f} mm across {spec.DISPLAY_COF_RELIEF_HEIGHT_MM:.1f} mm span; {spec.DISPLAY_PORON_THICKNESS_MM:.2f} mm Poron; Note 7 rear gap {stackups['amoled_tier2_rear_gap']['wc_min_gap_mm']:.3f} mm WC > 0.30 mm; {stackups['amoled_tier2_rear_gap']['nom_poron_compression_pct']:.1f}% nom / [{stackups['amoled_tier2_rear_gap']['rss_min_poron_compression_pct']:.1f}%, {stackups['amoled_tier2_rear_gap']['rss_max_poron_compression_pct']:.1f}%] RSS / {stackups['amoled_tier2_rear_gap']['wc_min_poron_compression_pct']:.1f}% WC-min > 0% zero rattle)
       Flushness RSS           : +/-{stackups['amoled_path_b_flushness']['rss_mm']:.3f} mm ({stackups['amoled_path_b_flushness']['nominal_step_mm']:+.3f} mm nominal micro-recess)
   - Front 5-Pin Magnetic Pogo Dock (ADR-0012, Locked 1:1 w/ #11 OwO Pad):
       Alignment recess        : {spec.DOCK_RECESS_WIDTH_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_HEIGHT_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_DEPTH_MM:.2f} +0.05/-0.00 mm (Z={spec.DOCK_RECESS_Z_MIN_MM:.2f}..{spec.DOCK_RECESS_Z_MAX_MM:.2f}, R{spec.DOCK_RECESS_CORNER_RADIUS_MM:.2f} top/R{spec.DOCK_RECESS_BOTTOM_CORNER_RADIUS_MM:.2f} bottom/R{spec.DOCK_RECESS_NOTCH_CORNER_RADIUS_MM:.2f} notch)
@@ -2425,11 +2460,15 @@ GENERAL TOLERANCES: ISO 2768-m (Metals: 6061-T6, C36000, 1018) | ISO 2768-c (PC)
       Captive Magnet Channels : 2x at X = +/-{spec.MAGNET_X_OFFSET_MM:.2f} +/- 0.05 mm, Z_center = {spec.MAGNET_Z_CENTER_MM:.2f} mm (milled from -Z, R{spec.MAGNET_CHANNEL_CORNER_RADIUS_MM:.2f} corners + swept R{spec.MAGNET_CHANNEL_DOGBONE_RADIUS_MM:.2f} front X-dogbones, 7.61:1 L/D Ø1.60 mm long-reach carbide finish endmill)
                                 Width {spec.MAGNET_CHANNEL_WIDTH_MM:.2f} +0.05/-0.00 mm, Depth {spec.MAGNET_CHANNEL_DEPTH_MM:.2f} +/- 0.05 mm, Ceiling Z = {spec.MAGNET_CHANNEL_TOP_Z_MM:.2f} +/- 0.05 mm
                                 Front solid 6061-T6 skin: {spec.MAGNET_FRONT_SKIN_MM:.2f} +/- 0.05 mm (HIGH CHATTER RISK at 7.61:1 L/D: use light radial climb-mill finish pass; inspect skin thickness from Datum B Y=1.00 mm recess floor via ultrasonic / pin-gauge; 0.0000 mm^3 flush N52 seating!).
+      Magnet Polarity Keying  : MANDATORY N/S POLARITY KEYING (anti-reversal closed flux loop w/ OWO-MAG-001 steel keeper):
+                                Terminal (OWO-V3-SHL-001, viewing front dock face Y=0): Left (X=-16.50 mm) = NORTH (N) facing -Y (outward toward Pad); Right (X=+16.50 mm) = SOUTH (S) facing -Y (outward toward Pad).
+                                Pad (OWO-PAD-SHL-001, mating rear dock face Y=0): Left (X=-16.50 mm) = SOUTH (S) facing +Y (attracts Terminal Left N); Right (X=+16.50 mm) = NORTH (N) facing +Y (attracts Terminal Right S).
+                                Verify polarity with Gaussmeter / master reference magnet BEFORE bonding w/ 3M DP420 Black.
       Radial Pogo Alignment   : 2D RSS +/-{stackups['pogo_radial_alignment']['rss_mm']:.3f} mm (X +/-{stackups['pogo_radial_alignment']['x_rss_mm']:.3f} / Z +/-{stackups['pogo_radial_alignment']['z_rss_mm']:.3f} mm RSS; X WC +/-{stackups['pogo_radial_alignment']['x_wc_mm']:.3f} mm, Z 10-term WC +/-{stackups['pogo_radial_alignment']['z_wc_mm']:.3f} mm; allowable +/-0.381 mm RSS w/ controlled 1.60 +/- 0.10 mm FR-4 + OWO-JIG-POGO-EVT jig).
   - Rear Micro-Dot Speaker Grille & Same Sky CES-693118-34L200:
       Grille zone             : X in [-24.0, +24.0], Z in [18.5, 38.5], {grille_count}x Ø{spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} +/- 0.05 mm
-                                staggered hex pitch {spec.REAR_GRILLE_HEX_PITCH_MM:.2f} mm (min ligament 0.70 mm).
-                                DEBURR NOTE: Use sacrificial internal backing plug when drilling 215x Ø1.50 mm holes through 1.50 mm rear web AND perform internal exit-burr removal so factory T1.0 mm speaker EVA gasket seals flat with zero puncture.
+                                staggered hex pitch {spec.REAR_GRILLE_HEX_PITCH_MM:.2f} mm (min ligament {spec.REAR_GRILLE_HEX_PITCH_MM - spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} mm >= 0.80 mm PCBWay floor).
+                                DEBURR NOTE: Use sacrificial internal backing plug when drilling {grille_count}x Ø1.50 mm holes through 1.50 mm rear web AND perform internal exit-burr removal so factory T1.0 mm speaker EVA gasket seals flat with zero puncture.
       Local rear web          : {spec.REAR_LOCAL_WEB_THICKNESS_MM:.2f} +/- 0.10 mm (Y_inner = {spec.REAR_INNER_WEB_Y_MM:.2f} mm open to Z={spec.DIFFUSER_TOP_Z_MM:.2f} mm -> 0 undercuts).
       Speaker clearances      : +{clearances['normal_to_inner_ramp_mm']:.2f} mm normal to 35 deg ramp, +{clearances['to_inner_ceiling_mm']:.2f} mm ceiling,
                                 +{clearances['side_x_per_side_mm']:.2f} mm/side X, +{clearances['above_usbc_overmold_portal_mm']:.2f} mm above USB-C arches,
@@ -2459,7 +2498,7 @@ THREADS     : 2x Front H1/H2 M2.5x0.45-6H depth {spec.SHELL_M25_THREAD_DEPTH_MM:
               2x Rear Corner M1.4x0.30-6H depth {spec.REAR_CORNER_THREAD_DEPTH_MM:.1f} [2.50xD] (Ø{spec.REAR_CORNER_TAP_DRILL_MM:.2f} x {spec.REAR_CORNER_DRILL_DEPTH_MM:.1f}) at (+/-{abs(rc_x):.2f}, {rc_y:.2f}) [>=1.00 mm wall]
               2x Keeper M2.0x0.4-6H depth 4.5 (Ø{spec.KEEPER_BOSS_TAP_DRILL_MM:.2f} x 6.0) at (+/-{abs(spec.KEEPER_SCREW_X_COORDS_MM[0]):.2f}, {spec.KEEPER_SCREW_Y_MM:.2f})
 DOWEL BORES : 2x Ø{spec.SHELL_TO_BASE_DOWEL_DIAMETER_MM:.2f} H7 (+0.010/-0.000) depth {spec.SHELL_TO_BASE_DOWEL_SHELL_BORE_DEPTH_MM:.1f} at (+/-{abs(dw_x):.2f}, {dw_y:.2f}) — MASK BEFORE ANODIZE OR POST-ANODIZE REAM to Ø2.00 H7 for COTS {spec.SHELL_TO_BASE_DOWEL_PIN_SPEC} slip-fit.
-GRILLE BURR : {grille_count}x Ø{spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} staggered-hex rear grille (1.50 mm web, 0.70 mm ligament): use sacrificial internal backing & remove all internal exit burrs before bead-blast/anodize.
+GRILLE BURR : {grille_count}x Ø{spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} staggered-hex rear grille (1.50 mm web, {spec.REAR_GRILLE_HEX_PITCH_MM - spec.REAR_GRILLE_HOLE_DIAMETER_MM:.2f} mm ligament): use sacrificial internal backing & remove all internal exit burrs before bead-blast/anodize.
 MAGNET SKIN : {spec.MAGNET_FRONT_SKIN_MM:.2f} +/- 0.05 mm blind front magnet skin (7.61:1 L/D Ø1.60 mm long-reach carbide finish endmill): HIGH CHATTER RISK — light radial climb-mill finish pass required; inspect skin thickness from Datum B (Y=1.00 mm recess floor) via ultrasonic / pin-gauge.
 CRITICAL    : {spec.DISPLAY_OUTER_POCKET_DEPTH_MM:.2f} +/- 0.03 mm Path B glass shelf;
               {spec.DOCK_RECESS_WIDTH_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_HEIGHT_MM:.2f} +0.05/-0.00 x {spec.DOCK_RECESS_DEPTH_MM:.2f} +0.05/-0.00 notched at X=[-{spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM:.2f},+{spec.DOCK_RECESS_POGO_NOTCH_HALF_WIDTH_MM:.2f}];
@@ -2516,12 +2555,12 @@ HEAT-SET    : (1) Front PCB H1/H2 bosses (+/-30.50, 8.68 mm): 2x M2.5 brass heat
               (2) Steel keeper (OWO-MAG-001) bosses (+/-16.50, Y={spec.MJF_SHELL_SPEC['keeper_screw_y_mm']:.2f} mm): 2x M2 short brass heat-set inserts
                   MPN: McMaster-Carr 94180A311 (M2x0.4, L=3.0 mm, OD=3.6 mm) OR CNC Kitchen M2x3.0 Short
                   Pilot bore: Ø{spec.MJF_SHELL_SPEC['m2_heatset_pilot_mm']:.2f} mm x {spec.MJF_SHELL_SPEC['m2_keeper_pilot_depth_mm']:.2f} mm deep in Ø{spec.MJF_SHELL_SPEC['m2_keeper_boss_od_mm']:.2f} mm bend-clear boss (0.81 mm wall).
-REAR SCREWS : 2x Rear-corner PA12 thread-forming screws (+/-{abs(spec.REAR_CORNER_SCREW_XY_MM[0][0]):.2f}, {spec.REAR_CORNER_SCREW_XY_MM[0][1]:.2f} mm): M1.4 thread-forming for thermoplastics
-              (e.g., EJOT DELTA PT 14x8 / BN 13262 or M1.4x0.30 self-tapping; supersedes earlier M1.6 Ø1.40 mm draft per #182 beveled rear-corner update).
+REAR SCREWS : 2x Rear-corner PA12 thread-forming screws (+/-{abs(spec.REAR_CORNER_SCREW_XY_MM[0][0]):.2f}, {spec.REAR_CORNER_SCREW_XY_MM[0][1]:.2f} mm): M1.4x{spec.REAR_CORNER_SCREW_LENGTH_MM:.0f} mm thread-forming for thermoplastics
+              (e.g., EJOT DELTA PT 14x7 / M1.4x7 mm self-tapping; eliminates 0.25 mm blind-hole bottoming of M1.4x8; supersedes earlier M1.6 Ø1.40 mm draft per #182/#304).
               Pilot bore: Ø{spec.MJF_SHELL_SPEC['rear_corner_pilot_mm']:.2f} mm x {spec.REAR_CORNER_DRILL_DEPTH_MM:.2f} mm deep (install gently; do not over-torque PA12).
 MAGNET PULL : MJF blind magnet front skin is {spec.MJF_SHELL_SPEC['magnet_front_skin_mm']:.2f} mm (vs {spec.MAGNET_FRONT_SKIN_MM:.2f} mm CNC 6061-T6).
-              Paired with OWO-PAD-SHL-001-MJF (0.95 mm skin), the combined MJF skin gap is 1.80 mm (0.85 mm + 0.95 mm)
-              vs. 1.00 mm CNC (0.50 mm + 0.50 mm). Expect reduced magnetic bench pull force on MJF prints; use CNC coupons
+              Paired with OWO-PAD-SHL-001-MJF (1.85 mm skin), the combined MJF skin gap is 2.70 mm (0.85 mm + 1.85 mm)
+              vs. 1.00 mm CNC (0.50 mm + 0.50 mm). MJF shells are for fit/ergonomics ONLY; use CNC coupons
               (OWO-V3-COUPON-001 + OWO-PAD-COUPON-001) or a 1.00 mm shim fixture for final 1.0-1.5 kgf pull signoff.
 """,
         "06-dock-test-coupon/PRINT-NOTES.txt": hold + f"""PART NUMBERS: OWO-V3-COUPON-001-MJF (.step/.stl/.3mf) — MJF PA12 / FDM PLA/PETG Gate 1 #22 Bench Coupon (USE FOR 3D PRINTING)
@@ -2538,8 +2577,8 @@ SLIP FIT    : MJF notched recess ({spec.MJF_SHELL_SPEC['dock_recess_width_mm']:.
               provides 0.46 mm/side X, 0.46 mm bottom Z, and 0.36 mm top Z slip (>= 0.25 mm/side) against OWO-PAD-COUPON-001-MJF so MJF/FDM prints mate zero-bind.
 BENCH TESTS : (1) Verify 5-pin Mill-Max 829-22-005 <-> 399-10-105 alignment & 0.25-1.25 mm compression stroke (nominal 0.699 mm);
               (2) Verify zero-bind tongue/recess mating and OWO-MAG-001 bolted keeper retention with 2x Ø8.0x3.0 mm N52 magnets;
-              (3) MAGNET PULL NOTE: MJF combined skin gap is 1.80 mm (0.85 mm Terminal + 0.95 mm Pad) vs. 1.00 mm CNC (0.50 mm + 0.50 mm),
-                  yielding reduced bench pull force on MJF/FDM prints. Use CNC coupons (OWO-V3-COUPON-001 + OWO-PAD-COUPON-001) or a 1.00 mm shim test for final 1.0-1.5 kgf pull signoff.
+              (3) MAGNET PULL NOTE: MJF combined skin gap is 2.70 mm (0.85 mm Terminal + 1.85 mm Pad) vs. 1.00 mm CNC (0.50 mm + 0.50 mm),
+                  yielding reduced bench pull force on MJF/FDM prints (MJF shells for fit only). Use CNC coupons (OWO-V3-COUPON-001 + OWO-PAD-COUPON-001) or a 1.00 mm shim test for final 1.0-1.5 kgf pull signoff.
 """,
         "07-cover-glass/DRAWING-NOTES.txt": cots_cut_templates.render_cover_glass_drawing_notes(
             hold_banner=spec.GATE1_HOLD_BANNER,

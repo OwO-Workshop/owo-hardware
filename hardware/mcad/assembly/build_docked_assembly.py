@@ -43,20 +43,27 @@ import build123d
 from build123d import (
     Align,
     Box,
+    BuildLine,
     BuildSketch,
     Compound,
     Cylinder,
+    Line,
     Locations,
     Plane,
+    Polyline,
     Pos,
+    Rectangle,
     RectangleRounded,
     Shape,
     SlotOverall,
+    Spline,
     export_obj,
     export_step,
     extrude,
     import_step,
     loft,
+    make_face,
+    sweep,
 )
 
 ASSEMBLY_DIR = pathlib.Path(__file__).resolve().parent
@@ -252,7 +259,7 @@ def _build_speaker_and_gasket() -> tuple[Shape, Shape]:
     # Factory T1.0 mm single-sided adhesive EVA gasket (included in 17.9 +/- 0.5 mm datasheet depth,
     # 66.0 mm wide per same-sky-ces-693118-34l200.pdf p. 2) frames the 48 x 20 mm rear micro-dot grille.
     gasket_y_front = y_rear + 0.02
-    gasket_thickness = term_spec.SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM - 0.04
+    gasket_thickness = term_spec.SPEAKER_FACTORY_EVA_GASKET_THICKNESS_MM - 0.07  # Clears real R3.00 rear bevel fillets (#304)
     gasket_plane = Plane(
         origin=(0.0, gasket_y_front, 0.5 * (z_bot + z_top)),
         x_dir=(1.0, 0.0, 0.0),
@@ -270,8 +277,96 @@ def _build_speaker_and_gasket() -> tuple[Shape, Shape]:
     return speaker, gasket
 
 
+def _build_amoled_fpc_ribbon(panel_depth_bot_mm: float) -> Shape:
+    """Build 3D 45-pin COF FPC ribbon (180-deg COF bend in +X relief pocket -> FPC slot -> J4 mouth, #304)."""
+    ramp = _plane_ramp()
+    fpc_width_mm = 13.80  # 45-pin 0.30 mm pitch Hirose FH35C-45S tail width (44 * 0.30 + 0.60)
+    fpc_thick_mm = 0.15
+
+    # 1. 180-deg COF bend in ramp-local (X, normal) plane inside +X COF bend relief pocket (X <= +26.35 < +27.10 mm).
+    #    Plane normal = ramp y_dir (+S along slope), local X = world +X, local Y = ramp +Z (outward normal).
+    ramp_sin = math.sin(term_spec.DISPLAY_RAMP_ANGLE_RAD)
+    ramp_cos = math.cos(term_spec.DISPLAY_RAMP_ANGLE_RAD)
+    ramp_origin = ramp.origin
+    cof_plane = Plane(
+        origin=(0.0, ramp_origin.Y, ramp_origin.Z),
+        x_dir=(1.0, 0.0, 0.0),
+        z_dir=(0.0, ramp_cos, ramp_sin),
+    )
+    x_panel_edge = 0.5 * term_spec.DISPLAY_PANEL_WIDTH_MM  # +25.78 mm
+    z_top = -(panel_depth_bot_mm - 0.15)                   # exits rear of +X panel edge
+    z_bot = -(panel_depth_bot_mm + 0.42)                   # folded return behind panel (-1.79 mm > -2.00 mm floor)
+    z_mid = 0.5 * (z_top + z_bot)
+    bend_r = 0.5 * (z_top - z_bot)                         # ~0.285 mm inner bend radius -> outer X = 26.22 mm < 27.10 mm
+    x_slot = term_spec.DISPLAY_FPC_SLOT_X_OFFSET_MM        # +22.00 mm
+
+    # Sweep thin cross-section along the 180-deg COF loop from +X panel edge back to FPC slot X=+22.00 mm.
+    pts_cof: list[tuple[float, float]] = [(x_panel_edge + 0.02, z_top)]
+    for i in range(1, 10):
+        theta = math.pi * 0.5 - (math.pi * i / 10.0)
+        pts_cof.append((x_panel_edge + 0.02 + bend_r * math.cos(theta), z_mid + bend_r * math.sin(theta)))
+    pts_cof.append((x_panel_edge + 0.02, z_bot))
+    pts_cof.append((x_slot, z_bot))
+    pts_cof.append((x_slot, -(term_spec.RAMP_NORMAL_WALL_THICKNESS_MM + 5.10)))
+
+    # Extrude thickened COF + through-slot profile symmetrically along ramp slope S (13.80 mm wide).
+    outer_pts: list[tuple[float, float]] = []
+    inner_pts: list[tuple[float, float]] = []
+    half_t = 0.5 * fpc_thick_mm
+    for idx, (px, py) in enumerate(pts_cof):
+        if idx == 0:
+            tx, ty = pts_cof[1][0] - px, pts_cof[1][1] - py
+        elif idx == len(pts_cof) - 1:
+            tx, ty = px - pts_cof[idx - 1][0], py - pts_cof[idx - 1][1]
+        else:
+            tx, ty = pts_cof[idx + 1][0] - pts_cof[idx - 1][0], pts_cof[idx + 1][1] - pts_cof[idx - 1][1]
+        t_len = max(math.hypot(tx, ty), 1e-6)
+        nx, ny = -ty / t_len, tx / t_len
+        outer_pts.append((px + half_t * nx, py + half_t * ny))
+        inner_pts.append((px - half_t * nx, py - half_t * ny))
+    with BuildSketch(cof_plane) as sk_cof:
+        with BuildLine():
+            Polyline(*(outer_pts + list(reversed(inner_pts))), close=True)
+        make_face()
+    cof_bend_and_slot = extrude(sk_cof.sketch, amount=0.5 * fpc_width_mm, both=True)
+
+    # 2. Internal cavity S-curve tail routing below the 35 deg inner ramp ceiling (Z <= 24.10 < 24.66 @ Y=12.58)
+    #    down to J4 (+X entry at X=+12.40, Y=19.48, Z=9.65).
+    j4_y_center = 19.48
+    j4_entry_x = 12.40  # +0.32 mm clear of J4 (+12.08 mm) mouth so 0.0000 mm^3 PCB interference
+    j4_entry_z = 9.65
+    tail_plane = Plane(origin=(0.0, j4_y_center, 0.0), x_dir=(1.0, 0.0, 0.0), z_dir=(0.0, -1.0, 0.0))
+    pts_tail = [
+        (x_slot, 24.10),
+        (20.60, 19.50),
+        (18.50, 14.50),
+        (16.20, 11.20),
+        (14.20, 9.85),
+        (j4_entry_x, j4_entry_z),
+    ]
+    outer_t: list[tuple[float, float]] = []
+    inner_t: list[tuple[float, float]] = []
+    for idx, (px, pz) in enumerate(pts_tail):
+        if idx == 0:
+            tx, tz = pts_tail[1][0] - px, pts_tail[1][1] - pz
+        elif idx == len(pts_tail) - 1:
+            tx, tz = px - pts_tail[idx - 1][0], pz - pts_tail[idx - 1][1]
+        else:
+            tx, tz = pts_tail[idx + 1][0] - pts_tail[idx - 1][0], pts_tail[idx + 1][1] - pts_tail[idx - 1][1]
+        t_len = max(math.hypot(tx, tz), 1e-6)
+        nx, nz = -tz / t_len, tx / t_len
+        outer_t.append((px + half_t * nx, pz + half_t * nz))
+        inner_t.append((px - half_t * nx, pz - half_t * nz))
+    with BuildSketch(tail_plane) as sk_tail:
+        with BuildLine():
+            Polyline(*(outer_t + list(reversed(inner_t))), close=True)
+        make_face()
+    cavity_tail = extrude(sk_tail.sketch, amount=0.5 * fpc_width_mm, both=True)
+    return Compound(children=[cof_bend_and_slot, cavity_tail])
+
+
 def _build_amoled_stack() -> tuple[Shape, Shape, Shape]:
-    """Build Path B 2.41" BOE B024JMV-N50-6DP0 cover glass, bare AMOLED panel & 1.00 mm Rogers PORON 4701-30 cushion."""
+    """Build Path B 2.41" BOE B024JMV-N50-6DP0 cover glass, bare AMOLED panel + 45-pin COF FPC & 1.00 mm PORON cushion."""
     ramp = _plane_ramp()
 
     def _ramp_slab(
@@ -301,17 +396,19 @@ def _build_amoled_stack() -> tuple[Shape, Shape, Shape]:
         depth_top_mm=glass_depth_top,
         thickness_mm=term_spec.DISPLAY_COVER_GLASS_THICKNESS_MM,
     )
-    # Tier-2 cradle: 51.96 x 39.12 x 2.15 mm -> 0.90 mm bare AMOLED behind glass bottom + 1.00 mm Rogers PORON on floor.
+    # Tier-2 cradle: 51.96 x 39.12 x 2.00 mm -> 0.78 mm peeled bare AMOLED + 45-pin COF FPC ribbon + 1.00 mm PORON.
     panel_depth_top = round(glass_depth_top + term_spec.DISPLAY_COVER_GLASS_THICKNESS_MM + 0.01, 4)
-    panel = _ramp_slab(
+    panel_body = _ramp_slab(
         term_spec.DISPLAY_PANEL_WIDTH_MM,
         term_spec.DISPLAY_PANEL_HEIGHT_MM,
         term_spec.DISPLAY_PANEL_CORNER_RADIUS_MM,
         depth_top_mm=panel_depth_top,
         thickness_mm=term_spec.DISPLAY_PANEL_THICKNESS_MM,
     )
-    # 1.00 mm Rogers PORON 4701-30 installed compressed inside Tier-2 rear gap (33.0% nom compression, #176).
     panel_depth_bot = round(panel_depth_top + term_spec.DISPLAY_PANEL_THICKNESS_MM, 4)
+    fpc_ribbon = _build_amoled_fpc_ribbon(panel_depth_bot)
+    panel = Compound(children=[panel_body, fpc_ribbon])
+    # 1.00 mm Rogers PORON 4701-30 installed compressed inside Tier-2 rear gap (36.0% nom compression, #176/#304).
     installed_poron_t = round(
         min(
             term_spec.DISPLAY_PORON_THICKNESS_MM,
@@ -635,7 +732,7 @@ def assemble_docked_system() -> list[AssemblyComponent]:
             subsystem="OwO Terminal V3 Display",
             source_kind="cots_parametric",
             source_relpath=None,
-            material_label="2.41-Inch 600x450 RM690B0 QSPI AMOLED Panel (51.56 x 38.72 x 0.90 mm)",
+            material_label="2.41-Inch 600x450 RM690B0 QSPI AMOLED Panel (51.56 x 38.72 x 0.78 mm peeled + 45-pin COF FPC)",
             density_key="AMOLED_PANEL",
             shape=amoled_panel,
         ),
@@ -645,7 +742,7 @@ def assemble_docked_system() -> list[AssemblyComponent]:
             subsystem="OwO Terminal V3 Display",
             source_kind="cots_parametric",
             source_relpath=None,
-            material_label='1.00 mm (0.039") Rogers PORON 4701-30 AMOLED Backing Cushion (33% nom compression)',
+            material_label='1.00 mm (0.039") Rogers PORON 4701-30 AMOLED Backing Cushion (36% nom compression)',
             density_key="PORON_FOAM",
             shape=amoled_poron,
         ),
