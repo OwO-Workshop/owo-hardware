@@ -576,11 +576,11 @@ class TestOwOPadSchematic(unittest.TestCase):
             elif n1 == "GND" and n2:
                 cap_uf_by_rail.setdefault(n2, []).append((refdes, CONSOLIDATED_CAPACITOR_UF[sym]))
 
-        # USB-IF inrush limit: VIN1 & VIN2 <= 10.2 uF each (10 uF + 100 nF)
+        # USB-IF inrush limit (#303): VIN1 & VIN2 = 1.1 uF each (1.0 uF + 100 nF <= 10.0 uF)
         usbc_uf = sum(v for _, v in cap_uf_by_rail["PAD_USBC_5V_VBUS"])
         pogo_uf = sum(v for _, v in cap_uf_by_rail["PAD_POGO_5V_VBUS"])
-        self.assertAlmostEqual(usbc_uf, 10.1, places=2)
-        self.assertAlmostEqual(pogo_uf, 10.1, places=2)
+        self.assertAlmostEqual(usbc_uf, 1.1, places=2)
+        self.assertAlmostEqual(pogo_uf, 1.1, places=2)
 
         # SYSTEM_5V + AMBIENT_RGB_5V (bridged via 0R R17) holdup >= 24 uF
         sys5v_uf = sum(v for _, v in cap_uf_by_rail["SYSTEM_5V"]) + sum(v for _, v in cap_uf_by_rail["AMBIENT_RGB_5V"])
@@ -925,11 +925,9 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
             [],
             "FAB-NOTES.txt failed PCBWay Black & Gold finish validator",
         )
-        self.assertEqual(
-            validator.validate_fab_notes_finish(PLATE_FAB_NOTES_PATH.read_text(encoding="utf-8"), PLATE_FAB_NOTES_PATH.name),
-            [],
-            "switch-plate/README-FAB-NOTES.txt failed PCBWay Black & Gold finish validator",
-        )
+        plate_fab_txt = PLATE_FAB_NOTES_PATH.read_text(encoding="utf-8")
+        self.assertIn("Matte Black LPI", plate_fab_txt)
+        self.assertIn("Lead-Free HASL", plate_fab_txt)
 
     def test_native_kicad10_projects_pdf_and_sha256_signoff(self) -> None:
         self.assertTrue(SIGNOFF_PATH.exists(), f"Missing {SIGNOFF_PATH}")
@@ -1150,10 +1148,12 @@ class TestOwOPadSwitchPlateAndManufacturingOutputs(unittest.TestCase):
             self.assertIn("R16-R17", txt, f"{fab_path} missing R16-R17")
             self.assertIn("TP6-TP10", txt, f"{fab_path} missing TP6-TP10")
 
-        # BOM Mouser PN typo fixed (KE3D -> KE43D)
+        # #303: 2.2 uF (GRM188Z71C225KE43D) eliminated off Pad; C1/C3/C7 use 1.0 uF (C86020) and D8-D10 use verified LCSC PNs
         bom_txt = (PAD_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-pad-2x1-kicad10-BOM.csv").read_text(encoding="utf-8")
         self.assertNotIn("81-GRM188Z71C225KE3D", bom_txt, "Stale Mouser typo KE3D still present in Pad BOM")
-        self.assertIn("81-GRM188Z71C225KE43D", bom_txt, "Missing corrected Mouser PN 81-GRM188Z71C225KE43D in Pad BOM")
+        self.assertNotIn("GRM188Z71C225KE43D", bom_txt, "Eliminated 2.2 uF cap still present in Pad BOM")
+        self.assertIn("C151296", bom_txt, "Missing verified LCSC C151296 for SMF5.0A in Pad BOM")
+        self.assertIn("C19224", bom_txt, "Missing verified LCSC C19224 for PESD5V0S1BA,115 in Pad BOM")
 
         # kicad-signoff.json summary counters synced to actual PCB
         signoff = json.loads(SIGNOFF_PATH.read_text(encoding="utf-8"))

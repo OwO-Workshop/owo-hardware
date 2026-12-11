@@ -138,7 +138,7 @@ REQUIRED_ACTIVE_AND_CONNECTOR_SPECS: dict[str, dict[str, Any]] = {
         "requires_gang_stop_mask": True,
     },
     "GIGADEVICE_GD25Q16ESIGR_QSPI_FLASH": {
-        "mpn": "W25Q16JVSSIQ",
+        "mpn": "W25Q16JVSSIQ TR",
         "symbol_pins": 8,
         "smd_pads": 8,
         "pth_pads": 0,
@@ -189,7 +189,7 @@ REQUIRED_ACTIVE_AND_CONNECTOR_SPECS: dict[str, dict[str, Any]] = {
         "npth_holes": 0,
     },
     "JST_SM02B_GHS_TB_SPEAKER_HEADER": {
-        "mpn": "SM02B-GHS-TB",
+        "mpn": "SM02B-GHS-TB(LF)(SN)",
         "symbol_pins": 4,
         "smd_pads": 4,
         "pth_pads": 0,
@@ -231,7 +231,7 @@ REQUIRED_ACTIVE_AND_CONNECTOR_SPECS: dict[str, dict[str, Any]] = {
         "npth_holes": 0,
     },
     "NEXPERIA_PESD5V0S1BA_ESD_DIODE": {
-        "mpn": "PESD5V0S1BA",
+        "mpn": "PESD5V0S1BA,115",
         "symbol_pins": 2,
         "smd_pads": 2,
         "pth_pads": 0,

@@ -4,7 +4,7 @@ Board Dimensions   : 71.60 x 24.40 mm (4x open R2.60 mm corner boss clearance no
 Layer Count        : 2-Layer FR-4 (TG150+) — intentionally NON-COPPER mechanical switch plate
 Finished Thickness : 1.50 mm +/- 0.10 mm (CRITICAL for MX switch snap clips!)
 Solder Mask        : Matte Black LPI (both sides, full coverage / zero mask openings)
-Surface Finish     : ENIG 2U" Immersion Gold (Black & Gold aesthetic; N/A where copper is empty)
+Surface Finish     : Lead-Free HASL (cost-optimized for zero-copper FR-4 switch plate; Matte Black LPI covers 100% of both sides)
 Silkscreen         : White (top legend only; .GTO — .GBO intentionally empty)
 CAM / EQ Directive : INTENTIONALLY NON-COPPER MECHANICAL FR-4 SWITCH PLATE. Do NOT place an
                      engineering query (EQ) hold for empty copper (.GTL/.GBL), empty solder mask

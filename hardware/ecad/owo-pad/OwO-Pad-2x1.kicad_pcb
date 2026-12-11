@@ -579,7 +579,7 @@
 				)
 			)
 		)
-		(property "Value" "RESISTOR_0603_100K"
+		(property "Value" "33k"
 			(at 0 1.3 0)
 			(layer "F.Fab")
 			(uuid "13e0bff3-446b-55be-8df2-6da93df532dc")
@@ -745,7 +745,7 @@
 				)
 			)
 		)
-		(property "Value" "RESISTOR_0603_300K"
+		(property "Value" "100k"
 			(at 0 1.3 0)
 			(layer "F.Fab")
 			(uuid "f5dd3b82-3b57-523c-9d9b-0230e23f7bd3")
@@ -11885,7 +11885,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "CAPACITOR_0603_2UF2"
+		(property "Value" "1uF"
 			(at 0 -1.3 0)
 			(layer "B.Fab")
 			(uuid "e141a02b-4e61-5f01-949b-62436b587c4f")
@@ -12037,15 +12037,15 @@
 			)
 		)
 	)
-	(footprint "OwO-Custom-Parts:SMD_0603_METRIC_1608"
+	(footprint "OwO-Custom-Parts:SMD_0805_METRIC_2012"
 		(layer "B.Cu")
-		(uuid "1498c3a7-9af0-4eef-980b-e44d4ac8b292")
-		(at 43.5 -32.25 180)
-		(descr "Custom verified IPC-7351B 0603 (1608 metric) SMD resistor/capacitor land pattern (courtyard ±1.50x±0.75 mm).")
+		(uuid "42baeb0a-138c-4dde-aadf-87a49dcb9836")
+		(at 46 -9 90)
+		(descr "Custom verified IPC-7351B 0805 (2012 metric) SMD bulk MLCC land pattern (courtyard ±1.75x±0.95 mm).")
 		(property "Reference" "C26"
-			(at 0 -1.5 0)
+			(at 0 1.4 0)
 			(layer "B.SilkS")
-			(uuid "07b17d0d-7387-5c61-b1a4-4b1550cae463")
+			(uuid "1cdf7d85-c05c-426e-967e-644721525b47")
 			(effects
 				(font
 					(size 0.736 0.736)
@@ -12054,10 +12054,10 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "CAPACITOR_0603_10UF"
-			(at 0 -1.3 0)
+		(property "Value" "22uF"
+			(at 0 -1.5 0)
 			(layer "B.Fab")
-			(uuid "62d3a503-ca25-5a90-b884-ba58ed08bdc1")
+			(uuid "4e795ccb-5b7d-4bc8-8c4f-d28995614596")
 			(effects
 				(font
 					(size 0.736 0.736)
@@ -12070,7 +12070,7 @@
 			(at 0 0 0)
 			(layer "B.Fab")
 			(hide yes)
-			(uuid "73031e69-ee65-553b-b12e-3977b63058a1")
+			(uuid "ecdc5d30-9573-4cfd-8a6b-f242a77b4b80")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -12082,7 +12082,7 @@
 			(at 0 0 0)
 			(layer "B.Fab")
 			(hide yes)
-			(uuid "3c737d01-479a-59d6-93ba-dd180887c7b5")
+			(uuid "4279a972-16ce-48ce-b5bf-6aa848a20c23")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -12092,109 +12092,109 @@
 		)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
-			(start 1.5 0.75)
-			(end -1.5 0.75)
+			(start 1.75 0.95)
+			(end -1.75 0.95)
 			(stroke
 				(width 0.08)
 				(type solid)
 			)
 			(layer "B.CrtYd")
-			(uuid "7cf5d9b2-013a-5d67-973b-54262000bfba")
+			(uuid "39c9a849-b508-4e98-984a-3117a299b553")
 		)
 		(fp_line
-			(start 1.5 -0.75)
-			(end 1.5 0.75)
+			(start 1.75 -0.95)
+			(end 1.75 0.95)
 			(stroke
 				(width 0.08)
 				(type solid)
 			)
 			(layer "B.CrtYd")
-			(uuid "a56a66c3-bc5f-5b49-a427-e0c86e0284d7")
+			(uuid "f0701625-b47e-4f73-8d7d-e5853c0ef2d3")
 		)
 		(fp_line
-			(start -1.5 0.75)
-			(end -1.5 -0.75)
+			(start -1.75 0.95)
+			(end -1.75 -0.95)
 			(stroke
 				(width 0.08)
 				(type solid)
 			)
 			(layer "B.CrtYd")
-			(uuid "e322789f-8dcb-59e6-83d8-abb3a11d73bd")
+			(uuid "360afc0f-524b-43ba-964c-1b68f9384ec1")
 		)
 		(fp_line
-			(start -1.5 -0.75)
-			(end 1.5 -0.75)
+			(start -1.75 -0.95)
+			(end 1.75 -0.95)
 			(stroke
 				(width 0.08)
 				(type solid)
 			)
 			(layer "B.CrtYd")
-			(uuid "2fc2d46e-0847-5b84-81ed-d4e94d928a94")
+			(uuid "05f31e69-cfe5-4bd7-9e33-a75550d6f2a4")
 		)
 		(fp_line
-			(start 0.8 0.425)
-			(end -0.8 0.425)
+			(start 1 0.625)
+			(end -1 0.625)
 			(stroke
 				(width 0.12)
 				(type solid)
 			)
 			(layer "B.Fab")
-			(uuid "76d70fa6-7a8c-537c-b760-8a4eda1fded3")
+			(uuid "2746e252-cbec-4e36-b1b0-3633bfdf4377")
 		)
 		(fp_line
-			(start 0.8 -0.425)
-			(end 0.8 0.425)
+			(start 1 -0.625)
+			(end 1 0.625)
 			(stroke
 				(width 0.12)
 				(type solid)
 			)
 			(layer "B.Fab")
-			(uuid "19f5e3a3-1d74-5da6-a840-da2d2d8ce9c2")
+			(uuid "efc77157-fa0d-42b9-88e6-e5a4f33493cf")
 		)
 		(fp_line
-			(start -0.8 0.425)
-			(end -0.8 -0.425)
+			(start -1 0.625)
+			(end -1 -0.625)
 			(stroke
 				(width 0.12)
 				(type solid)
 			)
 			(layer "B.Fab")
-			(uuid "b121e09a-4f45-5196-8523-3633b7b1b46a")
+			(uuid "77abc366-b8a0-4eec-9b19-eb2c79824a94")
 		)
 		(fp_line
-			(start -0.8 -0.425)
-			(end 0.8 -0.425)
+			(start -1 -0.625)
+			(end 1 -0.625)
 			(stroke
 				(width 0.12)
 				(type solid)
 			)
 			(layer "B.Fab")
-			(uuid "bce70114-3f35-5ab4-937c-6404cc247482")
+			(uuid "0e102620-3da3-43d0-84a6-3e4b09b060fb")
 		)
 		(pad "1" smd roundrect
-			(at -0.8 0 180)
-			(size 0.9 0.95)
+			(at -0.95 0 90)
+			(size 1.05 1.35)
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.05)
 			(net "SYSTEM_3V3")
 			(solder_mask_margin 0.05)
 			(solder_paste_margin 0)
 			(thermal_bridge_angle 0)
-			(uuid "0bbb9d58-0d08-5b60-9265-0012f1ba8cef")
+			(uuid "55ea0f5c-f255-4b9f-996a-c7a9574b0ca5")
 		)
 		(pad "2" smd roundrect
-			(at 0.8 0 180)
-			(size 0.9 0.95)
+			(at 0.95 0 90)
+			(size 1.05 1.35)
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.05)
 			(net "GND")
 			(solder_mask_margin 0.05)
 			(solder_paste_margin 0)
 			(thermal_bridge_angle 0)
-			(uuid "43d828ae-50c3-5329-b332-6d104b1730b6")
+			(uuid "6e52cb72-74f0-490d-8550-cff8ab2e8501")
 		)
 		(embedded_fonts no)
-		(model "${KIPRJMOD}/../libraries/OwO-Custom-Parts.3dshapes/SMD_0603_METRIC_1608.step"
+		(model "${KIPRJMOD}/../libraries/OwO-Custom-Parts.3dshapes/SMD_0805_METRIC_2012.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -14206,7 +14206,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "CAPACITOR_0603_10UF"
+		(property "Value" "1uF"
 			(at 0 -1.3 0)
 			(layer "B.Fab")
 			(uuid "c37eda6d-5b62-52e4-83d5-c000da8ec1d7")
@@ -15165,7 +15165,7 @@
 				(justify bottom mirror)
 			)
 		)
-		(property "Value" "CAPACITOR_0603_10UF"
+		(property "Value" "1uF"
 			(at 0 -1.3 0)
 			(layer "B.Fab")
 			(uuid "2181944f-965d-5446-bc2f-72ba85654644")
@@ -21157,7 +21157,7 @@
 		(uuid "20865421-ff6c-5747-939c-42730c09cc4c")
 	)
 	(segment
-		(start 42.7 -32.25)
+		(start 42.45 -32.25)
 		(end 41.75 -32.25)
 		(width 0.24)
 		(layer "B.Cu")
@@ -33767,4 +33767,10 @@
 		)
 	)
 	(embedded_fonts no)
+
+
+	(segment (start 46 -8.05) (end 46.45 -8.5) (width 0.25) (layer "B.Cu") (net "SYSTEM_3V3") (uuid "273d705f-9bb1-49b7-b806-edae79733674"))
+	(segment (start 46.45 -8.5) (end 48.5 -8.5) (width 0.25) (layer "B.Cu") (net "SYSTEM_3V3") (uuid "47a6682f-393f-4a23-b289-dbb15659d0d6"))
+	(segment (start 46 -9.95) (end 46.25 -9.7) (width 0.25) (layer "B.Cu") (net "GND") (uuid "f74b37f1-c539-43ad-b9c5-0e8c5910a502"))
+	(segment (start 46.25 -9.7) (end 47.7 -9.7) (width 0.25) (layer "B.Cu") (net "GND") (uuid "c54bdbb0-0fe8-4b3c-a521-7e9500a59b8b"))
 )

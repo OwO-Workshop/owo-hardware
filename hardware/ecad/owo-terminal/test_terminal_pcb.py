@@ -903,14 +903,15 @@ class TestTerminalV3PCB(unittest.TestCase):
             self.assertIn("%LPC*%", gbo_txt, "GBO missing %LPC*% solder-mask subtraction")
             self.assertEqual(zip_fab, fab_txt, "FAB-NOTES.txt inside Gerber ZIP drifted from standalone FAB-NOTES.txt")
 
-        # 5. BOM CSV drops invalid LCSC C2831185 (DigiKey/Mouser enforced) & fixes Mouser typo KE3D -> KE43D
+        # 5. BOM CSV uses stocked T520B157M006ATE070 (399-4732-1-ND), drops invalid C2831185, and eliminates 2.2 uF (#303)
         bom_path = TERM_DIR / "pcbway-kicad10" / "01-pcb-pcba" / "owo-terminal-v3-kicad10-BOM.csv"
         with bom_path.open(encoding="utf-8", newline="") as fh:
             bom_rows = {r["MPN"]: r for r in csv.DictReader(fh)}
-        self.assertNotIn("C2831185", bom_rows["T520B157M010ATE070"]["Supplier PN"])
-        self.assertNotIn("LCSC", bom_rows["T520B157M010ATE070"]["Supplier"])
-        self.assertIn("81-GRM188Z71C225KE43D", bom_rows["GRM188Z71C225KE43D"]["Supplier PN"])
-        self.assertNotIn("81-GRM188Z71C225KE3D", bom_rows["GRM188Z71C225KE43D"]["Supplier PN"])
+        self.assertNotIn("T520B157M010ATE070", bom_rows)
+        self.assertEqual(bom_rows["T520B157M006ATE070"]["Supplier"], "DigiKey")
+        self.assertEqual(bom_rows["T520B157M006ATE070"]["Supplier PN"], "399-4732-1-ND")
+        self.assertNotIn("C2831185", bom_rows["T520B157M006ATE070"]["Supplier PN"])
+        self.assertNotIn("GRM188Z71C225KE43D", bom_rows)
 
 
 if __name__ == "__main__":

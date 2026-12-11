@@ -39,27 +39,27 @@
 | `ONSEMI_MMBT3904_NPN_TRANSISTOR` | OwO Terminal V3 (x2, ADR-0012 auto-reset only) | `MMBT3904LT1G` | `SOT23_3_0P95MM_PITCH` | `hardware/datasheets/onsemi-mmbt3904lt1g.pdf` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 | `OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED` | SHARED (Terminal x6, Pad x7) | `SK6812MINI-E` | `SK6812MINI_E_REVERSE_MOUNT_CUTOUT` | `hardware/datasheets/opsco-sk6812mini-e.pdf` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 | `RASPBERRY_PI_RP2040_MICROCONTROLLER` | OwO Pad 2x1 | `SC0914(7)` | `QFN56_7X7MM_0P40MM_RP2040_GANG_MASK` | `hardware/datasheets/raspberry-pi-rp2040.pdf` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
-| `GIGADEVICE_GD25Q16ESIGR_QSPI_FLASH` | OwO Pad 2x1 | `W25Q16JVSSIQ` | `SOP8_208MIL_WIDE_1P27MM_PITCH` | `hardware/datasheets/gigadevice-gd25q16e.pdf` (capacity-matched 2 MB 2nd-src `GD25Q16ESIGR`; Winbond W25Q-JV pinout family) | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
+| `GIGADEVICE_GD25Q16ESIGR_QSPI_FLASH` | OwO Pad 2x1 | `W25Q16JVSSIQ TR` | `SOP8_208MIL_WIDE_1P27MM_PITCH` | `hardware/datasheets/gigadevice-gd25q16e.pdf` (capacity-matched 2 MB 2nd-src `GD25Q16ESIGR`; Winbond W25Q-JV pinout family) | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 | `TI_TPS2116_PRIORITY_POWER_MULTIPLEXER` | OwO Pad 2x1 | `TPS2116DRLR` | `SOT583_DRL0008A_NO_EPAD` | `hardware/datasheets/ti-tps2116.pdf` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 | `TI_TS3USB221A_USB2_DATA_MULTIPLEXER` | OwO Pad 2x1 | `TS3USB221ARSER` | `UQFN10_RSE0010A_GANG_MASK` | `hardware/datasheets/ti-ts3usb221a.pdf` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 | `HIROSE_FH35C_45PIN_DISPLAY_ZIF` | OwO Terminal V3 | `FH35C-45S-0.3SHW(50)` | `HIROSE_FH35C_45PIN_0P3MM_STAGGERED` | `hardware/datasheets/hirose-fh35c.pdf` | `PENDING_PHYSICAL_DRY_FIT_CONFIRMATION_ISSUE_#22` |
 | `GCT_USB4105_USB_C_RECEPTACLE` | SHARED (Terminal x2, Pad x1) | `USB4105-GF-A` | `GCT_USB4105_GF_A_USBC_16PIN` | `hardware/datasheets/gct-usb4105-gf-a.pdf` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 | `MILL_MAX_829_5PIN_SPRING_POGO_HEADER` | OwO Terminal V3 | `829-22-005-20-001101` | `MILL_MAX_829_5PIN_RA_POGO_THT` | `hardware/datasheets/mill-max-829-22-005-20-001101.pdf` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 | `MILL_MAX_399_5PIN_FLAT_POGO_TARGET` | OwO Pad 2x1 | `399-10-105-10-008000` | `MILL_MAX_399_5PIN_RA_TARGET_THT` | `hardware/datasheets/mill-max-399-10-105-10-008000.pdf` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
-| `JST_SM02B_GHS_TB_SPEAKER_HEADER` | OwO Terminal V3 | `SM02B-GHS-TB` | `JST_SM02B_GHS_TB_RA_2PIN` | `hardware/datasheets/jst-gh-series.pdf` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
+| `JST_SM02B_GHS_TB_SPEAKER_HEADER` | OwO Terminal V3 | `SM02B-GHS-TB(LF)(SN)` | `JST_SM02B_GHS_TB_RA_2PIN` | `hardware/datasheets/jst-gh-series.pdf` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 | `KAILH_CPG151101S11_MX_HOTSWAP_SOCKET` | OwO Pad 2x1 (x3) | `CPG151101S11` | `KAILH_CPG151101S11_MX_5PIN_HOTSWAP` | `hardware/datasheets/kailh-cpg151101s11.pdf` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 | `ABRACON_ABM8_24MHZ_CRYSTAL` | OwO Terminal V3 | `ABM8-24.000MHZ-B2-T` | `CRYSTAL_SMD_3225_4PAD_ABM8` | `hardware/datasheets/abracon-abm8.pdf` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 | `ABRACON_ABM8_12MHZ_CRYSTAL` | OwO Pad 2x1 | `ABM8-272-T3` | `CRYSTAL_SMD_3225_4PAD_ABM8` | `hardware/datasheets/abracon-abm8.pdf` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 | `TDK_SPM4020T_3R3M_POWER_INDUCTOR` | OwO Terminal V3 | `SPM4020T-3R3M-LR` | `INDUCTOR_SMD_4441_SPM4020T` | `hardware/datasheets/tdk-spm4020-lr.pdf (2nd-src: hardware/datasheets/bourns-srp4020ta-3r3m-alt.pdf)` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 | `LITTELFUSE_SMF5_0A_5V_VBUS_TVS` | SHARED (Terminal x1, Pad x2) | `SMF5.0A` | `DIODE_SOD123FL_SMF` | `Littelfuse SMF Series Datasheet (SOD-123FL, 5.0 V V_RWM, 200 W 10/1000 us)` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
-| `NEXPERIA_PESD5V0S1BA_ESD_DIODE` | SHARED (Terminal x1, Pad x1) | `PESD5V0S1BA` | `DIODE_SOD323_SC76` | `Nexperia PESDXS1BX_SER Datasheet (SOD-323, 5.0 V V_RWM, I_RM <= 1 uA, +/-30 kV IEC 61000-4-2)` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
+| `NEXPERIA_PESD5V0S1BA_ESD_DIODE` | SHARED (Terminal x1, Pad x1) | `PESD5V0S1BA,115` | `DIODE_SOD323_SC76` | `Nexperia PESDXS1BX_SER Datasheet (SOD-323, 5.0 V V_RWM, I_RM <= 1 uA, +/-30 kV IEC 61000-4-2)` | `VERIFIED_AGAINST_PRIMARY_DATASHEET` |
 
 ## Additional Library Entries
 
 - **Consolidated Passive R/C Devices:** `23` (`14` `0603` resistors + `9` capacitors including `150 uF` polymer tantalum — see [`passive-bom-consolidation.md`](./passive-bom-consolidation.md)).
 - **Mechanical, Bench Recovery & Optical Features:** `6` (`BENCH_RECOVERY_TEST_PAD_DNP`, `MOUNTING_HOLE_M2_5_NPTH`, `MOUNTING_HOLE_M2_5_PTH_GND`, `MOUNTING_HOLE_M2_0_NPTH`, `MOUNTING_HOLE_M2_0_PTH_GND`, `OPTICAL_FIDUCIAL_MARK_1MM`) — NPTH holes include copper-pour barriers; PTH `GND` holes expose an ENIG annular ring for single-point CNC aluminum shell ESD grounding (`#192`).
 - **Verbose Power & Ground Supply Symbols:** `13` (`SUPPLY_GROUND_GND`, `SUPPLY_USB_HOST_5V_VBUS`, `SUPPLY_SYSTEM_3V3`, `SUPPLY_SYSTEM_5V`, `SUPPLY_AUDIO_AMPLIFIER_5V`, `SUPPLY_DISPLAY_LOGIC_3V3`, `SUPPLY_DISPLAY_POSITIVE_3V6_ELVDD`, `SUPPLY_DISPLAY_NEGATIVE_3V6_ELVSS`, `SUPPLY_USB_PORT1_5V_VBUS`, `SUPPLY_POGO_DOCK_PORT4_5V_VBUS`, `SUPPLY_PAD_USBC_5V_VBUS`, `SUPPLY_PAD_POGO_5V_VBUS`, `SUPPLY_RP2040_CORE_1V1_DVDD`).
-- **Grand Total Devicesets in `OwO-Custom-Parts.kicad_sym`:** **`69`** *(including `150 µF` polymer tantalum from `#193`, plus `SMF5.0A`, `PESD5V0S1BA`, and M2.5/M2.0 PTH `GND` chassis bosses from `#192`)*.
+- **Grand Total Devicesets in `OwO-Custom-Parts.kicad_sym`:** **`69`** *(including `150 µF` polymer tantalum from `#193`, plus `SMF5.0A`, `PESD5V0S1BA,115`, and M2.5/M2.0 PTH `GND` chassis bosses from `#192`)*.
 
 ## Gate 5 — Live Fusion Cloud Sync & 3D STEP Package Gate
 

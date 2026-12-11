@@ -599,7 +599,7 @@
 				)
 			)
 		)
-		(property "Value" "33R"
+		(property "Value" "27.4R"
 			(at 0 1.5 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -647,7 +647,7 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-0733RL"
+		(property "MPN" "RC0603FR-0727R4L"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -671,7 +671,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "311-33.0HRCT-ND / C108661"
+		(property "SUPPLIER_PN" "311-27.4HRCT-ND / C22926"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -3622,7 +3622,7 @@
 				)
 			)
 		)
-		(property "Value" "100nF"
+		(property "Value" "1uF"
 			(at 0 1.5 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -3670,7 +3670,7 @@
 				)
 			)
 		)
-		(property "MPN" "GRM188R71E104KA01D"
+		(property "MPN" "GRM188R71E105KA12D"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -3682,7 +3682,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -3694,7 +3694,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "490-1524-1-ND / 81-GRM188R71E104KA01D / C77050"
+		(property "SUPPLIER_PN" "490-5307-1-ND / C86020"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -4867,7 +4867,7 @@
 				)
 			)
 		)
-		(property "Value" "33R"
+		(property "Value" "27.4R"
 			(at 0 1.5 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -4915,7 +4915,7 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-0733RL"
+		(property "MPN" "RC0603FR-0727R4L"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -4939,7 +4939,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "311-33.0HRCT-ND / C108661"
+		(property "SUPPLIER_PN" "311-27.4HRCT-ND / C22926"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -5827,7 +5827,7 @@
 				)
 			)
 		)
-		(property "Value" "33R"
+		(property "Value" "27.4R"
 			(at 0 1.5 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -5875,7 +5875,7 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-0733RL"
+		(property "MPN" "RC0603FR-0727R4L"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -5899,7 +5899,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "311-33.0HRCT-ND / C108661"
+		(property "SUPPLIER_PN" "311-27.4HRCT-ND / C22926"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -10359,7 +10359,7 @@
 				)
 			)
 		)
-		(property "Value" "4.7uF"
+		(property "Value" "10uF"
 			(at 0 1.5 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -10407,7 +10407,7 @@
 				)
 			)
 		)
-		(property "MPN" "GRM188R61A475KE15D"
+		(property "MPN" "GRM188R61A106ME69D"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -10419,7 +10419,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -10431,7 +10431,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "490-10477-1-ND / 81-GRM188R61A475KE15D / C71633"
+		(property "SUPPLIER_PN" "490-10475-1-ND / C90053"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -11834,7 +11834,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser"
+		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 			(at 0 0 0)
 			(layer "F.SilkS")
 			(hide yes)
@@ -11846,7 +11846,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "26-FH35C-45S-0.3SHW(50)CT-ND / 798-FH35C-45S-0.3SHW50"
+		(property "SUPPLIER_PN" "26-FH35C-45S-0.3SHW(50)CT-ND / 798-FH35C-45S-0.3SHW50 / C424664"
 			(at 0 0 0)
 			(layer "F.SilkS")
 			(hide yes)
@@ -14582,7 +14582,7 @@
 				)
 			)
 		)
-		(property "Value" "49.9k"
+		(property "Value" "33k"
 			(at 0 1.5 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -14630,7 +14630,7 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-0749K9L"
+		(property "MPN" "RC0603FR-0733KL"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -14654,7 +14654,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "311-49.9KHRCT-ND / C114624"
+		(property "SUPPLIER_PN" "311-33.0KHRCT-ND / C126359"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -15986,7 +15986,7 @@
 				)
 			)
 		)
-		(property "MPN" "SM02B-GHS-TB"
+		(property "MPN" "SM02B-GHS-TB(LF)(SN)"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -16315,7 +16315,7 @@
 		(layer "F.Cu")
 		(uuid "657feb99-7d16-5f40-a58e-7b9b13ed6458")
 		(at 60.5 -25.1 180)
-		(descr "Custom verified IPC-7351B EIA-3528-21 (B-case, 3.5x2.8x1.9 mm) polarized polymer tantalum capacitor land pattern for KEMET T520B157M010ATE070 (Pad 1 = Anode +; courtyard +/-2.30x+/-1.65 mm; 1.60 mm inner mask dam).")
+		(descr "Custom verified IPC-7351B EIA-3528-21 (B-case, 3.5x2.8x1.9 mm) polarized polymer tantalum capacitor land pattern for KEMET T520B157M006ATE070 (Pad 1 = Anode +; courtyard +/-2.30x+/-1.65 mm; 1.60 mm inner mask dam).")
 		(property "Reference" "C46"
 			(at 0 -2.15 0)
 			(layer "F.SilkS")
@@ -16374,7 +16374,7 @@
 				)
 			)
 		)
-		(property "MPN" "T520B157M010ATE070"
+		(property "MPN" "T520B157M006ATE070"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -16398,7 +16398,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "399-T520B157M010ATE070CT-ND / 80-T520B157M010ATE070"
+		(property "SUPPLIER_PN" "399-4732-1-ND / 80-T520B157M006ATE070"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -18625,7 +18625,7 @@
 				)
 			)
 		)
-		(property "Value" "33R"
+		(property "Value" "27.4R"
 			(at 0 1.5 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -18673,7 +18673,7 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-0733RL"
+		(property "MPN" "RC0603FR-0727R4L"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -18697,7 +18697,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "311-33.0HRCT-ND / C108661"
+		(property "SUPPLIER_PN" "311-27.4HRCT-ND / C22926"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -18866,7 +18866,7 @@
 				)
 			)
 		)
-		(property "Value" "33R"
+		(property "Value" "27.4R"
 			(at 0 1.5 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -18914,7 +18914,7 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-0733RL"
+		(property "MPN" "RC0603FR-0727R4L"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -18938,7 +18938,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "311-33.0HRCT-ND / C108661"
+		(property "SUPPLIER_PN" "311-27.4HRCT-ND / C22926"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -19574,7 +19574,7 @@
 		(layer "F.Cu")
 		(uuid "7c0fdf7b-96ad-5440-a4dc-47a0f3464078")
 		(at 59.75 -41.45)
-		(descr "Custom verified IPC-7351B EIA-3528-21 (B-case, 3.5x2.8x1.9 mm) polarized polymer tantalum capacitor land pattern for KEMET T520B157M010ATE070 (Pad 1 = Anode +; courtyard +/-2.30x+/-1.65 mm; 1.60 mm inner mask dam).")
+		(descr "Custom verified IPC-7351B EIA-3528-21 (B-case, 3.5x2.8x1.9 mm) polarized polymer tantalum capacitor land pattern for KEMET T520B157M006ATE070 (Pad 1 = Anode +; courtyard +/-2.30x+/-1.65 mm; 1.60 mm inner mask dam).")
 		(property "Reference" "C21"
 			(at 0 2 0)
 			(layer "F.SilkS")
@@ -19633,7 +19633,7 @@
 				)
 			)
 		)
-		(property "MPN" "T520B157M010ATE070"
+		(property "MPN" "T520B157M006ATE070"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -19657,7 +19657,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "399-T520B157M010ATE070CT-ND / 80-T520B157M010ATE070"
+		(property "SUPPLIER_PN" "399-4732-1-ND / 80-T520B157M006ATE070"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -27516,7 +27516,7 @@
 				)
 			)
 		)
-		(property "Value" "33R"
+		(property "Value" "27.4R"
 			(at 0 1.5 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -27564,7 +27564,7 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-0733RL"
+		(property "MPN" "RC0603FR-0727R4L"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -27588,7 +27588,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "311-33.0HRCT-ND / C108661"
+		(property "SUPPLIER_PN" "311-27.4HRCT-ND / C22926"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -27756,7 +27756,7 @@
 				)
 			)
 		)
-		(property "Value" "49.9k"
+		(property "Value" "56k"
 			(at 0 1.5 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -27804,7 +27804,7 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-0749K9L"
+		(property "MPN" "RC0603FR-0756KL"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -27828,7 +27828,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "311-49.9KHRCT-ND / C114624"
+		(property "SUPPLIER_PN" "311-56.0KHRCT-ND / C114630"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -29576,7 +29576,7 @@
 				)
 			)
 		)
-		(property "Value" "2.2uF"
+		(property "Value" "1uF"
 			(at 0 1.5 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -29624,7 +29624,7 @@
 				)
 			)
 		)
-		(property "MPN" "GRM188Z71C225KE43D"
+		(property "MPN" "GRM188R71E105KA12D"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -29636,7 +29636,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER" "DigiKey / Mouser / LCSC"
+		(property "SUPPLIER" "DigiKey / LCSC"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -29648,7 +29648,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "490-GRM188Z71C225KE43DCT-ND / 81-GRM188Z71C225KE43D / C576485"
+		(property "SUPPLIER_PN" "490-5307-1-ND / C86020"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -32506,7 +32506,7 @@
 				)
 			)
 		)
-		(property "MPN" "PESD5V0S1BA"
+		(property "MPN" "PESD5V0S1BA,115"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -32530,7 +32530,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "1727-3707-1-ND / 771-PESD5V0S1BA / C383207"
+		(property "SUPPLIER_PN" "1727-3707-1-ND / 771-PESD5V0S1BA / C19224"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -36003,7 +36003,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "SMF5.0ACT-ND / 576-SMF5.0A / C76546"
+		(property "SUPPLIER_PN" "SMF5.0ACT-ND / 576-SMF5.0A / C151296"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -37251,7 +37251,7 @@
 				)
 			)
 		)
-		(property "Value" "33R"
+		(property "Value" "27.4R"
 			(at 0 1.5 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -37299,7 +37299,7 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-0733RL"
+		(property "MPN" "RC0603FR-0727R4L"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -37323,7 +37323,7 @@
 				)
 			)
 		)
-		(property "SUPPLIER_PN" "311-33.0HRCT-ND / C108661"
+		(property "SUPPLIER_PN" "311-27.4HRCT-ND / C22926"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)

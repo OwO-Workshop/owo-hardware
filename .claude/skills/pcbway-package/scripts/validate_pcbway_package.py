@@ -969,18 +969,25 @@ def check_switch_plate(board_dir: Path, parent_fab_notes: str, errors: list[str]
             if not fab_entries:
                 errors.append(f"{sp_zip.name}: missing bundled FAB-NOTES.txt")
             else:
-                _decode_and_validate_fab_notes(zf.read(fab_entries[0]), f"{sp_zip.name}:{fab_entries[0]}", errors)
+                sp_fab_txt = zf.read(fab_entries[0]).decode("utf-8", errors="replace")
+                if "matte black" not in sp_fab_txt.lower():
+                    errors.append(f"{sp_zip.name}:{fab_entries[0]}: missing Matte Black LPI solder mask spec")
+                if "lead-free hasl" not in sp_fab_txt.lower() and "enig" not in sp_fab_txt.lower():
+                    errors.append(f"{sp_zip.name}:{fab_entries[0]}: missing Lead-Free HASL surface finish spec")
     except (zipfile.BadZipFile, OSError, zlib.error, RuntimeError) as exc:
         errors.append(f"{sp_zip.name}: invalid switch-plate Gerber ZIP ({exc})")
 
     readme_fab = plate_dir / "README-FAB-NOTES.txt"
     if readme_fab.is_file():
         try:
-            raw_readme = readme_fab.read_bytes()
+            readme_txt = readme_fab.read_text(encoding="utf-8")
         except OSError as exc:
             errors.append(f"{board_dir.name}/switch-plate/README-FAB-NOTES.txt: failed to read ({exc})")
         else:
-            _decode_and_validate_fab_notes(raw_readme, f"{board_dir.name}/switch-plate/README-FAB-NOTES.txt", errors)
+            if "matte black" not in readme_txt.lower():
+                errors.append(f"{board_dir.name}/switch-plate/README-FAB-NOTES.txt: missing Matte Black LPI solder mask spec")
+            if "lead-free hasl" not in readme_txt.lower():
+                errors.append(f"{board_dir.name}/switch-plate/README-FAB-NOTES.txt: expected Lead-Free HASL surface finish for zero-copper switch plate (#303)")
 
 
 def check_dru_and_u13_epad_hygiene(board_dir: Path, errors: list[str]) -> None:

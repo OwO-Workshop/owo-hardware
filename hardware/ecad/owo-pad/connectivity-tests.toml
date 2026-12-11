@@ -72,7 +72,7 @@ forbid_single_ended_stubs = true
 [[rules]]
 id = "pad_tps2116_pr1_purely_resistive_divider"
 kind = "voltage_divider"
-description = "TPS2116DRLR (U3) PR1 threshold divider (R3 300 kOhm / R4 100 kOhm) must be purely resistive with ZERO capacitor on PR1 (4.00 V nom / 4.41 V max switchover < 4.50 V USB droop min)"
+description = "TPS2116DRLR (U3) PR1 threshold divider (R3 100 kOhm / R4 33.0 kOhm, #303) must be purely resistive with ZERO capacitor on PR1 (4.03 V nom / 4.42 V WC switchover < 4.50 V USB droop min)"
 top_net = "PAD_USBC_5V_VBUS"
 tap_net = "POWER_MUX_PRIORITY_THRESHOLD_PR1"
 bottom_net = "GND"
@@ -124,11 +124,11 @@ expected_net = "USB_SOURCE_DETECT_STATUS"
 [[rules]]
 id = "pad_power_usbc_vbus_rail"
 kind = "power_rail"
-description = "PAD_USBC_5V_VBUS input rail has 10 uF + 100 nF local decoupling (<= 10.5 uF USB-IF compliant)"
+description = "PAD_USBC_5V_VBUS input rail has 1.0 uF + 100 nF local decoupling (1.1 uF <= 10.0 uF USB-IF compliant, #303)"
 net = "PAD_USBC_5V_VBUS"
 ground_net = "GND"
-max_capacitance_uf = 10.5
-min_capacitance_uf = 10.0
+max_capacitance_uf = 10.0
+min_capacitance_uf = 1.0
 require_local_bulk_and_hf = true
 required_connected_pins = [
   { refdes = "J1", pin = "A4_B9" },
@@ -139,11 +139,11 @@ required_connected_pins = [
 [[rules]]
 id = "pad_power_pogo_vbus_rail"
 kind = "power_rail"
-description = "PAD_POGO_5V_VBUS input rail has 10 uF + 100 nF local decoupling (<= 10.5 uF)"
+description = "PAD_POGO_5V_VBUS input rail has 1.0 uF + 100 nF local decoupling (1.1 uF <= 10.0 uF USB-IF compliant, #303)"
 net = "PAD_POGO_5V_VBUS"
 ground_net = "GND"
-max_capacitance_uf = 10.5
-min_capacitance_uf = 10.0
+max_capacitance_uf = 10.0
+min_capacitance_uf = 1.0
 require_local_bulk_and_hf = true
 required_connected_pins = [
   { refdes = "J2", pin = "1" },
@@ -182,10 +182,10 @@ required_connected_pins = [
 [[rules]]
 id = "pad_power_system_3v3_ldo_out_rail"
 kind = "power_rail"
-description = "TPS7A2033 (U7) SYSTEM_3V3_LDO_OUT upstream of 0R jumper R16 has 2.2 uF + 100 nF local decoupling (#194)"
+description = "TPS7A2033 (U7) SYSTEM_3V3_LDO_OUT upstream of 0R jumper R16 has 1.0 uF + 100 nF local decoupling (#194 / #303)"
 net = "SYSTEM_3V3_LDO_OUT"
 ground_net = "GND"
-min_capacitance_uf = 2.2
+min_capacitance_uf = 1.0
 require_local_bulk_and_hf = true
 required_connected_pins = [
   { refdes = "U7", pin = "5" },
@@ -563,9 +563,9 @@ forbid_dangling = true
 [[rules]]
 id = "pad_bom_consolidation_and_library_purity"
 kind = "bom_consolidation"
-description = "100% OwO-Custom-Parts library purity and consolidated passive R/C/L BOM SKUs (8R / 6C / 0L = 14 total; 0R reuses Terminal SKU)"
+description = "100% OwO-Custom-Parts library purity and consolidated passive R/C/L BOM SKUs (8R / 4C / 0L = 12 total; #303 eliminated 10uF, 2.2uF, 300k on Pad)"
 required_library = "OwO-Custom-Parts"
 max_resistor_skus = 8
-max_capacitor_skus = 6
+max_capacitor_skus = 4
 max_inductor_skus = 0
-max_total_passive_skus = 14
+max_total_passive_skus = 12
