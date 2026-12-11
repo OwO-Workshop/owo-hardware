@@ -375,7 +375,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "OwO-Custom-Parts:CAPACITOR_0603_4UF7"
+	(symbol "OwO-Custom-Parts:CAPACITOR_0603_4UF7"
 			(pin_numbers (hide yes))
 			(pin_names (offset 0) (hide yes))
 			(exclude_from_sim no)
@@ -420,7 +420,7 @@
 				(hide yes)
 				(effects (font (size 1.27 1.27)))
 			)
-			(property "SUPPLIER" "Mouser"
+			(property "SUPPLIER" "DigiKey / Mouser / LCSC"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2194,7 +2194,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_PORT2_ESP32_NATIVE_D_NEGATIVE"
+	(global_label "USB_PORT2_ESP32_NATIVE_D_N"
 		(shape bidirectional)
 		(at 107.95 115.57 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -2204,7 +2204,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_PORT2_ESP32_NATIVE_D_POSITIVE"
+	(global_label "USB_PORT2_ESP32_NATIVE_D_P"
 		(shape bidirectional)
 		(at 107.95 119.38 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -2454,7 +2454,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_PORT3_CP2102N_BRIDGE_D_POSITIVE"
+	(global_label "USB_PORT3_CP2102N_BRIDGE_D_P"
 		(shape bidirectional)
 		(at 359.41 88.9 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -2464,7 +2464,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_PORT3_CP2102N_BRIDGE_D_NEGATIVE"
+	(global_label "USB_PORT3_CP2102N_BRIDGE_D_N"
 		(shape bidirectional)
 		(at 359.41 92.71 180)
 		(effects (font (size 1.016 1.016)) (justify right))

@@ -414,16 +414,16 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
         pogo_ref = self._single_part_of_symbol("MILL_MAX_829_5PIN_SPRING_POGO_HEADER")
         self.assertEqual(self._net_of(pogo_ref, "5V_VBUS"), "POGO_DOCK_PORT4_5V_VBUS")
         self.assertEqual(self._net_of(pogo_ref, "GND"), "GND")
-        self.assertEqual(self._net_of(pogo_ref, "USB_D-"), "POGO_DOCK_CONNECTOR_D_NEGATIVE")
-        self.assertEqual(self._net_of(pogo_ref, "USB_D+"), "POGO_DOCK_CONNECTOR_D_POSITIVE")
+        self.assertEqual(self._net_of(pogo_ref, "USB_D-"), "POGO_DOCK_CONNECTOR_D_N")
+        self.assertEqual(self._net_of(pogo_ref, "USB_D+"), "POGO_DOCK_CONNECTOR_D_P")
         raw_id_net = self._net_of(pogo_ref, "DOCK_ID")
 
         self.assertEqual(self._net_of("U6", "EN"), "POGO_DOCK_POWER_ENABLE")
         self.assertEqual(self._net_of("U6", "FAULT#"), "POGO_DOCK_PORT4_OVERCURRENT_N")
-        self.assertEqual(self._net_of("U12", "IO1_A"), "POGO_DOCK_CONNECTOR_D_POSITIVE")
-        self.assertEqual(self._net_of("U12", "IO2_A"), "POGO_DOCK_CONNECTOR_D_NEGATIVE")
-        self.assertEqual(self._net_of("U12", "IO1_B"), "USB_PORT4_POGO_HUB_D_POSITIVE")
-        self.assertEqual(self._net_of("U12", "IO2_B"), "USB_PORT4_POGO_HUB_D_NEGATIVE")
+        self.assertEqual(self._net_of("U12", "IO1_A"), "POGO_DOCK_CONNECTOR_D_P")
+        self.assertEqual(self._net_of("U12", "IO2_A"), "POGO_DOCK_CONNECTOR_D_N")
+        self.assertEqual(self._net_of("U12", "IO1_B"), "USB_PORT4_POGO_HUB_D_P")
+        self.assertEqual(self._net_of("U12", "IO2_B"), "USB_PORT4_POGO_HUB_D_N")
 
         self.assertTrue(self._has_resistor_between(raw_id_net, "SYSTEM_3V3", "RESISTOR_0603_10K"))
         self.assertTrue(self._has_resistor_between(raw_id_net, "POGO_DOCK_ID_ADC", "RESISTOR_0603_10K"))
@@ -519,7 +519,7 @@ class TestOwOTerminalV3Schematic(unittest.TestCase):
         all_syms = [info["symbol"] for info in self.parts.values()]
         self.assertEqual(all_syms.count("OPSCO_SK6812MINI_E_REVERSE_MOUNT_RGB_LED"), 6)
         self.assertEqual(all_syms.count("TI_SN74LV1T34_LOGIC_LEVEL_SHIFTER"), 1)
-        self.assertEqual(all_syms.count("OPTICAL_FIDUCIAL_MARK_1MM"), 7)
+        self.assertEqual(all_syms.count("OPTICAL_FIDUCIAL_MARK_1MM"), 9)
 
     def test_10_consolidated_passive_bom_and_no_dangling_nets_or_cryptic_names(self) -> None:
         for part_name, part in self.parts.items():

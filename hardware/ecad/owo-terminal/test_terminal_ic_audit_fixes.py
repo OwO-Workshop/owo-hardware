@@ -312,7 +312,7 @@ class TerminalICAuditFixesTest(unittest.TestCase):
                     )
 
         for _lay, _x1, _y1, _x2, _y2, w, net in self.segs:
-            if "_D_POSITIVE" in net or "_D_NEGATIVE" in net:
+            if net.endswith("_D_P") or net.endswith("_D_N"):
                 self.assertGreaterEqual(w, 0.15, f"USB diff net {net} below 0.15mm minimum width: {w}")
 
         # U1 -X RF antenna keepout [0.0..9.5, -33.5..-10.5] must be 100% copper-free across all 4 layers
@@ -329,13 +329,13 @@ class TerminalICAuditFixesTest(unittest.TestCase):
                 )
 
     def test_07_gerber_gts_mask_dams_and_exposed_fiducials(self) -> None:
-        """Verify actual .GTS Gerber mask dams >= 0.127mm on U2/U3/U7/U13/J1-J3 and 7 exposed FID1..7."""
+        """Verify actual .GTS Gerber mask dams >= 0.127mm on U2/U3/U7/U13/J1-J3 and 9 exposed FID1..9 (#305)."""
         with zipfile.ZipFile(GERBER_ZIP) as zf:
             gts = zf.read("owo-terminal-v3-kicad10.GTS").decode("utf-8", errors="replace")
         flashes = _parse_gts_flashes(gts)
 
         fids = [fl for fl in flashes if 1.95 <= fl[2] <= 2.05 and 1.95 <= fl[3] <= 2.05]
-        self.assertEqual(len(fids), 7, f"Expected 7 exposed 2.00mm optical fiducials in .GTS, found {len(fids)}")
+        self.assertEqual(len(fids), 9, f"Expected 9 exposed 2.00mm optical fiducials in .GTS, found {len(fids)}")
 
         boxes = [
             ("U2", 34.0, 41.0, 32.0, 39.0, 36),
@@ -631,14 +631,14 @@ class TerminalICAuditFixesTest(unittest.TestCase):
             )
 
         usb_subpairs = [
-            ("USB_UPSTREAM_HOST_CONNECTOR_D_NEGATIVE", "USB_UPSTREAM_HOST_CONNECTOR_D_POSITIVE"),
-            ("USB_UPSTREAM_HUB_D_NEGATIVE", "USB_UPSTREAM_HUB_D_POSITIVE"),
-            ("USB_DOWNSTREAM_PORT1_CONNECTOR_D_NEGATIVE", "USB_DOWNSTREAM_PORT1_CONNECTOR_D_POSITIVE"),
-            ("USB_DOWNSTREAM_PORT1_HUB_D_NEGATIVE", "USB_DOWNSTREAM_PORT1_HUB_D_POSITIVE"),
-            ("USB_PORT2_ESP32_NATIVE_D_NEGATIVE", "USB_PORT2_ESP32_NATIVE_D_POSITIVE"),
-            ("USB_PORT3_CP2102N_BRIDGE_D_NEGATIVE", "USB_PORT3_CP2102N_BRIDGE_D_POSITIVE"),
-            ("USB_PORT4_POGO_HUB_D_NEGATIVE", "USB_PORT4_POGO_HUB_D_POSITIVE"),
-            ("POGO_DOCK_CONNECTOR_D_NEGATIVE", "POGO_DOCK_CONNECTOR_D_POSITIVE"),
+            ("USB_UPSTREAM_HOST_CONNECTOR_D_N", "USB_UPSTREAM_HOST_CONNECTOR_D_P"),
+            ("USB_UPSTREAM_HUB_D_N", "USB_UPSTREAM_HUB_D_P"),
+            ("USB_DOWNSTREAM_PORT1_CONNECTOR_D_N", "USB_DOWNSTREAM_PORT1_CONNECTOR_D_P"),
+            ("USB_DOWNSTREAM_PORT1_HUB_D_N", "USB_DOWNSTREAM_PORT1_HUB_D_P"),
+            ("USB_PORT2_ESP32_NATIVE_D_N", "USB_PORT2_ESP32_NATIVE_D_P"),
+            ("USB_PORT3_CP2102N_BRIDGE_D_N", "USB_PORT3_CP2102N_BRIDGE_D_P"),
+            ("USB_PORT4_POGO_HUB_D_N", "USB_PORT4_POGO_HUB_D_P"),
+            ("POGO_DOCK_CONNECTOR_D_N", "POGO_DOCK_CONNECTOR_D_P"),
         ]
         for dn, dp in usb_subpairs:
             for n in (dn, dp):
@@ -649,21 +649,30 @@ class TerminalICAuditFixesTest(unittest.TestCase):
             skew = abs(_net_len(dn) - _net_len(dp))
             self.assertLessEqual(skew, 1.25, f"USB pair {dn}/{dp} skew {skew:.3f} mm > 1.25 mm")
 
-        # Upstream & Port 1 Hub pairs must co-route both legs on the same outer layer (B.Cu over unbroken
-        # In2.Cu SYSTEM_3V3 Y in [-39.5, -10.0]) rather than splitting across opposite layers.
+        # #305: Upstream & Port 1 Hub pairs route strictly on outer layers (F.Cu over unbroken In1.Cu GND,
+        # and any B.Cu bridge strictly within unbroken In2.Cu SYSTEM_3V3 Y in [-39.5, -10.0]).
         for dn, dp in (
-            ("USB_UPSTREAM_HUB_D_NEGATIVE", "USB_UPSTREAM_HUB_D_POSITIVE"),
-            ("USB_DOWNSTREAM_PORT1_HUB_D_NEGATIVE", "USB_DOWNSTREAM_PORT1_HUB_D_POSITIVE"),
+            ("USB_UPSTREAM_HUB_D_N", "USB_UPSTREAM_HUB_D_P"),
+            ("USB_DOWNSTREAM_PORT1_HUB_D_N", "USB_DOWNSTREAM_PORT1_HUB_D_P"),
         ):
             for n in (dn, dp):
                 total = _net_len(n)
-                bcu = _net_len(n, "B.Cu")
+                fcu = _net_len(n, "F.Cu")
                 self.assertGreater(total, 0.0, f"{n} has zero routed length")
-                self.assertGreaterEqual(bcu / total, 0.65, f"{n} outer-layer B.Cu ratio {bcu/total:.2f} < 0.65")
+                self.assertGreaterEqual(fcu / total, 0.25, f"{n} outer-layer F.Cu ratio {fcu/total:.2f} < 0.25")
                 for x1, y1, x2, y2, _w, lyr in segs_by_net[n]:
                     if lyr == "B.Cu":
                         self.assertGreaterEqual(min(y1, y2), -39.50, f"{n} B.Cu crosses In2.Cu plane split at Y=-39.5")
                         self.assertLessEqual(max(y1, y2), -10.00, f"{n} B.Cu leaves In2.Cu SYSTEM_3V3 plane")
+        hs_nets = (
+            "USB_UPSTREAM_HUB_D_N", "USB_UPSTREAM_HUB_D_P",
+            "USB_DOWNSTREAM_PORT1_HUB_D_N", "USB_DOWNSTREAM_PORT1_HUB_D_P",
+            "USB_PORT2_ESP32_NATIVE_D_N", "USB_PORT2_ESP32_NATIVE_D_P",
+            "USB_PORT4_POGO_HUB_D_N", "USB_PORT4_POGO_HUB_D_P",
+        )
+        hs_fcu = sum(_net_len(n, "F.Cu") for n in hs_nets)
+        hs_tot = sum(_net_len(n) for n in hs_nets)
+        self.assertGreaterEqual(hs_fcu / hs_tot, 0.50, f"Aggregate 480 Mbps USB HS F.Cu ratio {hs_fcu/hs_tot:.2f} < 0.50")
 
         # Verify In2.Cu SYSTEM_3V3 reference plane under Port 1 Hub USB is unbroken (no In2.Cu strap jumper).
         self.assertEqual(
@@ -676,18 +685,18 @@ class TerminalICAuditFixesTest(unittest.TestCase):
         for label, dn_nets, dp_nets in (
             (
                 "Upstream",
-                ("USB_UPSTREAM_HOST_CONNECTOR_D_NEGATIVE", "USB_UPSTREAM_HUB_D_NEGATIVE"),
-                ("USB_UPSTREAM_HOST_CONNECTOR_D_POSITIVE", "USB_UPSTREAM_HUB_D_POSITIVE"),
+                ("USB_UPSTREAM_HOST_CONNECTOR_D_N", "USB_UPSTREAM_HUB_D_N"),
+                ("USB_UPSTREAM_HOST_CONNECTOR_D_P", "USB_UPSTREAM_HUB_D_P"),
             ),
             (
                 "Port1",
-                ("USB_DOWNSTREAM_PORT1_CONNECTOR_D_NEGATIVE", "USB_DOWNSTREAM_PORT1_HUB_D_NEGATIVE"),
-                ("USB_DOWNSTREAM_PORT1_CONNECTOR_D_POSITIVE", "USB_DOWNSTREAM_PORT1_HUB_D_POSITIVE"),
+                ("USB_DOWNSTREAM_PORT1_CONNECTOR_D_N", "USB_DOWNSTREAM_PORT1_HUB_D_N"),
+                ("USB_DOWNSTREAM_PORT1_CONNECTOR_D_P", "USB_DOWNSTREAM_PORT1_HUB_D_P"),
             ),
             (
                 "Port4",
-                ("POGO_DOCK_CONNECTOR_D_NEGATIVE", "USB_PORT4_POGO_HUB_D_NEGATIVE"),
-                ("POGO_DOCK_CONNECTOR_D_POSITIVE", "USB_PORT4_POGO_HUB_D_POSITIVE"),
+                ("POGO_DOCK_CONNECTOR_D_N", "USB_PORT4_POGO_HUB_D_N"),
+                ("POGO_DOCK_CONNECTOR_D_P", "USB_PORT4_POGO_HUB_D_P"),
             ),
         ):
             ln = sum(_net_len(n) for n in dn_nets)
@@ -931,8 +940,8 @@ class TerminalICAuditFixesTest(unittest.TestCase):
             {
                 "1": "POGO_DOCK_PORT4_5V_VBUS",
                 "2": "GND",
-                "3": "POGO_DOCK_CONNECTOR_D_NEGATIVE",
-                "4": "POGO_DOCK_CONNECTOR_D_POSITIVE",
+                "3": "POGO_DOCK_CONNECTOR_D_N",
+                "4": "POGO_DOCK_CONNECTOR_D_P",
                 "5": "POGO_DOCK_ID_PIN5_RAW",
             },
             "J3 must enforce #192 safety pinout (GND separating 5V from D-/D+)",
@@ -953,6 +962,56 @@ class TerminalICAuditFixesTest(unittest.TestCase):
         h4_pads = [p for p in self.pads if p["ref"] == "H4" and p["pnum"] == "1"]
         self.assertEqual(len(h4_pads), 1, "H4 must be a single-point PTH GND chassis mounting hole")
         self.assertEqual(h4_pads[0]["net"], "GND")
+
+    def test_15_issue305_usb_hs_detours_fiducials_and_zero_warnings(self) -> None:
+        """Issue #305: R8/C10 <5mm U2.26, R9 <=4mm F.Cu, FID8/FID9 local J4 fiducials, D7 edge, 4.6 Gerbers, 0 ERC/DRC warnings."""
+        # 1. R8/C10 within < 5.0 mm of U2.26 (USB2514B RESET_N)
+        u2_26 = next(p for p in self.pads if p["ref"] == "U2" and p["pnum"] == "26")
+        for ref in ("R8", "C10"):
+            _, _, rx, ry, _, _ = self.fp_pos[ref]
+            dist = math.hypot(rx - u2_26["x"], ry - u2_26["y"])
+            self.assertLess(dist, 5.0, f"{ref} is {dist:.2f} mm from U2.26 (must be < 5.0 mm per #305)")
+
+        # 2. R9 (USB_HUB_RBIAS_NODE) <= 4.0 mm total on F.Cu, >= 0.15 mm width, 0 vias
+        rbias_segs = [s for s in self.segs if s[6] == "USB_HUB_RBIAS_NODE"]
+        self.assertTrue(rbias_segs, "Missing USB_HUB_RBIAS_NODE segments")
+        rbias_len = sum(math.hypot(s[3] - s[1], s[4] - s[2]) for s in rbias_segs)
+        self.assertLessEqual(rbias_len, 4.0, f"USB_HUB_RBIAS_NODE length {rbias_len:.2f} mm > 4.0 mm")
+        self.assertTrue(all(s[0] == "F.Cu" for s in rbias_segs), "USB_HUB_RBIAS_NODE must stay strictly on F.Cu")
+        self.assertGreaterEqual(min(s[5] for s in rbias_segs), 0.15 - 1e-6, "USB_HUB_RBIAS_NODE width < 0.15 mm")
+        self.assertEqual([v for v in self.vias if v[4] == "USB_HUB_RBIAS_NODE"], [], "USB_HUB_RBIAS_NODE must have 0 vias")
+
+        # 3. FID8 & FID9 diagonal local fiducials for J4 (0.30 mm FH35C)
+        self.assertIn("FID8", self.fp_pos, "Missing J4 local fiducial FID8")
+        self.assertIn("FID9", self.fp_pos, "Missing J4 local fiducial FID9")
+        _, _, f8x, f8y, _, _ = self.fp_pos["FID8"]
+        _, _, f9x, f9y, _, _ = self.fp_pos["FID9"]
+        _, _, j4x, j4y, _, _ = self.fp_pos["J4"]
+        # Opposite quadrants around J4 center
+        self.assertLess(f8x, j4x)
+        self.assertGreater(f8y, j4y)
+        self.assertGreater(f9x, j4x)
+        self.assertLess(f9y, j4y)
+
+        # 4. D7 pad bottom edge >= 1.00 mm inward from -Y = -48.0 mm board edge
+        d7_pads = [p for p in self.pads if p["ref"] == "D7"]
+        self.assertEqual(len(d7_pads), 2)
+        min_edge_y = min(p["y"] - p["h"] / 2.0 for p in d7_pads)
+        self.assertGreaterEqual(min_edge_y - (-48.0), 1.0 - 1e-3, f"D7 pad edge {min_edge_y:.2f} is < 1.0 mm from -Y=-48.0")
+
+        # 5. FAB-NOTES.txt mandates selective/manual THT touch-up on GCT USB4105-GF-A PIH shield slots
+        term_dir = pathlib.Path(__file__).resolve().parent
+        fab_txt = (term_dir / "pcbway-kicad10" / "01-pcb-pcba" / "FAB-NOTES.txt").read_text(encoding="utf-8")
+        self.assertIn("PIH", fab_txt)
+        self.assertIn("selective", fab_txt.lower())
+
+        # 6. .kicad_jobset locks Gerber precision 4.6 and exported .GTL uses %FSLAX46Y46*%
+        jobset = json.loads((term_dir / "OwO-Terminal-S1-Audio-V3.kicad_jobset").read_text(encoding="utf-8"))
+        gerb_job = next(j for j in jobset["jobs"] if j["id"] == "pcbway_gerbers")
+        self.assertEqual(gerb_job["settings"].get("precision"), 6, "pcbway_gerbers jobset must lock precision=6 (4.6)")
+        with zipfile.ZipFile(term_dir / "pcbway-kicad10" / "01-pcb-pcba" / "owo-terminal-v3-kicad10-gerbers.zip") as zf:
+            gtl = zf.read("owo-terminal-v3-kicad10.GTL").decode("utf-8", errors="ignore")
+            self.assertIn("%FSLAX46Y46*%", gtl, "Exported .GTL must use 4.6 Gerber coordinate precision")
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@
           "B.Paste",
           "Edge.Cuts"
         ],
+        "precision": 6,
         "subtract_mask_from_silk": true,
         "use_protel_extensions": true
       },

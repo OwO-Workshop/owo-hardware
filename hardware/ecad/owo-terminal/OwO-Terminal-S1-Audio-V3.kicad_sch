@@ -774,7 +774,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "OwO-Custom-Parts:CAPACITOR_0603_4UF7"
+	(symbol "OwO-Custom-Parts:CAPACITOR_0603_4UF7"
 			(pin_numbers (hide yes))
 			(pin_names (offset 0) (hide yes))
 			(exclude_from_sim no)
@@ -4474,7 +4474,7 @@
 	(wire (pts (xy 565.15 309.88) (xy 565.15 314.96))
 		(stroke (width 0) (type default)) (uuid "70daaca5-ecf2-5e67-8a7b-181111e21aa8")
 	)
-	(global_label "USB_UPSTREAM_HOST_CONNECTOR_D_POSITIVE"
+	(global_label "USB_UPSTREAM_HOST_CONNECTOR_D_P"
 		(shape bidirectional)
 		(at 58.42 50.8 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -4484,7 +4484,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_UPSTREAM_HOST_CONNECTOR_D_POSITIVE"
+	(global_label "USB_UPSTREAM_HOST_CONNECTOR_D_P"
 		(shape bidirectional)
 		(at 58.42 54.61 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -4494,7 +4494,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_UPSTREAM_HOST_CONNECTOR_D_NEGATIVE"
+	(global_label "USB_UPSTREAM_HOST_CONNECTOR_D_N"
 		(shape bidirectional)
 		(at 58.42 58.42 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -4504,7 +4504,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_UPSTREAM_HOST_CONNECTOR_D_NEGATIVE"
+	(global_label "USB_UPSTREAM_HOST_CONNECTOR_D_N"
 		(shape bidirectional)
 		(at 58.42 62.23 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -4554,7 +4554,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_UPSTREAM_HOST_CONNECTOR_D_POSITIVE"
+	(global_label "USB_UPSTREAM_HOST_CONNECTOR_D_P"
 		(shape bidirectional)
 		(at 60.96 109.22 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -4564,7 +4564,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_UPSTREAM_HOST_CONNECTOR_D_NEGATIVE"
+	(global_label "USB_UPSTREAM_HOST_CONNECTOR_D_N"
 		(shape bidirectional)
 		(at 60.96 114.3 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -4574,7 +4574,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_UPSTREAM_HUB_D_POSITIVE"
+	(global_label "USB_UPSTREAM_HUB_D_P"
 		(shape bidirectional)
 		(at 111.76 109.22 0)
 		(effects (font (size 1.016 1.016)) (justify left))
@@ -4584,7 +4584,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_UPSTREAM_HUB_D_NEGATIVE"
+	(global_label "USB_UPSTREAM_HUB_D_N"
 		(shape bidirectional)
 		(at 111.76 114.3 0)
 		(effects (font (size 1.016 1.016)) (justify left))
@@ -4704,7 +4704,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_UPSTREAM_HUB_D_POSITIVE"
+	(global_label "USB_UPSTREAM_HUB_D_P"
 		(shape bidirectional)
 		(at 266.7 80.01 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -4714,7 +4714,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_UPSTREAM_HUB_D_NEGATIVE"
+	(global_label "USB_UPSTREAM_HUB_D_N"
 		(shape bidirectional)
 		(at 266.7 83.82 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -4834,7 +4834,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_DOWNSTREAM_PORT1_HUB_D_POSITIVE"
+	(global_label "USB_DOWNSTREAM_PORT1_HUB_D_P"
 		(shape bidirectional)
 		(at 327.66 54.61 0)
 		(effects (font (size 1.016 1.016)) (justify left))
@@ -4844,7 +4844,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_DOWNSTREAM_PORT1_HUB_D_NEGATIVE"
+	(global_label "USB_DOWNSTREAM_PORT1_HUB_D_N"
 		(shape bidirectional)
 		(at 327.66 58.42 0)
 		(effects (font (size 1.016 1.016)) (justify left))
@@ -4874,7 +4874,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_PORT2_ESP32_NATIVE_D_POSITIVE"
+	(global_label "USB_PORT2_ESP32_NATIVE_D_P"
 		(shape bidirectional)
 		(at 327.66 72.39 0)
 		(effects (font (size 1.016 1.016)) (justify left))
@@ -4884,7 +4884,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_PORT2_ESP32_NATIVE_D_NEGATIVE"
+	(global_label "USB_PORT2_ESP32_NATIVE_D_N"
 		(shape bidirectional)
 		(at 327.66 76.2 0)
 		(effects (font (size 1.016 1.016)) (justify left))
@@ -4904,7 +4904,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_PORT3_CP2102N_BRIDGE_D_POSITIVE"
+	(global_label "USB_PORT3_CP2102N_BRIDGE_D_P"
 		(shape bidirectional)
 		(at 327.66 90.17 0)
 		(effects (font (size 1.016 1.016)) (justify left))
@@ -4914,7 +4914,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_PORT3_CP2102N_BRIDGE_D_NEGATIVE"
+	(global_label "USB_PORT3_CP2102N_BRIDGE_D_N"
 		(shape bidirectional)
 		(at 327.66 93.98 0)
 		(effects (font (size 1.016 1.016)) (justify left))
@@ -4934,7 +4934,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_PORT4_POGO_HUB_D_POSITIVE"
+	(global_label "USB_PORT4_POGO_HUB_D_P"
 		(shape bidirectional)
 		(at 327.66 107.95 0)
 		(effects (font (size 1.016 1.016)) (justify left))
@@ -4944,7 +4944,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_PORT4_POGO_HUB_D_NEGATIVE"
+	(global_label "USB_PORT4_POGO_HUB_D_N"
 		(shape bidirectional)
 		(at 327.66 111.76 0)
 		(effects (font (size 1.016 1.016)) (justify left))
@@ -5164,7 +5164,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_DOWNSTREAM_PORT1_CONNECTOR_D_POSITIVE"
+	(global_label "USB_DOWNSTREAM_PORT1_CONNECTOR_D_P"
 		(shape bidirectional)
 		(at 447.04 91.44 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -5174,7 +5174,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_DOWNSTREAM_PORT1_CONNECTOR_D_NEGATIVE"
+	(global_label "USB_DOWNSTREAM_PORT1_CONNECTOR_D_N"
 		(shape bidirectional)
 		(at 447.04 96.52 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -5184,7 +5184,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_DOWNSTREAM_PORT1_HUB_D_POSITIVE"
+	(global_label "USB_DOWNSTREAM_PORT1_HUB_D_P"
 		(shape bidirectional)
 		(at 497.84 91.44 0)
 		(effects (font (size 1.016 1.016)) (justify left))
@@ -5194,7 +5194,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_DOWNSTREAM_PORT1_HUB_D_NEGATIVE"
+	(global_label "USB_DOWNSTREAM_PORT1_HUB_D_N"
 		(shape bidirectional)
 		(at 497.84 96.52 0)
 		(effects (font (size 1.016 1.016)) (justify left))
@@ -5214,7 +5214,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_DOWNSTREAM_PORT1_CONNECTOR_D_POSITIVE"
+	(global_label "USB_DOWNSTREAM_PORT1_CONNECTOR_D_P"
 		(shape bidirectional)
 		(at 444.5 144.78 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -5224,7 +5224,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_DOWNSTREAM_PORT1_CONNECTOR_D_POSITIVE"
+	(global_label "USB_DOWNSTREAM_PORT1_CONNECTOR_D_P"
 		(shape bidirectional)
 		(at 444.5 148.59 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -5234,7 +5234,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_DOWNSTREAM_PORT1_CONNECTOR_D_NEGATIVE"
+	(global_label "USB_DOWNSTREAM_PORT1_CONNECTOR_D_N"
 		(shape bidirectional)
 		(at 444.5 152.4 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -5244,7 +5244,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_DOWNSTREAM_PORT1_CONNECTOR_D_NEGATIVE"
+	(global_label "USB_DOWNSTREAM_PORT1_CONNECTOR_D_N"
 		(shape bidirectional)
 		(at 444.5 156.21 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -5344,7 +5344,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "POGO_DOCK_CONNECTOR_D_POSITIVE"
+	(global_label "POGO_DOCK_CONNECTOR_D_P"
 		(shape bidirectional)
 		(at 447.04 243.84 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -5354,7 +5354,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "POGO_DOCK_CONNECTOR_D_NEGATIVE"
+	(global_label "POGO_DOCK_CONNECTOR_D_N"
 		(shape bidirectional)
 		(at 447.04 248.92 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -5364,7 +5364,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_PORT4_POGO_HUB_D_POSITIVE"
+	(global_label "USB_PORT4_POGO_HUB_D_P"
 		(shape bidirectional)
 		(at 497.84 243.84 0)
 		(effects (font (size 1.016 1.016)) (justify left))
@@ -5374,7 +5374,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "USB_PORT4_POGO_HUB_D_NEGATIVE"
+	(global_label "USB_PORT4_POGO_HUB_D_N"
 		(shape bidirectional)
 		(at 497.84 248.92 0)
 		(effects (font (size 1.016 1.016)) (justify left))
@@ -5394,7 +5394,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "POGO_DOCK_CONNECTOR_D_NEGATIVE"
+	(global_label "POGO_DOCK_CONNECTOR_D_N"
 		(shape bidirectional)
 		(at 454.66 292.1 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -5404,7 +5404,7 @@
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 	)
-	(global_label "POGO_DOCK_CONNECTOR_D_POSITIVE"
+	(global_label "POGO_DOCK_CONNECTOR_D_P"
 		(shape bidirectional)
 		(at 454.66 297.18 180)
 		(effects (font (size 1.016 1.016)) (justify right))
@@ -8121,6 +8121,44 @@
 		(property "SUPPLIER_PN" "DNP" (at 571.5 347.98 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee" (reference "FID7") (unit 1))))
 	)
+	(symbol
+		(lib_id "OwO-Custom-Parts:OPTICAL_FIDUCIAL_MARK_1MM")
+		(at 495.300 360.680 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp yes)
+		(uuid "ad623637-68f2-5764-8b86-6fef0760fd86")
+		(property "Reference" "FID8" (at 495.300 356.616 0) (effects (font (size 1.27 1.27)) (justify bottom)))
+		(property "Value" "Fiducial 1mm" (at 495.300 364.998 0) (effects (font (size 1.143 1.143)) (justify top)))
+		(property "Footprint" "OwO-Custom-Parts:OPTICAL_FIDUCIAL_ENIG_1P0MM" (at 495.300 360.680 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "" (at 495.300 360.680 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MANUFACTURER" "PCB Feature" (at 495.300 360.680 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "OPTICAL_FIDUCIAL_1P0MM" (at 495.300 360.680 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER" "PCBWay" (at 495.300 360.680 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "DNP" (at 495.300 360.680 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee" (reference "FID8") (unit 1))))
+	)
+	(symbol
+		(lib_id "OwO-Custom-Parts:OPTICAL_FIDUCIAL_MARK_1MM")
+		(at 508.000 360.680 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp yes)
+		(uuid "8f3bb7b4-7e4b-51f2-823c-e81f7007a9e3")
+		(property "Reference" "FID9" (at 508.000 356.616 0) (effects (font (size 1.27 1.27)) (justify bottom)))
+		(property "Value" "Fiducial 1mm" (at 508.000 364.998 0) (effects (font (size 1.143 1.143)) (justify top)))
+		(property "Footprint" "OwO-Custom-Parts:OPTICAL_FIDUCIAL_ENIG_1P0MM" (at 508.000 360.680 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "" (at 508.000 360.680 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MANUFACTURER" "PCB Feature" (at 508.000 360.680 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "MPN" "OPTICAL_FIDUCIAL_1P0MM" (at 508.000 360.680 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER" "PCBWay" (at 508.000 360.680 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "SUPPLIER_PN" "DNP" (at 508.000 360.680 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(instances (project "OwO-Terminal-S1-Audio-V3" (path "/f5cf03bc-d856-593e-a540-32735d1f88ee" (reference "FID9") (unit 1))))
+	)
 	(sheet
 		(at 25.4 360.68)
 		(size 48.26 15.24)
@@ -8525,11 +8563,15 @@
 		(stroke (width 0) (type default))
 		(uuid "b996b095-b92c-5cff-b3df-7e0bf0129a31")
 	)
-	(label "POGO_DOCK_ID_PIN5_RAW"
+	(global_label "POGO_DOCK_ID_PIN5_RAW"
+		(shape bidirectional)
 		(at 181.61 355.60 180)
-		(fields_autoplaced yes)
-		(effects (font (size 1.27 1.27)) (justify right bottom))
+		(effects (font (size 1.016 1.016)) (justify right))
 		(uuid "06d00ab8-5d70-59ea-8519-f45a16a3cd7b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 181.61 355.60 0)
+			(effects (font (size 1.016 1.016)) (hide yes))
+		)
 	)
 	(wire
 		(pts (xy 191.77 355.60) (xy 194.31 355.60))
