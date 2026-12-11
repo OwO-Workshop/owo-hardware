@@ -102,6 +102,19 @@ function validateAndStageComponentManifest() {
   ) {
     throw new Error(`Component manifest missing required owo-ctl min_protocol_version`);
   }
+  if (typeof componentManifest.binary_path !== "string" || componentManifest.binary_path.startsWith("/")) {
+    throw new Error(
+      `Component manifest binary_path must be a portable prefix-relative path, got ${String(componentManifest.binary_path)}`,
+    );
+  }
+  if (
+    typeof componentManifest.ui_surface?.bundle_dir !== "string" ||
+    componentManifest.ui_surface.bundle_dir.startsWith("/")
+  ) {
+    throw new Error(
+      `Component manifest ui_surface.bundle_dir must be a portable prefix-relative path, got ${String(componentManifest.ui_surface?.bundle_dir)}`,
+    );
+  }
   copyRelativeFile(repoRoot, componentManifestRelPath, distDir);
   if (typeof componentManifest.config_schema_path === "string" && componentManifest.config_schema_path.length > 0) {
     const schemaSrc = path.join(specRoot, componentManifest.config_schema_path);

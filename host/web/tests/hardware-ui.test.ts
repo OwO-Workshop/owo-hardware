@@ -956,14 +956,15 @@ describe("share/owo/components/hardware.json drop-in component manifest", () => 
     expect(manifest.default_policy_tier).toBe("allow");
     expect(existsSync(path.join(repoRoot, ".owo-spec", String(manifest.config_schema_path)))).toBe(true);
 
-    // Off-$PATH libexec broker only (zero standalone $PATH CLI or standalone MCP binary on Mac).
-    expect(String(manifest.binary_path)).toMatch(/\/libexec\/owo-hw-broker$/);
-    expect(String(manifest.binary_path)).not.toMatch(/\/bin\/|owo-terminal-mcp/);
+    // Off-$PATH libexec broker only (zero standalone $PATH CLI or standalone MCP binary on Mac)
+    // and portable prefix-relative paths (works across both ~/.local and Homebrew installs).
+    expect(String(manifest.binary_path)).toBe("libexec/owo-hw-broker");
+    expect(String(manifest.binary_path)).not.toMatch(/^\/|\/opt\/homebrew|\/usr\/local|\/bin\/|owo-terminal-mcp/);
 
     const uiSurface = manifest.ui_surface as Record<string, unknown>;
     expect(uiSurface.surface).toBe("hardware");
-    expect(typeof uiSurface.bundle_dir).toBe("string");
-    expect(String(uiSurface.bundle_dir)).not.toContain("..");
+    expect(String(uiSurface.bundle_dir)).toBe("share/owo/ui/hardware");
+    expect(String(uiSurface.bundle_dir)).not.toMatch(/^\/|\/opt\/homebrew|\/usr\/local|\.\./);
 
     // Purge metadata matches scripts/uninstall.sh canonically.
     const uninstallScript = readFileSync(uninstallPath, "utf8");
